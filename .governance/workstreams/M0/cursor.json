@@ -4,21 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2570,
-  "checkpoint_sha": "e436e9819060ff65b4af4262538834885bf50a7d",
+  "sequence": 2571,
+  "checkpoint_sha": "c2b6196439eb2457e03589ac4fe368aea82f204e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "H2570 jitter profile strongly implicated, GE alone not necessary; next frozen A/B 180s 400ms direction split forward15/reverse0 vs forward0/reverse10, same IID1% or GE1% fixed FIFO, plus 0% jitter to test outer repair interaction; correlate actual PN arrivals/repair and inner seq/ACK rather than speculate. RACK/BBRv3 correctness PASS both ISA; clock gap small, no change; BBRv3 performance still rejected. No new run dispatched on acceptance. L2 OPEN.",
+  "next_action": "验收H2571 J1/J2正反抖动1%、J3/J4零丢包、J5 rate-clamp保序对照、J6同源trace off/on；先验native双ISA；复算中继唯一身份相邻倒序/同机时延与实际drop，逐段匹配seal PN/seq、M4、peer、ACK/SACK emit/input、RACK due和mark_lost；无法唯一匹配保持unknown，按结果定位反馈。L2 OPEN。",
   "unverified": true,
   "last_tested_source": "3aca3921389e8b8469dc1f9d90e83f604242115e",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-WEAK-FACTOR-H2568-H2569-RESULT.json",
-    "docs/devlog/M0/20261129-M0-L2-WEAK-FACTOR-H2570-ACCEPTANCE.md"
+    "docs/evidence/M0/20261129-L2-JITTER-H2571-DISPATCH.json",
+    "docs/devlog/M0/20261129-M0-L2-JITTER-DIRECTION-ORDER-TRACE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2568/H2569六性能Action+两native绿；24 ZIP CRC、14 hash EOF Stop、8自然退休、48 taps零capture drop；N1/2无抖动Rust151.99/203.51M(210/201% A)，N3/4有抖动16.86/25.58M(27/35%)，重传1.2–1.3→13–16%，client lagged32 0.36/0.43→34.7/56.85%；N2 ingress full1110，CPU未达门。605补发全matched copied，book P99 84.958us max321.55us；RACK及BBRv3测试365/366每ISA PASS。V/W2.88/3.176M仍塌。无新产品修改。"
+  "partial_summary": "H2571按用户授权合并两条研究路线，6个180s实验及1次双ISA native已触发。J1-J5冻结A/B，J6当前同二进制A/T/U，trace增加ACK/SACK、RACK判失及seal映射。netem pfifo不保证保序，J5 10gbit rate clamp改变实际延迟，需抓包验证。未有新性能结论，未改变产品算法或外层。"
 }
