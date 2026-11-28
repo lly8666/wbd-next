@@ -1,0 +1,756 @@
+{
+  "schema_version": 1,
+  "result": "JITTER_DOMINANT_TRIGGER_RACK_AND_BBRV3_REGRESSION_PASS_L2_OPEN",
+  "sources": {
+    "A": "26b11e2da236e909b73f461964c52d5a86d42dca",
+    "B": "172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
+    "T": "1c457813f843a3b05c13eb38eeea454d3bcca755",
+    "U": "1c457813f843a3b05c13eb38eeea454d3bcca755",
+    "V": "1c457813f843a3b05c13eb38eeea454d3bcca755",
+    "W": "3aca3921389e8b8469dc1f9d90e83f604242115e"
+  },
+  "manifests": {
+    "A": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f",
+    "B": "806561108b7633c18bc8f83577b6553fcb6cf7ab4bdfe5302b9a709a8f3da47f",
+    "TUV": "2ef459701ece88483f4f4fdb4e9b8d564ac3ee4678ebeb1fdeac5d2586a008ff",
+    "W": "63930b2a60649df960e2252f9bda788ddfde5f453f649242142de14fa6b727e1"
+  },
+  "counts": {
+    "success_performance_actions": 6,
+    "zip_crc_clean": 24,
+    "complete_business": 14,
+    "hash_eof_joined_stop": 14,
+    "rust_natural_retired": 8,
+    "capture_taps_valid": 48,
+    "capture_kernel_drops": 0,
+    "client_ingress_full_N2": 1110,
+    "other_rust_ingress_full": 0,
+    "shared_tun_queue_full": 0
+  },
+  "review": "Standalone summary bytes equal client, endpoint manifests byte-identical. All first180 recomputed from receiver_second_bytes. Endpoint CPU-s/GiB sum full application drain. Readback actual netem/pfifo delay0.2s, limit65536 both, IID loss .01 correlation0 or GE p .00252809 r .25 bad .9 good .001; jitter0 or .015/.010, corr .5. Independent stochastic paths no seed; different triplet RTT; sparse forward captures. Late TCP samples 160 CloseWait [15:175], BBR periodic samples [15:175]; not exact dwell. Counter definitions not proof physical reordering or exact wire loss.",
+  "native": [
+    {
+      "run": 46166907020,
+      "source": "1c457813f843a3b05c13eb38eeea454d3bcca755",
+      "jobs": [
+        141046353705,
+        141046353960
+      ],
+      "core_tests_each": 365,
+      "rack_equal_timestamp": "PASS both ISA",
+      "build_artifacts": [
+        15272565089,
+        15272352068
+      ]
+    },
+    {
+      "run": 46167017887,
+      "source": "3aca3921389e8b8469dc1f9d90e83f604242115e",
+      "jobs": [
+        141046698404,
+        141046698620
+      ],
+      "core_tests_each": 366,
+      "rack_equal_timestamp": "PASS both ISA",
+      "bbrv3_prefix": "PASS both ISA",
+      "build_artifacts": [
+        15272028131,
+        15272028399
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "name": "N1",
+      "run": 46166907005,
+      "artifacts": {
+        "summary": 15272765458,
+        "client": 15271814205,
+        "server": 15272164150,
+        "relay": 15272333620
+      },
+      "network": "iid-fixed",
+      "order": [
+        "A",
+        "B"
+      ],
+      "first180_mbps": [
+        72.23725995555556,
+        151.9927893777778
+      ],
+      "cpu_s_per_gib": [
+        31.960864169843767,
+        38.238315280062004
+      ],
+      "rtt_mean_ms": [
+        502.054,
+        494.43
+      ],
+      "loss_ratio_client_server": [
+        [
+          0.009957827,
+          0.010209135
+        ],
+        [
+          0.009997358,
+          0.009993607
+        ]
+      ],
+      "receiver30s_mbps": [
+        [
+          50.406,
+          81.416,
+          76.017,
+          83.21,
+          62.655,
+          79.719
+        ],
+        [
+          100.456,
+          136.14,
+          176.369,
+          171.127,
+          144.072,
+          183.793
+        ]
+      ],
+      "rust_retired": [
+        {
+          "sent": 3512941586,
+          "retrans": 46152722,
+          "retrans_ratio": 0.013137913304317609,
+          "dsack": 14247,
+          "rto": 7,
+          "reord": 6654,
+          "recoveries": 81
+        }
+      ],
+      "rust_late": [
+        {
+          "cwnd": 24229557.5,
+          "inflight": 12359484.5,
+          "peer_window": 67108864,
+          "pacing_bytes_s": 27981224,
+          "delivery_bytes_s": 24438447,
+          "bw_bytes_s": 27722886,
+          "recovery_samples": 143,
+          "app_limited_samples": 11,
+          "n": 160
+        }
+      ],
+      "rust_outer_and_middle": {
+        "client_unique": 3366094,
+        "client_lagged32": 12163,
+        "client_ingress_full": 0,
+        "server_unique": 162292,
+        "server_lagged32": 777,
+        "server_replay_duplicate": 33,
+        "middle_client_ack_only": 163154,
+        "middle_client_data_in": 3365872
+      }
+    },
+    {
+      "name": "N2",
+      "run": 46166907019,
+      "artifacts": {
+        "summary": 15272377111,
+        "client": 15272357290,
+        "server": 15272217744,
+        "relay": 15271409347
+      },
+      "network": "ge-fixed",
+      "order": [
+        "A",
+        "B"
+      ],
+      "first180_mbps": [
+        101.08335693333333,
+        203.5065257777778
+      ],
+      "cpu_s_per_gib": [
+        25.583960246300098,
+        32.81558224778661
+      ],
+      "rtt_mean_ms": [
+        416.252,
+        416.693
+      ],
+      "loss_ratio_client_server": [
+        [
+          0.010152737,
+          0.009280802
+        ],
+        [
+          0.010185657,
+          0.009128889
+        ]
+      ],
+      "receiver30s_mbps": [
+        [
+          89.079,
+          110.435,
+          108.372,
+          98.067,
+          108.332,
+          92.215
+        ],
+        [
+          178.464,
+          226.712,
+          198.517,
+          210.383,
+          213.358,
+          193.605
+        ]
+      ],
+      "rust_retired": [
+        {
+          "sent": 4706667850,
+          "retrans": 58068298,
+          "retrans_ratio": 0.012337453980314331,
+          "dsack": 12867,
+          "rto": 5,
+          "reord": 6471,
+          "recoveries": 107
+        }
+      ],
+      "rust_late": [
+        {
+          "cwnd": 24418704,
+          "inflight": 12299338.5,
+          "peer_window": 67108864,
+          "pacing_bytes_s": 33407320.5,
+          "delivery_bytes_s": 29647972,
+          "bw_bytes_s": 33359733,
+          "recovery_samples": 152,
+          "app_limited_samples": 11,
+          "n": 160
+        }
+      ],
+      "rust_outer_and_middle": {
+        "client_unique": 4511634,
+        "client_lagged32": 19409,
+        "client_ingress_full": 1110,
+        "server_unique": 207517,
+        "server_lagged32": 899,
+        "server_replay_duplicate": 21,
+        "middle_client_ack_only": 208517,
+        "middle_client_data_in": 4510320
+      }
+    },
+    {
+      "name": "N3",
+      "run": 46166907026,
+      "artifacts": {
+        "summary": 15272292526,
+        "client": 15272177787,
+        "server": 15271904329,
+        "relay": 15272372132
+      },
+      "network": "iid-jitter",
+      "order": [
+        "A",
+        "B"
+      ],
+      "first180_mbps": [
+        61.992169866666664,
+        16.86223697777778
+      ],
+      "cpu_s_per_gib": [
+        85.78647215309363,
+        157.82264434574648
+      ],
+      "rtt_mean_ms": [
+        418.041,
+        417.757
+      ],
+      "loss_ratio_client_server": [
+        [
+          0.009990833,
+          0.009876565
+        ],
+        [
+          0.00978299,
+          0.010021857
+        ]
+      ],
+      "receiver30s_mbps": [
+        [
+          53.028,
+          68.467,
+          78.462,
+          80.05,
+          32.476,
+          59.471
+        ],
+        [
+          14.769,
+          18.368,
+          16.49,
+          19.254,
+          17.685,
+          14.606
+        ]
+      ],
+      "rust_retired": [
+        {
+          "sent": 441235661,
+          "retrans": 57587917,
+          "retrans_ratio": 0.1305151013167995,
+          "dsack": 10967,
+          "rto": 2,
+          "reord": 253054,
+          "recoveries": 109
+        }
+      ],
+      "rust_late": [
+        {
+          "cwnd": 2032962,
+          "inflight": 1248548,
+          "peer_window": 9541632,
+          "pacing_bytes_s": 2718237,
+          "delivery_bytes_s": 2306474.5,
+          "bw_bytes_s": 2878853,
+          "recovery_samples": 148,
+          "app_limited_samples": 8,
+          "n": 160
+        }
+      ],
+      "rust_outer_and_middle": {
+        "client_unique": 422227,
+        "client_lagged32": 146531,
+        "client_ingress_full": 0,
+        "server_unique": 179048,
+        "server_lagged32": 11741,
+        "server_replay_duplicate": 18054,
+        "middle_client_ack_only": 180087,
+        "middle_client_data_in": 421871
+      }
+    },
+    {
+      "name": "N4",
+      "run": 46166907010,
+      "artifacts": {
+        "summary": 15272625773,
+        "client": 15272079415,
+        "server": 15272258932,
+        "relay": 15272178997
+      },
+      "network": "internet",
+      "order": [
+        "A",
+        "B"
+      ],
+      "first180_mbps": [
+        72.03472013333334,
+        25.576012888888886
+      ],
+      "cpu_s_per_gib": [
+        72.93091235820448,
+        136.23150011279043
+      ],
+      "rtt_mean_ms": [
+        488.346,
+        483.877
+      ],
+      "loss_ratio_client_server": [
+        [
+          0.00995846,
+          0.0101315
+        ],
+        [
+          0.0099572,
+          0.010363789
+        ]
+      ],
+      "receiver30s_mbps": [
+        [
+          54.513,
+          84.571,
+          78.719,
+          76.622,
+          65.705,
+          72.078
+        ],
+        [
+          31.725,
+          30.522,
+          23.61,
+          19.533,
+          24.957,
+          23.109
+        ]
+      ],
+      "rust_retired": [
+        {
+          "sent": 693665054,
+          "retrans": 112622878,
+          "retrans_ratio": 0.16235916362019875,
+          "dsack": 18344,
+          "rto": 5,
+          "reord": 389644,
+          "recoveries": 90
+        }
+      ],
+      "rust_late": [
+        {
+          "cwnd": 3222135.5,
+          "inflight": 2043927,
+          "peer_window": 28416000,
+          "pacing_bytes_s": 4061166,
+          "delivery_bytes_s": 3211985.5,
+          "bw_bytes_s": 4102188,
+          "recovery_samples": 149,
+          "app_limited_samples": 10,
+          "n": 160
+        }
+      ],
+      "rust_outer_and_middle": {
+        "client_unique": 663572,
+        "client_lagged32": 377274,
+        "client_ingress_full": 0,
+        "server_unique": 251290,
+        "server_lagged32": 45920,
+        "server_replay_duplicate": 23448,
+        "middle_client_ack_only": 252936,
+        "middle_client_data_in": 663219
+      }
+    },
+    {
+      "name": "TRACE",
+      "run": 46166906984,
+      "artifacts": {
+        "summary": 15272725663,
+        "client": 15272630915,
+        "server": 15272865311,
+        "relay": 15272596987
+      },
+      "network": "internet",
+      "order": [
+        "A",
+        "T",
+        "U"
+      ],
+      "first180_mbps": [
+        70.223102,
+        24.5332004,
+        23.464911333333333
+      ],
+      "cpu_s_per_gib": [
+        66.85581345153209,
+        106.53824660103142,
+        102.57616121897273
+      ],
+      "rtt_mean_ms": [
+        425.576,
+        429.987,
+        433.001
+      ],
+      "loss_ratio_client_server": [
+        [
+          0.009979682,
+          0.009964418
+        ],
+        [
+          0.010368222,
+          0.010299094
+        ],
+        [
+          0.009884124,
+          0.010170744
+        ]
+      ],
+      "receiver30s_mbps": [
+        [
+          56.547,
+          74.081,
+          78.284,
+          77.083,
+          68.2,
+          67.144
+        ],
+        [
+          25.212,
+          22.126,
+          24.399,
+          22.021,
+          28.519,
+          24.922
+        ],
+        [
+          22.404,
+          23.542,
+          25.224,
+          27.175,
+          20.778,
+          21.667
+        ]
+      ],
+      "rust_retired": [
+        {
+          "sent": 655845275,
+          "retrans": 96692123,
+          "retrans_ratio": 0.1474313022991589,
+          "dsack": 16703,
+          "rto": 2,
+          "reord": 382821,
+          "recoveries": 103
+        },
+        {
+          "sent": 614226264,
+          "retrans": 80894296,
+          "retrans_ratio": 0.13170113481178006,
+          "dsack": 14591,
+          "rto": 4,
+          "reord": 372211,
+          "recoveries": 108
+        }
+      ],
+      "rust_late": [
+        {
+          "cwnd": 2928808,
+          "inflight": 1861933.5,
+          "peer_window": 15757312,
+          "pacing_bytes_s": 4012340,
+          "delivery_bytes_s": 3189497,
+          "bw_bytes_s": 4073907.5,
+          "recovery_samples": 148,
+          "app_limited_samples": 10,
+          "n": 160
+        },
+        {
+          "cwnd": 2841518.5,
+          "inflight": 1709494.5,
+          "peer_window": 10757120,
+          "pacing_bytes_s": 3750461,
+          "delivery_bytes_s": 3113212.5,
+          "bw_bytes_s": 3866796,
+          "recovery_samples": 152,
+          "app_limited_samples": 9,
+          "n": 160
+        }
+      ]
+    },
+    {
+      "name": "V3",
+      "run": 46167017952,
+      "artifacts": {
+        "summary": 15273630139,
+        "client": 15273426188,
+        "server": 15273186773,
+        "relay": 15273470944
+      },
+      "network": "internet",
+      "order": [
+        "A",
+        "V",
+        "W"
+      ],
+      "first180_mbps": [
+        70.65724942222222,
+        2.8796650222222224,
+        3.1763509777777776
+      ],
+      "cpu_s_per_gib": [
+        75.96365294028263,
+        264.9562970106075,
+        233.72777484608622
+      ],
+      "rtt_mean_ms": [
+        457.301,
+        451.986,
+        451.197
+      ],
+      "loss_ratio_client_server": [
+        [
+          0.010031063,
+          0.009807916
+        ],
+        [
+          0.011472477,
+          0.010226745
+        ],
+        [
+          0.010665258,
+          0.011086102
+        ]
+      ],
+      "receiver30s_mbps": [
+        [
+          46.733,
+          76.468,
+          78.667,
+          77.651,
+          69.801,
+          74.623
+        ],
+        [
+          7.4,
+          2.834,
+          2.045,
+          1.419,
+          1.968,
+          1.612
+        ],
+        [
+          9.169,
+          5.027,
+          1.533,
+          0.854,
+          1.314,
+          1.161
+        ]
+      ],
+      "rust_retired": [
+        {
+          "sent": 71354933,
+          "retrans": 3394101,
+          "retrans_ratio": 0.04756645206295688,
+          "dsack": 384,
+          "rto": 1,
+          "reord": 33764,
+          "recoveries": 109
+        },
+        {
+          "sent": 78593990,
+          "retrans": 4079558,
+          "retrans_ratio": 0.051906742487561705,
+          "dsack": 538,
+          "rto": 2,
+          "reord": 40699,
+          "recoveries": 103
+        }
+      ],
+      "rust_late": [
+        {
+          "cwnd": 119345,
+          "inflight": 118736.5,
+          "peer_window": 9150464,
+          "pacing_bytes_s": 301499,
+          "delivery_bytes_s": 236657,
+          "bw_bytes_s": 298026,
+          "recovery_samples": 96,
+          "app_limited_samples": 14,
+          "n": 160
+        },
+        {
+          "cwnd": 88145,
+          "inflight": 87108,
+          "peer_window": 5609472,
+          "pacing_bytes_s": 227565,
+          "delivery_bytes_s": 184623,
+          "bw_bytes_s": 210764,
+          "recovery_samples": 83,
+          "app_limited_samples": 16,
+          "n": 160
+        }
+      ]
+    }
+  ],
+  "trace": {
+    "server_events": {
+      "m4": 4625,
+      "generate": 605,
+      "ack_delivery": 604,
+      "ack_rate": 568
+    },
+    "client_peer_receive": 4371,
+    "trace_off_events": 0,
+    "matched_copied": 605,
+    "unmatched": 0,
+    "ambiguous": 0,
+    "not_copied": 0,
+    "method": "Exact seq,len,src,dst, first following M4 before next same-tuple generation; all unique. Same server monotonic time. Peer receive matching seq/len/ports/TSval. ACK scoreboard delivery matching seq,len,TSval,book time; same ACK timestamp rate sample, not necessarily selected same segment. Quantiles nearest lower rank. M4 copied-prefix pre-syscall not NIC completion.",
+    "generate_to_m4_us": {
+      "min": 20.719,
+      "p50": 33.274,
+      "p95": 51.077,
+      "p99": 66.715,
+      "max": 102.049
+    },
+    "book_to_m4_us": {
+      "min": 27.598,
+      "p50": 40.93,
+      "p95": 66.18,
+      "p99": 84.958,
+      "max": 321.55
+    },
+    "book_gt1ms": 0,
+    "book_to_m4_by_30s_count": [
+      113,
+      97,
+      117,
+      122,
+      75,
+      80,
+      1
+    ],
+    "book_to_m4_by_30s_p99_us": [
+      91.894,
+      103.905,
+      72.671,
+      84.506,
+      81.658,
+      58.544,
+      40.126
+    ],
+    "peer_exact_ts": 499,
+    "ack_exact_book": 604,
+    "both_and_rate": 499,
+    "ecr_exact": 24,
+    "ack_sample_delivery_mbps_median": 24.461,
+    "conclusion": "Local retransmission generation/book-to-submission delay tens of us, not ms; deprioritize as primary explanation under observed workload. No proof ACK specifically caused by retransmission when ECR differs or old original received. No cross-host one-way time."
+  },
+  "bbrv3": {
+    "max_bw_median_bytes_s": [
+      352416,
+      257940
+    ],
+    "inflight_longterm_median": [
+      152439,
+      94367
+    ],
+    "max_bw_at_15_30_60_90_120_150_175": [
+      [
+        2271857,
+        765280,
+        298026,
+        339735,
+        199899,
+        414803,
+        243388
+      ],
+      [
+        2168619,
+        1538794,
+        493254,
+        208164,
+        120275,
+        207546,
+        257940
+      ]
+    ],
+    "inflight_longterm_same_bins": [
+      [
+        826489,
+        353617,
+        103700,
+        152439,
+        59523,
+        199727,
+        113033
+      ],
+      [
+        949892,
+        531981,
+        139995,
+        92293,
+        56022,
+        71553,
+        102663
+      ]
+    ],
+    "decision": "Correctness PASS; no sustained performance recovery. W startup lifts mean but last120s lower than V; fixed-order stochastic experiment not causal regression proof."
+  },
+  "decision": "Jitter profile is dominant observed trigger in both IID and GE; not proven whether forward jitter, reverse jitter, FIFO or outer once-only repair interaction. Fixed no-jitter runs recovery still >89% yet high throughput, so Recovery occupancy not sufficient explanation. No-jitter CPU/GiB still +19.6/+28.3%, N2 local ingress1110, L2 not qualified. Next controlled forward-only/reverse-only and zero-loss jitter, same frozen binaries with FIFO and no seed shopping, correlate per-tap outer PN first/repair and inner sequence arrival before changing timing or outer behavior. No new dispatch requested in this acceptance."
+}
