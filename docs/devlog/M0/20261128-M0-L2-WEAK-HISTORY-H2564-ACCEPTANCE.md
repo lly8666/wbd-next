@@ -1,0 +1,11 @@
+# H2565 — H2564 acceptance and native-admission history
+
+AG/AH both completed success. 8 ZIP CRC clean, summary/client and client/server build receipts byte-identical, four measured hash/EOF/Stop, two natural retirement, sixteen valid sparse forward taps zero capture drops, no Rust ingress or Shared-TUN queue-full. Full docs/evidence/M0/20261128-L2-WEAK-HISTORY-H2564-RESULT.json.
+
+First180s A/G 62.878/21.712M (34.53%), A/H 69.420/18.244M (26.28%). CPU/GiB88.847/155.165 and81.557/135.360. RTT460.553/452.662 and459.618/450.987ms, actual directional losses near1%. G/H late server-middle 160 CloseWait samples: Recovery151/142, Loss3/10, Disorder6/8, Open0/0. cwnd medians2.830/2.313MB; inflight1.776/1.524MB; peer window41.918/15.653MB; send_queued131072/5639879B; G pending full84/160, H no limit field. app-limited9/12. Rust retired retrans14.108/12.737%, DSACK13956/10694, RTO3/5. Sampled recovery dominance is not exact dwell time or proof of erroneous RACK; true losses, ACK feedback and conservation/recovery progress need distinction. Both earlier producer and relay-credit-free profiles still slow. Do not remove real credit or enlarge queues. Compare older native-admission and M4 boundaries.
+
+Continue historical rollback authorized earlier: I exact 9ede62e1aa3e2a1396c73d899f78e21db1db4920 (native admission lifecycle before actual M4 clock), native run45925278759 artifact15166476557; J exact 65aae40cdbd99c0a9957518db1748ad533181bdc (Linux parity consolidated before bounded native admission), run45916282014 artifact15162850992. Both native runs success; historical governance red separate. Older parity was opt-in, set WBD_M0_LINUX_PARITY=1 with BBR1 ACK2, original default owner/ingress and no later GSO. Both before later cap/credit/service fields. Same A frozen splice, independent 180s A/I A/J, same GE1% 400ms/jitter/FIFO/Normal1160 repair ON. Source lacks later natural-retirement instrumentation; live periodic bulk TCP sample plus unchanged application/hash/EOF/Stop/path/profile/fq checks only, explicitly MEASURED_LIVE_ONLY, no retired recovery qualification. Other historical arms unchanged. No production code/default/protocol changes. L2 OPEN.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Archive H2564 and continue exact native-admission historical 180s weak diagnostics with scoped live-only receipts."}
+```
