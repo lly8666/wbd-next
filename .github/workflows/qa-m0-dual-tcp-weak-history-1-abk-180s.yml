@@ -1,0 +1,16 @@
+name: M0 H2566 weak 1% ABK 180s same binary RACK
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-weak-history-1-abk-180s.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2559-weak-history-1
+  cancel-in-progress: false
+jobs:
+  paired:
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: 'ABK'
+      loss: 1
+    secrets: inherit
