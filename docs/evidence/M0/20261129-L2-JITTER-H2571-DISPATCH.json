@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "source": "c2b6196439eb2457e03589ac4fe368aea82f204e",
+  "frozen_splice": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "frozen_bbr1": "172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
+  "runs": [
+    {
+      "id": 46198534222,
+      "case": "J1",
+      "loss_pct": 1,
+      "forward_jitter_ms": 15,
+      "reverse_jitter_ms": 0,
+      "profile": "iid-forward",
+      "arm": "M"
+    },
+    {
+      "id": 46198534104,
+      "case": "J2",
+      "loss_pct": 1,
+      "forward_jitter_ms": 0,
+      "reverse_jitter_ms": 10,
+      "profile": "iid-reverse",
+      "arm": "M"
+    },
+    {
+      "id": 46198534117,
+      "case": "J3",
+      "loss_pct": 0,
+      "forward_jitter_ms": 15,
+      "reverse_jitter_ms": 0,
+      "profile": "iid-forward",
+      "arm": "M"
+    },
+    {
+      "id": 46198534128,
+      "case": "J4",
+      "loss_pct": 0,
+      "forward_jitter_ms": 15,
+      "reverse_jitter_ms": 10,
+      "profile": "iid-jitter",
+      "arm": "M"
+    },
+    {
+      "id": 46198534102,
+      "case": "J5",
+      "loss_pct": 1,
+      "forward_jitter_ms": 15,
+      "reverse_jitter_ms": 10,
+      "profile": "iid-ordered",
+      "netem_rate": "10gbit",
+      "arm": "M"
+    },
+    {
+      "id": 46198534162,
+      "case": "J6",
+      "loss_pct": 0,
+      "forward_jitter_ms": 15,
+      "reverse_jitter_ms": 0,
+      "profile": "iid-forward",
+      "arm": "TRACE"
+    }
+  ],
+  "native_build": 46198534083,
+  "scope": "180s per leg same three ARM VMs within each scenario, added400ms, 1160 Normal repair ON, same frozen binaries J1-J5. J6 current same binary trace off/on. No product behavior or outer changes.",
+  "limitations": "No new measurement accepted. J5 rate branch preserves deadline ordering by clamping, not a distribution-matched or already verified ordered path. Actual captures must establish order and local delay. J6 dense opt-in ACK logs can perturb performance, sparse sequence intersection and unknown attempt matches retained. No cross-host monotonic arithmetic."
+}
