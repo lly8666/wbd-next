@@ -7312,8 +7312,18 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         slab,n,scoped,ifindex,destination,15,loop_now()
                     )
                 };
-                if let Ok((pn,_,_))=result{
-                    if let Some(i)=native_receipt{native_clock_receipts[i].pn=Some(wbd_types::RecordPn(pn));}
+                if let Ok((pn,_seal_seq,_))=result{
+                    if let Some(i)=native_receipt{
+                        native_clock_receipts[i].pn=Some(wbd_types::RecordPn(pn));
+                        #[cfg(feature="m0_v4_probe")]
+                        {
+                            let r=&native_clock_receipts[i];
+                            let seq=u32::from_be_bytes(r.header[24..28].try_into().unwrap());
+                            if crate::v4_rust_tcp::m0_trace_seq(seq){
+                                eprintln!("WBD_M0_RETRANS_TRACE event=seal seq={} len={} src={} dst={} pn={} seal_seq={} at={:?}",seq,r.len-20-usize::from(r.header[32]>>4)*4,u16::from_be_bytes(r.header[20..22].try_into().unwrap()),u16::from_be_bytes(r.header[22..24].try_into().unwrap()),pn,_seal_seq,Instant::now());
+                            }
+                        }
+                    }
                     accepted+=1;
                     #[cfg(feature="fec2_product_record")]
                     match proto{
@@ -9097,7 +9107,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 let src=u16::from_be_bytes(receipt.header[20..22].try_into().unwrap());
                                 let dst=u16::from_be_bytes(receipt.header[22..24].try_into().unwrap());
                                 let len=receipt.len-20-usize::from(receipt.header[32]>>4)*4;
-                                eprintln!("WBD_M0_RETRANS_TRACE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?}",seq,len,src,dst,receipt.at,receipt.copied,receipt.edt);
+                                eprintln!("WBD_M0_RETRANS_TRACE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,receipt.edt,receipt.pn);
                             }
                         }
                         if owner.admit_header_at(false,&receipt.header,receipt.len,receipt.at,receipt.edt).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}

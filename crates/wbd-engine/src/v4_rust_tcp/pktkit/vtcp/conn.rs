@@ -2271,6 +2271,10 @@ impl Conn {
             ..Default::default()
         };
         self.add_options(&mut seg);
+        #[cfg(feature="m0_v4_probe")]
+        if self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_enabled(){
+            eprintln!("WBD_M0_RETRANS_TRACE event=ack_emit seq={} ack={} src={} dst={} at={:?} timestamps={:?} sacks={:?} window={}",seg.seq,seg.ack,seg.src_port,seg.dst_port,self.now,get_timestamp(&seg.options),get_sack_blocks(&seg.options),seg.window);
+        }
         self.queue_seg(seg);
     }
 
@@ -2876,7 +2880,7 @@ impl Conn {
         self.note_alive();
         #[cfg(feature="m0_v4_probe")]
         if self.cfg.native_owner_turn&&!seg.payload.is_empty()&&crate::v4_rust_tcp::m0_trace_seq(seg.seq){
-            eprintln!("WBD_M0_RETRANS_TRACE event=peer_receive seq={} len={} src={} dst={} at={:?} timestamps={:?}",seg.seq,seg.payload.len(),seg.src_port,seg.dst_port,self.now,get_timestamp(&seg.options));
+            eprintln!("WBD_M0_RETRANS_TRACE event=peer_receive seq={} len={} src={} dst={} at={:?} timestamps={:?} rcv_nxt={}",seg.seq,seg.payload.len(),seg.src_port,seg.dst_port,self.now,get_timestamp(&seg.options),self.recv_buf.as_ref().map(|r|r.nxt()).unwrap_or(0));
         }
 
         if self.cfg.autotune && self.cfg.linux_parity && self.ts_ok {
@@ -3452,6 +3456,10 @@ impl Conn {
         let ecr = self.ts_echo(seg);
         let flight = if self.cfg.linux_parity&&self.cc.as_bbr1().is_some(){self.score.admitted_pipe()}else{self.send_buf.as_ref().unwrap().unacked() as u32};
         let advanced = seq_after(ack, una);
+        #[cfg(feature="m0_v4_probe")]
+        if self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_enabled(){
+            eprintln!("WBD_M0_RETRANS_TRACE event=ack_input seq={} ack={} src={} dst={} at={:?} timestamps={:?} sacks={:?} window={} una={} flight={}",seg.seq,ack,seg.src_port,seg.dst_port,now,get_timestamp(opts),get_sack_blocks(opts),seg.window,una,flight);
+        }
 
         // The scoreboard: what this ACK says reached the receiver.
         self.score.begin_ack();

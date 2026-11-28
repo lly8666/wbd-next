@@ -13,8 +13,8 @@ N=h.NODE;ORIGIN=fixture.ORIGIN
 ARM=os.environ["WBD_M0_WEAK_ARM"]
 LOSS=float(os.environ["WBD_M0_WEAK_LOSS"])
 NET=os.environ.get("WBD_M0_WEAK_NET","internet")
-assert NET in ("internet","ge-fixed","iid-fixed","iid-jitter")
-assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3") and LOSS in (1.,3.,5.)
+assert NET in ("internet","ge-fixed","iid-fixed","iid-jitter","iid-forward","iid-reverse","iid-ordered")
+assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3") and LOSS in (0.,1.,3.,5.)
 ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W")}.get(ARM,("A",ARM))
 DURATION=180 if ARM in ("ABC","E","F","G","H","I","J","ABK","M","TRACE","V3") else 60
 CASES=tuple(range(len(ORDER)))
@@ -411,6 +411,8 @@ def client_case(i):
             observed[role]={"emitted":emitted,"drops":dropped,"loss_ratio":dropped/(emitted+dropped)}
         row["relay_observed_loss"]=observed
         if loss_for(i):assert all(q["drops"]>0 for q in observed.values()),observed
+        # Zero configured loss is not a claim of zero actual qdisc drops.
+        # Preserve the counter to distinguish unintended queue overflow.
         row["endpoint_path_samples"]=[x["paths"] for x in (pre,post,before,after)]
         row["endpoint_direct_snapshots"]=all(all(y["direct"] for y in x.values()) for x in row["endpoint_path_samples"])
         row.update(status="MEASURED",mbps=r["mbps"],bytes=r["received_bytes"],seconds=r["seconds"],
@@ -475,7 +477,7 @@ def client():
             "real_three_runner_l3_relay":True,"all_three_distinct_native_machines":distinct,"architecture":"aarch64","added_rtt_ms":400,
             "planned_source_seconds":DURATION,"application_offer":"saturated","outer_mtu":1160,"product_tun_fq_maxrate_mbps":0,
             "initial_rust_bbr_pacing_bytes_s":({k:75000000 if k=="C" else None for k in ORDER[1:]} if ARM=="ABC" else ({"V":75000000,"W":75000000} if ARM=="V3" else (75000000 if ARM in ("C","D") else None))),"kernel_cc":"bbr","server_native_feedback_mode":0 if ARM in ("E","F","G","H","I","J") else 2,"client_native_feedback_mode":0,
-            "loss_target_pct_per_direction":LOSS,"loss_model":"Gilbert-Elliott" if NET in ("internet","ge-fixed") else "IID","jitter_model":"paretonormal 50% correlation; FIFO; 15ms forward/10ms reverse" if NET in ("internet","iid-jitter") else "none; FIFO","network_profile":NET,
+            "loss_target_pct_per_direction":LOSS,"loss_model":"Gilbert-Elliott" if NET in ("internet","ge-fixed") else "IID","jitter_model":{"internet":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-jitter":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-reverse":"paretonormal 50% corr; 0/10ms; time-sorted netem","iid-ordered":"paretonormal 50% corr; 15/10ms; 10gbit netem rate deadline clamp"}.get(NET,"fixed delay"),"network_profile":NET,
             "edt_product_enabled_by_arm":{k:False for k in ORDER},"endpoint_wan_qdisc":"fq all arms","server_middle_ack_ratio":2,"client_middle_ack_ratio_by_arm":{k:int(ack_for(k)) for k in ORDER[1:]},"client_ready_group_by_arm":{k:False for k in ORDER},"order":list(ORDER),**({"server_rack_keep_reo_window_by_arm":{"B":False,"K":True},"client_rack_keep_reo_window_by_arm":{"B":False,"K":False}} if ARM=="ABK" else {}),"profiles":{k:PROFILES[k] for k in SOURCES},
             "status":("MEASURED_WEAK_HISTORY_ABC" if ARM=="ABC" else ("MEASURED_WEAK_HISTORY_ABK" if ARM=="ABK" else ("MEASURED_WEAK_HISTORY_TRACE" if ARM=="TRACE" else ("MEASURED_WEAK_HISTORY_V3" if ARM=="V3" else ("MEASURED_WEAK_HISTORY_AB_LIVE_ONLY" if ARM in ("I","J") else "MEASURED_WEAK_HISTORY_AB"))))) if complete else "INCOMPLETE","rows":rows}
         save(OUT/"summary.json",summary)

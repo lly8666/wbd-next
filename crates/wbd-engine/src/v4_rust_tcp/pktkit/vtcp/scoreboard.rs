@@ -883,6 +883,13 @@ impl Scoreboard {
         if s.has(LOST) || s.has(SACKED) || s.has(NATIVE_PENDING) {
             return false;
         }
+        #[cfg(feature="m0_v4_probe")]
+        {
+            let seq=self.una.wrapping_add(s.start.saturating_sub(self.una_off) as u32);
+            if crate::v4_rust_tcp::m0_trace_seq(seq){
+                eprintln!("WBD_M0_RETRANS_TRACE event=mark_lost seq={} len={} at={:?} book_xmit={:?} tsval={} retrans={} tx={}",seq,s.len(),Instant::now(),self.epoch+Duration::from_nanos(s.xmit),s.tsval,s.has(RETRANS),s.tx);
+            }
+        }
         s.flags |= LOST;
         let (start, len, rate) = (s.start, s.len(), s.rate);
         self.lost += len;
@@ -930,6 +937,13 @@ impl Scoreboard {
             if due <= now {
                 for i in live {
                     if self.segs[i].tx == rec.tx {
+                        #[cfg(feature="m0_v4_probe")]
+                        {
+                            let s=&self.segs[i];let seq=self.seq_of(s.start);
+                            if !s.has(LOST)&&!s.has(SACKED)&&!s.has(NATIVE_PENDING)&&crate::v4_rust_tcp::m0_trace_seq(seq){
+                                eprintln!("WBD_M0_RETRANS_TRACE event=rack_due seq={} len={} at={:?} book_xmit={:?} tsval={} rack_xmit={:?} rack_end={} rack_rtt_ns={} reo_ns={} tx={}",seq,s.len(),self.epoch+Duration::from_nanos(now),self.epoch+Duration::from_nanos(s.xmit),s.tsval,self.epoch+Duration::from_nanos(rack_xmit),self.seq_of(rack_end),rack_rtt,reo,s.tx);
+                            }
+                        }
                         marked |= self.mark_lost(i);
                     }
                 }

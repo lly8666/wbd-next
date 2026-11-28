@@ -1,0 +1,17 @@
+name: M0 H2571 j5-ordered 180s
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-jitter-j5-ordered.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2571-jitter-c
+  cancel-in-progress: false
+jobs:
+  paired:
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: 'M'
+      loss: 1
+      network: 'iid-ordered'
+    secrets: inherit

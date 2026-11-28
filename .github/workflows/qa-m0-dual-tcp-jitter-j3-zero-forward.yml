@@ -1,0 +1,17 @@
+name: M0 H2571 j3-zero-forward 180s
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-jitter-j3-zero-forward.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2571-jitter-a
+  cancel-in-progress: false
+jobs:
+  paired:
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: 'M'
+      loss: 0
+      network: 'iid-forward'
+    secrets: inherit
