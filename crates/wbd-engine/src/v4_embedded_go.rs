@@ -9090,6 +9090,16 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         if let Some(edt)=receipt.edt.filter(|&t|t>receipt.at){
                             edt_copied+=1;edt_max_delay_ns=edt_max_delay_ns.max(edt.duration_since(receipt.at).as_nanos() as u64);
                         }
+                        #[cfg(feature="m0_v4_probe")]
+                        {
+                            let seq=u32::from_be_bytes(receipt.header[24..28].try_into().unwrap());
+                            if crate::v4_rust_tcp::m0_trace_seq(seq){
+                                let src=u16::from_be_bytes(receipt.header[20..22].try_into().unwrap());
+                                let dst=u16::from_be_bytes(receipt.header[22..24].try_into().unwrap());
+                                let len=receipt.len-20-usize::from(receipt.header[32]>>4)*4;
+                                eprintln!("WBD_M0_RETRANS_TRACE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?}",seq,len,src,dst,receipt.at,receipt.copied,receipt.edt);
+                            }
+                        }
                         if owner.admit_header_at(false,&receipt.header,receipt.len,receipt.at,receipt.edt).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
                     }
                 }

@@ -222,6 +222,8 @@ pub(crate) struct Scoreboard {
     /// Segments marked lost since last taken, with their size, for a
     /// controller that reacts to each loss (BBR); `None` when none does.
     lost_log: Option<Vec<(TxState, u32)>>,
+    #[cfg(feature="m0_v4_probe")]
+    m0_trace_ack_at: Option<Instant>,
 }
 
 impl Scoreboard {
@@ -259,6 +261,8 @@ impl Scoreboard {
             rate: Rate::default(),
             mss: u64::from(super::options::MIN_MSS),
             lost_log: None,
+            #[cfg(feature="m0_v4_probe")]
+            m0_trace_ack_at: None,
         }
     }
 
@@ -413,7 +417,7 @@ impl Scoreboard {
             let rec=TxRec{start,end,xmit,tx};
             // A real immediate retransmission can precede a previously
             // accepted future EDT. RACK's scan is in transmission-time order.
-            if self.tq.back().is_some_and(|last|last.xmit>xmit){
+            if self.tq.back().is_some_and(|last|(last.xmit,last.end)>(xmit,end)){
                 let i=self.tq.partition_point(|r|(r.xmit,r.end)<=(xmit,end));
                 self.tq.insert(i,rec);
             }else{self.tq.push_back(rec);}
@@ -528,11 +532,19 @@ impl Scoreboard {
     /// Start of an ACK's processing.
     pub fn begin_ack(&mut self) {
         self.rack.rtt_from = None;
+        #[cfg(feature="m0_v4_probe")]
+        { self.m0_trace_ack_at=None; }
     }
 
     /// RACK steps 2 and 3 (RFC 8985 §6.2) for a segment just delivered.
     fn rack_delivered(&mut self, s: &Seg, now: u64, ecr: Option<u32>) {
         let retrans = s.has(RETRANS);
+        #[cfg(feature="m0_v4_probe")]
+        if retrans && crate::v4_rust_tcp::m0_trace_seq(self.seq_of(s.start)) {
+            let at=self.epoch+Duration::from_nanos(now);
+            self.m0_trace_ack_at=Some(at);
+            eprintln!("WBD_M0_RETRANS_TRACE event=ack_delivery seq={} len={} at={:?} book_xmit={:?} tsval={} ecr={:?} tx_state={:?}",self.seq_of(s.start),s.len(),at,self.epoch+Duration::from_nanos(s.xmit),s.tsval,ecr,s.rate);
+        }
         // Step 3: an original delivered below the forward-most delivery
         // arrived out of order. Segments go by in ascending order within
         // each call, and ACKed ones come before SACKed ones.
@@ -772,7 +784,12 @@ impl Scoreboard {
     /// anything; see [`Rate::sample`].
     pub fn rate_sample(&mut self) -> Option<RateSample> {
         let min_rtt = self.rack.min_rtt.get();
-        self.rate.sample(min_rtt)
+        let sample=self.rate.sample(min_rtt);
+        #[cfg(feature="m0_v4_probe")]
+        if let Some(at)=self.m0_trace_ack_at.take(){
+            eprintln!("WBD_M0_RETRANS_TRACE event=ack_rate at={:?} una={} sample={:?}",at,self.una,sample);
+        }
+        sample
     }
 
     /// The connection's delivery state.
@@ -1666,6 +1683,22 @@ mod tests {
             b.detect_loss(later, Duration::ZERO).0,
             "segment 0 forgotten"
         );
+        assert_eq!(b.next_lost(MSS), Some((seq(0), MSS, false)));
+        b.check();
+    }
+
+    #[test]
+    fn rack_equal_timestamp_retransmission_is_not_hidden_by_later_sequence() {
+        let t0 = Instant::now();
+        let mut b = board(2, t0);
+        let sent = t0 + Duration::from_millis(1);
+        b.mark_range_lost(seq(0), seq(1));
+        b.on_retransmit(seq(0), MSS, sent, 2);
+        let ack_at = sent + Duration::from_millis(100);
+        b.begin_ack();
+        b.sack(&[blk(1, 2)], ack_at, None);
+        assert_eq!(b.detect_loss(ack_at, Duration::ZERO), (true, None));
+        assert_eq!(b.lost_bytes(), MSS);
         assert_eq!(b.next_lost(MSS), Some((seq(0), MSS, false)));
         b.check();
     }

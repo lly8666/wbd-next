@@ -2874,6 +2874,10 @@ impl Conn {
             return self.take_outgoing();
         }
         self.note_alive();
+        #[cfg(feature="m0_v4_probe")]
+        if self.cfg.native_owner_turn&&!seg.payload.is_empty()&&crate::v4_rust_tcp::m0_trace_seq(seg.seq){
+            eprintln!("WBD_M0_RETRANS_TRACE event=peer_receive seq={} len={} src={} dst={} at={:?} timestamps={:?}",seg.seq,seg.payload.len(),seg.src_port,seg.dst_port,self.now,get_timestamp(&seg.options));
+        }
 
         if self.cfg.autotune && self.cfg.linux_parity && self.ts_ok {
             // Measure before adding this segment to the readable queue,
@@ -4470,6 +4474,10 @@ impl Conn {
         let payload=if fin{&[][..]}else{self.send_buf.as_ref().unwrap().data_at(seq,payload_len)};
         self.outgoing.push(seg.marshal_payload(payload));
         let tsval = self.ts_now();
+        #[cfg(feature="m0_v4_probe")]
+        if !fin&&self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_seq(seq){
+            eprintln!("WBD_M0_RETRANS_TRACE event=generate seq={} len={} src={} dst={} at={:?} book_at={:?} tsval={}",seq,len,self.cfg.local_port,self.cfg.remote_port,Instant::now(),self.now,tsval);
+        }
         self.score.on_retransmit(seq, len, self.now, tsval);
         self.note_sent(len);
         self.stats.total_retrans += 1;

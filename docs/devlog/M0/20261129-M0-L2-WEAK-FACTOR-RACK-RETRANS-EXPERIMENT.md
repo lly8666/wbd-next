@@ -1,0 +1,13 @@
+# H2568 — weak path factorial and RACK/clock experiment
+
+User explicitly authorized all proposed experiments together. One existing work branch; no new branch, no outer change. Four independent same-three ARM A/B pairs 180s saturated source, 1% per direction, 200ms each way, frozen splice A 26b11e2 artifact15264725995 and B 172fca3 artifact15253986117. Matrix IID vs GE and jitter fixed vs existing paretonormal 15/10ms 50% correlated; all FIFO 65536, no rate cap, Normal repair ON 1160, same ACK2 service-epoch profile. Four wrappers two concurrency groups (two per group, no third pending cancellation). Existing netem receipt/real path/hash/Stop/native retirement gates preserved. Actual seeds unavailable; no seed shopping. New profile readbacks required before inference.
+
+Current source: fix RACK tx-queue same-time tie ordering by (xmit,end), retain fast append else partition insert. Regression drives two segments, first retransmitted at same timestamp as second, SACK second and detect first overdue, must mark exactly MSS and no next timer. Native core workflow on both ISA gates source. Other agent's observation confirmed from exact c878ccb scoreboard. No claim of throughput gain.
+
+Clock diagnostic: current fixed-order BBR1 unseeded, server service epoch2/client0, ACK2, no EDT/ready-only GSO. A/T/U same three hosts (A splice; T/U exact same current binary, trace off/on), 180s each original GE+jitter. Explicit feature+env scoped 1/128 stable sequence sample, generation log at actual Instant and TCP book timestamp; M4 receipt pre-syscall time only counted when copied prefix true, peer received header sample, sender scoreboard ACK/SACK delivery + corresponding rate sample. Matching seq/len/ports and chronological attempts offline; ambiguous matches/ECR or split segments reported separately. Monotonic times only compared within host; cross-host timestamps not one-way delay. M4 receipt not NIC completion. Trace instrumentation can perturb U; T is control, not proof of identical throughput. No change to retransmission time semantics until measured. Current source differs from frozen B historical source; only compare T/U as isolated trace. Native core exact successful source artifact reused once, no duplicate build. Trace temporary, remove after measurement.
+
+BBRv3 independent clamp and regression follows in next commit, distinct from BBR1 result. L2 OPEN, no defaults or outer/protocol changes.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Fix provable RACK equal-time ordering, add scoped retransmit trace and frozen 2x2 weak-path experiments."}
+```

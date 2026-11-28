@@ -13,6 +13,14 @@ pub(crate) use flow::ClientOutput;
 use pktkit::vtcp::Conn;
 use pktkit::vtcp::ecn::IpEcn;
 
+// Temporary M0 research probe: stable sequence selection across the two hosts.
+#[cfg(feature="m0_v4_probe")]
+pub(crate) fn m0_trace_seq(seq:u32)->bool{
+    static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
+    seq.wrapping_mul(0x9e3779b9).rotate_left(13)&127==0 &&
+        *ENABLED.get_or_init(||std::env::var_os("WBD_M0_TRACE_RETRANS").as_deref()==Some(std::ffi::OsStr::new("1")))
+}
+
 pub(crate) struct Segments {
     pub(crate) packets: Vec<Vec<u8>>,
     pub(crate) ecn: Vec<IpEcn>,

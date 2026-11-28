@@ -4,6 +4,7 @@ on:
     inputs:
       arm: {required: true, type: string}
       loss: {required: true, type: number}
+      network: {required: false, type: string, default: internet}
 permissions:
   contents: read
   actions: read
@@ -11,6 +12,7 @@ env:
   WBD_DUAL_TCP_ARM: '1'
   WBD_M0_WEAK_ARM: ${{ inputs.arm }}
   WBD_M0_WEAK_LOSS: ${{ inputs.loss }}
+  WBD_M0_WEAK_NET: ${{ inputs.network }}
   WBD_H2442_ARM_SERVER: '1'
   WBD_H2418_DIAG: '1'
   WBD_H2228_MODE: normal
@@ -18,7 +20,7 @@ env:
 jobs:
   prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     outputs:
       candidate_run: ${{ steps.qualified.outputs.run }}
       baseline_run: ${{ steps.qualified.outputs.baseline_run }}
@@ -36,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$WBD_M0_WEAK_ARM" in
-            B|ABC|ABK) run=46120199788; source=172fca30ceb2ed9b0840465d5d24ab7b009bc13d; artifact=15253986117;;
+            B|ABC|ABK|M) run=46120199788; source=172fca30ceb2ed9b0840465d5d24ab7b009bc13d; artifact=15253986117;;
             C) run=46128656990; source=a8a8358f65f90d40e7f7e61593e7333a21f1fb92; artifact=15256882872;;
             D) run=46134184084; source=cdd60c2d554a469db1dcb19351e88ebe4d65239b; artifact=15259306040;;
             E) run=46102235913; source=db760553eaf5b20e01d1c9c6452ab45281cc3812; artifact=15245593139;;
@@ -45,6 +47,22 @@ jobs:
             H) run=45985127583; source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6; artifact=15191328068;;
             I) run=45925278759; source=9ede62e1aa3e2a1396c73d899f78e21db1db4920; artifact=15166476557;;
             J) run=45916282014; source=65aae40cdbd99c0a9957518db1748ad533181bdc; artifact=15162850992;;
+            TRACE)
+              source="$GITHUB_SHA"
+              for i in $(seq 1 160);do
+                runs=$(gh run list -R "$GITHUB_REPOSITORY" --workflow qa-m0-dual-rust-tcp-core.yml --commit "$source" --branch experiment/m0-dual-rust-tcp --limit 5 --json databaseId,status,conclusion)
+                count=$(jq 'length' <<<"$runs")
+                test "$count" -le 1 || { echo AMBIGUOUS_NATIVE_BUILD;exit 2; }
+                if test "$count" = 1 && test "$(jq -r '.[0].status' <<<"$runs")" = completed;then
+                  test "$(jq -r '.[0].conclusion' <<<"$runs")" = success
+                  run=$(jq -r '.[0].databaseId' <<<"$runs")
+                  break
+                fi
+                sleep 15
+              done
+              test -n "${run:-}"
+              artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')
+              test -n "$artifact";;
             *) exit 2;;
           esac
           test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$source"
@@ -213,7 +231,7 @@ jobs:
           done
           test "$(jq -r .source_sha bundles/A/manifest.json)" = "26b11e2da236e909b73f461964c52d5a86d42dca"
           case "$WBD_M0_WEAK_ARM" in
-            B|ABC|ABK) source=172fca30ceb2ed9b0840465d5d24ab7b009bc13d;;
+            B|ABC|ABK|M) source=172fca30ceb2ed9b0840465d5d24ab7b009bc13d;;
             C) source=a8a8358f65f90d40e7f7e61593e7333a21f1fb92;;
             D) source=cdd60c2d554a469db1dcb19351e88ebe4d65239b;;
             E) source=db760553eaf5b20e01d1c9c6452ab45281cc3812;;
@@ -222,6 +240,7 @@ jobs:
             H) source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6;;
             I) source=9ede62e1aa3e2a1396c73d899f78e21db1db4920;;
             J) source=65aae40cdbd99c0a9957518db1748ad533181bdc;;
+            TRACE) source="$GITHUB_SHA";;
             *) exit 2;;
           esac
           test "$(jq -r .source_sha bundles/B/manifest.json)" = "$source"
@@ -275,7 +294,7 @@ jobs:
           test -s h2228-out/path-sample-ready.json
       - name: Start preset server and real origin control
         run: |
-          sudo --preserve-env=GITHUB_SHA,GITHUB_RUN_ID,RUNNER_TEMP,WBD_DUAL_TCP_ARM,WBD_H2442_ARM_SERVER,WBD_H2418_DIAG,WBD_H2228_MODE,WBD_M0_WEAK_ARM,WBD_M0_WEAK_LOSS nohup python3 -u tools/m0_dual_tcp_arm_weak_history.py server >h2228-out/server-control.log 2>&1 </dev/null &
+          sudo --preserve-env=GITHUB_SHA,GITHUB_RUN_ID,RUNNER_TEMP,WBD_DUAL_TCP_ARM,WBD_H2442_ARM_SERVER,WBD_H2418_DIAG,WBD_H2228_MODE,WBD_M0_WEAK_ARM,WBD_M0_WEAK_LOSS,WBD_M0_WEAK_NET nohup python3 -u tools/m0_dual_tcp_arm_weak_history.py server >h2228-out/server-control.log 2>&1 </dev/null &
           for i in $(seq 1 200);do
             test ! -s h2228-out/server-ready.json || break
             sleep 1
@@ -341,7 +360,7 @@ jobs:
           done
           test "$(jq -r .source_sha bundles/A/manifest.json)" = "26b11e2da236e909b73f461964c52d5a86d42dca"
           case "$WBD_M0_WEAK_ARM" in
-            B|ABC|ABK) source=172fca30ceb2ed9b0840465d5d24ab7b009bc13d;;
+            B|ABC|ABK|M) source=172fca30ceb2ed9b0840465d5d24ab7b009bc13d;;
             C) source=a8a8358f65f90d40e7f7e61593e7333a21f1fb92;;
             D) source=cdd60c2d554a469db1dcb19351e88ebe4d65239b;;
             E) source=db760553eaf5b20e01d1c9c6452ab45281cc3812;;
@@ -350,6 +369,7 @@ jobs:
             H) source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6;;
             I) source=9ede62e1aa3e2a1396c73d899f78e21db1db4920;;
             J) source=65aae40cdbd99c0a9957518db1748ad533181bdc;;
+            TRACE) source="$GITHUB_SHA";;
             *) exit 2;;
           esac
           test "$(jq -r .source_sha bundles/B/manifest.json)" = "$source"
@@ -408,7 +428,7 @@ jobs:
             sleep 4
           done
           test -s h2228-server-ready/server-ready.json
-          sudo --preserve-env=GITHUB_SHA,GITHUB_RUN_ID,RUNNER_TEMP,WBD_DUAL_TCP_ARM,WBD_H2442_ARM_SERVER,WBD_H2418_DIAG,WBD_H2228_MODE,WBD_M0_WEAK_ARM,WBD_M0_WEAK_LOSS python3 -u tools/m0_dual_tcp_arm_weak_history.py client
+          sudo --preserve-env=GITHUB_SHA,GITHUB_RUN_ID,RUNNER_TEMP,WBD_DUAL_TCP_ARM,WBD_H2442_ARM_SERVER,WBD_H2418_DIAG,WBD_H2228_MODE,WBD_M0_WEAK_ARM,WBD_M0_WEAK_LOSS,WBD_M0_WEAK_NET python3 -u tools/m0_dual_tcp_arm_weak_history.py client
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: h2228-client-result, path: h2228-out/summary.json, retention-days: 5, if-no-files-found: warn}

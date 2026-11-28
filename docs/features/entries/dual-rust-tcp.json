@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Paired Linux native TCP: H2565 live-only older versions still below splice; H2566 same-binary RACK feedback diagnostic pending; L2 open.",
+  "summary": "Paired Linux native TCP: H2568 frozen weak-path factor matrix, RACK equal-time ordering fix and sampled retransmission timing diagnostic; L2 open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -45,7 +45,8 @@
     "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2561-ACCEPTANCE.md",
     "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2563-ACCEPTANCE.md",
     "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2564-ACCEPTANCE.md",
-    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2565-ACCEPTANCE.md"
+    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2565-ACCEPTANCE.md",
+    "docs/devlog/M0/20261129-M0-L2-WEAK-FACTOR-RACK-RETRANS-EXPERIMENT.md"
   ],
   "verification": [
     {
@@ -98,7 +99,8 @@
     "H2561 180s 1% B/C 29.48%/32.48% of splice; H2563 pre-service-epoch and pre-fresh-arrival comparisons pending.",
     "H2563 E/F relative 31.67/35.05%; H2564 exact earlier G/H 180s tests pending.",
     "H2564 G/H 34.53/26.28% of same-pair splice; Recovery dominant in periodic samples. H2565 I/J earlier sources have live-only recovery instrumentation.",
-    "H2565 I/J 50.89/35.54% paired splice, I startup-heavy; historical live-only recovery. H2566 B/K same binary server RACK switch diagnostic pending."
+    "H2565 I/J 50.89/35.54% paired splice, I startup-heavy; historical live-only recovery. H2566 B/K same binary server RACK switch diagnostic pending.",
+    "H2566 RACK keep-window rejected; H2568 matrix and deterministic regression/trace pending. Trace is diagnostic only, not production qualification."
   ],
   "promotion": null
 }
