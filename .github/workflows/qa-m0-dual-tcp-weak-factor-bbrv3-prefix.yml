@@ -1,0 +1,17 @@
+name: M0 H2569 weak 1% BBRv3 prefix 180s exact source AB
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-weak-factor-bbrv3-prefix.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2568-weak-factor-c
+  cancel-in-progress: false
+jobs:
+  paired:
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: 'V3'
+      loss: 1
+      network: 'internet'
+    secrets: inherit

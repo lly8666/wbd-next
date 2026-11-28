@@ -1132,7 +1132,9 @@ impl CongestionController for Bbr {
             let size = f64::from(l.len);
             let inflight_prev = f64::from(l.tx.tx_in_flight) - size;
             let lost_prev = lost as f64 - size;
-            let prefix = (self.loss_thresh * inflight_prev - lost_prev) / (1.0 - self.loss_thresh);
+            // If the loss budget was already exhausted before this segment,
+            // its contribution is zero, not a negative prefix (BBRv3 reference).
+            let prefix = ((self.loss_thresh * inflight_prev - lost_prev) / (1.0 - self.loss_thresh)).max(0.0);
             let at_loss = (inflight_prev + prefix).max(0.0) as u64;
             self.handle_inflight_too_high(at_loss, l.tx.app_limited);
         }
@@ -1682,6 +1684,24 @@ mod tests {
         assert!(f.b.state.is_probe_bw(), "{:?}", f.b.state);
         assert!(f.b.full_bw_reached);
         assert_eq!(f.b.inflight_longterm, f.b.bdp());
+    }
+
+    #[test]
+    fn inflight_at_loss_prior_losses_cannot_subtract_from_previous_flight() {
+        // Exercise on_lost itself, with an initially small model BDP so the
+        // beta floor does not hide either boundary case.
+        for (lost, expected) in [(11_000,100_000), (2_500,100_510)] {
+            let mut b = Bbr::new(MSS, Instant::now());
+            b.loss_thresh = 0.02;
+            b.is_bw_probe_sample = true;
+            b.on_lost(&Lost {
+                tx: TxState { tx_in_flight: 101_000, ..TxState::default() },
+                len: 1_000,
+                total_lost: lost,
+                delivered: 0,
+            });
+            assert_eq!(b.inflight_longterm, expected);
+        }
     }
 
     /// A loss episode found spurious puts back cwnd, the bounds and the

@@ -14,9 +14,9 @@ ARM=os.environ["WBD_M0_WEAK_ARM"]
 LOSS=float(os.environ["WBD_M0_WEAK_LOSS"])
 NET=os.environ.get("WBD_M0_WEAK_NET","internet")
 assert NET in ("internet","ge-fixed","iid-fixed","iid-jitter")
-assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE") and LOSS in (1.,3.,5.)
-ORDER=("A","B","C") if ARM=="ABC" else (("A","B","K") if ARM=="ABK" else (("A","B") if ARM=="M" else (("A","T","U") if ARM=="TRACE" else ("A",ARM))))
-DURATION=180 if ARM in ("ABC","E","F","G","H","I","J","ABK","M","TRACE") else 60
+assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3") and LOSS in (1.,3.,5.)
+ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W")}.get(ARM,("A",ARM))
+DURATION=180 if ARM in ("ABC","E","F","G","H","I","J","ABK","M","TRACE","V3") else 60
 CASES=tuple(range(len(ORDER)))
 PROFILES={"A":"frozen-linux-kernel-bbr-splice",
     "B":"H2537-service-epoch-reference-bbr1-unseeded",
@@ -30,7 +30,9 @@ PROFILES={"A":"frozen-linux-kernel-bbr-splice",
     "J":"pre-native-admission-linux-parity",
     "K":"H2537-same-binary-server-rack-keep-window",
     "T":"current-BBR1-RACK-order-fixed-trace-off",
-    "U":"current-BBR1-RACK-order-fixed-trace-on"}
+    "U":"current-BBR1-RACK-order-fixed-trace-on",
+    "V":"BBRv3-before-prefix-clamp-RACK-fixed",
+    "W":"BBRv3-after-prefix-clamp-RACK-fixed"}
 PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "C":"a8a8358f65f90d40e7f7e61593e7333a21f1fb92",
     "D":"cdd60c2d554a469db1dcb19351e88ebe4d65239b",
@@ -41,14 +43,15 @@ PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "I":"9ede62e1aa3e2a1396c73d899f78e21db1db4920",
     "J":"65aae40cdbd99c0a9957518db1748ad533181bdc",
     "K":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
-    "T":os.environ["GITHUB_SHA"],"U":os.environ["GITHUB_SHA"]}
+    "T":os.environ["GITHUB_SHA"],"U":os.environ["GITHUB_SHA"],
+    "V":"1c457813f843a3b05c13eb38eeea454d3bcca755","W":os.environ["GITHUB_SHA"]}
 BASELINE_SOURCE="26b11e2da236e909b73f461964c52d5a86d42dca"
 SOURCES={"A":BASELINE_SOURCE,**{k:PRODUCT_SOURCE[k] for k in ORDER[1:]}}
 def dual(i):return i>=0 and ORDER[i]!="A"
 def splice(i):return i>=0 and ORDER[i]=="A"
 def loss_for(i):return LOSS
 def cc_for(i):return "bbr"
-def rust_cc(i):return ("bbr" if ORDER[i]=="D" else "bbr1") if dual(i) else None
+def rust_cc(i):return ("bbr" if ORDER[i] in ("D","V","W") else "bbr1") if dual(i) else None
 def ack_for(k):return "2"
 def profile(i,k):return PROFILES[k]
 def compress(k):return "1" if k!="A" else None
@@ -56,9 +59,9 @@ def offer(i):return None
 def target_bytes(i):return None
 def profile_env(k,server):
     if k=="A":return []
-    cc="bbr3" if k=="D" else "bbr1"
-    seed=["WBD_M0_BBR3_INITIAL_600M=1"] if k=="D" else (["WBD_M0_BBR1_INITIAL_600M=1"] if k=="C" else [])
-    return ["WBD_M0_MIDDLE_CC="+cc]+(["WBD_M0_TRACE_RETRANS="+("1" if k=="U" else "0"),"WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0"] if ARM=="TRACE" else [])+(["WBD_M0_RACK_KEEP_WINDOW="+("1" if k=="K" and server else "0")] if ARM=="ABK" else [])+(["WBD_M0_LINUX_PARITY=1"] if k in ("I","J") else [])+seed+(["WBD_M0_NATIVE_FEEDBACK=service"] if server and k not in ("E","F","G","H","I","J") else [])
+    cc="bbr3" if k in ("D","V","W") else "bbr1"
+    seed=["WBD_M0_BBR3_INITIAL_600M=1"] if k in ("D","V","W") else (["WBD_M0_BBR1_INITIAL_600M=1"] if k=="C" else [])
+    return ["WBD_M0_MIDDLE_CC="+cc]+(["WBD_M0_TRACE_RETRANS="+("1" if k=="U" else "0"),"WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0"] if ARM in ("TRACE","V3") else [])+(["WBD_M0_RACK_KEEP_WINDOW="+("1" if k=="K" and server else "0")] if ARM=="ABK" else [])+(["WBD_M0_LINUX_PARITY=1"] if k in ("I","J") else [])+seed+(["WBD_M0_NATIVE_FEEDBACK=service"] if server and k not in ("E","F","G","H","I","J") else [])
 def app_args(i,role):
     return [sys.executable,str(ROOT/"tools"/("m0_dual_tcp_long_app.py" if DURATION==180 else "m0_dual_tcp_weak_history_60_app.py")),role,
             str(PORT if i>=0 else 5202),TARGET if i>=0 else "10.248.82.2",str(DURATION)]
@@ -76,7 +79,7 @@ TICK=os.sysconf("SC_CLK_TCK")
 def load(p):return json.loads(p.read_text())
 def save(p,d):h.save(p,d)
 def peer(role):return load(PEERS/(role+".json"))
-def bundle(k):return ROOT/"bundles"/(k if ARM=="ABC" else ("A" if k=="A" else "B"))
+def bundle(k):return ROOT/"bundles"/(k if ARM=="ABC" else ({"A":"A","V":"B","W":"C"}[k] if ARM=="V3" else ("A" if k=="A" else "B")))
 def manifests():
     rows={}
     for k,source in SOURCES.items():
@@ -320,16 +323,16 @@ def bulk_tcp_sample(log,leg):
 
 def probe_receipt(log,leg,k,i):
     rows=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+leg+" " in x]
-    marker="WBD_M0_BBR " if k=="D" else "WBD_M0_BBR1 "
+    marker="WBD_M0_BBR " if k in ("D","V","W") else "WBD_M0_BBR1 "
     bbr=[x for x in log.splitlines() if marker in x and "leg="+leg+" " in x]
     mode=2 if leg=="server-middle" and k not in ("E","F","G","H","I","J") else 0
     valid=bool(rows) and all(('congestion: "'+rust_cc(i)+'"') in x and ((" native_feedback_mode=" not in x) if k in ("E","F","G","H","I","J") else (" native_feedback_mode="+str(mode)+" ") in x) and " ack3=false " in x and " sack_compress=true " in x and ((" native_pace_ceiling_bytes_s=" not in x and " linux_parity=true " in x and " bounded_pacing=true " in x and " send_max=67108864 recv_max=67108864 " in x) if k in ("I","J") else " native_pace_ceiling_bytes_s=0 " in x) for x in rows)
     if ARM=="ABK":valid=valid and all((" rack_keep_reo_window="+("true" if k=="K" and leg=="server-middle" else "false")+" ") in x for x in rows)
     if k=="G":valid=valid and all(" relay_pending_limit=131072 " in x for x in rows)
     if k=="H":valid=valid and all(" relay_pending_limit=" not in x for x in rows)
-    seed=75000000 if k in ("C","D") else None
+    seed=75000000 if k in ("C","D","V","W") else None
     valid=valid and bool(bbr) and all((" initial_pacing_rate=75000000" in x) if seed else ((" initial_pacing_rate=0" in x) if k in ("T","U") else (" initial_pacing_rate=" not in x)) for x in bbr)
-    if k in ("T","U"):valid=valid and all(" ack_ratio=2 " in x for x in rows)
+    if k in ("T","U","V","W"):valid=valid and all(" ack_ratio=2 " in x for x in rows)
     return {"valid":valid,"cc":rust_cc(i),"native_feedback_mode":mode,"ack_ratio":2,"initial_pacing_rate":seed,"tcp_info_rows":len(rows),"bbr_rows":len(bbr),**({"rack_keep_reo_window":k=="K" and leg=="server-middle"} if ARM=="ABK" else {})}
 def client_case(i):
     k=ORDER[i] if i>=0 else "bare"
@@ -471,10 +474,10 @@ def client():
         summary={"source_sha":os.environ["GITHUB_SHA"],"product_sources":SOURCES,"run_id":os.environ["GITHUB_RUN_ID"],
             "real_three_runner_l3_relay":True,"all_three_distinct_native_machines":distinct,"architecture":"aarch64","added_rtt_ms":400,
             "planned_source_seconds":DURATION,"application_offer":"saturated","outer_mtu":1160,"product_tun_fq_maxrate_mbps":0,
-            "initial_rust_bbr_pacing_bytes_s":({k:75000000 if k=="C" else None for k in ORDER[1:]} if ARM=="ABC" else (75000000 if ARM in ("C","D") else None)),"kernel_cc":"bbr","server_native_feedback_mode":0 if ARM in ("E","F","G","H","I","J") else 2,"client_native_feedback_mode":0,
+            "initial_rust_bbr_pacing_bytes_s":({k:75000000 if k=="C" else None for k in ORDER[1:]} if ARM=="ABC" else ({"V":75000000,"W":75000000} if ARM=="V3" else (75000000 if ARM in ("C","D") else None))),"kernel_cc":"bbr","server_native_feedback_mode":0 if ARM in ("E","F","G","H","I","J") else 2,"client_native_feedback_mode":0,
             "loss_target_pct_per_direction":LOSS,"loss_model":"Gilbert-Elliott" if NET in ("internet","ge-fixed") else "IID","jitter_model":"paretonormal 50% correlation; FIFO; 15ms forward/10ms reverse" if NET in ("internet","iid-jitter") else "none; FIFO","network_profile":NET,
             "edt_product_enabled_by_arm":{k:False for k in ORDER},"endpoint_wan_qdisc":"fq all arms","server_middle_ack_ratio":2,"client_middle_ack_ratio_by_arm":{k:int(ack_for(k)) for k in ORDER[1:]},"client_ready_group_by_arm":{k:False for k in ORDER},"order":list(ORDER),**({"server_rack_keep_reo_window_by_arm":{"B":False,"K":True},"client_rack_keep_reo_window_by_arm":{"B":False,"K":False}} if ARM=="ABK" else {}),"profiles":{k:PROFILES[k] for k in SOURCES},
-            "status":("MEASURED_WEAK_HISTORY_ABC" if ARM=="ABC" else ("MEASURED_WEAK_HISTORY_ABK" if ARM=="ABK" else ("MEASURED_WEAK_HISTORY_TRACE" if ARM=="TRACE" else ("MEASURED_WEAK_HISTORY_AB_LIVE_ONLY" if ARM in ("I","J") else "MEASURED_WEAK_HISTORY_AB")))) if complete else "INCOMPLETE","rows":rows}
+            "status":("MEASURED_WEAK_HISTORY_ABC" if ARM=="ABC" else ("MEASURED_WEAK_HISTORY_ABK" if ARM=="ABK" else ("MEASURED_WEAK_HISTORY_TRACE" if ARM=="TRACE" else ("MEASURED_WEAK_HISTORY_V3" if ARM=="V3" else ("MEASURED_WEAK_HISTORY_AB_LIVE_ONLY" if ARM in ("I","J") else "MEASURED_WEAK_HISTORY_AB"))))) if complete else "INCOMPLETE","rows":rows}
         save(OUT/"summary.json",summary)
     finally:
         control("/finish")
