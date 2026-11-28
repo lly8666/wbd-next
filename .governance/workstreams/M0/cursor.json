@@ -4,21 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2567,
-  "checkpoint_sha": "c878ccb60217033bcefbf8018ef8b3f0fbc2b3be",
+  "sequence": 2569,
+  "checkpoint_sha": "3aca3921389e8b8469dc1f9d90e83f604242115e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "H2566 RACK keep-window否决；优先拆分400ms/1% IID或GE×jitter off/on，同组三ARM透明代理/172fca3 180s AB；若jitter敏感再分正反向。并审查Linux/Rust recovery round、rate sample、LT policer，外层真实损伤与模型反馈。未触发新实验，L2 OPEN。",
+  "next_action": "验收H2568四组冻结1%/180s因素矩阵与A/T/U BBR1补发时钟、H2569独立A/V/W BBRv3 loss-prefix修复；先验两次双ISA native及定向回归，逐项查run及artifact、真实损伤/抖动读回、同主机生成/账本到M4 copied的差值、对端接收/ACK/SACK和BBR rate样本；无新结果不得晋级。根据矩阵决定GE/jitter正反向拆分；依据实测等待才统一补发时钟。L2 OPEN。",
   "unverified": true,
   "last_tested_source": "172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261128-L2-WEAK-HISTORY-H2566-RESULT.json",
-    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2566-ACCEPTANCE.md"
+    "docs/evidence/M0/20261129-L2-WEAK-FACTOR-H2568-H2569-DISPATCH.json",
+    "docs/devlog/M0/20261129-M0-L2-WEAK-FACTOR-RACK-RETRANS-EXPERIMENT.md",
+    "docs/devlog/M0/20261129-M0-L2-BBRV3-LOSS-PREFIX-AB.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2566完整A/B/K 77.01/24.82/24.04Mbps，B/K同manifest，4 ZIP CRC、3 hash/EOF/Stop、2退休、8 taps核实；重传14.11/14.08%，Recovery148/144 of160，conservation19/23；Linux live180s cwnd25.16MB pacing328.19Mbps vs Rust late median约3.2MB/34Mbps。GE突发与相关抖动FIFO待拆分，非因果结论。产品未改。"
+  "partial_summary": "H2568/H2569按用户授权一次提交六性能场景与两原生构建。四因素冻结A/B; RACK相同时间排序修复+回归；A/T/U同当前BBR1二进制trace off/on；A/V/W精确相邻source BBRv3负prefix修正+实际on_lost回归。已触发run，尚无验收结果。未变更外层或默认，补发时钟未改。"
 }
