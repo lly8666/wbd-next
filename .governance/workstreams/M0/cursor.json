@@ -4,21 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2566,
-  "checkpoint_sha": "cb9cf1a07d9f80c15e1cd5e0d3823088dd0a4014",
+  "sequence": 2567,
+  "checkpoint_sha": "c878ccb60217033bcefbf8018ef8b3f0fbc2b3be",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2566 A/B/K同组三ARM 180s 1% GE：A旧splice、B/K同一172fca3二进制，仅server RACK_KEEP_WINDOW 0/1、client均0；检查30s吞吐、退休重传/DSACK/恢复、BBR conservation及队列。若无改善审查recovery/high_seq及rate accounting和外层损伤，不把负例当RACK正确证明。L2 OPEN。",
+  "next_action": "H2566 RACK keep-window否决；优先拆分400ms/1% IID或GE×jitter off/on，同组三ARM透明代理/172fca3 180s AB；若jitter敏感再分正反向。并审查Linux/Rust recovery round、rate sample、LT policer，外层真实损伤与模型反馈。未触发新实验，L2 OPEN。",
   "unverified": true,
-  "last_tested_source": "65aae40cdbd99c0a9957518db1748ad533181bdc",
+  "last_tested_source": "172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261128-L2-WEAK-HISTORY-H2565-RESULT.json",
-    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2565-ACCEPTANCE.md"
+    "docs/evidence/M0/20261128-L2-WEAK-HISTORY-H2566-RESULT.json",
+    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2566-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2565 AI/AJ业务完整、活体样本，74.28/37.80及64.66/22.98Mbps(50.89/35.54%)；I启动70.87后25–29M；Recovery145/160、147/160，队列满0、8 ZIP/4 hash EOF Stop/16 taps核实；无历史退休字段。H2566同二进制RACK窗口单变量已提交，产品未改。"
+  "partial_summary": "H2566完整A/B/K 77.01/24.82/24.04Mbps，B/K同manifest，4 ZIP CRC、3 hash/EOF/Stop、2退休、8 taps核实；重传14.11/14.08%，Recovery148/144 of160，conservation19/23；Linux live180s cwnd25.16MB pacing328.19Mbps vs Rust late median约3.2MB/34Mbps。GE突发与相关抖动FIFO待拆分，非因果结论。产品未改。"
 }
