@@ -4,21 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2563,
-  "checkpoint_sha": "faf47dc61c4311d281f9d49e6d79ed2c125af3d1",
+  "sequence": 2564,
+  "checkpoint_sha": "97163b7cbda820b4812c89cbae7a6f71f852b44a",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2563 exact db76055(前service epoch)、a99be82(前fresh-arrival DRS)各自vs26b11e2 1% 180s AB；若改善隔离对应反馈，若仍慢回溯producer feedback及relay credit；H2560 BBRv3额外塌陷后续同源辨别。L2 OPEN。",
+  "next_action": "验收H2564 G=e0c01aa前producer-dry/credit ON、H=bd36c2e前relay credit，各自vs26b11e2 1% GE 180s AB；若有恢复隔离对应单变量，否则跨更早native admission/BBR/RACK。保留H2560 BBRv3额外退化待同源辨别。L2 OPEN。",
   "unverified": true,
-  "last_tested_source": "a8a8358f65f90d40e7f7e61593e7333a21f1fb92",
+  "last_tested_source": "a99be828cc4011eb6c9a9d6088503346ce83227d",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261128-L2-WEAK-HISTORY-H2561-RESULT.json",
-    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2561-ACCEPTANCE.md"
+    "docs/evidence/M0/20261128-L2-WEAK-HISTORY-H2563-RESULT.json",
+    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2563-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2561完整ABC 64.53/19.03/20.96Mbps，两个BBR1相对29.48/32.48%，不似BBRv3持续塌陷；4 ZIP CRC、3 hash/EOF/Stop、2退休、8 taps核实。Server steady source_dry0且pending近满；DRS跨epoch低估及service pacing重锚是假设。H2563用户授权两历史实质版本已提交，产品不变。"
+  "partial_summary": "H2563完整AE/AF 69.83/22.12、71.37/25.02Mbps (31.67/35.05%)，8 ZIP CRC、4 hash/EOF/Stop、2退休、16 taps核实，队列满0。F rwnd中位59.74MB仍低吞吐，service epoch/DRS非全部基础差距必要条件。H2564两历史边界已提交。产品未改。"
 }
