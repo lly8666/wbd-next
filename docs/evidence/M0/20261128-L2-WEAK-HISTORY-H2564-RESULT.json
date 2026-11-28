@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "harness_sha": "97163b7cbda820b4812c89cbae7a6f71f852b44a",
+  "result": "PERFORMANCE_REJECTED_G_H",
+  "scope": "Independent same-three ARM64 A/G and A/H, 180s saturated download, 400ms added RTT, GE 1% each direction jitter/FIFO, Normal repair ON MTU1160 ACK2 BBR1 uncapped no EDT. G before actual producer-dry feedback credit on; H before adjacent relay credit. A frozen kernel splice.",
+  "sources": {
+    "A": "26b11e2da236e909b73f461964c52d5a86d42dca",
+    "G": "e0c01aab726e4cb96ff60b5a8e7a2e1d285474c1",
+    "H": "bd36c2e19244a3fd6646c44342740a8a73f2f8e6"
+  },
+  "manifest_sha256": {
+    "A": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f",
+    "G": "bc04a9bd64aeaafbefaa8f4dd1ed38b3cdccdd27512f84bb2c376bf3308121da",
+    "H": "12f37f4a826c56784016559f714b758f6eb892f28bf60c8a3e4b9e43a4ce3735"
+  },
+  "counts": {
+    "zip_crc_clean": 8,
+    "complete_pairs": 2,
+    "hash_eof": 4,
+    "joined_stop": 4,
+    "rust_retired": 2,
+    "capture_taps_valid": 16,
+    "capture_kernel_drops": 0,
+    "rust_ingress_full": 0,
+    "rust_shared_tun_queue_full": 0
+  },
+  "review": "Standalone summary/client bytes and client/server builds bytes identical. Exact source receipts and actual probe. First180s recomputed receiver_second_bytes; 30s bins rounded. CPU sum over entire delivered GiB. Late server-middle CloseWait periodic rows [15:175] (160 each); state count not exact dwell time. Sparse forward capture not all-wire loss.",
+  "cases": [
+    {
+      "arm": "G",
+      "run": 46159405002,
+      "artifacts": {
+        "summary": 15269346997,
+        "client": 15269108713,
+        "server": 15268514113,
+        "relay": 15269257810
+      },
+      "first180_mbps": [
+        62.878472844444445,
+        21.712104800000002
+      ],
+      "receiver30s_mbps": [
+        [
+          58.805,
+          53.35,
+          79.242,
+          79.825,
+          36.504,
+          69.545
+        ],
+        [
+          24.733,
+          27.68,
+          10.614,
+          21.705,
+          24.099,
+          21.442
+        ]
+      ],
+      "cpu_s_per_gib": [
+        88.84720023904042,
+        155.16535031847135
+      ],
+      "rtt_ms": [
+        460.553,
+        452.662
+      ],
+      "app_bytes": [
+        1535311872,
+        493879296
+      ],
+      "data_seconds": [
+        192.715195461,
+        184.09793227799997
+      ],
+      "relay_loss_client_server": [
+        [
+          0.009732689733021039,
+          0.00977893715929233
+        ],
+        [
+          0.010781460448163487,
+          0.010811291254408752
+        ]
+      ],
+      "retired": {
+        "sent": 575001517,
+        "retrans": 81122221,
+        "dsack": 13956,
+        "rto": 3
+      },
+      "server_middle": {
+        "cwnd_median": 2829713,
+        "snd_wnd_median": 41918464,
+        "inflight_median": 1776381,
+        "send_queued_median": 131072,
+        "pending_median": 131072,
+        "pending_full_samples": 84,
+        "app_limited_samples": 9,
+        "ca_state_samples": {
+          "Open": 0,
+          "Recovery": 151,
+          "Loss": 3,
+          "Disorder": 6
+        },
+        "pacing_rate_median": 3845384,
+        "delivery_rate_median": 3071934.5
+      }
+    },
+    {
+      "arm": "H",
+      "run": 46159405010,
+      "artifacts": {
+        "summary": 15269605530,
+        "client": 15269825237,
+        "server": 15269695367,
+        "relay": 15269412886
+      },
+      "first180_mbps": [
+        69.4197128888889,
+        18.244277111111113
+      ],
+      "receiver30s_mbps": [
+        [
+          48.02,
+          63.058,
+          61.899,
+          72.398,
+          88.061,
+          83.083
+        ],
+        [
+          5.162,
+          11.051,
+          18.539,
+          29.157,
+          24.184,
+          21.372
+        ]
+      ],
+      "cpu_s_per_gib": [
+        81.5567967983678,
+        135.36019500304693
+      ],
+      "rtt_ms": [
+        459.618,
+        450.987
+      ],
+      "app_bytes": [
+        1670316032,
+        430178304
+      ],
+      "data_seconds": [
+        192.356255056,
+        186.90494588400003
+      ],
+      "relay_loss_client_server": [
+        [
+          0.010148993280457583,
+          0.00990042294990111
+        ],
+        [
+          0.009616493410991196,
+          0.010023095723927618
+        ]
+      ],
+      "retired": {
+        "sent": 492966365,
+        "retrans": 62788061,
+        "dsack": 10694,
+        "rto": 5
+      },
+      "server_middle": {
+        "cwnd_median": 2313028.5,
+        "snd_wnd_median": 15652864,
+        "inflight_median": 1523871.5,
+        "send_queued_median": 5639879,
+        "pending_median": null,
+        "pending_full_samples": null,
+        "app_limited_samples": 12,
+        "ca_state_samples": {
+          "Open": 0,
+          "Recovery": 142,
+          "Loss": 10,
+          "Disorder": 8
+        },
+        "pacing_rate_median": 3557052,
+        "delivery_rate_median": 2926100.5
+      }
+    }
+  ],
+  "decision": "G/H ~34.53/26.28% paired splice; producer-dry/relay credit not necessary for base deficit. H no credit still millions queued, peer windows ample, recovery sample prevalence 151/160 and142/160, no Open. No causal attribution of frequent recovery to spurious RACK alone. Historical exact I/J before actual M4 and native admission next; periodic-only receipts in I/J explicitly not retired. Continue L2 open."
+}

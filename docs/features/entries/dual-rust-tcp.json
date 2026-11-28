@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Paired Linux native TCP: H2563 earlier DRS/service feedback still below splice; H2564 producer/relay-credit boundary comparison pending; L2 open.",
+  "summary": "Paired Linux native TCP: H2564 pre-producer/credit historical candidates still below splice; H2565 earlier native-admission diagnostics pending; L2 open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -43,7 +43,8 @@
     "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2559-ACCEPTANCE.md",
     "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-180S-ABC.md",
     "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2561-ACCEPTANCE.md",
-    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2563-ACCEPTANCE.md"
+    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2563-ACCEPTANCE.md",
+    "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2564-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -94,7 +95,8 @@
     "H2559 five complete historical pairs, one incomplete splice timeout; no causal seed conclusion; H2560 next BBRv3 diagnostic pending.",
     "H2561 exact three-version same ARM triplet 180s 1% historical comparison; not performance qualification.",
     "H2561 180s 1% B/C 29.48%/32.48% of splice; H2563 pre-service-epoch and pre-fresh-arrival comparisons pending.",
-    "H2563 E/F relative 31.67/35.05%; H2564 exact earlier G/H 180s tests pending."
+    "H2563 E/F relative 31.67/35.05%; H2564 exact earlier G/H 180s tests pending.",
+    "H2564 G/H 34.53/26.28% of same-pair splice; Recovery dominant in periodic samples. H2565 I/J earlier sources have live-only recovery instrumentation."
   ],
   "promotion": null
 }
