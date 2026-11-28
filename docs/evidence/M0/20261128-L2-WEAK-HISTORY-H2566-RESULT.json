@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "harness_sha": "cb9cf1a07d9f80c15e1cd5e0d3823088dd0a4014",
+  "run": 46162900362,
+  "result": "RACK_KEEP_WINDOW_REJECTED",
+  "sources": {
+    "A": "26b11e2da236e909b73f461964c52d5a86d42dca",
+    "B": "172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
+    "K": "172fca30ceb2ed9b0840465d5d24ab7b009bc13d"
+  },
+  "artifacts": {
+    "summary": 15270995781,
+    "client": 15270539100,
+    "server": 15269854281,
+    "relay": 15270846305
+  },
+  "manifest_sha256": {
+    "A": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f",
+    "B": "806561108b7633c18bc8f83577b6553fcb6cf7ab4bdfe5302b9a709a8f3da47f",
+    "K": "806561108b7633c18bc8f83577b6553fcb6cf7ab4bdfe5302b9a709a8f3da47f"
+  },
+  "scope": "One same three distinct ARM64 VMs, sequential A/B/K each 180s saturated app; kernel BBR frozen splice A; same BBR1 binary B/K, server RACK_KEEP_WINDOW=0/1, both clients=0, ACK2, service epoch2, normal repair ON MTU1160, no cap/EDT/ready grouping. Added RTT400ms, GE 1% per direction and paretonormal jitter FIFO.",
+  "counts": {
+    "zip_crc_clean": 4,
+    "hash_eof": 3,
+    "joined_stop": 3,
+    "rust_natural_retired": 2,
+    "capture_taps_valid": 8,
+    "capture_kernel_drops": 0,
+    "rust_ingress_full": 0,
+    "rust_shared_tun_queue_full": 0
+  },
+  "review": "All four ZIPs CRC clean; standalone summary identical to client; builds identical both ends, B/K manifest equal. Actual RACK probes valid and only server switch differs. First180s recomputed receiver_second_bytes. 30s bins rounded. Late CloseWait rows [15:175] per Rust candidate, periodic not dwell time. Linux 180s ss sample live not retired; Linux packet and Rust byte counter semantics not automatically equivalent. Sparse forward captures not full path loss proof.",
+  "first180_mbps": [
+    77.00998866666667,
+    24.817868933333333,
+    24.04337297777778
+  ],
+  "receiver30s_mbps": [
+    [
+      58.9113,
+      70.2538,
+      66.3696,
+      87.8033,
+      83.9648,
+      94.7572
+    ],
+    [
+      24.9332,
+      28.153,
+      26.417,
+      23.6566,
+      20.4225,
+      25.3249
+    ],
+    [
+      23.9055,
+      23.1942,
+      22.556,
+      25.1015,
+      25.143,
+      24.3601
+    ]
+  ],
+  "cpu_s_per_gib": [
+    76.66101033131457,
+    149.3662336459419,
+    149.33536411232745
+  ],
+  "rtt_ms": [
+    463.308,
+    459.217,
+    464.132
+  ],
+  "app_bytes": [
+    1839595520,
+    566034432,
+    550764544
+  ],
+  "data_seconds": [
+    190.905721409,
+    183.028191133,
+    181.79679571999992
+  ],
+  "relay_loss_client_server": [
+    [
+      0.010076525248062294,
+      0.010139294408010854
+    ],
+    [
+      0.009675079758849705,
+      0.009861311728227462
+    ],
+    [
+      0.009994432886987606,
+      0.009616459384337951
+    ]
+  ],
+  "rust_retired": {
+    "sent": [
+      658994419,
+      641028957
+    ],
+    "retrans": [
+      92959987,
+      90264413
+    ],
+    "dsack": [
+      16436,
+      15762
+    ],
+    "rto": [
+      4,
+      5
+    ],
+    "recoveries": [
+      96,
+      94
+    ],
+    "reord_seen": [
+      392995,
+      381355
+    ]
+  },
+  "rust_late_server_samples": {
+    "n_each": 160,
+    "recovery": [
+      148,
+      144
+    ],
+    "loss": [
+      6,
+      11
+    ],
+    "disorder": [
+      6,
+      5
+    ],
+    "open": [
+      0,
+      0
+    ],
+    "cwnd_bytes_median": [
+      3264494,
+      3178752
+    ],
+    "inflight_bytes_median": [
+      2019039,
+      2054297
+    ],
+    "peer_window_median": [
+      23521280,
+      25909248
+    ],
+    "pending_full": [
+      96,
+      105
+    ],
+    "app_limited": [
+      9,
+      11
+    ],
+    "pacing_bytes_s_median": [
+      4275907,
+      4282174
+    ],
+    "delivery_bytes_s_median": [
+      3344441.5,
+      3325576
+    ],
+    "bbr_bw_bytes_s_median": [
+      4341642,
+      4242995
+    ],
+    "bbr_conservation_samples": [
+      19,
+      23
+    ],
+    "bbr_probe_bw_samples": [
+      144,
+      142
+    ],
+    "bbr_probe_rtt_samples": [
+      16,
+      18
+    ]
+  },
+  "rust_bbr_lt_bw_nonzero_all_periodic_samples": [
+    33,
+    61
+  ],
+  "linux_live_180s": {
+    "kernel": "7.0.0-1020-azure",
+    "mss": 1037,
+    "cwnd_packets": 24264,
+    "pacing_bps": 328186440,
+    "bytes_sent": 1856799149,
+    "bytes_retrans": 124109662,
+    "dsack_dups": 13070,
+    "reord_seen": 770498,
+    "reordering": 300,
+    "peer_window": 28352512,
+    "rwnd_limited_ms": 91383,
+    "busy_ms": 179433,
+    "ss_scope": "live server middle CLOSE-WAIT sample only"
+  },
+  "relay_parameters": {
+    "one_way_delay_ms": 200,
+    "jitter_forward_ms": 15,
+    "jitter_reverse_ms": 10,
+    "delay_correlation_pct": 50,
+    "distribution": "paretonormal",
+    "fifo": true,
+    "limit_packets": 65536,
+    "GE": {
+      "p_good_bad_pct": 0.252809,
+      "p_bad_good_pct": 25,
+      "bad_loss_pct": 90,
+      "good_loss_pct": 0.1,
+      "mean_bad_state_packets": 4
+    },
+    "seed": null,
+    "rate_cap": null
+  },
+  "decision": "Reject server keep-window switch. Both controllers remain slow and recovery dominated, conservation only minority of snapshots. Prioritize controlled impairment separation (IID vs GE and jitter off/on) and Linux rate/recovery accounting; especially reverse jitter/FIFO ACK compression and GE burst interaction. No unique causal attribution. No new experiment dispatched this acceptance. L2 OPEN."
+}
