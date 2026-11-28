@@ -1,0 +1,9 @@
+# H2569 — independent BBRv3 loss-prefix correction and weak AB
+
+Exact predecessor 1c457813f843a3b05c13eb38eeea454d3bcca755 includes the RACK tie-order fix and the diagnostic trace (off by default). Correct only the negative within-segment loss prefix in bbr.rs: if the prior loss budget already crossed threshold, contribution of current segment is zero, matching Google BBRv3 bbr_inflight_hi_from_lost_skb (https://github.com/google/bbr/blob/v3/net/ipv4/tcp_bbr.c). Keep existing byte-based controller and threshold; no changes to gain, cwnd floor, outer or default. Regression calls real on_lost on actual controller with prior100000B/lost10000B and current1000B: 100000B instead of ~91837; a crossing inside segment still gives100510 with prior lost1500. Both native ISA tests and original functional gate must pass.
+
+One independent same-three ARM A/V/W sequential 180s each, GE1% per direction 400ms added RTT original correlated jitter FIFO, Normal1160 repair ON, uncapped, ACK2, seeded BBRv3 75MB/s, server service epoch/client0, EDT/ready group/trace off. A exact frozen splice. V exact 1c457813f843a3b05c13eb38eeea454d3bcca755; W exact this workflow SHA. Only algorithm difference V/W is loss-prefix clamp, plus regression test; RACK correction common, trace off. Both exact native workflows qualify artifacts, no duplicate native build. Compare full and 30s goodput, CPU, actual delivery-rate/BBR bw/inflight bounds, recovery, retrans, queue, hash/EOF/Stop/retirement. Fixed order and stochastic paths, diagnostic not full parity qualification. If either build fails, explicit blocker; no silent fallback. H2568 frozen 2x2 matrix and BBR1 clock diagnostic continue on their original source; no duplicate dispatch. L2 OPEN.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Independently correct and test BBRv3 InflightAtLoss prefix, compare exact adjacent source builds."}
+```

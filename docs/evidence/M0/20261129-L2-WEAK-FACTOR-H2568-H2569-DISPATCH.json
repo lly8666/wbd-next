@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "workstream": "M0-DUAL-RUST-TCP",
+  "source_rack_and_trace": "1c457813f843a3b05c13eb38eeea454d3bcca755",
+  "source_bbrv3_clamp": "3aca3921389e8b8469dc1f9d90e83f604242115e",
+  "frozen_splice": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "frozen_bbr1": "172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
+  "frozen_artifact_ids": {
+    "splice": 15264725995,
+    "bbr1": 15253986117
+  },
+  "runs": {
+    "iid_fixed": 46166907005,
+    "ge_fixed": 46166907019,
+    "iid_jitter": 46166907026,
+    "ge_jitter": 46166907010,
+    "retransmission_trace": 46166906984,
+    "bbrv3_prefix": 46167017952,
+    "native_rack_trace": 46166907020,
+    "native_bbrv3_prefix": 46167017887
+  },
+  "scope": "4 independent frozen A/B 180s 1% factorial pairs; same-triplet A/T/U trace off/on current corrected RACK BBR1; independent same-triplet A/V/W seeded BBRv3 prefix exact adjacent sources. No results accepted. RACK deterministic regression and BBRv3 on_lost boundary regression pending native gates. Existing source clocks retained.",
+  "caveats": "Source change only RACK ordering and BBRv3 clamp plus temporary opt-in sampled diagnostics. No claims of improvement. M4 copied-prefix submission not NIC completion; cross-host monotonic time not comparable; no seed; fixed order diagnostics. No physical, Windows or protocol/outer changes."
+}
