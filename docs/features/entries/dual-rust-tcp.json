@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Paired Linux native TCP: H2568 network factorial/RACK ordering/clock trace and H2569 independent BBRv3 prefix diagnostic pending; L2 open.",
+  "summary": "H2570: frozen BBR1 >2x splice without jitter, 27–36% with jitter; RACK/BBRv3 correctness regressions pass both ISA, no performance qualification; retransmit local clock delay small.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -47,7 +47,8 @@
     "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2564-ACCEPTANCE.md",
     "docs/devlog/M0/20261128-M0-L2-WEAK-HISTORY-H2565-ACCEPTANCE.md",
     "docs/devlog/M0/20261129-M0-L2-WEAK-FACTOR-RACK-RETRANS-EXPERIMENT.md",
-    "docs/devlog/M0/20261129-M0-L2-BBRV3-LOSS-PREFIX-AB.md"
+    "docs/devlog/M0/20261129-M0-L2-BBRV3-LOSS-PREFIX-AB.md",
+    "docs/devlog/M0/20261129-M0-L2-WEAK-FACTOR-H2570-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -102,7 +103,8 @@
     "H2564 G/H 34.53/26.28% of same-pair splice; Recovery dominant in periodic samples. H2565 I/J earlier sources have live-only recovery instrumentation.",
     "H2565 I/J 50.89/35.54% paired splice, I startup-heavy; historical live-only recovery. H2566 B/K same binary server RACK switch diagnostic pending.",
     "H2566 RACK keep-window rejected; H2568 matrix and deterministic regression/trace pending. Trace is diagnostic only, not production qualification.",
-    "H2569 BBRv3 prefix correction actual on_lost regression and exact predecessor/current 180s weak AB pending; no default promotion."
+    "H2569 BBRv3 prefix correction actual on_lost regression and exact predecessor/current 180s weak AB pending; no default promotion.",
+    "H2570: jitter association in both loss models; direction/outer-repair cause unresolved; N2 local ingress1110; CPU parity unmet. Both correctness tests native pass; trace book-to-M4 P99 84.958us; BBRv3 still collapses."
   ],
   "promotion": null
 }
