@@ -41,6 +41,8 @@ jobs:
             D) run=46134184084; source=cdd60c2d554a469db1dcb19351e88ebe4d65239b; artifact=15259306040;;
             E) run=46102235913; source=db760553eaf5b20e01d1c9c6452ab45281cc3812; artifact=15245593139;;
             F) run=46099524549; source=a99be828cc4011eb6c9a9d6088503346ce83227d; artifact=15244488272;;
+            G) run=46036447942; source=e0c01aab726e4cb96ff60b5a8e7a2e1d285474c1; artifact=15218775656;;
+            H) run=45985127583; source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6; artifact=15191328068;;
             *) exit 2;;
           esac
           test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$source"
@@ -214,6 +216,8 @@ jobs:
             D) source=cdd60c2d554a469db1dcb19351e88ebe4d65239b;;
             E) source=db760553eaf5b20e01d1c9c6452ab45281cc3812;;
             F) source=a99be828cc4011eb6c9a9d6088503346ce83227d;;
+            G) source=e0c01aab726e4cb96ff60b5a8e7a2e1d285474c1;;
+            H) source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6;;
             *) exit 2;;
           esac
           test "$(jq -r .source_sha bundles/B/manifest.json)" = "$source"
@@ -338,6 +342,8 @@ jobs:
             D) source=cdd60c2d554a469db1dcb19351e88ebe4d65239b;;
             E) source=db760553eaf5b20e01d1c9c6452ab45281cc3812;;
             F) source=a99be828cc4011eb6c9a9d6088503346ce83227d;;
+            G) source=e0c01aab726e4cb96ff60b5a8e7a2e1d285474c1;;
+            H) source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6;;
             *) exit 2;;
           esac
           test "$(jq -r .source_sha bundles/B/manifest.json)" = "$source"

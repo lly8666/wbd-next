@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "harness_sha": "faf47dc61c4311d281f9d49e6d79ed2c125af3d1",
+  "result": "PERFORMANCE_REJECTED_E_F",
+  "scope": "Independent same three ARM VMs A/E and A/F, 180s saturated app,400ms added RTT,GE 1% each direction jitter/FIFO,Normal repair ON MTU1160 uncapped BBR1 ACK2 no EDT/ready-only grouping. A frozen kernel splice. E/F before service epoch, F before fresh-arrival DRS. Both selected relay credit and producer feedback.",
+  "sources": {
+    "A": "26b11e2da236e909b73f461964c52d5a86d42dca",
+    "E": "db760553eaf5b20e01d1c9c6452ab45281cc3812",
+    "F": "a99be828cc4011eb6c9a9d6088503346ce83227d"
+  },
+  "counts": {
+    "zip_crc_clean": 8,
+    "complete_pairs": 2,
+    "hash_eof": 4,
+    "joined_stop": 4,
+    "rust_retired": 2,
+    "capture_taps_valid": 16,
+    "capture_kernel_drops": 0,
+    "rust_ingress_full": 0,
+    "rust_shared_tun_queue_full": 0
+  },
+  "review": "Standalone summaries byte-identical to client, client/server builds identical. Exact source identity confirmed. first180s from receiver_second_bytes; 30s bins rounded. CPU endpoint sum over full received GiB. Server samples CloseWait rows indexed 15..174, 160 per candidate, approximate 1s sampling not continuous duration. Sparse forward capture not exact all-wire loss.",
+  "cases": [
+    {
+      "arm": "E",
+      "run": 46157690999,
+      "artifacts": {
+        "summary": 15268323145,
+        "client": 15268158528,
+        "server": 15268692136,
+        "relay": 15268922479
+      },
+      "first180_mbps": [
+        69.83479564444445,
+        22.11912808888889
+      ],
+      "receiver30s_mbps": [
+        [
+          51.667,
+          62.295,
+          73.688,
+          86.911,
+          72.395,
+          72.054
+        ],
+        [
+          21.207,
+          23.665,
+          19.272,
+          22.496,
+          20.718,
+          25.356
+        ]
+      ],
+      "cpu_s_per_gib": [
+        77.14597297086165,
+        142.06433741213226
+      ],
+      "rtt_ms": [
+        484.848,
+        494.61
+      ],
+      "app_bytes": [
+        1677852672,
+        503447552
+      ],
+      "first_data_from_connect_s": [
+        0.979087512,
+        1.003732546
+      ],
+      "relay_loss_client_server": [
+        [
+          0.00998221057,
+          0.00985653156
+        ],
+        [
+          0.01036953578,
+          0.00990845535
+        ]
+      ],
+      "retired": {
+        "sent": 579324627,
+        "retrans": 75877075,
+        "dsack": 13623,
+        "rto": 4
+      },
+      "server_middle": {
+        "cwnd_median": 3070978.5,
+        "snd_wnd_median": 11509760,
+        "inflight_median": 1865044.5,
+        "pending_median": 131072,
+        "pending_full_samples": 99,
+        "app_limited_samples": 8
+      }
+    },
+    {
+      "arm": "F",
+      "run": 46157690994,
+      "artifacts": {
+        "summary": 15268995956,
+        "client": 15268861318,
+        "server": 15268149075,
+        "relay": 15268786621
+      },
+      "first180_mbps": [
+        71.3733643111111,
+        25.019177688888888
+      ],
+      "receiver30s_mbps": [
+        [
+          49.161,
+          72.53,
+          78.46,
+          79.19,
+          76.359,
+          72.54
+        ],
+        [
+          33.433,
+          28.613,
+          23.533,
+          20.672,
+          21.486,
+          22.377
+        ]
+      ],
+      "cpu_s_per_gib": [
+        74.80970539356399,
+        134.39262162785334
+      ],
+      "rtt_ms": [
+        446.648,
+        447.728
+      ],
+      "app_bytes": [
+        1735131136,
+        568459264
+      ],
+      "first_data_from_connect_s": [
+        0.922402087,
+        0.903911103
+      ],
+      "relay_loss_client_server": [
+        [
+          0.01008458122,
+          0.0096385469
+        ],
+        [
+          0.00999799651,
+          0.00983376928
+        ]
+      ],
+      "retired": {
+        "sent": 675481527,
+        "retrans": 107022263,
+        "dsack": 18169,
+        "rto": 6
+      },
+      "server_middle": {
+        "cwnd_median": 3056786,
+        "snd_wnd_median": 59738112,
+        "inflight_median": 1791936,
+        "pending_median": 131072,
+        "pending_full_samples": 97,
+        "app_limited_samples": 12
+      }
+    }
+  ],
+  "decision": "E/F remain 31.67/35.05% paired splice. Earlier service epoch and fresh-arrival DRS are not necessary for base deficit; F peer window ~60MB far above cwnd; cannot attribute to receiver credit alone. Cross-host RTT varies. User continue: G exact pre-producer-dry e0c01aa (credit on, ACK renewal removal already present), H bd36c2e pre-credit; each independent A/G A/H at180s 1%. If needed same-source relay credit off/on and compare source readiness/rate samples rather than removing real backpressure. H historical may exhibit local queue overflow; preserve evidence. No runtime changes."
+}
