@@ -3,11 +3,11 @@
 mod pktkit;
 mod ipv4;
 mod flow;
+pub(crate) mod client_owner;
 #[cfg(target_os="linux")]
 mod linux_socket;
 #[cfg(target_os="linux")]
 pub(crate) mod linux_owner;
-#[cfg(target_os="linux")]
 pub(crate) use flow::ClientOutput;
 
 use pktkit::vtcp::Conn;
