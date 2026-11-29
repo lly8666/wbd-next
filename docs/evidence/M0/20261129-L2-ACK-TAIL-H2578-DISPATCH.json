@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "source": "770dbab181ad34a34df27732b908cb02fcf8e78a",
+  "predecessor": "effa41ee5d6f9986dc9316c53735b4634834078c",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native_run": 46224532854,
+  "batch_run": 46224532915,
+  "additional_triggered_run": {
+    "id": 46224532879,
+    "reason": "Shared long_app.py path trigger also started existing EDT GSO ABBA 180s workflow; not part of H2578 paired evidence and may compete for capacity; connector has no cancel action."
+  },
+  "duration_s": 120,
+  "max_parallel_triplets": 3,
+  "planned_legs": 19,
+  "scenarios": [
+    {
+      "id": "Q1",
+      "network": "iid-forward",
+      "order": [
+        "A",
+        "L",
+        "Q"
+      ]
+    },
+    {
+      "id": "Q2",
+      "network": "internet",
+      "order": [
+        "A",
+        "L",
+        "Q"
+      ]
+    },
+    {
+      "id": "Q3",
+      "network": "iid-fixed",
+      "order": [
+        "A",
+        "L",
+        "Q"
+      ]
+    },
+    {
+      "id": "Q4",
+      "network": "iid-forward",
+      "order": [
+        "A",
+        "Q",
+        "L"
+      ]
+    },
+    {
+      "id": "Q5",
+      "network": "iid-forward",
+      "order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "sparse_sample": true
+    },
+    {
+      "id": "K1",
+      "network": "iid-forward",
+      "order": [
+        "A",
+        "A0"
+      ]
+    },
+    {
+      "id": "K2",
+      "network": "internet",
+      "order": [
+        "A",
+        "A0"
+      ]
+    }
+  ],
+  "scope": "1% each direction, 400ms added RTT, Normal1160 repair ON. Q client Middle only suppress second pending registration after preflush for eligible ordinary OFO; existing SACK delay tail timer, no new wait or thread. A/A0 same frozen splice, client namespace actual backlog defer 1/0, server unchanged. No default/outer change.",
+  "limitations": "No native or measurement results accepted. Three simultaneous triplets configured, physical runner scheduling not yet proved. Native gate shared, kernel-only groups also await native. Extra pre-existing workflow triggered by shared duration app path. No proof Linux backlog explains ACK gap.",
+  "jobs_at_refresh": [
+    {
+      "name": "Q2-original / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Q3-fixed / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Q1-forward / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
+}
