@@ -4,22 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2580,
-  "checkpoint_sha": "8912a1df2ddc9cd21bd3effc7037a09c0135c5ea",
+  "sequence": 2581,
+  "checkpoint_sha": "c3c614b92987094406c2cd83bceb93e4a7b38b0e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2580 native46231160617双ISA和PAWS只读诊断两个回归；batch46231160974三组同机120s P/Q GE双向1%、正向15ms固定、反向0/10ms正反序。核每段真实shape/产品/背压、pure seen/rejected/valid ack/new whole admitted SACK/cumulative/union、BBR LT按实际周期时间戳估计秒数、30s吞吐、CPU/重传/RTO/DSACK/ingress/hash EOF Stop自然退休。若反馈大量被拦且与降速相关，独立验证Linux窄PAWS例外，否则转向发送端LT/速率与判丢。L2 OPEN。",
+  "next_action": "H2581验收：优先Linux严格乱序纯ACK PAWS例外（seq=rcv_nxt、ack=snd_una、无窗口更新、RTO派生时间范围），先补显式probe feature新回归选择，实际例外资格计数/应用，Q与候选同机正反序GE双向及正向控制120s三组三ARM。保留接收Q、背压、其他PAWS与BBR，不全局关闭。P1无反向抖动仍慢另有问题，L2 OPEN。未dispatch。",
   "unverified": true,
-  "last_tested_source": "770dbab181ad34a34df27732b908cb02fcf8e78a",
+  "last_tested_source": "8912a1df2ddc9cd21bd3effc7037a09c0135c5ea",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-PAWS-H2580-DISPATCH.json",
-    "docs/devlog/M0/20261129-M0-L2-PAWS-FEEDBACK-H2580.md",
-    "docs/evidence/M0/20261129-L2-ACK-TAIL-H2578-RESULT.json"
+    "docs/evidence/M0/20261129-L2-PAWS-H2580-RESULT.json",
+    "docs/devlog/M0/20261129-M0-L2-PAWS-H2581-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2580按用户要求冻结Q算法，只加probe计数、只读全段SACK下限和两个回归；三组A/P/Q或A/Q/P，P反向0ms Q10ms，其他相同GE1%/400ms/1160，9 legs各120s，三组prepare已运行，native及性能未验。计数非唯一段/精确反事实字节，LT时长周期估计。"
+  "partial_summary": "H2580普通371/ISA PASS，两个probe条件新回归未被选中；12ZIP/9MEASURED/6退休/24 taps无capture drop、Rust ingress/TUN满0。P1/2/3 A/P/Q82.11/28.60/24.15、68.97/58.19/23.85、83.22/85.54/25.04M；P rejected6157/1355971、new609，Q rejected559353/716158、new410688，累计推进0，事件非唯一段。Q重传10.31–10.45% vs P3.47–4.44%，LT六条周期采样0秒。严格Linux例外资格未知，不称全部可放行。"
 }
