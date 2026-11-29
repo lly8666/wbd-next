@@ -1,9 +1,15 @@
-name: M0 W1 Windows native TCP Normal vs Linux BBR splice (portable clock)
+name: M0 W1 Windows Normal native TCP parallel 180s A/B
 run-name: "M0 W1 Normal native TCP A/B | ${{ github.sha }}"
 on:
   push:
     branches: ['experiment/m0-dual-rust-tcp']
-    paths: ['.github/workflows/qa-m0-windows-rust-tcp-normal.yml']
+    # Run after the next product development commit, not this fixture-only revision.
+    paths:
+      - 'crates/wbd-engine/src/v4_rust_tcp/**'
+      - 'crates/wbd-engine/src/v4_windows_*.rs'
+      - 'crates/wbd-platform/src/windows_*.rs'
+      - 'r0/go_overlay/cmd/wbd-client/**'
+      - 'r0/go_overlay/internal/realityfront/**'
   workflow_dispatch:
 permissions: {contents: read, actions: read}
 jobs:
@@ -94,9 +100,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        replica: [A,B,C,D,S]
+        replica: [A,B,C,D,L1,L3,L5]
     runs-on: windows-2025
-    timeout-minutes: 85
+    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
       PYTHONUTF8: '1'
@@ -124,12 +130,12 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: 'h2476-cpu-gate-${{ matrix.replica }}', path: h2442-out/cpu-gate.json, if-no-files-found: error, retention-days: 14}
       - name: Fetch pinned driver installer package only
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') }}
         shell: bash
         run: |
           gh run download 45914310196 -R "$GITHUB_REPOSITORY" -n winxdp-release -D xdp-build
       - name: Validate comparison fixture syntax
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') }}
         shell: pwsh
         run: |
           python -m py_compile tools/m0_winxdp_pressure_client.py tools/m0_winxdp_pressure_server.py tools/m0_winxdp_pressure_tcp.py tools/m0_winxdp_pressure_profile.py
@@ -137,7 +143,7 @@ jobs:
           python tools/test_m0_winxdp_pressure_tcp_drain.py
           if($LASTEXITCODE -ne 0){throw 'TCP fixture drain regression'}
       - name: Fetch exact frozen Linux x86_64 product for local WSL server
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') }}
         shell: bash
         env:
           WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
@@ -154,7 +160,7 @@ jobs:
           python -c 'import json; m=json.load(open("linux-dual-tcp-bundle/manifest.json")); assert m["source_sha"]=="f3cbdccc9b66d3df109d0374fa2be85946b873ea" and m["architecture"]=="x86_64"'
           cp linux-dual-tcp-bundle/manifest.json h2439-out/dual-server-manifest.json
       - name: WSL stage 1 - bounded distro inventory
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') }}
         id: wsl_inventory
         shell: pwsh
         timeout-minutes: 2
@@ -170,7 +176,7 @@ jobs:
           "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
       - name: WSL stage 2 - official pinned image download
-        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S') && steps.wsl_inventory.outputs.needs_import == 'true' }}
+        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L')) && steps.wsl_inventory.outputs.needs_import == 'true' }}
         shell: pwsh
         timeout-minutes: 4
         run: |
@@ -190,7 +196,7 @@ jobs:
           python -u tools/m0_h2476_import_wsl.py
           if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
       - name: WSL stage 4 - bounded guest network startup
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') }}
         shell: pwsh
         timeout-minutes: 2
         run: |
@@ -207,7 +213,7 @@ jobs:
           $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
           Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
       - name: Prepare real WSL kernel tools
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') }}
         shell: pwsh
         timeout-minutes: 5
         run: |
@@ -216,7 +222,7 @@ jobs:
           & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool)'
           if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
       - name: Extract final portable package and run the real bundled installer
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') }}
         shell: pwsh
         timeout-minutes: 10
         run: |
@@ -252,10 +258,10 @@ jobs:
           }
           if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') }}
         with: {name: winxdp-current-ab-build, path: current-ab}
       - name: Verify and stage frozen WinXDP A and current native TCP B
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') }}
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -277,10 +283,10 @@ jobs:
           [ordered]@{source_sha=$b.source_sha;artifact_run=[long]$env:GITHUB_RUN_ID;carrier='WinXDP';exe=$go.exe;dll=$b.dll;features=$b.features;lab=$b.lab} | ConvertTo-Json | Set-Content carrier-ab/B/identity.json
           "WBD_XDP_TESTED_DLL_SHA=$($b.source_sha)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Get-Content carrier-ab/A/identity.json,carrier-ab/B/identity.json
-      - name: Real Normal TCP quartets (S functional diagnostic)
+      - name: One real Normal 180-second A/B pair
         shell: pwsh
-        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'S') }}
-        timeout-minutes: 65
+        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L')) }}
+        timeout-minutes: 18
         run: |
           $ErrorActionPreference='Stop'
           $guestText=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)
@@ -371,17 +377,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {pattern: 'winxdp-carrier-abba-*', path: evidence}
-      - name: Exact-source complete 9V45 opposite-order receipts
+      - name: Exact-source 180s AB receipts (CPU qualified only at zero loss)
         shell: python
         run: |
           import json,os,pathlib,sys
-          groups=("normal-down250","normal-loss1-down250")
+          groups=("normal-down250","normal-loss1-down250","normal-loss3-jitter20-down250","normal-loss5-jitter20-down250")
           valid={k:[] for k in groups}
           for root in pathlib.Path("evidence").glob("winxdp-carrier-abba-*"):
               gates=list(root.rglob("cpu-gate.json"))
               if len(gates)!=1:continue
               gate=json.loads(gates[0].read_text(encoding="utf-8-sig"))
-              if not gate.get("eligible"):continue
               summaries=list(root.rglob("summary.json"))
               if len(summaries)!=1:continue
               summary=json.loads(summaries[0].read_text())
@@ -389,7 +394,8 @@ jobs:
               for name in groups:
                   rows=[x for x in summary["rows"] if x.get("group")==name]
                   seq="".join(x["arm"] for x in rows)
-                  if seq not in ("ABBA","BAAB") or not all(x.get("pressure_valid") and x.get("cpu_s_per_gib") is not None for x in rows):continue
+                  if seq!="AB" or not all(x.get("pressure_valid") for x in rows):continue
+                  if name=="normal-down250" and (not gate.get("eligible") or not all(x.get("cpu_s_per_gib") is not None for x in rows)):continue
                   if not all(x.get("binary_identity",{}).get("source_sha")== (os.environ["GITHUB_SHA"] if x["arm"]=="B" else "569b51abe62c499e1ea7e2f4e232f205756a891f") for x in rows):continue
                   pair=next(iter(root.rglob("pair-"+name+".json")),None)
                   if pair is None:continue
@@ -397,4 +403,4 @@ jobs:
                   if not r.get("valid") or r.get("sequence")!=seq:continue
                   valid[name].append({"runner":root.name,"sequence":seq,"pair":r})
           print("WINDOWS_NATIVE_TCP_NORMAL_COVERAGE "+json.dumps(valid))
-          sys.exit(0 if all({r["sequence"] for r in rows}=={"ABBA","BAAB"} for rows in valid.values()) else 2)
+          sys.exit(0 if all(rows for rows in valid.values()) else 2)

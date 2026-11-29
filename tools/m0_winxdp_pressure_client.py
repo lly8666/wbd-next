@@ -48,12 +48,14 @@ def shape(loss,delay):
     c=CASES[CURRENT]
     guest_shape(NETEM,200)
     for dev,handle in (("eth0","20:"),("ifbwlm0","10:")):
-        args=["tc","qdisc","change","dev",dev,"root","handle",handle,"netem","delay",str(c["delay"])+"ms","loss",str(loss)+"%"]
+        args=["tc","qdisc","change","dev",dev,"root","handle",handle,"netem","delay",str(c["delay"])+"ms"]
+        if c.get("jitter_ms"):args.extend([str(c["jitter_ms"])+"ms","distribution","normal"])
+        args.extend(["loss",str(loss)+"%"])
         if c.get("correlation"):args.append(str(c["correlation"])+"%")
         wsl(*args,"limit","32768")
     row={d:wsl("tc","-s","qdisc","show","dev",d) for d in ("eth0","ifbwlm0")}
     save(NETEM/"pressure-qdisc.json",row)
-    return {"loss_pct":loss,"delay_ms":c["delay"],"actual":row}
+    return {"loss_pct":loss,"delay_ms":c["delay"],"jitter_ms":c.get("jitter_ms",0),"actual":row}
 def ps(code):
     p=subprocess.run(["pwsh","-NoProfile","-NonInteractive","-Command","$ErrorActionPreference='Stop'; "+code],capture_output=True,text=True,timeout=15)
     if p.returncode:raise RuntimeError(p.stderr.strip())
@@ -159,7 +161,11 @@ def case(i):
             if c['isolate']:isolate_background(d,physical,isolated)
             probe()
             print("H2448_NATIVE_COLD_PROBE_PASS case="+str(i),flush=True)
-            save(d/"shape.json",shape(c["loss"],c["delay"]));time.sleep(1)
+            shaped=shape(c["loss"],c["delay"])
+            save(d/"shape.json",shaped)
+            if c.get("jitter_ms"):
+                assert all(f'{c["jitter_ms"]}ms' in v and f'loss {c["loss"]}%' in v for v in shaped["actual"].values()),"actual jitter/loss readback mismatch"
+            time.sleep(1)
             origin_route=route_for("192.0.2.2")
             save(d/"origin-route.json",origin_route)
             print("H2449_ORIGIN_ROUTE "+json.dumps(origin_route),flush=True)
@@ -252,7 +258,7 @@ def main():
         abba=dual or os.environ.get("WBD_XDP_STRESS_PHASE")=="carrier-abba"
         if abba:
             order=list(range(len(CASES)))
-            if os.environ["H2478_REPLICA"] in "BDFHJL":
+            if not dual and os.environ["H2478_REPLICA"] in "BDFHJL":
                 order=[i for g in reversed(range(len(CASES)//4)) for i in range(4*g,4*g+4)]
             # S reproduces the previous duplex tail failure, even off 9V45.
             # Other replicas run only the H2480-style clean quartets.
@@ -382,12 +388,12 @@ def main():
             if abba or tune:
                 import statistics
                 group=[v for v in rows if v["group"]==r["group"]]
-                if len(group)==4:
-                    pair={"group":r["group"],"sequence":"".join(v["arm"] for v in group),"valid":all(v["pressure_valid"] and v["cpu_s_per_gib"] is not None for v in group)}
+                if len(group)==(2 if dual else 4):
+                    pair={"group":r["group"],"sequence":"".join(v["arm"] for v in group),"valid":all(v["pressure_valid"] and ((dual and v["loss"]>0) or v["cpu_s_per_gib"] is not None) for v in group)}
                     for k in ("rx_mbps","server_rx_mbps","cpu_s_per_gib"):
                         for a in ("A","B"):
                             v=[x.get(k) for x in group if x["arm"]==a]
-                            pair[a+"_"+k]=statistics.mean(v) if len(v)==2 and all(x is not None for x in v) else None
+                            pair[a+"_"+k]=statistics.mean(v) if len(v)==(1 if dual else 2) and all(x is not None for x in v) else None
                         av,bv=pair["A_"+k],pair["B_"+k]
                         pair[k+"_delta_pct"]=100*(bv/av-1) if av and bv is not None else None
                     # Complete receipts are not evidence that the offered rate
@@ -431,7 +437,7 @@ def main():
                     print(("WINXDP_NORMAL_TUNE_PAIR " if tune else "WINXDP_CARRIER_ABBA_PAIR ")+json.dumps(pair),flush=True)
                     save(OUT/("pair-"+r["group"]+".json"),pair)
             save(OUT/"summary.json",{"tested_release":os.environ.get("WBD_XDP_TESTED_DLL_SHA","bceefcd096c9a4b0301db46184210834f75775db"),"fixture_sha":os.environ["GITHUB_SHA"],"replica":os.environ["H2478_REPLICA"],"rows":rows})
-            print("WINXDP_PRESSURE_CASE "+json.dumps({k:r[k] for k in ("case","name","arm","group","carrier_ok","cpu_s_per_gib","binary_identity","direction","streams","rate","loss","profile","status","sent","received","rx_mbps","server_rx_mbps","flow_gaps_s","flow_tail","socket_sendbufs","socket_send_timeouts","steady_process_cpu_cores","server_rc","server_stop","server_path_ok","path_mode","splice_bbr_accepts","splice_stop","outer_netem","tx","rx","rx_queues","tx_lab","rx_lab","rx_peak_sampled","rx_slots","rx_pool","rss_map_before","reclaim_lab","wake_lab","cipher_lab","mechanism_exercised","pending_lab","steady_peak_working_set_bytes","steady_peak_private_bytes","policy","fec_ok","fec_receipts","traffic_ok","lab_ok","loss_observed","fatal","exact_hash","pressure_valid","kernel_counter_delta","error") if k in r}),flush=True)
+            print("WINXDP_PRESSURE_CASE "+json.dumps({k:r[k] for k in ("case","name","arm","group","carrier_ok","cpu_s_per_gib","binary_identity","direction","streams","rate","loss","profile","status","sent","received","rx_mbps","server_rx_mbps","flow_gaps_s","flow_tail","socket_sendbufs","socket_send_timeouts","steady_process_cpu_cores","server_rc","server_stop","server_path_ok","path_mode","splice_bbr_accepts","splice_stop","outer_netem","tx","rx","rx_queues","tx_lab","rx_lab","rx_peak_sampled","rx_slots","rx_pool","rss_map_before","reclaim_lab","wake_lab","cipher_lab","mechanism_exercised","pending_lab","steady_peak_working_set_bytes","steady_peak_private_bytes","policy","fec_ok","fec_receipts","traffic_ok","lab_ok","loss_observed","fatal","exact_hash","pressure_valid","kernel_counter_delta","native_tcp","tcp_wire","jitter_ms","error","server_error") if k in r}),flush=True)
             if r.get("shape_clear_error") or not r.get("client_stop") or not r.get("server_stop") or r.get("underlay_cleanup_error") or r.get("isolation_cleanup_error"):
                 for pth in (SERVER/("case-"+str(i))/"server.log",SERVER/("case-"+str(i))/"source.log",d/"client.log"):
                     if pth.exists():
@@ -440,7 +446,7 @@ def main():
                 raise RuntimeError("owned cleanup failed; no next case")
         control("server","/finish")
         if p.wait(30)!=0:raise RuntimeError("local control exit")
-        if len(rows)!=len(order) or not all(r["pressure_valid"] and (not (abba or tune) or r["cpu_s_per_gib"] is not None) for r in rows):raise SystemExit(2)
+        if len(rows)!=len(order) or not all(r["pressure_valid"] and ((dual and r["loss"]>0) or not (abba or tune) or r["cpu_s_per_gib"] is not None) for r in rows):raise SystemExit(2)
     finally:
         try:shape(0,0)
         except Exception as e:print("PRESSURE_CLEANUP_ERROR",repr(e),flush=True)

@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "ef204a636bb3d03e6841bf8a453d3839ac2f8484",
+  "result": "FAIL",
+  "artifact_verified": true,
+  "run": 46273061117,
+  "scope": "Windows Normal full-pair BBR reference; D and S raw ZIP CRC checked and summaries read, job logs decoded; not complete independent application stream replay",
+  "artifacts": [
+    {
+      "id": 15315658138,
+      "sha256": "b4714f755ea425637aadea3132dd4a10cb9c1bffb01d6acf723dd9014ab4a13d",
+      "runner": "D"
+    },
+    {
+      "id": 15315867664,
+      "sha256": "cff896acb4a29e667580eb90dab4dcf38379223932915b695120b4caa0358d05",
+      "runner": "S"
+    }
+  ],
+  "native_tests": {
+    "passed": 380,
+    "failed": 0,
+    "release": "PASS"
+  },
+  "linux_regression": 46273061036,
+  "governance": [
+    46273061049,
+    46273061105
+  ],
+  "rows": {
+    "S": [
+      [
+        "A",
+        0,
+        233.5870416,
+        "MEASURED_EXACT"
+      ],
+      [
+        "B",
+        0,
+        0.0171136,
+        "INCOMPLETE"
+      ],
+      [
+        "B",
+        0,
+        3.097455644444444,
+        "INCOMPLETE"
+      ],
+      [
+        "A",
+        0,
+        250.32181866666664,
+        "MEASURED_EXACT"
+      ],
+      [
+        "A",
+        1,
+        25.063580622222222,
+        "MEASURED_EXACT"
+      ],
+      [
+        "B",
+        1,
+        0.46753404444444446,
+        "INCOMPLETE"
+      ],
+      [
+        "B",
+        1,
+        0.24458186666666668,
+        "INCOMPLETE"
+      ],
+      [
+        "A",
+        1,
+        15.262765866666667,
+        "MEASURED_EXACT"
+      ]
+    ],
+    "D": [
+      [
+        "B",
+        1,
+        1.3978483555555556,
+        "MEASURED_EXACT"
+      ],
+      [
+        "A",
+        1,
+        7.475258666666667,
+        "INCOMPLETE"
+      ],
+      [
+        "A",
+        1,
+        20.895710222222224,
+        "MEASURED_EXACT"
+      ],
+      [
+        "B",
+        1,
+        1.7493902222222222,
+        "MEASURED_EXACT"
+      ],
+      [
+        "B",
+        0,
+        33.08362737777778,
+        "INCOMPLETE"
+      ],
+      [
+        "A",
+        0,
+        242.58127911111112,
+        "MEASURED_EXACT"
+      ],
+      [
+        "A",
+        0,
+        247.45617866666666,
+        "MEASURED_EXACT"
+      ],
+      [
+        "B",
+        0,
+        null,
+        "TIMEOUT_CLEANUP_FAILURE"
+      ]
+    ]
+  },
+  "D_zero_case0": {
+    "client_local_retrans_before_tail": 0,
+    "client_ingress_full": 0,
+    "xdp_rx_dropped": 0,
+    "xdp_tx_credit_limited": 0,
+    "netem_drops": 0,
+    "server_middle_samples": [
+      {
+        "srtt_ms": 401.266,
+        "cwnd_bytes": 24241996
+      },
+      {
+        "srtt_ms": 11705.145,
+        "cwnd_bytes": 5396
+      },
+      {
+        "srtt_ms": 25446.175,
+        "cwnd_bytes": 5396
+      }
+    ],
+    "server_middle_retrans_at_samples": 0,
+    "client_middle_ack_only": 99604,
+    "client_middle_data_in": 198864,
+    "note": "client emitted ~6.5k ACK/s during growth, server consumed ~3k/s over corresponding busy interval; actual boundary of delay not yet isolated; local socket continued delivery until Middle sender collapsed"
+  },
+  "limitations": [
+    "Cannot infer product pass from incomplete transfers",
+    "A lossy incomplete sample is retained; no valid paired performance qualification",
+    "No physical NIC qualification",
+    "Jitter selection for next round is 20ms normal distribution each direction; no verified WSL netem seed support, do not claim identical loss realizations"
+  ]
+}

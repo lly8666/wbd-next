@@ -197,10 +197,13 @@ if os.environ.get("WBD_XDP_RECLAIM_FEC_GROUP"):
 
 # W1: same Windows host/carrier, original BBR splice vs paired native TCP.
 if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal":
-    SECONDS=60
+    SECONDS=180
     base=dict(isolate=True,rcvbuf=67108864,sndbuf=16777216,streams=1,profile=-1,mtu=1460,delay=200)
-    seq="BAAB" if os.environ.get("H2478_REPLICA") in "BDFHJL" else "ABBA"
-    workloads=[dict(name="normal-down250",direction="down",rate=250,loss=0),
-               dict(name="normal-loss1-down250",direction="down",rate=250,loss=1)]
-    CASES=[dict(base,**work,arm=arm,group=work["name"],budget=work["rate"],
-                path_mode="bbr" if arm=="A" else "rust") for work in workloads for arm in seq]
+    replica=os.environ["H2478_REPLICA"]
+    loss={"L1":1,"L3":3,"L5":5}.get(replica,0)
+    jitter=20 if loss in (3,5) else 0
+    name="normal-down250" if not loss else f"normal-loss{loss}"+("-jitter20" if jitter else "")+"-down250"
+    work=dict(name=name,direction="down",rate=250,loss=loss,jitter_ms=jitter)
+    # Each runner has one sequential pair; different conditions run concurrently.
+    CASES=[dict(base,**work,arm=arm,group=name,budget=work["rate"],
+                path_mode="bbr" if arm=="A" else "rust") for arm in "AB"]
