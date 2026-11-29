@@ -1828,6 +1828,7 @@ type originalV4MultiRecord struct {
     peer faketcp.DetachedPeer
     ready bool
     stopping bool
+    retireAt time.Time // original authenticated predecessor grace
 }
 // Validate a nonzero per-user tunnel ID only after the ORIGINAL protected
 // credential authentication, never from pre-TLS address or packet fields.
@@ -2100,15 +2101,16 @@ func runSharedMultiServer(
         rec.peer=peer
         rec.ready=true
         published=true
-        older:=make([]*originalV4MultiRecord,0,1)
         for _,sibling:=range records{
             if sibling!=rec&&sibling.ready&&!sibling.stopping&&
                sibling.lease==lease{
-                // New original-TLS generation already published its native
-                // TUN /32 route and fenced the old generation. Retire only
-                // THAT old identity, never another device under same account.
+                // Match the original mixed-server retirement: B owns NEW
+                // TUN dispatch; A can still receive client in-flight DATA
+                // until the client has also proved B and during old grace.
                 sibling.stopping=true
-                older=append(older,sibling)
+                grace:=originalLaneRetirementGrace()
+                sibling.retireAt=time.Now().Add(grace)
+                log.Printf("V4_PUBLIC_MULTI_OLD_RETIRE_SCHEDULED role=server old_client_port=%d new_client_port=%d delay_ms=%d old_rx_alive=1 new_route_active=1",sibling.peer.Port,peer.Port,grace.Milliseconds())
             }
         }
         count:=len(detached)
@@ -2118,12 +2120,6 @@ func runSharedMultiServer(
         if leases!=nil{autoLease=1}
         log.Printf("V4_PUBLIC_MULTI_SESSION_READY role=server one_port=%d active_detached_flows=%d auto_lease=%d original_TLS=1 Rust_M4=1",
             c.localPort,count,autoLease)
-        for _,old:=range older{
-            if err:=retire(old,"same-lease-new-generation");err!=nil{
-                select{case transportErr<-err:default:}
-                return
-            }
-        }
     }
     // Cold FakeTCP slots and Rust native lane slots are separate and bounded.
     // A 32-slot cap is not a claim of 32 long-lived qualified users.
@@ -2210,10 +2206,18 @@ func runSharedMultiServer(
             }
             mu.Lock()
             living:=make([]*originalV4MultiRecord,0,len(records))
+            expired:=make([]*originalV4MultiRecord,0,1)
             for _,rec:=range records{
                 if rec.ready&&!rec.stopping{living=append(living,rec)}
+                if rec.ready&&rec.stopping&&!rec.retireAt.IsZero()&&!now.Before(rec.retireAt){
+                    rec.retireAt=time.Time{}
+                    expired=append(expired,rec)
+                }
             }
             mu.Unlock()
+            for _,rec:=range expired{
+                if e:=retire(rec,"same-protected-normal-grace-expired");e!=nil{return e}
+            }
             for _,rec:=range living{
                 pulse,e:=rec.product.OriginalLoopPulse()
                 if e!=nil{continue}

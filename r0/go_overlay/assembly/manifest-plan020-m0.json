@@ -1786,7 +1786,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "13bfabbee52eaa19acf4473d4144bbce93f8400c"
+      "result_blob": "ffd440ba0b4a8df774e56d42438788c96cfa69ad"
     },
     {
       "kind": "replace",

@@ -7,3 +7,7 @@ Native candidate builds both ISAs then seven 60s ARM64 original modes plus actua
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp","game-lanes","original-lane-rotation-jitter"],"reason":"Integrate donor carrier and selected-slot rotation; retain logical native TCP owner through original authenticated generation publication; combined qualification pending."}
 ```
+
+## First native run and correction
+
+Exact d8ea1c909035c8701848c659f852efe03b0b514b run 46264645644: both ISA product builds and 375+8+1 tests PASS; Game2/4 four modes and Game2 blocked-SYN retry PASS (48 actual swaps, 3000/3000 UDP). Normal, Fixed6, Auto and Normal blocked-SYN failed strict UDP receipt equality (584/592, 586/593, 580/590, 586/593). Normal artifact 15311581608 confirms same logical owner across 4 promotions, matching TCP 357105664 bytes/hash/EOF, joined Stop, but standalone server immediately stopped its old physical owner on B client Health; client B proof followed ~0.47s later. The original mixed Normal server already retains old RX for randomized 10–20s. Apply the same existing grace policy to standalone Normal with its existing one-second retirement sweep; explicit Stop still drains all immediately. No change to proof, route selection, data protocol or test acceptance. Full rerun required; causality not yet confirmed.
