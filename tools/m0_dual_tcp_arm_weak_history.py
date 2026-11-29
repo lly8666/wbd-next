@@ -18,7 +18,7 @@ OPT240_ARMS=("OPT240","OPTREV240")
 N240_ARMS=("N240","NREV240")
 N240_JITTER={"ge-fixed":(0,0),"internet":(15,10),"ge-heavy":(40,30),"ge-severe":(80,60),"iid-heavy":(40,30)}
 if ARM in N240_ARMS:assert NET in N240_JITTER and LOSS in (3.,5.,10.)
-if ARM in OPT240_ARMS:assert NET=="internet" and LOSS in (1.,3.)
+if ARM in OPT240_ARMS:assert (NET=="internet" and LOSS in (1.,3.)) or (NET=="ge-heavy" and LOSS in (3.,5.))
 PAWS_ARMS=("PAWS120","PAWSREV120")
 BBR_RETEST_ARMS=("ZBBR120","ZBBRREV120",*N240_ARMS,*OPT240_ARMS)
 PAWS_FIX_ARMS=("PAWSFIX120","PAWSFIXREV120",*BBR_RETEST_ARMS)
@@ -64,6 +64,7 @@ PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     **{k:(os.environ["GITHUB_SHA"] if ARM in LINUX_SACK_ARMS else "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6") for k in SACK_LEGS}}
 BASELINE_SOURCE="26b11e2da236e909b73f461964c52d5a86d42dca"
 if ARM in N240_ARMS:PRODUCT_SOURCE["N"]="b6331f83d7a6949d15b280d6c40eeb242858f71a"
+if ARM in OPT240_ARMS:PRODUCT_SOURCE["N"]="3e7df9a7c3382a82363242f96311ec4e187c423f"
 SOURCES={k:(BASELINE_SOURCE if k in ("A","A0") else PRODUCT_SOURCE[k]) for k in ORDER}
 def dual(i):return i>=0 and ORDER[i] not in ("A","A0")
 def splice(i):return i>=0 and ORDER[i] in ("A","A0")
@@ -449,7 +450,7 @@ def client_case(i):
             (d/"route.txt").write_text(route)
             receipt=shape(loss_for(i),200,network_for(i))
             save(d/"shape.json",receipt)
-            if ARM in N240_ARMS:
+            if ARM in (*N240_ARMS,*OPT240_ARMS):
                 fwd,rev=N240_JITTER[NET]
                 assert receipt["loss_target_pct"]==LOSS and receipt["one_way_added_delay_ms"]==200 and bool(receipt["gilbert"])==(NET!="iid-heavy") and receipt["jitter_ms_by_egress"]=={"client":fwd,"server":rev},receipt
             elif ARM in (*PAWS_ARMS,*PAWS_FIX_ARMS):

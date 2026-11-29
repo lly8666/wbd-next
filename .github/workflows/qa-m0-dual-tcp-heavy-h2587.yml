@@ -1,0 +1,26 @@
+name: M0 H2587 frozen H2586 GE heavy 3 and 5 percent 240s
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-heavy-h2587.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2587-frozen-heavy
+  cancel-in-progress: false
+jobs:
+  paired:
+    name: ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {scenario: O3-GE-heavy, suffix: '-o3h', arm: OPT240, network: ge-heavy, loss: 3}
+          - {scenario: O5-GE-heavy, suffix: '-o5h', arm: OPTREV240, network: ge-heavy, loss: 5}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: ${{ matrix.arm }}
+      loss: ${{ matrix.loss }}
+      network: ${{ matrix.network }}
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit
