@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2585,
-  "checkpoint_sha": "1a8c606074e1b48dc47b4fb8c12facdd68d2cc23",
+  "sequence": 2586,
+  "checkpoint_sha": "3e7df9a7c3382a82363242f96311ec4e187c423f",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2585 batch46238235069，冻结A/N两份已验产物、不重编译；18组36 legs 240s、双向3/5/10% GE固定/15-10/40-30/80-60ms与IID40-30ms、GE40-30反序复验。核同组三ARM、manifest/hash、实际netem损伤、receiver240及完整窗口、hash EOF Stop退休、吞吐时序/停顿、CPU/GiB、重传、PAWS/BBR、ingress和外层修复；保留任何失败，L2 OPEN。",
+  "next_action": "验收H2586 native46244312898双ISA及linux_ack2两条常规回归，batch46244312925仅GE1/3%普通15/10ms抖动240s同机A/N；核实际ACK2/quick/ATO/PSH/ACK比例、ready GSO joins、EDT train8实际planned/timed、CPU/GiB、分段吞吐、RACK/PAWS/BBR/rate、完整业务和自然退休。禁止ACK4/8。H2585高丢包4失败仍OPEN，不因新组合假定修复。",
   "unverified": true,
   "last_tested_source": "b6331f83d7a6949d15b280d6c40eeb242858f71a",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-N-WEAK-240-H2585-DISPATCH.json",
-    "docs/devlog/M0/20261129-M0-L2-N-WEAK-240-H2585.md",
-    "docs/evidence/M0/20261129-L2-Z-BBR-H2583-RESULT.json"
+    "docs/evidence/M0/20261129-L2-N-WEAK-240-H2585-RESULT.json",
+    "docs/devlog/M0/20261129-M0-L2-ACK2-GSO-EDT-H2586.md",
+    "docs/evidence/M0/20261129-L2-ACK2-GSO-EDT-H2586-DISPATCH.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2585仅夹具变化，A artifact15264725995/N15300195978未过期，锁精确manifest；240s专用app、30s socket stall原样、360s总wall上限。18组矩阵 max-parallel3，首批3组prepare均PASS、9 ARM jobs in_progress；未启动编译，业务结果待验。新增重抖动为内核netem参数，非真实运营商trace。"
+  "partial_summary": "H2585 18组结束14通过4失败，10% fixed A/N17.61/11.49、普通4.91/5.81、强2.65/6.83、极强N超时、IID2.68/3.23、反序双方未完整；证据归档。H2586 N基础+Linux ACK2适配+已有ready GSO与train8 EDT，未改BBR/外层/背压。两组240s已dispatch，prepare进行中；新source未验。"
 }
