@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2593,
-  "checkpoint_sha": "a5065c14be4a9cf41fb1d6c6ced72097e8f98943",
+  "sequence": 2594,
+  "checkpoint_sha": "700d9996c0d5608ddccb04e843949c53dd981dcb",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "H2593用户要求的同路径零丢包200ms Normal三模式已限域通过，不重复启动。后续按授权继续原M0任务，物理/MTU、混合高并发/L2、Windows共用Rust TCP独立验收，不将本轮结论外推。",
+  "next_action": "用户最新授权：优先Windows Normal，继续W1 exact 6beec94 Windows native/BBR ABBA 46271836022和Linux双ISA回归46271835601，读取实际结果及原始证据；不重复dispatch。再处理实际失败和Windows瓶颈，Direct复用有用socket逻辑、彻底退役FakeIP、按真实IP分流；不新增兼容旧架构。",
   "unverified": true,
   "last_tested_source": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
   "evidence_refs": [
@@ -20,9 +20,10 @@
     "docs/evidence/M0/20261129-H2592-MERGED-LOGICAL-TCP-LANE-FIRST-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261129-M0-WINDOWS-RUST-TCP-NORMAL-W1.md",
     "docs/devlog/M0/20261129-M0-H2593-NORMAL-LANE-200MS-ACCEPTANCE.md",
     "docs/devlog/M0/20261129-M0-LOGICAL-TCP-LANE-CONTINUITY-H2592.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2592 9/9 local lane cases PASS。H2593 exact f3cbdcc / 46266708185 九组原生Normal/Fixed6/Auto 200ms单程、实际netem零丢包，539969/539969 UDP，44次真实换lane，0ms整10ms空窗、最大原始间隔12.851ms，6309216256 TCP字节SHA/EOF一致且无整秒空窗；三组ARM同机A/B旧版3240上行缺失/380ms空窗，新版0。全部9个ZIP校验并独立复算。未宣称Windows、物理、L2、高负载资格。"
+  "partial_summary": "W1共享ClientOwner及Windows Normal Wintun/WinXDP首个源码增量已推送6beec94；原RX为唯一Wintun writer，现有TX负责同一TCP核心与native deadline。Windows/BBR A/B和Linux回归已启动，尚无业务结果。Direct/FakeIP退役与其余模式未完成。保留H2593原证据，不改外层契约。"
 }
