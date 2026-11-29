@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2577: Linux-style SACK flush passes 369 tests/ISA and all 15 legs; coverage p95 865.4→0.42ms; high jitter ACK cadence still ~2x Linux; L2 open.",
+  "summary": "H2578: opt-in ACK event no-reregister + existing tail timer, independent kernel backlog defer contrast, 120s batch pending; L2 open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -54,7 +54,8 @@
     "docs/devlog/M0/20261129-M0-L2-SACK-COVERAGE-FACTOR-H2573.md",
     "docs/devlog/M0/20261129-M0-L2-SACK-H2575-ACCEPTANCE.md",
     "docs/devlog/M0/20261129-M0-L2-LINUX-SACK-H2576.md",
-    "docs/devlog/M0/20261129-M0-L2-LINUX-SACK-H2577-ACCEPTANCE.md"
+    "docs/devlog/M0/20261129-M0-L2-LINUX-SACK-H2577-ACCEPTANCE.md",
+    "docs/devlog/M0/20261129-M0-L2-ACK-TAIL-BACKLOG-H2578.md"
   ],
   "verification": [
     {
@@ -116,7 +117,8 @@
     "H2573 explicit lab compression OFF and rotating SACK slot; default unchanged; 128-selection regression, five same-binary paired scenarios, diagnostic censoring/overhead pending.",
     "H2574 23 business completions, 22 measured, S4-X LastAck stop-only; SACK coverage-aware compression candidate needed. No default winner.",
     "H2576 Linux behavior candidate, existing recent marks/owner timer differ from exact kernel; 5 paired scenarios and native regression pending.",
-    "H2576 L2 69.7% splice, L3 -38.1% original Rust, all L CPU above A, L1/L4 ingress full. Next actual kernel ACK scheduling/coverage parity; no default promotion."
+    "H2576 L2 69.7% splice, L3 -38.1% original Rust, all L CPU above A, L1/L4 ingress full. Next actual kernel ACK scheduling/coverage parity; no default promotion.",
+    "H2578 Q candidate and Linux client backlog ON/OFF, 7 scenarios, 19 legs; no promotion until native and actual counters/performance."
   ],
   "promotion": null
 }

@@ -441,6 +441,7 @@ pub struct ConnConfig {
     pub(crate) middle_sack_rotate: bool,
     pub(crate) middle_sack_sample: bool,
     pub(crate) middle_sack_linux: bool,
+    pub(crate) middle_sack_no_reregister: bool,
     /// Native owner diagnostic: bounded packet pacing burst, no accumulated late catch-up.
     pub(crate) native_bounded_pacing: bool,
     /// Native paired Middle TCP experiment: existing quantum cap in MSS.
@@ -562,6 +563,7 @@ impl Default for ConnConfig {
             middle_sack_rotate: false,
             middle_sack_sample: false,
             middle_sack_linux: false,
+            middle_sack_no_reregister: false,
             native_bounded_pacing: false,
             native_pace_quantum_mss: 32,
             native_feedback_mode: 0,
@@ -766,11 +768,12 @@ pub struct Conn {
     sack_ack_base: Option<u32>,
     sack_ack_immediate: u8,
     sack_ack_pending: u8,
+    sack_tail_due: bool,
     sack_ack_deferred: u64,
     // Probe-only cumulative observations: saved-equivalent pending ACKs,
     // new-block flush, old-block promotion flush, timer flush, max pending.
     #[cfg(feature="m0_v4_probe")]
-    m0_sack_merge: [u64;5],
+    m0_sack_merge: [u64;7],
     #[cfg(feature="m0_v4_probe")]
     m0_sack_samples: Vec<(u32,u32,Instant,u32)>,
     #[cfg(feature="m0_v4_probe")]
@@ -1032,9 +1035,10 @@ impl Conn {
             sack_ack_base: None,
             sack_ack_immediate: 0,
             sack_ack_pending: 0,
+            sack_tail_due: false,
             sack_ack_deferred: 0,
             #[cfg(feature="m0_v4_probe")]
-            m0_sack_merge: [0;5],
+            m0_sack_merge: [0;7],
             #[cfg(feature="m0_v4_probe")]
             m0_sack_samples: Vec::new(),
             #[cfg(feature="m0_v4_probe")]
@@ -1317,14 +1321,14 @@ impl Conn {
     pub(crate) fn m0_probe(&self,leg:&str,id:u64,wall_ns:u128) {
         let now=wall_clock();
         let delay=|d:Option<Instant>|d.map(|t|if t>=now{t.duration_since(now).as_micros() as i64}else{-(now.duration_since(t).as_micros() as i64)});
-        eprintln!("WBD_M0_TCP_INFO wall_ns={} leg={} id={} ack3={} ack_ratio={} sack_compress={} sack_rotate={} sack_sample={} sack_linux={} sack_deferred={} bounded_pacing={} linux_parity={} nodelay={} send_max={} recv_max={} pace_quantum_mss={} rack_keep_reo_window={} native_ack_grant_deferred={} native_pace_ceiling_bytes_s={} relay_pending_limit={} relay_pending_bytes={} relay_available={} native_feedback_mode={} native_reserved_bytes={} info={:?}",
-            wall_ns,leg,id,self.cfg.middle_ack_three,self.middle_ack_ratio(),self.cfg.middle_sack_compress,self.cfg.middle_sack_rotate,self.cfg.middle_sack_sample,self.cfg.middle_sack_linux,self.sack_ack_deferred,self.cfg.native_bounded_pacing,self.cfg.linux_parity,self.cfg.nodelay,self.cfg.send_max(),self.cfg.recv_max(),self.cfg.native_pace_quantum_mss,self.cfg.rack_keep_reo_window,self.native_ack_grant_deferred,self.cfg.native_pace_ceiling.unwrap_or(0),self.cfg.relay_pending_limit.unwrap_or(0),self.send_buf.as_ref().map_or(0,|s|s.pending()),self.relay_send_available(),self.cfg.native_feedback_mode,self.score.native_pending(),self.info());
+        eprintln!("WBD_M0_TCP_INFO wall_ns={} leg={} id={} ack3={} ack_ratio={} sack_compress={} sack_rotate={} sack_sample={} sack_linux={} sack_no_reregister={} sack_deferred={} bounded_pacing={} linux_parity={} nodelay={} send_max={} recv_max={} pace_quantum_mss={} rack_keep_reo_window={} native_ack_grant_deferred={} native_pace_ceiling_bytes_s={} relay_pending_limit={} relay_pending_bytes={} relay_available={} native_feedback_mode={} native_reserved_bytes={} info={:?}",
+            wall_ns,leg,id,self.cfg.middle_ack_three,self.middle_ack_ratio(),self.cfg.middle_sack_compress,self.cfg.middle_sack_rotate,self.cfg.middle_sack_sample,self.cfg.middle_sack_linux,self.cfg.middle_sack_no_reregister,self.sack_ack_deferred,self.cfg.native_bounded_pacing,self.cfg.linux_parity,self.cfg.nodelay,self.cfg.send_max(),self.cfg.recv_max(),self.cfg.native_pace_quantum_mss,self.cfg.rack_keep_reo_window,self.native_ack_grant_deferred,self.cfg.native_pace_ceiling.unwrap_or(0),self.cfg.relay_pending_limit.unwrap_or(0),self.send_buf.as_ref().map_or(0,|s|s.pending()),self.relay_send_available(),self.cfg.native_feedback_mode,self.score.native_pending(),self.info());
         eprintln!("WBD_M0_TCP_DETAIL wall_ns={} leg={} id={} send_available={} recv_ooo={:?} ack_causes={:?} quick_acks={} pace_credit={} pace_late_us={} pace_due_us={:?} reo_due_us={:?} pto_due_us={:?} rto_due_us={:?} delack_due_us={:?} persist_due_us={:?} rate_epoch_preserved={} native_source_dry={}",
             wall_ns,leg,id,self.send_available(),self.recv_buf.as_ref().map(|r|r.m0_ooo()),self.m0_ack_causes,self.quick_acks,self.pace_credit,self.pace_late.as_micros(),delay(self.pace_deadline),delay(self.reo_deadline),delay(self.pto_deadline),delay(self.rto_deadline),delay(self.delack_deadline),delay(self.persist_deadline),self.score.rate().epoch_preserved(),self.native_source_dry);
         #[cfg(feature="m0_v4_probe")]
         if self.cfg.middle_sack_sample { eprintln!("WBD_M0_SACK_SAMPLE event=live leg={} id={} pending={} skipped={} pruned_bytes={}",leg,id,self.m0_sack_samples.len(),self.m0_sack_sample_skipped,self.recv_buf.as_ref().map_or(0,|r|r.m0_pruned())); }
         #[cfg(feature="m0_v4_probe")]
-        eprintln!("WBD_M0_SACK_MERGE wall_ns={} leg={} id={} linux={} deferred={} saved_equivalent={} flush_new={} flush_promote={} flush_timer={} max_pending={} pending={} ack_ratio={} limit=44 delay_cap_us=1000 expected_blocks=2",wall_ns,leg,id,self.cfg.middle_sack_linux,self.sack_ack_deferred,self.m0_sack_merge[0],self.m0_sack_merge[1],self.m0_sack_merge[2],self.m0_sack_merge[3],self.m0_sack_merge[4],self.sack_ack_pending,self.middle_ack_ratio());
+        eprintln!("WBD_M0_SACK_MERGE wall_ns={} leg={} id={} linux={} deferred={} saved_equivalent={} flush_new={} flush_promote={} flush_timer={} max_pending={} pending={} no_reregister={} suppressed={} tail_timer={} tail_due={} ack_ratio={} limit=44 delay_cap_us=1000 expected_blocks=2",wall_ns,leg,id,self.cfg.middle_sack_linux,self.sack_ack_deferred,self.m0_sack_merge[0],self.m0_sack_merge[1],self.m0_sack_merge[2],self.m0_sack_merge[3],self.m0_sack_merge[4],self.sack_ack_pending,self.cfg.middle_sack_no_reregister,self.m0_sack_merge[5],self.m0_sack_merge[6],self.sack_tail_due,self.middle_ack_ratio());
         if let Some(bbr)=self.cc.as_bbr(){bbr.m0_probe(leg,id,wall_ns);}
         if let Some(bbr)=self.cc.as_bbr1(){bbr.probe(leg,id,wall_ns);}
     }
@@ -2230,6 +2234,7 @@ impl Conn {
             #[cfg(feature="m0_v4_probe")]
             { self.m0_sack_merge[0]+=u64::from(self.sack_ack_pending); }
             self.sack_ack_pending = 0;
+            self.sack_tail_due = false;
             self.ack_pushed = false;
             self.last_ack_sent = Some(seg.ack);
             // Advance the cursor only for an actual assembled segment,
@@ -2915,6 +2920,7 @@ impl Conn {
         let mut need_ack = false;
         let mut ack_now = false;
         let mut sack_only = false;
+        let mut preflush_sent = false;
 
         if !self.check_paws(seg) {
             return self.take_outgoing();
@@ -2975,6 +2981,7 @@ impl Conn {
                     // not an ACK saved by compression (Linux MIB semantics).
                     self.sack_ack_pending-=1;
                     self.queue_ack();
+                    preflush_sent=true;
                 }
                 self.recv_buf.as_mut().unwrap().note_recent(seg.seq);
             }
@@ -3034,6 +3041,22 @@ impl Conn {
             sack_only = false;
         }
 
+        // The early ACK discharged this receive event's scheduled ACK.
+        // Keep a tail deadline for the newly promoted block, without
+        // registering another compressed ACK credit for the same event.
+        // FIN, ECN, DSACK, partial/window and quick ACK paths stay immediate.
+        if need_ack && sack_only && preflush_sent && self.cfg.middle_sack_no_reregister
+            && !(self.quick_acks>0 && !self.pingpong) {
+            let delay=self.sack_ack_delay();
+            if !delay.is_zero() {
+                let due=self.now+delay;
+                self.delack_deadline=Some(self.delack_deadline.map_or(due,|d|d.min(due)));
+                self.sack_tail_due=true;
+                #[cfg(feature="m0_v4_probe")]
+                { self.m0_sack_merge[5]+=1; }
+                need_ack=false;
+            }
+        }
         if need_ack && !(sack_only && self.defer_sack_ack()) {
             self.ack_data(ack_now);
         }
@@ -3056,14 +3079,7 @@ impl Conn {
         if (self.quick_acks > 0 && !self.pingpong) || self.sack_ack_pending >= 44 {
             return false;
         }
-        // Prefer the receiver RTT estimate; at 400ms the 1ms cap dominates.
-        let (rx_rtt, _) = self.rcv_space.snapshot();
-        let srtt = self.rto.srtt();
-        let rtt = if self.cfg.linux_parity {
-            rx_rtt.map_or(srtt, |r| if srtt.is_zero() { r } else { r.min(srtt) })
-        } else { rx_rtt.unwrap_or(srtt) };
-        let delay = if self.cfg.linux_parity { rtt * 33 / 100 } else { rtt / 20 }
-            .min(Duration::from_millis(1));
+        let delay=self.sack_ack_delay();
         if delay.is_zero() {
             return false;
         }
@@ -3074,6 +3090,17 @@ impl Conn {
         { self.m0_sack_merge[4]=self.m0_sack_merge[4].max(u64::from(self.sack_ack_pending)); }
         self.sack_ack_deferred += 1;
         true
+    }
+
+    fn sack_ack_delay(&self)->Duration {
+        // Prefer the receiver RTT estimate; at 400ms the 1ms cap dominates.
+        let (rx_rtt, _) = self.rcv_space.snapshot();
+        let srtt = self.rto.srtt();
+        let rtt = if self.cfg.linux_parity {
+            rx_rtt.map_or(srtt, |r| if srtt.is_zero() { r } else { r.min(srtt) })
+        } else { rx_rtt.unwrap_or(srtt) };
+        if self.cfg.linux_parity { rtt * 33 / 100 } else { rtt / 20 }
+            .min(Duration::from_millis(1))
     }
 
     /// New data of `len` bytes came in (Linux's `tcp_event_data_recv`
@@ -5214,12 +5241,14 @@ impl Conn {
             // The answer the ACK was waiting to ride on did not come in
             // time: not a request/response exchange after all (Linux's
             // tcp_delack_timer_handler).
-            if self.cfg.linux_parity && self.sack_ack_pending == 0 {
+            if self.cfg.linux_parity && self.sack_ack_pending == 0 && !self.sack_tail_due {
                 self.ack_timeout = if self.pingpong { DELAYED_ACK }
                     else { (self.ack_timeout * 2).min(self.rto.rto()).max(DELAYED_ACK) };
             }
             self.pingpong = false;
             self.m0_ack_causes[3] += 1;
+            #[cfg(feature="m0_v4_probe")]
+            if self.sack_tail_due { self.m0_sack_merge[6]+=1; }
             if self.sack_ack_pending>0 {
                 #[cfg(feature="m0_v4_probe")]
                 { self.m0_sack_merge[3]+=1; }
@@ -10819,6 +10848,57 @@ mod tests {
         assert_eq!(blocks[2].right,parse(&segs[3]).seq);
         let next=delack_expired(&mut server);
         assert_eq!(get_sack_blocks(&parse(&next[0]).options)[0].left,parse(&segs[1]).seq);
+    }
+
+    #[test]
+    fn linux_sack_no_reregister_preserves_odd_even_tail_coverage(){
+        for n in [63usize,64,65] {
+            let (_client,mut server,segs)=delack_pair(40720+n as u16,8);
+            server.cfg.middle_sack_compress=true;
+            server.cfg.middle_sack_linux=true;
+            server.cfg.middle_sack_no_reregister=true;
+            server.rcv_space.measure_ts(Duration::from_millis(400));
+            let mut pkt=parse(&segs[0]);
+            let base=pkt.seq;
+            pkt.payload=vec![1;16];
+            let mut acks=Vec::new();
+            for i in 0..n {
+                pkt.seq=base.wrapping_add(32*(i as u32+1));
+                acks.extend(server.handle_segment(&pkt));
+                if server.sack_tail_due && server.sack_ack_pending==0 {
+                    assert!(server.delack_deadline.is_some());
+                }
+            }
+            acks.extend(delack_expired(&mut server));
+            assert_eq!(server.sack_ack_pending,0);
+            assert!(!server.sack_tail_due);
+            assert!(acks.len()<=n/2+4,"n={n} ACKs={}",acks.len());
+            let blocks:Vec<_>=acks.iter().flat_map(|p|get_sack_blocks(&parse(p).options)).collect();
+            for i in 0..n {
+                let left=base.wrapping_add(32*(i as u32+1));
+                assert!(blocks.iter().any(|b|seq_before_eq(b.left,left)&&seq_after_eq(b.right,left.wrapping_add(16))),"n={n} missing {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn linux_sack_no_reregister_uses_existing_tail_timer(){
+        let (_client,mut server,segs)=delack_pair(40713,8);
+        server.cfg.middle_sack_compress=true;
+        server.cfg.middle_sack_linux=true;
+        server.cfg.middle_sack_no_reregister=true;
+        server.rcv_space.measure_ts(Duration::from_millis(400));
+        for i in 1..4 { assert_eq!(deliver(&mut server,&segs[i..i+1]).len(),1); }
+        assert!(deliver(&mut server,&segs[5..6]).is_empty());
+        assert_eq!(deliver(&mut server,&segs[7..8]).len(),1);
+        assert_eq!(server.sack_ack_pending,0);
+        assert!(server.sack_tail_due);
+        assert!(server.delack_deadline.unwrap()<=test_now()+Duration::from_millis(1));
+        let next=delack_expired(&mut server);
+        assert_eq!(next.len(),1);
+        assert_eq!(get_sack_blocks(&parse(&next[0]).options)[0].left,parse(&segs[7]).seq);
+        assert!(!server.sack_tail_due);
+        assert!(server.delack_deadline.is_none());
     }
 
     #[test]

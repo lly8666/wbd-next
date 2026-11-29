@@ -4,7 +4,7 @@ No application rate limiter. Per-second actual receiver bytes from first DATA.
 """
 import socket,sys,hashlib,json,time,struct
 role,port,host,duration=sys.argv[1],int(sys.argv[2]),sys.argv[3],int(sys.argv[4])
-assert duration==180
+assert duration in (120,180)
 request=b"m0-longflow-v1"
 pattern=hashlib.shake_256(request).digest(65536)
 digest=hashlib.sha256()
@@ -65,7 +65,7 @@ elif role=="client":
         print(json.dumps({"received_bytes":n,"sha256":digest.hexdigest(),"eof":True,"seconds":elapsed,
             "data_seconds":end-first,"first_data_seconds":first-start,"connect_seconds":connected-connect_start,
             "first_data_from_connect_seconds":first-connect_start,"mbps":n*8/elapsed/1e6,
-            "receiver_second_bytes":bins,"first_180s_received_bytes":sum(bins[:180]),
-            "first_180s_mbps":sum(bins[:180])*8/duration/1e6,
+            "receiver_second_bytes":bins,f"first_{duration}s_received_bytes":sum(bins[:duration]),
+            f"first_{duration}s_mbps":sum(bins[:duration])*8/duration/1e6,
             "receiver_window_complete":end-first>=duration}),flush=True)
 else:raise SystemExit("unknown role")

@@ -1,0 +1,31 @@
+name: M0 H2578 ACK event and kernel backlog 120s, three triplets
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-ack-tail-batch-h2578.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2578-ack-tail
+  cancel-in-progress: false
+jobs:
+  paired:
+    name: ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {scenario: Q1-forward, suffix: '-q1', arm: ACK120, network: iid-forward, loss: 1}
+          - {scenario: Q2-original, suffix: '-q2', arm: ACK120, network: internet, loss: 1}
+          - {scenario: Q3-fixed, suffix: '-q3', arm: ACK120, network: iid-fixed, loss: 1}
+          - {scenario: Q4-reverse, suffix: '-q4', arm: ACKREV120, network: iid-forward, loss: 1}
+          - {scenario: Q5-coverage, suffix: '-q5', arm: ACKDIAG120, network: iid-forward, loss: 1}
+          - {scenario: K1-kernel-forward, suffix: '-k1', arm: BACKLOG120, network: iid-forward, loss: 1}
+          - {scenario: K2-kernel-original, suffix: '-k2', arm: BACKLOG120, network: internet, loss: 1}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: ${{ matrix.arm }}
+      loss: ${{ matrix.loss }}
+      network: ${{ matrix.network }}
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit

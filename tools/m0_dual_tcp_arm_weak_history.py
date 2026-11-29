@@ -14,14 +14,15 @@ ARM=os.environ["WBD_M0_WEAK_ARM"]
 LOSS=float(os.environ["WBD_M0_WEAK_LOSS"])
 NET=os.environ.get("WBD_M0_WEAK_NET","internet")
 assert NET in ("internet","ge-fixed","iid-fixed","iid-jitter","iid-forward","iid-reverse","iid-ordered")
-LINUX_SACK_ARMS=("LSACK","LSACKREV","LSACKDIAG")
+ACK120_ARMS=("ACK120","ACKREV120","ACKDIAG120")
+LINUX_SACK_ARMS=("LSACK","LSACKREV","LSACKDIAG",*ACK120_ARMS)
 SACK_ARMS=("SACK","SACKDIAG","SACKZERO",*LINUX_SACK_ARMS)
-SACK_LEGS=("R","S","F1","X","L")
-assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) and LOSS in (0.,1.,3.,5.)
-ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A","R","S","F1","X"),"SACKDIAG":("A","R","S","F1","X"),"SACKZERO":("A","R","F1"),"LSACK":("A","R","L"),"LSACKREV":("A","L","R"),"LSACKDIAG":("A","R","L")}.get(ARM,("A",ARM))
-DURATION=180 if ARM in ("ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) else 60
+SACK_LEGS=("R","S","F1","X","L","Q")
+assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3","BACKLOG120",*SACK_ARMS) and LOSS in (0.,1.,3.,5.)
+ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A","R","S","F1","X"),"SACKDIAG":("A","R","S","F1","X"),"SACKZERO":("A","R","F1"),"LSACK":("A","R","L"),"LSACKREV":("A","L","R"),"LSACKDIAG":("A","R","L"),"ACK120":("A","L","Q"),"ACKREV120":("A","Q","L"),"ACKDIAG120":("A","L","Q"),"BACKLOG120":("A","A0")}.get(ARM,("A",ARM))
+DURATION=120 if ARM in (*ACK120_ARMS,"BACKLOG120") else 180 if ARM in ("ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) else 60
 CASES=tuple(range(len(ORDER)))
-PROFILES={"A":"frozen-linux-kernel-bbr-splice",
+PROFILES={"A":"frozen-linux-kernel-bbr-splice","A0":"same-splice-client-backlog-ack-defer-off",
     "B":"H2537-service-epoch-reference-bbr1-unseeded",
     "C":"H2545-service-epoch-bbr1-seed600M",
     "D":"H2546-service-epoch-bbr3-seed600M",
@@ -39,7 +40,7 @@ PROFILES={"A":"frozen-linux-kernel-bbr-splice",
     "R":"current-BBR1-compress-on-recent",
     "S":"current-BBR1-compress-off-recent",
     "F1":"current-BBR1-compress-on-rotate",
-    "X":"current-BBR1-compress-off-rotate","L":"linux-v7-SACK-flush-before-promotion"}
+    "X":"current-BBR1-compress-off-rotate","L":"linux-v7-SACK-flush-before-promotion","Q":"linux-SACK-no-reregister-tail-timer"}
 PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "C":"a8a8358f65f90d40e7f7e61593e7333a21f1fb92",
     "D":"cdd60c2d554a469db1dcb19351e88ebe4d65239b",
@@ -54,32 +55,33 @@ PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "V":"1c457813f843a3b05c13eb38eeea454d3bcca755","W":os.environ["GITHUB_SHA"],
     **{k:(os.environ["GITHUB_SHA"] if ARM in LINUX_SACK_ARMS else "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6") for k in SACK_LEGS}}
 BASELINE_SOURCE="26b11e2da236e909b73f461964c52d5a86d42dca"
-SOURCES={"A":BASELINE_SOURCE,**{k:PRODUCT_SOURCE[k] for k in ORDER[1:]}}
-def dual(i):return i>=0 and ORDER[i]!="A"
-def splice(i):return i>=0 and ORDER[i]=="A"
+SOURCES={"A":BASELINE_SOURCE,**{k:(BASELINE_SOURCE if k=="A0" else PRODUCT_SOURCE[k]) for k in ORDER[1:]}}
+def dual(i):return i>=0 and ORDER[i] not in ("A","A0")
+def splice(i):return i>=0 and ORDER[i] in ("A","A0")
 def loss_for(i):return LOSS
 def cc_for(i):return "bbr"
 def rust_cc(i):return ("bbr" if ORDER[i] in ("D","V","W") else "bbr1") if dual(i) else None
 def ack_for(k):return "2"
 def profile(i,k):return PROFILES[k]
-def compress(k):return None if k=="A" else ("0" if k in ("S","X") else "1")
+def compress(k):return None if k in ("A","A0") else ("0" if k in ("S","X") else "1")
 def rotate(k):return k in ("F1","X")
-def sack_sampling_enabled(k):return ARM in ("SACKDIAG","SACKZERO","LSACKDIAG") and k in SACK_LEGS
+def sack_sampling_enabled(k):return ARM in ("SACKDIAG","SACKZERO","LSACKDIAG","ACKDIAG120") and k in SACK_LEGS
 def offer(i):return None
 def target_bytes(i):return None
 def profile_env(k,server):
-    if k=="A":return []
+    if k in ("A","A0"):return []
     if ARM in SACK_ARMS:
         return ["WBD_M0_MIDDLE_CC=bbr1","WBD_M0_TRACE_RETRANS=0","WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0",
                 "WBD_M0_SACK_COMPRESS="+("1" if server else compress(k)),
                 "WBD_M0_SACK_ROTATE="+("1" if not server and rotate(k) else "0"),
                 "WBD_M0_SACK_SAMPLE="+("1" if sack_sampling_enabled(k) else "0"),
-                "WBD_M0_SACK_LINUX="+("1" if k=="L" and not server else "0")]+(["WBD_M0_NATIVE_FEEDBACK=service"] if server else [])
+                "WBD_M0_SACK_LINUX="+("1" if k in ("L","Q") and not server else "0"),
+                "WBD_M0_SACK_NO_REREGISTER="+("1" if k=="Q" and not server else "0")]+(["WBD_M0_NATIVE_FEEDBACK=service"] if server else [])
     cc="bbr3" if k in ("D","V","W") else "bbr1"
     seed=["WBD_M0_BBR3_INITIAL_600M=1"] if k in ("D","V","W") else (["WBD_M0_BBR1_INITIAL_600M=1"] if k=="C" else [])
     return ["WBD_M0_MIDDLE_CC="+cc]+(["WBD_M0_TRACE_RETRANS="+("1" if k=="U" else "0"),"WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0"] if ARM in ("TRACE","V3") else [])+(["WBD_M0_RACK_KEEP_WINDOW="+("1" if k=="K" and server else "0")] if ARM=="ABK" else [])+(["WBD_M0_LINUX_PARITY=1"] if k in ("I","J") else [])+seed+(["WBD_M0_NATIVE_FEEDBACK=service"] if server and k not in ("E","F","G","H","I","J") else [])
 def app_args(i,role):
-    return [sys.executable,str(ROOT/"tools"/("m0_dual_tcp_long_app.py" if DURATION==180 else "m0_dual_tcp_weak_history_60_app.py")),role,
+    return [sys.executable,str(ROOT/"tools"/("m0_dual_tcp_long_app.py" if DURATION in (120,180) else "m0_dual_tcp_weak_history_60_app.py")),role,
             str(PORT if i>=0 else 5202),TARGET if i>=0 else "10.248.82.2",str(DURATION)]
 def set_cc(ns,i):
     cc=cc_for(i)
@@ -95,7 +97,7 @@ TICK=os.sysconf("SC_CLK_TCK")
 def load(p):return json.loads(p.read_text())
 def save(p,d):h.save(p,d)
 def peer(role):return load(PEERS/(role+".json"))
-def bundle(k):return ROOT/"bundles"/(k if ARM=="ABC" else ({"A":"A","V":"B","W":"C"}[k] if ARM=="V3" else ("A" if k=="A" else "B")))
+def bundle(k):return ROOT/"bundles"/(k if ARM=="ABC" else ({"A":"A","V":"B","W":"C"}[k] if ARM=="V3" else ("A" if k in ("A","A0") else "B")))
 def manifests():
     rows={}
     for k,source in SOURCES.items():
@@ -107,7 +109,7 @@ def manifests():
     assert len({v["manifest_sha256"] for v in rows.values()})==len(set(SOURCES.values()))
     if ARM=="ABK":assert rows["B"]==rows["K"]
     if ARM=="TRACE":assert rows["T"]==rows["U"]
-    if ARM in SACK_ARMS:assert all(rows[k]==rows["R"] for k in ORDER[1:])
+    if ARM in SACK_ARMS:assert all(rows[k]==rows[ORDER[1]] for k in ORDER[1:])
     save(OUT/"builds.json",rows)
     return rows
 def spawn(key,ns,log,*args):
@@ -364,10 +366,12 @@ def probe_receipt(log,leg,k,i):
         valid=valid and all((" sack_rotate="+str(leg=="client-middle" and rotate(k)).lower()+" ") in x and (" sack_sample="+str(sack_sampling_enabled(k)).lower()+" ") in x for x in rows)
         valid=valid and not any("WBD_M0_RETRANS_TRACE" in x for x in log.splitlines())
     if ARM in LINUX_SACK_ARMS:
-        valid=valid and all((" sack_linux="+str(k=="L" and leg=="client-middle").lower()+" ") in x for x in rows)
+        valid=valid and all((" sack_linux="+str(k in ("L","Q") and leg=="client-middle").lower()+" ") in x for x in rows)
         merge=[x for x in log.splitlines() if "WBD_M0_SACK_MERGE " in x and "leg="+leg+" " in x]
-        valid=valid and bool(merge) and all((" linux="+str(k=="L" and leg=="client-middle").lower()+" ") in x for x in merge)
-    return {"valid":valid,"cc":rust_cc(i),"native_feedback_mode":mode,"ack_ratio":2,"initial_pacing_rate":seed,"tcp_info_rows":len(rows),"bbr_rows":len(bbr),**({"sack_compress":leg=="server-middle" or compress(k)=="1","sack_rotate":leg=="client-middle" and rotate(k),"sack_sample":sack_sampling_enabled(k),"sack_linux":k=="L" and leg=="client-middle"} if ARM in SACK_ARMS else {}),**({"rack_keep_reo_window":k=="K" and leg=="server-middle"} if ARM=="ABK" else {})}
+        valid=valid and bool(merge) and all((" linux="+str(k in ("L","Q") and leg=="client-middle").lower()+" ") in x for x in merge)
+    if ARM in ACK120_ARMS:
+        valid=valid and all((" sack_no_reregister="+str(k=="Q" and leg=="client-middle").lower()+" ") in x for x in rows)
+    return {"valid":valid,"cc":rust_cc(i),"native_feedback_mode":mode,"ack_ratio":2,"initial_pacing_rate":seed,"tcp_info_rows":len(rows),"bbr_rows":len(bbr),**({"sack_compress":leg=="server-middle" or compress(k)=="1","sack_rotate":leg=="client-middle" and rotate(k),"sack_sample":sack_sampling_enabled(k),"sack_linux":k in ("L","Q") and leg=="client-middle"} if ARM in SACK_ARMS else {}),**({"rack_keep_reo_window":k=="K" and leg=="server-middle"} if ARM=="ABK" else {})}
 def client_case(i):
     k=ORDER[i] if i>=0 else "bare"
     d=OUT/("case-"+str(i));d.mkdir()
@@ -376,6 +380,12 @@ def client_case(i):
     try:
         shape(0,0)
         set_cc(N,i)
+        if ARM in (*ACK120_ARMS,"BACKLOG120"):
+            want="0" if k=="A0" else "1"
+            key="net.ipv4.tcp_backlog_ack_defer"
+            h.ns(N,"sysctl","-qw",key+"="+want)
+            row["kernel_backlog_ack_defer"]=h.ns(N,"sysctl","-n",key).stdout.strip()
+            assert row["kernel_backlog_ack_defer"]==want
         row["fq_initial"]=fq_reset()
         started=True
         control("/start",{"case":i})
@@ -436,7 +446,7 @@ def client_case(i):
         post=snapshot("client");save(d/"client-after.json",post)
         after=control("/sample");save(d/"server-after.json",after)
         relay_after=relay("snapshot");save(d/"relay-after.json",relay_after)
-        if ARM in LINUX_SACK_ARMS:
+        if ARM in (*LINUX_SACK_ARMS,"BACKLOG120"):
             row["kernel_sack_delta"]={"scope":"namespace-wide; includes local sockets","client":kernel_sack_delta(pre,post),"server":kernel_sack_delta(before,after)}
         observed={}
         for role in ("client","server"):
@@ -515,7 +525,7 @@ def client():
             "initial_rust_bbr_pacing_bytes_s":({k:75000000 if k=="C" else None for k in ORDER[1:]} if ARM=="ABC" else ({"V":75000000,"W":75000000} if ARM=="V3" else (75000000 if ARM in ("C","D") else None))),"kernel_cc":"bbr","server_native_feedback_mode":0 if ARM in ("E","F","G","H","I","J") else 2,"client_native_feedback_mode":0,
             "loss_target_pct_per_direction":LOSS,"loss_model":"Gilbert-Elliott" if NET in ("internet","ge-fixed") else "IID","jitter_model":{"internet":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-jitter":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-reverse":"paretonormal 50% corr; 0/10ms; time-sorted netem","iid-ordered":"paretonormal 50% corr; 15/10ms; 10gbit netem rate deadline clamp"}.get(NET,"fixed delay"),"network_profile":NET,
             "edt_product_enabled_by_arm":{k:False for k in ORDER},"endpoint_wan_qdisc":"fq all arms","server_middle_ack_ratio":2,"client_middle_ack_ratio_by_arm":{k:int(ack_for(k)) for k in ORDER[1:]},"client_ready_group_by_arm":{k:False for k in ORDER},"order":list(ORDER),**({"server_rack_keep_reo_window_by_arm":{"B":False,"K":True},"client_rack_keep_reo_window_by_arm":{"B":False,"K":False}} if ARM=="ABK" else {}),"profiles":{k:PROFILES[k] for k in SOURCES},
-            "status":("MEASURED_SACK_FACTOR" if ARM in SACK_ARMS else ("MEASURED_WEAK_HISTORY_ABC" if ARM=="ABC" else ("MEASURED_WEAK_HISTORY_ABK" if ARM=="ABK" else ("MEASURED_WEAK_HISTORY_TRACE" if ARM=="TRACE" else ("MEASURED_WEAK_HISTORY_V3" if ARM=="V3" else ("MEASURED_WEAK_HISTORY_AB_LIVE_ONLY" if ARM in ("I","J") else "MEASURED_WEAK_HISTORY_AB")))))) if complete else "INCOMPLETE","rows":rows}
+            "status":("MEASURED_SACK_FACTOR" if ARM in (*SACK_ARMS,"BACKLOG120") else ("MEASURED_WEAK_HISTORY_ABC" if ARM=="ABC" else ("MEASURED_WEAK_HISTORY_ABK" if ARM=="ABK" else ("MEASURED_WEAK_HISTORY_TRACE" if ARM=="TRACE" else ("MEASURED_WEAK_HISTORY_V3" if ARM=="V3" else ("MEASURED_WEAK_HISTORY_AB_LIVE_ONLY" if ARM in ("I","J") else "MEASURED_WEAK_HISTORY_AB")))))) if complete else "INCOMPLETE","rows":rows}
         save(OUT/"summary.json",summary)
     finally:
         control("/finish")
