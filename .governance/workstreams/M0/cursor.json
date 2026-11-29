@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2601,
-  "checkpoint_sha": "a95a958fc6924875e405007a51b7b67348c7514b",
+  "sequence": 2602,
+  "checkpoint_sha": "8809ca49b7789a55535aa6e1ac7ed9cded14ac70",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收 exact a95a958 focused runs 46286822341:M0 W1 Normal native TCP A/B | a95a958fc6924875e405007a51b7b67348c7514b; 46286822364:experiment/m0-dual-rust-tcp|a95a958fc6924875e405007a51b7b67348c7514b|governance; 46286822359:M0 H2592 merged native TCP lane continuity；不重复dispatch。核查Windows 381 tests 后Q0真实full/dwell/Mbps/CPU及W1冻结Linux参考；无新性能验收前不改CC或外层。",
+  "next_action": "验收 fixture 8809ca4 run46289435669，产品a95a958及冻结f3cbdcc。先读Q0 full/dwell/吞吐/CPU，区分正式CPU资格与诊断；读W0与native-weak-reference，区分WSL/追踪/公共核心因果。保留全部失败证据，不重编译/重复dispatch，不动外层。",
   "unverified": true,
-  "last_tested_source": "e598abb2f0c8bde0980191a25238a47c80fc26c0",
+  "last_tested_source": "a95a958fc6924875e405007a51b7b67348c7514b",
   "evidence_refs": [
-    "docs/evidence/M0/20261129-H2601-W1-PORTABLE-CLOCK-REGRESSION.json"
+    "docs/evidence/M0/20261130-H2602-W1-FROZEN-LINUX-WEAK-REFERENCE.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2602-W1-FROZEN-ARTIFACT-CAUSAL-REUSE.md",
     "docs/devlog/M0/20261129-M0-H2601-W1-PORTABLE-CLOCK-REGRESSION.md",
-    "docs/devlog/M0/20261129-M0-H2600-W1-FOCUSED-TRACE-REPAIR.md",
     "docs/devlog/M0/20261129-M0-W1-FEEDBACK-FOCUS-H2599.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2601 exact e598abb: Linux x86/ARM各376+8+1与9组连续性全绿，治理绿。Windows 378通过3失败，均旧keepalive测试Instant倒推超出起点，release/Q0/W1未执行。a95a958仅cfg(test)预置模拟历史，覆盖conn.rs其余直接倒推位点，原断言/生产时钟不动，focused新跑已触发。"
+  "partial_summary": "H2602 exact a95a958 Windows381/381 Release、Linux双ISA/9组回归绿；SOURCE治理漏feature-impact，已补。Q0三台CPU不符合全跳；W1 Windows0.212M与同WSL冻结Linux0.064M均不完整，Linux下载hash/EOF完整但源端反向EOF超时；服务端full均0，早期RTT均升至秒级，无法认定Windows独有。8809ca4仅夹具/证据，复用已验a95a958 Win/Linux产物，Q0保留CPU正式门槛+Q0D非合格诊断，W0关闭详细trace，同步原生Linux trace off/on对照。"
 }
