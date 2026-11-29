@@ -1,0 +1,608 @@
+{
+  "schema_version": 1,
+  "status": "FUNCTIONAL_PASS_N_SELECTED_EXPERIMENTAL_REFERENCE_BBRV3_UNSEEDED_REJECTED_L2_OPEN",
+  "source": "b6331f83d7a6949d15b280d6c40eeb242858f71a",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native": {
+    "run": 46235608369,
+    "jobs": [
+      141260839666,
+      141260839825
+    ],
+    "build_artifacts": [
+      15300560277,
+      15300195978
+    ],
+    "evidence_artifacts": [
+      15300211370,
+      15299951472
+    ],
+    "ordinary_tests_each": 373,
+    "failed_each": 0,
+    "probe_tests_each": 2,
+    "exception_feature_tests_each": 2,
+    "rate_feature_tests_each": 1,
+    "named_rate_test": "rate_probe_counts_interval_and_validity_without_changing_sample"
+  },
+  "batch": 46235608425,
+  "manifests": {
+    "A": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f",
+    "Z_N_Y": "ad76c46060432943352a6faa763e432517755abb1f158323f7b19ee4c71a5621"
+  },
+  "counts": {
+    "zip_crc_clean": 14,
+    "business_legs": 12,
+    "rust_retired": 9,
+    "valid_capture_taps": 24,
+    "capture_kernel_drops": 0,
+    "shared_tun_full_drops": 0
+  },
+  "method": "Recomputed first120, late90 from receiver second bins; bins rounded .01Mbps. Summary/client and client/server build receipts byte identical, exact source manifests identical across groups; actual GE and jitter receipts, all flags/probe valid, EOF/hash/Stop and Rust natural retirement. Rust rate sample events from max calls snapshot before first observed sender payload+120s, avoiding post-retirement scoreboard reset; percentages denominator generated samples (calls-no_sample), not all ACKs. Late medians 30-120s from first observed payload send on same host, periodic sample not exact dwell, no clock join. CPU both product processes per delivered GiB full transfer. ACK proxy client-middle non-data/data count includes controls. Ingress summed final counters; independent random loss draws and distinct triplets. All Z/N LT sampled rows zero; no proof exact transitions absent.",
+  "groups": [
+    {
+      "group": "B1",
+      "artifacts": [
+        15300013573,
+        15300581694,
+        15300167006,
+        15300372535
+      ],
+      "order": [
+        "A",
+        "Z",
+        "N",
+        "Y"
+      ],
+      "network": "internet",
+      "mbps": [
+        71.560593,
+        126.84737,
+        144.486237,
+        7.380065
+      ],
+      "late90": [
+        78.710494,
+        143.984101,
+        149.320245,
+        3.401176
+      ],
+      "cpu": [
+        76.494567,
+        88.624098,
+        84.916217,
+        195.627035
+      ],
+      "bins": [
+        [
+          50.11,
+          68.38,
+          75.4,
+          92.35
+        ],
+        [
+          75.44,
+          135.26,
+          148.61,
+          148.08
+        ],
+        [
+          129.98,
+          154,
+          153.36,
+          140.61
+        ],
+        [
+          19.32,
+          5.15,
+          3.05,
+          2
+        ]
+      ],
+      "retrans": [
+        0.0496688459,
+        0.0550908523,
+        0.0482983041
+      ],
+      "rto": [
+        4,
+        6,
+        2
+      ],
+      "ingress": [
+        [
+          131,
+          4583
+        ],
+        [
+          0,
+          16992
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "admitted": [
+        827697,
+        945919,
+        41427
+      ],
+      "admitted_bytes": [
+        1469993809,
+        1702311219,
+        33065782
+      ],
+      "first_full_s": [
+        12.025,
+        9.032,
+        8.019
+      ],
+      "first_full_bw_Bps": [
+        17171558,
+        31172394,
+        6216347
+      ],
+      "late_bw_Bps": [
+        25765162,
+        26535843,
+        474185.5
+      ],
+      "late_cwnd": [
+        18883254.5,
+        20471308,
+        182512
+      ],
+      "rate_calls": [
+        907200,
+        1033425,
+        66089
+      ],
+      "no_sample": [
+        272497,
+        314057,
+        26401
+      ],
+      "short_pct": [
+        0.018,
+        0.089,
+        0.368
+      ],
+      "valid_pct": [
+        99.982,
+        99.911,
+        99.632
+      ],
+      "valid_nonapp_pct": [
+        96.708,
+        97.191,
+        92.045
+      ],
+      "app_limited_pct": [
+        3.274,
+        2.72,
+        7.589
+      ],
+      "send_dominant_pct": [
+        48.707,
+        46.974,
+        50.113
+      ],
+      "max_rate_Bps": [
+        30307273,
+        39392857,
+        6216347
+      ],
+      "ack_proxy_pct": [
+        53.32,
+        53.68,
+        67.43
+      ],
+      "loss_pct_client_server": [
+        [
+          0.9655,
+          0.9701
+        ],
+        [
+          1.0092,
+          0.9775
+        ],
+        [
+          1.0164,
+          1.0089
+        ],
+        [
+          1.0463,
+          0.9631
+        ]
+      ],
+      "metrics_order": [
+        "A",
+        "Z",
+        "N",
+        "Y"
+      ],
+      "rust_metrics_order": [
+        "Z",
+        "N",
+        "Y"
+      ]
+    },
+    {
+      "group": "B2",
+      "artifacts": [
+        15300561855,
+        15300472280,
+        15300715564,
+        15300292706
+      ],
+      "order": [
+        "A",
+        "Y",
+        "N",
+        "Z"
+      ],
+      "network": "internet",
+      "mbps": [
+        55.160691,
+        65.648148,
+        155.004861,
+        2.590481
+      ],
+      "late90": [
+        63.081183,
+        74.924775,
+        166.296057,
+        2.198256
+      ],
+      "cpu": [
+        89.457067,
+        110.205847,
+        80.833733,
+        262.815899
+      ],
+      "bins": [
+        [
+          31.4,
+          68.68,
+          46.93,
+          73.64
+        ],
+        [
+          37.82,
+          71.49,
+          75.1,
+          78.18
+        ],
+        [
+          121.13,
+          155.01,
+          176.8,
+          167.08
+        ],
+        [
+          3.77,
+          1.74,
+          2.86,
+          2
+        ]
+      ],
+      "retrans": [
+        0.0540530318,
+        0.04673231,
+        0.0262895666
+      ],
+      "rto": [
+        4,
+        4,
+        1
+      ],
+      "ingress": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6772
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "admitted": [
+        410113,
+        1021224,
+        12456
+      ],
+      "admitted_bytes": [
+        669937940,
+        1831933076,
+        1070184
+      ],
+      "first_full_s": [
+        8.012,
+        8.019,
+        5.013
+      ],
+      "first_full_bw_Bps": [
+        8527704,
+        27844609,
+        1439549
+      ],
+      "late_bw_Bps": [
+        14185919,
+        28759049,
+        295644
+      ],
+      "late_cwnd": [
+        10238453,
+        22684625,
+        110182
+      ],
+      "rate_calls": [
+        474723,
+        1110437,
+        29115
+      ],
+      "no_sample": [
+        146909,
+        334615,
+        11798
+      ],
+      "short_pct": [
+        0.005,
+        0.071,
+        0.266
+      ],
+      "valid_pct": [
+        99.995,
+        99.929,
+        99.734
+      ],
+      "valid_nonapp_pct": [
+        97.792,
+        97.045,
+        92.424
+      ],
+      "app_limited_pct": [
+        2.203,
+        2.885,
+        7.311
+      ],
+      "send_dominant_pct": [
+        50.57,
+        48.827,
+        46.065
+      ],
+      "max_rate_Bps": [
+        17456782,
+        32896951,
+        1439549
+      ],
+      "ack_proxy_pct": [
+        53.89,
+        52.98,
+        84.85
+      ],
+      "loss_pct_client_server": [
+        [
+          1.0436,
+          0.9966
+        ],
+        [
+          0.9881,
+          0.9352
+        ],
+        [
+          1.0018,
+          0.9918
+        ],
+        [
+          0.8782,
+          1.0218
+        ]
+      ],
+      "metrics_order": [
+        "A",
+        "Z",
+        "N",
+        "Y"
+      ],
+      "rust_metrics_order": [
+        "Z",
+        "N",
+        "Y"
+      ]
+    },
+    {
+      "group": "B3",
+      "artifacts": [
+        15299684726,
+        15300571700,
+        15299684739,
+        15300795018
+      ],
+      "order": [
+        "A",
+        "Z",
+        "N",
+        "Y"
+      ],
+      "network": "ge-forward",
+      "mbps": [
+        63.164339,
+        89.356289,
+        122.210543,
+        2.74766
+      ],
+      "late90": [
+        71.22358,
+        107.062548,
+        146.14749,
+        2.18701
+      ],
+      "cpu": [
+        76.851496,
+        101.966443,
+        88.535712,
+        283.352586
+      ],
+      "bins": [
+        [
+          38.99,
+          65.59,
+          66.41,
+          81.67
+        ],
+        [
+          36.24,
+          72.76,
+          101.6,
+          146.83
+        ],
+        [
+          50.4,
+          134.72,
+          147.11,
+          156.61
+        ],
+        [
+          4.43,
+          2.46,
+          1.8,
+          2.3
+        ]
+      ],
+      "retrans": [
+        0.0382761117,
+        0.0355204986,
+        0.0254967793
+      ],
+      "rto": [
+        4,
+        5,
+        2
+      ],
+      "ingress": [
+        [
+          563,
+          615
+        ],
+        [
+          0,
+          1297
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "admitted": [
+        771,
+        1105,
+        21
+      ],
+      "admitted_bytes": [
+        76738,
+        446947,
+        0
+      ],
+      "first_full_s": [
+        7.017,
+        8.031,
+        5.005
+      ],
+      "first_full_bw_Bps": [
+        4302097,
+        8250840,
+        1353785
+      ],
+      "late_bw_Bps": [
+        18868129,
+        25205184.5,
+        342286.5
+      ],
+      "late_cwnd": [
+        13136627,
+        19942272,
+        131222.5
+      ],
+      "rate_calls": [
+        680448,
+        936114,
+        32565
+      ],
+      "no_sample": [
+        15199,
+        18426,
+        1237
+      ],
+      "short_pct": [
+        0.074,
+        0.417,
+        0.093
+      ],
+      "valid_pct": [
+        99.926,
+        99.583,
+        99.907
+      ],
+      "valid_nonapp_pct": [
+        97.402,
+        96.58,
+        92.148
+      ],
+      "app_limited_pct": [
+        2.524,
+        3.005,
+        7.779
+      ],
+      "send_dominant_pct": [
+        50.081,
+        49.619,
+        50.578
+      ],
+      "max_rate_Bps": [
+        26771119,
+        29457858,
+        1549834
+      ],
+      "ack_proxy_pct": [
+        52.26,
+        52.04,
+        82.86
+      ],
+      "loss_pct_client_server": [
+        [
+          1.0066,
+          0.9831
+        ],
+        [
+          0.9917,
+          1.0149
+        ],
+        [
+          0.9928,
+          1.0271
+        ],
+        [
+          1.0145,
+          0.896
+        ]
+      ],
+      "metrics_order": [
+        "A",
+        "Z",
+        "N",
+        "Y"
+      ],
+      "rust_metrics_order": [
+        "Z",
+        "N",
+        "Y"
+      ]
+    }
+  ],
+  "decision": "Select N (Z feedback + existing BBR1 600M seed) as next experimental performance reference, not default or L2 qualification. N beats A and Z on first120 and late90 in all three; CPU/GiB better than Z all, B2 better than A, other two above A. N retrans B1 mildly worse, B2/B3 better. N server ingress full16992/6772/1297, shared TUN full zero, not loss-free. Unseeded BBRv3 rejected in current weak profile, valid generated rate samples99.63-99.91% and nonapp92%, sustained low model and cwnd, no evidence sampler systematically invalid; separate BBRv3 seeded configuration not tested on Z. Need broader N vs A 1/3/5% GE/IID fixed and jitter, dual ISA and slow consumer/multiflow/Stop qualifications; then isolate ready-only GSO, ACK4/8, grouped EDT for CPU as needed. No new algorithm/default change or dispatch in this acceptance."
+}
