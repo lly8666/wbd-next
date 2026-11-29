@@ -1,0 +1,447 @@
+{
+  "schema_version": 1,
+  "status": "BUSINESS_PASS_PAWS_FEEDBACK_REJECTION_SUPPORTED_NEW_PROBE_UNIT_TESTS_NOT_RUN_L2_OPEN",
+  "source": "8912a1df2ddc9cd21bd3effc7037a09c0135c5ea",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native": {
+    "run": 46231160617,
+    "artifacts": [
+      15298017243,
+      15297903269
+    ],
+    "jobs": [
+      141247038999,
+      141247039170
+    ],
+    "ordinary_tests_each": 371,
+    "failed_each": 0,
+    "probe_named_tests_not_run": [
+      "paws_probe_finds_only_new_admitted_whole_sack_records",
+      "paws_probe_observes_rejected_useful_sack_without_accepting_it"
+    ],
+    "reason": "core test command excludes m0_v4_probe; existing three feature-specific exact tests do not select the new tests. Actual instrumented build and benchmark counters verified; do not infer named tests PASS."
+  },
+  "batch": 46231160974,
+  "manifests": {
+    "A": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f",
+    "P_Q": "6af11a0ccdae04e9f19bfe4f61e5fd2d09ba7a867ddde29c46fd0d7000c1050a"
+  },
+  "counts": {
+    "zip_crc_clean": 12,
+    "scenarios_pass": 3,
+    "measured": 9,
+    "business_hash_eof_joined_stop": 9,
+    "rust_natural_retired": 6,
+    "capture_taps_valid": 24,
+    "capture_kernel_drops": 0,
+    "rust_ingress_full": 0,
+    "rust_shared_tun_full": 0
+  },
+  "method": "summary/client and client/server builds byte-identical; per-arm actual GE qdisc/jitter receipts checked, P/Q same source/manifests; first120 recomputed receiver bins. PAWS counts latest server-middle id1 sample (includes end/drain), strict pure ACK reaching check_paws; no unique segment or exact counterfactual bytes, conservative whole-record signal; rejected ACKs all within current process_ack valid range, zero cumulative advancement, not proof all satisfy Linux exception. LT sample estimate same-host server wall timestamp anchored to first observed data_segs_out>0, left-hold over 120s, periodic ~1s, not exact transitions or app-aligned clock. Late medians 30–120s from same anchor 90 samples each; Recovery samples not dwell. ACK proxy latest Rust client-middle includes control. Actual residual outer qdisc loss not inner loss. Sparse capture forward only; no direct reverse wire reorder rate.",
+  "cases": [
+    {
+      "group": "P1",
+      "artifacts": {
+        "summary": 15298263120,
+        "client": 15298626941,
+        "server": 15297884364,
+        "relay": 15298167187
+      },
+      "actual_order": [
+        "A",
+        "P",
+        "Q"
+      ],
+      "A_profile": "ge-forward",
+      "metrics_order": [
+        "A",
+        "P",
+        "Q"
+      ],
+      "first120_mbps": [
+        82.107686,
+        28.600951,
+        24.148729
+      ],
+      "cpu_s_per_gib": [
+        54.463164,
+        137.863895,
+        153.574627
+      ],
+      "bins30_mbps": [
+        [
+          60.354,
+          86.264,
+          88.623,
+          93.19
+        ],
+        [
+          13.745,
+          18.042,
+          25.833,
+          56.783
+        ],
+        [
+          10.942,
+          20.282,
+          26.976,
+          38.396
+        ]
+      ],
+      "relay_observed_loss_client_server": [
+        [
+          0.009820804,
+          0.009847923
+        ],
+        [
+          0.009448578,
+          0.009326085
+        ],
+        [
+          0.009860161,
+          0.010305905
+        ]
+      ],
+      "rust_P_Q": [
+        {
+          "pure_seen": 234877,
+          "pure_rejected": 968,
+          "pure_valid_ack": 968,
+          "pure_with_sack": 968,
+          "pure_new_sack_record": 49,
+          "pure_cumulative_advance": 0,
+          "pure_new_sack_or_cumulative": 49,
+          "other_rejected": 0,
+          "max_old_ms": 515,
+          "lt_active_seconds_est": 0,
+          "lt_sample_span_s": 120,
+          "retrans_ratio": 0.039545136,
+          "rto": 0,
+          "dsack": 187,
+          "ack_proxy_pct": 54.980427,
+          "late": {
+            "cwnd": 2244416,
+            "snd_wnd": 7614464,
+            "inflight": 1515575.5,
+            "pacing_Bps": 4953430,
+            "delivery_Bps": 3498461.5,
+            "bbr_bw_Bps": 5003465,
+            "recovery_samples": 85,
+            "samples": 90,
+            "pending": 131072
+          },
+          "ingress_full": [
+            0,
+            0
+          ]
+        },
+        {
+          "pure_seen": 239451,
+          "pure_rejected": 186536,
+          "pure_valid_ack": 186536,
+          "pure_with_sack": 186536,
+          "pure_new_sack_record": 135571,
+          "pure_cumulative_advance": 0,
+          "pure_new_sack_or_cumulative": 135571,
+          "other_rejected": 0,
+          "max_old_ms": 647,
+          "lt_active_seconds_est": 0,
+          "lt_sample_span_s": 120,
+          "retrans_ratio": 0.104513512,
+          "rto": 3,
+          "dsack": 4986,
+          "ack_proxy_pct": 63.90832,
+          "late": {
+            "cwnd": 2814418,
+            "snd_wnd": 6701056,
+            "inflight": 1820453.5,
+            "pacing_Bps": 4496766,
+            "delivery_Bps": 3529735,
+            "bbr_bw_Bps": 4556036,
+            "recovery_samples": 82,
+            "samples": 90,
+            "pending": 131072
+          },
+          "ingress_full": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "group": "P2",
+      "artifacts": {
+        "summary": 15298397657,
+        "client": 15298397664,
+        "server": 15297884396,
+        "relay": 15298113484
+      },
+      "actual_order": [
+        "A",
+        "Q",
+        "P"
+      ],
+      "A_profile": "internet",
+      "metrics_order": [
+        "A",
+        "P",
+        "Q"
+      ],
+      "first120_mbps": [
+        68.974567,
+        58.193156,
+        23.8501
+      ],
+      "cpu_s_per_gib": [
+        94.811349,
+        106.990499,
+        147.800957
+      ],
+      "bins30_mbps": [
+        [
+          48.245,
+          74.194,
+          76.899,
+          76.56
+        ],
+        [
+          16.32,
+          34.049,
+          68.45,
+          113.954
+        ],
+        [
+          12.439,
+          21.799,
+          30.455,
+          30.707
+        ]
+      ],
+      "relay_observed_loss_client_server": [
+        [
+          0.009914517,
+          0.009899745
+        ],
+        [
+          0.00997713,
+          0.009985884
+        ],
+        [
+          0.009694298,
+          0.010882672
+        ]
+      ],
+      "rust_P_Q": [
+        {
+          "pure_seen": 453460,
+          "pure_rejected": 2037,
+          "pure_valid_ack": 2037,
+          "pure_with_sack": 2037,
+          "pure_new_sack_record": 129,
+          "pure_cumulative_advance": 0,
+          "pure_new_sack_or_cumulative": 129,
+          "other_rejected": 0,
+          "max_old_ms": 458,
+          "lt_active_seconds_est": 0,
+          "lt_sample_span_s": 120,
+          "retrans_ratio": 0.034651166,
+          "rto": 1,
+          "dsack": 325,
+          "ack_proxy_pct": 52.458656,
+          "late": {
+            "cwnd": 6704259,
+            "snd_wnd": 16707584,
+            "inflight": 3687572,
+            "pacing_Bps": 12453445,
+            "delivery_Bps": 7718293,
+            "bbr_bw_Bps": 12579238,
+            "recovery_samples": 83,
+            "samples": 90,
+            "pending": 131072
+          },
+          "ingress_full": [
+            0,
+            0
+          ]
+        },
+        {
+          "pure_seen": 232765,
+          "pure_rejected": 181219,
+          "pure_valid_ack": 181219,
+          "pure_with_sack": 181209,
+          "pure_new_sack_record": 132465,
+          "pure_cumulative_advance": 0,
+          "pure_new_sack_or_cumulative": 132465,
+          "other_rejected": 0,
+          "max_old_ms": 614,
+          "lt_active_seconds_est": 0,
+          "lt_sample_span_s": 120,
+          "retrans_ratio": 0.103104646,
+          "rto": 1,
+          "dsack": 5144,
+          "ack_proxy_pct": 63.225918,
+          "late": {
+            "cwnd": 2994895,
+            "snd_wnd": 8742912,
+            "inflight": 1914820.5,
+            "pacing_Bps": 4910604,
+            "delivery_Bps": 3856915,
+            "bbr_bw_Bps": 4876226,
+            "recovery_samples": 85,
+            "samples": 90,
+            "pending": 131072
+          },
+          "ingress_full": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "group": "P3",
+      "artifacts": {
+        "summary": 15297779727,
+        "client": 15298950100,
+        "server": 15298945159,
+        "relay": 15298715958
+      },
+      "actual_order": [
+        "A",
+        "P",
+        "Q"
+      ],
+      "A_profile": "internet",
+      "metrics_order": [
+        "A",
+        "P",
+        "Q"
+      ],
+      "first120_mbps": [
+        83.222801,
+        85.544129,
+        25.036564
+      ],
+      "cpu_s_per_gib": [
+        61.841492,
+        94.128327,
+        137.508072
+      ],
+      "bins30_mbps": [
+        [
+          64.33,
+          91.9,
+          79.811,
+          96.851
+        ],
+        [
+          41.756,
+          85.71,
+          95.477,
+          119.234
+        ],
+        [
+          18.148,
+          27.571,
+          27.553,
+          26.874
+        ]
+      ],
+      "relay_observed_loss_client_server": [
+        [
+          0.009822891,
+          0.010096046
+        ],
+        [
+          0.010059744,
+          0.009963728
+        ],
+        [
+          0.010024333,
+          0.01073756
+        ]
+      ],
+      "rust_P_Q": [
+        {
+          "pure_seen": 667634,
+          "pure_rejected": 3152,
+          "pure_valid_ack": 3152,
+          "pure_with_sack": 3152,
+          "pure_new_sack_record": 431,
+          "pure_cumulative_advance": 0,
+          "pure_new_sack_or_cumulative": 431,
+          "other_rejected": 0,
+          "max_old_ms": 499,
+          "lt_active_seconds_est": 0,
+          "lt_sample_span_s": 120,
+          "retrans_ratio": 0.044431958,
+          "rto": 4,
+          "dsack": 469,
+          "ack_proxy_pct": 52.971338,
+          "late": {
+            "cwnd": 12884521,
+            "snd_wnd": 39401472,
+            "inflight": 6655984.5,
+            "pacing_Bps": 20210305,
+            "delivery_Bps": 15146429,
+            "bbr_bw_Bps": 19866301.5,
+            "recovery_samples": 80,
+            "samples": 90,
+            "pending": 131072
+          },
+          "ingress_full": [
+            0,
+            0
+          ]
+        },
+        {
+          "pure_seen": 243942,
+          "pure_rejected": 191598,
+          "pure_valid_ack": 191598,
+          "pure_with_sack": 191583,
+          "pure_new_sack_record": 142652,
+          "pure_cumulative_advance": 0,
+          "pure_new_sack_or_cumulative": 142652,
+          "other_rejected": 0,
+          "max_old_ms": 653,
+          "lt_active_seconds_est": 0,
+          "lt_sample_span_s": 120,
+          "retrans_ratio": 0.104320918,
+          "rto": 3,
+          "dsack": 5419,
+          "ack_proxy_pct": 62.853922,
+          "late": {
+            "cwnd": 3287808.5,
+            "snd_wnd": 8046592,
+            "inflight": 2063630,
+            "pacing_Bps": 4958627,
+            "delivery_Bps": 3783142,
+            "bbr_bw_Bps": 5003686,
+            "recovery_samples": 86,
+            "samples": 90,
+            "pending": 131072
+          },
+          "ingress_full": [
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "aggregate": {
+    "P": {
+      "seen": 1355971,
+      "rejected": 6157,
+      "new_record": 609
+    },
+    "Q": {
+      "seen": 716158,
+      "rejected": 559353,
+      "new_record": 410688
+    }
+  },
+  "linux_exception_reference": "https://github.com/torvalds/linux/blob/v7.0/net/ipv4/tcp_input.c#L4811-L4843",
+  "decision": "Prioritize Linux narrow disordered ACK exception candidate, not BBR tuning. Actual 77.85–78.54% strict pure ACK rejected Q vs .41–.47% P; 56.62–58.48% carry at least one new admitted unsacked whole record vs .021–.065% P. Not all would pass Linux strict exception (seq=rcv_nxt, ack=snd_una, no window update, replay age bound). Next measure actual eligible count and test exact semantics opt-in with named feature tests explicitly selected, all other PAWS unchanged. Same-host paired Q/exception under GE both + forward control, reverse order, 120s. Verify no window/TS.Recent/lifecycle regression. LT not observed all six, cannot explain present plateau as necessary cause; P1 remains below Linux despite tiny reject rate so separate GE/forward limitation remains. No default or algorithm change, no new experiment dispatched in acceptance."
+}
