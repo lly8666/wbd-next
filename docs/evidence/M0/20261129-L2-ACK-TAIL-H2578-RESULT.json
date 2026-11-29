@@ -1,0 +1,575 @@
+{
+  "schema_version": 1,
+  "status": "FUNCTIONAL_PASS_RECEIVER_Q_REFERENCE_SELECTED_L2_PERFORMANCE_OPEN",
+  "source": "770dbab181ad34a34df27732b908cb02fcf8e78a",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native": {
+    "run": 46224532854,
+    "artifacts": [
+      15295636851,
+      15295278265
+    ],
+    "jobs": [
+      141226486881,
+      141226487067
+    ],
+    "tests_each": 371,
+    "failed_each": 0,
+    "named_regressions": [
+      "linux_sack_no_reregister_preserves_odd_even_tail_coverage",
+      "linux_sack_no_reregister_uses_existing_tail_timer"
+    ]
+  },
+  "batch": 46224532915,
+  "extra_old_workflow": {
+    "run": 46224532879,
+    "conclusion": "cancelled",
+    "excluded": true
+  },
+  "manifests": {
+    "A_A0": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f",
+    "L_Q": "a694baf77bbe7b249052198d627f6cedc40bc8ea0b90a943db5c91d13caf127c"
+  },
+  "counts": {
+    "zip_crc_clean": 28,
+    "scenarios_pass": 7,
+    "measured": 19,
+    "business_hash_eof_joined_stop": 19,
+    "rust_natural_retired": 10,
+    "capture_taps_valid": 56,
+    "capture_kernel_drops": 0,
+    "shared_tun_full": 0
+  },
+  "concurrency": {
+    "first_nine_arm_jobs_common_utc": [
+      "2026-11-29T04:29:15Z",
+      "2026-11-29T04:36:26Z"
+    ],
+    "max_parallel_triplets": 3
+  },
+  "method": "Summary/client byte-identical, client/server builds identical, exact source manifests checked; all 120s metrics recomputed receiver bins; displayed rounding 3 decimals. Actual MEASURED/hash/EOF/Stop/probe receipts and natural retirement verified; all capture tap receipts valid. ACK proxy Linux client ss live90 largest received data socket, Rust client-middle id1 latest TCP_INFO; includes control segments, not exact pure wire ACK; different sample time. CPU both products full business seconds/GiB. Distinct triplets between scenarios, fixed order except Q4; independent stochastic impairments, no causal cross-scenario absolute comparisons.",
+  "cases": [
+    {
+      "name": "Q1",
+      "artifacts": [
+        15296190804,
+        15296066409,
+        15295119939,
+        15295827386
+      ],
+      "order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "metrics_order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "first120_mbps": [
+        62.313,
+        53.726,
+        108.63
+      ],
+      "cpu_s_per_gib": [
+        77.755,
+        135.117,
+        91.669
+      ],
+      "ack_proxy_pct": [
+        52.33,
+        98.156,
+        52.605
+      ],
+      "rust_retrans_pct_L_Q": [
+        4.53,
+        4.13
+      ],
+      "rust_ingress_full_client_server_L_Q": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1222
+        ]
+      ],
+      "Q_merge": {
+        "suppressed": 781048,
+        "tail_timer": 2198,
+        "flush_new": 767718,
+        "flush_promote": 13491,
+        "max_pending": 4
+      },
+      "L_suppressed_tail_timer": [
+        0,
+        0
+      ],
+      "bins30_mbps": [
+        [
+          43.1,
+          66.35,
+          65.26,
+          74.55
+        ],
+        [
+          20.58,
+          47.16,
+          70.25,
+          76.91
+        ],
+        [
+          54.44,
+          102.46,
+          126.33,
+          151.29
+        ]
+      ]
+    },
+    {
+      "name": "Q2",
+      "artifacts": [
+        15296026386,
+        15296111203,
+        15295153366,
+        15295229522
+      ],
+      "order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "metrics_order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "first120_mbps": [
+        60.629,
+        39.326,
+        37.584
+      ],
+      "cpu_s_per_gib": [
+        89.353,
+        145.35,
+        134.025
+      ],
+      "ack_proxy_pct": [
+        53.507,
+        97.752,
+        62.146
+      ],
+      "rust_retrans_pct_L_Q": [
+        10.67,
+        12.81
+      ],
+      "rust_ingress_full_client_server_L_Q": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "Q_merge": {
+        "suppressed": 232957,
+        "tail_timer": 6101,
+        "flush_new": 232416,
+        "flush_promote": 15429,
+        "max_pending": 5
+      },
+      "L_suppressed_tail_timer": [
+        0,
+        0
+      ],
+      "bins30_mbps": [
+        [
+          25.18,
+          62.84,
+          77.68,
+          76.81
+        ],
+        [
+          31.44,
+          40.56,
+          46.9,
+          38.4
+        ],
+        [
+          34.87,
+          41.01,
+          37.02,
+          37.43
+        ]
+      ]
+    },
+    {
+      "name": "Q3",
+      "artifacts": [
+        15295384028,
+        15296220698,
+        15295702962,
+        15296021553
+      ],
+      "order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "metrics_order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "first120_mbps": [
+        72.274,
+        37.28,
+        106.502
+      ],
+      "cpu_s_per_gib": [
+        32.781,
+        67.072,
+        42.937
+      ],
+      "ack_proxy_pct": [
+        6.456,
+        13.905,
+        6.828
+      ],
+      "rust_retrans_pct_L_Q": [
+        0.96,
+        0.95
+      ],
+      "rust_ingress_full_client_server_L_Q": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "Q_merge": {
+        "suppressed": 19785,
+        "tail_timer": 13589,
+        "flush_new": 17275,
+        "flush_promote": 2766,
+        "max_pending": 44
+      },
+      "L_suppressed_tail_timer": [
+        0,
+        0
+      ],
+      "bins30_mbps": [
+        [
+          61.53,
+          76.19,
+          76.31,
+          75.07
+        ],
+        [
+          43.99,
+          75.96,
+          7.27,
+          21.9
+        ],
+        [
+          46.99,
+          93.33,
+          118.88,
+          166.81
+        ]
+      ]
+    },
+    {
+      "name": "Q4",
+      "artifacts": [
+        15296157123,
+        15295609303,
+        15296157135,
+        15296142124
+      ],
+      "order": [
+        "A",
+        "Q",
+        "L"
+      ],
+      "metrics_order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "first120_mbps": [
+        62.184,
+        66.856,
+        74.637
+      ],
+      "cpu_s_per_gib": [
+        81.457,
+        128.088,
+        109.121
+      ],
+      "ack_proxy_pct": [
+        52.389,
+        98.5,
+        52.753
+      ],
+      "rust_retrans_pct_L_Q": [
+        3.86,
+        4.22
+      ],
+      "rust_ingress_full_client_server_L_Q": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "Q_merge": {
+        "suppressed": 534635,
+        "tail_timer": 3405,
+        "flush_new": 522023,
+        "flush_promote": 12719,
+        "max_pending": 4
+      },
+      "L_suppressed_tail_timer": [
+        0,
+        0
+      ],
+      "bins30_mbps": [
+        [
+          46.71,
+          66.1,
+          70.75,
+          65.18
+        ],
+        [
+          26.78,
+          54.92,
+          84.7,
+          101.02
+        ],
+        [
+          27.56,
+          75.14,
+          86.41,
+          109.43
+        ]
+      ]
+    },
+    {
+      "name": "Q5",
+      "artifacts": [
+        15295982684,
+        15296390574,
+        15295833394,
+        15296256402
+      ],
+      "order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "metrics_order": [
+        "A",
+        "L",
+        "Q"
+      ],
+      "first120_mbps": [
+        63.2,
+        87.606,
+        140.386
+      ],
+      "cpu_s_per_gib": [
+        75.13,
+        115.851,
+        87.631
+      ],
+      "ack_proxy_pct": [
+        52.088,
+        99.115,
+        52.634
+      ],
+      "rust_retrans_pct_L_Q": [
+        3.94,
+        4.27
+      ],
+      "rust_ingress_full_client_server_L_Q": [
+        [
+          0,
+          3503
+        ],
+        [
+          506,
+          1749
+        ]
+      ],
+      "Q_merge": {
+        "suppressed": 1010642,
+        "tail_timer": 1193,
+        "flush_new": 996177,
+        "flush_promote": 14739,
+        "max_pending": 4
+      },
+      "L_suppressed_tail_timer": [
+        0,
+        0
+      ],
+      "bins30_mbps": [
+        [
+          30.91,
+          65.83,
+          76.72,
+          79.33
+        ],
+        [
+          48.4,
+          92.44,
+          103.75,
+          105.83
+        ],
+        [
+          80.3,
+          156.16,
+          173.14,
+          151.94
+        ]
+      ]
+    }
+  ],
+  "coverage": {
+    "scenario": "Q5",
+    "L": {
+      "insert": 636,
+      "retained": 636,
+      "tracked": 636,
+      "covered": 636,
+      "unique_sender": 636,
+      "accepted": 637,
+      "delay_us_p50_p95_p99_max": [
+        64,
+        273.75,
+        476.7,
+        1064
+      ]
+    },
+    "Q": {
+      "insert": 998,
+      "retained": 998,
+      "tracked": 998,
+      "covered": 998,
+      "unique_sender": 997,
+      "accepted": 1000,
+      "delay_us_p50_p95_p99_max": [
+        63,
+        288.9,
+        401,
+        635
+      ]
+    },
+    "trim_prune_eviction_skipped_pending_all_zero": true,
+    "scope": "Sparse retained OFO coverage at assembled ACK, not peer arrival; unique sender seq/len/TS identity matching, not physical attempt proof."
+  },
+  "kernel_backlog": [
+    {
+      "scenario": "K1",
+      "artifacts": [
+        15295773326,
+        15296201574,
+        15296236425,
+        15295952693
+      ],
+      "actual_client_readback": [
+        1,
+        0
+      ],
+      "first120_mbps": [
+        64.624,
+        72.346
+      ],
+      "cpu_s_per_gib": [
+        75.291,
+        63.666
+      ],
+      "ack_proxy_pct": [
+        52.243,
+        51.732
+      ],
+      "nstat_compressed": [
+        13512,
+        9582
+      ],
+      "nstat_ofo_queue": [
+        1054884,
+        1148539
+      ]
+    },
+    {
+      "scenario": "K2",
+      "artifacts": [
+        15295134319,
+        15295593167,
+        15295953526,
+        15295732926
+      ],
+      "actual_client_readback": [
+        1,
+        0
+      ],
+      "first120_mbps": [
+        72.087,
+        64.464
+      ],
+      "cpu_s_per_gib": [
+        80.316,
+        85.608
+      ],
+      "ack_proxy_pct": [
+        52.379,
+        53.356
+      ],
+      "nstat_compressed": [
+        15583,
+        13705
+      ],
+      "nstat_ofo_queue": [
+        1216750,
+        1076145
+      ]
+    }
+  ],
+  "q2_sender_late_samples": {
+    "scope": "100 CloseWait server-middle id1 periodic samples [15:115], not time weighted",
+    "L": {
+      "cwnd": 4673331,
+      "snd_wnd": 12769280,
+      "inflight": 2677534,
+      "pending": 131072,
+      "pacing": 6855574.5,
+      "delivery": 5631608.5,
+      "recovery_samples": 90,
+      "rto": 4,
+      "dsack": 6331
+    },
+    "Q": {
+      "cwnd": 4341979,
+      "snd_wnd": 28780544,
+      "inflight": 2707607,
+      "pending": 131072,
+      "pacing": 6224281,
+      "delivery": 5034906,
+      "recovery_samples": 90,
+      "rto": 5,
+      "dsack": 9518
+    }
+  },
+  "decision": "Q selected as next experimental receiver reference; retain pre-promotion and no-reregister/tail semantics; no product default change or L2 qualification. ACK proxy near kernel for forward/fixed; coverage sub-ms samples preserved; all Q CPU/GiB above A, Q2 only62% A and retrans12.81%, ingress zero, recovery 90/100; not evidence for receiver-window cap or ingress saturation as necessary cause. Kernel backlog ON/OFF changes ACK proxy <1pp in both tested scenarios, no basis for porting it. Next isolate loss burst and reverse jitter interaction under Q, paired actual residual loss/reordering, sender ACK/SACK acceptance/recovery and delivery sampling; use 120s three triplets, compare 1% IID both and GE fixed/forward/both matched, then broaden weak and Linux dual ISA performance before default promotion. No new dispatch or product edit in acceptance."
+}
