@@ -4,24 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2602,
-  "checkpoint_sha": "8809ca49b7789a55535aa6e1ac7ed9cded14ac70",
+  "sequence": 2603,
+  "checkpoint_sha": "2798bb654e46d39fe7898aa526f852d43f309a1c",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收 fixture 8809ca4 run46289435669，产品a95a958及冻结f3cbdcc。先读Q0 full/dwell/吞吐/CPU，区分正式CPU资格与诊断；读W0与native-weak-reference，区分WSL/追踪/公共核心因果。保留全部失败证据，不重编译/重复dispatch，不动外层。",
+  "next_action": "验收H2603 run46316870515：两个三机组、各PRE/MERGED/POST三轮180s。查实际qdisc、真实业务hash/EOF/Stop/自然retirement、TCP/ACK/EDT/GSO探针和CPU/GiB；用同机合并边界判断Linux回退，若MERGED退化则定位合并改动，若POST才退化则定位连续性修正；若均正常则优先研究WSL/Windows路径。不复跑同样失败、不动外层。",
   "unverified": true,
   "last_tested_source": "a95a958fc6924875e405007a51b7b67348c7514b",
   "evidence_refs": [
+    "docs/evidence/M0/20261130-H2603-W1-HOST-TRACE-DISCRIMINATOR.json",
     "docs/evidence/M0/20261130-H2602-W1-FROZEN-LINUX-WEAK-REFERENCE.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2603-LINUX-MERGE-REGRESSION.md",
     "docs/devlog/M0/20261130-M0-H2602-W1-FROZEN-ARTIFACT-CAUSAL-REUSE.md",
-    "docs/devlog/M0/20261129-M0-H2601-W1-PORTABLE-CLOCK-REGRESSION.md",
     "docs/devlog/M0/20261129-M0-W1-FEEDBACK-FOCUS-H2599.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2602 exact a95a958 Windows381/381 Release、Linux双ISA/9组回归绿；SOURCE治理漏feature-impact，已补。Q0三台CPU不符合全跳；W1 Windows0.212M与同WSL冻结Linux0.064M均不完整，Linux下载hash/EOF完整但源端反向EOF超时；服务端full均0，早期RTT均升至秒级，无法认定Windows独有。8809ca4仅夹具/证据，复用已验a95a958 Win/Linux产物，Q0保留CPU正式门槛+Q0D非合格诊断，W0关闭详细trace，同步原生Linux trace off/on对照。"
+  "partial_summary": "H2603 验收H2602：原生Linux冻结f3cbdcc 1% trace off/on 46.854/163.112M完整；同WSL Win/Linux无trace 0.106/1.433M不完整，不能认定合并无回退。Q0D非9V45零损7.115→2.823M均不完整，候选dwell max4.88s，不接受。依用户要求历史ARM三机夹具0/1% 180s 两组并行，PRE 1c20741（与合并第一父产品同源）→MERGED 6134738→POST f3cbdcc，冻结已构建产物，无生产变更。"
 }
