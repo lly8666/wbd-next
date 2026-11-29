@@ -1046,6 +1046,8 @@ struct GameGroupNative{
     #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
         any(target_env="gnu",target_env="musl")))]
     shared_tun:Option<SharedTunSession>,
+    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    peer_mss:u16,
     // M4 Game never registers Normal's outer M2 shadow/repair timer.
     outer_repair_enabled:bool,
     // The SAME original-Go server-selected peer persona as Normal, for
@@ -3058,6 +3060,8 @@ fn game_group_join_original(handles:&[u64],server:bool)->Result<u64,i32>{
         #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
             any(target_env="gnu",target_env="musl")))]
         shared_tun:None,
+        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        peer_mss:locks.iter().map(|e|e.owner.peer_mss_for_budget()).min().ok_or(INVALID)?,
         #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
             any(target_env="gnu",target_env="musl")))]
         peer_persona:PacketPersona::Legacy,
@@ -3605,7 +3609,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
         // Server must continue enforcing the peer's authenticated /32
         // on every inbound inner source. TLS/AEAD+PN remain required both ways.
         if e.server{e.client_lease_ipv4}else{None},
-        ingress,alive,native_ingress
+        ingress,alive,native_ingress,e.peer_mss
     );
     let Ok(owner)=owner else{return BAD_STAGE};
     e.drivers=Some(owner);
@@ -6469,15 +6473,24 @@ struct TxTurnCompletion{
     backpressure:bool,failed:bool,invalidate_route:bool,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-struct NativeM4Clock{
-    header:[u8;40],len:usize,pn:Option<wbd_types::RecordPn>,at:Instant,copied:bool,edt:Option<Instant>,edt_group_pos:u8,
+pub(crate) struct NativeM4Clock{
+    pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,edt:Option<Instant>,edt_group_pos:u8,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 impl NativeM4Clock{
-    fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
+    pub(crate) fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0||20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
         Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,edt:None,edt_group_pos:0})
     }
+    // A Game logical source can have multiple independent physical PNs.
+    // First successful actual copy wins; an all-failed attempt still starts
+    // inner recovery. No later copy advances the same TCP attempt.
+    pub(crate) fn observe_game_attempt(&mut self,pn:wbd_types::RecordPn,at:Instant,copied:bool){
+        if !self.copied&&(self.pn.is_none()||copied){
+            self.pn=Some(pn);self.at=at;self.copied=copied;
+        }
+    }
+    pub(crate) fn attempted(&self)->bool{self.pn.is_some()}
     fn settle(&mut self,ready:&[(wbd_types::RecordPn,u64)],copied:usize,at:Instant){
         if let Some(pn)=self.pn{
             if let Some(i)=ready.iter().position(|(p,_)|*p==pn){self.at=at;self.copied=i<copied;}
@@ -6497,6 +6510,20 @@ fn native_m4_clock_only_counts_actual_copied_prefix(){
     assert!(a.copied);assert!(!b.copied);assert_eq!(a.at,later);assert_eq!(b.at,later);
     assert!(a.edt.is_some());assert_eq!(b.edt,None);
     let mut missing=NativeM4Clock::from_inner(&ip,now).unwrap();missing.pn=Some(wbd_types::RecordPn(4));missing.settle(&ready,1,later);assert!(!missing.copied);assert_eq!(missing.at,now);
+}
+#[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[test]
+fn game_native_m4_clock_first_copied_wins(){
+    let at=Instant::now();let mut ip=[0u8;41];ip[0]=0x45;ip[9]=6;ip[32]=0x50;ip[33]=0x10;
+    let mut c=NativeM4Clock::from_inner(&ip,at).unwrap();
+    assert!(!c.attempted());
+    let t=at+Duration::from_micros(1);
+    c.observe_game_attempt(wbd_types::RecordPn(1),t,false);
+    assert!(c.attempted());assert!(!c.copied);assert_eq!(c.at,t);
+    let copied=t+Duration::from_micros(1);
+    c.observe_game_attempt(wbd_types::RecordPn(2),copied,true);
+    c.observe_game_attempt(wbd_types::RecordPn(3),copied+Duration::from_millis(4),true);
+    assert!(c.copied);assert_eq!(c.at,copied);
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 fn native_edt_group_size(mode:u8,rate:u64,len:u32)->u8{
@@ -8187,24 +8214,23 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     // Explicit paired Normal/fixed FEC research entry, with the existing shared TUN.
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
     let native_edt_mode=if dual_tcp{match std::env::var_os("WBD_M0_NATIVE_EDT").as_deref().and_then(|s|s.to_str()){
-        Some("1")=>1,Some("linux")=>2,Some("train8")=>8,_=>0,
+        Some("1")=>1,Some("linux")=>2,Some("train8")|None=>8,_=>0,
     }}else{0};
     let native_edt=native_edt_mode!=0;
     if native_edt{
         if e.raw_tx.as_ref().unwrap().configure_txtime().is_err(){return INVALID}
     }
     let (mut native_tcp_owner,native_tcp_rx)=if dual_tcp{
-        #[cfg(feature="fec2_product_record")]
-        if e.auto_low_rate_mode{return BAD_STAGE}
         let destination=Ipv4Addr::from(if e.server_side{e.flow.client_ip}else{e.flow.server_ip});
-        let Ok(budget)=e.owner.observe_linux_normal_off_route_budget(&ifname,ifindex,destination)else{return INVALID};
-        let mut inner=budget.frame.single_business_payload_mtu;
+        use wbd_codec::path_budget::FecReservation;
         #[cfg(feature="fec2_product_record")]
-        if e.fixed_pending.is_some()||e.fixed_applied.is_some(){
-            let Ok(fec_mtu)=wbd_codec::fec_v2::max_original_for_record_budget(budget.frame.record_payload_mtu)else{return INVALID};
-            inner=inner.min(fec_mtu);
-        }
-        let Ok(mtu)=u16::try_from(inner)else{return INVALID};
+        let fec=if e.auto_low_rate_mode{FecReservation::V3Fec2Adaptive}
+            else if e.fixed_pending.is_some()||e.fixed_applied.is_some(){FecReservation::V3Fec2Fixed}
+            else{FecReservation::FixedOff};
+        #[cfg(not(feature="fec2_product_record"))]
+        let fec=FecReservation::FixedOff;
+        let Ok(budget)=e.owner.observe_linux_route_budget(&ifname,ifindex,destination,fec)else{return INVALID};
+        let Ok(mtu)=u16::try_from(budget.frame.single_business_payload_mtu)else{return INVALID};
         let Ok(wake)=NativeTcpWake::new()else{return INVALID};
         let Ok(owner)=NativeTcpOwner::new(e.server_side,mtu,mtu,Arc::clone(&wake))else{return INVALID};
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={}",e.generation,e.server_side,mtu);
@@ -8687,7 +8713,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut pending_peak=0usize;
             let mut local_write_failed=0u64;
             let mut local_gso_groups=0u64;let mut local_gso_segments=0u64;
-            let local_ready_group=native_round_robin&&!tx_server_side&&std::env::var_os("WBD_M0_LOCAL_READY_GROUP").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let local_ready_group=native_round_robin&&!tx_server_side&&std::env::var_os("WBD_M0_LOCAL_READY_GROUP").as_deref()!=Some(std::ffi::OsStr::new("0"));
             // Only the current already-ready ingress turn, never across a
             // readiness wait, timer/service event, another flow or M4 send.
             let mut local_ready=if local_ready_group{Vec::with_capacity(32)}else{Vec::new()};

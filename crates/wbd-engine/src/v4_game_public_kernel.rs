@@ -14,7 +14,9 @@ use std::sync::mpsc::{self,Receiver,SyncSender};
 // overflowed despite bounded 4-source drain while FEC parity was polled.
 // The native TUN reader already reads up to eight packets per batch.
 const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
-use crate::v4_embedded_go::OriginalTunIngress;
+use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock};
+use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
+use wbd_platform::linux_packet_preflight::observe_ipv4_route_mtu;
 use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake},ClientOutput as NativeTcpOutput};
 use std::time::{Instant,Duration};
 use crate::v4_game_lane::{GameAdapter,GameLaneOpener,OriginalGameLaneRekey,Error as GameAdapterError};
@@ -179,7 +181,7 @@ impl GameKernelOwner{
         peer_persona:PacketPersona,authenticated_client_ip:Option<[u8;4]>,
         shared_ingress:Receiver<OriginalTunIngress>,
         shared_alive:Arc<AtomicBool>,
-        native_ingress:(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>),
+        native_ingress:(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>),peer_mss:u16,
     )->Result<Self,()>{
         let n=flows.len();
         if !matches!(n,2|4)||seqs.len()!=n||rx_seqs.len()!=n||generation==0||
@@ -192,10 +194,23 @@ impl GameKernelOwner{
         let trusted_tun_router_ip=tun.owned_local_ipv4().ok();
         let mut tx=Vec::with_capacity(n);
         let mut rx=Vec::with_capacity(n);
+        let mut carrier_wire_mtu=usize::MAX;
         for i in 0..n{
             tx.push(Arc::new(ScopedRawIpv4Tx::open(ifname,ifindex,generation)
                 .map_err(|_|())?));
             let f=flows[i];
+            // One cold route observation per original lane; no per-record
+            // budget probe and no independent TCP MSS calculation.
+            let destination=std::net::Ipv4Addr::from(if server{f.client_ip}else{f.server_ip});
+            let route=observe_ipv4_route_mtu(ifname,ifindex,destination).map_err(|_|())?;
+            let frame=FrameBudget::derive(FrameBudgetInput{
+                connection_mtu:(route.route_mtu as usize).min(MAX_CONNECTION_MTU),
+                local_packet_mtu:route.interface_mtu as usize,
+                ipv4_header_len:20,tcp_header_len:20,peer_mss:Some(peer_mss),
+                record_wire_limit:wbd_codec::record_frame::MAX_WIRE_LEN,
+                fec:FecReservation::FixedOff,game:false,
+            }).map_err(|_|())?;
+            carrier_wire_mtu=carrier_wire_mtu.min(frame.record_wire_mtu);
             let (src,dst,sp,dp)=if server{
                 (f.client_ip,f.server_ip,f.client_port,f.server_port)
             }else{
@@ -293,9 +308,9 @@ impl GameKernelOwner{
         let tx_outer_repair_bytes=Arc::clone(&outer_repair_wire_bytes);
         #[allow(unused_variables)]
         let (inner_mtu,rx_owner,fec_enabled,health_origin,health_rx)={
-            let game=adapter.lock().map_err(|_|())?;
+            let mut game=adapter.lock().map_err(|_|())?;
             let (origin,evidence)=game.health_context();
-            (game.business_mtu(),game.receiver_handle(),game.has_game_fec(),origin,evidence)
+            (game.business_mtu(carrier_wire_mtu).map_err(|_|())?,game.receiver_handle(),game.has_game_fec(),origin,evidence)
         };
         // Take the ORIGINAL per-lane replay state exactly once, before
         // either TX or RX worker starts. Failed admission cannot create an
@@ -342,6 +357,8 @@ impl GameKernelOwner{
                 let mut native_admitted=0u64;
                 let mut source_admitted=0u64;
                 let mut source_rejected=0u64;
+                let mut native_clocks=Vec::<(LogicalPacketId,NativeM4Clock)>::with_capacity(GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN);
+                let mut native_m4_counts=[0u64;3];
                 // Bounded local PMTU feedback: <=20 messages per 1s window,
                 // no per-flow timer/retry/extra worker. Usually Linux returns
                 // EMSGSIZE before a DF1 datagram enters this TUN owner.
@@ -488,10 +505,19 @@ impl GameKernelOwner{
                         let Some(frame)=tcp_out.pop_front()else{break};
                         let at=Instant::now();
                         let due=MonoNs(at.duration_since(start).as_nanos().min(u128::from(u64::MAX)) as u64);
-                        if game.offer(&frame,due).is_ok(){did_business=true;source_admitted+=1;}
-                        else{source_rejected+=1;tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);}
-                        // Existing source admission attempt is the TCP clock; no fictitious copy.
-                        if native_tcp.admit(false,&frame,at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                        match game.offer(&frame,due){
+                            Ok(id)=>{
+                                did_business=true;source_admitted+=1;
+                                if let Some(clock)=NativeM4Clock::from_inner(&frame,at){native_clocks.push((id,clock));}
+                            },
+                            Err(_)=>{
+                                source_rejected+=1;tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);
+                                if let Some(clock)=NativeM4Clock::from_inner(&frame,at){
+                                    native_m4_counts[2]+=1;
+                                    if native_tcp.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                }
+                            }
+                        }
                     }
                     if did_business{
                         health.on_local_business(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
@@ -573,9 +599,19 @@ impl GameKernelOwner{
                             let tuple=Ipv4Tuple{src_ip:&src,dst_ip:&dst,src_port:sp,dst_port:dp};
                             // One actual RAW sendmmsg per ready lane, no fill wait.
                             // Only its definite copied prefix earns any credit.
+                            let submit_at=Instant::now();
                             let report=item.raw.send_kernel_multimsg(generation,
                                 records.as_slice(),tuple,presentations.as_slice());
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            // Same-turn receipts for the existing ready TCP source quantum.
+                            // No new logical job, no waiting for delayed copies or parity.
+                            if !native_clocks.is_empty(){
+                                for (i,(record,(id,_))) in records.iter().zip(ids.iter()).enumerate(){
+                                    if let Some((_,clock))=native_clocks.iter_mut().find(|(logical,_)|logical==id){
+                                        clock.observe_game_attempt(record.metadata().pn,submit_at,i<copied);
+                                    }
+                                }
+                            }
                             for (frozen,&(id,pad)) in records.iter().zip(ids.iter()).take(copied){
                                 let meta=frozen.metadata();
                                 let wire=frozen.bytes();
@@ -739,6 +775,13 @@ impl GameKernelOwner{
                         ControlDue::None=>{},
                     }
                     drop(game);
+                    // Same Normal attempt settlement, outside the Game adapter lock.
+                    // A source not staged this turn retains its local offer attempt;
+                    // this is counted separately, not claimed as copied.
+                    for (_,clock) in native_clocks.drain(..){
+                        native_m4_counts[if clock.copied{0}else if clock.attempted(){1}else{2}]+=1;
+                        if native_tcp.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                    }
                     // Whether Game FEC is OFF or fixed, an enabled original
                     // outer policy may replay one sparse frozen TCP-looking
                     // ciphertext; neither mode may mint a second PN/source.
@@ -851,6 +894,7 @@ impl GameKernelOwner{
                 }
                 drop(native_tcp);
                 eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier=game",generation);
+                eprintln!("WBD_M0_TCP_M4_CLOCK carrier=game copied={} not_proven_copied={} no_same_turn_m4={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);
                 eprintln!("WBD_M0_GAME_TCP_OWNER admitted_middle={} source_admitted={} source_rejected={} local_gso_groups={} local_gso_segments={}",native_admitted,source_admitted,source_rejected,local_gso.0,local_gso.1);
                 eprintln!("WBD_GAME_IPV4_MTU_EXCEPTION df0_ip_fragments={} icmp3_code4_kernel_sent={} icmp3_code4_rejected={} NOT_REMOTE_APPLIED=1",
                     tx_fail.df0_fragments.load(Ordering::Relaxed),

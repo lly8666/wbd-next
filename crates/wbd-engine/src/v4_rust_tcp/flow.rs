@@ -16,13 +16,17 @@ struct Endpoint {
     conn: Conn,
 }
 impl Endpoint {
-    fn new(tuple: Tuple, mtu: u16, cc: CongestionKind, middle: bool) -> io::Result<Self> {
+    fn new(tuple: Tuple, mtu: u16, cc: CongestionKind, middle: bool, server: bool) -> io::Result<Self> {
         // IPv4/TCP options are subtracted from the MSS by pktkit itself.
         let mss = mtu.checked_sub(40).filter(|&v| v >= 64)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "inner TCP MTU"))?;
         // Selected research-branch default. Explicit 0 is a laboratory
         // comparison choice, never a runtime fallback or peer negotiation.
         let parity = std::env::var_os("WBD_M0_LINUX_PARITY").as_deref() != Some(std::ffi::OsStr::new("0"));
+        // H2586/H2587 frozen selected profile. The old explicit experiment
+        // variables remain overrides for historical source comparisons only.
+        let selected = |name:&str,default:bool| std::env::var_os(name)
+            .map_or(default,|v|v==std::ffi::OsStr::new("1"));
         let max_buf = if parity || middle && std::env::var_os("WBD_M0_TCP_EXPERIMENT").as_deref() == Some(std::ffi::OsStr::new("cap64")) {64 << 20} else {16 << 20};
         let cc = if middle { match std::env::var_os("WBD_M0_MIDDLE_CC").as_deref().and_then(|s|s.to_str()) {
             Some("cubic") => CongestionKind::Cubic,
@@ -51,7 +55,7 @@ impl Endpoint {
                     Some("4")=>4,Some("8")=>8,_=>0,
                 }
             }else{0},
-            middle_ack2_linux: middle && parity && std::env::var_os("WBD_M0_ACK2_LINUX").as_deref()==Some(std::ffi::OsStr::new("1")),
+            middle_ack2_linux: middle && parity && selected("WBD_M0_ACK2_LINUX",true),
             // Explicit lab OFF must override parity for middle only.
             // Unset retains the selected branch defaults; local unchanged.
             middle_sack_compress: if middle {
@@ -61,15 +65,16 @@ impl Endpoint {
             } else { parity },
             middle_sack_rotate: middle && std::env::var_os("WBD_M0_SACK_ROTATE").as_deref()==Some(std::ffi::OsStr::new("1")),
             middle_sack_sample: middle && std::env::var_os("WBD_M0_SACK_SAMPLE").as_deref()==Some(std::ffi::OsStr::new("1")),
-            middle_sack_linux: middle && std::env::var_os("WBD_M0_SACK_LINUX").as_deref()==Some(std::ffi::OsStr::new("1")),
-            middle_sack_no_reregister: middle && std::env::var_os("WBD_M0_SACK_NO_REREGISTER").as_deref()==Some(std::ffi::OsStr::new("1")),
-            middle_paws_disordered_ack: middle && parity && std::env::var_os("WBD_M0_PAWS_DISORDERED_ACK").as_deref()==Some(std::ffi::OsStr::new("1")),
+            middle_sack_linux: middle && selected("WBD_M0_SACK_LINUX",parity&&!server),
+            middle_sack_no_reregister: middle && selected("WBD_M0_SACK_NO_REREGISTER",parity&&!server),
+            middle_paws_disordered_ack: middle && parity && selected("WBD_M0_PAWS_DISORDERED_ACK",server),
             native_owner_turn: parity,
             rack_keep_reo_window:middle&&parity&&std::env::var_os("WBD_M0_RACK_KEEP_WINDOW").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_pace_quantum_mss:quantum_mss,
             native_feedback_mode:if middle&&parity&&matches!(cc,CongestionKind::Bbr1|CongestionKind::Bbr){
                 match std::env::var_os("WBD_M0_NATIVE_FEEDBACK").as_deref().and_then(|s|s.to_str()){
                     Some("service")=>2,
+                    None if server=>2,
                     _=>0,
                 }
             }else{0},
@@ -84,7 +89,7 @@ impl Endpoint {
                 }
             }else{None},
             gentle_bbr1_startup:middle&&parity&&std::env::var_os("WBD_M0_BBR1_STARTUP15").as_deref()==Some(std::ffi::OsStr::new("1")),
-            bbr_initial_pacing_rate:if middle&&((matches!(cc,CongestionKind::Bbr1)&&std::env::var_os("WBD_M0_BBR1_INITIAL_600M").as_deref()==Some(std::ffi::OsStr::new("1")))||(matches!(cc,CongestionKind::Bbr)&&std::env::var_os("WBD_M0_BBR3_INITIAL_600M").as_deref()==Some(std::ffi::OsStr::new("1")))){Some(75_000_000)}else{None},
+            bbr_initial_pacing_rate:if middle&&((matches!(cc,CongestionKind::Bbr1)&&selected("WBD_M0_BBR1_INITIAL_600M",parity))||(matches!(cc,CongestionKind::Bbr)&&std::env::var_os("WBD_M0_BBR3_INITIAL_600M").as_deref()==Some(std::ffi::OsStr::new("1")))){Some(75_000_000)}else{None},
             native_bounded_pacing: parity || std::env::var_os("WBD_M0_BOUNDED_PACE").as_deref() == Some(std::ffi::OsStr::new("1")),
             mtu_probing: MtuProbing::Off,
             ..ConnConfig::default()
@@ -157,8 +162,8 @@ impl ClientFlow {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "TCP open requires SYN"));
         }
         let mut flow = Self {
-            local: Endpoint::new(syn.tuple.reverse(), local_mtu, CongestionKind::Cubic, false)?,
-            middle: Endpoint::new(syn.tuple, middle_mtu, CongestionKind::Bbr, true)?,
+            local: Endpoint::new(syn.tuple.reverse(), local_mtu, CongestionKind::Cubic, false, false)?,
+            middle: Endpoint::new(syn.tuple, middle_mtu, CongestionKind::Bbr, true, false)?,
             local_fin_forwarded: false,
             middle_fin_forwarded: false,
             drive_due:None,
@@ -278,7 +283,7 @@ impl ServerFlow {
     fn with_socket(syn: &Packet, mtu: u16, stream: TcpStream, connected: bool)
         -> io::Result<(Self, Packets)>
     {
-        let mut middle = Endpoint::new(syn.tuple.reverse(), mtu, CongestionKind::Bbr, true)?;
+        let mut middle = Endpoint::new(syn.tuple.reverse(), mtu, CongestionKind::Bbr, true, true)?;
         let mut out = Vec::new();
         middle.accept(syn, &mut out)?;
         let ack_drain=middle.conn.native_turn_enabled()&&std::env::var_os("WBD_M0_SERVER_ACK_DRAIN").as_deref()==Some(std::ffi::OsStr::new("1"));
@@ -456,7 +461,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let SocketAddr::V4(dst) = listener.local_addr().unwrap() else { panic!() };
         let tuple = Tuple { src:"10.66.0.2:40201".parse().unwrap(), dst };
-        let mut app = Endpoint::new(tuple, 1280, CongestionKind::Cubic, false).unwrap();
+        let mut app = Endpoint::new(tuple, 1280, CongestionKind::Cubic, false, false).unwrap();
         let mut syn = Vec::new();
         app.open(&mut syn).unwrap();
         let (mut client, out) = ClientFlow::open(&parse(&syn[0]), 1280, 1100).unwrap();

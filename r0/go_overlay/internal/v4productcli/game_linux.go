@@ -665,6 +665,7 @@ func runGameMultiServer(
     if c.peerPersona==realityfront.V4PeerWindows11{
         rawPersona=faketcp.PacketPersonaWindows11
     }
+    // One real AF_PACKET listener per server port for the shared authenticated groups.
     raw,err:=faketcp.OpenRawIPv4EndpointWithOptions(
         c.rawInterface,c.localIP.As4(),rawPersona,
         faketcp.RawIPv4EndpointOptions{ReceivePort:c.localPort},

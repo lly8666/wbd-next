@@ -2,17 +2,26 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2589: mandatory Linux Game2/4 Rust TCP, mode-correct FEC MTU and one bounded ready service path; maximum fixed 20% loss smoke pending. L2 open.",
+  "summary": "H2590 user-selected default Linux Rust TCP across Normal, Fixed/Auto FEC and Game2/4; frozen H2586/H2587 algorithm defaults and original FrameBudget; new-source qualification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
   "available_on": [
     "experiment/m0-dual-rust-tcp"
   ],
-  "defaults": {},
+  "defaults": {
+    "--dual-rust-tcp": "true; mandatory Game; existing false only explicit non-Game comparison",
+    "middle-cc": "BBR1; initial 600Mbps seed, not fixed limit",
+    "local-cc": "CUBIC",
+    "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit",
+    "middle-ack": "Linux ACK2 and SACK compression both ends; H2586 client SACK preflush/no-reregister; server PAWS exception and native service feedback",
+    "native-M4": "Normal/Fixed/Auto actual attempt and train8 EDT; Game same-turn logical-ID first copied attempt, no credit for stagger/parity copies",
+    "local-ready-GSO": "client on, no join required",
+    "--tun-fq-maxrate-mbps": "0"
+  },
   "usage": {
-    "cli": "Experimental Linux branch: Normal/fec-fixed both endpoints --dual-rust-tcp; Game2/4 always Rust TCP (no legacy TCP channel), client --auto-ip, server verified lease routing; no old --tcp-proxy-cc.",
-    "config": "Both endpoints explicitly select paired mode; selected branch defaults enable Linux parity, middle BBR1/ACK2/SACK compression, client-only TUN GSO, M4 fresh DATA actual attempt, server ingress-first and adjacent relay pending credit (explicit lab 0 rollback). Explicit lab overrides only, no automatic fallback/negotiation; old nondual path remains.",
+    "cli": "Linux client auto-IP, server verified lease routing. Default Rust TCP in Normal/fec-fixed/fec-auto/game2/game4 and shared server; no --dual-rust-tcp flag needed. Existing false only explicit historical non-Game comparisons.",
+    "config": "H2586/H2587 exact role-specific algorithm defaults; original configured outer MTU remains 1460 default. Explicit historic lab overrides preserved. Game has no old TCP path.",
     "gui": "Not exposed"
   },
   "code_refs": [
@@ -66,7 +75,8 @@
     "docs/devlog/M0/20261129-M0-L2-Z-BBR-H2584-ACCEPTANCE.md",
     "docs/devlog/M0/20261129-M0-L2-ACK2-GSO-EDT-H2586.md",
     "docs/devlog/M0/20261129-M0-DUAL-RUST-TCP-FEC-GAME-H2588.md",
-    "docs/devlog/M0/20261129-M0-GAME-RUST-ONLY-H2589.md"
+    "docs/devlog/M0/20261129-M0-GAME-RUST-ONLY-H2589.md",
+    "docs/devlog/M0/20261129-M0-NATIVE-TCP-DEFAULTS-H2590.md"
   ],
   "verification": [
     {
@@ -138,7 +148,8 @@
     "H2583 N ARM120s 1% only, server ingress full persists and CPU above Linux in two groups. No default promotion; broader weak/dual ISA/pressure qualification pending.",
     "H2585 high-loss stalls/retirement unresolved. H2586 ACK2 adaptations to discrete Rust segments and existing timers, not exact kernel skb/backlog parity; combined performance pending.",
     "H2588 fixed FEC uses native source PN and mode MTU; Game uses existing shared inbox and Game source-offer attempt, not precise M4 clock. No auto or mixed-mode negotiation, no product default promotion. 20% loss maximum fixed 60s smoke pending.",
-    "H2589 supersedes H2588 Game optional path: mandatory per-generation Rust owner and mode-derived business MTU, ready-only TUN GSO, bounded fresh TCP source quantum, precise existing Game/FEC/TCP deadline. Game TCP attempt remains original source admission, not exact M4-copy timing; no separate receipt controller. No Windows claim. Native 60s qualification pending."
+    "H2589 supersedes H2588 Game optional path: mandatory per-generation Rust owner and mode-derived business MTU, ready-only TUN GSO, bounded fresh TCP source quantum, precise existing Game/FEC/TCP deadline. Game TCP attempt remains original source admission, not exact M4-copy timing; no separate receipt controller. No Windows claim. Native 60s qualification pending.",
+    "H2590 new-source results pending. Game clock covers same-turn M4 copies; no same-turn copy uses original attempt and is counted separately, no claim delayed-stagger actual first. Game retains original copy schedule, not Normal EDT. FIFO unchanged; live path-MTU changes, mixed cross-version, Windows and physical OpenWrt remain unqualified."
   ],
   "promotion": null
 }

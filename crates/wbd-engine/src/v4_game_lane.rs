@@ -330,6 +330,7 @@ impl GameReceiveOwner{
 pub struct GameAdapter{
     tx:GameTx,rx_owner:Arc<Mutex<GameReceiveOwner>>,
     lanes:Vec<TxLane>,arena:Arena,stopped:bool,inner_mtu:usize,
+    record_wire_mtu:usize,
     original_suite:RecordSuite,
     wire_scratch:[u8;2048],
     // Windows original Game native only: no table or parsing when OFF.
@@ -355,7 +356,7 @@ impl GameAdapter{
         let mut infos=Vec::new();let mut lanes=Vec::new();
         let mut rx_lanes=Vec::new();
         let mut identities=Vec::new();
-        let mut inner_mtu=2048usize;
+        let mut record_wire_mtu=2048usize;
         for m in materials {
             if m.lane.key.tunnel!=tx_scope.tunnel||
                 m.lane.key.generation==0||
@@ -368,7 +369,7 @@ impl GameAdapter{
             identities.push((m.lane.key,m.tx.aead_key,m.tx.iv,m.tx.hp_key));
             // Record31 + logical Game16. This also keeps the 14B arena
             // prefix within the existing2048 slab; no larger hot allocation.
-            inner_mtu=inner_mtu.min(m.lane.mss-31-16);
+            record_wire_mtu=record_wire_mtu.min(m.lane.mss);
             let tx=LaneTxCrypto::new_for_suite(m.tx,m.lane.mss,suite)
                 .map_err(|_|Error::Crypto)?;
             let rx=ReplayProtectedLaneRx::new_for_suite(m.rx,m.lane.mss,
@@ -379,6 +380,7 @@ impl GameAdapter{
             lanes.push(TxLane{key:m.lane.key,tx});
             rx_lanes.push(RxLane{key:m.lane.key,rx});
         }
+        let inner_mtu=wbd_codec::path_budget::FrameBudget::single_business_from_record(record_wire_mtu,wbd_codec::path_budget::FecReservation::FixedOff,true).map_err(|_|Error::Invalid)?;
         let txsnap=ActiveLaneSnapshot::new(tx_scope,infos.clone())
             .ok_or(Error::Unauthorized)?;
         let rxsnap=ActiveLaneSnapshot::new(rx_scope,infos)
@@ -405,7 +407,7 @@ impl GameAdapter{
             #[cfg(feature="fec2_product_record")]
             fec:None
         }));
-        Ok(Self{tx,rx_owner,lanes,arena,stopped:false,inner_mtu,
+        Ok(Self{tx,rx_owner,lanes,arena,stopped:false,inner_mtu,record_wire_mtu,
             original_suite:suite,
             wire_scratch:[0u8;2048],
             #[cfg(any(target_os="windows",target_os="linux",test))]
@@ -556,8 +558,12 @@ impl GameAdapter{
     pub fn counters(&self)->GameCounters{self.tx.counters()}
     pub(crate) fn inner_mtu(&self)->usize{self.inner_mtu}
     #[cfg(all(feature="fec2_product_record",target_os="linux"))]
-    pub(crate) fn business_mtu(&self)->usize{
-        self.fec.as_ref().map_or(self.inner_mtu,|fec|fec.max_original())
+    pub(crate) fn business_mtu(&mut self,carrier_wire_mtu:usize)->Result<usize,Error>{
+        use wbd_codec::path_budget::{FrameBudget,FecReservation};
+        let fec=if self.fec.is_some(){FecReservation::V3Fec2Fixed}else{FecReservation::FixedOff};
+        let wire=self.record_wire_mtu.min(carrier_wire_mtu);
+        self.startup_pad_wire_limit=self.startup_pad_wire_limit.min(wire);
+        FrameBudget::single_business_from_record(wire,fec,true).map_err(|_|Error::Invalid)
     }
     // Only an already authenticated Windows or Linux Game native attach calls this
     // once before starting either kernel worker. No extra lane crypto/PN.

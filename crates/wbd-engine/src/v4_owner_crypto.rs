@@ -848,6 +848,14 @@ impl ProtectedScopedOwner {
     pub(crate) fn observe_linux_normal_off_route_budget(
         &self,ifname:&str,expected_ifindex:u32,destination:Ipv4Addr,
     )->Result<ScopedLinuxBudget,ProtectedCryptoError>{
+        self.observe_linux_route_budget(ifname,expected_ifindex,destination,FecReservation::FixedOff)
+    }
+    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    pub(crate) fn peer_mss_for_budget(&self)->u16{self.peer_mss}
+    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    pub(crate) fn observe_linux_route_budget(
+        &self,ifname:&str,expected_ifindex:u32,destination:Ipv4Addr,fec:FecReservation,
+    )->Result<ScopedLinuxBudget,ProtectedCryptoError>{
         if self.state!=OwnerPhase::Active || !self.rx_tx.detached(){
             return Err(ProtectedCryptoError::Inactive)
         }
@@ -862,7 +870,7 @@ impl ProtectedScopedOwner {
             ipv4_header_len:20,tcp_header_len:20,
             peer_mss:if self.peer_mss_advertised{Some(self.peer_mss)}else{None},
             record_wire_limit:self.tx_wire_limit,
-            fec:FecReservation::FixedOff,game:false,
+            fec,game:false,
         }).map_err(|_|ProtectedCryptoError::Tx)?;
         Ok(ScopedLinuxBudget{
             frame,owner_id:self.token.owner_id(),

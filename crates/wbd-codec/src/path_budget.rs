@@ -91,6 +91,16 @@ pub fn resolve_record_wire_limit(outer: usize, ip: usize, tcp: usize, cap: usize
     Ok(wire)
 }
 impl FrameBudget {
+    /// The single business-IP budget from an already negotiated record cap.
+    /// Game's logical-symbol and FEC source owners share this deduction
+    /// with the cold configuration / native TCP budget.
+    pub fn single_business_from_record(record_wire:usize,fec:FecReservation,game:bool)->Result<usize,BudgetError>{
+        let fec_overhead=fec.overhead()?;
+        let game_overhead=if game{GAME_OVERHEAD}else{0};
+        let typed=if game&&matches!(fec,FecReservation::V3Fec2Fixed|FecReservation::V3Fec2Adaptive){GAME_FEC_TYPE_OVERHEAD}else{0};
+        record_wire.checked_sub(FIXED_WIRE_OVERHEAD+fec_overhead+game_overhead+typed)
+            .ok_or(BudgetError::ConnectionMtu)
+    }
     pub fn derive(i: FrameBudgetInput) -> Result<Self, BudgetError> {
         if !(MIN_CONNECTION_MTU..=MAX_CONNECTION_MTU).contains(&i.connection_mtu) ||
             (i.local_packet_mtu != 0 && i.local_packet_mtu < MIN_CONNECTION_MTU) {
@@ -129,8 +139,7 @@ impl FrameBudget {
             FecReservation::V3Fec2Fixed | FecReservation::V3Fec2Adaptive) {
             GAME_FEC_TYPE_OVERHEAD
         } else { 0 };
-        let business = link_frame.checked_sub(game_overhead + game_fec_type)
-            .ok_or(BudgetError::ConnectionMtu)?;
+        let business=Self::single_business_from_record(record_wire,i.fec,i.game)?;
         Ok(Self {
             effective_packet_mtu: effective, ipv4_header_len:i.ipv4_header_len,
             tcp_header_len:i.tcp_header_len, peer_mss:mss, peer_mss_advertised:advertised,

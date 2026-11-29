@@ -1,9 +1,10 @@
-name: M0 H2589 mandatory Game Rust TCP and Fixed FEC 20 percent 60s
+name: M0 H2590 default Rust TCP all Linux carriers 60s
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
     paths:
       - 'crates/wbd-engine/src/v4_rust_tcp/**'
+      - 'crates/wbd-codec/src/path_budget.rs'
       - 'crates/wbd-engine/src/v4_embedded_go.rs'
       - 'crates/wbd-engine/src/v4_owner_crypto.rs'
       - 'crates/wbd-engine/src/v4_game_public_kernel.rs'
@@ -29,6 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {runner: ubuntu-24.04, arch: x86_64}
           - {runner: ubuntu-24.04-arm, arch: aarch64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -54,6 +56,8 @@ jobs:
         run: |
           rustup toolchain install 1.85.1 --profile minimal
           cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp
+          cargo +1.85.1 test --locked -p wbd-codec --lib path_budget
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib game_native_m4_clock_first_copied_wins
       - name: Retain exact native binary for performance jobs
         run: |
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
@@ -63,11 +67,11 @@ jobs:
           name: dual-tcp-native-build-${{ matrix.arch }}
           path: bundle.tar
           if-no-files-found: error
-      - name: Fixed FEC and Game2/Game4 maximum 20 percent loss 60s actual TCP
+      - name: Normal defaults 3 percent and FEC Fixed/Auto Game2/4 20 percent 60s actual TCP
         if: matrix.arch == 'aarch64'
         run: |
           rc=0
-          for mode in fec-fixed game2 game4; do
+          for mode in normal fec-fixed fec-auto game2 game4; do
             sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="dual-tcp-out/smoke-$mode" DUAL_TCP_MODE_SMOKE="$mode" python3 -u tools/m0_dual_rust_tcp_local.py || rc=1
           done
           exit "$rc"

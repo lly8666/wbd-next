@@ -35,3 +35,7 @@ Linux V4冷预算，绝不能把它作为TUN内层MTU。此包仍未通过OpenWr
 ## H2208 short RouteKey caching (opt-in)
 
 In the disabled UCI client, `route_key_short_file` points to a **0600** local 8..32 ASCII-alphanumeric secret file; no secret bytes belong in UCI or procd argv. Linux Go resolves it once using v2 4096-iteration PBKDF2 and keeps the 32B key in `/etc/wbd-next/private/route-key-v2.json` (parent 0700, file 0600), reusing it on every restart. Key changes rotate the cache. Older 32B hex-file deployments set `route_key_short_file ''` and `route_key_file` to their original protected hex file. Actual OpenWrt device/JNI connection remains NOT_RUN; do not auto-enable the service.
+
+## H2590 native TCP launch configuration
+
+The disabled UCI client now passes `mode` (normal by default), `fec_profile`, `game_fec` and `outer_mtu` to the same Linux CLI. Original TLS supplies the authenticated client /32, and the persistent installation identity is `/etc/wbd-next/private/installation-id`. Old manual tunnel-ID/TUN-IP launch is not the new default Rust TCP topology. No inner MTU is user-set. Same-source physical OpenWrt execution, including kernel EDT support, remains NOT_RUN.
