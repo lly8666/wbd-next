@@ -436,6 +436,7 @@ pub struct ConnConfig {
     pub(crate) middle_ack_three: bool,
     /// Explicit paired Middle steady in-order ACK ratio (0 preserves original).
     pub(crate) middle_ack_ratio: u32,
+    pub(crate) middle_ack2_linux: bool,
     /// Experimental SACK compression on paired middle TCP only.
     pub(crate) middle_sack_compress: bool,
     pub(crate) middle_sack_rotate: bool,
@@ -560,6 +561,7 @@ impl Default for ConnConfig {
             nodelay: false,
             middle_ack_three: false,
             middle_ack_ratio: 0,
+            middle_ack2_linux: false,
             middle_sack_compress: false,
             middle_sack_rotate: false,
             middle_sack_sample: false,
@@ -799,6 +801,11 @@ pub struct Conn {
     /// A segment shorter than `rcv_mss` is among those not yet ACKed: a
     /// sender with Nagle on holds its next one back until this ACK.
     ack_pushed: bool,
+    ack_pushed2: bool,
+    ack_last_small_mss: u32,
+    ack_last_wnd: u32,
+    #[cfg(feature="m0_v4_probe")]
+    m0_ack2: [u64;8],
     // Diagnostic cause counts: immediate, quick, cumulative, timer, drained, window.
     m0_ack_causes: [u64; 6],
 
@@ -1056,6 +1063,11 @@ impl Conn {
             rcv_mss: u32::from(mss.min(536)),
             last_data_recv: None,
             ack_pushed: false,
+            ack_pushed2: false,
+            ack_last_small_mss: 0,
+            ack_last_wnd: 0,
+            #[cfg(feature="m0_v4_probe")]
+            m0_ack2: [0;8],
             m0_ack_causes: [0; 6],
             budget: &autotune::GLOBAL,
             budget_share: None,
@@ -1342,6 +1354,8 @@ impl Conn {
             let r=self.score.rate().m0_samples();
             eprintln!("WBD_M0_RATE_SAMPLE wall_ns={} leg={} id={} calls={} no_sample={} zero_interval={} short_interval={} app_limited={} send_dominant={} ack_dominant={} equal_interval={} valid={} valid_nonapp={} max_rate_Bps={} sum_interval_ns={} delivered_bytes={} lost_bytes={}",wall_ns,leg,id,r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[9],r[10],r[11],self.score.rate().delivered(),self.score.rate().lost());
         }
+        #[cfg(feature="m0_v4_probe")]
+        eprintln!("WBD_M0_ACK2 wall_ns={} leg={} id={} enabled={} quick_consumed={} near_deadline_ack={} timer_arms={} max_ato_us={} pure_ack={} data={} psh_data={} piggyback_ack={} rcv_mss={} ato_us={} quick={} pushed={} pushed2={} last_wnd={}",wall_ns,leg,id,self.cfg.middle_ack2_linux,self.m0_ack2[0],self.m0_ack2[1],self.m0_ack2[2],self.m0_ack2[3],self.m0_ack2[4],self.m0_ack2[5],self.m0_ack2[6],self.m0_ack2[7],self.rcv_mss,self.ack_timeout.as_micros(),self.quick_acks,self.ack_pushed,self.ack_pushed2,self.ack_last_wnd);
         if let Some(bbr)=self.cc.as_bbr(){bbr.m0_probe(leg,id,wall_ns);}
         if let Some(bbr)=self.cc.as_bbr1(){bbr.probe(leg,id,wall_ns);}
     }
@@ -2249,6 +2263,18 @@ impl Conn {
             self.sack_ack_pending = 0;
             self.sack_tail_due = false;
             self.ack_pushed = false;
+            if self.cfg.middle_ack2_linux {
+                self.ack_pushed2=false;
+                // Linux tcp_event_ack_sent: quick credit is consumed on
+                // the actual ACK (including piggyback/preflush/timer).
+                if self.quick_acks>0 {
+                    self.quick_acks-=1;
+                    #[cfg(feature="m0_v4_probe")]
+                    {self.m0_ack2[0]+=1;}
+                }
+                let shift=if seg.has_flag(flags::SYN)||!self.wscale_ok{0}else{self.rcv_wnd_shift};
+                self.ack_last_wnd=u32::from(seg.window)<<shift;
+            }
             self.last_ack_sent = Some(seg.ack);
             // Advance the cursor only for an actual assembled segment,
             // never for segment_options() previews used in MSS calculation.
@@ -2284,6 +2310,12 @@ impl Conn {
             if let Some(rb) = self.recv_buf.as_mut() {
                 rb.set_adv_edge(edge);
             }
+        }
+        #[cfg(feature="m0_v4_probe")]
+        if self.cfg.middle_ack2_linux {
+            if seg.has_flag(flags::ACK)&&!has_payload&&!seg.has_flag(flags::SYN)&&!seg.has_flag(flags::FIN)&&!seg.has_flag(flags::RST){self.m0_ack2[4]+=1;}
+            if has_payload {self.m0_ack2[5]+=1;self.m0_ack2[6]+=seg.has_flag(flags::PSH) as u64;}
+            if seg.has_flag(flags::ACK)&&has_payload{self.m0_ack2[7]+=1;}
         }
         self.stats.segs_out += 1;
     }
@@ -3083,8 +3115,8 @@ impl Conn {
                 && self.rcv_wnd_bytes() >= self.rcv_mss.max(seg.payload.len() as u32);
             if duplicate {
                 self.enter_quickack();
-            } else {
-                self.note_data(seg.payload.len());
+            } else if !self.cfg.middle_ack2_linux || rb.nxt()!=nxt {
+                self.note_data(seg);
             }
             need_ack = true;
         }
@@ -3177,8 +3209,45 @@ impl Conn {
 
     /// New data of `len` bytes came in (Linux's `tcp_event_data_recv`
     /// and `tcp_measure_rcv_mss`).
-    fn note_data(&mut self, len: usize) {
+    fn note_data(&mut self, seg:&Segment) {
+        let len=seg.payload.len();
         let now = self.now;
+        if self.cfg.middle_ack2_linux {
+            // tcp_measure_rcv_mss: on a stable smaller full segment,
+            // relearn the receive MSS; two short pushed frames set PUSHED2.
+            // Rust receives discrete payload records, not skb/GRO truesize.
+            let previous=self.ack_last_small_mss;
+            self.ack_last_small_mss=0;
+            let size=len as u32;
+            if size>=self.rcv_mss {
+                self.rcv_mss=size.min(u32::from(self.cfg.mss.max(1)));
+                if seg.has_flag(flags::PSH){self.ack_pushed=true;}
+            } else {
+                if size>=536 || (size>=48&&!seg.has_flag(flags::PSH)) {
+                    self.ack_last_small_mss=size;
+                    if previous==size {self.rcv_mss=size;}
+                }
+                if previous!=size || self.ack_last_small_mss==0 {
+                    self.ack_pushed2|=self.ack_pushed;
+                    self.ack_pushed=true;
+                }
+            }
+            // Linux tcp_event_data_recv: first in-order data initializes ATO;
+            // OFO does not perturb the delayed-ACK interarrival clock.
+            match self.last_data_recv {
+                None=>{self.incr_quickack();self.ack_timeout=DELAYED_ACK;}
+                Some(prev)=>{
+                    let gap=now.saturating_duration_since(prev);
+                    if gap<=DELAYED_ACK/2 {
+                        self.ack_timeout=self.ack_timeout/2+DELAYED_ACK/2;
+                    }else if gap<self.ack_timeout {
+                        self.ack_timeout=(self.ack_timeout/2+gap).min(self.rto.rto());
+                    }else if gap>self.rto.rto(){self.incr_quickack();}
+                }
+            }
+            self.last_data_recv=Some(now);
+            return;
+        }
         // The first data, or data after longer than an RTO without any:
         // the sender is (again) in slow start from a small window, and each
         // delayed ACK would hold it up.
@@ -3215,7 +3284,8 @@ impl Conn {
     /// Linux's `tcp_incr_quickack` does, at least two and at most
     /// [`MAX_QUICKACKS`].
     fn incr_quickack(&mut self) {
-        let n = (self.rcv_wnd_bytes() / (2 * self.rcv_mss.max(1))).clamp(2, MAX_QUICKACKS);
+        let raw=(if self.cfg.middle_ack2_linux {self.ack_last_wnd} else {self.rcv_wnd_bytes()}) / (2*self.rcv_mss.max(1));
+        let n=if self.cfg.middle_ack2_linux {if raw==0{2}else{raw.min(MAX_QUICKACKS)}}else{raw.clamp(2,MAX_QUICKACKS)};
         self.quick_acks = self.quick_acks.max(n);
     }
 
@@ -3224,6 +3294,7 @@ impl Conn {
     fn enter_quickack(&mut self) {
         self.incr_quickack();
         self.pingpong = false;
+        if self.cfg.middle_ack2_linux {self.ack_timeout=DELAYED_ACK;}
     }
 
     /// ACK the data just received, now or delayed (RFC 9293 §3.8.6.3,
@@ -3244,6 +3315,37 @@ impl Conn {
             .map_or(u32::MAX, |last| rb.nxt().wrapping_sub(last));
         let quick = self.quick_acks > 0 && !self.pingpong;
         let threshold = self.rcv_mss * (self.middle_ack_ratio()-1);
+        if self.cfg.middle_ack2_linux {
+            // __tcp_ack_snd_check: default lowat=1, selected window at
+            // least last advertised window, or immediate protocol/quick ACK.
+            let cumul=unacked>self.rcv_mss && (rb.readable()==0 || self.rcv_wnd_bytes()>=self.ack_last_wnd);
+            if now || quick || cumul {
+                self.m0_ack_causes[if now{0}else if quick{1}else{2}]+=1;
+                self.queue_ack();
+                return;
+            }
+            // tcp_send_delayed_ack: RTT bound, pushed/pingpong max, earliest
+            // existing deadline, and immediate ACK in its final quarter.
+            let mut ato=self.ack_timeout;
+            if ato>DELAYED_ACK {
+                let mut max_ato=if self.pingpong||self.ack_pushed{Duration::from_millis(200)}else{Duration::from_millis(500)};
+                let rtt=self.rto.srtt();
+                if !rtt.is_zero(){max_ato=max_ato.min(rtt.max(DELAYED_ACK));}
+                ato=ato.min(max_ato);
+            }
+            ato=ato.min(Duration::from_millis(200));
+            if self.delack_deadline.is_some_and(|d|d<=self.now+ato/4) {
+                #[cfg(feature="m0_v4_probe")]
+                {self.m0_ack2[1]+=1;}
+                self.queue_ack();
+            }else{
+                let due=self.now+ato;
+                self.delack_deadline=Some(self.delack_deadline.map_or(due,|d|d.min(due)));
+                #[cfg(feature="m0_v4_probe")]
+                {self.m0_ack2[2]+=1;self.m0_ack2[3]=self.m0_ack2[3].max(ato.as_micros() as u64);}
+            }
+            return;
+        }
         if now || quick || unacked > threshold {
             self.m0_ack_causes[if now {0} else if quick {1} else {2}] += 1;
             if quick {
@@ -4676,7 +4778,7 @@ impl Conn {
             flags: if fin {
                 flags::FIN | flags::ACK
             } else {
-                flags::ACK | flags::PSH
+                flags::ACK | if !self.cfg.middle_ack2_linux || (seq.wrapping_add(len)==sb.nxt()&&sb.pending()==0){flags::PSH}else{0}
             },
             window: self.rcv_window(),
             ..Default::default()
@@ -4759,7 +4861,7 @@ impl Conn {
             dst_port: self.cfg.remote_port,
             seq: snd_nxt,
             ack: rcv_nxt,
-            flags: flags::ACK | flags::PSH,
+            flags: flags::ACK | if !self.cfg.middle_ack2_linux || self.send_buf.as_ref().unwrap().pending()==len {flags::PSH}else{0},
             window: self.rcv_window(),
             options: opts,
             ..Default::default()
@@ -5762,9 +5864,10 @@ impl Conn {
         // next one back for this very ACK.
         let open = self.rcv_wnd_bytes();
         let drained = self.delack_deadline.is_some()
-            && self.ack_pushed
-            && !self.pingpong
-            && rb.readable() == 0;
+            && if self.cfg.middle_ack2_linux {
+                let unacked=self.last_ack_sent.map_or(0,|a|nxt.wrapping_sub(a));
+                unacked>self.rcv_mss || ((self.ack_pushed2||(self.ack_pushed&&!self.pingpong))&&rb.readable()==0)
+            }else{self.ack_pushed&&!self.pingpong&&rb.readable()==0};
         if n > 0
             && (drained || (open > remaining && open >= remaining.saturating_mul(2)))
             && matches!(
@@ -10888,6 +10991,36 @@ mod tests {
         let late = delack_expired(&mut server);
         assert_eq!(acks_in(&late), [end(&segs[4])]);
         assert_eq!(server.delack_deadline, None);
+    }
+
+    #[test]
+    fn linux_ack2_two_full_frames_and_tail() {
+        let (_client,mut server,segs)=delack_pair(40730,5);
+        server.cfg.middle_ack2_linux=true;
+        for (i,seg) in segs.iter().enumerate(){
+            // Isolate the two-frame predicate with a selected window
+            // large enough to satisfy the Linux window condition.
+            server.ack_last_wnd=0;
+            let out=deliver(&mut server,std::slice::from_ref(seg));
+            assert_eq!(out.len(),i%2,"segment {i}");
+        }
+        assert!(server.delack_deadline.is_some());
+        assert_eq!(delack_expired(&mut server).len(),1);
+    }
+
+    #[test]
+    fn linux_ack2_quick_consumed_on_actual_ack_and_earliest_timer() {
+        let (_client,mut server,_)=delack_pair(40731,3);
+        server.cfg.middle_ack2_linux=true;
+        server.quick_acks=2;
+        server.queue_ack();
+        assert_eq!(server.quick_acks,1);
+        server.take_outgoing();
+        server.quick_acks=0;
+        server.delack_deadline=Some(server.now+Duration::from_millis(1));
+        server.ack_data(false);
+        assert_eq!(server.take_outgoing().len(),1);
+        assert!(server.delack_deadline.is_none());
     }
 
     #[test]

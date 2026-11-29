@@ -51,6 +51,7 @@ impl Endpoint {
                     Some("4")=>4,Some("8")=>8,_=>0,
                 }
             }else{0},
+            middle_ack2_linux: middle && parity && std::env::var_os("WBD_M0_ACK2_LINUX").as_deref()==Some(std::ffi::OsStr::new("1")),
             // Explicit lab OFF must override parity for middle only.
             // Unset retains the selected branch defaults; local unchanged.
             middle_sack_compress: if middle {

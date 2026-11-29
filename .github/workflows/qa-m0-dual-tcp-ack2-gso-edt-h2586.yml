@@ -1,0 +1,26 @@
+name: M0 H2586 Linux ACK2 ready GSO grouped EDT 240s A/B
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-ack2-gso-edt-h2586.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2586-ack2-gso-edt
+  cancel-in-progress: false
+jobs:
+  paired:
+    name: ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {scenario: O1-GE1, suffix: '-o1', arm: OPT240, network: internet, loss: 1}
+          - {scenario: O3-GE3, suffix: '-o3', arm: OPT240, network: internet, loss: 3}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: ${{ matrix.arm }}
+      loss: ${{ matrix.loss }}
+      network: ${{ matrix.network }}
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit
