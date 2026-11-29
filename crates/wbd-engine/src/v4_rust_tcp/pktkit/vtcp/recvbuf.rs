@@ -70,6 +70,10 @@ pub struct RecvBuf {
     /// A sequence number inside each of the most recently extended
     /// out-of-order ranges, newest first. RFC 2018 orders SACK blocks by it.
     recent: Vec<u32>,
+    // Absolute stream offset, advanced only by a segment actually assembled.
+    sack_cursor: u64,
+    #[cfg(feature="m0_v4_probe")]
+    m0_pruned_bytes: u64,
     window_size: usize,
     /// The right edge of the window as last advertised, which may lie past
     /// `window_size`: a scaled window is rounded up to a whole unit rather
@@ -91,6 +95,9 @@ impl RecvBuf {
             ooo: BTreeMap::new(),
             ooo_mem: 0,
             recent: Vec::new(),
+            sack_cursor: 0,
+            #[cfg(feature="m0_v4_probe")]
+            m0_pruned_bytes: 0,
             window_size,
             adv_edge: None,
             dup: None,
@@ -243,6 +250,8 @@ impl RecvBuf {
                 break;
             };
             self.ooo_mem -= e.cost();
+            #[cfg(feature="m0_v4_probe")]
+            { self.m0_pruned_bytes += e.data.len() as u64; }
         }
         self.note_recent(seq);
         0
@@ -542,6 +551,73 @@ impl RecvBuf {
         out
     }
 
+    /// Preserve the newest block (and any D-SACK prefix) and use one
+    /// remaining slot to cycle through the existing ordered OFO ranges.
+    /// At most the already selected blocks are skipped: O(log n + 4),
+    /// no separate range list or scanning of the entire receive buffer.
+    pub(crate) fn append_sack_rotating(&self, out: &mut Vec<SackBlock>, max: usize, dsack: bool) {
+        let block = |e: &OooEntry| SackBlock { left: e.seq, right: e.end() };
+        let prefix = dsack as usize;
+        // The newest ordinary block must win even when only one slot remains.
+        let mut newest=true;
+        for e in self.recent.iter().filter_map(|&s| self.range_of(s)) {
+            if out.len() == max { return; }
+            let b = block(e);
+            if !out[prefix..].contains(&b) {
+                if !newest && out.len() + 1 == max { break; }
+                out.push(b);
+            }
+            newest=false;
+        }
+        if out.len() < max {
+            if let Some(e) = self.ooo.range(self.sack_cursor..)
+                .chain(self.ooo.range(..self.sack_cursor))
+                .map(|(_, e)| e)
+                .find(|e| !out[prefix..].contains(&block(e))) {
+                out.push(block(e));
+            }
+        }
+        // Small range sets or stale recent marks: fill any remaining slots.
+        for e in self.ooo.values() {
+            if out.len() == max { break; }
+            let b = block(e);
+            if !out[prefix..].contains(&b) { out.push(b); }
+        }
+    }
+
+    pub(crate) fn commit_sack_rotation(&mut self, blocks: &[SackBlock], max: usize, dsack: Option<SackBlock>) {
+        // With only a newest block available (e.g. D-SACK + containing range
+        // + newest), there was no spare slot; do not skip the next candidate.
+        let prefix = dsack.map_or(0, |d| 1 + self.sack_block_around(d.left, d.right).is_some() as usize);
+        if blocks.len() == max && max > prefix + 1 {
+            self.sack_cursor = self.off(blocks[max-1].right);
+        }
+    }
+
+    #[cfg(feature="m0_v4_probe")]
+    pub(crate) fn m0_pruned(&self) -> u64 { self.m0_pruned_bytes }
+
+    #[cfg(feature="m0_v4_probe")]
+    pub(crate) fn m0_right_edge(&self) -> u32 {
+        let edge = self.nxt.wrapping_add(self.window());
+        self.adv_edge.filter(|&a| seq_after(a,edge)).unwrap_or(edge)
+    }
+
+    /// Exact currently retained bytes of a sparse diagnostic segment,
+    /// including the cumulative prefix already consumed by the application.
+    #[cfg(feature="m0_v4_probe")]
+    pub(crate) fn m0_retained(&self, seq: u32, len: u32) -> u32 {
+        let done = if seq_before(seq,self.nxt) { self.nxt.wrapping_sub(seq).min(len) } else { 0 };
+        if done == len { return len; }
+        let lo=self.off(seq.wrapping_add(done));
+        let hi=lo+u64::from(len-done);
+        let overlap=|k:u64,e:&OooEntry| (hi.min(k+e.data.len() as u64)).saturating_sub(lo.max(k));
+        let mut n=u64::from(done);
+        if let Some((&k,e))=self.ooo.range(..=lo).next_back(){n+=overlap(k,e);}
+        n+=self.ooo.range(lo+1..hi).map(|(&k,e)|overlap(k,e)).sum::<u64>();
+        n as u32
+    }
+
     /// True if out-of-order data is held beyond a hole.
     #[inline]
     pub fn has_ooo(&self) -> bool {
@@ -786,6 +862,43 @@ mod tests {
         assert_eq!(r.insert(0, &[1; 100]), 100);
         assert_eq!(r.nxt(), 65535, "the held range joined the stream");
         assert_eq!(r.insert(r.nxt(), &[1; 100_000]), 100_000);
+    }
+
+    #[test]
+    fn sack_rotation_reports_retained_starved_range_and_preserves_newest() {
+        let mut r=RecvBuf::new(u32::MAX-500, 1<<20);
+        let base=r.nxt();
+        let seq=|n:u32|base.wrapping_add(n);
+        r.insert(seq(10), &[1;10]);
+        let mut covered=0;
+        for i in 0..128u32 {
+            for off in [1000,2000,3000] { r.insert(seq(off+i), &[2]); }
+            assert_eq!(r.sack_block_around(seq(10),seq(20)),Some(SackBlock{left:seq(10),right:seq(20)}));
+            assert!(!r.sack_blocks_up_to(3).iter().any(|b|b.left==seq(10)));
+            let mut blocks=Vec::new();
+            r.append_sack_rotating(&mut blocks,3,false);
+            assert_eq!(blocks[0].left,seq(3000));
+            if blocks.iter().any(|b|b.left==seq(10)){covered+=1;}
+            // Read-only sizing/preview must not consume the cursor.
+            let mut preview=Vec::new();
+            r.append_sack_rotating(&mut preview,3,false);
+            assert_eq!(preview,blocks);
+            r.commit_sack_rotation(&blocks,3,None);
+        }
+        assert!(covered>0,"retained old range starved for 128 ACKs");
+        let d=SackBlock{left:seq(10),right:seq(11)};
+        let around=r.sack_block_around(d.left,d.right).unwrap();
+        let mut blocks=vec![d,around];
+        r.append_sack_rotating(&mut blocks,3,true);
+        assert_eq!(blocks,vec![d,around,SackBlock{left:seq(3000),right:seq(3128)}]);
+        let cursor=r.sack_cursor;
+        r.commit_sack_rotation(&blocks,3,Some(d));
+        assert_eq!(r.sack_cursor,cursor);
+        r.insert(base,&vec![0;4000]);
+        assert!(!r.has_ooo());
+        let mut blocks=Vec::new();
+        r.append_sack_rotating(&mut blocks,3,false);
+        assert!(blocks.is_empty());
     }
 
     #[test]

@@ -1,0 +1,17 @@
+name: M0 H2573 s4-sample-forward 180s
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-sack-s4-sample-forward.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2573-sack-a
+  cancel-in-progress: false
+jobs:
+  paired:
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: 'SACKDIAG'
+      loss: 1
+      network: 'iid-forward'
+    secrets: inherit

@@ -48,7 +48,7 @@ jobs:
             H) run=45985127583; source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6; artifact=15191328068;;
             I) run=45925278759; source=9ede62e1aa3e2a1396c73d899f78e21db1db4920; artifact=15166476557;;
             J) run=45916282014; source=65aae40cdbd99c0a9957518db1748ad533181bdc; artifact=15162850992;;
-            TRACE|V3)
+            TRACE|V3|SACK|SACKDIAG|SACKZERO)
               qualified_native(){
                 local want="$1" runs count found=""
                 for i in $(seq 1 160);do
@@ -258,7 +258,7 @@ jobs:
             H) source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6;;
             I) source=9ede62e1aa3e2a1396c73d899f78e21db1db4920;;
             J) source=65aae40cdbd99c0a9957518db1748ad533181bdc;;
-            TRACE) source="$GITHUB_SHA";;
+            TRACE|SACK|SACKDIAG|SACKZERO) source="$GITHUB_SHA";;
             V3) source="1c457813f843a3b05c13eb38eeea454d3bcca755";;
             *) exit 2;;
           esac
@@ -395,7 +395,7 @@ jobs:
             H) source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6;;
             I) source=9ede62e1aa3e2a1396c73d899f78e21db1db4920;;
             J) source=65aae40cdbd99c0a9957518db1748ad533181bdc;;
-            TRACE) source="$GITHUB_SHA";;
+            TRACE|SACK|SACKDIAG|SACKZERO) source="$GITHUB_SHA";;
             V3) source="1c457813f843a3b05c13eb38eeea454d3bcca755";;
             *) exit 2;;
           esac

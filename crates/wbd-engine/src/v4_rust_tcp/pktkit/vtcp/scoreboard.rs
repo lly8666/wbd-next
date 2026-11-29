@@ -540,6 +540,10 @@ impl Scoreboard {
     fn rack_delivered(&mut self, s: &Seg, now: u64, ecr: Option<u32>) {
         let retrans = s.has(RETRANS);
         #[cfg(feature="m0_v4_probe")]
+        if crate::v4_rust_tcp::m0_sack_sample_seq(self.seq_of(s.start)) && crate::v4_rust_tcp::m0_sack_sample_enabled() {
+            eprintln!("WBD_M0_SACK_SAMPLE event=accepted seq={} len={} at={:?} tsval={} retrans={} ecr={:?}",self.seq_of(s.start),s.len(),self.epoch+Duration::from_nanos(now),s.tsval,retrans,ecr);
+        }
+        #[cfg(feature="m0_v4_probe")]
         if retrans && crate::v4_rust_tcp::m0_trace_seq(self.seq_of(s.start)) {
             let at=self.epoch+Duration::from_nanos(now);
             self.m0_trace_ack_at=Some(at);

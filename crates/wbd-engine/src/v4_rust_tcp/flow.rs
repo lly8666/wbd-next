@@ -51,7 +51,15 @@ impl Endpoint {
                     Some("4")=>4,Some("8")=>8,_=>0,
                 }
             }else{0},
-            middle_sack_compress: parity || middle && std::env::var_os("WBD_M0_SACK_COMPRESS").as_deref() == Some(std::ffi::OsStr::new("1")),
+            // Explicit lab OFF must override parity for middle only.
+            // Unset retains the selected branch defaults; local unchanged.
+            middle_sack_compress: if middle {
+                match std::env::var_os("WBD_M0_SACK_COMPRESS").as_deref().and_then(|s|s.to_str()) {
+                    Some("0")=>false, Some("1")=>true, _=>parity,
+                }
+            } else { parity },
+            middle_sack_rotate: middle && std::env::var_os("WBD_M0_SACK_ROTATE").as_deref()==Some(std::ffi::OsStr::new("1")),
+            middle_sack_sample: middle && std::env::var_os("WBD_M0_SACK_SAMPLE").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_owner_turn: parity,
             rack_keep_reo_window:middle&&parity&&std::env::var_os("WBD_M0_RACK_KEEP_WINDOW").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_pace_quantum_mss:quantum_mss,

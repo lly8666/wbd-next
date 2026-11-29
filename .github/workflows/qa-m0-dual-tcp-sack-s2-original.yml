@@ -1,0 +1,17 @@
+name: M0 H2573 s2-original 180s
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-sack-s2-original.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2573-sack-b
+  cancel-in-progress: false
+jobs:
+  paired:
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: 'SACK'
+      loss: 1
+      network: 'internet'
+    secrets: inherit

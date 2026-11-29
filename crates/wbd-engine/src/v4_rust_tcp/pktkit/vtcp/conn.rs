@@ -438,6 +438,8 @@ pub struct ConnConfig {
     pub(crate) middle_ack_ratio: u32,
     /// Experimental SACK compression on paired middle TCP only.
     pub(crate) middle_sack_compress: bool,
+    pub(crate) middle_sack_rotate: bool,
+    pub(crate) middle_sack_sample: bool,
     /// Native owner diagnostic: bounded packet pacing burst, no accumulated late catch-up.
     pub(crate) native_bounded_pacing: bool,
     /// Native paired Middle TCP experiment: existing quantum cap in MSS.
@@ -556,6 +558,8 @@ impl Default for ConnConfig {
             middle_ack_three: false,
             middle_ack_ratio: 0,
             middle_sack_compress: false,
+            middle_sack_rotate: false,
+            middle_sack_sample: false,
             native_bounded_pacing: false,
             native_pace_quantum_mss: 32,
             native_feedback_mode: 0,
@@ -761,6 +765,10 @@ pub struct Conn {
     sack_ack_immediate: u8,
     sack_ack_pending: u8,
     sack_ack_deferred: u64,
+    #[cfg(feature="m0_v4_probe")]
+    m0_sack_samples: Vec<(u32,u32,Instant,u32)>,
+    #[cfg(feature="m0_v4_probe")]
+    m0_sack_sample_skipped: u64,
     /// Segments still to be ACKed at once, not delayed (Linux's quick-ACK
     /// mode): at the start of the connection, after an idle spell, and
     /// after a duplicate, when the sender's window is small and waiting on
@@ -1019,6 +1027,10 @@ impl Conn {
             sack_ack_immediate: 0,
             sack_ack_pending: 0,
             sack_ack_deferred: 0,
+            #[cfg(feature="m0_v4_probe")]
+            m0_sack_samples: Vec::new(),
+            #[cfg(feature="m0_v4_probe")]
+            m0_sack_sample_skipped: 0,
             quick_acks: 0,
             pingpong: false,
             // Until the peer shows larger, RFC 9293's default send MSS,
@@ -1297,10 +1309,12 @@ impl Conn {
     pub(crate) fn m0_probe(&self,leg:&str,id:u64,wall_ns:u128) {
         let now=wall_clock();
         let delay=|d:Option<Instant>|d.map(|t|if t>=now{t.duration_since(now).as_micros() as i64}else{-(now.duration_since(t).as_micros() as i64)});
-        eprintln!("WBD_M0_TCP_INFO wall_ns={} leg={} id={} ack3={} ack_ratio={} sack_compress={} sack_deferred={} bounded_pacing={} linux_parity={} nodelay={} send_max={} recv_max={} pace_quantum_mss={} rack_keep_reo_window={} native_ack_grant_deferred={} native_pace_ceiling_bytes_s={} relay_pending_limit={} relay_pending_bytes={} relay_available={} native_feedback_mode={} native_reserved_bytes={} info={:?}",
-            wall_ns,leg,id,self.cfg.middle_ack_three,self.middle_ack_ratio(),self.cfg.middle_sack_compress,self.sack_ack_deferred,self.cfg.native_bounded_pacing,self.cfg.linux_parity,self.cfg.nodelay,self.cfg.send_max(),self.cfg.recv_max(),self.cfg.native_pace_quantum_mss,self.cfg.rack_keep_reo_window,self.native_ack_grant_deferred,self.cfg.native_pace_ceiling.unwrap_or(0),self.cfg.relay_pending_limit.unwrap_or(0),self.send_buf.as_ref().map_or(0,|s|s.pending()),self.relay_send_available(),self.cfg.native_feedback_mode,self.score.native_pending(),self.info());
+        eprintln!("WBD_M0_TCP_INFO wall_ns={} leg={} id={} ack3={} ack_ratio={} sack_compress={} sack_rotate={} sack_sample={} sack_deferred={} bounded_pacing={} linux_parity={} nodelay={} send_max={} recv_max={} pace_quantum_mss={} rack_keep_reo_window={} native_ack_grant_deferred={} native_pace_ceiling_bytes_s={} relay_pending_limit={} relay_pending_bytes={} relay_available={} native_feedback_mode={} native_reserved_bytes={} info={:?}",
+            wall_ns,leg,id,self.cfg.middle_ack_three,self.middle_ack_ratio(),self.cfg.middle_sack_compress,self.cfg.middle_sack_rotate,self.cfg.middle_sack_sample,self.sack_ack_deferred,self.cfg.native_bounded_pacing,self.cfg.linux_parity,self.cfg.nodelay,self.cfg.send_max(),self.cfg.recv_max(),self.cfg.native_pace_quantum_mss,self.cfg.rack_keep_reo_window,self.native_ack_grant_deferred,self.cfg.native_pace_ceiling.unwrap_or(0),self.cfg.relay_pending_limit.unwrap_or(0),self.send_buf.as_ref().map_or(0,|s|s.pending()),self.relay_send_available(),self.cfg.native_feedback_mode,self.score.native_pending(),self.info());
         eprintln!("WBD_M0_TCP_DETAIL wall_ns={} leg={} id={} send_available={} recv_ooo={:?} ack_causes={:?} quick_acks={} pace_credit={} pace_late_us={} pace_due_us={:?} reo_due_us={:?} pto_due_us={:?} rto_due_us={:?} delack_due_us={:?} persist_due_us={:?} rate_epoch_preserved={} native_source_dry={}",
             wall_ns,leg,id,self.send_available(),self.recv_buf.as_ref().map(|r|r.m0_ooo()),self.m0_ack_causes,self.quick_acks,self.pace_credit,self.pace_late.as_micros(),delay(self.pace_deadline),delay(self.reo_deadline),delay(self.pto_deadline),delay(self.rto_deadline),delay(self.delack_deadline),delay(self.persist_deadline),self.score.rate().epoch_preserved(),self.native_source_dry);
+        #[cfg(feature="m0_v4_probe")]
+        if self.cfg.middle_sack_sample { eprintln!("WBD_M0_SACK_SAMPLE event=live leg={} id={} pending={} skipped={} pruned_bytes={}",leg,id,self.m0_sack_samples.len(),self.m0_sack_sample_skipped,self.recv_buf.as_ref().map_or(0,|r|r.m0_pruned())); }
         if let Some(bbr)=self.cc.as_bbr(){bbr.m0_probe(leg,id,wall_ns);}
         if let Some(bbr)=self.cc.as_bbr1(){bbr.probe(leg,id,wall_ns);}
     }
@@ -2043,12 +2057,12 @@ impl Conn {
                     blocks.push(around);
                 }
             }
-            for b in rb.sack_blocks_up_to(max) {
-                if blocks.len() == max {
-                    break;
-                }
-                if !blocks[self.dsack_out.is_some() as usize..].contains(&b) {
-                    blocks.push(b);
+            if self.cfg.middle_sack_rotate {
+                rb.append_sack_rotating(&mut blocks,max,self.dsack_out.is_some());
+            } else {
+                for b in rb.sack_blocks_up_to(max) {
+                    if blocks.len() == max { break; }
+                    if !blocks[self.dsack_out.is_some() as usize..].contains(&b) { blocks.push(b); }
                 }
             }
             if !blocks.is_empty() {
@@ -2206,6 +2220,26 @@ impl Conn {
             self.sack_ack_pending = 0;
             self.ack_pushed = false;
             self.last_ack_sent = Some(seg.ack);
+            // Advance the cursor only for an actual assembled segment,
+            // never for segment_options() previews used in MSS calculation.
+            if self.cfg.middle_sack_rotate && self.sack_ok {
+                let rb=self.recv_buf.as_mut().unwrap();
+                if rb.has_ooo() {
+                    rb.commit_sack_rotation(&get_sack_blocks(&seg.options),if self.ts_ok{3}else{4},self.dsack_out);
+                }
+            }
+            #[cfg(feature="m0_v4_probe")]
+            if !self.m0_sack_samples.is_empty() {
+                let blocks=get_sack_blocks(&seg.options);
+                let skip=(self.dsack_out.is_some()&&!blocks.is_empty()) as usize;
+                let now=self.now;
+                self.m0_sack_samples.retain(|&(seq,len,at,ts)|{
+                    let end=seq.wrapping_add(len);
+                    let covered=seq_before_eq(end,seg.ack)||blocks[skip..].iter().any(|b|seq_before_eq(b.left,seq)&&seq_after_eq(b.right,end));
+                    if covered { eprintln!("WBD_M0_SACK_SAMPLE event=covered seq={} len={} tsval={} at={:?} delay_us={} ack={} sacks={:?} src={} dst={}",seq,len,ts,now,now.saturating_duration_since(at).as_micros(),seg.ack,blocks,seg.src_port,seg.dst_port); }
+                    !covered
+                });
+            }
             // Reported once (RFC 2883 §4).
             self.dsack_out = None;
             let shift = if seg.has_flag(flags::SYN) || !self.wscale_ok {
@@ -3168,11 +3202,42 @@ impl Conn {
     }
 
     fn process_data(&mut self, seg: &Segment) {
+        #[cfg(feature="m0_v4_probe")]
+        let sample = if self.cfg.middle_sack_sample {
+            let rb=self.recv_buf.as_ref().unwrap();
+            let len=seg.payload.len() as u32;
+            let choose=seq_after(seg.seq,rb.nxt()) && crate::v4_rust_tcp::m0_sack_sample_seq(seg.seq);
+            Some((rb.m0_pruned(),choose.then(||(rb.m0_retained(seg.seq,len),rb.m0_right_edge()))))
+        } else { None };
         let n = self
             .recv_buf
             .as_mut()
             .unwrap()
             .insert(seg.seq, &seg.payload);
+        #[cfg(feature="m0_v4_probe")]
+        if let Some((pruned,chosen))=sample {
+            let rb=self.recv_buf.as_ref().unwrap();
+            let now=self.now;
+            if rb.m0_pruned()!=pruned {
+                self.m0_sack_samples.retain(|&(seq,len,at,ts)|{
+                    let retained=rb.m0_retained(seq,len);
+                    if retained!=len { eprintln!("WBD_M0_SACK_SAMPLE event=evicted seq={} len={} tsval={} at={:?} retained={} age_us={}",seq,len,ts,now,retained,now.saturating_duration_since(at).as_micros()); }
+                    retained==len
+                });
+            }
+            if let Some((before,edge))=chosen {
+                let seq=seg.seq;let len=seg.payload.len() as u32;
+                if before!=len {
+                    let retained=rb.m0_retained(seq,len);
+                    let ts=get_timestamp(&seg.options).map_or(0,|(t,_)|t);
+                    let trim=if seq_after(seq.wrapping_add(len),edge){seq.wrapping_add(len).wrapping_sub(edge).min(len)}else{0};
+                    let track=retained==len && self.m0_sack_samples.len()<8;
+                    eprintln!("WBD_M0_SACK_SAMPLE event=insert seq={} len={} tsval={} at={:?} before={} retained={} right_trim={} pruned_bytes={} tracked={} src={} dst={}",seq,len,ts,now,before,retained,trim,rb.m0_pruned()-pruned,track,seg.src_port,seg.dst_port);
+                    if track { self.m0_sack_samples.push((seq,len,now,ts)); }
+                    else if retained==len { self.m0_sack_sample_skipped+=1; }
+                }
+            }
+        }
         if !seg.payload.is_empty() {
             self.stats.data_segs_in += 1;
             self.stats.bytes_received += n as u64;
