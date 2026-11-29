@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "577822c77c233f0847cd10e51939ee703208a5db",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run": 46277051496,
+  "scope": "5 raw artifact ZIPs downloaded, CRC and SHA256 verified; summaries, exact business receipt fields and TCP probes read; not physical NIC qualification",
+  "native_tests": {
+    "passed": 381,
+    "failed": 0,
+    "release": "PASS"
+  },
+  "governance": "PASS",
+  "artifacts": [
+    [
+      "A",
+      15316654376,
+      "932d10feb4243218b8b03f79a4bf8578456ce24bc714bd4d4842a48268ad2b35"
+    ],
+    [
+      "B",
+      15316499661,
+      "ec2b18894ee4fd94de5642dc45734e458c23e3ba01f5b478a5c89e77a028a0f0"
+    ],
+    [
+      "L1",
+      15316824079,
+      "a769575f314d6edaa91b6a6b89ed06383cdbe1a835140457938ad9dda9ffd06f"
+    ],
+    [
+      "L3",
+      15317425007,
+      "05b4da670794453982c5a4166f4ff1ac5d62a9c849b95c1cbe6f8e1b08d64eaa"
+    ],
+    [
+      "L5",
+      15316988447,
+      "6cf8c77090d2a63d731d23a5644af0bacea2cc99322a3a6f3b35094057852e86"
+    ]
+  ],
+  "pairs": [
+    {
+      "runner": "A",
+      "loss": 0,
+      "A": 249.9458155151515,
+      "B": 127.11265609696969,
+      "exact": [
+        true,
+        true
+      ],
+      "cpu_s_per_gib": [
+        5.661931839409626,
+        10.842568245958196
+      ],
+      "B_bytes": 2753414272,
+      "ack_generated_attempted_copied": 1022566,
+      "server_middle_ack_only": 577692
+    },
+    {
+      "runner": "B",
+      "loss": 0,
+      "A": 249.89444126060604,
+      "B": 150.33595864242426,
+      "exact": [
+        true,
+        true
+      ],
+      "cpu_s_per_gib": [
+        6.400232840012602,
+        11.313093444752305
+      ],
+      "B_bytes": 3304834176,
+      "ack_generated_attempted_copied": 1234465,
+      "server_middle_ack_only": 835404
+    },
+    {
+      "runner": "L1",
+      "loss": 1,
+      "A": 10.67793183030303,
+      "B": 0.12128615757575757,
+      "exact": [
+        false,
+        false
+      ],
+      "ack_generated_attempted_copied": 1349,
+      "server_middle_ack_only": 1343
+    },
+    {
+      "runner": "L3",
+      "loss": 3,
+      "jitter_ms": 20,
+      "A": 7.166411248484848,
+      "B": 0.051989042424242425,
+      "exact": [
+        true,
+        false
+      ],
+      "ack_generated_attempted_copied": 2105,
+      "server_middle_ack_only": 2053
+    },
+    {
+      "runner": "L5",
+      "loss": 5,
+      "jitter_ms": 20,
+      "A": 4.9575177696969694,
+      "B": 0.04604305454545454,
+      "exact": [
+        true,
+        false
+      ],
+      "ack_generated_attempted_copied": 1340,
+      "server_middle_ack_only": 1296
+    }
+  ],
+  "findings": {
+    "all_B": "XDP published=completed, RX drops=0, credit_limited=0, ingress_full=0, parse_errors=0, all pending queues zero at Stop",
+    "zero_loss": "Primary business local TCP and server-middle no retransmission in observed probes; ~401ms server SRTT steady; zero-loss ACK count discrepancy persists, counters cover different boundaries and include other flows, not proof of loss or fault location",
+    "loss3": "Server-middle observed 174 retransmissions, final SRTT 5.035794s, pacing 1737 B/s, recv/send windows open; Windows primary local no retransmits; 19 additional DNS TCP tuples and 260 RESET_NO_FLOW lines, not established causal",
+    "loss5": "Server-middle observed 193 retransmissions, final SRTT 5.223311s, pacing 1738 B/s, Windows primary local no retransmissions",
+    "limitations": "No claim of complete causal isolation, no server changes; exact A/B CPU only zero loss; failed samples diagnostic only"
+  }
+}
