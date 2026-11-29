@@ -231,7 +231,7 @@ func parse(role string,args []string)(config,error){
     outerMTU:=flags.Int("outer-mtu",1460,"outer complete IPv4 IP-packet MTU in bytes (576..1500, no L2); inner TUN MTU automatic/read-only")
     rotateInterval:=flags.Duration("rotation-interval",0,"client: cold authenticated lane/group rotation on unchanged physical network (e.g. 5m); 0 disables")
     rotateJitter:=flags.Duration("rotation-jitter",0,"client: bounded random ±jitter for each rotation (e.g. 3s with --rotation-interval 18s); 0 preserves exact interval")
-    dualTCP:=flags.Bool("dual-rust-tcp",false,"paired Normal/fec-fixed/game2/game4 Rust TCP; both endpoints must enable; authenticated auto-/32 only")
+    dualTCP:=flags.Bool("dual-rust-tcp",false,"paired Normal/fec-fixed Rust TCP; Game2/4 always use Rust TCP; authenticated auto-/32 only")
     proxyCC:=flags.String("tcp-proxy-cc","","server-only transparent TCP splice; kernel CC name, empty keeps NAT")
     proxyPort:=flags.Int("tcp-proxy-port",46180,"server-only transparent listener port")
     tunFqRate:=flags.Int("tun-fq-maxrate-mbps",600,"owned Linux TUN per-flow fq maxrate Mbps: default 600 in all supported modes; explicit 0 disables")
@@ -512,7 +512,11 @@ func parse(role string,args []string)(config,error){
             return c,fmt.Errorf("server tun-ipv4 must route the whole client pool but reserve its own IP outside the pool")
         }
     }
-    if *dualTCP {
+    // Game has no legacy TCP forwarding channel; shared /32 ownership is mandatory.
+    if c.gameLanes!=0 && (c.tcpProxyCC!="" || (role=="client"&&!c.autoIP) || (role=="server"&&!c.leasePool.IsValid()&&!c.manualClientLease4.IsValid()&&len(c.manualClientLeases4)==0)) {
+        return c,fmt.Errorf("Game Rust TCP requires client auto-IP, server verified lease routing and no old TCP splice")
+    }
+    if *dualTCP && c.gameLanes==0 {
         if *mode=="fec-auto"||*mode=="shared"||c.tcpProxyCC!=""||(role=="client"&&!c.autoIP)||(role=="server"&&!c.leasePool.IsValid()) {
             return c,fmt.Errorf("dual-rust-tcp requires paired Normal/fec-fixed/game2/game4, client auto-IP/server lease-pool, and no old TCP splice")
         }
@@ -941,7 +945,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         uint16(publicMSS),0,cfg.fecMode,cfg.gameLanes!=0,cfg.gameFecEnabled)
     if err!=nil{return err}
     log.Printf("V4_PUBLIC_MTU_PREPARE role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d record_offer=%d tun_planned=%d",cfg.role,cfg.outerMTU,iface.MTU,publicMSS,cfg.recordLimit,cfg.innerMTU)
-    localGSO:=cfg.dualRustTCP&&role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
+    localGSO:=(cfg.dualRustTCP||cfg.gameLanes!=0)&&role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
     tun,err:=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO)
     if err!=nil{return err}
     // The Go cold lifetime owns TUN; each Rust generation Stop joins and

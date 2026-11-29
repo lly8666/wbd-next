@@ -3589,19 +3589,13 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
     let Some(e)=r.game_groups.get_mut(&group)else{return UNKNOWN};
     if e.stopped||e.stopping||e.drivers.is_some(){return BAD_STAGE}
-    #[cfg(target_os="linux")]
-    let native_ingress=if std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1")){
-        let Some(shared)=e.shared_tun.as_mut()else{return BAD_STAGE};
-        let Ok(wake)=NativeTcpWake::new()else{return INVALID};
-        shared.tcp_wake=Some(Arc::clone(&wake));
-        Some((shared.sender.clone(),wake))
-    }else{None};
-    #[cfg(target_os="linux")]
-    let alive=e.shared_tun.as_ref().map(|s|Arc::clone(&s.alive));
-    #[cfg(target_os="linux")]
-    let ingress=e.shared_tun.as_mut().and_then(|s|s.receiver.take());
-    #[cfg(not(target_os="linux"))]
-    let (ingress,alive)=(None,None);
+    // Game has one mandatory Rust TCP owner, attached to the existing verified /32 inbox.
+    let Some(shared)=e.shared_tun.as_mut()else{return BAD_STAGE};
+    let Ok(wake)=NativeTcpWake::new()else{return INVALID};
+    shared.tcp_wake=Some(Arc::clone(&wake));
+    let native_ingress=(shared.sender.clone(),wake);
+    let alive=Arc::clone(&shared.alive);
+    let Some(ingress)=shared.receiver.take()else{return BAD_STAGE};
     let owner=crate::v4_game_public_kernel::GameKernelOwner::start(
         Arc::clone(&e.adapter),e.flows.clone(),e.tx_seqs.clone(),e.rx_seqs.clone(),e.server,
         ifname,ifindex,dup,tunname,(group>>32) as u32,

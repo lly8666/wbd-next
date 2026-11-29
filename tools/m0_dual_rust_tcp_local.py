@@ -75,10 +75,10 @@ def mode_smoke(mode):
     d=O/mode;d.mkdir()
     server=client=origin=app=None
     game=mode.startswith("game")
-    mode_flags=["--mode",mode]+(["--game-fec","fixed6"] if game else ["--fec-profile","6"])
+    mode_flags=["--mode",mode]+(["--game-fec","fixed6"] if game else ["--fec-profile","6","--dual-rust-tcp"])
     common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",O/"route-key.hex",
-            "--outer-repair","on","--outer-mtu","1460","--dual-rust-tcp","--tun-fq-maxrate-mbps","0",*mode_flags]
-    shared=["WBD_M0_ACK_PROBE=2","WBD_M0_MIDDLE_CC=bbr1","WBD_M0_BBR1_INITIAL_600M=1","WBD_M0_ACK2_LINUX=1","WBD_M0_SACK_COMPRESS=1","WBD_M0_NATIVE_EDT=0"]
+            "--outer-repair","on","--outer-mtu","1460","--tun-fq-maxrate-mbps","0",*mode_flags]
+    shared=["WBD_M0_ACK_PROBE=2","WBD_M0_MIDDLE_CC=bbr1","WBD_M0_BBR1_INITIAL_600M=1","WBD_M0_ACK2_LINUX=1","WBD_M0_SACK_COMPRESS=1","WBD_M0_SACK_LINUX=1","WBD_M0_SACK_NO_REREGISTER=1","WBD_M0_PAWS_DISORDERED_ACK=1","WBD_M0_NATIVE_EDT=0"]
     target="198.18.77.2";port=5300
     row={"mode":mode,"profile":6,"source":os.environ["GITHUB_SHA"],"loss_pct_each_direction":LOSS,"source_seconds":60,"status":"INCOMPLETE"}
     try:
@@ -124,14 +124,25 @@ def mode_smoke(mode):
             assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "WBD_DUAL_TCP_WIRE role=" in log and "WBD_M0_TCP_INFO " in log,role
             assert "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log,role
             if game:
+                receipt=next(x for x in log.splitlines() if "WBD_M0_GAME_TCP_OWNER admitted_middle=" in x)
+                counters={k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",receipt)}
+                assert counters["admitted_middle"]>0 and counters["source_admitted"]>0,receipt
+                row.setdefault("game_tcp",{})[role]=counters
                 assert f"V4_PUBLIC_GAME_FEC_APPLIED role={role} lanes={mode[-1]} mode=fixed profile=6" in log,role
             else:
-                assert any("V4_PUBLIC_FEC2_READBACK role="+role in x and "profile=6" in x for x in log.splitlines()),role
-        sl=(d/"server.log").read_text()
-        marker="V4_PUBLIC_GAME_FEC_COUNTERS role=server" if game else "V4_PUBLIC_FEC2_TX role=server"
-        parity=[int(m.group(1)) for line in sl.splitlines() if marker in line and (m:=re.search(r"\brsent=(\d+)",line))]
-        assert parity and max(parity)>0,"No actual server FEC parity copies"
-        row["server_parity_copied"]=max(parity)
+                readback="V4_PUBLIC_FEC2_READBACK role=client" if role=="client" else "V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server"
+                assert any(readback in x and "mode=fixed" in x and "profile=6" in x and "applied=1" in x and "pending=false" in x for x in log.splitlines()),role
+        sl=(d/"server.log").read_text();cl=(d/"client.log").read_text()
+        if game:
+            parity=[int(m.group(1)) for line in sl.splitlines() if "V4_PUBLIC_GAME_FEC_COUNTERS role=server" in line and (m:=re.search(r"\brsent=(\d+)",line))]
+            assert parity and max(parity)>0,"No actual server Game FEC parity copies"
+            row["server_parity_copied"]=max(parity)
+        else:
+            # The multi-server emits its applied readback, not the single-owner TX snapshot.
+            # Client's authenticated parity RX is direct evidence that server parity reached the wire.
+            parity=[int(m.group(1)) for line in cl.splitlines() if "V4_PUBLIC_FEC2_RX_PROOF role=client" in line and (m:=re.search(r"\bparity_accepted=(\d+)",line))]
+            assert parity and max(parity)>0,"No authenticated server parity received"
+            row["server_parity_accepted_by_client"]=max(parity)
         row["status"]="PASS"
     except Exception as err:
         row["error"]=repr(err)

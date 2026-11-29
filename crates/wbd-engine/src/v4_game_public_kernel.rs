@@ -8,7 +8,7 @@ use std::os::fd::OwnedFd;
 use std::sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU32,AtomicU64,Ordering}};
 use std::thread::{self,JoinHandle};
 use std::collections::VecDeque;
-use std::sync::mpsc::{self,Receiver,RecvTimeoutError,SyncSender};
+use std::sync::mpsc::{self,Receiver,SyncSender};
 // Bounded total source admissions per existing Game4+FEC TX owner turn.
 // H1278 native pressure: both server and client M1 shared-TUN inboxes
 // overflowed despite bounded 4-source drain while FEC parity was polled.
@@ -28,7 +28,7 @@ use wbd_types::{MonoNs,RecordPn,SeqOffset,LaneKey,TunnelKey,LogicalPacketId};
 use wbd_types::buffer_contract::{FrozenMetadata,UniqueSealable,FrozenRecordHandle};
 use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Tx,ScopedRawIpv4Rx};
 use wbd_platform::linux_batch::KernelSendSignal;
-use wbd_platform::linux_tun_sink::{ScopedTunSink,TunReadyEntry};
+use wbd_platform::linux_tun_sink::ScopedTunSink;
 use wbd_platform::ipv4_tcp::{Ipv4Tuple,PacketPersona,Presentation,SackRange32};
 fn pack_game_sack(sack:Option<SackRange32>)->u64{
     sack.map_or(0,|v|(u64::from(v.start)<<32)|u64::from(v.end))
@@ -39,9 +39,6 @@ fn unpack_game_sack(packed:u64)->Option<SackRange32>{
     })
 }
 use wbd_platform::r1::StopResult;
-#[repr(C)]
-struct GamePollFd {fd:i32,events:i16,revents:i16}
-unsafe extern "C" {fn poll(fds:*mut GamePollFd,nfds:usize,timeout:i32)->i32;}
 
 struct TxLane{
     key:LaneKey,flow:GoFlow,seq:u64,raw:Arc<ScopedRawIpv4Tx>,
@@ -144,29 +141,34 @@ fn w103_game_outer_off_blocks_reused_logical_ids_but_keeps_new_parity(){
     assert!(game_first_lane_copy(Some(15),16)); // fresh parity symbol
     assert!(game_first_lane_copy(None,9)); // independent first on lane2
 }
-// Game uses the existing TX thread and authenticated per-generation inbox.
-// TCP attempt is booked at Game source offer; this is not an M4 copied receipt.
-fn publish_game_tcp(owner:&mut NativeTcpOwner,game:&mut GameAdapter,tun:&ScopedTunSink,
-    generation:u32,out:NativeTcpOutput,now:MonoNs,rejected:&AtomicU64)->bool{
-    let mut offered=false;
-    for frame in out.local{
-        let at=Instant::now();
-        if tun.write_authenticated_ipv4(generation,&frame).is_err(){rejected.fetch_add(1,Ordering::Relaxed);}
-        if owner.admit(true,&frame,at).is_err(){rejected.fetch_add(1,Ordering::Relaxed);}
+// All Linux Game TCP uses the same per-flow owner. Local ready output
+// uses the existing TUN GSO contract; Middle DATA stays independently ready.
+fn publish_game_tcp(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generation:u32,
+    out:NativeTcpOutput,pending:&mut VecDeque<Vec<u8>>,rejected:&AtomicU64,
+    gso:&mut (u64,u64)){
+    for frames in out.local.chunks(32){
+        match tun.write_native_ipv4_ready(generation,frames){
+            Ok((attempts,failed,groups,segments))=>{
+                gso.0+=groups as u64;gso.1+=segments as u64;
+                rejected.fetch_add(failed as u64,Ordering::Relaxed);
+                for (frame,at) in frames.iter().zip(attempts){
+                    if let Some(at)=at{if owner.admit(true,frame,at).is_err(){rejected.fetch_add(1,Ordering::Relaxed);}}
+                }
+            },
+            Err(_)=>{
+                // This whole write attempt was rejected; do not retry at TUN.
+                let at=Instant::now();
+                rejected.fetch_add(frames.len() as u64,Ordering::Relaxed);
+                for frame in frames{let _=owner.admit(true,frame,at);}
+            }
+        }
     }
-    for frame in out.tunnel{
-        let at=Instant::now();
-        if game.offer(&frame,now).is_ok(){offered=true;}else{rejected.fetch_add(1,Ordering::Relaxed);}
-        if owner.admit(false,&frame,at).is_err(){rejected.fetch_add(1,Ordering::Relaxed);}
-    }
-    offered
+    pending.extend(out.tunnel);
 }
-// None means the original UDP/other-IP TUN path. Some is a TCP handoff result.
-fn game_tcp_ingress(input:&Option<(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>)>,frame:&[u8])->Option<bool>{
-    let (sender,wake)=input.as_ref()?;
+fn game_tcp_ingress(input:&(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>),frame:&[u8])->Option<bool>{
     if frame.get(9)!=Some(&6){return None}
-    let accepted=sender.try_send(OriginalTunIngress::MiddleTcp(frame.to_vec())).is_ok();
-    if accepted{wake.signal();}
+    let accepted=input.0.try_send(OriginalTunIngress::MiddleTcp(frame.to_vec())).is_ok();
+    if accepted{input.1.signal();}
     Some(accepted)
 }
 impl GameKernelOwner{
@@ -175,11 +177,10 @@ impl GameKernelOwner{
         server:bool,ifname:&str,ifindex:u32,fd:OwnedFd,tun_name:&str,
         generation:u32,outer_repair_enabled:bool,
         peer_persona:PacketPersona,authenticated_client_ip:Option<[u8;4]>,
-        shared_ingress:Option<Receiver<OriginalTunIngress>>,
-        shared_alive:Option<Arc<AtomicBool>>,
-        native_ingress:Option<(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>)>,
+        shared_ingress:Receiver<OriginalTunIngress>,
+        shared_alive:Arc<AtomicBool>,
+        native_ingress:(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>),
     )->Result<Self,()>{
-        if shared_ingress.is_some()!=shared_alive.is_some(){return Err(())}
         let n=flows.len();
         if !matches!(n,2|4)||seqs.len()!=n||rx_seqs.len()!=n||generation==0||
             ifindex==0||ifname.is_empty()||tun_name.is_empty()||
@@ -294,7 +295,7 @@ impl GameKernelOwner{
         let (inner_mtu,rx_owner,fec_enabled,health_origin,health_rx)={
             let game=adapter.lock().map_err(|_|())?;
             let (origin,evidence)=game.health_context();
-            (game.inner_mtu(),game.receiver_handle(),game.has_game_fec(),origin,evidence)
+            (game.business_mtu(),game.receiver_handle(),game.has_game_fec(),origin,evidence)
         };
         // Take the ORIGINAL per-lane replay state exactly once, before
         // either TX or RX worker starts. Failed admission cannot create an
@@ -309,12 +310,9 @@ impl GameKernelOwner{
             taken
         };
         let mut lane_openers=lane_openers.into_iter();
-        let mut native_tcp=if let Some((_,wake))=native_ingress.as_ref(){
-            let mtu=u16::try_from(inner_mtu).map_err(|_|())?;
-            let owner=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(wake)).map_err(|_|())?;
-            eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier=game",generation,server,mtu);
-            Some(owner)
-        }else{None};
+        let mtu=u16::try_from(inner_mtu).map_err(|_|())?;
+        let mut native_tcp=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&native_ingress.1)).map_err(|_|())?;
+        eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier=game",generation,server,mtu);
         let epoch_clock=Instant::now();
         let tx_health_rx=Arc::clone(&health_rx);
         let tx_worker=thread::Builder::new().name("wbd-v4-game-tx".into())
@@ -325,10 +323,6 @@ impl GameKernelOwner{
                 let mut health=HealthClock::new(HealthPolicy::default_connected(),
                     health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
                 let mut cold_receipt_armed=false;
-                // One full IPv4 TUN read buffer PER Game TX owner, never
-                // 64KiB per arena slab. A 2048B read irreversibly truncated
-                // actual oversized DF0 datagrams into false small packets.
-                let mut inbound=[0u8;65_535];
                 // Original one TX owner reuses fixed per-lane ready lists; at most
                 // 32 total staged copies per adapter turn, no new queue/worker.
                 let mut ready_records:[Vec<FrozenRecord>;4]=std::array::from_fn(|_|Vec::with_capacity(32));
@@ -343,6 +337,11 @@ impl GameKernelOwner{
                 // a timer consume and drop source data.
                 let mut wakeup_shared=None::<OriginalTunIngress>;
                 let mut native_pending=NativeTcpOutput::default();
+                let mut tcp_out=VecDeque::<Vec<u8>>::new();
+                let mut local_gso=(0u64,0u64);
+                let mut native_admitted=0u64;
+                let mut source_admitted=0u64;
+                let mut source_rejected=0u64;
                 // Bounded local PMTU feedback: <=20 messages per 1s window,
                 // no per-flow timer/retry/extra worker. Usually Linux returns
                 // EMSGSIZE before a DF1 datagram enters this TUN owner.
@@ -404,229 +403,98 @@ impl GameKernelOwner{
                     // An A2 /32 publication revokes old A without waiting
                     // for old Rust Stop. Do not drain old A's queued ingress
                     // into original Game AEAD after the successor owns it.
-                    if shared_alive.as_ref().is_some_and(|alive|
-                        !alive.load(Ordering::Acquire)){
+                    if !shared_alive.load(Ordering::Acquire){
                         tx_stop.store(true,Ordering::Release);
                         break
                     }
-                    // Never hold the TUN device's shared serialized mutex
-                    // during a 750ms missing-app poll: authenticated RX
-                    // needs the SAME device mutex for first-delivery write.
-                    // Ready-only poll(0) holds it only for an actual read.
-                    // With a Game server's verified /32 share, only the
-                    // process-wide SharedTunReader calls read(2) on the
-                    // physical device. This Game TX owns a bounded channel;
-                    // saturating a different group can never steal its TUN
-                    // packets or block this group's original M4/FEC.
-                    let mut native_turn=false;
-                    let size=if let Some(ingress)=shared_ingress.as_ref(){
-                        let ready=if let Some(packet)=wakeup_shared.take(){
-                            Ok(packet)
-                        }else{ingress.try_recv()};
-                        match ready{
-                            Ok(OriginalTunIngress::Shared(packet))=>{
-                                native_turn=native_tcp.is_some();
-                                let bytes=packet.as_slice();
-                                if bytes.len()<=inbound.len(){
-                                    inbound[..bytes.len()].copy_from_slice(bytes);
-                                    Some(bytes.len())
-                                }else{
-                                    tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                    None
-                                }
-                            },
-                            Ok(OriginalTunIngress::MiddleTcp(frame))=>{
-                                native_turn=true;
-                                if let Some(owner)=native_tcp.as_mut(){
-                                    match owner.middle(&frame){
-                                        Ok(out)=>{native_pending.local.extend(out.local);native_pending.tunnel.extend(out.tunnel);},
-                                        Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
-                                    }
-                                }
-                                None
-                            },
-                            Ok(_)=>{
-                                tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                None
-                            },
-                            Err(std::sync::mpsc::TryRecvError::Empty)=>None,
-                            Err(std::sync::mpsc::TryRecvError::Disconnected)=>break,
-                        }
-                    }else{
-                        let mut slots:[&mut [u8];1]=[&mut inbound];
-                        match tx_tun.read_ready_batch(generation,&mut slots){
-                            Ok(batch)=>match batch.entry(0){
-                                Some(TunReadyEntry::UntrustedIpv4{len})=>Some(len),
-                                Some(TunReadyEntry::Rejected)=>{
-                                    tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                    None
-                                },
-                                _=>None
-                            },
-                            Err(_)=>{
-                                if tx_stop.load(Ordering::Acquire){break}
-                                tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                None
-                            }
-                        }
-                    };
+                    // One generation inbox, one bounded ready turn, one TCP owner.
+                    // No old direct TUN reader, no TCP bypass, no wait to fill.
                     let now=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
                     let Ok(mut game)=tx_adapter.lock()else{break};
                     let mut did_business=false;
-                    if let Some(owner)=native_tcp.as_mut(){
-                        let out=std::mem::take(&mut native_pending);
-                        did_business=publish_game_tcp(owner,&mut game,&tx_tun,generation,out,now,&tx_rejected);
-                        if did_business{health.on_local_business(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);}
-                    }
-                    if let Some(len)=size{
-                        if len>0&&len<=inner_mtu{
-                            did_business=true;
-                            health.on_local_business(health_origin.elapsed().as_nanos()
-                                .min(u128::from(u64::MAX)) as u64);
-                            observed_offers+=1;
-                            let start_offer=(tx_sample_enabled&&observed_offers%128==0)
-                                .then(Instant::now);
-                            let outcome=if let Some(owner)=native_tcp.as_mut(){
-                                match owner.local(&inbound[..len]){
-                                    Ok(Some(out))=>{publish_game_tcp(owner,&mut game,&tx_tun,generation,out,now,&tx_rejected);Ok(())},
-                                    Ok(None)=>game.offer(&inbound[..len],now).map(|_|()),
-                                    Err(_)=>Err(GameAdapterError::Invalid),
+                    let mut native_turn=false;
+                    let out=std::mem::take(&mut native_pending);
+                    publish_game_tcp(&mut native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
+                    let mut extra_accepted=0u64;
+                    for turn in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
+                        let next=if let Some(packet)=wakeup_shared.take(){Ok(packet)}else{shared_ingress.try_recv()};
+                        let packet=match next{
+                            Ok(p)=>p,
+                            Err(std::sync::mpsc::TryRecvError::Empty)=>break,
+                            Err(std::sync::mpsc::TryRecvError::Disconnected)=>{tx_stop.store(true,Ordering::Release);break}
+                        };
+                        native_turn=true;
+                        match packet{
+                            OriginalTunIngress::MiddleTcp(frame)=>{
+                                native_admitted+=1;
+                                match native_tcp.middle(&frame){
+                                    Ok(out)=>publish_game_tcp(&mut native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
+                                    Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
                                 }
-                            }else{game.offer(&inbound[..len],now).map(|_|())};
-                            if let Some(t)=start_offer{
-                                tx_sample_worker.observe(t.elapsed(),true);
-                            }
-                            if outcome.is_err(){
-                                tx_fail.offer.fetch_add(1,Ordering::Relaxed);
-                                tx_rejected.fetch_add(1,Ordering::Relaxed);
-                            }
-                        }else if len!=0{
-                            // Kernel should fragment DF0 before TUN; only a
-                            // complete, legal exceptional packet reaching M4
-                            // uses the same RFC791 bounded IP slow path.
-                            // Unlike LINK20 each part is an ordinary Game or
-                            // Game+FEC source, reassembled by the peer OS.
-                            if pending_ip_fragments.is_empty(){
-                                match wbd_platform::ipv4_fragment::fragment_ipv4_df0(
-                                    &inbound[..len],inner_mtu,32){
-                                    Ok(parts)=>{
-                                        tx_fail.df0_fragments.fetch_add(
-                                            parts.len() as u64,Ordering::Relaxed);
-                                        pending_ip_fragments.extend(parts);
-                                    },
-                                    Err(wbd_platform::ipv4_fragment::FragmentError::DfSet)=>{
-                                        if local_icmp_window.elapsed()>=Duration::from_secs(1){
-                                            local_icmp_window=Instant::now();
-                                            local_icmp_credit=20;
-                                        }
-                                        if let Some(router)=trusted_tun_router_ip.filter(|_|
-                                            local_icmp_credit>0){
-                                            // Only a real scoped Linux TUN
-                                            // kernel write counts as emitted.
-                                            // No fabricated Applied/AEAD/FEC.
-                                            local_icmp_credit-=1;
-                                            if tx_tun.write_owned_local_pmtu_icmp(
-                                                generation,&inbound[..len],
-                                                router,inner_mtu as u16).is_ok(){
-                                                tx_fail.icmp3_code4_sent.fetch_add(
-                                                    1,Ordering::Relaxed);
-                                            }else{
-                                                tx_fail.icmp3_code4_denied.fetch_add(
-                                                    1,Ordering::Relaxed);
-                                            }
-                                        }else{
-                                            tx_fail.icmp3_code4_denied.fetch_add(
-                                                1,Ordering::Relaxed);
-                                        }
-                                        tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                    },
-                                    Err(_)=>{
-                                        tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                    },
+                            },
+                            OriginalTunIngress::Shared(packet)=>{
+                                let bytes=packet.as_slice();
+                                if bytes.get(9)==Some(&6){
+                                    // Server TCP exits through the actual origin socket, never old TUN TCP.
+                                    match native_tcp.local(bytes){
+                                        Ok(Some(out))=>publish_game_tcp(&mut native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
+                                        Ok(None)|Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                    }
+                                    continue
                                 }
-                            }else{
-                                tx_rejected.fetch_add(1,Ordering::Relaxed);
-                            }
-                        }
-                    }
-                    // Every authenticated Game session may empty up to eight
-                    // already-ready original shared-TUN ingress slots per
-                    // owner turn, matching the actual reader's eight-packet
-                    // batch. The old one-source-per-turn path coupled
-                    // each TUN dequeue to several FEC quanta and delayed
-                    // four-lane copies; during high offered load it left the
-                    // per-lease TUN inbox full even after ISA-L acceleration.
-                    // Every source remains an independent ordered M4/FEC
-                    // admission; preserve the one-offer/one-owner/one-scope
-                    // contract. No extra thread, Go FFI or waiting on Full.
-                    // Exceptional oversized DF0 follows its original
-                    // fragment/ICMP branch on the NEXT turn; do not overtake
-                    // an already pending fragment.
-                    if pending_ip_fragments.is_empty(){
-                        if let Some(ingress)=shared_ingress.as_ref(){
-                            let mut extra_accepted=0u64;
-                            for _ in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN-1{
-                                match ingress.try_recv(){
-                                    Ok(OriginalTunIngress::Shared(packet))=>{
-                                        native_turn|=native_tcp.is_some();
-                                        let bytes=packet.as_slice();
-                                        if bytes.len()>inner_mtu{
-                                            wakeup_shared=Some(
-                                                OriginalTunIngress::Shared(packet));
-                                            break
-                                        }
-                                        if bytes.is_empty(){continue}
-                                        did_business=true;
-                                        health.on_local_business(
-                                            health_origin.elapsed().as_nanos()
-                                            .min(u128::from(u64::MAX)) as u64);
-                                        observed_offers+=1;
-                                        let sampled=(tx_sample_enabled&&
-                                            observed_offers%128==0).then(Instant::now);
-                                        let at=MonoNs(start.elapsed().as_nanos()
-                                            .min(u128::from(u64::MAX)) as u64);
-                                        let sent=if let Some(owner)=native_tcp.as_mut(){
-                                            match owner.local(bytes){
-                                                Ok(Some(out))=>{publish_game_tcp(owner,&mut game,&tx_tun,generation,out,at,&tx_rejected);Ok(())},
-                                                Ok(None)=>game.offer(bytes,at).map(|_|()),
-                                                Err(_)=>Err(GameAdapterError::Invalid),
+                                if bytes.is_empty(){continue}
+                                if bytes.len()<=inner_mtu{
+                                    observed_offers+=1;
+                                    let sampled=(tx_sample_enabled&&observed_offers%128==0).then(Instant::now);
+                                    let at=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+                                    let sent=game.offer(bytes,at);
+                                    if let Some(t)=sampled{tx_sample_worker.observe(t.elapsed(),true);}
+                                    if sent.is_ok(){did_business=true;extra_accepted+=u64::from(turn!=0);}
+                                    else{tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                }else{
+                                    if !pending_ip_fragments.is_empty(){
+                                        wakeup_shared=Some(OriginalTunIngress::Shared(packet));break
+                                    }
+                                    match wbd_platform::ipv4_fragment::fragment_ipv4_df0(bytes,inner_mtu,32){
+                                        Ok(parts)=>{
+                                            tx_fail.df0_fragments.fetch_add(parts.len() as u64,Ordering::Relaxed);
+                                            pending_ip_fragments.extend(parts);
+                                        },
+                                        Err(wbd_platform::ipv4_fragment::FragmentError::DfSet)=>{
+                                            if local_icmp_window.elapsed()>=Duration::from_secs(1){
+                                                local_icmp_window=Instant::now();local_icmp_credit=20;
                                             }
-                                        }else{game.offer(bytes,at).map(|_|())};
-                                        if let Some(t)=sampled{
-                                            tx_sample_worker.observe(t.elapsed(),true);
-                                        }
-                                        if sent.is_ok(){extra_accepted+=1}else{
-                                            tx_fail.offer.fetch_add(1,Ordering::Relaxed);
+                                            if let Some(router)=trusted_tun_router_ip.filter(|_|local_icmp_credit>0){
+                                                local_icmp_credit-=1;
+                                                if tx_tun.write_owned_local_pmtu_icmp(generation,bytes,router,inner_mtu as u16).is_ok(){
+                                                    tx_fail.icmp3_code4_sent.fetch_add(1,Ordering::Relaxed);
+                                                }else{tx_fail.icmp3_code4_denied.fetch_add(1,Ordering::Relaxed);}
+                                            }else{tx_fail.icmp3_code4_denied.fetch_add(1,Ordering::Relaxed);}
                                             tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                        }
-                                    },
-                                    Ok(OriginalTunIngress::MiddleTcp(frame))=>{
-                                        native_turn=true;
-                                        if let Some(owner)=native_tcp.as_mut(){
-                                            match owner.middle(&frame){
-                                                Ok(out)=>{
-                                                    let at=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
-                                                    if publish_game_tcp(owner,&mut game,&tx_tun,generation,out,at,&tx_rejected){
-                                                        did_business=true;
-                                                        health.on_local_business(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
-                                                    }
-                                                },
-                                                Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
-                                            }
-                                        }
-                                    },
-                                    Ok(_)=>{
-                                        tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                    },
-                                    Err(std::sync::mpsc::TryRecvError::Empty)=>break,
-                                    Err(std::sync::mpsc::TryRecvError::Disconnected)=>break,
+                                        },
+                                        Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                    }
+                                    break
                                 }
-                            }
-                            if extra_accepted!=0{
-                                tx_shared_burst_worker.fetch_add(
-                                    extra_accepted,Ordering::Relaxed);
-                            }
+                            },
+                            _=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
                         }
+                    }
+                    tx_shared_burst_worker.fetch_add(extra_accepted,Ordering::Relaxed);
+                    // Generated TCP can release an entire window from one ACK. Admit
+                    // only an existing source quantum before Game M4/FEC service.
+                    // The remaining packets are already-ready, not waiting for ACK or parity.
+                    for _ in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
+                        let Some(frame)=tcp_out.pop_front()else{break};
+                        let at=Instant::now();
+                        let due=MonoNs(at.duration_since(start).as_nanos().min(u128::from(u64::MAX)) as u64);
+                        if game.offer(&frame,due).is_ok(){did_business=true;source_admitted+=1;}
+                        else{source_rejected+=1;tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                        // Existing source admission attempt is the TCP clock; no fictitious copy.
+                        if native_tcp.admit(false,&frame,at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                    }
+                    if did_business{
+                        health.on_local_business(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
                     }
                     for _ in 0..4 {
                         let Some(part)=pending_ip_fragments.pop_front()else{break};
@@ -750,7 +618,7 @@ impl GameKernelOwner{
                         game.settle_windows_native_m4_batch();
                         arena.drain_returns();
                     };
-                    flush(&mut game,now);
+                    flush(&mut game,MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64));
                     let mut parity_ready=false;
                     #[cfg(feature="fec2_product_record")]
                     if fec_enabled{
@@ -789,7 +657,6 @@ impl GameKernelOwner{
                         .min(u128::from(u64::MAX)) as u64;
                     let copy_due=game.game4_next_due_ns();
                     let fec_due=game.game_fec_next_due_ns(MonoNs(clock_ns));
-                    let stagger=game.game4_stagger_enabled();
                     drop(flush); // release mutable cosmetic capture
                     let cosmetic_due=if outer_repair_enabled{
                         cosmetic.next_due()
@@ -969,57 +836,22 @@ impl GameKernelOwner{
                             observed_future[index]=future;
                         }
                     }
-                    if let Some(owner)=native_tcp.as_mut(){
-                        // Same epoll owner waits for TCP/origin readiness or existing inbox signal,
-                        // bounded by the existing Game/FEC deadline. No wait to form a batch.
-                        let remain=next_due.map_or(10_000_000,|due|due.saturating_sub(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64));
+                    // Only the actual nearest TCP/origin or Game/FEC deadline.
+                    // Never round a due record into a 1ms sleep or poll a second TUN reader.
+                    let remain=next_due.map_or(10_000_000,|due|due.saturating_sub(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64));
+                    if tcp_out.is_empty(){
                         let wait=if native_turn||did_business||parity_ready||wakeup_shared.is_some()||!pending_ip_fragments.is_empty(){Duration::ZERO}
-                            else{Duration::from_millis(((remain.min(10_000_000)+999_999)/1_000_000).max(1))};
-                        match owner.service(wait){
+                            else{Duration::from_nanos(remain.min(10_000_000))};
+                        match native_tcp.service(wait){
                             Ok(out)=>native_pending=out,
                             Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);break}
-                        }
-                    }else if stagger||fec_enabled{
-                        // Earliest of ready new TUN bytes (poll wake-up),
-                        // staggered copies and authentic FEC close/expiry.
-                        // A sparse ~8ms FEC tail must not sleep until the
-                        // 20ms Game4 copy or the generic 10ms idle cap.
-                        let remain=next_due.map_or(10_000_000u64,|due|
-                            due.saturating_sub(start.elapsed().as_nanos()
-                                .min(u128::from(u64::MAX)) as u64));
-                        let timeout=((remain.min(10_000_000)+999_999)/1_000_000) as i32;
-                        if let Some(ingress)=shared_ingress.as_ref(){
-                            // The process-wide shared TUN reader exclusively
-                            // owns read(2); its existing bounded channel is
-                            // also the source-ready notification. Sleeping
-                            // here had added an artificial 0..10ms EACH WAY
-                            // at zero packet loss (Game4 p99 tail).
-                            match ingress.recv_timeout(
-                                Duration::from_millis(timeout.max(1) as u64)){
-                                Ok(packet)=>wakeup_shared=Some(packet),
-                                Err(RecvTimeoutError::Timeout)=>{},
-                                Err(RecvTimeoutError::Disconnected)=>break,
-                            }
-                        }else{
-                            let mut pfd=GamePollFd{fd:tx_tun.readiness_fd(),events:1,revents:0};
-                            let _=unsafe{poll(&mut pfd,1,timeout)};
-                        }
-                    }else if !did_business&&!parity_ready{
-                        if let Some(ingress)=shared_ingress.as_ref(){
-                            // Game2 OFF likewise must wake on real business,
-                            // rather than accumulate ~2ms polling each way.
-                            match ingress.recv_timeout(Duration::from_millis(2)){
-                                Ok(packet)=>wakeup_shared=Some(packet),
-                                Err(RecvTimeoutError::Timeout)=>{},
-                                Err(RecvTimeoutError::Disconnected)=>break,
-                            }
-                        }else{
-                            thread::sleep(Duration::from_millis(2));
                         }
                     }
                     arena.drain_returns();
                 }
-                if native_tcp.take().is_some(){eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier=game",generation);}
+                drop(native_tcp);
+                eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier=game",generation);
+                eprintln!("WBD_M0_GAME_TCP_OWNER admitted_middle={} source_admitted={} source_rejected={} local_gso_groups={} local_gso_segments={}",native_admitted,source_admitted,source_rejected,local_gso.0,local_gso.1);
                 eprintln!("WBD_GAME_IPV4_MTU_EXCEPTION df0_ip_fragments={} icmp3_code4_kernel_sent={} icmp3_code4_rejected={} NOT_REMOTE_APPLIED=1",
                     tx_fail.df0_fragments.load(Ordering::Relaxed),
                     tx_fail.icmp3_code4_sent.load(Ordering::Relaxed),

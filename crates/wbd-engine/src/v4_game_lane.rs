@@ -555,6 +555,10 @@ impl GameAdapter{
     }
     pub fn counters(&self)->GameCounters{self.tx.counters()}
     pub(crate) fn inner_mtu(&self)->usize{self.inner_mtu}
+    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    pub(crate) fn business_mtu(&self)->usize{
+        self.fec.as_ref().map_or(self.inner_mtu,|fec|fec.max_original())
+    }
     // Only an already authenticated Windows or Linux Game native attach calls this
     // once before starting either kernel worker. No extra lane crypto/PN.
     #[cfg(any(target_os="windows",target_os="linux",test))]
