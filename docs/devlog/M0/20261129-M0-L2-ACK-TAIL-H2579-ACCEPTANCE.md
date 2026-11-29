@@ -1,0 +1,13 @@
+# H2579 — H2578 ACK tail and backlog acceptance
+
+Both ISA native run46224532854 each 371/371, named 63/64/65 all-block coverage and tail timer tests PASS. Batch46224532915 seven scenarios all pass; 28 ZIP CRC clean, 19 MEASURED/hash/EOF/joined Stop, 10 Rust natural retirement, 56 valid taps zero capture kernel drops, zero shared TUN full. Exact build/summary receipts and actual configuration verified. First nine ARM jobs overlap 04:29:15–04:36:26 UTC. Extra old 180s run46224532879 cancelled, excluded. Detailed docs/evidence/M0/20261129-L2-ACK-TAIL-H2578-RESULT.json.
+
+First120 A/L/Q Mbps: Q1 62.313/53.726/108.630; Q2 60.629/39.326/37.584; Q3 72.274/37.280/106.502; Q4 reverse Rust order 62.184/66.856/74.637; Q5 63.200/87.606/140.386. Q exceeds A four of five, Q2 62.0% A. Q reduces CPU/GiB vs L all five, still above Linux (Q1 91.67/77.75, Q2 134.03/89.35, Q3 42.94/32.78, Q4 109.12/81.46, Q5 87.63/75.13). ACK-like/data A/L/Q % 52.33/98.16/52.61,53.51/97.75/62.15,6.46/13.91/6.83,52.39/98.50/52.75,52.09/99.11/52.63. Linux ss live90, Rust latest client-middle id1, includes controls; not exact wire ACK. Q suppression 781048/232957/19785/534635/1010642; L zero. Q tail timer 2198/6101/13589/3405/1193. Q5 L636/Q998 retained and covered, unique sender636/997, no trim/prune/eviction/censoring; P99 .4767/.401ms, max1.064/.635ms. No claim all real segments guaranteed, Linux sequence-level coverage unavailable.
+
+Actual Linux client netns backlog1/0 K1 64.624/72.346M and 52.243/51.732% ACK proxy, K2 72.087/64.464M and 52.379/53.356%; actual live sysctl readback verified. Opposite throughput changes, ACK proxy <1pp both; do not port backlog absent evidence. Q2 L/Q retrans10.67/12.81%, RTO4/5, DSACK6331/9518, late server cwnd4.67/4.34MB, peer window12.77/28.78MB, pending128KiB, Recovery90/100 both, ingress0 both. No direct proof RACK overreaction, feedback loss, or BBR defect; isolate GE and reverse jitter under Q with actual captures and sender feedback. Q1 server ingress1222, Q5 client/server506/1749; not zero local loss. S4-X history not reproduced, not universally fixed. Fixed order/stochastic distinct triplets, 120s scope only. 
+
+Select Q as next experimental receiver reference, stop cycling SACK compression strategies absent new evidence. Not default promotion, not L2 qualification. Next paired Q 120s IID both, GE fixed/forward/both, compare same triplet A, actual loss/reorder and recovery/ACK rate, at most three triplets; no new product edit/dispatch this acceptance. L2 OPEN.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Archive validated duplicate ACK suppression and tail coverage; select Q receiver research reference, remaining GE weak path and CPU open."}
+```
