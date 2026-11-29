@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "source": "c5736b184cefe26be4bf638181b6b810b30fe949",
+  "predecessor": "f05507072f5114579f6f5fd4a661839818456bc1",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native_run": 46219274065,
+  "batch_run": 46219274077,
+  "scenarios": [
+    {
+      "id": "L1",
+      "network": "iid-forward",
+      "loss": 1,
+      "order": [
+        "A",
+        "R",
+        "L"
+      ]
+    },
+    {
+      "id": "L2",
+      "network": "internet",
+      "loss": 1,
+      "order": [
+        "A",
+        "R",
+        "L"
+      ]
+    },
+    {
+      "id": "L3",
+      "network": "iid-fixed",
+      "loss": 1,
+      "order": [
+        "A",
+        "R",
+        "L"
+      ]
+    },
+    {
+      "id": "L4",
+      "network": "iid-forward",
+      "loss": 1,
+      "order": [
+        "A",
+        "L",
+        "R"
+      ]
+    },
+    {
+      "id": "L5",
+      "network": "iid-forward",
+      "loss": 1,
+      "order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "sparse_sample": true
+    }
+  ],
+  "max_parallel_triplets": 2,
+  "planned_legs": 15,
+  "source_reference": "https://github.com/torvalds/linux/blob/v7.0/net/ipv4/tcp_input.c#L5145-L5218",
+  "scope": "Independently implement Linux expected-two SACK block pre-promotion flush using existing ordered receive buffer, bounded recent marks, existing ACK timer and owner. Candidate opt-in client Middle only. New/old promotion regression, actual assembled ACK contents, periodic per-flow merge counters and kernel nstat/ss comparison. No outer/default/sender algorithm change.",
+  "limitations": "No native or performance results accepted. Source adaptation not exact Linux array semantics, Azure patch-level source not checked. nstat namespace-wide includes local TCP, saved-equivalent counts assembly not network delivery; compare with scope and denominators. Prior S4-X retirement incomplete remains.",
+  "jobs_at_refresh": [
+    {
+      "name": "L2-original / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "L1-forward / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
+}
