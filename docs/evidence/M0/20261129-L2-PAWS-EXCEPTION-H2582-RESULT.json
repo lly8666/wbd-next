@@ -1,0 +1,419 @@
+{
+  "schema_version": 1,
+  "status": "FUNCTIONAL_PASS_PAWS_EXCEPTION_RETAIN_AS_REFERENCE_PERFORMANCE_VARIABLE_L2_OPEN",
+  "source": "9d6e5f6582d9855882ad9318c6fedad59ffb570d",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native": {
+    "run": 46233405394,
+    "jobs": [
+      141254018278,
+      141254018518
+    ],
+    "build_artifacts": [
+      15298928346,
+      15298543538
+    ],
+    "evidence_artifacts": [
+      15299067415,
+      15298323898
+    ],
+    "ordinary_tests_each": 373,
+    "failed_each": 0,
+    "probe_tests_each": 2,
+    "exception_feature_tests_each": 2,
+    "named_tests": [
+      "paws_probe_finds_only_new_admitted_whole_sack_records",
+      "paws_probe_observes_rejected_useful_sack_without_accepting_it",
+      "paws_disordered_ack_exception_recovers_sack_without_window_or_ts_update",
+      "paws_disordered_ack_exception_rejects_wrong_seq_ack_window_age_and_data"
+    ]
+  },
+  "batch": 46233405453,
+  "manifests": {
+    "A": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f",
+    "Q_Z": "1847980f0c220e9938ed29093766d20ec634f4db67f0b11d4704af8f4ad5e820"
+  },
+  "counts": {
+    "zip_crc_clean": 14,
+    "business_legs": 9,
+    "rust_retired": 6,
+    "valid_capture_taps": 24,
+    "capture_kernel_drops": 0
+  },
+  "method": "All three summary/client copies and endpoint build receipts byte-identical; 120s/late90 recomputed from actual receiver bins; rounded displayed values. Per-arm GE jitter receipt checked, all MEASURED/hash/EOF/joined Stop, six Rust naturally retired. Final server-middle id1 PAWS and bulk TCP_INFO. BBR bw median rows [30:120], LT nonzero count first120 periodic rows (approx time, not exact seconds), includes startup clock before payload; distinct random draws and order, not deterministic replay. Delivery bytes are actual scoreboard newly delivered by admitted ACK, not extra app bytes. CPU both products over full transfer per GiB.",
+  "groups": [
+    {
+      "group": "Z1",
+      "artifacts": [
+        15299436877,
+        15299272855,
+        15299426168,
+        15299620563
+      ],
+      "order": [
+        "A",
+        "Q",
+        "Z"
+      ],
+      "network": "internet",
+      "first120": [
+        69.258688,
+        44.823078,
+        38.461979
+      ],
+      "late90": [
+        75.256319,
+        45.858076,
+        43.785193
+      ],
+      "cpu": [
+        81.454679,
+        134.61151,
+        134.070544
+      ],
+      "bins": [
+        [
+          51.266,
+          67.389,
+          74.176,
+          84.204
+        ],
+        [
+          41.718,
+          43.573,
+          44.914,
+          49.087
+        ],
+        [
+          22.492,
+          31.667,
+          41.387,
+          58.301
+        ]
+      ],
+      "retrans": [
+        0.131824231,
+        0.051038424
+      ],
+      "rto": [
+        4,
+        2
+      ],
+      "dsack": [
+        11679,
+        6280
+      ],
+      "paws": [
+        [
+          438884,
+          368925,
+          300539,
+          337623,
+          0,
+          0,
+          0,
+          0,
+          279234
+        ],
+        [
+          312828,
+          26917,
+          13919,
+          230180,
+          230180,
+          140881,
+          342303014,
+          330090,
+          0
+        ]
+      ],
+      "ingress": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "bbr_bw_median_Bps": [
+        7802849,
+        7412521
+      ],
+      "lt_nonzero_first120_rows": [
+        20,
+        0
+      ],
+      "metrics_order": [
+        "A",
+        "Q",
+        "Z"
+      ],
+      "rust_metrics_order": [
+        "Q",
+        "Z"
+      ],
+      "paws_fields": [
+        "pure_seen",
+        "pure_rejected",
+        "pure_new_sack_record",
+        "eligible",
+        "admitted",
+        "admitted_delivery_events",
+        "admitted_delivery_bytes",
+        "admitted_delivery_packets",
+        "eligible_rejected_new_record"
+      ]
+    },
+    {
+      "group": "Z2",
+      "artifacts": [
+        15299655385,
+        15299655390,
+        15298474392,
+        15299700181
+      ],
+      "order": [
+        "A",
+        "Z",
+        "Q"
+      ],
+      "network": "internet",
+      "first120": [
+        60.9,
+        35.754,
+        74.604
+      ],
+      "late90": [
+        75.08,
+        39.726,
+        82.786
+      ],
+      "cpu": [
+        85.272,
+        133.282,
+        101.909
+      ],
+      "bins": [
+        [
+          18.359,
+          62.227,
+          85.066,
+          77.948
+        ],
+        [
+          23.835,
+          32.473,
+          39.002,
+          47.704
+        ],
+        [
+          50.061,
+          80.579,
+          80.108,
+          87.67
+        ]
+      ],
+      "retrans": [
+        0.110952869,
+        0.051164233
+      ],
+      "rto": [
+        3,
+        5
+      ],
+      "dsack": [
+        7568,
+        13900
+      ],
+      "paws": [
+        [
+          339443,
+          276236,
+          217950,
+          250059,
+          0,
+          0,
+          0,
+          0,
+          201789
+        ],
+        [
+          593640,
+          51389,
+          30180,
+          471469,
+          471469,
+          307305,
+          793917108,
+          765593,
+          0
+        ]
+      ],
+      "ingress": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "bbr_bw_median_Bps": [
+        6153310,
+        17795501
+      ],
+      "lt_nonzero_first120_rows": [
+        17,
+        0
+      ],
+      "metrics_order": [
+        "A",
+        "Q",
+        "Z"
+      ],
+      "rust_metrics_order": [
+        "Q",
+        "Z"
+      ],
+      "paws_fields": [
+        "pure_seen",
+        "pure_rejected",
+        "pure_new_sack_record",
+        "eligible",
+        "admitted",
+        "admitted_delivery_events",
+        "admitted_delivery_bytes",
+        "admitted_delivery_packets",
+        "eligible_rejected_new_record"
+      ]
+    },
+    {
+      "group": "Z3",
+      "artifacts": [
+        15299227935,
+        15299218067,
+        15298369719,
+        15298993907
+      ],
+      "order": [
+        "A",
+        "Q",
+        "Z"
+      ],
+      "network": "ge-forward",
+      "first120": [
+        85.887403,
+        113.237675,
+        107.18118
+      ],
+      "late90": [
+        90.793835,
+        132.436026,
+        129.211186
+      ],
+      "cpu": [
+        54.689973,
+        89.535237,
+        92.518146
+      ],
+      "bins": [
+        [
+          71.168,
+          92.82,
+          91.087,
+          88.474
+        ],
+        [
+          55.643,
+          118.865,
+          123.658,
+          154.785
+        ],
+        [
+          41.091,
+          93.8,
+          150.413,
+          143.42
+        ]
+      ],
+      "retrans": [
+        0.042936709,
+        0.03952114
+      ],
+      "rto": [
+        4,
+        6
+      ],
+      "dsack": [
+        603,
+        513
+      ],
+      "paws": [
+        [
+          880320,
+          4247,
+          602,
+          1157,
+          0,
+          0,
+          0,
+          0,
+          443
+        ],
+        [
+          816164,
+          2922,
+          164,
+          1108,
+          1108,
+          332,
+          623237,
+          601,
+          0
+        ]
+      ],
+      "ingress": [
+        [
+          347,
+          1213
+        ],
+        [
+          98,
+          412
+        ]
+      ],
+      "bbr_bw_median_Bps": [
+        23977280,
+        23369112
+      ],
+      "lt_nonzero_first120_rows": [
+        0,
+        0
+      ],
+      "metrics_order": [
+        "A",
+        "Q",
+        "Z"
+      ],
+      "rust_metrics_order": [
+        "Q",
+        "Z"
+      ],
+      "paws_fields": [
+        "pure_seen",
+        "pure_rejected",
+        "pure_new_sack_record",
+        "eligible",
+        "admitted",
+        "admitted_delivery_events",
+        "admitted_delivery_bytes",
+        "admitted_delivery_packets",
+        "eligible_rejected_new_record"
+      ]
+    }
+  ],
+  "decision": "Retain narrow PAWS exception Z as experimental sender+receiver reference: every eligible ACK admitted on Z, actual 342/794MB delivery bytes in two jitter runs, retrans 13.18->5.10% and 11.10->5.12%; late throughput -4.5%/+108.4% and CPU stable/improves, Z3 late -2.4%, CPU +3.3%. No universal performance qualification. Z1 startup exits by ~10s with 4.88MB/s full_bw and slow ProbeBw growth; Z2 full_bw ~7.47MB/s, stronger growth, both no LT activation sampled. Q LT nonzero 20/17 rows. No proof BBR rate math defect yet; retest existing BBR1 600M seed and corrected unseeded BBRv3 on Z, add rate sample counters, no gain/PAWS/backpressure change. No default promotion."
+}

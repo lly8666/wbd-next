@@ -86,6 +86,8 @@ jobs:
           grep -F 'test result: ok. 2 passed; 0 failed;' dual-tcp-out/paws-probe-unit.txt
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record,native_fec_acceleration --lib paws_disordered_ack_exception_ | tee dual-tcp-out/paws-exception-unit.txt
           grep -F 'test result: ok. 2 passed; 0 failed;' dual-tcp-out/paws-exception-unit.txt
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record,native_fec_acceleration --lib rate_probe_counts_interval_and_validity_without_changing_sample | tee dual-tcp-out/rate-probe-unit.txt
+          grep -F 'test result: ok. 1 passed; 0 failed;' dual-tcp-out/rate-probe-unit.txt
       - name: Selected paired Normal defaults, no optimization environment overrides
         shell: bash
         run: |

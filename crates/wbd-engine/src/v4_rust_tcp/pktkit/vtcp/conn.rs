@@ -1337,6 +1337,11 @@ impl Conn {
         eprintln!("WBD_M0_SACK_MERGE wall_ns={} leg={} id={} linux={} deferred={} saved_equivalent={} flush_new={} flush_promote={} flush_timer={} max_pending={} pending={} no_reregister={} suppressed={} tail_timer={} tail_due={} ack_ratio={} limit=44 delay_cap_us=1000 expected_blocks=2",wall_ns,leg,id,self.cfg.middle_sack_linux,self.sack_ack_deferred,self.m0_sack_merge[0],self.m0_sack_merge[1],self.m0_sack_merge[2],self.m0_sack_merge[3],self.m0_sack_merge[4],self.sack_ack_pending,self.cfg.middle_sack_no_reregister,self.m0_sack_merge[5],self.m0_sack_merge[6],self.sack_tail_due,self.middle_ack_ratio());
         #[cfg(feature="m0_v4_probe")]
         eprintln!("WBD_M0_PAWS wall_ns={} leg={} id={} pure_seen={} pure_rejected={} other_rejected={} pure_valid_ack={} pure_with_sack={} pure_new_sack_record={} pure_cumulative_advance={} pure_new_sack_or_cumulative={} max_old_ms={} exception_enabled={} eligible={} admitted={} admitted_delivery_events={} admitted_delivery_bytes={} admitted_delivery_packets={} eligible_rejected_new_record={}",wall_ns,leg,id,self.m0_paws[0],self.m0_paws[1],self.m0_paws[2],self.m0_paws[3],self.m0_paws[4],self.m0_paws[5],self.m0_paws[6],self.m0_paws[7],self.m0_paws[8],self.cfg.middle_paws_disordered_ack,self.m0_paws[9],self.m0_paws[10],self.m0_paws[11],self.m0_paws[12],self.m0_paws[13],self.m0_paws[14]);
+        #[cfg(feature="m0_v4_probe")]
+        {
+            let r=self.score.rate().m0_samples();
+            eprintln!("WBD_M0_RATE_SAMPLE wall_ns={} leg={} id={} calls={} no_sample={} zero_interval={} short_interval={} app_limited={} send_dominant={} ack_dominant={} equal_interval={} valid={} valid_nonapp={} max_rate_Bps={} sum_interval_ns={} delivered_bytes={} lost_bytes={}",wall_ns,leg,id,r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[9],r[10],r[11],self.score.rate().delivered(),self.score.rate().lost());
+        }
         if let Some(bbr)=self.cc.as_bbr(){bbr.m0_probe(leg,id,wall_ns);}
         if let Some(bbr)=self.cc.as_bbr1(){bbr.probe(leg,id,wall_ns);}
     }

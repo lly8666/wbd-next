@@ -94,10 +94,14 @@ pub(crate) struct Rate {
     /// The sample the ACK in progress is building.
     newest: Option<Newest>,
     epoch_preserved: u64,
+    #[cfg(feature="m0_v4_probe")]
+    m0_samples: [u64;12],
 }
 
 impl Rate {
     pub(crate) fn epoch_preserved(&self) -> u64 { self.epoch_preserved }
+    #[cfg(feature="m0_v4_probe")]
+    pub(crate) fn m0_samples(&self)->[u64;12]{self.m0_samples}
 
     /// Bytes delivered so far (C.delivered).
     #[inline]
@@ -194,7 +198,13 @@ impl Rate {
         if self.app_limited != 0 && self.delivered > self.app_limited {
             self.app_limited = 0;
         }
-        let n = self.newest.take()?;
+        #[cfg(feature="m0_v4_probe")]
+        { self.m0_samples[0]+=1; }
+        let Some(n)=self.newest.take() else {
+            #[cfg(feature="m0_v4_probe")]
+            { self.m0_samples[1]+=1; }
+            return None;
+        };
         let interval = n.send_elapsed.max(n.ack_elapsed);
         let delivered = self.delivered - n.tx.delivered;
         let mut rs = RateSample {
@@ -212,6 +222,21 @@ impl Rate {
         if interval > 0 && min_rtt.is_none_or(|m| interval >= m) {
             let rate = u128::from(delivered) * 1_000_000_000 / u128::from(interval);
             rs.delivery_rate = rate.min(u128::from(u64::MAX)) as u64;
+        }
+        #[cfg(feature="m0_v4_probe")]
+        {
+            // All counters are sample events, not unique data delivery.
+            // Classify the actual interval chosen by the existing estimator.
+            self.m0_samples[2]+=(interval==0) as u64;
+            self.m0_samples[3]+=(interval>0 && min_rtt.is_some_and(|m|interval<m)) as u64;
+            self.m0_samples[4]+=rs.is_app_limited as u64;
+            self.m0_samples[5]+=(n.send_elapsed>n.ack_elapsed) as u64;
+            self.m0_samples[6]+=(n.ack_elapsed>n.send_elapsed) as u64;
+            self.m0_samples[7]+=(n.ack_elapsed==n.send_elapsed) as u64;
+            self.m0_samples[8]+=(rs.delivery_rate>0) as u64;
+            self.m0_samples[9]+=(rs.delivery_rate>0&&!rs.is_app_limited) as u64;
+            self.m0_samples[10]=self.m0_samples[10].max(rs.delivery_rate);
+            self.m0_samples[11]=self.m0_samples[11].saturating_add(interval);
         }
         Some(rs)
     }
@@ -280,6 +305,22 @@ mod tests {
 
     /// An interval shorter than the minimum RTT gives no rate, but the
     /// sample's other fields stand.
+    #[cfg(feature="m0_v4_probe")]
+    #[test]
+    fn rate_probe_counts_interval_and_validity_without_changing_sample(){
+        let mut r=Rate::default();
+        assert!(r.sample(None).is_none());
+        let a=r.on_send(0,0,1000,false);
+        r.on_delivered(&a,0,1000,1000,5*MS);
+        let invalid=r.sample(Some(10*MS)).unwrap();
+        assert_eq!(invalid.delivery_rate,0);
+        let b=r.on_send(5*MS,0,1000,false);
+        r.on_delivered(&b,5*MS,2000,1000,25*MS);
+        let valid=r.sample(Some(10*MS)).unwrap();
+        assert_eq!(valid.delivery_rate,50_000);
+        assert_eq!(r.m0_samples(),[3,1,0,1,0,0,2,0,1,1,50_000,25*MS]);
+    }
+
     #[test]
     fn short_interval_has_no_rate() {
         let mut r = Rate::default();

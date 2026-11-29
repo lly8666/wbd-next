@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2582: narrow Linux PAWS exception candidate Z, actual admitted SACK delivery counters, explicit probe regressions and paired 120s tests pending; L2 open.",
+  "summary": "H2583: Z PAWS exception retained as experimental reference; retest existing BBR1 seed and corrected BBRv3, actual rate sample counters; L2 open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -59,7 +59,9 @@
     "docs/devlog/M0/20261129-M0-L2-ACK-TAIL-H2579-ACCEPTANCE.md",
     "docs/devlog/M0/20261129-M0-L2-PAWS-FEEDBACK-H2580.md",
     "docs/devlog/M0/20261129-M0-L2-PAWS-H2581-ACCEPTANCE.md",
-    "docs/devlog/M0/20261129-M0-L2-PAWS-EXCEPTION-H2582.md"
+    "docs/devlog/M0/20261129-M0-L2-PAWS-EXCEPTION-H2582.md",
+    "docs/devlog/M0/20261129-M0-L2-PAWS-EXCEPTION-H2582-ACCEPTANCE.md",
+    "docs/devlog/M0/20261129-M0-L2-Z-BBR-RETEST-H2583.md"
   ],
   "verification": [
     {
@@ -126,7 +128,8 @@
     "H2578 Q2 only62% A; all Q CPU/GiB above A, 120s 1% scope, default unchanged. Kernel backlog ON/OFF no material ACK difference.",
     "H2580 PAWS whole-record diagnostic is conservative, not counterfactual exact bytes; LT seconds sampled. No product/default change.",
     "H2580 9 business legs pass, ordinary371/ISA, two probe-feature tests not selected; Linux strict exception eligibility not yet measured. P1 residual deficit persists.",
-    "H2582 candidate server Middle only, Linux predicate + no Rust window mutation; three paired scenarios pending, default unchanged."
+    "H2582 candidate server Middle only, Linux predicate + no Rust window mutation; three paired scenarios pending, default unchanged.",
+    "H2582 9 legs pass and retrans halves in GE both, variable throughput; H2583 sender comparison pending, no default promotion."
   ],
   "promotion": null
 }

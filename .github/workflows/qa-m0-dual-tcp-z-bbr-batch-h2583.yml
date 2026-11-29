@@ -1,0 +1,27 @@
+name: M0 H2583 Z sender BBR retest 120s, three triplets
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-z-bbr-batch-h2583.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2583-z-bbr
+  cancel-in-progress: false
+jobs:
+  paired:
+    name: ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {scenario: B1-both, suffix: '-b1', arm: ZBBR120, network: internet, loss: 1}
+          - {scenario: B2-both-reverse, suffix: '-b2', arm: ZBBRREV120, network: internet, loss: 1}
+          - {scenario: B3-forward-control, suffix: '-b3', arm: ZBBR120, network: ge-forward, loss: 1}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: ${{ matrix.arm }}
+      loss: ${{ matrix.loss }}
+      network: ${{ matrix.network }}
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit
