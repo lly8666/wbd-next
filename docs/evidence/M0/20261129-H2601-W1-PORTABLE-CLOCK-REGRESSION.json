@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "e598abb2f0c8bde0980191a25238a47c80fc26c0",
+  "result": "PARTIAL",
+  "artifact_verified": false,
+  "scope": "Actions jobs and raw build/test logs inspected; no independent business artifact verification or performance result",
+  "runs": {
+    "windows": 46282694919,
+    "linux": 46282694930,
+    "governance": [
+      46282696186,
+      46282694925
+    ]
+  },
+  "linux": {
+    "native_x86": {
+      "job": 141408240933,
+      "core": 376,
+      "path_budget": 8,
+      "game_m4_clock": 1
+    },
+    "native_arm": {
+      "job": 141408241254,
+      "core": 376,
+      "path_budget": 8,
+      "game_m4_clock": 1
+    },
+    "continuity_jobs_passed": 9,
+    "conclusion": "SUCCESS"
+  },
+  "windows": {
+    "job": 141408241391,
+    "passed": 378,
+    "failed": 3,
+    "failures": [
+      "invalid_segments_do_not_refresh_liveness",
+      "keepalive_runs_in_fin_wait_states",
+      "released_fin_wait_2_leaves_it_to_the_timeout"
+    ],
+    "panic": "overflow when subtracting duration from instant",
+    "release": "NOT_RUN",
+    "q0": "NOT_RUN",
+    "weak": "NOT_RUN"
+  },
+  "limitations": [
+    "No new zero-loss performance or weak comparator data",
+    "Native Linux functional success does not qualify throughput",
+    "No new product code change in next test-clock fix"
+  ]
+}

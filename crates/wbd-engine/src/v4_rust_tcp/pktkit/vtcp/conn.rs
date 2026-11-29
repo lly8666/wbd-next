@@ -6965,6 +6965,8 @@ mod tests {
     /// MAX_RTO. That is no sign of a dead peer.
     #[test]
     fn zero_window_probes_survive_a_late_timer() {
+        freeze();
+        advance(MAX_RTO + Duration::from_millis(49));
         let (mut client, server) = established(40028);
         client.write(b"data the peer cannot take");
         let una = client.send_buf.as_ref().unwrap().una();
@@ -9236,6 +9238,11 @@ mod tests {
     }
 
     fn keepalive_pair(port: u16) -> (Conn, Conn) {
+        // These tests backdate last_recv by the idle interval (plus one
+        // second). Seed that history before constructing either endpoint;
+        // Windows Instant may otherwise predate the runner clock origin.
+        freeze();
+        advance(DEFAULT_KEEPALIVE_IDLE + Duration::from_secs(1));
         let mut client = Conn::new(cfg(port, 80).keepalive(true));
         let mut server = Conn::new(cfg(80, port));
         drive_handshake(&mut client, &mut server);
@@ -9624,6 +9631,8 @@ mod tests {
     // FIN-WAIT-2 timeout the connection would never go away.
     #[test]
     fn fin_wait_2_times_out_once_the_peer_goes_quiet() {
+        freeze();
+        advance(DEFAULT_FIN_WAIT2_TIMEOUT);
         let (mut client, mut server) = established(40320);
         let fin = client.release();
         let ack = deliver(&mut server, &fin);
@@ -9649,6 +9658,8 @@ mod tests {
     // tcp_fin_timeout to orphaned sockets only.
     #[test]
     fn fin_wait_2_timeout_spares_a_half_close() {
+        freeze();
+        advance(DEFAULT_FIN_WAIT2_TIMEOUT);
         let (mut client, mut server) = established(40322);
         let fin = client.close();
         let ack = deliver(&mut server, &fin);
@@ -9675,6 +9686,8 @@ mod tests {
     // later of the release and the last segment received.
     #[test]
     fn fin_wait_2_timeout_counts_from_the_last_segment() {
+        freeze();
+        advance(DEFAULT_FIN_WAIT2_TIMEOUT);
         let (mut client, mut server) = established(40323);
         let fin = client.release();
         let ack = deliver(&mut server, &fin);
@@ -11417,6 +11430,8 @@ mod tests {
     /// slow start from the initial window is not held up by the timer.
     #[test]
     fn quick_acks_at_the_start() {
+        freeze();
+        advance(Duration::from_secs(2));
         let mut client = Conn::new(big(40622, 80));
         let mut server = Conn::new(big(80, 40622));
         drive_handshake(&mut client, &mut server);
