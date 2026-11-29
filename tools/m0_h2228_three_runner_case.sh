@@ -305,12 +305,13 @@ PY
   python3 "$TOOL" result "$MODE" "$MODEL" "$OUT" "$OUT/summary.json"
 }
 wait_pair(){
-  await_artifact h2228-client-result h2228-client-result
+  await_artifact "h2228-client-result${WBD_M0_WEAK_SUFFIX:-}" h2228-client-result
   python3 - <<'PY'
 import json,os
 d=json.load(open("h2228-client-result/summary.json"))
 assert d["source_sha"]==os.environ["GITHUB_SHA"] and d["run_id"]==os.environ["GITHUB_RUN_ID"]
 assert d["real_three_runner_l3_relay"] and d["all_three_distinct_native_machines"]
+if os.environ.get("WBD_M0_WEAK_SUFFIX"):assert d["scenario_suffix"]==os.environ["WBD_M0_WEAK_SUFFIX"]
 print("H2228_THREE_NODE_PAIRED_RECEIPT_REAL_NOT_PERFORMANCE_PASS")
 PY
 }

@@ -51,7 +51,7 @@ PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "K":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "T":os.environ["GITHUB_SHA"],"U":os.environ["GITHUB_SHA"],
     "V":"1c457813f843a3b05c13eb38eeea454d3bcca755","W":os.environ["GITHUB_SHA"],
-    **{k:os.environ["GITHUB_SHA"] for k in SACK_LEGS}}
+    **{k:"04d9474eddb7921049df5bc03ed4ec7e2fdae0c6" for k in SACK_LEGS}}
 BASELINE_SOURCE="26b11e2da236e909b73f461964c52d5a86d42dca"
 SOURCES={"A":BASELINE_SOURCE,**{k:PRODUCT_SOURCE[k] for k in ORDER[1:]}}
 def dual(i):return i>=0 and ORDER[i]!="A"
@@ -63,7 +63,7 @@ def ack_for(k):return "2"
 def profile(i,k):return PROFILES[k]
 def compress(k):return None if k=="A" else ("0" if k in ("S","X") else "1")
 def rotate(k):return k in ("F1","X")
-def sample(k):return ARM in ("SACKDIAG","SACKZERO") and k in SACK_LEGS
+def sack_sampling_enabled(k):return ARM in ("SACKDIAG","SACKZERO") and k in SACK_LEGS
 def offer(i):return None
 def target_bytes(i):return None
 def profile_env(k,server):
@@ -72,7 +72,7 @@ def profile_env(k,server):
         return ["WBD_M0_MIDDLE_CC=bbr1","WBD_M0_TRACE_RETRANS=0","WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0",
                 "WBD_M0_SACK_COMPRESS="+("1" if server else compress(k)),
                 "WBD_M0_SACK_ROTATE="+("1" if not server and rotate(k) else "0"),
-                "WBD_M0_SACK_SAMPLE="+("1" if sample(k) else "0")]+(["WBD_M0_NATIVE_FEEDBACK=service"] if server else [])
+                "WBD_M0_SACK_SAMPLE="+("1" if sack_sampling_enabled(k) else "0")]+(["WBD_M0_NATIVE_FEEDBACK=service"] if server else [])
     cc="bbr3" if k in ("D","V","W") else "bbr1"
     seed=["WBD_M0_BBR3_INITIAL_600M=1"] if k in ("D","V","W") else (["WBD_M0_BBR1_INITIAL_600M=1"] if k=="C" else [])
     return ["WBD_M0_MIDDLE_CC="+cc]+(["WBD_M0_TRACE_RETRANS="+("1" if k=="U" else "0"),"WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0"] if ARM in ("TRACE","V3") else [])+(["WBD_M0_RACK_KEEP_WINDOW="+("1" if k=="K" and server else "0")] if ARM=="ABK" else [])+(["WBD_M0_LINUX_PARITY=1"] if k in ("I","J") else [])+seed+(["WBD_M0_NATIVE_FEEDBACK=service"] if server and k not in ("E","F","G","H","I","J") else [])
@@ -349,14 +349,14 @@ def probe_receipt(log,leg,k,i):
     valid=valid and bool(bbr) and all((" initial_pacing_rate=75000000" in x) if seed else ((" initial_pacing_rate=0" in x) if k in ("T","U",*SACK_LEGS) else (" initial_pacing_rate=" not in x)) for x in bbr)
     if k in ("T","U","V","W",*SACK_LEGS):valid=valid and all(" ack_ratio=2 " in x for x in rows)
     if ARM in SACK_ARMS:
-        valid=valid and all((" sack_rotate="+str(leg=="client-middle" and rotate(k)).lower()+" ") in x and (" sack_sample="+str(sample(k)).lower()+" ") in x for x in rows)
+        valid=valid and all((" sack_rotate="+str(leg=="client-middle" and rotate(k)).lower()+" ") in x and (" sack_sample="+str(sack_sampling_enabled(k)).lower()+" ") in x for x in rows)
         valid=valid and not any("WBD_M0_RETRANS_TRACE" in x for x in log.splitlines())
-    return {"valid":valid,"cc":rust_cc(i),"native_feedback_mode":mode,"ack_ratio":2,"initial_pacing_rate":seed,"tcp_info_rows":len(rows),"bbr_rows":len(bbr),**({"sack_compress":leg=="server-middle" or compress(k)=="1","sack_rotate":leg=="client-middle" and rotate(k),"sack_sample":sample(k)} if ARM in SACK_ARMS else {}),**({"rack_keep_reo_window":k=="K" and leg=="server-middle"} if ARM=="ABK" else {})}
+    return {"valid":valid,"cc":rust_cc(i),"native_feedback_mode":mode,"ack_ratio":2,"initial_pacing_rate":seed,"tcp_info_rows":len(rows),"bbr_rows":len(bbr),**({"sack_compress":leg=="server-middle" or compress(k)=="1","sack_rotate":leg=="client-middle" and rotate(k),"sack_sample":sack_sampling_enabled(k)} if ARM in SACK_ARMS else {}),**({"rack_keep_reo_window":k=="K" and leg=="server-middle"} if ARM=="ABK" else {})}
 def client_case(i):
     k=ORDER[i] if i>=0 else "bare"
     d=OUT/("case-"+str(i));d.mkdir()
     started=False;pre=post=before=after=None
-    row={"case":i,"leg":k,"source_sha":SOURCES.get(k),"loss_pct":loss_for(i),"ack_ratio":int(ack_for(k)) if dual(i) else None,"kernel_cc":cc_for(i),"rust_middle_cc":rust_cc(i) if i>=0 else None,"server_ingress_first":dual(i) and k not in ("I","J"),"client_local_gso":dual(i) and k not in ("I","J"),"inbox_slots":1024 if dual(i) and k not in ("I","J") else None,"server_middle_pace_quantum_mss":32 if dual(i) and k not in ("I","J") else None,"offered_bps":offer(i),"target_bytes":target_bytes(i),"experiment":profile(i,k) if i>=0 else "bare","sack_compress":compress(k) if i>=0 else None,"sack_rotate":rotate(k),"sack_sample":sample(k),"added_rtt_ms":400,"status":"INCOMPLETE"}
+    row={"case":i,"leg":k,"source_sha":SOURCES.get(k),"loss_pct":loss_for(i),"ack_ratio":int(ack_for(k)) if dual(i) else None,"kernel_cc":cc_for(i),"rust_middle_cc":rust_cc(i) if i>=0 else None,"server_ingress_first":dual(i) and k not in ("I","J"),"client_local_gso":dual(i) and k not in ("I","J"),"inbox_slots":1024 if dual(i) and k not in ("I","J") else None,"server_middle_pace_quantum_mss":32 if dual(i) and k not in ("I","J") else None,"offered_bps":offer(i),"target_bytes":target_bytes(i),"experiment":profile(i,k) if i>=0 else "bare","sack_compress":compress(k) if i>=0 else None,"sack_rotate":rotate(k),"sack_sample":sack_sampling_enabled(k),"added_rtt_ms":400,"status":"INCOMPLETE"}
     try:
         shape(0,0)
         set_cc(N,i)
@@ -483,7 +483,7 @@ def client():
     distinct=len({m["tail_ip"] for m in peers.values()})==3
     assert distinct
     fixture.TMP.mkdir(exist_ok=True)
-    (fixture.TMP/"route-key.hex").write_text(hashlib.sha256(("H2442-TEST-ONLY/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_SHA"]).encode()).hexdigest()+"\n")
+    (fixture.TMP/"route-key.hex").write_text(hashlib.sha256(("H2442-TEST-ONLY/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_SHA"]+os.environ.get("WBD_M0_WEAK_SUFFIX","")).encode()).hexdigest()+"\n")
     (fixture.TMP/"route-key.hex").chmod(0o600)
     rows=[]
     complete=False
@@ -491,7 +491,7 @@ def client():
         for i in CASES:
             rows.append(client_case(i));save(OUT/"rows.json",rows)
         complete=len(rows)==len(CASES) and all(x["status"]=="MEASURED" or (ARM in ("I","J") and x["status"]=="MEASURED_LIVE_ONLY") for x in rows)
-        summary={"source_sha":os.environ["GITHUB_SHA"],"product_sources":SOURCES,"run_id":os.environ["GITHUB_RUN_ID"],
+        summary={"source_sha":os.environ["GITHUB_SHA"],"product_sources":SOURCES,"run_id":os.environ["GITHUB_RUN_ID"],"scenario_suffix":os.environ.get("WBD_M0_WEAK_SUFFIX",""),
             "real_three_runner_l3_relay":True,"all_three_distinct_native_machines":distinct,"architecture":"aarch64","added_rtt_ms":400,
             "planned_source_seconds":DURATION,"application_offer":"saturated","outer_mtu":1160,"product_tun_fq_maxrate_mbps":0,
             "initial_rust_bbr_pacing_bytes_s":({k:75000000 if k=="C" else None for k in ORDER[1:]} if ARM=="ABC" else ({"V":75000000,"W":75000000} if ARM=="V3" else (75000000 if ARM in ("C","D") else None))),"kernel_cc":"bbr","server_native_feedback_mode":0 if ARM in ("E","F","G","H","I","J") else 2,"client_native_feedback_mode":0,

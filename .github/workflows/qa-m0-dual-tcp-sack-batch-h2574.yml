@@ -1,0 +1,29 @@
+name: M0 H2574 SACK factor retry, two triplets in parallel
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-sack-batch-h2574.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2574-sack-batch
+  cancel-in-progress: false
+jobs:
+  paired:
+    name: ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {scenario: S1-forward, suffix: '-s1', arm: SACK, network: iid-forward, loss: 1}
+          - {scenario: S2-original, suffix: '-s2', arm: SACK, network: internet, loss: 1}
+          - {scenario: S3-fixed, suffix: '-s3', arm: SACK, network: iid-fixed, loss: 1}
+          - {scenario: S4-sample-forward, suffix: '-s4', arm: SACKDIAG, network: iid-forward, loss: 1}
+          - {scenario: S5-sample-zero, suffix: '-s5', arm: SACKZERO, network: iid-forward, loss: 0}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: ${{ matrix.arm }}
+      loss: ${{ matrix.loss }}
+      network: ${{ matrix.network }}
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit

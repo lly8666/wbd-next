@@ -78,6 +78,7 @@ def metainfo(role):
        "source_sha":sha,"run_id":runid,"tail_ip":tailscale_ip(),
        "network":"H2228-THREE-PHYSICAL-GHA-VM-L3-RELAY",
        "physical_windows_isp":"NOT_RUN"}
+    if os.environ.get("WBD_M0_WEAK_SUFFIX"):d["scenario_suffix"]=os.environ["WBD_M0_WEAK_SUFFIX"]
     if role=="relay":d["control_token"]=secrets.token_hex(32)
     return d
 
@@ -87,6 +88,7 @@ def validate_pair(our,other,role):
                 ("source_sha",our["source_sha"]),("run_id",our["run_id"]),
                 ("network","H2228-THREE-PHYSICAL-GHA-VM-L3-RELAY")):
         guard(other.get(k)==v,"REMOTE_META_"+k)
+    guard(other.get("scenario_suffix","")==our.get("scenario_suffix",""),"REMOTE_META_SCENARIO")
     addr=ipaddress.ip_address(other.get("tail_ip",""))
     guard(addr in TAILNET and str(addr)!=our["tail_ip"],
           "REMOTE_TAIL_IP_NOT_DISTINCT")
