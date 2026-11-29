@@ -1,0 +1,680 @@
+{
+  "schema_version": 1,
+  "result": "SACK_FEEDBACK_MECHANISM_SUPPORTED_NO_UNIVERSAL_WINNER_L2_OPEN",
+  "run": 46213216951,
+  "fixture": "7eca941eda706c5b268108e27aaf68b47e233598",
+  "product": "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native_run": 46210464068,
+  "native_artifact": 15289313928,
+  "manifests": {
+    "A": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f",
+    "rust": "f30ce010af1181a50ef053b9c3a73e0f81519a033a1f7a577f697ded797af68e"
+  },
+  "counts": {
+    "zip_crc_clean": 20,
+    "complete_scenarios": 4,
+    "all_business_hash_eof_joined_stop": 23,
+    "measured_legs": 22,
+    "rust_natural_retired": 17,
+    "rust_stop_only": 1,
+    "capture_taps_valid": 40,
+    "capture_kernel_drops": 0,
+    "rust_shared_tun_queue_full_drops": 0
+  },
+  "review": "All summaries byte-identical to client copies, both build receipts byte-identical; all Rust exact manifest same; 180s recomputed from receiver_second_bytes. Actual endpoint probe flags match each arm; server compress on rotate off. No dense trace. All profile shape receipts reviewed. Fixed order, independent stochastic triplets; within-pair source control not equal loss realization. CPU combined per delivered GiB full app; ACK proxy = (client-middle live final segs_out - data_segs_out)/data_segs_in, includes control/FIN, not pure wire ACK. cwnd/bw medians late periodic [15:175] not time-weighted. S4-X final retrans ratio is stop-only not natural retired.",
+  "cases": [
+    {
+      "name": "S1",
+      "artifacts": {
+        "summary": 15290697752,
+        "client": 15291251668,
+        "server": 15291476089,
+        "relay": 15291620438
+      },
+      "order": [
+        "A",
+        "R",
+        "S",
+        "F1",
+        "X"
+      ],
+      "first180_mbps": [
+        74.132905,
+        48.902798,
+        108.835158,
+        89.23436,
+        53.539303
+      ],
+      "cpu_s_per_gib": [
+        67.8417,
+        109.4356,
+        100.6922,
+        73.9608,
+        139.483
+      ],
+      "rust_retrans_pct": [
+        11.2116,
+        4.2704,
+        8.4533,
+        4.5446
+      ],
+      "rust_ack_proxy_pct": [
+        22.774,
+        103.082,
+        14.726,
+        103.79
+      ],
+      "rust_ingress_full_client_server": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          245497
+        ],
+        [
+          335,
+          16833
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "rust_late_cwnd_bytes": [
+        5890135,
+        13528227.5,
+        7272623,
+        4594620
+      ],
+      "rust_late_bbr_bw_bytes_s": [
+        8230079,
+        24590259,
+        14834459,
+        10784667
+      ],
+      "rust_30s_mbps": [
+        [
+          42.476,
+          45.946,
+          52.037,
+          45.683,
+          52.462,
+          54.813
+        ],
+        [
+          30.694,
+          79.059,
+          120.87,
+          119.036,
+          154.154,
+          149.198
+        ],
+        [
+          20.802,
+          44.918,
+          50.788,
+          113.231,
+          158.458,
+          147.21
+        ],
+        [
+          14.127,
+          27.184,
+          36.703,
+          65.564,
+          83.508,
+          94.151
+        ]
+      ]
+    },
+    {
+      "name": "S2",
+      "artifacts": {
+        "summary": 15290858997,
+        "client": 15291058530,
+        "server": 15291730163,
+        "relay": 15290619806
+      },
+      "order": [
+        "A",
+        "R",
+        "S",
+        "F1",
+        "X"
+      ],
+      "first180_mbps": [
+        61.470317,
+        21.566005,
+        51.283265,
+        21.859815,
+        78.83058
+      ],
+      "cpu_s_per_gib": [
+        94.6561,
+        164.0794,
+        158.2688,
+        149.9786,
+        119.7627
+      ],
+      "rust_retrans_pct": [
+        11.9967,
+        11.8933,
+        12.0204,
+        7.5317
+      ],
+      "rust_ack_proxy_pct": [
+        39.101,
+        103.29,
+        34.579,
+        102.635
+      ],
+      "rust_ingress_full_client_server": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "rust_late_cwnd_bytes": [
+        2743135,
+        6539466,
+        2947254,
+        10774279
+      ],
+      "rust_late_bbr_bw_bytes_s": [
+        3604529,
+        8072216,
+        4629350,
+        13998869.5
+      ],
+      "rust_30s_mbps": [
+        [
+          20.247,
+          23.537,
+          17.784,
+          20.251,
+          23.716,
+          23.862
+        ],
+        [
+          55.844,
+          55.541,
+          50.511,
+          45.65,
+          51.869,
+          48.286
+        ],
+        [
+          5.791,
+          14.535,
+          22.239,
+          30.067,
+          28.513,
+          30.016
+        ],
+        [
+          59.072,
+          79.254,
+          74.849,
+          83.738,
+          84.113,
+          91.956
+        ]
+      ]
+    },
+    {
+      "name": "S3",
+      "artifacts": {
+        "summary": 15290714730,
+        "client": 15291114045,
+        "server": 15290839584,
+        "relay": 15291198783
+      },
+      "order": [
+        "A",
+        "R",
+        "S",
+        "F1",
+        "X"
+      ],
+      "first180_mbps": [
+        80.132469,
+        166.350282,
+        63.168809,
+        154.87177,
+        97.428683
+      ],
+      "cpu_s_per_gib": [
+        28.4397,
+        36.4834,
+        98.0456,
+        36.1199,
+        80.5455
+      ],
+      "rust_retrans_pct": [
+        1.387,
+        0.9636,
+        1.0131,
+        0.965
+      ],
+      "rust_ack_proxy_pct": [
+        5.155,
+        100.353,
+        4.617,
+        100.336
+      ],
+      "rust_ingress_full_client_server": [
+        [
+          209,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "rust_late_cwnd_bytes": [
+        20599516.5,
+        6322372,
+        19419292.5,
+        10950720
+      ],
+      "rust_late_bbr_bw_bytes_s": [
+        26608829.5,
+        10872892,
+        27845226,
+        17244048.5
+      ],
+      "rust_30s_mbps": [
+        [
+          116.974,
+          182.993,
+          172.345,
+          185.732,
+          171.018,
+          169.04
+        ],
+        [
+          18.284,
+          44.045,
+          68.416,
+          58.089,
+          89.775,
+          100.404
+        ],
+        [
+          94.179,
+          139.939,
+          181.029,
+          172.101,
+          164.981,
+          177.001
+        ],
+        [
+          50.949,
+          74.773,
+          95.622,
+          105.591,
+          127.737,
+          129.9
+        ]
+      ]
+    },
+    {
+      "name": "S4",
+      "artifacts": {
+        "summary": 15291543443,
+        "client": 15292080037,
+        "server": 15292035995,
+        "relay": 15290724775
+      },
+      "order": [
+        "A",
+        "R",
+        "S",
+        "F1",
+        "X"
+      ],
+      "first180_mbps": [
+        56.667015,
+        32.051281,
+        64.382558,
+        65.518097,
+        76.279846
+      ],
+      "cpu_s_per_gib": [
+        80.9102,
+        115.8076,
+        124.0301,
+        76.5202,
+        120.6749
+      ],
+      "rust_retrans_pct": [
+        11.4125,
+        4.3691,
+        7.7806,
+        3.9533
+      ],
+      "rust_ack_proxy_pct": [
+        25.597,
+        103.55,
+        15.094,
+        103.139
+      ],
+      "rust_ingress_full_client_server": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          19284
+        ],
+        [
+          169,
+          363
+        ],
+        [
+          0,
+          26800
+        ]
+      ],
+      "rust_late_cwnd_bytes": [
+        2160940,
+        7007320,
+        6730648.5,
+        9237494
+      ],
+      "rust_late_bbr_bw_bytes_s": [
+        4265335,
+        12193487,
+        14209992,
+        14417373
+      ],
+      "rust_30s_mbps": [
+        [
+          48.918,
+          54.78,
+          39.199,
+          7.18,
+          11.873,
+          30.359
+        ],
+        [
+          18.728,
+          25.845,
+          50.585,
+          75.088,
+          108.048,
+          108
+        ],
+        [
+          15.945,
+          23.947,
+          51.009,
+          85.641,
+          104.927,
+          111.64
+        ],
+        [
+          31.577,
+          58.118,
+          73.949,
+          111.31,
+          92.948,
+          89.777
+        ]
+      ]
+    },
+    {
+      "name": "S5",
+      "artifacts": {
+        "summary": 15291868541,
+        "client": 15291709431,
+        "server": 15292460161,
+        "relay": 15292002820
+      },
+      "order": [
+        "A",
+        "R",
+        "F1"
+      ],
+      "first180_mbps": [
+        215.67673,
+        289.134291,
+        254.494408
+      ],
+      "cpu_s_per_gib": [
+        43.7912,
+        44.6748,
+        47.7294
+      ],
+      "rust_retrans_pct": [
+        1.8022,
+        3.1791
+      ],
+      "rust_ack_proxy_pct": [
+        7.267,
+        7.453
+      ],
+      "rust_ingress_full_client_server": [
+        [
+          863,
+          24030
+        ],
+        [
+          3479,
+          3057
+        ]
+      ],
+      "rust_late_cwnd_bytes": [
+        44958042,
+        36542546
+      ],
+      "rust_late_bbr_bw_bytes_s": [
+        53967917,
+        46540482
+      ],
+      "rust_30s_mbps": [
+        [
+          230.875,
+          365.381,
+          400.268,
+          217.01,
+          230.333,
+          290.938
+        ],
+        [
+          261.604,
+          276.665,
+          285.368,
+          265.834,
+          211.571,
+          225.923
+        ]
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "scenario": "S4",
+      "arm": "R",
+      "insert": 339,
+      "fully_retained": 339,
+      "tracked": 339,
+      "covered": 339,
+      "right_trim": 0,
+      "pruned": 0,
+      "evicted": 0,
+      "final_pending": 0,
+      "skipped": 0,
+      "delay_ms_p50_p95_p99_max": [
+        1.083,
+        901.797,
+        935.153,
+        1627.418
+      ],
+      "server_accepted": 342,
+      "unique_seq_len_tsval_matches": 315,
+      "matched_retrans": 8,
+      "matched_ecr": 1
+    },
+    {
+      "scenario": "S4",
+      "arm": "S",
+      "insert": 689,
+      "fully_retained": 689,
+      "tracked": 689,
+      "covered": 689,
+      "right_trim": 0,
+      "pruned": 0,
+      "evicted": 0,
+      "final_pending": 0,
+      "skipped": 0,
+      "delay_ms_p50_p95_p99_max": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "server_accepted": 689,
+      "unique_seq_len_tsval_matches": 689,
+      "matched_retrans": 29,
+      "matched_ecr": 5
+    },
+    {
+      "scenario": "S4",
+      "arm": "F1",
+      "insert": 706,
+      "fully_retained": 706,
+      "tracked": 706,
+      "covered": 706,
+      "right_trim": 0,
+      "pruned": 0,
+      "evicted": 0,
+      "final_pending": 0,
+      "skipped": 0,
+      "delay_ms_p50_p95_p99_max": [
+        19.926,
+        375.448,
+        839.312,
+        933.246
+      ],
+      "server_accepted": 707,
+      "unique_seq_len_tsval_matches": 673,
+      "matched_retrans": 28,
+      "matched_ecr": 2
+    },
+    {
+      "scenario": "S4",
+      "arm": "X",
+      "insert": 815,
+      "fully_retained": 815,
+      "tracked": 815,
+      "covered": 815,
+      "right_trim": 0,
+      "pruned": 0,
+      "evicted": 0,
+      "final_pending": 0,
+      "skipped": 0,
+      "delay_ms_p50_p95_p99_max": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "server_accepted": 815,
+      "unique_seq_len_tsval_matches": 815,
+      "matched_retrans": 29,
+      "matched_ecr": 2
+    },
+    {
+      "scenario": "S5",
+      "arm": "R",
+      "insert": 3034,
+      "fully_retained": 3034,
+      "tracked": 3034,
+      "covered": 3034,
+      "right_trim": 0,
+      "pruned": 0,
+      "evicted": 0,
+      "final_pending": 0,
+      "skipped": 0,
+      "delay_ms_p50_p95_p99_max": [
+        32.528,
+        88.908,
+        982.422,
+        1221.31
+      ],
+      "server_accepted": 3051,
+      "unique_seq_len_tsval_matches": 2987,
+      "matched_retrans": 12,
+      "matched_ecr": 180
+    },
+    {
+      "scenario": "S5",
+      "arm": "F1",
+      "insert": 2682,
+      "fully_retained": 2682,
+      "tracked": 2682,
+      "covered": 2682,
+      "right_trim": 0,
+      "pruned": 0,
+      "evicted": 0,
+      "final_pending": 0,
+      "skipped": 0,
+      "delay_ms_p50_p95_p99_max": [
+        25.582,
+        126.243,
+        381.345,
+        1046.556
+      ],
+      "server_accepted": 2688,
+      "unique_seq_len_tsval_matches": 2667,
+      "matched_retrans": 53,
+      "matched_ecr": 15
+    }
+  ],
+  "diagnostic_method": "1/2048 sampled OFO, at most eight pending, actual post-insert retained, first cumulative or ordinary SACK assembled coverage. All 8265 retained/covered, no sampled trim/eviction/prune/capacity censoring observed. Delay 0 is same connection clock tick, not zero wire latency. Unique seq/len/TSval identity match sender accepted only, not proof identical physical attempt or ACK arrival delay; no cross-host clock subtraction.",
+  "incomplete": {
+    "scenario": "S4",
+    "arm": "X",
+    "client_job": 141195582866,
+    "status": "INCOMPLETE_RECOVERY_SAMPLE",
+    "app_hash_eof_stop": true,
+    "server_state": "LastAck",
+    "client_state": "TimeWait",
+    "server_ca_state": "Loss",
+    "server_inflight_bytes": 1037,
+    "server_unacked_bytes": 186993,
+    "server_rto_s": 11.5792,
+    "server_backoff": 4,
+    "server_timeouts": 9,
+    "server_ingress_full": 26800,
+    "server_stop_receipt": true,
+    "natural_retired": false
+  },
+  "decision": "Compression OFF confirms faster coverage and higher goodput in both jitter scenarios but ACK amplification ~100% and severe fixed-delay CPU/throughput regression. Rotation preserves compression and improves S1/S4, little S2 gain, modest S3 regression and S5 worse; not universal. Retained samples support feedback omission, not buffer pruning as primary under sampled workload. Next candidate: preserve compression and latest/DSACK, make compression aware of unreported OFO ranges; avoid every-packet ACK and ensure pending coverage advances at actual assembly; compare current R/F1 and candidate against A, no-diagnostic same-host reverse order/repeats, 1% down/both/fixed. Diagnose S4-X close LastAck/TimeWait final FIN/ACK path separately, no relaxed retirement gate. No new dispatch or product code change this acceptance."
+}

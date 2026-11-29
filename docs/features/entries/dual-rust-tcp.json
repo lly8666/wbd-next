@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2573: client Middle compression override and candidate SACK coverage rotation, bounded post-insert sampling, five paired diagnostics pending; L2 open.",
+  "summary": "H2575: SACK compression/coverage defect supported, OFF boosts jitter but ACK flood hurts clean path; rotation partial benefit; L2 open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -51,7 +51,8 @@
     "docs/devlog/M0/20261129-M0-L2-WEAK-FACTOR-H2570-ACCEPTANCE.md",
     "docs/devlog/M0/20261129-M0-L2-JITTER-DIRECTION-ORDER-TRACE.md",
     "docs/devlog/M0/20261129-M0-L2-JITTER-H2572-ACCEPTANCE.md",
-    "docs/devlog/M0/20261129-M0-L2-SACK-COVERAGE-FACTOR-H2573.md"
+    "docs/devlog/M0/20261129-M0-L2-SACK-COVERAGE-FACTOR-H2573.md",
+    "docs/devlog/M0/20261129-M0-L2-SACK-H2575-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -110,7 +111,8 @@
     "H2570: jitter association in both loss models; direction/outer-repair cause unresolved; N2 local ingress1110; CPU parity unmet. Both correctness tests native pass; trace book-to-M4 P99 84.958us; BBRv3 still collapses.",
     "H2571: five frozen A/B plus current same-binary trace off/on; netem child FIFO not order guarantee; rate-clamp control changes delay distribution.",
     "H2572 six scenarios passed business; J6 trace overhead significant; pre-insert receipt not retention; no CPU/mixed/dual-ISA L2 qualification. Next client-middle SACK compression and retention isolation.",
-    "H2573 explicit lab compression OFF and rotating SACK slot; default unchanged; 128-selection regression, five same-binary paired scenarios, diagnostic censoring/overhead pending."
+    "H2573 explicit lab compression OFF and rotating SACK slot; default unchanged; 128-selection regression, five same-binary paired scenarios, diagnostic censoring/overhead pending.",
+    "H2574 23 business completions, 22 measured, S4-X LastAck stop-only; SACK coverage-aware compression candidate needed. No default winner."
   ],
   "promotion": null
 }
