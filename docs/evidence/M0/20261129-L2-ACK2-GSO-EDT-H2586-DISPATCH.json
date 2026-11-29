@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "source": "3e7df9a7c3382a82363242f96311ec4e187c423f",
+  "predecessor": "1a8c606074e1b48dc47b4fb8c12facdd68d2cc23",
+  "baseline": {
+    "source": "26b11e2da236e909b73f461964c52d5a86d42dca",
+    "run": 46147401831,
+    "artifact": 15264725995
+  },
+  "native_run": 46244312898,
+  "batch_run": 46244312925,
+  "duration_s": 240,
+  "max_parallel_triplets": 2,
+  "scenarios": [
+    {
+      "id": "O1",
+      "loss": 1,
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "O3",
+      "loss": 3,
+      "order": [
+        "A",
+        "N"
+      ]
+    }
+  ],
+  "network": {
+    "model": "GE",
+    "forward_jitter_ms": 15,
+    "reverse_jitter_ms": 10,
+    "correlation_pct": 50,
+    "distribution": "paretonormal",
+    "added_rtt_ms": 400,
+    "mtu": 1160,
+    "normal_repair": true
+  },
+  "scope": "N BBR1 seed600M and Q SACK / Z PAWS / 128KiB credit plus opt-in Linux ACK2 mapped to Rust segment/owner semantics both Middle, existing client ready-only GSO and train8 grouped EDT (not ACK8). New ACK2 counters and existing low-frequency probes, no per-packet dense trace. One exact qualified candidate build, reused both scenarios, A frozen bundle. Two new regular regression tests.",
+  "limits": "Native and benchmark not yet accepted. No claim full Linux skb/GRO/backlog/clock equality; no ACK4/8, no default promotion, combined comparison cannot isolate individual contributions. H2585 4 failed groups remain open, not fixed by assumption.",
+  "jobs_at_refresh": [
+    {
+      "name": "O3-GE3 / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "O1-GE1 / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
+}
