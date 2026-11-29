@@ -4,23 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2583,
-  "checkpoint_sha": "b6331f83d7a6949d15b280d6c40eeb242858f71a",
+  "sequence": 2584,
+  "checkpoint_sha": "52019279f12c6a83ec46012012e0f1e99c3d00e4",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2583 native46235608369双ISA及rate probe专项；batch46235608425三组三ARM、12legs各120s，Z/N/Y分别BBR1无种子/BBR1初始600M/BBRv3无种子，均保留Q接收及Z PAWS。核实际cc/seed/PAWS、first30/late90、重传、CPU/GiB、真实rate sample有效/短/应用受限/send/ACK间隔、BBR状态及hash EOF Stop自然退休。若仍慢定位交付采样或恢复差异，不盲调增益。L2 OPEN。",
+  "next_action": "冻结N为下一阶段实验性能基线（Z反馈+BBR1 600M初始pacing），扩展同机A/N 1/3/5%弱网、固定/抖动及双ISA；再核慢消费者、多流及Stop资格，独立复测ready-only GSO、ACK4/8等CPU优化。BBRv3无种子本轮否决，暂不继续调。N入口满载及CPU差距未解决，L2 OPEN。未dispatch。",
   "unverified": true,
-  "last_tested_source": "9d6e5f6582d9855882ad9318c6fedad59ffb570d",
+  "last_tested_source": "b6331f83d7a6949d15b280d6c40eeb242858f71a",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-PAWS-EXCEPTION-H2582-RESULT.json",
-    "docs/devlog/M0/20261129-M0-L2-PAWS-EXCEPTION-H2582-ACCEPTANCE.md",
-    "docs/evidence/M0/20261129-L2-Z-BBR-H2583-DISPATCH.json",
-    "docs/devlog/M0/20261129-M0-L2-Z-BBR-RETEST-H2583.md"
+    "docs/evidence/M0/20261129-L2-Z-BBR-H2583-RESULT.json",
+    "docs/devlog/M0/20261129-M0-L2-Z-BBR-H2584-ACCEPTANCE.md",
+    "docs/evidence/M0/20261129-L2-PAWS-EXCEPTION-H2582-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2582双ISA373/373及四条feature专项均PASS，9legs完整/6退休/24 taps零capture drop。Z双向重传13.18→5.10%、11.10→5.12%，late90 45.86→43.79、39.73→82.79M；实际补登记342/794MB，CPU稳定或下降，正向对照小幅退化，Z选实验基线非默认。H2583复测旧有BBR1 seed及修复后BBRv3，无新算法，仅rate探针，三组prepare运行，未验。"
+  "partial_summary": "H2583双ISA373/373及五条feature回归PASS，12legs/9退休/14ZIP/24taps零capture drop。A/Z/N/Y B1 71.56/126.85/144.49/7.38，B2 55.16/65.65/155.00/2.59，B3 63.16/89.36/122.21/2.75M。N late90 149.32/166.30/146.15M、CPU85/81/89，均优于Z；服务端ingress满16992/6772/1297。Y有效生成速率样本99.6%以上但模型及cwnd塌陷，暂否决无种子v3。N选实验基线非默认。"
 }
