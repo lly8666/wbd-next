@@ -6,6 +6,9 @@ import hashlib,json,os,pathlib,re,subprocess,sys,time,tempfile,shutil
 import m0_dual_rust_tcp_local as h
 O=h.O
 TRACE=os.environ.get("WBD_W1_TRACE","1")=="1"
+LOSS=int(os.environ.get("WBD_W1_LOSS","1"))
+EDT=os.environ.get("WBD_W1_EDT","default")
+assert LOSS in (0,1) and EDT in ("default","off")
 ROOT=pathlib.Path("linux-dual-tcp-bundle").resolve()
 SOURCE="f3cbdccc9b66d3df109d0374fa2be85946b873ea"
 m=json.loads((ROOT/"manifest.json").read_text())
@@ -13,7 +16,7 @@ assert m["source_sha"]==SOURCE and m["architecture"]=="x86_64"
 for name in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
     assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==m["sha256"][name]
 row={"status":"INCOMPLETE","source_sha":SOURCE,"fixture_sha":os.environ["GITHUB_SHA"],"duration":40,
-     "loss_pct":1,"delay_ms_each":200,"jitter_ms":0,"offer_mbps":250,"scope":"native Linux TUN/RAW and independent veth/netem topology", "kernel":os.uname().release,"trace_enabled":TRACE}
+     "loss_pct":LOSS,"edt":EDT,"delay_ms_each":200,"jitter_ms":0,"offer_mbps":250,"scope":"native Linux TUN/RAW and independent veth/netem topology", "kernel":os.uname().release,"trace_enabled":TRACE}
 server=client=origin=None
 target="198.18.77.2"
 port=5400
@@ -24,12 +27,16 @@ try:
     h.ns(h.T,"sysctl","-qw","net.ipv4.tcp_congestion_control=cubic")
     h.ns(h.T,"tc","qdisc","replace","dev","app0","root","fq")
     for ns in (h.C,h.S):h.ns(ns,"tc","qdisc","replace","dev","wan0","root","fq")
+    # Kernel underlay latency before product starts, same physical veths.
+    if os.environ.get("WBD_W1_PATH_DIAG")=="1":
+        (O/"ping-clean.txt").write_text(h.ns(h.C,"ping","-n","-c","8","-i","0.2","-W","2","10.248.82.2"))
     (secrets/"route-key.hex").write_text(hashlib.sha256(("W1-TRACE-"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
     (secrets/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
     h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(secrets/"key.pem"),"-out",str(secrets/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
     for name in ("route-key.hex","users.json","key.pem"):(secrets/name).chmod(0o600)
     common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",secrets/"route-key.hex","--mode","normal","--outer-repair","on","--outer-mtu","1460"]
     env=["env","WBD_M0_ACK_PROBE=2","WBD_M0_TRACE_RETRANS="+str(int(TRACE)),"LD_LIBRARY_PATH="+str(ROOT)]
+    if EDT=="off":env.append("WBD_M0_NATIVE_EDT=0")
     server=h.spawn(h.S,O/"server.log",*env,ROOT/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",secrets/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",secrets/"cert.pem","--tls-key",secrets/"key.pem",*common)
     h.until(server,lambda:"V4_PUBLIC_MULTI_SERVER_READY role=server port=443" in (O/"server.log").read_text())
     client=h.spawn(h.C,O/"client.log",*env,ROOT/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port","44100","--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",secrets/"install",*common)
@@ -40,7 +47,11 @@ try:
     app=pathlib.Path("tools/m0_winxdp_pressure_tcp.py").resolve()
     origin=h.spawn(h.T,O/"origin.log",sys.executable,app,target,port,40,250,"down",1)
     h.until(origin,lambda:"SOURCE_READY" in (O/"origin.log").read_text())
-    for dev in ("rc0","rs0"):h.ns(h.R,"tc","qdisc","replace","dev",dev,"root","netem","delay","200ms","loss","1%","limit","32768")
+    for dev in ("rc0","rs0"):h.ns(h.R,"tc","qdisc","replace","dev",dev,"root","netem","delay","200ms","loss",str(LOSS)+"%","limit","32768")
+    if os.environ.get("WBD_W1_PATH_DIAG")=="1":
+        # A direct IP echo bypasses the business TCP and the outer WBD carrier.
+        (O/"ping-shaped.txt").write_text(h.ns(h.C,"ping","-n","-c","12","-i","0.2","-W","3","10.248.82.2"))
+        h.save(O/"endpoint-fq.json",{ns:json.loads(h.ns(ns,"tc","-s","-j","qdisc","show","dev","wan0")) for ns in (h.C,h.S)})
     h.save(O/"qdisc-before.json",{dev:json.loads(h.ns(h.R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")})
     # Invoke the exact same benchmark client function on native Linux.
     code="import json,sys;sys.path.insert(0,sys.argv[1]);from m0_winxdp_pressure_tcp import client;print(json.dumps(client(sys.argv[2],5400,sys.argv[3],40,dict(streams=1,rcvbuf=67108864,sndbuf=16777216,rate=250,direction='down'),None)))"
@@ -53,7 +64,7 @@ try:
     cl=(O/"client.log").read_text(errors="replace");sl=(O/"server.log").read_text(errors="replace")
     stop=client.returncode==server.returncode==0 and all("WBD_DUAL_RUST_TCP_OWNER_STOP" in x and "V4_PUBLIC_SHARED_TUN_STOP" in x for x in (cl,sl))
     exact=received["end"]=="eof" and sent["end"]=="deadline" and received["received"]==sent["sent"]>0 and received["flows"][0]["rx_sha256"]==sent["flows"][0]["tx_sha256"]
-    row.update(received=received,sent=sent,exact=exact,stop=stop,trace={"client":sum("event=ack_emit" in x for x in cl.splitlines()),"server":sum("event=ack_input" in x for x in sl.splitlines()),"rate_samples":sum("WBD_M0_RATE_SAMPLE " in x for x in sl.splitlines())})
+    row.update(edt_receipts={"client":[x for x in cl.splitlines() if x.startswith("WBD_M0_TCP_EDT ")],"server":[x for x in sl.splitlines() if x.startswith("WBD_M0_TCP_EDT ")]},received=received,sent=sent,exact=exact,stop=stop,trace={"client":sum("event=ack_emit" in x for x in cl.splitlines()),"server":sum("event=ack_input" in x for x in sl.splitlines()),"rate_samples":sum("WBD_M0_RATE_SAMPLE " in x for x in sl.splitlines())})
     if exact and stop:row["status"]="MEASURED_EXACT"
 except Exception as e:
     row["error"]=repr(e)

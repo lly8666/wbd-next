@@ -26,9 +26,9 @@ ACK120_ARMS=("ACK120","ACKREV120","ACKDIAG120",*PAWS_ARMS,*PAWS_FIX_ARMS)
 LINUX_SACK_ARMS=("LSACK","LSACKREV","LSACKDIAG",*ACK120_ARMS)
 SACK_ARMS=("SACK","SACKDIAG","SACKZERO",*LINUX_SACK_ARMS)
 SACK_LEGS=("R","S","F1","X","L","Q","P","Z","N","Y")
-assert ARM in ("MERGE","B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3","BACKLOG120",*SACK_ARMS) and LOSS in ((3.,5.,10.) if ARM in N240_ARMS else (0.,1.,3.,5.))
-ORDER={"MERGE":("PRE","MERGED","POST"),"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A","R","S","F1","X"),"SACKDIAG":("A","R","S","F1","X"),"SACKZERO":("A","R","F1"),"LSACK":("A","R","L"),"LSACKREV":("A","L","R"),"LSACKDIAG":("A","R","L"),"ACK120":("A","L","Q"),"ACKREV120":("A","Q","L"),"ACKDIAG120":("A","L","Q"),"BACKLOG120":("A","A0"),"PAWS120":("A","P","Q"),"PAWSREV120":("A","Q","P"),"PAWSFIX120":("A","Q","Z"),"PAWSFIXREV120":("A","Z","Q"),"ZBBR120":("A","Z","N","Y"),"ZBBRREV120":("A","Y","N","Z"),"N240":("A","N"),"NREV240":("N","A"),"OPT240":("A","N"),"OPTREV240":("N","A")}.get(ARM,("A",ARM))
-DURATION=240 if ARM in (*N240_ARMS,*OPT240_ARMS) else 120 if ARM in (*ACK120_ARMS,"BACKLOG120") else 180 if ARM in ("MERGE","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) else 60
+assert ARM in ("MERGE","MERGE2","MERGE3","B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3","BACKLOG120",*SACK_ARMS) and LOSS in ((3.,5.,10.) if ARM in N240_ARMS else (0.,1.,3.,5.))
+ORDER={"MERGE":("PRE","MERGED","POST"),"MERGE2":("MERGED","POST","PRE"),"MERGE3":("POST","PRE","MERGED"),"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A","R","S","F1","X"),"SACKDIAG":("A","R","S","F1","X"),"SACKZERO":("A","R","F1"),"LSACK":("A","R","L"),"LSACKREV":("A","L","R"),"LSACKDIAG":("A","R","L"),"ACK120":("A","L","Q"),"ACKREV120":("A","Q","L"),"ACKDIAG120":("A","L","Q"),"BACKLOG120":("A","A0"),"PAWS120":("A","P","Q"),"PAWSREV120":("A","Q","P"),"PAWSFIX120":("A","Q","Z"),"PAWSFIXREV120":("A","Z","Q"),"ZBBR120":("A","Z","N","Y"),"ZBBRREV120":("A","Y","N","Z"),"N240":("A","N"),"NREV240":("N","A"),"OPT240":("A","N"),"OPTREV240":("N","A")}.get(ARM,("A",ARM))
+DURATION=240 if ARM in (*N240_ARMS,*OPT240_ARMS) else 120 if ARM in (*ACK120_ARMS,"BACKLOG120") else 180 if ARM in ("MERGE","MERGE2","MERGE3","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) else 60
 CASES=tuple(range(len(ORDER)))
 PROFILES={"PRE":"H2590 pre-WinXDP default","MERGED":"exact WinXDP merge default","POST":"H2592 post-merge continuity default","A":"frozen-linux-kernel-bbr-splice","A0":"same-splice-client-backlog-ack-defer-off",
     "B":"H2537-service-epoch-reference-bbr1-unseeded",
@@ -79,7 +79,7 @@ def sack_sampling_enabled(k):return ARM in ("SACKDIAG","SACKZERO","LSACKDIAG","A
 def offer(i):return None
 def target_bytes(i):return None
 def profile_env(k,server):
-    if ARM=="MERGE":
+    if ARM in ("MERGE","MERGE2","MERGE3"):
         # Actual defaults on all three source versions, no experiment override.
         return ["WBD_M0_TRACE_RETRANS=0"]
     if k in ("A","A0"):return []
@@ -111,7 +111,7 @@ TICK=os.sysconf("SC_CLK_TCK")
 def load(p):return json.loads(p.read_text())
 def save(p,d):h.save(p,d)
 def peer(role):return load(PEERS/(role+".json"))
-def bundle(k):return ROOT/"bundles"/({"PRE":"A","MERGED":"B","POST":"C"}[k] if ARM=="MERGE" else k if ARM=="ABC" else ({"A":"A","V":"B","W":"C"}[k] if ARM=="V3" else ("A" if k in ("A","A0") else "B")))
+def bundle(k):return ROOT/"bundles"/({"PRE":"A","MERGED":"B","POST":"C"}[k] if ARM in ("MERGE","MERGE2","MERGE3") else k if ARM=="ABC" else ({"A":"A","V":"B","W":"C"}[k] if ARM=="V3" else ("A" if k in ("A","A0") else "B")))
 def manifests():
     rows={}
     for k,source in SOURCES.items():
@@ -215,7 +215,7 @@ def fq_state():
     return next(x for x in rows if x["kind"]=="fq" and x.get("root"))
 def edt_receipt(log,k,role):
     rows=[x for x in log.splitlines() if "WBD_M0_TCP_EDT " in x]
-    if ARM=="MERGE" or (ARM in OPT240_ARMS and k=="N"):
+    if ARM in ("MERGE","MERGE2","MERGE3") or (ARM in OPT240_ARMS and k=="N"):
         vals=[dict(re.findall(r"(\w+)=(\d+)",x)) for x in rows]
         if not vals:return {"valid":False,"enabled":True}
         timed=sum(int(x["timed_copied"]) for x in vals);planned=sum(int(x["planned_copied"]) for x in vals)
@@ -228,7 +228,7 @@ def ready_receipt(log):
     # Historical candidates predate ready-only grouping; keep the actual
     # existing TUN GSO lines in native_counters, do not require a new feature.
     rows=[x for x in log.splitlines() if "WBD_M0_LOCAL_READY_GROUP " in x]
-    if ARM=="MERGE" or ARM in OPT240_ARMS:
+    if ARM in ("MERGE","MERGE2","MERGE3") or ARM in OPT240_ARMS:
         vals=[dict(re.findall(r"(\w+)=(\d+)",x)) for x in rows]
         joins=sum(int(x["joins"]) for x in vals);segments=sum(int(x["segments"]) for x in vals)
         return {"valid":bool(vals) and segments>0,"enabled":True,"joins":joins,"segments":segments,"rows":rows}
@@ -392,7 +392,7 @@ def probe_receipt(log,leg,k,i):
     marker="WBD_M0_BBR " if k in ("D","V","W","Y") else "WBD_M0_BBR1 "
     bbr=[x for x in log.splitlines() if marker in x and "leg="+leg+" " in x]
     mode=2 if leg=="server-middle" and k not in ("E","F","G","H","I","J") else 0
-    if ARM=="MERGE":
+    if ARM in ("MERGE","MERGE2","MERGE3"):
         client=leg=="client-middle"
         ack2=[x for x in log.splitlines() if "WBD_M0_ACK2 " in x and "leg="+leg+" " in x]
         paws=[x for x in log.splitlines() if "WBD_M0_PAWS " in x and "leg="+leg+" " in x]
@@ -598,7 +598,7 @@ def client():
             "loss_target_pct_per_direction":LOSS,"loss_model":"Gilbert-Elliott" if NET in ("internet","ge-fixed","ge-forward","ge-heavy","ge-severe") else "IID","jitter_model":{"ge-heavy":"paretonormal 50% corr; 40/30ms; time-sorted netem","ge-severe":"paretonormal 50% corr; 80/60ms; time-sorted netem","iid-heavy":"paretonormal 50% corr; 40/30ms; time-sorted netem","internet":"paretonormal 50% corr; 15/10ms; time-sorted netem","ge-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-jitter":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-reverse":"paretonormal 50% corr; 0/10ms; time-sorted netem","iid-ordered":"paretonormal 50% corr; 15/10ms; 10gbit netem rate deadline clamp"}.get(NET,"fixed delay"),"network_profile":("per-arm" if ARM in PAWS_ARMS else NET),"network_profile_by_arm":{k:network_for(i) for i,k in enumerate(ORDER)},
             "edt_product_enabled_by_arm":{k:ARM in OPT240_ARMS and k=="N" for k in ORDER},"endpoint_wan_qdisc":"fq all arms","server_middle_ack_ratio":2,"client_middle_ack_ratio_by_arm":{k:int(ack_for(k)) for k in ORDER if k not in ("A","A0")},"client_ready_group_by_arm":{k:ARM in OPT240_ARMS and k=="N" for k in ORDER},"linux_ack2_by_arm":{k:ARM in OPT240_ARMS and k=="N" for k in ORDER},"order":list(ORDER),**({"server_rack_keep_reo_window_by_arm":{"B":False,"K":True},"client_rack_keep_reo_window_by_arm":{"B":False,"K":False}} if ARM=="ABK" else {}),"profiles":{k:PROFILES[k] for k in SOURCES},
             "status":("MEASURED_SACK_FACTOR" if ARM in (*SACK_ARMS,"BACKLOG120") else ("MEASURED_WEAK_HISTORY_ABC" if ARM=="ABC" else ("MEASURED_WEAK_HISTORY_ABK" if ARM=="ABK" else ("MEASURED_WEAK_HISTORY_TRACE" if ARM=="TRACE" else ("MEASURED_WEAK_HISTORY_V3" if ARM=="V3" else ("MEASURED_WEAK_HISTORY_AB_LIVE_ONLY" if ARM in ("I","J") else "MEASURED_WEAK_HISTORY_AB")))))) if complete else "INCOMPLETE","rows":rows}
-        if ARM=="MERGE":
+        if ARM in ("MERGE","MERGE2","MERGE3"):
             summary.update(status="MEASURED_MERGE_COMPARISON" if complete else "INCOMPLETE",
                            initial_rust_bbr_pacing_bytes_s={k:75000000 for k in ORDER},
                            edt_product_enabled_by_arm={k:True for k in ORDER},

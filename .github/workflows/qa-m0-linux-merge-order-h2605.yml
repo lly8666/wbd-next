@@ -1,0 +1,22 @@
+name: M0 H2605 native Linux weak merge counterbalanced order
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-linux-merge-order-h2605.yml']
+permissions: {contents: read, actions: read, id-token: write}
+jobs:
+  linux-merge:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {arm: MERGE2, suffix: '-m2'}
+          - {arm: MERGE3, suffix: '-m3'}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: ${{ matrix.arm }}
+      loss: 1
+      network: iid-fixed
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit

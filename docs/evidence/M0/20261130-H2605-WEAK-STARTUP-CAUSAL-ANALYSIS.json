@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "2798bb654e46d39fe7898aa526f852d43f309a1c",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "scope": "H2603 original per-second server/client logs + H2602 WSL and native receipts; sample indices from each connection's first INFO, not cross-host clock subtraction",
+  "same_core_blob_count": 35,
+  "changed_core_blobs": 0,
+  "one_percent": {
+    "server_info_samples": [
+      {
+        "arm": "PRE",
+        "sample9_wnd": 27162624,
+        "sample10_wnd": 27162624,
+        "sample12_bw": 46502790,
+        "sample12_pacing": 132898071,
+        "first_retrans_sample": 2
+      },
+      {
+        "arm": "MERGED",
+        "sample9_wnd": 13197312,
+        "sample10_wnd": 42977280,
+        "sample12_bw": 13939185,
+        "sample12_pacing": 13799793,
+        "first_retrans_sample": 2,
+        "probe_bw_sample": 8
+      },
+      {
+        "arm": "POST",
+        "sample8_flight": 3569354,
+        "sample8_wnd": 3569664,
+        "sample9_wnd": 3788800,
+        "sample10_wnd": 3694592,
+        "sample12_bw": 6959459,
+        "sample12_pacing": 6889864,
+        "first_retrans_sample": 1,
+        "probe_bw_sample": 12
+      }
+    ],
+    "client_rcvbuf_sample10": [
+      27161228,
+      13198016,
+      3838792
+    ],
+    "client_rcvbuf_sample12": [
+      59546558,
+      42976940,
+      3838792
+    ],
+    "client_ooo_readable": "recv_queued=0 early samples, local app ACK progress; no sustained local readable backlog demonstrated",
+    "owner_post": "START TAKE RELEASE STOP once; no observed promotion",
+    "interpretation": "Observed receiver-window-limited early growth followed by low BBR bandwidth estimate and ProbeBw. Different initial random loss/arrival sequence may cause divergence; unchanged core and one ordered sample cannot attribute to merge."
+  },
+  "wsl": {
+    "run": 46289435669,
+    "artifacts": [
+      {
+        "id": 15321463956,
+        "sha256": "80f04a4b58cb68d0f722d099edb3b35ed17c58ef495f7ae42122e9548b78bd60"
+      },
+      {
+        "id": 15321033116,
+        "sha256": "47604858f739732172016aa6b58adb25e3f5b1f2e5ed05ab5e3056f4d91a07c7"
+      },
+      {
+        "id": 15322100318,
+        "sha256": "6b29b4c69bf7049afd7e63de13daab392404796237c1e9e710c467add671b792"
+      }
+    ],
+    "kernel_native_srtt_sample4_ms": 401.012,
+    "kernel_wsl_linux_srtt_sample4_ms": 993.764,
+    "win_wsl_srtt_sample4_ms": 997.984,
+    "zero_A_srtt_sample4_ms": 990.812,
+    "configured_oneway_ms": 200,
+    "actual_qdisc_readback_verified": true,
+    "note": "No underlay ping measured in old WSL fixture. Compare bare IP and existing EDT on/off before attributing to host or send timestamp."
+  },
+  "limits": [
+    "BBR phase transition observed; trigger exact per-round rate samples not retained",
+    "Initial loss draws differ; cannot infer deterministic merge impact",
+    "No production change or new algorithm acceptance"
+  ]
+}

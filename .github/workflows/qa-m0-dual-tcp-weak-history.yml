@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$WBD_M0_WEAK_ARM" in
-            MERGE) run=46263405604; source=61347383504b1b4d1e6d868dabbce166f01980c0; artifact=15311406380;;
+            MERGE|MERGE2|MERGE3) run=46263405604; source=61347383504b1b4d1e6d868dabbce166f01980c0; artifact=15311406380;;
             B|ABC|ABK|M) run=46120199788; source=172fca30ceb2ed9b0840465d5d24ab7b009bc13d; artifact=15253986117;;
             C) run=46128656990; source=a8a8358f65f90d40e7f7e61593e7333a21f1fb92; artifact=15256882872;;
             D) run=46134184084; source=cdd60c2d554a469db1dcb19351e88ebe4d65239b; artifact=15259306040;;
@@ -101,7 +101,7 @@ jobs:
             test "$(gh run view 46128656990 -R "$GITHUB_REPOSITORY" --json conclusion --jq .conclusion)" = success
             test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46128656990/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')" = 15256882872
           fi
-          if test "$WBD_M0_WEAK_ARM" = MERGE; then
+          if [[ "$WBD_M0_WEAK_ARM" == MERGE* ]]; then
             old=46255370188
             extra=46265376707
             test "$(gh run view "$old" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "1c207414ad859dc05c4d481e1570171f34861176 success"
@@ -254,7 +254,7 @@ jobs:
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables iperf3 iputils-ping ethtool openssl tcpdump
           mkdir -p bundles/A bundles/B
-          if test "$WBD_M0_WEAK_ARM" = MERGE; then
+          if [[ "$WBD_M0_WEAK_ARM" == MERGE* ]]; then
             gh run download "${{ needs.prepare.outputs.baseline_run }}" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D bundles/A
           else
             gh run download "${{ needs.prepare.outputs.baseline_run }}" -R "$GITHUB_REPOSITORY" -n frozen-arm-splice-A -D bundles/A
@@ -265,7 +265,7 @@ jobs:
             mkdir -p bundles/C
             gh run download 46128656990 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D bundles/C
             legs="A B C"
-          elif test "$WBD_M0_WEAK_ARM" = V3 || test "$WBD_M0_WEAK_ARM" = MERGE; then
+          elif test "$WBD_M0_WEAK_ARM" = V3 || [[ "$WBD_M0_WEAK_ARM" == MERGE* ]]; then
             mkdir -p bundles/C
             gh run download "${{ needs.prepare.outputs.extra_run }}" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D bundles/C
             legs="A B C"
@@ -274,13 +274,13 @@ jobs:
             tar -C "bundles/$leg" -xf "bundles/$leg/bundle.tar"
             (cd "bundles/$leg" && sha256sum -c SHA256SUMS)
           done
-          if test "$WBD_M0_WEAK_ARM" = MERGE; then
+          if [[ "$WBD_M0_WEAK_ARM" == MERGE* ]]; then
             test "$(jq -r .source_sha bundles/A/manifest.json)" = "1c207414ad859dc05c4d481e1570171f34861176"
           else
             test "$(jq -r .source_sha bundles/A/manifest.json)" = "26b11e2da236e909b73f461964c52d5a86d42dca"
           fi
           case "$WBD_M0_WEAK_ARM" in
-            MERGE) source=61347383504b1b4d1e6d868dabbce166f01980c0;;
+            MERGE|MERGE2|MERGE3) source=61347383504b1b4d1e6d868dabbce166f01980c0;;
             B|ABC|ABK|M) source=172fca30ceb2ed9b0840465d5d24ab7b009bc13d;;
             C) source=a8a8358f65f90d40e7f7e61593e7333a21f1fb92;;
             D) source=cdd60c2d554a469db1dcb19351e88ebe4d65239b;;
@@ -303,7 +303,7 @@ jobs:
           if test "$WBD_M0_WEAK_ARM" = ABC; then
             test "$(jq -r .source_sha bundles/C/manifest.json)" = "a8a8358f65f90d40e7f7e61593e7333a21f1fb92"
             test "$(jq -r .architecture bundles/C/manifest.json)" = aarch64
-          elif test "$WBD_M0_WEAK_ARM" = MERGE; then
+          elif [[ "$WBD_M0_WEAK_ARM" == MERGE* ]]; then
             test "$(jq -r .source_sha bundles/C/manifest.json)" = "f3cbdccc9b66d3df109d0374fa2be85946b873ea"
             test "$(jq -r .architecture bundles/C/manifest.json)" = aarch64
           elif test "$WBD_M0_WEAK_ARM" = V3; then
@@ -406,7 +406,7 @@ jobs:
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables iperf3 iputils-ping ethtool openssl tcpdump
           mkdir -p bundles/A bundles/B
-          if test "$WBD_M0_WEAK_ARM" = MERGE; then
+          if [[ "$WBD_M0_WEAK_ARM" == MERGE* ]]; then
             gh run download "${{ needs.prepare.outputs.baseline_run }}" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D bundles/A
           else
             gh run download "${{ needs.prepare.outputs.baseline_run }}" -R "$GITHUB_REPOSITORY" -n frozen-arm-splice-A -D bundles/A
@@ -417,7 +417,7 @@ jobs:
             mkdir -p bundles/C
             gh run download 46128656990 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D bundles/C
             legs="A B C"
-          elif test "$WBD_M0_WEAK_ARM" = V3 || test "$WBD_M0_WEAK_ARM" = MERGE; then
+          elif test "$WBD_M0_WEAK_ARM" = V3 || [[ "$WBD_M0_WEAK_ARM" == MERGE* ]]; then
             mkdir -p bundles/C
             gh run download "${{ needs.prepare.outputs.extra_run }}" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D bundles/C
             legs="A B C"
@@ -426,13 +426,13 @@ jobs:
             tar -C "bundles/$leg" -xf "bundles/$leg/bundle.tar"
             (cd "bundles/$leg" && sha256sum -c SHA256SUMS)
           done
-          if test "$WBD_M0_WEAK_ARM" = MERGE; then
+          if [[ "$WBD_M0_WEAK_ARM" == MERGE* ]]; then
             test "$(jq -r .source_sha bundles/A/manifest.json)" = "1c207414ad859dc05c4d481e1570171f34861176"
           else
             test "$(jq -r .source_sha bundles/A/manifest.json)" = "26b11e2da236e909b73f461964c52d5a86d42dca"
           fi
           case "$WBD_M0_WEAK_ARM" in
-            MERGE) source=61347383504b1b4d1e6d868dabbce166f01980c0;;
+            MERGE|MERGE2|MERGE3) source=61347383504b1b4d1e6d868dabbce166f01980c0;;
             B|ABC|ABK|M) source=172fca30ceb2ed9b0840465d5d24ab7b009bc13d;;
             C) source=a8a8358f65f90d40e7f7e61593e7333a21f1fb92;;
             D) source=cdd60c2d554a469db1dcb19351e88ebe4d65239b;;
@@ -455,7 +455,7 @@ jobs:
           if test "$WBD_M0_WEAK_ARM" = ABC; then
             test "$(jq -r .source_sha bundles/C/manifest.json)" = "a8a8358f65f90d40e7f7e61593e7333a21f1fb92"
             test "$(jq -r .architecture bundles/C/manifest.json)" = aarch64
-          elif test "$WBD_M0_WEAK_ARM" = MERGE; then
+          elif [[ "$WBD_M0_WEAK_ARM" == MERGE* ]]; then
             test "$(jq -r .source_sha bundles/C/manifest.json)" = "f3cbdccc9b66d3df109d0374fa2be85946b873ea"
             test "$(jq -r .architecture bundles/C/manifest.json)" = aarch64
           elif test "$WBD_M0_WEAK_ARM" = V3; then
