@@ -1,0 +1,29 @@
+name: M0 H2576 Linux SACK feedback parity, two triplets
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-linux-sack-batch-h2576.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2576-linux-sack
+  cancel-in-progress: false
+jobs:
+  paired:
+    name: ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {scenario: L1-forward, suffix: '-l1', arm: LSACK, network: iid-forward, loss: 1}
+          - {scenario: L2-original, suffix: '-l2', arm: LSACK, network: internet, loss: 1}
+          - {scenario: L3-fixed, suffix: '-l3', arm: LSACK, network: iid-fixed, loss: 1}
+          - {scenario: L4-reverse-order, suffix: '-l4', arm: LSACKREV, network: iid-forward, loss: 1}
+          - {scenario: L5-coverage, suffix: '-l5', arm: LSACKDIAG, network: iid-forward, loss: 1}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: ${{ matrix.arm }}
+      loss: ${{ matrix.loss }}
+      network: ${{ matrix.network }}
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit

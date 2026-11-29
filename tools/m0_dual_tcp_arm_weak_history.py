@@ -14,10 +14,11 @@ ARM=os.environ["WBD_M0_WEAK_ARM"]
 LOSS=float(os.environ["WBD_M0_WEAK_LOSS"])
 NET=os.environ.get("WBD_M0_WEAK_NET","internet")
 assert NET in ("internet","ge-fixed","iid-fixed","iid-jitter","iid-forward","iid-reverse","iid-ordered")
-SACK_ARMS=("SACK","SACKDIAG","SACKZERO")
-SACK_LEGS=("R","S","F1","X")
+LINUX_SACK_ARMS=("LSACK","LSACKREV","LSACKDIAG")
+SACK_ARMS=("SACK","SACKDIAG","SACKZERO",*LINUX_SACK_ARMS)
+SACK_LEGS=("R","S","F1","X","L")
 assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) and LOSS in (0.,1.,3.,5.)
-ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A",*SACK_LEGS),"SACKDIAG":("A",*SACK_LEGS),"SACKZERO":("A","R","F1")}.get(ARM,("A",ARM))
+ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A","R","S","F1","X"),"SACKDIAG":("A","R","S","F1","X"),"SACKZERO":("A","R","F1"),"LSACK":("A","R","L"),"LSACKREV":("A","L","R"),"LSACKDIAG":("A","R","L")}.get(ARM,("A",ARM))
 DURATION=180 if ARM in ("ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) else 60
 CASES=tuple(range(len(ORDER)))
 PROFILES={"A":"frozen-linux-kernel-bbr-splice",
@@ -38,7 +39,7 @@ PROFILES={"A":"frozen-linux-kernel-bbr-splice",
     "R":"current-BBR1-compress-on-recent",
     "S":"current-BBR1-compress-off-recent",
     "F1":"current-BBR1-compress-on-rotate",
-    "X":"current-BBR1-compress-off-rotate"}
+    "X":"current-BBR1-compress-off-rotate","L":"linux-v7-SACK-flush-before-promotion"}
 PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "C":"a8a8358f65f90d40e7f7e61593e7333a21f1fb92",
     "D":"cdd60c2d554a469db1dcb19351e88ebe4d65239b",
@@ -51,7 +52,7 @@ PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "K":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "T":os.environ["GITHUB_SHA"],"U":os.environ["GITHUB_SHA"],
     "V":"1c457813f843a3b05c13eb38eeea454d3bcca755","W":os.environ["GITHUB_SHA"],
-    **{k:"04d9474eddb7921049df5bc03ed4ec7e2fdae0c6" for k in SACK_LEGS}}
+    **{k:(os.environ["GITHUB_SHA"] if ARM in LINUX_SACK_ARMS else "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6") for k in SACK_LEGS}}
 BASELINE_SOURCE="26b11e2da236e909b73f461964c52d5a86d42dca"
 SOURCES={"A":BASELINE_SOURCE,**{k:PRODUCT_SOURCE[k] for k in ORDER[1:]}}
 def dual(i):return i>=0 and ORDER[i]!="A"
@@ -63,7 +64,7 @@ def ack_for(k):return "2"
 def profile(i,k):return PROFILES[k]
 def compress(k):return None if k=="A" else ("0" if k in ("S","X") else "1")
 def rotate(k):return k in ("F1","X")
-def sack_sampling_enabled(k):return ARM in ("SACKDIAG","SACKZERO") and k in SACK_LEGS
+def sack_sampling_enabled(k):return ARM in ("SACKDIAG","SACKZERO","LSACKDIAG") and k in SACK_LEGS
 def offer(i):return None
 def target_bytes(i):return None
 def profile_env(k,server):
@@ -72,7 +73,8 @@ def profile_env(k,server):
         return ["WBD_M0_MIDDLE_CC=bbr1","WBD_M0_TRACE_RETRANS=0","WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0",
                 "WBD_M0_SACK_COMPRESS="+("1" if server else compress(k)),
                 "WBD_M0_SACK_ROTATE="+("1" if not server and rotate(k) else "0"),
-                "WBD_M0_SACK_SAMPLE="+("1" if sack_sampling_enabled(k) else "0")]+(["WBD_M0_NATIVE_FEEDBACK=service"] if server else [])
+                "WBD_M0_SACK_SAMPLE="+("1" if sack_sampling_enabled(k) else "0"),
+                "WBD_M0_SACK_LINUX="+("1" if k=="L" and not server else "0")]+(["WBD_M0_NATIVE_FEEDBACK=service"] if server else [])
     cc="bbr3" if k in ("D","V","W") else "bbr1"
     seed=["WBD_M0_BBR3_INITIAL_600M=1"] if k in ("D","V","W") else (["WBD_M0_BBR1_INITIAL_600M=1"] if k=="C" else [])
     return ["WBD_M0_MIDDLE_CC="+cc]+(["WBD_M0_TRACE_RETRANS="+("1" if k=="U" else "0"),"WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0"] if ARM in ("TRACE","V3") else [])+(["WBD_M0_RACK_KEEP_WINDOW="+("1" if k=="K" and server else "0")] if ARM=="ABK" else [])+(["WBD_M0_LINUX_PARITY=1"] if k in ("I","J") else [])+seed+(["WBD_M0_NATIVE_FEEDBACK=service"] if server and k not in ("E","F","G","H","I","J") else [])
@@ -305,6 +307,16 @@ def control(path,body=None):
     finally:c.close()
 def relay(action,loss=0,delay=0):return h.remote(peer("relay"),action,loss,delay,NET)
 def shape(loss,delay):return relay("impair",loss,delay)
+def kernel_sack_delta(a,b):
+    # Existing nstat -az receipts are netns-wide, not per-Middle-socket.
+    # Preserve raw receipts and only compare available named counters.
+    def read(x):
+        r=x["linux_segments"]["nstat"]
+        assert r["rc"]==0
+        return {v[0]:int(v[1]) for l in r["stdout"].splitlines() if len(v:=l.split())>=2 and v[1].isdigit()}
+    x,y=read(a),read(b)
+    wanted=("TcpExtTCPAckCompressed","TcpExtTCPOFOQueue","TcpExtTCPOFOMerge","TcpExtTCPOFODrop","TcpExtTCPDSACKOfoSent","TcpExtTCPDSACKOldSent","TcpExtDelayedACKs","TcpExtDelayedACKLocked","TcpExtTCPRcvCoalesce","TcpInSegs","TcpOutSegs","TcpRetransSegs")
+    return {k:y[k]-x[k] for k in wanted if k in x and k in y}
 def delta(a,b,gib):
     result={}
     for k in ("product","tailscaled"):
@@ -351,7 +363,11 @@ def probe_receipt(log,leg,k,i):
     if ARM in SACK_ARMS:
         valid=valid and all((" sack_rotate="+str(leg=="client-middle" and rotate(k)).lower()+" ") in x and (" sack_sample="+str(sack_sampling_enabled(k)).lower()+" ") in x for x in rows)
         valid=valid and not any("WBD_M0_RETRANS_TRACE" in x for x in log.splitlines())
-    return {"valid":valid,"cc":rust_cc(i),"native_feedback_mode":mode,"ack_ratio":2,"initial_pacing_rate":seed,"tcp_info_rows":len(rows),"bbr_rows":len(bbr),**({"sack_compress":leg=="server-middle" or compress(k)=="1","sack_rotate":leg=="client-middle" and rotate(k),"sack_sample":sack_sampling_enabled(k)} if ARM in SACK_ARMS else {}),**({"rack_keep_reo_window":k=="K" and leg=="server-middle"} if ARM=="ABK" else {})}
+    if ARM in LINUX_SACK_ARMS:
+        valid=valid and all((" sack_linux="+str(k=="L" and leg=="client-middle").lower()+" ") in x for x in rows)
+        merge=[x for x in log.splitlines() if "WBD_M0_SACK_MERGE " in x and "leg="+leg+" " in x]
+        valid=valid and bool(merge) and all((" linux="+str(k=="L" and leg=="client-middle").lower()+" ") in x for x in merge)
+    return {"valid":valid,"cc":rust_cc(i),"native_feedback_mode":mode,"ack_ratio":2,"initial_pacing_rate":seed,"tcp_info_rows":len(rows),"bbr_rows":len(bbr),**({"sack_compress":leg=="server-middle" or compress(k)=="1","sack_rotate":leg=="client-middle" and rotate(k),"sack_sample":sack_sampling_enabled(k),"sack_linux":k=="L" and leg=="client-middle"} if ARM in SACK_ARMS else {}),**({"rack_keep_reo_window":k=="K" and leg=="server-middle"} if ARM=="ABK" else {})}
 def client_case(i):
     k=ORDER[i] if i>=0 else "bare"
     d=OUT/("case-"+str(i));d.mkdir()
@@ -420,6 +436,8 @@ def client_case(i):
         post=snapshot("client");save(d/"client-after.json",post)
         after=control("/sample");save(d/"server-after.json",after)
         relay_after=relay("snapshot");save(d/"relay-after.json",relay_after)
+        if ARM in LINUX_SACK_ARMS:
+            row["kernel_sack_delta"]={"scope":"namespace-wide; includes local sockets","client":kernel_sack_delta(pre,post),"server":kernel_sack_delta(before,after)}
         observed={}
         for role in ("client","server"):
             old=next(q for q in relay_before[role]["qdisc"] if q["kind"]=="netem")

@@ -175,10 +175,16 @@ impl RecvBuf {
 
     /// Insert `data` at sequence `seq`. Returns the number of new
     /// in-order bytes added (now available via `read`).
-    pub fn insert(&mut self, mut seq: u32, data: &[u8]) -> usize {
+    pub fn insert(&mut self, seq: u32, data: &[u8]) -> usize {
+        self.insert_sack(seq,data,true).0
+    }
+
+    /// Retain the bytes first; the caller may send an ACK using the old
+    /// SACK ordering before promoting a newly changed OFO block.
+    pub(crate) fn insert_sack(&mut self, mut seq: u32, data: &[u8], promote:bool) -> (usize,bool) {
         self.dup = None;
         if data.is_empty() {
-            return 0;
+            return (0,false);
         }
 
         // Work on a window into the slice that we can shrink.
@@ -196,7 +202,7 @@ impl RecvBuf {
             };
             self.note_dup(seq, dup_end);
             if overlap >= (end - start) {
-                return 0;
+                return (0,false);
             }
             start += overlap;
             seq = self.nxt;
@@ -216,7 +222,7 @@ impl RecvBuf {
             if seq_after(end_seq, right_edge) {
                 let trim = end_seq.wrapping_sub(right_edge) as usize;
                 if trim >= (end - start) {
-                    return 0;
+                    return (0,false);
                 }
                 end -= trim;
                 end_seq = right_edge;
@@ -236,7 +242,7 @@ impl RecvBuf {
             self.nxt = end_seq;
             self.nxt_off += slice.len() as u64;
             self.merge_ooo();
-            return slice.len();
+            return (slice.len(),false);
         }
 
         self.insert_ooo(seq, slice);
@@ -253,8 +259,8 @@ impl RecvBuf {
             #[cfg(feature="m0_v4_probe")]
             { self.m0_pruned_bytes += e.data.len() as u64; }
         }
-        self.note_recent(seq);
-        0
+        if promote { self.note_recent(seq); }
+        (0,true)
     }
 
     /// Record `[left, right)` as received twice, unless a range already
@@ -293,7 +299,7 @@ impl RecvBuf {
 
     /// Record that the range holding `seq` was just extended, displacing any
     /// older mark for the same range (ranges merge, so two marks can meet).
-    fn note_recent(&mut self, seq: u32) {
+    pub(crate) fn note_recent(&mut self, seq: u32) {
         let Some(range) = self.range_of(seq) else {
             return; // pruned as soon as it arrived
         };
@@ -547,6 +553,34 @@ impl RecvBuf {
             if !out.contains(&b) {
                 out.push(b);
             }
+        }
+        out
+    }
+
+    /// Linux v7.0 expects the first two SACK blocks to be reported
+    /// reliably. A change outside those two may displace an owed report.
+    /// Return whether this is a new block (true) or promotion of an older
+    /// block (false). Inspect only the existing bounded recent marks.
+    pub(crate) fn sack_promotion_flush(&self,left:u32,right:u32)->Option<bool>{
+        let mut n=0;
+        for e in self.recent.iter().filter_map(|&s|self.range_of(s)){
+            if !seq_before(right,e.seq)&&!seq_after(left,e.end()){
+                return (n>=2).then_some(false);
+            }
+            n+=1;
+        }
+        (n>=2).then_some(true)
+    }
+
+    /// The selected list, without synthesizing additional reports from
+    /// older OFO entries. Resolve marks against retained bytes so pruned
+    /// or cumulatively delivered data cannot be SACKed.
+    pub(crate) fn sack_recent_blocks(&self,max:usize)->Vec<SackBlock>{
+        let mut out=Vec::with_capacity(max);
+        for e in self.recent.iter().filter_map(|&s|self.range_of(s)){
+            let b=SackBlock{left:e.seq,right:e.end()};
+            if !out.contains(&b){out.push(b);}
+            if out.len()==max{break;}
         }
         out
     }
