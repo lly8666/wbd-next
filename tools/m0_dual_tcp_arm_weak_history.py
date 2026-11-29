@@ -13,13 +13,14 @@ N=h.NODE;ORIGIN=fixture.ORIGIN
 ARM=os.environ["WBD_M0_WEAK_ARM"]
 LOSS=float(os.environ["WBD_M0_WEAK_LOSS"])
 NET=os.environ.get("WBD_M0_WEAK_NET","internet")
-assert NET in ("internet","ge-fixed","iid-fixed","iid-jitter","iid-forward","iid-reverse","iid-ordered")
-ACK120_ARMS=("ACK120","ACKREV120","ACKDIAG120")
+assert NET in ("internet","ge-fixed","ge-forward","iid-fixed","iid-jitter","iid-forward","iid-reverse","iid-ordered")
+PAWS_ARMS=("PAWS120","PAWSREV120")
+ACK120_ARMS=("ACK120","ACKREV120","ACKDIAG120",*PAWS_ARMS)
 LINUX_SACK_ARMS=("LSACK","LSACKREV","LSACKDIAG",*ACK120_ARMS)
 SACK_ARMS=("SACK","SACKDIAG","SACKZERO",*LINUX_SACK_ARMS)
-SACK_LEGS=("R","S","F1","X","L","Q")
+SACK_LEGS=("R","S","F1","X","L","Q","P")
 assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3","BACKLOG120",*SACK_ARMS) and LOSS in (0.,1.,3.,5.)
-ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A","R","S","F1","X"),"SACKDIAG":("A","R","S","F1","X"),"SACKZERO":("A","R","F1"),"LSACK":("A","R","L"),"LSACKREV":("A","L","R"),"LSACKDIAG":("A","R","L"),"ACK120":("A","L","Q"),"ACKREV120":("A","Q","L"),"ACKDIAG120":("A","L","Q"),"BACKLOG120":("A","A0")}.get(ARM,("A",ARM))
+ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A","R","S","F1","X"),"SACKDIAG":("A","R","S","F1","X"),"SACKZERO":("A","R","F1"),"LSACK":("A","R","L"),"LSACKREV":("A","L","R"),"LSACKDIAG":("A","R","L"),"ACK120":("A","L","Q"),"ACKREV120":("A","Q","L"),"ACKDIAG120":("A","L","Q"),"BACKLOG120":("A","A0"),"PAWS120":("A","P","Q"),"PAWSREV120":("A","Q","P")}.get(ARM,("A",ARM))
 DURATION=120 if ARM in (*ACK120_ARMS,"BACKLOG120") else 180 if ARM in ("ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) else 60
 CASES=tuple(range(len(ORDER)))
 PROFILES={"A":"frozen-linux-kernel-bbr-splice","A0":"same-splice-client-backlog-ack-defer-off",
@@ -40,7 +41,7 @@ PROFILES={"A":"frozen-linux-kernel-bbr-splice","A0":"same-splice-client-backlog-
     "R":"current-BBR1-compress-on-recent",
     "S":"current-BBR1-compress-off-recent",
     "F1":"current-BBR1-compress-on-rotate",
-    "X":"current-BBR1-compress-off-rotate","L":"linux-v7-SACK-flush-before-promotion","Q":"linux-SACK-no-reregister-tail-timer"}
+    "X":"current-BBR1-compress-off-rotate","L":"linux-v7-SACK-flush-before-promotion","Q":"linux-SACK-no-reregister-tail-timer","P":"same-Q-reverse-jitter-zero"}
 PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "C":"a8a8358f65f90d40e7f7e61593e7333a21f1fb92",
     "D":"cdd60c2d554a469db1dcb19351e88ebe4d65239b",
@@ -75,8 +76,8 @@ def profile_env(k,server):
                 "WBD_M0_SACK_COMPRESS="+("1" if server else compress(k)),
                 "WBD_M0_SACK_ROTATE="+("1" if not server and rotate(k) else "0"),
                 "WBD_M0_SACK_SAMPLE="+("1" if sack_sampling_enabled(k) else "0"),
-                "WBD_M0_SACK_LINUX="+("1" if k in ("L","Q") and not server else "0"),
-                "WBD_M0_SACK_NO_REREGISTER="+("1" if k=="Q" and not server else "0")]+(["WBD_M0_NATIVE_FEEDBACK=service"] if server else [])
+                "WBD_M0_SACK_LINUX="+("1" if k in ("L","Q","P") and not server else "0"),
+                "WBD_M0_SACK_NO_REREGISTER="+("1" if k in ("Q","P") and not server else "0")]+(["WBD_M0_NATIVE_FEEDBACK=service"] if server else [])
     cc="bbr3" if k in ("D","V","W") else "bbr1"
     seed=["WBD_M0_BBR3_INITIAL_600M=1"] if k in ("D","V","W") else (["WBD_M0_BBR1_INITIAL_600M=1"] if k=="C" else [])
     return ["WBD_M0_MIDDLE_CC="+cc]+(["WBD_M0_TRACE_RETRANS="+("1" if k=="U" else "0"),"WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0"] if ARM in ("TRACE","V3") else [])+(["WBD_M0_RACK_KEEP_WINDOW="+("1" if k=="K" and server else "0")] if ARM=="ABK" else [])+(["WBD_M0_LINUX_PARITY=1"] if k in ("I","J") else [])+seed+(["WBD_M0_NATIVE_FEEDBACK=service"] if server and k not in ("E","F","G","H","I","J") else [])
@@ -307,8 +308,14 @@ def control(path,body=None):
         if r.status!=200:raise RuntimeError((r.status,raw[:500]))
         return json.loads(raw)
     finally:c.close()
-def relay(action,loss=0,delay=0):return h.remote(peer("relay"),action,loss,delay,NET)
-def shape(loss,delay):return relay("impair",loss,delay)
+def network_for(i):
+    if ARM in PAWS_ARMS and i>=0:
+        k=ORDER[i]
+        if k=="P":return "ge-forward"
+        if k=="Q":return "internet"
+    return NET
+def relay(action,loss=0,delay=0,network=None):return h.remote(peer("relay"),action,loss,delay,network or NET)
+def shape(loss,delay,network=None):return relay("impair",loss,delay,network)
 def kernel_sack_delta(a,b):
     # Existing nstat -az receipts are netns-wide, not per-Middle-socket.
     # Preserve raw receipts and only compare available named counters.
@@ -366,12 +373,16 @@ def probe_receipt(log,leg,k,i):
         valid=valid and all((" sack_rotate="+str(leg=="client-middle" and rotate(k)).lower()+" ") in x and (" sack_sample="+str(sack_sampling_enabled(k)).lower()+" ") in x for x in rows)
         valid=valid and not any("WBD_M0_RETRANS_TRACE" in x for x in log.splitlines())
     if ARM in LINUX_SACK_ARMS:
-        valid=valid and all((" sack_linux="+str(k in ("L","Q") and leg=="client-middle").lower()+" ") in x for x in rows)
+        valid=valid and all((" sack_linux="+str(k in ("L","Q","P") and leg=="client-middle").lower()+" ") in x for x in rows)
         merge=[x for x in log.splitlines() if "WBD_M0_SACK_MERGE " in x and "leg="+leg+" " in x]
-        valid=valid and bool(merge) and all((" linux="+str(k in ("L","Q") and leg=="client-middle").lower()+" ") in x for x in merge)
+        valid=valid and bool(merge) and all((" linux="+str(k in ("L","Q","P") and leg=="client-middle").lower()+" ") in x for x in merge)
     if ARM in ACK120_ARMS:
-        valid=valid and all((" sack_no_reregister="+str(k=="Q" and leg=="client-middle").lower()+" ") in x for x in rows)
-    return {"valid":valid,"cc":rust_cc(i),"native_feedback_mode":mode,"ack_ratio":2,"initial_pacing_rate":seed,"tcp_info_rows":len(rows),"bbr_rows":len(bbr),**({"sack_compress":leg=="server-middle" or compress(k)=="1","sack_rotate":leg=="client-middle" and rotate(k),"sack_sample":sack_sampling_enabled(k),"sack_linux":k in ("L","Q") and leg=="client-middle"} if ARM in SACK_ARMS else {}),**({"rack_keep_reo_window":k=="K" and leg=="server-middle"} if ARM=="ABK" else {})}
+        valid=valid and all((" sack_no_reregister="+str(k in ("Q","P") and leg=="client-middle").lower()+" ") in x for x in rows)
+    if ARM in PAWS_ARMS:
+        paws=[x for x in log.splitlines() if "WBD_M0_PAWS " in x and "leg="+leg+" " in x]
+        valid=valid and bool(paws) and all(" pure_new_sack_record=" in x and " pure_seen=" in x for x in paws)
+        valid=valid and all(" relay_pending_limit=131072 " in x for x in rows)
+    return {"valid":valid,"cc":rust_cc(i),"native_feedback_mode":mode,"ack_ratio":2,"initial_pacing_rate":seed,"tcp_info_rows":len(rows),"bbr_rows":len(bbr),**({"sack_compress":leg=="server-middle" or compress(k)=="1","sack_rotate":leg=="client-middle" and rotate(k),"sack_sample":sack_sampling_enabled(k),"sack_linux":k in ("L","Q","P") and leg=="client-middle"} if ARM in SACK_ARMS else {}),**({"rack_keep_reo_window":k=="K" and leg=="server-middle"} if ARM=="ABK" else {})}
 def client_case(i):
     k=ORDER[i] if i>=0 else "bare"
     d=OUT/("case-"+str(i));d.mkdir()
@@ -379,6 +390,7 @@ def client_case(i):
     row={"case":i,"leg":k,"source_sha":SOURCES.get(k),"loss_pct":loss_for(i),"ack_ratio":int(ack_for(k)) if dual(i) else None,"kernel_cc":cc_for(i),"rust_middle_cc":rust_cc(i) if i>=0 else None,"server_ingress_first":dual(i) and k not in ("I","J"),"client_local_gso":dual(i) and k not in ("I","J"),"inbox_slots":1024 if dual(i) and k not in ("I","J") else None,"server_middle_pace_quantum_mss":32 if dual(i) and k not in ("I","J") else None,"offered_bps":offer(i),"target_bytes":target_bytes(i),"experiment":profile(i,k) if i>=0 else "bare","sack_compress":compress(k) if i>=0 else None,"sack_rotate":rotate(k),"sack_sample":sack_sampling_enabled(k),"added_rtt_ms":400,"status":"INCOMPLETE"}
     try:
         shape(0,0)
+        row["network_profile"]=network_for(i)
         set_cc(N,i)
         if ARM in (*ACK120_ARMS,"BACKLOG120"):
             want="0" if k=="A0" else "1"
@@ -401,7 +413,11 @@ def client_case(i):
             route=h.ns(N,"ip","route","get",TARGET).stdout
             assert "dev wbdc0" in route
             (d/"route.txt").write_text(route)
-            save(d/"shape.json",shape(loss_for(i),200));time.sleep(.6)
+            receipt=shape(loss_for(i),200,network_for(i))
+            save(d/"shape.json",receipt)
+            if ARM in PAWS_ARMS:
+                assert receipt["gilbert"] and receipt["jitter_ms_by_egress"]=={"client":15,"server":0 if network_for(i)=="ge-forward" else 10},receipt
+            time.sleep(.6)
         else:save(d/"shape.json",shape(0,200));time.sleep(.6)
         readiness=qualify_direct("client");save(d/"direct-before-app.json",readiness)
         if not all(x["direct"] for x in readiness[-1]["paths"].values()):raise RuntimeError("client direct path not ready before measurement")
@@ -523,7 +539,7 @@ def client():
             "real_three_runner_l3_relay":True,"all_three_distinct_native_machines":distinct,"architecture":"aarch64","added_rtt_ms":400,
             "planned_source_seconds":DURATION,"application_offer":"saturated","outer_mtu":1160,"product_tun_fq_maxrate_mbps":0,
             "initial_rust_bbr_pacing_bytes_s":({k:75000000 if k=="C" else None for k in ORDER[1:]} if ARM=="ABC" else ({"V":75000000,"W":75000000} if ARM=="V3" else (75000000 if ARM in ("C","D") else None))),"kernel_cc":"bbr","server_native_feedback_mode":0 if ARM in ("E","F","G","H","I","J") else 2,"client_native_feedback_mode":0,
-            "loss_target_pct_per_direction":LOSS,"loss_model":"Gilbert-Elliott" if NET in ("internet","ge-fixed") else "IID","jitter_model":{"internet":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-jitter":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-reverse":"paretonormal 50% corr; 0/10ms; time-sorted netem","iid-ordered":"paretonormal 50% corr; 15/10ms; 10gbit netem rate deadline clamp"}.get(NET,"fixed delay"),"network_profile":NET,
+            "loss_target_pct_per_direction":LOSS,"loss_model":"Gilbert-Elliott" if NET in ("internet","ge-fixed","ge-forward") else "IID","jitter_model":{"internet":"paretonormal 50% corr; 15/10ms; time-sorted netem","ge-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-jitter":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-reverse":"paretonormal 50% corr; 0/10ms; time-sorted netem","iid-ordered":"paretonormal 50% corr; 15/10ms; 10gbit netem rate deadline clamp"}.get(NET,"fixed delay"),"network_profile":("per-arm" if ARM in PAWS_ARMS else NET),"network_profile_by_arm":{k:network_for(i) for i,k in enumerate(ORDER)},
             "edt_product_enabled_by_arm":{k:False for k in ORDER},"endpoint_wan_qdisc":"fq all arms","server_middle_ack_ratio":2,"client_middle_ack_ratio_by_arm":{k:int(ack_for(k)) for k in ORDER[1:]},"client_ready_group_by_arm":{k:False for k in ORDER},"order":list(ORDER),**({"server_rack_keep_reo_window_by_arm":{"B":False,"K":True},"client_rack_keep_reo_window_by_arm":{"B":False,"K":False}} if ARM=="ABK" else {}),"profiles":{k:PROFILES[k] for k in SOURCES},
             "status":("MEASURED_SACK_FACTOR" if ARM in (*SACK_ARMS,"BACKLOG120") else ("MEASURED_WEAK_HISTORY_ABC" if ARM=="ABC" else ("MEASURED_WEAK_HISTORY_ABK" if ARM=="ABK" else ("MEASURED_WEAK_HISTORY_TRACE" if ARM=="TRACE" else ("MEASURED_WEAK_HISTORY_V3" if ARM=="V3" else ("MEASURED_WEAK_HISTORY_AB_LIVE_ONLY" if ARM in ("I","J") else "MEASURED_WEAK_HISTORY_AB")))))) if complete else "INCOMPLETE","rows":rows}
         save(OUT/"summary.json",summary)

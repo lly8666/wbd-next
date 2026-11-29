@@ -775,6 +775,8 @@ pub struct Conn {
     #[cfg(feature="m0_v4_probe")]
     m0_sack_merge: [u64;7],
     #[cfg(feature="m0_v4_probe")]
+    m0_paws: [u64;9],
+    #[cfg(feature="m0_v4_probe")]
     m0_sack_samples: Vec<(u32,u32,Instant,u32)>,
     #[cfg(feature="m0_v4_probe")]
     m0_sack_sample_skipped: u64,
@@ -1039,6 +1041,8 @@ impl Conn {
             sack_ack_deferred: 0,
             #[cfg(feature="m0_v4_probe")]
             m0_sack_merge: [0;7],
+            #[cfg(feature="m0_v4_probe")]
+            m0_paws: [0;9],
             #[cfg(feature="m0_v4_probe")]
             m0_sack_samples: Vec::new(),
             #[cfg(feature="m0_v4_probe")]
@@ -1329,6 +1333,8 @@ impl Conn {
         if self.cfg.middle_sack_sample { eprintln!("WBD_M0_SACK_SAMPLE event=live leg={} id={} pending={} skipped={} pruned_bytes={}",leg,id,self.m0_sack_samples.len(),self.m0_sack_sample_skipped,self.recv_buf.as_ref().map_or(0,|r|r.m0_pruned())); }
         #[cfg(feature="m0_v4_probe")]
         eprintln!("WBD_M0_SACK_MERGE wall_ns={} leg={} id={} linux={} deferred={} saved_equivalent={} flush_new={} flush_promote={} flush_timer={} max_pending={} pending={} no_reregister={} suppressed={} tail_timer={} tail_due={} ack_ratio={} limit=44 delay_cap_us=1000 expected_blocks=2",wall_ns,leg,id,self.cfg.middle_sack_linux,self.sack_ack_deferred,self.m0_sack_merge[0],self.m0_sack_merge[1],self.m0_sack_merge[2],self.m0_sack_merge[3],self.m0_sack_merge[4],self.sack_ack_pending,self.cfg.middle_sack_no_reregister,self.m0_sack_merge[5],self.m0_sack_merge[6],self.sack_tail_due,self.middle_ack_ratio());
+        #[cfg(feature="m0_v4_probe")]
+        eprintln!("WBD_M0_PAWS wall_ns={} leg={} id={} pure_seen={} pure_rejected={} other_rejected={} pure_valid_ack={} pure_with_sack={} pure_new_sack_record={} pure_cumulative_advance={} pure_new_sack_or_cumulative={} max_old_ms={}",wall_ns,leg,id,self.m0_paws[0],self.m0_paws[1],self.m0_paws[2],self.m0_paws[3],self.m0_paws[4],self.m0_paws[5],self.m0_paws[6],self.m0_paws[7],self.m0_paws[8]);
         if let Some(bbr)=self.cc.as_bbr(){bbr.m0_probe(leg,id,wall_ns);}
         if let Some(bbr)=self.cc.as_bbr1(){bbr.probe(leg,id,wall_ns);}
     }
@@ -2905,8 +2911,39 @@ impl Conn {
     /// PAWS (RFC 7323 §5), and TS.Recent for the echo. False if `seg`
     /// must be dropped.
     fn check_paws(&mut self, seg: &Segment) -> bool {
+        #[cfg(feature="m0_v4_probe")]
+        let pure=seg.payload.is_empty()&&seg.flags==flags::ACK;
+        #[cfg(feature="m0_v4_probe")]
+        if pure { self.m0_paws[0]+=1; }
         if self.update_timestamp(seg, self.now) {
             return true;
+        }
+        #[cfg(feature="m0_v4_probe")]
+        {
+            if pure {
+                self.m0_paws[1]+=1;
+                if let Some((ts,_))=get_timestamp(&seg.options) {
+                    self.m0_paws[8]=self.m0_paws[8].max(u64::from(self.ts_recent.wrapping_sub(ts)));
+                }
+                if let Some(sb)=self.send_buf.as_ref() {
+                    let una=sb.una();
+                    let nxt=sb.nxt();
+                    let oldest=una.wrapping_sub(self.max_snd_wnd.min(1<<30));
+                    if !seq_after(seg.ack,nxt)&&!seq_before(seg.ack,oldest) {
+                        self.m0_paws[3]+=1;
+                        let blocks=get_sack_blocks(&seg.options);
+                        let cumulative=seq_after(seg.ack,una);
+                        let new_sack=if self.sack_ok&&!blocks.is_empty(){
+                            self.m0_paws[4]+=1;
+                            let rest=&blocks[dsack_block(&blocks,seg.ack).is_some() as usize..];
+                            self.score.m0_sack_new_record(rest,seg.ack)
+                        }else{false};
+                        self.m0_paws[5]+=new_sack as u64;
+                        self.m0_paws[6]+=cumulative as u64;
+                        self.m0_paws[7]+=(new_sack||cumulative) as u64;
+                    }
+                }
+            }else{self.m0_paws[2]+=1;}
         }
         // RFC 7323 §5.3 answers with an ACK, but through the invalid-
         // segment throttle as Linux does: replayed old segments must not
@@ -9322,6 +9359,30 @@ mod tests {
     // The duplicate ACK a PAWS rejection draws goes through the same
     // throttle as other invalid segments (Linux's TCPACKSKIPPEDPAWS):
     // otherwise replayed old segments get an ACK each.
+    #[cfg(feature="m0_v4_probe")]
+    #[test]
+    fn paws_probe_observes_rejected_useful_sack_without_accepting_it() {
+        let (mut client,server)=ts_pair(40316);
+        let (_,segs)=client.write(&[4;5000]);
+        assert!(segs.len()>=2);
+        let first=parse(&segs[0]);
+        let second=parse(&segs[1]);
+        let before=client.score.sacked_bytes();
+        let recent=client.ts_recent;
+        let mut ack=bare_ack(&client,&server,first.seq,4096);
+        let b=SackBlock{left:second.seq,right:second.seq.wrapping_add(second.payload.len() as u32)};
+        ack.options=vec![timestamp_option(recent.wrapping_sub(5),0),sack_option(&[b])];
+        client.handle_segment(&ack);
+        assert_eq!(client.score.sacked_bytes(),before);
+        assert_eq!(client.m0_paws[1],1);
+        assert_eq!(client.m0_paws[5],1);
+        assert_eq!(client.m0_paws[8],5);
+        ack.options=vec![timestamp_option(recent.wrapping_add(1),0),sack_option(&[b])];
+        client.handle_segment(&ack);
+        assert_eq!(client.score.sacked_bytes()-before,second.payload.len() as u32);
+        assert_eq!(client.m0_paws[1],1);
+    }
+
     #[test]
     fn paws_rejections_are_throttled() {
         let (mut client, server) = ts_pair(40314);

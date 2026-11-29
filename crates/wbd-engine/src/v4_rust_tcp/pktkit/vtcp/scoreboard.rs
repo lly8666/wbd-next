@@ -639,6 +639,37 @@ impl Scoreboard {
         d
     }
 
+    /// Probe only: does an ordinary SACK report at least one complete,
+    /// already admitted, not-yet-SACKed payload record above both UNA
+    /// and the incoming cumulative ACK? No cache, rate, RACK or loss
+    /// mutation. This is a conservative whole-record signal, not a
+    /// simulation of all partial-MSS splitting or later ACK processing.
+    #[cfg(feature="m0_v4_probe")]
+    pub(crate) fn m0_sack_new_record(&self,blocks:&[SackBlock],ack:u32)->bool {
+        let end_seq=self.end_seq();
+        let end_off=self.end_off();
+        let floor=if seq_after(ack,self.una){ack}else{self.una};
+        for b in blocks {
+            if !seq_after(b.right,floor)||!seq_before(b.left,end_seq){continue;}
+            let left=if seq_before(b.left,floor){floor}else{b.left};
+            let l=self.off(left);
+            let r=if seq_after(b.right,end_seq){end_off}else{self.off(b.right)};
+            if l>=r{continue;}
+            let Some(i)=self.idx(l) else {continue;};
+            for seg in self.segs.iter().skip(i).take_while(|seg|seg.start<r) {
+                if seg.start>=l && seg.end<=r && !seg.has(SACKED|NATIVE_PENDING|FIN) {
+                    // A previous cached block can make normal sack() skip
+                    // this range despite an unsacked record (e.g. admission).
+                    // Exclude those ambiguous cases from the lower bound.
+                    if !self.sack_cache.iter().any(|&(cl,cr)|cl<seg.end&&cr>seg.start) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// The SACK blocks of an ACK (a D-SACK block left out), at `now`.
     pub fn sack(&mut self, blocks: &[SackBlock], now: Instant, ecr: Option<u32>) -> Delivery {
         let mut d = Delivery::default();
@@ -1395,6 +1426,25 @@ mod tests {
         assert_eq!(lost[3].0.tx_in_flight, 4 * MSS);
         assert_eq!(lost[3].1, MSS);
         assert!(b.take_losses().is_empty());
+    }
+
+    #[cfg(feature="m0_v4_probe")]
+    #[test]
+    fn paws_probe_finds_only_new_admitted_whole_sack_records() {
+        let t0=Instant::now();
+        let mut b=board(10,t0);
+        let now=t0+Duration::from_millis(50);
+        b.begin_ack();
+        assert_eq!(b.sack(&[blk(2,4)],now,None).delivered,2*MSS);
+        let before=(b.sacked_bytes(),b.pipe(),b.lost_bytes());
+        assert!(!b.m0_sack_new_record(&[blk(2,4)],seq(0)));
+        assert!(b.m0_sack_new_record(&[blk(4,5)],seq(0)));
+        assert!(!b.m0_sack_new_record(&[blk(4,5)],seq(5)));
+        assert!(!b.m0_sack_new_record(&[SackBlock{left:seq(5)+1,right:seq(6)}],seq(0)));
+        assert!(!b.m0_sack_new_record(&[blk(10,11)],seq(0)));
+        assert_eq!((b.sacked_bytes(),b.pipe(),b.lost_bytes()),before);
+        assert_eq!(b.sack(&[blk(4,5)],now,None).delivered,MSS);
+        assert!(!b.m0_sack_new_record(&[blk(4,5)],seq(0)));
     }
 
     #[test]
