@@ -331,7 +331,7 @@ func runGameClient(
                     AuthenticatedPeerControl:proof.AuthenticatedPeerControl,
                 },nil
             },
-            native.PromoteGameAfterAuthenticatedPeerRx,5*time.Second)
+            native.PromoteGameAfterAuthenticatedPeerRx,30*time.Second)
         if err!=nil{
             log.Printf("V4_PUBLIC_GAME_REMOTE_M4_UNPROVEN role=client generation=%d lanes=%d old_tun_route_preserved=1",
                 c.rotationGeneration,n)
@@ -366,17 +366,15 @@ func runGameClient(
     // ORIGINAL supervisor's next randomized timer; no second controller.
     laneRound:=uint64(1)
     nextLane:=0
-    rotateOne:=func()(uint8,uint16,error){
-        if n!=4{return 0,0,realityfront.ErrAdmissionUnsupported}
-        slot:=nextLane
+    rotateOne:=func(slot int)(uint8,uint16,error){
         lane:=uint8(slot+1)
         laneRound++
-        first,e:=originalGenerationGamePort(c.localPort,laneRound,4)
+        first,e:=originalGenerationGamePort(c.localPort,laneRound,uint8(n))
         if e!=nil{return lane,0,e}
         local,e:=gamePort(first,slot)
         if e!=nil{return lane,0,e}
         oldFlow:=flows[slot]
-        if local==oldFlow.LocalPort{return lane,0,fmt.Errorf("Game4 hot lane source port reused")}
+        if local==oldFlow.LocalPort{return lane,0,fmt.Errorf("Game hot lane source port reused")}
         newRaw,e:=faketcp.OpenRawIPv4EndpointWithOptions(
             c.rawInterface,c.localIP.As4(),faketcp.PacketPersonaLegacy,
             faketcp.RawIPv4EndpointOptions{ReceivePort:local},
@@ -408,16 +406,18 @@ func runGameClient(
         if e=newAssoc.Start(time.Now());e!=nil{
             return lane,0,errors.Join(errOriginalGameLaneColdCandidate,e)
         }
-        establish,cancel:=context.WithTimeout(ctx,20*time.Second)
+        establish,cancel:=context.WithTimeout(ctx,30*time.Second)
         e=waitForOriginalColdSYN(establish,newAssoc)
         cancel()
         if e!=nil{return lane,0,errors.Join(errOriginalGameLaneColdCandidate,e)}
-        // The original server authenticates each cold TLS lane with a
-        // 15s cap. A failed 5%-loss candidate must not hold its healthy
-        // Game4 owner for a pointless 60s before trying another port.
-        dialCtx,dialCancel:=context.WithTimeout(ctx,20*time.Second)
+        // Give a lossy/high-RTT cold candidate its own TLS budget while
+        // the old group continues service. The next periodic turn, not a
+        // tight retry loop, owns another attempt.
+        dialCtx,dialCancel:=context.WithTimeout(ctx,35*time.Second)
         stopColdRTO:=driveOriginalClientColdBootstrapRTO(dialCtx,newAssoc)
-        e=native.ReplaceClientGameLane(dialCtx,newAssoc,cfg,lane)
+        candidateCfg:=cfg
+        candidateCfg.TLS.Timeout=30*time.Second
+        e=native.ReplaceClientGameLane(dialCtx,newAssoc,candidateCfg,lane)
         actual,rtoErr:=stopColdRTO()
         dialCancel()
         if actual>0{
@@ -467,14 +467,15 @@ func runGameClient(
                 return lane,0,fmt.Errorf("hot one-lane port collides with untouched sibling %d",sibling+1)
             }
         }
-        nextLane=(nextLane+1)%4
-        log.Printf("V4_PUBLIC_GAME_SINGLE_LANE_READY role=client generation=%d lane=%d cycle=%d old_client_port=%d new_client_port=%d unchanged_siblings=3 original_TLS_Rust_M4=1",
-            c.rotationGeneration,lane,laneRound-1,oldFlow.LocalPort,local)
+        nextLane=(slot+1)%n
+        log.Printf("V4_PUBLIC_GAME_SINGLE_LANE_READY role=client generation=%d lane=%d cycle=%d old_client_port=%d new_client_port=%d unchanged_siblings=%d original_TLS_Rust_M4=1",
+            c.rotationGeneration,lane,laneRound-1,oldFlow.LocalPort,local,n-1)
         return lane,local,nil
     }
     draining:=false
     // Read the existing Rust M4 verdict, as the shared server already
     // does. The cold Go reader is no longer an authority on live lanes.
+    var repairAfter [4]time.Time
     nativeStatus:=time.NewTicker(time.Second)
     defer nativeStatus.Stop()
     for !draining{
@@ -485,10 +486,22 @@ func runGameClient(
             if e!=nil{err=e;draining=true}else if !live{
                 err=fmt.Errorf("Game native M4 stopped")
                 draining=true
+            }else{
+                mask,e:=native.StaleGameLanes()
+                if e!=nil{err=e;draining=true;continue}
+                now:=time.Now()
+                for i:=0;i<n;i++{
+                    if mask&(1<<i)==0||now.Before(repairAfter[i]){continue}
+                    log.Printf("V4_PUBLIC_GAME_LANE_REBUILD_DUE role=client lane=%d authenticated_stale=1",i+1)
+                    _,_,e=rotateOne(i)
+                    repairAfter[i]=time.Now().Add(30*time.Second)
+                    if e!=nil&&!errors.Is(e,errOriginalGameLaneColdCandidate){err=e;draining=true}
+                    break
+                }
             }
         case turn,ok:=<-rotation:
             if !ok{rotation=nil;continue}
-            lane,local,rotateErr:=rotateOne()
+            lane,local,rotateErr:=rotateOne(nextLane)
             turn.done<-originalGameLaneTurnResult{
                 lane:lane,clientPort:local,err:rotateErr,
             }
@@ -682,7 +695,7 @@ func runGameMultiServer(
         TLS:realityfront.ServerConfig{
             ServerName:c.serverName,RouteKey:c.routeKey,
             TLSConfig:&tls.Config{Certificates:[]tls.Certificate{cert}},
-            Timeout:15*time.Second,
+            Timeout:30*time.Second,
         },
         ExpectedUsername:c.username,ExpectedPassword:c.password,
         ServerLimit:c.recordLimit,
@@ -1121,7 +1134,7 @@ func runGameMultiServer(
                         defer tlsWG.Done()
                         proofErr:=waitOriginalNativeServerClientM4Ready(runCtx,
                             b.product.OriginalLoopPulse,func()error{return nil},
-                            5*time.Second)
+                            40*time.Second)
                         select{
                         case normalProofReady<-normalProofResult{k,b,proofErr}:
                         case <-runCtx.Done():
@@ -1142,34 +1155,26 @@ func runGameMultiServer(
             // Never stage it as a fresh four-lane cohort or replace siblings.
             coldKey,laneID,e:=lane.Cohort()
             if e!=nil{rejectLane(lane);continue}
-            // The selected-slot hot-rekey branch applies ONLY to Game4.
-            // Game2 has no per-slot hot swap: a real same-epoch replacement
-            // is ALWAYS a fresh authenticated two-lane complete cohort.
-            // Rejecting active Game2 here prevented physical A→B Gen2
-            // server M4 admission despite client Gen2 READY/old exact Stop,
-            // leaving genuine post-READY UDP with no recipient.
-            // Game4 single-lane reauth explicitly offers an existing
-            // protected Epoch; a fresh full-group first lane offers ZERO.
-            // Server-returned epochs are equal for both and cannot tell
-            // them apart. Once a full group has begun, its remaining
-            // explicit-epoch lanes must JOIN pending, not hot-swap A.
-            // Physical IP/MTU changes remain an independent full-group hint.
+            // Game2 and Game4 share the same protected selected-slot turn.
+            // Explicit epoch plus the current server-local attempt identifies
+            // a hot lane; zero epoch or a different/pending attempt starts a
+            // complete cohort (initial connect or actual physical path change).
             freshGroup,e:=lane.ProtectedFreshGroupRequested()
             if e!=nil{rejectLane(lane);continue}
             attempt,e:=lane.GameColdAttempt()
             if e!=nil{rejectLane(lane);continue}
             fullGroupPending:=pending[originalGameColdAttemptKey{cohort:coldKey,attempt:attempt}]!=nil
-            if freshGroup&&coldKey.Lanes==4{
+            if freshGroup{
                 log.Printf("V4_PUBLIC_GAME_FULL_GROUP_PROTECTED_EPOCH_ZERO role=server lane=%d client_port=%d old_group_preserved=1",
                     laneID,lane.Association().Flow().ClientPort)
             }
-            if fullGroupPending&&coldKey.Lanes==4{
+            if fullGroupPending{
                 log.Printf("V4_PUBLIC_GAME_FULL_GROUP_PENDING_JOIN role=server lane=%d client_port=%d old_group_preserved=1",
                     laneID,lane.Association().Flow().ClientPort)
             }
-            if group:=active[coldKey];group!=nil&&coldKey.Lanes==4&&
+            if group:=active[coldKey];group!=nil&&
                 group.attempt==attempt&&!freshGroup&&!fullGroupPending{
-                if laneID<1||laneID>4{
+                if laneID<1||laneID>coldKey.Lanes{
                     rejectLane(lane)
                     continue
                 }

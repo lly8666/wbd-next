@@ -3486,7 +3486,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_lane_replace(
     let cell={
         let Ok(r)=registry().lock()else{return BAD_STAGE};
         let Some(g)=r.game_groups.get(&group)else{return UNKNOWN};
-        if g.stopped||g.stopping||g.handles.len()!=4||
+        if g.stopped||g.stopping||!matches!(g.handles.len(),2|4)||slot>=g.handles.len()||
            g.handles[slot]!=expected_old||g.drivers.is_none(){
             return BAD_STAGE
         }
@@ -3510,7 +3510,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_lane_replace(
     };
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
     let Some(g)=r.game_groups.get_mut(&group)else{return UNKNOWN};
-    if g.stopped||g.stopping||g.handles.len()!=4||
+    if g.stopped||g.stopping||!matches!(g.handles.len(),2|4)||slot>=g.handles.len()||
        g.handles[slot]!=expected_old||g.drivers.is_none(){
         return BAD_STAGE
     }
@@ -3555,6 +3555,19 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_lane_replace(
 // Existing authenticated Game M4 owner stop flag is authoritative for
 // Health90 and fatal native RX. A server with multiple groups checks this
 // at its ordinary 1s cold-maintenance turn and retires only the dead group.
+#[cfg(all(feature="fec2_product_record",target_os="linux",
+    any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl")))]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_stale_lanes(group:u64,out:*mut u32)->i32{
+    if out.is_null(){return INVALID}
+    let Ok(r)=registry().lock()else{return BAD_STAGE};
+    let Some(e)=r.game_groups.get(&group)else{return UNKNOWN};
+    if e.stopped||e.stopping{return BAD_STAGE}
+    let Some(driver)=e.drivers.as_ref()else{return BAD_STAGE};
+    unsafe{out.write(driver.stale_lanes())};OK
+}
+
 #[cfg(all(feature="fec2_product_record",target_os="linux",
     any(target_arch="x86_64",target_arch="aarch64"),
     any(target_env="gnu",target_env="musl")))]

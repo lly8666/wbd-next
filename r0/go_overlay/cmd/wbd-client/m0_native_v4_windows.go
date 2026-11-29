@@ -9,6 +9,7 @@ import(
  "bufio"
  "context"
  "crypto/rand"
+ mathrand "math/rand"
  "encoding/binary"
  "encoding/json"
  "errors"
@@ -123,6 +124,36 @@ func m0WindowsInitialTransportRetryAllowed(
 // compare selected physical NIC/source4/real interface IPv4 MTU after 200ms
 // quiet / 500ms max; gateway noise and our Wintun's MTU do not rotate TLS.
 var errM0WindowsPhysicalPathChanged=errors.New("original Windows physical path changed; exact owned Stop then new TLS")
+
+// The scheduling authority is separate from path notifications and
+// authenticated health death. This is a cold generation renewal, NOT
+// Linux's simultaneous A+B owner handover or Game4 one-slot hot rekey.
+// One timer starts at actual M4/OS READY; no packet-plane work or goroutine.
+var errM0WindowsTimedRotation=errors.New("scheduled native Windows generation renewal")
+
+// Cold candidate budgets only. The old M4 owner remains live while the
+// candidate uses its own original SYN/TLS and authenticated proof window.
+const m0WindowsLaneTurnBudget=90*time.Second
+const m0WindowsLaneTLSBudget=30*time.Second
+const m0WindowsLaneProofBudget=30*time.Second
+func m0WindowsRotationDelay(min,max time.Duration)time.Duration{
+ if min==max{return min}
+ return min+time.Duration(mathrand.Int63n(int64(max-min)+1))
+}
+func m0WindowsArmRotation(o m0NativeV4Options)(<-chan time.Time,func()){
+ if o.RotateMin==0{return nil,func(){}}
+ delay:=m0WindowsRotationDelay(o.RotateMin,o.RotateMax)
+ scope:="full_generation"
+ if o.Mode==m0WinModeNormal||o.Mode==m0WinModeFixed||o.Mode==m0WinModeAuto{scope="normal_mbb"}else if o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4{scope="game_slot"}
+ fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_ARMED min_ms=%d max_ms=%d actual_delay_ms=%d scope=%s unix_ms=%d\n",
+  o.RotateMin.Milliseconds(),o.RotateMax.Milliseconds(),delay.Milliseconds(),scope,time.Now().UnixMilli())
+ timer:=time.NewTimer(delay)
+ return timer.C,func(){timer.Stop()}
+}
+func m0WindowsTimedRotationDue()error{
+ fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_DUE scope=full_generation unix_ms=%d\n",time.Now().UnixMilli())
+ return errM0WindowsTimedRotation
+}
 
 type m0WindowsPhysicalPath struct{
  ifindex uint32
@@ -510,12 +541,13 @@ func m0Plan028WindowsNativeClientSlot(o m0NativeV4Options)(windows.Handle,error)
  return h,nil
 }
 func runM0NativeV4Windows(o m0NativeV4Options)error{
+ if err:=m0WindowsValidateRotation(o.RotateMin,o.RotateMax);err!=nil{return err}
  // 029B Game2 and Game4 share one cold Rust NativeSplitWorker, and
  // each keeps its original 2/4 independent authenticated TLS lanes.
  // No silent Normal fallback or pre-OS "not wired" rejection.
  // The per-Game policy is prepared once after real TLS authentication,
  // before the one owned Wintun/OS Apply.
- // Mode-specific original Rust capability is queried before Npcap,
+ // Mode-specific original Rust capability is queried before WinXDP,
  // FakeTCP, signed Wintun or host-global mutations. Game MUST have its
  // own 2/4-lane original TLS socket group; do not run Normal by mistake.
  if err:=m0CheckWindowsV4NativeMode(o.Mode,filepath.Join(windowsExecutableDir(),"wbd_engine.dll"));err!=nil{return err}
@@ -548,6 +580,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
  defer func(){if stopPathWatch!=nil{stopPathWatch()}}()
  reauthAuthorized:=false
  pathRecoveryAuthorized:=false
+ rotationAuthorized:=false
  coldRetries:=0
  for generation:=uint64(1);;{
   if ctx.Err()!=nil{return nil}
@@ -557,7 +590,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
     resolved,e:=windowsclient.ResolveServerAFromOriginalPhysical(ctx,o.ServerHost,o.AdapterAlias,o.DirectDNS4)
     if e!=nil{return fmt.Errorf("PLAN029 physical DNS server address: %w",e)}
     o.ServerIP=resolved.Selected4
-    fmt.Printf("WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=%d host=%s selected4=%s physical_source4=%s physical_ifindex=%d resolver4=%s candidates=%d source=physical_Npcap_dns_A\n",
+    fmt.Printf("WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=%d host=%s selected4=%s physical_source4=%s physical_ifindex=%d resolver4=%s candidates=%d source=physical_WinXDP_dns_A\n",
      generation,o.ServerHost,o.ServerIP,resolved.PhysicalSource4,resolved.PhysicalIfIndex,resolved.Resolver4,len(resolved.Candidate4))
    }
    var e error
@@ -570,11 +603,23 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
     return runM0NativeV4WindowsGeneration(
      genCtx,o,generation,autoOperatorRequests,&applied,generationChanged)
    })
+  // Only the successful exact Stop returns this sentinel directly.
+  // A failed Stop never authorizes a new generation.
+  if ctx.Err()==nil&&applied&&err==errM0WindowsTimedRotation{
+   reauthAuthorized=false
+   pathRecoveryAuthorized=false
+   rotationAuthorized=true
+   coldRetries=0
+   generation++
+   fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_REAUTHORIZE generation=%d previous_native_joined=1 scope=full_generation unix_ms=%d\n",generation,time.Now().UnixMilli())
+   continue
+  }
   // Only after exact native OS/WAL Stop may the existing Go cold owner
   // establish the next generation on a DIFFERENT physical kernel route.
   if ctx.Err()==nil&&errors.Is(err,errM0WindowsPhysicalPathChanged){
    reauthAuthorized=false
    pathRecoveryAuthorized=true // filtered actual native OS event
+   rotationAuthorized=false
    coldRetries=0
    generation++
    fmt.Printf("WBD_WINDOWS_NATIVE_PATH_REAUTHORIZE generation=%d previous_native_joined=1 source=native_ipv4_notification_200_500\n",generation)
@@ -586,12 +631,13 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   initialRetry:=m0WindowsInitialTransportRetryAllowed(
    o.Mode,applied,coldRetries,err)
   recoveryRetry:=m0WindowsColdPathRetryAllowed(
-   o.Mode,reauthAuthorized,pathRecoveryAuthorized,applied,coldRetries,err)
+   o.Mode,reauthAuthorized||rotationAuthorized,pathRecoveryAuthorized,applied,coldRetries,err)
   if ctx.Err()==nil&&(initialRetry||recoveryRetry){
    coldRetries++
    authority:="authenticated_health90"
    if pathRecoveryAuthorized{authority="native_physical_ipv4_path"}
-   if initialRetry&&!reauthAuthorized&&!pathRecoveryAuthorized{
+   if rotationAuthorized{authority="scheduled_generation_renewal"}
+   if initialRetry&&!reauthAuthorized&&!pathRecoveryAuthorized&&!rotationAuthorized{
     authority="initial_original_tls_transport_only"
    }
    fmt.Printf("WBD_WINDOWS_ORIGINAL_GO_TLS_COLD_RETRY generation=%d attempt=%d class=timeout authority=%s previous_owner_drained=1\n",generation,coldRetries,authority)
@@ -606,6 +652,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   if !errors.Is(err,errM0NativeV4AuthenticatedPeerDead)||ctx.Err()!=nil{return err}
   reauthAuthorized=true
   pathRecoveryAuthorized=false
+  rotationAuthorized=false
   coldRetries=0
   fmt.Printf("WBD_WINDOWS_NATIVE_DEAD_RECONNECT_ARMED generation=%d old_owner_drained=1\n",generation)
   timer:=time.NewTimer(time.Second)
@@ -721,7 +768,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
    len(parsedMAC)!=6||uint32(idx)!=underlay.InterfaceIndex||
    guestIP!=o.ServerIP||(!onLinkGuest&&!verifiedHostSelfNextHop&&!ownedGuestOnLink)||
    !source4Verified{
-    return fmt.Errorf("%w: refused unscoped Windows original Npcap guest MAC override verified_ifindex=%d original_ifindex=%d verified_guest=%s original_peer=%s original_next_hop=%s verified_source=%s original_source=%s verified_mac=%s parse_if=%v parse_mac=%v parse_guest=%v parse_source=%v",
+    return fmt.Errorf("%w: refused unscoped Windows original physical guest MAC override verified_ifindex=%d original_ifindex=%d verified_guest=%s original_peer=%s original_next_hop=%s verified_source=%s original_source=%s verified_mac=%s parse_if=%v parse_mac=%v parse_guest=%v parse_source=%v",
      windowsclient.ErrN4NativeGuard,idx,underlay.InterfaceIndex,
      guestIP,o.ServerIP,underlay.NextHop4,sourceIP,underlay.Source4,
      guestMAC,parseErr,macErr,ipErr,srcErr)
@@ -736,7 +783,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   // host-self defect and an already correct same-guest resolution are
   // acceptable. Any third, unverified Ethernet next hop remains denied.
   if ncfg.NextHopMAC!=ncfg.SourceMAC&&ncfg.NextHopMAC!=actual&&!ownedGuestOnLink{
-   return fmt.Errorf("%w: original Npcap next-hop differs from verified WSL guest",windowsclient.ErrN4NativeGuard)
+   return fmt.Errorf("%w: original physical next-hop differs from verified WSL guest",windowsclient.ErrN4NativeGuard)
   }
   if verifiedHostSelfNextHop&&!onLinkGuest{
    fmt.Printf("WBD_PLAN024_NATIVE_WSL_GUEST_MAC_OVER_HOST_SELF_NEXTHOP_VERIFIED ifindex=%d guest=%s host_gateway=%s original_self_mac=%x\\n",idx,guestIP,underlay.NextHop4,ncfg.SourceMAC)
@@ -745,11 +792,11 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   fmt.Printf("WBD_PLAN024_NATIVE_ORIGINAL_NPCAP_NEXT_HOP_BOUND ifindex=%d guest_ip=%s mac=%s source=verified_WSL2_eth0\\n",idx,guestIP,guestMAC)
  }
  if o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4{
-  open:=func(local,remote uint16)(*faketcp.NpcapEndpoint,error){
+  configure:=func(local,remote uint16)(faketcp.NpcapConfig,error){
    config,e:=underlay.NpcapConfig(local,remote,1,faketcp.PacketPersonaWindows11)
-   if e!=nil{return nil,e}
+   if e!=nil{return faketcp.NpcapConfig{},e}
    config.NextHopMAC=ncfg.NextHopMAC
-   return faketcp.OpenNpcapEndpoint(config)
+   return config,nil
   }
   planForGame:=func(verifiedLease netip.Prefix)(windowsclient.NetworkPlan,error){
    physical,e:=underlay.PhysicalPath()
@@ -773,10 +820,15 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
    })
   }
   o.SourcePort=coldSourcePort
-  return runM0NativeV4WindowsGame(ctx,o,underlay.Source4.As4(),physical,selected.ifindex,open,planForGame,pathChanged,applied)
+  return runM0NativeV4WindowsGame(ctx,o,underlay.Source4.As4(),physical,selected.ifindex,configure,planForGame,pathChanged,applied)
  }
- endpoint,err:=faketcp.OpenNpcapEndpoint(ncfg)
+ // The Windows product uses the XDP carrier exclusively.
+ normalMBB:=o.RotateMin>0
+ openEndpoint:=faketcp.OpenXdpEndpoint
+ if normalMBB{openEndpoint=faketcp.OpenXdpRotatableEndpoint}
+ endpoint,available,err:=openEndpoint(filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),underlay.InterfaceIndex,ncfg)
  if err!=nil{return err}
+ if !available{return fmt.Errorf("WinXDP runtime entry missing from wbd_engine.dll")}
  defer endpoint.Close()
  flow:=faketcp.ClientFlow{
   LocalIP:underlay.Source4.As4(),PeerIP:o.ServerIP.As4(),
@@ -1019,7 +1071,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  // handoff above has already proved real guest IP, source, ifindex and L2
  // identity. For THIS verified route only, use the real guest's IPv4
  // for the Windows persistent underlay /32 escape; never install a route
- // with Windows' own source IP as its gateway. The actual Npcap original
+ // with Windows' own source IP as its gateway. The actual physical original
  // link already emits genuine authenticated TCP443 frames to the guest.
  if guestMAC!="" && (physicalPath.NextHop4==underlay.Source4||ownedGuestOnLink){
   physicalPath.NextHop4=o.ServerIP
@@ -1047,13 +1099,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  var transport m0NativeV4ProductPeer
  var tcpSynthetic netip.Addr
  var tcpDNSOnly bool
- // Only explicit CI measurement chooses the retained original Go packet pump.
- // The product default remains the Rust-only Wintun/Npcap NativeOwner; the
- // override does not change original credential TLS, OS WAL or session scope.
- goSteadyAB:=o.Mode==m0WinModeNormal&&os.Getenv("GITHUB_ACTIONS")=="true"&&
-  os.Getenv("WBD_WL_PERF_AB_GO_STEADY")=="1"
- if goSteadyAB{fmt.Println("WL_PERF_V2_AB_PATH_GO_STEADY_SOURCE_LOCKED")}
- if !goSteadyAB{
+ {
   initial:=realityfront.FecV2Maximum
   autoStart:=realityfront.FecV2Strong
   autoPolicy:=realityfront.FecV2Conservative
@@ -1073,6 +1119,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   if e!=nil{return e}
   nativePeer:=newM0WinRustNativePeer(owner,endpoint,ncfg,flow,
    nativeFrames,rustHandoff,&readers,o.Mode,initial,autoStart,autoPolicy)
+  if normalMBB{nativePeer.rotationCurrent=owner;nativePeer.rotationSession=session;nativePeer.rotationGeneration=generation}
   nativePeer.healthInterval=o.HealthIntervalSeconds
   nativePeer.healthDead=o.HealthDeadSeconds
   nativePeer.healthDormant=o.HealthDormantSeconds
@@ -1091,12 +1138,6 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
     trial.DirectDNS,trial.TunnelDNS,len(trial.CN),len(trial.Domains),trial.InnerMTU)
   }
   transport=nativePeer
- }else{
-  // Explicit source-locked A/B only. Never a product Fixed/Auto fallback.
-  legacy,legacyErr:=newM0NativeV4PeerForMode(
-   owner,endpoint,flow,nativeFrames,m0WinModeNormal)
-  if legacyErr!=nil{return legacyErr}
-  transport=legacy
  }
  var product *windowsownerlease.OriginalTLSNativeProductSession
  if tcpSynthetic.IsValid(){
@@ -1189,11 +1230,49 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  // This invokes the existing Rust readback (not a DATA packet callback).
  qualityTicker:=time.NewTicker(2*time.Second)
  defer qualityTicker.Stop()
+ rotation,stopRotation:=m0WindowsArmRotation(o)
+ defer func(){stopRotation()}()
+ var retireTimer *time.Timer
+ var retireCh <-chan time.Time
+ defer func(){if retireTimer!=nil{retireTimer.Stop()}}()
+ var retireUntil time.Time
+ var mbb *m0WinRustNativePeer
+ if normalMBB{mbb=transport.(*m0WinRustNativePeer)}
  var runtimeErr error
 waitNative:
  for{
   select{
   case <-ctx.Done():break waitNative
+  case <-rotation:
+   if ctx.Err()!=nil{break waitNative}
+   if mbb!=nil{
+    fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_DUE scope=normal_mbb unix_ms=%d\n",time.Now().UnixMilli())
+    if mbb.rotationRetiring!=nil{
+     // Never launch a third incarnation before exact old RX retirement.
+     rotation=nil;continue
+    }
+    grace,fatal,turnErr:=mbb.rotateNormal(ctx,o,auth,paddingMode,physical,cold)
+    if turnErr!=nil{
+     fmt.Printf("WBD_WINDOWS_NORMAL_MBB_CANDIDATE_FAILED fatal=%t error=%v\n",fatal,turnErr)
+     if fatal{runtimeErr=turnErr;break waitNative}
+    }else{
+     retireTimer=time.NewTimer(grace);retireCh=retireTimer.C
+     retireUntil=time.Now().Add(grace+5*time.Second)
+    }
+    stopRotation();rotation,stopRotation=m0WindowsArmRotation(o)
+    continue
+   }
+   runtimeErr=m0WindowsTimedRotationDue()
+   break waitNative
+  case <-retireCh:
+   if ctx.Err()!=nil{break waitNative}
+   done,retireErr:=mbb.retireNormal(ctx)
+   if retireErr!=nil||(!done&&time.Now().After(retireUntil)){
+    runtimeErr=errors.Join(retireErr,fmt.Errorf("Normal old RX retirement incomplete"));break waitNative
+   }
+   if !done{retireTimer.Reset(100*time.Millisecond);continue}
+   retireCh=nil
+   if rotation==nil{rotation,stopRotation=m0WindowsArmRotation(o)}
   case <-pathChanged:
    runtimeErr=errM0WindowsPhysicalPathChanged
    break waitNative
@@ -1208,7 +1287,10 @@ waitNative:
      state.RequestedRevision,state.Desired)
    }
   case <-qualityTicker.C:
-   if e:=transport.RefreshEffective(ctx);e!=nil{
+   if ctx.Err()!=nil{break waitNative}
+   e:=transport.RefreshEffective(ctx)
+   if ctx.Err()!=nil{break waitNative}
+   if e!=nil{
     runtimeErr=fmt.Errorf("native GUI quality owner readback: %w",e)
     break waitNative
    }
@@ -1218,13 +1300,16 @@ waitNative:
    tx,rx:=m0WindowsQualityStatuses(o.Mode,o.FEC2Profile,installed,sample)
    m0WindowsPrintQualityNativeV2(tx,rx,sample)
   case <-metricsTicker.C:
+   if ctx.Err()!=nil{break waitNative}
    actualMTU,mtuErr:=product.RuntimeMTU(ctx)
-   if mtuErr!=nil||actualMTU!=o.TunnelMTU{
-    runtimeErr=fmt.Errorf("original M4 OS interface MTU drift/invalid WAL expected=%d actual=%d: %w",
-     o.TunnelMTU,actualMTU,errors.Join(windowsclient.ErrN4NativeGuard,mtuErr))
+   if ctx.Err()!=nil{break waitNative}
+   if drift:=m0WindowsRuntimeMTUDrift(ctx,o.TunnelMTU,actualMTU,mtuErr);drift!=nil{
+    runtimeErr=drift
     break waitNative
    }
-   if readErr:=transport.RefreshEffective(ctx);readErr!=nil{
+   readErr:=transport.RefreshEffective(ctx)
+   if ctx.Err()!=nil{break waitNative}
+   if readErr!=nil{
     runtimeErr=fmt.Errorf("original Rust M2 effective readback: %w",readErr)
     break waitNative
    }
@@ -1246,7 +1331,7 @@ waitNative:
    }
   }
  }
- if runtimeErr!=nil{
+ if runtimeErr!=nil&&runtimeErr!=errM0WindowsTimedRotation{
   metrics:=transport.Stats()
   metrics.NPFIngressLocalDrops=ingressLocalDrops.Load()
   if snapshot,marshalErr:=json.Marshal(metrics);marshalErr==nil{
@@ -1328,4 +1413,171 @@ func m0WindowsV4Profile(name string)(realityfront.FecV2Profile,error){
  case "maximum":return realityfront.FecV2Maximum,nil
  default:return 0,fmt.Errorf("unsupported original Linux FEC2 profile %q",name)
  }
+}
+
+// One cold Normal candidate on the original live native workers. This is
+// the original SYN/RTO/TLS machinery, not another data-plane implementation.
+// A true OS path event cancels ctx via the existing generation supervisor.
+func(p *m0WinRustNativePeer) rotateNormal(ctx context.Context,o m0NativeV4Options,
+ auth realityfront.ClientAdmissionConfig,padding uint8,physical uint32,cold m0RustColdBudgetOutput,
+)(grace time.Duration,fatal bool,err error){
+ if p.rotationCurrent==nil||p.rotationSession==nil||p.rotationRetiring!=nil||p.rotationStaged!=nil{
+  return 0,true,windowsclient.ErrN4NativeGuard
+ }
+ turn,cancel:=context.WithTimeout(ctx,m0WindowsLaneTurnBudget);defer cancel()
+ ordinal,e:=m0WindowsReserveColdTupleOrdinal(o.StatePath);if e!=nil{return 0,false,e}
+ port,e:=m0WindowsOriginalColdClientPort(o.SourcePort,ordinal);if e!=nil{return 0,false,e}
+ cfg:=p.cfg;cfg.Flow.LocalPort=port
+ gen:=p.rotationGeneration+1
+ reason:="configured_outer_ipv4";if physical<o.ConnectionMTU{reason="physical_interface_ipv4"}
+ fmt.Printf("WBD_WINDOWS_COLD_MSS_BUDGET_V1 side=client generation=%d mode=%v configured_outer_mtu=%d physical_outer_mtu=%d effective_outer_mtu=%d local_advertised_mss=%d inner_mtu_planned=%d limiting_reason=%s source=RUST_V1_REAL_OS\n",
+  gen,o.Mode,o.ConnectionMTU,physical,cold.EffectiveOuterIPMTU,cold.AdvertisedSynMSS,o.TunnelMTU,reason)
+ fmt.Printf("WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=%d configured_port=%d source_port=%d original_peer_port=%d same_ip_reauth_safe_tuple=true lanes=1\n",
+  gen,o.SourcePort,port,o.ServerPort)
+ transport,e:=p.owner.BeginNativeNormalCandidate(turn,cfg);if e!=nil{return 0,false,e}
+ // Close a pre-stage candidate before stopping its owner. An ambiguous
+ // post-stage promotion retains both owners until the exact product Stop.
+ var readers sync.WaitGroup
+ var handoffClosed bool
+ handoff:=make(chan struct{})
+ closeHandoff:=func(){if !handoffClosed{close(handoff);handoffClosed=true}}
+ var transferred bool
+ defer func(){
+  closeHandoff()
+  if !transferred&&!fatal{
+   if e:=transport.Close();e!=nil{fatal=true;err=errors.Join(err,e)}
+  }
+  readers.Wait()
+  if !transferred&&!fatal&&p.rotationStaged!=nil{
+   stop,c:=context.WithTimeout(context.Background(),15*time.Second)
+   e:=p.rotationStaged.StopScopedOwner(stop);c()
+   if e!=nil{fatal=true;err=errors.Join(err,e)}else{p.rotationStaged=nil}
+  }
+ }()
+ var seed [4]byte
+ if _,e=rand.Read(seed[:]);e!=nil{return 0,false,e}
+ flow:=faketcp.ClientFlow{LocalIP:cfg.Flow.LocalIP,PeerIP:cfg.Flow.PeerIP,LocalPort:cfg.Flow.LocalPort,PeerPort:cfg.Flow.PeerPort}
+ assoc,e:=faketcp.NewClientAssociation(flow,binary.BigEndian.Uint32(seed[:]),time.Second,
+  func(seg faketcp.Segment)error{
+   if seg.Flags&faketcp.FlagSYN!=0{
+    wire:=faketcp.MarshalSegment(seg,1,faketcp.PacketPersonaWindows11)
+    decoded,de:=faketcp.ParseIPv4TCP(wire)
+    if de!=nil||!decoded.MSSSet||decoded.MSS!=uint16(cold.AdvertisedSynMSS){return windowsclient.ErrN4NativeGuard}
+    fmt.Printf("WBD_WINDOWS_ACTUAL_SYN_MSS_V1 side=client generation=%d local_advertised_mss=%d tcp_option_bytes=%x\n",gen,decoded.MSS,wire[40:44])
+   }
+   return transport.WriteSegment(seg)
+  })
+ if e!=nil{return 0,false,e}
+ defer assoc.Close()
+ failure:=make(chan error,1);early:=make(chan faketcp.Segment,64)
+ readers.Add(1)
+ go func(){
+  defer readers.Done()
+  fail:=func(e error){select{case failure<-e:default:};assoc.Close()}
+  for{
+   if assoc.State()==faketcp.ClientAssociationDetached{return}
+   seg,e:=transport.ReadSegment()
+   if e!=nil{select{case <-handoff:return;default:};fail(e);return}
+   if assoc.State()!=faketcp.ClientAssociationDetached{
+    if seg.Flags&(faketcp.FlagSYN|faketcp.FlagACK)==(faketcp.FlagSYN|faketcp.FlagACK){
+     if !seg.MSSSet||seg.MSS<536||seg.MSS>1460{fail(windowsclient.ErrN4NativeGuard);return}
+     fmt.Printf("WBD_WINDOWS_PEER_SYNACK_MSS_V1 side=client generation=%d peer_advertised_mss=%d local_advertised_mss=%d\n",gen,seg.MSS,cold.AdvertisedSynMSS)
+    }
+    e=assoc.HandleSegment(seg,time.Now())
+    if !errors.Is(e,faketcp.ErrClientDetached){
+     if e==nil||errors.Is(e,faketcp.ErrClientHandshake)&&assoc.State()==faketcp.ClientAssociationSYNSent{continue}
+     fail(e);return
+    }
+   }
+   if handled,_:=assoc.RepeatGameColdFinalACK(&seg);handled{return}
+   if len(seg.Payload)>0{select{case early<-seg:default:fail(fmt.Errorf("Normal cold early queue full"))}}
+   return
+  }
+ }()
+ if e=assoc.Start(time.Now());e!=nil{return 0,false,e}
+ tick:=time.NewTicker(100*time.Millisecond);defer tick.Stop()
+ established:=make(chan error,1);go func(){established<-assoc.WaitEstablished(turn)}()
+ waitSyn:
+ for{select{
+  case <-turn.Done():return 0,false,turn.Err()
+  case e:=<-failure:return 0,false,e
+  case e:=<-established:if e!=nil{return 0,false,e};break waitSyn
+  case <-tick.C:if _,e:=assoc.EmitRetransmitDue(time.Now());e!=nil{return 0,false,e}
+ }}
+ pumpStop,pumpDone:=make(chan struct{}),make(chan struct{})
+ go func(){
+  defer close(pumpDone)
+  for{select{
+   case <-turn.Done():return
+   case <-pumpStop:return
+   case <-tick.C:
+    if assoc.State()!=faketcp.ClientAssociationEstablished{return}
+    if _,e:=assoc.EmitRetransmitDue(time.Now());e!=nil{
+     select{case failure<-e:default:};assoc.Close();return
+    }
+  }}
+ }()
+ auth.TLS.Timeout=m0WindowsLaneTLSBudget
+ next,session,e:=p.rotationCurrent.PrepareOriginalNormalSuccessor(turn,assoc,auth,p.rotationSession,padding)
+ close(pumpStop);<-pumpDone
+ if e!=nil{return 0,false,e}
+ p.rotationStaged=next
+ select{case e:=<-failure:return 0,false,e;default:}
+ if e=next.ArmBoundOriginalM2(turn);e!=nil{return 0,false,e}
+ if _,e=next.SetBoundOriginalOuterRepair(turn,!p.disableOuterRepair);e!=nil{return 0,false,e}
+ if _,e=next.SetBoundNativeHealthPolicy(turn,p.effectiveHealth.IntervalSeconds,p.effectiveHealth.DeadSeconds,p.effectiveHealth.DormantSeconds);e!=nil{return 0,false,e}
+ if p.mode==m0WinModeFixed||p.mode==m0WinModeAuto{
+  // Same original FEC2 cold installation as the first lane. A new
+  // incarnation owns new PN/RS blocks and new path quality observations.
+  initial:=p.initialProfile
+  if e=next.SelectBoundOriginalFEC2Initial(turn,initial);e!=nil{return 0,false,e}
+ }
+ effective,e:=next.ReadBoundOriginalM2Effective(turn)
+ if e!=nil||effective.PathMTU!=p.effective.PathMTU||effective.BusinessIPv4MTU!=p.effective.BusinessIPv4MTU{
+  return 0,false,errors.Join(e,windowsclient.ErrN4NativeGuard)
+ }
+ closeHandoff()
+ if e=transport.TakeNative();e!=nil{return 0,false,e}
+ readers.Wait()
+ // Stage installs B RX while A continues TX. The original server cold
+ // Commit proves B; client B Health is emitted only at native TX handoff.
+ if e=p.owner.StageNativeNormalCandidate(turn,next,transport);e!=nil{return 0,false,e}
+ for len(early)>0{
+  seg:=<-early
+  if e=p.owner.NativeNormalCandidateEarly(turn,port,seg.Seq,seg.Payload);e!=nil{return 0,false,e}
+ }
+ proof,stopProof:=context.WithTimeout(turn,m0WindowsLaneProofBudget);defer stopProof()
+ check:=time.NewTicker(25*time.Millisecond);defer check.Stop()
+ for{
+  ready,e:=p.owner.NativeNormalCandidateReady(proof,port)
+  if e!=nil{return 0,false,e}
+  if ready{break}
+  select{case <-proof.Done():return 0,false,proof.Err();case <-check.C:}
+ }
+ grace=m0WindowsRotationDelay(10*time.Second,20*time.Second)
+ // From TX publication B can authorize remote retirement of A.
+ fatal=true
+ if e=p.owner.PromoteNativeNormalCandidate(turn,port,grace);e!=nil{return 0,true,e}
+ transferred=true
+ p.rotationRetiring=p.rotationCurrent;p.rotationCurrent=next
+ p.rotationSession=session;p.rotationStaged=nil;p.rotationGeneration=gen
+ p.effective=effective
+ p.lowRateHavePrev=false;p.lowRateLastGood=time.Time{}
+ p.fixedInstalledReported=false;p.fixedMatureReported=false
+ fmt.Printf("WBD_WINDOWS_NORMAL_MBB_GENERATION_READY generation=%d local_port=%d grace_ms=%d unix_ms=%d original_tls=1 authenticated_candidate_rx=1 same_wintun=1\n",gen,port,grace.Milliseconds(),time.Now().UnixMilli())
+ return grace,false,nil
+}
+func(p *m0WinRustNativePeer) retireNormal(ctx context.Context)(bool,error){
+ old:=p.rotationRetiring
+ if old==nil{return true,nil}
+ done,e:=p.owner.NativeNormalRetired(ctx,old)
+ if e!=nil||!done{return done,e}
+ if old!=p.owner{
+  stop,cancel:=context.WithTimeout(context.Background(),15*time.Second);defer cancel()
+  if e=old.StopScopedOwner(stop);e!=nil{return false,e}
+ }
+ p.rotationRetiring=nil
+ fmt.Printf("WBD_WINDOWS_NORMAL_MBB_OLD_EXACT_STOP generation=%d os_anchor_retained=%t native_rx_joined=1 unix_ms=%d\n",
+  p.rotationGeneration-1,old==p.owner,time.Now().UnixMilli())
+ return true,nil
 }

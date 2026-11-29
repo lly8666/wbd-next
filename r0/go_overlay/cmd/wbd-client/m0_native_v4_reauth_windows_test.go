@@ -195,19 +195,19 @@ func TestM0PLAN028WindowsPhysicalMTULivenessOneExistingColdWatcher(t *testing.T)
 // H1340 real Game2 Rust Join/WAL/Stop all PASS, but an OS RuntimeMTU
 // read raced caller cancellation and returned (0,context.Canceled).
 // Only a still-live owner may report MTU drift; do not waive real drift.
-func TestM0PLAN028GameNativeCanceledTickNeverMasqueradesAsMTUDrift(t *testing.T){
+func TestM0WindowsNativeCanceledTickNeverMasqueradesAsMTUDrift(t *testing.T){
  ctx,cancel:=context.WithCancel(context.Background())
  cancel()
- if e:=m0WindowsGameRuntimeMTUDrift(ctx,1313,0,context.Canceled);e!=nil{
+ if e:=m0WindowsRuntimeMTUDrift(ctx,1313,0,context.Canceled);e!=nil{
   t.Fatalf("Stop canceled OS MTU read must not falsify product failure: %v",e)
  }
- if e:=m0WindowsGameRuntimeMTUDrift(context.Background(),1313,0,nil);e==nil{
+ if e:=m0WindowsRuntimeMTUDrift(context.Background(),1313,0,nil);e==nil{
   t.Fatal("live authenticated owner MTU=0 must still fail closed")
  }
- if e:=m0WindowsGameRuntimeMTUDrift(context.Background(),1313,1313,context.DeadlineExceeded);e==nil{
+ if e:=m0WindowsRuntimeMTUDrift(context.Background(),1313,1313,context.DeadlineExceeded);e==nil{
   t.Fatal("live owner OS read failure must fail closed")
  }
- if e:=m0WindowsGameRuntimeMTUDrift(context.Background(),1313,1313,nil);e!=nil{
+ if e:=m0WindowsRuntimeMTUDrift(context.Background(),1313,1313,nil);e!=nil{
   t.Fatalf("matching live owned MTU should be healthy: %v",e)
  }
 }
@@ -548,5 +548,24 @@ func TestH2400WindowsGameColdTupleGroupsDoNotOverlap(t *testing.T){
   if err!=nil||ordinal!=want{t.Fatalf("Game4 reservation ordinal=%d want=%d err=%v",ordinal,want,err)}
   base,err:=m0WindowsOriginalColdClientPort(41031,ordinal)
   if err!=nil||base!=uint16(41030+want){t.Fatalf("Game4 base=%d err=%v",base,err)}
+ }
+}
+
+func TestM0WindowsNativeRotationBounds(t *testing.T){
+ for _,p:=range [][2]time.Duration{{0,0},{30*time.Second,30*time.Second},{30*time.Second,35*time.Second},{30*time.Second,24*time.Hour}}{
+  if err:=m0WindowsValidateRotation(p[0],p[1]);err!=nil{t.Fatal(p,err)}
+  for i:=0;i<1000;i++{if d:=m0WindowsRotationDelay(p[0],p[1]);d<p[0]||d>p[1]{t.Fatal(p,d)}}
+ }
+ for _,p:=range [][2]time.Duration{{0,time.Second},{time.Second,0},{12*time.Second,18*time.Second},{29*time.Second,30*time.Second},{35*time.Second,30*time.Second},{30*time.Second,25*time.Hour}}{
+  if m0WindowsValidateRotation(p[0],p[1])==nil{t.Fatal("accepted invalid rotation bounds",p)}
+ }
+ ch,stop:=m0WindowsArmRotation(m0NativeV4Options{});defer stop()
+ if ch!=nil{t.Fatal("disabled rotation armed a timer")}
+}
+
+func TestM0WindowsNativeLaneCandidateBudgets(t *testing.T){
+ if m0WindowsLaneTLSBudget<30*time.Second||m0WindowsLaneProofBudget<30*time.Second||
+   m0WindowsLaneTurnBudget<20*time.Second+m0WindowsLaneTLSBudget+m0WindowsLaneProofBudget+5*time.Second{
+  t.Fatal("scheduled lane candidate phase budgets overlap")
  }
 }

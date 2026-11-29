@@ -7,6 +7,7 @@ import(
  "context"
  "runtime"
  "unsafe"
+ "github.com/lly8666/wobuzhidao/internal/faketcp"
 )
 type V4WindowsGameExtraLaneV3 struct{
  Owner uint64
@@ -110,6 +111,18 @@ func(g *V4WindowsAuthenticatedGameGroup) startNativeGameIO(
  err=winOwnerCall(p,uintptr(unsafe.Pointer(&cfg)))
  runtime.KeepAlive(cfg)
  return err
+}
+func(g *V4WindowsAuthenticatedGameGroup) NativeGameStaleLanes(ctx context.Context)(uint32,error){
+ if g==nil||ctx==nil{return 0,errV4WindowsOwner}
+ if err:=ctx.Err();err!=nil{return 0,err}
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.closed||g.joined==0||len(g.members)==0{return 0,errV4WindowsOwner}
+ proc,err:=g.members[0].bridge.fixedProc("wbd_m0_win_game_native_stale_lanes")
+ if err!=nil{return 0,err}
+ var mask uint32
+ err=winOwnerCall(proc,uintptr(g.joined),uintptr(unsafe.Pointer(&mask)))
+ runtime.KeepAlive(&mask)
+ return mask,err
 }
 func(g *V4WindowsAuthenticatedGameGroup) NativeGameIOStats(
  ctx context.Context,
@@ -222,4 +235,21 @@ func(g *V4WindowsAuthenticatedGameGroup) Plan029GameEnableNativeTCPAfterDefender
  ctx context.Context,port uint16,
 )error{
  _,err:=g.plan029GameTCPControl(ctx,2,port);return err
+}
+
+// Begin only the selected new port's cold FakeTCP transport. The group
+// remains active and no existing lane is stopped or reconfigured.
+// No caller may publish this as a new M4 lane before native commit.
+func(g *V4WindowsAuthenticatedGameGroup) BeginNativeGameLaneCandidate(
+ ctx context.Context,cfg faketcp.NpcapConfig,
+)(*faketcp.XdpGameCandidate,error){
+ if g==nil||ctx==nil{return nil,errV4WindowsOwner}
+ if err:=ctx.Err();err!=nil{return nil,err}
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.closed||g.joined==0||(len(g.members)!=2&&len(g.members)!=4)||g.staged!=nil||g.retiring!=nil{return nil,ErrAdmissionUnsupported}
+ b:=g.members[0].bridge
+ port,err:=b.fixedProc("wbd_m0_win_game_candidate_port");if err!=nil{return nil,err}
+ read,err:=b.fixedProc("wbd_m0_win_game_candidate_read");if err!=nil{return nil,err}
+ write,err:=b.fixedProc("wbd_m0_win_game_candidate_write");if err!=nil{return nil,err}
+ return faketcp.BeginXdpGameCandidate(g.joined,cfg,port,read,write)
 }

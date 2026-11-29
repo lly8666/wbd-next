@@ -26,6 +26,16 @@ pub(super) struct WinGameGroup {
     adapter:GameAdapter,
     handles:Vec<u64>,
     lanes:Vec<Arc<Mutex<Entry>>>,
+    // Cold TLS identity per handle, retained after moving exporter keys
+    // into GameAdapter. No duplicate key material or hot lookup.
+    #[cfg(feature="winxdp_native_trial")]
+    lane_identities:Vec<crate::cold_v4::ColdIdentity>,
+    // The first original owner pins the Windows OS/WAL proof. When slot1
+    // changes, retain only that existing owner as a non-data anchor.
+    #[cfg(feature="winxdp_native_trial")]
+    os_anchor:Option<Arc<Mutex<Entry>>>,
+    #[cfg(feature="winxdp_native_trial")]
+    os_anchor_handle:u64,
     generation:u32,
     epoch:[u8;16],
     tick:u64,
@@ -93,6 +103,10 @@ pub(super) fn join(
     let next=generation.checked_add(1).ok_or(FULL)?;
     let group=(u64::from(generation)<<32)|0x474Du64;
     if r.game_groups.contains_key(&group){return Err(FULL)}
+    #[cfg(feature="winxdp_native_trial")]
+    let lane_identities=cold.iter().map(|c|c.identity()).collect();
+    #[cfg(feature="winxdp_native_trial")]
+    let os_anchor_handle=ids[0];
     let adapter=GameAdapter::from_private_original_go_tls(
         cold,server,TunnelKey{slot:14,generation},generation,
     ).map_err(|_|INVALID)?;
@@ -104,6 +118,12 @@ pub(super) fn join(
         .collect::<Result<Vec<_>,_>>()?;
     r.game_groups.insert(group,Arc::new(Mutex::new(WinGameGroup{
         adapter,handles:ids,lanes,generation,
+        #[cfg(feature="winxdp_native_trial")]
+        lane_identities,
+        #[cfg(feature="winxdp_native_trial")]
+        os_anchor:None,
+        #[cfg(feature="winxdp_native_trial")]
+        os_anchor_handle,
         epoch:scope.ok_or(INVALID)?,tick:0,role_server:server,
         started:std::time::Instant::now(),
         off_pending:(0..handles.len()).map(|_|None).collect(),
@@ -122,6 +142,11 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
     if game.lanes.iter().any(|lane|lane.lock().ok().is_none_or(|e|
         e.game_group!=Some(h)||e.phase!=PH_ACTIVE||
         !e.device.is_some_and(|d|d.quiesced))){return STOP_INCOMPLETE}
+    #[cfg(feature="winxdp_native_trial")]
+    if game.os_anchor.as_ref().is_some_and(|a|a.lock().ok().is_none_or(|e|
+        e.game_group!=Some(h)||e.phase!=PH_ACTIVE||!e.device.is_some_and(|d|d.quiesced))){
+        return STOP_INCOMPLETE
+    }
     if game.off_pending.iter().any(Option::is_some){return STOP_INCOMPLETE}
     #[cfg(feature="fec2_product_record")]
     if game.fec_pending.iter().any(Option::is_some){return STOP_INCOMPLETE}
@@ -152,6 +177,10 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
     for lane in &game.lanes{
         let Ok(mut e)=lane.lock()else{return STOP_INCOMPLETE};
         e.game_group=None;
+    }
+    #[cfg(feature="winxdp_native_trial")]
+    if let Some(anchor)=game.os_anchor.take(){
+        let Ok(mut e)=anchor.lock()else{return STOP_INCOMPLETE};e.game_group=None;
     }
     drop(game);
     r.game_groups.remove(&h);
@@ -209,6 +238,124 @@ pub(super) fn native_game_group(
     }
     Ok(g)
 }
+// Candidate entry is prepared on the cold path, then moved to the existing
+// native workers. The group mutex is taken only at original record/command
+// boundaries; no additional hot-path registry lookup.
+#[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+pub(super) struct PreparedWinGameLane{
+    group:u64,index:usize,old_handle:u64,new_handle:u64,
+    next:Arc<Mutex<Entry>>,identity:crate::cold_v4::ColdIdentity,
+    pub(super) crypto:crate::v4_game_lane::WindowsGameLaneCandidate,
+}
+#[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+impl PreparedWinGameLane{
+    pub(super) fn index(&self)->usize{self.index}
+    pub(super) fn new_handle(&self)->u64{self.new_handle}
+    pub(super) fn slot(&self)->usize{self.crypto.slot()}
+}
+/// DATA already opened by a candidate/retiring physical tuple still uses
+/// the same logical GameRx and FEC reservations and exact Wintun result.
+#[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+pub(super) fn prepare_opened_native_lane(game:&mut WinGameGroup,h:u64,
+    slot:usize,id:wbd_types::LogicalPacketId,payload:&[u8],
+)->Result<(Vec<Vec<u8>>,bool),i32>{
+    if slot>=game.handles.len()||!game_m4_members_active(game,h)||
+        game.off_pending[slot].is_some()||game.fec_pending[slot].is_some(){
+        return Err(BAD_STAGE)
+    }
+    let key=LaneKey{tunnel:TunnelKey{slot:14,generation:game.generation},
+        slot:slot as u32+1,generation:game.generation};
+    let handle=game.adapter.receiver_handle();
+    let mut rx=handle.lock().map_err(|_|BAD_STAGE)?;
+    if game.adapter.has_game_fec(){
+        let now=MonoNs(game.started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+        let batch=rx.prepare_opened_fec_batch(key,id,payload,now).map_err(|_|INVALID)?;
+        let Some(batch)=batch else{return Ok((Vec::new(),false))};
+        if batch.frames().len()>16||batch.frames().iter().any(|f|f.len()<20||f.len()>2048){return Err(INVALID)}
+        let frames=batch.frames().to_vec();
+        game.fec_pending[slot]=Some(batch);Ok((frames,true))
+    }else{
+        let Some(mut row)=rx.prepare_opened_receive(key,id,payload).map_err(|_|INVALID)?
+            else{return Ok((Vec::new(),false))};
+        let frame=row.payload().to_vec();
+        game.off_pending[slot]=Some(row);Ok((vec![frame],true))
+    }
+}
+#[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+pub(super) fn prepare_native_lane_candidate(
+    r:&Registry,h:u64,lane:u32,old_handle:u64,new_handle:u64,
+)->Result<PreparedWinGameLane,i32>{
+    let g=r.game_groups.get(&h).ok_or(UNKNOWN)?.clone();
+    let game=g.lock().map_err(|_|BAD_STAGE)?;
+    if !matches!(game.handles.len(),2|4)||game.role_server||lane==0||lane as usize>game.handles.len()||
+        game.handles.contains(&new_handle)||new_handle==game.os_anchor_handle{
+        return Err(INVALID)
+    }
+    let index=game.lane_identities.iter().position(|x|u32::from(x.go_lane_id)==lane)
+        .ok_or(INVALID)?;
+    if game.handles[index]!=old_handle{return Err(INVALID)}
+    let old=game.lanes[index].lock().map_err(|_|BAD_STAGE)?;
+    let next=r.entries.get(&new_handle).cloned().ok_or(UNKNOWN)?;
+    let mut e=next.lock().map_err(|_|BAD_STAGE)?;
+    let before=game.lane_identities[index];
+    let after=e.game_cold.as_ref().ok_or(BAD_STAGE)?.identity();
+    if e.phase!=PH_ACTIVE||e.role_server||!e.feature7||e.game_group.is_some()||
+        e.authenticated_epoch!=game.epoch||
+        old.phase!=PH_ACTIVE||old.game_group!=Some(h)||
+        old.path_mtu==0||old.path_mtu!=e.path_mtu||
+        old.path_mtu_is_outer!=e.path_mtu_is_outer||
+        e.peer_mss<old.peer_mss||e.record_wire_limit!=old.record_wire_limit||
+        !old.device.zip(e.device).is_some_and(|(a,b)|
+            !a.quiesced&&!b.quiesced&&a.luid==b.luid&&a.ifindex==b.ifindex)||
+        before.server!=after.server||before.go_lane_id!=after.go_lane_id||
+        before.tunnel_id!=after.tunnel_id||before.logical_epoch!=after.logical_epoch||
+        before.principal_hash!=after.principal_hash||before.cipher!=after.cipher||
+        before.client_limit!=after.client_limit||before.server_limit!=after.server_limit||
+        game.lane_identities.iter().any(|x|x.incarnation==after.incarnation){
+        return Err(INVALID)
+    }
+    let cold=e.game_cold.take().ok_or(BAD_STAGE)?;
+    let crypto=game.adapter.prepare_windows_lane_candidate(cold,false).map_err(|_|INVALID)?;
+    if crypto.slot()!=lane as usize-1{return Err(INVALID)}
+    drop(e);drop(old);
+    Ok(PreparedWinGameLane{group:h,index,old_handle,new_handle,next,identity:after,crypto})
+}
+#[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+pub(super) struct RetiredWinGameLane{
+    pub(super) handle:u64,
+    pub(super) keep_os_anchor:bool,
+    pub(super) opener:crate::v4_game_lane::GameLaneOpener,
+}
+/// Commit after native selected-lane proof and at settled TX/RX boundaries.
+/// Old entry is no longer a data member. The first original OS proof
+/// stays pinned until product Stop, independently of the new slot1.
+#[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+pub(super) fn commit_native_lane_candidate(
+    game:&mut WinGameGroup,h:u64,c:PreparedWinGameLane,
+)->Result<RetiredWinGameLane,i32>{
+    let i=c.index;
+    if c.group!=h||game.handles.get(i)!=Some(&c.old_handle)||!c.crypto.ready()||
+        !game.staged.is_empty()||game.off_pending[i].is_some()||
+        game.fec_pending[i].is_some(){return Err(BAD_STAGE)}
+    let old=game.lanes[i].clone();
+    let mut prior=old.lock().map_err(|_|BAD_STAGE)?;
+    let mut next=c.next.lock().map_err(|_|BAD_STAGE)?;
+    if prior.phase!=PH_ACTIVE||prior.game_group!=Some(h)||
+        next.phase!=PH_ACTIVE||next.game_group.is_some()||
+        !prior.device.zip(next.device).is_some_and(|(a,b)|
+            !a.quiesced&&!b.quiesced&&a.luid==b.luid&&a.ifindex==b.ifindex){
+        return Err(BAD_STAGE)
+    }
+    let keep=c.old_handle==game.os_anchor_handle;
+    if keep&&game.os_anchor.is_some(){return Err(BAD_STAGE)}
+    let opener=game.adapter.commit_windows_lane_candidate(c.crypto).map_err(|_|BAD_STAGE)?;
+    next.game_group=Some(h);
+    if !keep{prior.game_group=None;}
+    drop(next);drop(prior);
+    if keep{game.os_anchor=Some(old);}
+    game.lanes[i]=c.next;game.handles[i]=c.new_handle;game.lane_identities[i]=c.identity;
+    Ok(RetiredWinGameLane{handle:c.old_handle,keep_os_anchor:keep,opener})
+}
 #[cfg(feature="fec2_product_record")]
 pub(super) fn offer_records_native(
     group:&mut WinGameGroup,h:u64,ipv4:&[u8],
@@ -218,7 +365,7 @@ pub(super) fn offer_records_native(
 }
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_offer_batch(
-    group:&mut WinGameGroup,h:u64,frames:&[&[u8]],
+    group:&mut WinGameGroup,h:u64,frames:&[&[u8]],credit:usize,
 )->Result<(Vec<WbdWindowsGameRecordV4>,usize),i32>{
     let cap=game_effective_payload_mtu(group,h)?;
     if !group.staged.is_empty(){return Err(BAD_STAGE)}
@@ -232,7 +379,7 @@ pub(super) fn native_game_offer_batch(
     let now=game_monotonic_now(group);
     let mut out=Vec::with_capacity(32);
     let mut pads=Vec::with_capacity(32);
-    let _=group.adapter.stage_for_windows_native(MonoNs(now.0.saturating_add(1)),|lane,id,pn,wire,pad|{
+    let _=group.adapter.stage_for_windows_native_with_credit(MonoNs(now.0.saturating_add(1)),credit,|lane,id,pn,wire,pad|{
         if let Some(record)=game_record(lane,id,pn,wire){
             out.push(record);pads.push(pad as u16);true
         }else{false}
@@ -390,9 +537,8 @@ pub(super) fn game_fec_poll_group(
     }
     let mut out=Vec::with_capacity(capacity);
     let mut pads=Vec::with_capacity(capacity);
-    let _=game.adapter.stage_for_windows_native(
-        MonoNs(now.0.saturating_add(1)),|lane,id,pn,wire,pad|{
-            if out.len()>=capacity{return false}
+    let _=game.adapter.stage_for_windows_native_with_credit(
+        MonoNs(now.0.saturating_add(1)),capacity,|lane,id,pn,wire,pad|{
             if let Some(record)=game_record(lane,id,pn,wire){
                 out.push(record);pads.push(pad as u16);true
             }else{false}
@@ -405,9 +551,20 @@ pub(super) fn game_fec_poll_group(
 #[cfg(feature="fec2_product_record")]
 pub(super) fn game_m4_result_group(game:&mut WinGameGroup,h:u64,lane:u32,
     logical_id:u64,pn:u64,sent:bool)->i32{
-    if game.lanes.iter().any(|member|member.lock().ok().is_none_or(|e|
-        e.game_group!=Some(h)||e.phase!=PH_ACTIVE||
-        !e.device.is_some_and(|d|!d.quiesced))){return BAD_STAGE}
+    if !game_m4_members_active(game,h){return BAD_STAGE}
+    game_m4_settle_row(game,lane,logical_id,pn,sent)
+}
+#[cfg(feature="fec2_product_record")]
+fn game_m4_members_active(game:&WinGameGroup,h:u64)->bool{
+    game.lanes.iter().all(|member|member.lock().ok().is_some_and(|e|
+        e.game_group==Some(h)&&e.phase==PH_ACTIVE&&
+        e.device.is_some_and(|d|!d.quiesced)))
+}
+// Same original staged-record removal, source/repair attribution and
+// last-row settlement; caller owns the same group mutex.
+#[cfg(feature="fec2_product_record")]
+fn game_m4_settle_row(game:&mut WinGameGroup,lane:u32,
+    logical_id:u64,pn:u64,sent:bool)->i32{
     let Some(pos)=game.staged.iter().position(|r|
         r.lane==lane&&r.id==logical_id&&r.pn==pn)else{return BAD_STAGE};
     let staged=game.staged.swap_remove(pos);
@@ -423,6 +580,20 @@ pub(super) fn game_m4_result_group(game:&mut WinGameGroup,h:u64,lane:u32,
         game.adapter.settle_windows_native_m4_batch();
     }
     OK
+}
+// Native XDP only: all rows were selected before the same driver publish.
+// Validate membership once under the group lock, then settle the exact
+// accepted prefix in original order, including every NotSent suffix row.
+#[cfg(all(feature="fec2_product_record",feature="winxdp_native_trial"))]
+pub(super) fn native_game_m4_result_batch(game:&mut WinGameGroup,h:u64,
+    rows:&[Option<&WbdWindowsGameRecordV4>],copied:usize)->Result<(),(usize,i32)>{
+    if !game_m4_members_active(game,h){return Err((0,BAD_STAGE))}
+    for (i,row) in rows.iter().enumerate(){
+        let row=row.ok_or((i,INVALID))?;
+        let rc=game_m4_settle_row(game,row.lane,row.logical_id,row.pn,i<copied);
+        if rc!=OK{return Err((i,rc))}
+    }
+    Ok(())
 }
 #[cfg(feature="fec2_product_record")]
 #[no_mangle]
@@ -823,6 +994,57 @@ mod tests{
         }
         hs
     }
+    #[cfg(feature="winxdp_native_trial")]
+    #[test]
+    fn winxdp_rotation_owner_slot1_retains_os_anchor_and_other_members(){
+        let mut r=Registry{generation:980,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+        for n in [2,4]{
+        let hs=setup(&mut r,n,false);
+        let h=join(&mut r,&hs,false).unwrap();
+        let old_device=r.entries[&hs[0]].lock().unwrap().device.unwrap();
+        let mut fresh=cold(false,1);
+        fresh[44..60].fill(81);fresh[96..172].fill(90);fresh[172..].fill(91);
+        let next=allocate(&mut r,&fresh,&cmd(),false).unwrap();
+        assert_eq!(commit(&mut r,next,0,0,800),OK);
+        assert_eq!(bind_wintun(&mut r,next,[2;16],old_device.luid,old_device.ifindex),OK);
+        set_path_mtu(&mut r,next,[2;16],old_device.luid,old_device.ifindex,1400).unwrap();
+        assert!(prepare_native_lane_candidate(&r,h,2,hs[1],next).is_err());
+        assert!(prepare_native_lane_candidate(&r,h,1,hs[1],next).is_err());
+        let mut c=prepare_native_lane_candidate(&r,h,1,hs[0],next).unwrap();
+        assert_eq!(c.index(),0);assert_eq!(c.new_handle(),next);
+        // Only synthetic test counterpart. Real runtime must obtain the
+        // accepted driver receipt and peer wire from the candidate tuple.
+        let mut peer_colds=(1..=n as u8).map(|i|UntrustedColdV4::parse(&cold(true,i)).unwrap()).collect::<Vec<_>>();
+        let peer=GameAdapter::from_private_original_go_tls(std::mem::take(&mut peer_colds),
+            true,TunnelKey{slot:14,generation:71},71).unwrap();
+        fresh[8]=1;
+        let mut p=peer.prepare_windows_lane_candidate(UntrustedColdV4::parse(&fresh).unwrap(),true).unwrap();
+        let mut wire=[0u8;512];
+        let (pn,_)=c.crypto.seal_probe(0,&mut wire).unwrap();
+        c.crypto.probe_result(pn,true).unwrap();
+        let (_,n)=p.seal_probe(0,&mut wire).unwrap();
+        assert!(c.crypto.open_peer(&mut wire[..n]).unwrap().is_none());
+        {
+            let mut g=r.game_groups[&h].lock().unwrap();
+            let retired=commit_native_lane_candidate(&mut g,h,c).unwrap();
+            assert!(retired.keep_os_anchor);assert_eq!(retired.handle,hs[0]);
+            drop(retired.opener);
+            assert_eq!(g.handles[0],next);assert_eq!(g.handles[1..],hs[1..]);
+            assert!(g.os_anchor.is_some());
+            assert!(game_m4_members_active(&g,h));
+        }
+        // Original OS proof remains ACTIVE and independently bound;
+        // explicit Stop cannot remove it while the group still lives.
+        assert_eq!(stop(&mut r,hs[0]),STOP_INCOMPLETE);
+        assert!(v3_ready(&r.entries[&hs[0]].lock().unwrap(),[2;16],old_device.luid,old_device.ifindex));
+        for id in hs.iter().chain(std::iter::once(&next)){
+            let d=r.entries[id].lock().unwrap().device.unwrap();
+            assert_eq!(quiesce_wintun(&mut r,*id,[2;16],d.luid,d.ifindex),OK);
+        }
+        assert_eq!(stopped_group(&mut r,h),OK);
+        for id in hs.iter().chain(std::iter::once(&next)){assert_eq!(stop(&mut r,*id),OK);}
+    }
+    }
     #[test]
     fn m0_windows_game_tun_partial_prefix_never_claims_full_kernel_copy(){
         assert_eq!(valid_fec_kernel_prefix(0,3),Ok(false));
@@ -833,6 +1055,32 @@ mod tests{
         // A native parity frame can yield no IP payload, so zero is a
         // fully settled empty batch, without invented Wintun writes.
         assert_eq!(valid_fec_kernel_prefix(0,0),Ok(true));
+    }
+    #[cfg(feature="winxdp_native_trial")]
+    #[test]
+    fn winxdp_game_batch_settles_original_partial_prefix_and_siblings(){
+        let mut r=Registry{generation:305,entries:BTreeMap::new(),
+            game_groups:BTreeMap::new()};
+        let clients=setup(&mut r,2,false);
+        let c=join(&mut r,&clients,false).unwrap();
+        let mut ipv4=[0x51u8;40];ipv4[0]=0x45;
+        ipv4[2..4].copy_from_slice(&40u16.to_be_bytes());
+        ipv4[8]=64;ipv4[9]=17;
+        let packets=offer_records(&mut r,c,&ipv4,2).unwrap();
+        assert_eq!(packets.len(),2);
+        {
+            let mut g=r.game_groups[&c].lock().unwrap();
+            assert_eq!(native_game_m4_result_batch(&mut g,c,
+                &[Some(&packets[0]),Some(&packets[1])],1),Ok(()));
+            assert!(g.staged.is_empty());
+            assert_eq!(native_game_m4_result_batch(&mut g,c,
+                &[Some(&packets[0])],1),Err((0,BAD_STAGE)));
+        }
+        for h in &clients{
+            let d=r.entries[h].lock().unwrap().device.unwrap();
+            assert_eq!(quiesce_wintun(&mut r,*h,[2;16],d.luid,d.ifindex),OK);
+        }
+        assert_eq!(stopped_group(&mut r,c),OK);
     }
     #[test]
     fn m0_game_off_native_wintun_failed_write_preserves_sibling_lane_first_copy(){

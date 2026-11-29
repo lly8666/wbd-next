@@ -27,7 +27,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "ab2eb721c017d49a7bff002cf0b551b10ca9fb9e",
+      "result_blob": "b01855bafc7650bf52fd4859ae191dd4a7d8aa72",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -324,6 +324,10 @@
         {
           "find": "absolute owned CN domain rules snapshot used only at split cold start",
           "replace": "optional absolute CN domain snapshot; empty uses built-in geolocation-cn"
+        },
+        {
+          "find": "\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),",
+          "replace": "\t\t\tRotateMin:*rotateMin,RotateMax:*rotateMax,\n\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),"
         }
       ]
     },
@@ -1432,7 +1436,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "b8caf7ede88c87dde4c30400f9e48f04241b7f3e"
+      "result_blob": "c997034aaeeb0d6408fe70828d490abd07df3269"
     },
     {
       "kind": "create",
@@ -1444,7 +1448,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "f296543ed86bb85175e6ce71896d2b553102a0be"
+      "result_blob": "4a2632db6d26278426395205bf72690a3ae12290"
     },
     {
       "kind": "create",
@@ -1522,7 +1526,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "2deaedd13ccf1041b024c3d4f16498e05b63e3fb"
+      "result_blob": "dc3f27cd334f6a90f7fac4fe21443474c7e70a75"
     },
     {
       "kind": "create",
@@ -1618,25 +1622,25 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_reauth_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_reauth_windows_test.go",
-      "result_blob": "a79bb84146c5811660bfecce7bd11a1d27569556"
+      "result_blob": "553ddf8e4015230ac7133188d987b29d7a667094"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_rust_peer_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_rust_peer_windows.go",
-      "result_blob": "01a6dec4b1697fe2a440b5e382931c62c4f7c539"
+      "result_blob": "382ab1f48cfb57f7f47320e15b4a7688db375cfb"
     },
     {
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_game_native_io.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_game_native_io.go",
-      "result_blob": "6a206036ccbfedb8423cffdc981fb63b9b33148b"
+      "result_blob": "85658f577517f2a04ef5f748eb5a48ddc4a4788b"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_rust_peer_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_rust_peer_windows.go",
-      "result_blob": "f961de9a1b222e0b2d20eb7d596c11721790824b"
+      "result_blob": "fa19c1bdf6d9b8fcbcbe664396fb2bf0720ca413"
     },
     {
       "kind": "create",
@@ -1782,7 +1786,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "8e3edae0450eac98cc4403c5d2097aadc8c845d6"
+      "result_blob": "13bfabbee52eaa19acf4473d4144bbce93f8400c"
     },
     {
       "kind": "replace",
@@ -1863,7 +1867,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "0c89c43cb02727bc883cfccfd7ae9d1ee1397155"
+      "result_blob": "8522b7ea7143ada7f74820e48e4690b30e610975"
     },
     {
       "kind": "create",
@@ -1881,7 +1885,7 @@
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
-      "result_blob": "087f96388dc88a86c3598b55730e22e21175f114"
+      "result_blob": "ed26fbbb457081939b9b758af1bffe9ae0ea6188"
     },
     {
       "kind": "create",
@@ -2132,6 +2136,12 @@
           "replace": "wintunRingCapacity = 0x800000"
         }
       ]
+    },
+    {
+      "kind": "create",
+      "path": "internal/faketcp/xdp_native_windows.go",
+      "overlay_path": "r0/go_overlay/internal/faketcp/xdp_native_windows.go",
+      "result_blob": "f74c0f340707d02aa0e2dfe312f3b5b0dd9e34c3"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"

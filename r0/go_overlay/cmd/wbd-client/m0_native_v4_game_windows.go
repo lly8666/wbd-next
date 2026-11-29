@@ -42,10 +42,10 @@ func m0WindowsGameQualitySnapshot(grade uint8,data string){
  }
 }
 
-func m0WindowsGameRuntimeMTUDrift(ctx context.Context,expected,actual uint32,readErr error)error{
+func m0WindowsRuntimeMTUDrift(ctx context.Context,expected,actual uint32,readErr error)error{
  if ctx.Err()!=nil{return nil}
  if readErr==nil&&actual==expected{return nil}
- return fmt.Errorf("Game original M4 OS MTU drift/invalid WAL expected=%d actual=%d: %w",
+ return fmt.Errorf("original M4 OS interface MTU drift/invalid WAL expected=%d actual=%d: %w",
   expected,actual,errors.Join(windowsclient.ErrN4NativeGuard,readErr))
 }
 // Already-detached Game M3 ciphertext is an optional finite cold backlog.
@@ -83,14 +83,15 @@ func m0WindowsGameOriginalClientFlow(
 func runM0NativeV4WindowsGame(
  ctx context.Context,o m0NativeV4Options,localIP [4]byte,
  physicalMTU uint32,physicalIfIndex uint32,
- open func(uint16,uint16)(*faketcp.NpcapEndpoint,error),
+ configure func(uint16,uint16)(faketcp.NpcapConfig,error),
  makePlan func(netip.Prefix)(windowsclient.NetworkPlan,error),
  pathChanged <-chan struct{},applied *bool,
 )error{
  count:=2;if o.Mode==m0WinModeGame4{count=4}
  assocs:=make([]*faketcp.ClientAssociation,0,count)
- endpoints:=make([]*faketcp.NpcapEndpoint,0,count)
  flows:=make([]faketcp.ClientFlow,0,count)
+ cfgs:=make([]faketcp.NpcapConfig,0,count)
+ var shared *faketcp.XdpEndpoint
  // Native M3 authenticates the finite real pre-handoff NPF backlog.
  inbound:=make(chan m0GameInbound,256)
  handoff:=make(chan struct{})
@@ -104,17 +105,22 @@ func runM0NativeV4WindowsGame(
   stopColdReaders()
   readers.Wait()
   fmt.Println("M0_GAME_COLD_STAGE DEFER_NPF_JOIN_DONE")
-  for _,ep:=range endpoints{_ = ep.Close()}
+  if shared!=nil{_ = shared.Close()}
   for _,assoc:=range assocs{assoc.Close()}
  }()
  for i:=0;i<count;i++{
   flow,err:=m0WindowsGameOriginalClientFlow(o,localIP,i)
   if err!=nil{return err}
-  // Each Npcap receive filter and the SYN emitter now target this exact
-  // independent client source port AND the same remote server 443.
-  ep,err:=open(flow.LocalPort,flow.PeerPort)
+  cfg,err:=configure(flow.LocalPort,flow.PeerPort)
   if err!=nil{return err}
-  endpoints=append(endpoints,ep)
+  flows=append(flows,flow);cfgs=append(cfgs,cfg)
+ }
+ openGame:=faketcp.OpenXdpRotatableGameEndpoint
+ xdp,available,err:=openGame(filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),physicalIfIndex,cfgs)
+ if err!=nil{return err}
+ if !available{return fmt.Errorf("WinXDP Game entry missing from wbd_engine.dll")}
+ shared=xdp
+ for i,flow:=range flows{
   var seed [4]byte
   if _,err=rand.Read(seed[:]);err!=nil{return err}
   assoc,err:=faketcp.NewClientAssociation(flow,binary.BigEndian.Uint32(seed[:]),
@@ -126,44 +132,47 @@ func runM0NativeV4WindowsGame(
      fmt.Printf("WBD_WINDOWS_GAME_ACTUAL_SYN_MSS_V1 side=client lane=%d local_advertised_mss=%d tcp_option_bytes=%x\n",
       i,decoded.MSS,wire[40:44])
     }
-    _,e:=ep.WriteSegment(1,seg);return e
+    _,e:=shared.WriteGameSegment(i,seg);return e
    })
   if err!=nil{return err}
   assocs=append(assocs,assoc)
-  flows=append(flows,flow)
+ }
+ // One handling function keeps original TLS detach/early semantics for both
+ // cold carriers. Shared XDP dispatches directly; no lane mailbox or copy.
+ handle:=func(index int,seg faketcp.Segment)error{
+  a:=assocs[index]
+  if a.State()==faketcp.ClientAssociationDetached{
+   if handled,_:=a.RepeatGameColdFinalACK(&seg);handled{return nil}
+   if len(seg.Payload)==0||seg.Flags&(faketcp.FlagFIN|faketcp.FlagRST)!=0{return nil}
+   _=offerGameColdInbound(inbound,m0GameInbound{lane:index,segment:seg})
+   return nil
+  }
+  err:=a.HandleSegment(seg,time.Now())
+  if errors.Is(err,faketcp.ErrClientDetached){
+   if handled,_:=a.RepeatGameColdFinalACK(&seg);handled{return nil}
+   if len(seg.Payload)==0||seg.Flags&(faketcp.FlagFIN|faketcp.FlagRST)!=0{return nil}
+   _=offerGameColdInbound(inbound,m0GameInbound{lane:index,segment:seg});return nil
+  }
+  if errors.Is(err,faketcp.ErrClientHandshake)&&a.State()==faketcp.ClientAssociationSYNSent{return nil}
+  if err!=nil{a.Close()}
+  return err
+ }
+ report:=func(err error){
+  select{case <-handoff:return;default:}
+  if ctx.Err()==nil{select{case failed<-err:default:}}
+ }
+ {
   readers.Add(1)
-  go func(index int,endpoint *faketcp.NpcapEndpoint,a *faketcp.ClientAssociation){
+  go func(){
    defer readers.Done()
    for{
-    select{case <-handoff:return;default:}
-    seg,_,err:=endpoint.ReadSegmentUntil(1,handoff)
-    if err!=nil{
-     select{case <-handoff:return;default:}
-     if ctx.Err()==nil{select{case failed<-err:default:}}
-     return
-    }
-    if a.State()==faketcp.ClientAssociationDetached{
-     if handled,_:=a.RepeatGameColdFinalACK(&seg);handled{continue}
-     if len(seg.Payload)==0||seg.Flags&(faketcp.FlagFIN|faketcp.FlagRST)!=0{continue}
-     _=offerGameColdInbound(inbound,m0GameInbound{lane:index,segment:seg})
-    }else if err=a.HandleSegment(seg,time.Now());err!=nil{
-     // Detach may win after the reader's State snapshot. Treat the
-     // already-read segment as early native input, not a failed reader.
-     if errors.Is(err,faketcp.ErrClientDetached){
-      if handled,_:=a.RepeatGameColdFinalACK(&seg);handled{continue}
-      if len(seg.Payload)==0||seg.Flags&(faketcp.FlagFIN|faketcp.FlagRST)!=0{continue}
-      _=offerGameColdInbound(inbound,m0GameInbound{lane:index,segment:seg})
-      continue
-     }
-     if errors.Is(err,faketcp.ErrClientHandshake)&&a.State()==faketcp.ClientAssociationSYNSent{continue}
-     if ctx.Err()==nil{select{case failed<-err:default:}}
-     a.Close() // unblock a TLS read if this cold association really died
-     return
-    }
+    index,seg,err:=shared.ReadGameSegmentUntil(handoff)
+    if err!=nil{report(err);return}
+    if err=handle(index,seg);err!=nil{report(err);return}
    }
-  }(i,ep,assoc)
-  if err=assoc.Start(time.Now());err!=nil{return err}
+  }()
  }
+ for _,assoc:=range assocs{if err=assoc.Start(time.Now());err!=nil{return err}}
  // Start all independent original FakeTCP SYNs before waiting for any
  // particular lane. Under real 15–30% loss, serial 20s lane waits could
  // burn the entire Windows public Ready deadline without ever attempting
@@ -285,7 +294,7 @@ func runM0NativeV4WindowsGame(
  fmt.Println("M0_GAME_COLD_STAGE PLAN_MAKE_DONE")
  packet:=&m0WinRustGamePeer{
   group:group,first:group.FirstOriginalOwner(),tun:tun,
-  endpoints:endpoints,flows:flows,inbound:inbound,handoff:handoff,
+  xdp:shared,cfgs:cfgs,flows:flows,inbound:inbound,handoff:handoff,
   stopColdReaders:stopColdReaders,readers:&readers,errorSource:failed,
   pathMTU:o.ConnectionMTU, // NPF outer IPv4/TCP, never derived Wintun inner MTU
   disableOuterRepair:o.DisableOuterRepair,
@@ -371,11 +380,48 @@ func runM0NativeV4WindowsGame(
  interval:=2*time.Second
  if diagnostic{interval=time.Second}
  ticker:=time.NewTicker(interval);defer ticker.Stop()
+ rotation,stopRotation:=m0WindowsArmRotation(o)
+ defer func(){stopRotation()}()
+ var retireTimer *time.Timer
+ var retireCh <-chan time.Time
+ defer func(){if retireTimer!=nil{retireTimer.Stop()}}()
+ var retireUntil time.Time
+ slot,cycle:=0,0
+ var retiredLane,retiredPort int
  var runtimeErr error
+ var repairAfter [4]time.Time
+ rotateSelected:=func(selected int)error{
+   oldPort:=packet.flows[selected].LocalPort
+   grace,fatal,turnErr:=packet.rotateGameLane(ctx,o,cfg,selected)
+   if turnErr!=nil{
+    if fatal{return turnErr}
+    fmt.Printf("WBD_WINDOWS_GAME_SINGLE_LANE_RETRY lane=%d error=%v\n",selected+1,turnErr)
+    stopRotation();rotation,stopRotation=m0WindowsArmRotation(o);return nil
+   }
+   cycle++;retiredLane=selected+1;retiredPort=int(oldPort)
+   fmt.Printf("WBD_WINDOWS_GAME_SINGLE_LANE_READY lane=%d cycle=%d old_port=%d new_port=%d unchanged_siblings=%d grace_ms=%d same_game_adapter=1 unix_ms=%d\n",selected+1,cycle,oldPort,packet.flows[selected].LocalPort,count-1,grace.Milliseconds(),time.Now().UnixMilli())
+   slot=(selected+1)%count
+   retireTimer=time.NewTimer(grace);retireCh=retireTimer.C;retireUntil=time.Now().Add(grace+5*time.Second)
+   stopRotation();rotation,stopRotation=m0WindowsArmRotation(o)
+   return nil
+ }
 outer:
  for{
   select{
   case <-ctx.Done():break outer
+  case <-rotation:
+   if ctx.Err()!=nil{break outer}
+   fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_DUE scope=game_slot unix_ms=%d\n",time.Now().UnixMilli())
+   if retireCh!=nil{rotation=nil;continue}
+   if e:=rotateSelected(slot);e!=nil{runtimeErr=e;break outer}
+  case <-retireCh:
+   if ctx.Err()!=nil{break outer}
+   done,e:=group.RetireNativeGameLane(ctx)
+   if e!=nil||(!done&&time.Now().After(retireUntil)){runtimeErr=errors.Join(e,fmt.Errorf("Game old RX retirement incomplete"));break outer}
+   if !done{retireTimer.Reset(100*time.Millisecond);continue}
+   fmt.Printf("WBD_WINDOWS_GAME_SINGLE_LANE_OLD_STOP lane=%d old_port=%d unix_ms=%d\n",retiredLane,retiredPort,time.Now().UnixMilli())
+   retireCh=nil
+   if rotation==nil{rotation,stopRotation=m0WindowsArmRotation(o)}
   case <-pathChanged:
    runtimeErr=errM0WindowsPhysicalPathChanged
    break outer
@@ -390,9 +436,22 @@ outer:
    }
    currentMTU,mtuErr:=product.RuntimeMTU(ctx)
    if ctx.Err()!=nil{break outer}
-   if drift:=m0WindowsGameRuntimeMTUDrift(ctx,o.TunnelMTU,currentMTU,mtuErr);drift!=nil{
+   if drift:=m0WindowsRuntimeMTUDrift(ctx,o.TunnelMTU,currentMTU,mtuErr);drift!=nil{
     runtimeErr=drift
     break outer
+   }
+   if retireCh==nil{
+    mask,e:=group.NativeGameStaleLanes(ctx)
+    if e!=nil{runtimeErr=e;break outer}
+    now:=time.Now()
+    for i:=0;i<count;i++{
+     if mask&(1<<i)==0||now.Before(repairAfter[i]){continue}
+     fmt.Printf("WBD_WINDOWS_GAME_LANE_REBUILD_DUE lane=%d authenticated_stale=1\n",i+1)
+     e=rotateSelected(i)
+     repairAfter[i]=time.Now().Add(30*time.Second)
+     if e!=nil{runtimeErr=e;break outer}
+     break
+    }
    }
    snapshot:=packet.Stats()
    m0WindowsGameQualitySnapshot(fecMode,snapshot)
@@ -405,3 +464,93 @@ outer:
  fmt.Printf("WBD_WINDOWS_GAME_NATIVE_DISCONNECTED lanes=%d wal_restored=1 rust_stopped=1\n",count)
  return runtimeErr
 }
+
+func(p *m0WinRustGamePeer) rotateGameLane(ctx context.Context,o m0NativeV4Options,base realityfront.ClientAdmissionConfig,slot int)(grace time.Duration,fatal bool,err error){
+ turn,cancel:=context.WithTimeout(ctx,m0WindowsLaneTurnBudget);defer cancel()
+ ordinal,e:=m0WindowsReserveColdTupleOrdinal(o.StatePath);if e!=nil{return 0,fatal,e}
+ port,e:=m0WindowsOriginalColdClientPort(o.SourcePort,ordinal);if e!=nil{return 0,fatal,e}
+ cfg:=p.cfgs[slot];cfg.Flow.LocalPort=port
+ transport,e:=p.group.BeginNativeGameLaneCandidate(turn,cfg);if e!=nil{return 0,fatal,e}
+ handed:=false
+ var candidate *realityfront.V4WindowsGameLaneCandidate
+ var readers sync.WaitGroup
+ defer func(){
+  // Before promotion only the new port/owner may be discarded. Do not
+  // free its crypto while the native candidate RX still owns it.
+  if !handed{
+   closeErr:=transport.Close()
+   readers.Wait()
+   if closeErr!=nil{fatal=true;err=errors.Join(err,closeErr);return}
+   if candidate!=nil{
+    cleanup,cancel:=context.WithTimeout(context.Background(),15*time.Second)
+    abortErr:=p.group.AbortNativeGameLaneCandidate(cleanup,candidate)
+    cancel()
+    if abortErr!=nil{fatal=true;err=errors.Join(err,abortErr)}
+   }
+  }else{readers.Wait()}
+ }()
+ var seed [4]byte
+ if _,e=rand.Read(seed[:]);e!=nil{return 0,fatal,e}
+ flow:=p.flows[slot];flow.LocalPort=port
+ assoc,e:=faketcp.NewClientAssociation(flow,binary.BigEndian.Uint32(seed[:]),time.Second,transport.WriteSegment)
+ if e!=nil{return 0,fatal,e};defer assoc.Close()
+ failed:=make(chan error,1);early:=make(chan faketcp.Segment,64)
+ handoff:=make(chan struct{});closeHandoff:=sync.OnceFunc(func(){close(handoff)});defer closeHandoff()
+ readers.Add(1)
+ go func(){
+  defer readers.Done()
+  fail:=func(e error){select{case failed<-e:default:};assoc.Close()}
+  for{
+   if assoc.State()==faketcp.ClientAssociationDetached{return}
+   seg,e:=transport.ReadSegment()
+   if e!=nil{select{case <-handoff:return;default:};fail(e);return}
+   if assoc.State()!=faketcp.ClientAssociationDetached{
+    e=assoc.HandleSegment(seg,time.Now())
+    if !errors.Is(e,faketcp.ErrClientDetached){
+     if e==nil||errors.Is(e,faketcp.ErrClientHandshake)&&assoc.State()==faketcp.ClientAssociationSYNSent{continue}
+     fail(e);return
+    }
+   }
+   if handled,_:=assoc.RepeatGameColdFinalACK(&seg);handled{return}
+   if len(seg.Payload)>0{early<-seg};return
+  }
+ }()
+ if e=assoc.Start(time.Now());e!=nil{return 0,fatal,e}
+ tick:=time.NewTicker(100*time.Millisecond);defer tick.Stop()
+ established:=make(chan error,1);go func(){established<-assoc.WaitEstablished(turn)}()
+ waitSyn:
+ for{select{
+ case <-turn.Done():return 0,fatal,turn.Err()
+ case e:=<-failed:return 0,fatal,e
+ case e:=<-established:if e!=nil{return 0,fatal,e};break waitSyn
+ case <-tick.C:if _,e:=assoc.EmitRetransmitDue(time.Now());e!=nil{return 0,fatal,e}
+ }}
+ base.TLS.Timeout=m0WindowsLaneTLSBudget
+ candidate,e=p.group.PrepareOriginalGameLaneCandidate(turn,assoc,base,uint8(slot+1))
+ if e!=nil{return 0,false,e}
+ closeHandoff()
+ // Stage takes only the cold candidate reader/writer. The local selected
+ // slot remains unchanged until native promotion. Legacy remote servers
+ // may have already switched; that uncertainty must not stop siblings.
+ if e=p.group.StageNativeLaneCandidate(turn,candidate,transport,flow.PeerPort);e!=nil{return 0,fatal,e}
+ readers.Wait()
+ for len(early)>0{seg:=<-early;if e=p.group.OfferNativeGameCandidateEarly(candidate,port,seg.Seq,seg.Payload);e!=nil{return 0,fatal,e}}
+ proof,stopProof:=context.WithTimeout(turn,m0WindowsLaneProofBudget);defer stopProof()
+ check:=time.NewTicker(25*time.Millisecond);defer check.Stop()
+ for{
+  ready,e:=p.group.NativeLaneCandidateReady(proof,candidate,transport)
+  if e!=nil{return 0,false,e}
+  if ready{break}
+  select{case <-proof.Done():
+   fmt.Printf("WBD_WINDOWS_GAME_SINGLE_LANE_PROOF_TIMEOUT lane=%d local_old_slot_preserved=1 remote_slot_unconfirmed=1\n",slot+1)
+   return 0,false,proof.Err();case <-check.C:}
+ }
+ grace=m0WindowsRotationDelay(10*time.Second,20*time.Second)
+ // Only an actual promotion command can leave local ownership uncertain.
+ fatal=true
+ handed=true
+ if e=p.group.PromoteNativeGameLane(turn,candidate,port,grace);e!=nil{return 0,fatal,e}
+ p.flows[slot]=flow;p.cfgs[slot]=cfg
+ return grace,false,nil
+}
+

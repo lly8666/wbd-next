@@ -15,14 +15,25 @@
  use std::time::Duration;
  use std::ffi::c_void;
  use wbd_platform::windows_native_io::{
-     self as io, NpcapFns, NpcapRx, NpcapTx, WintunFns,
+     self as io, NpcapFns, NpcapRx, WintunFns,
      WintunRx, WintunTx, WakeEvent, ReadResult, WaitResult,
  };
- use wbd_platform::ipv4_tcp::{
+ #[cfg(not(feature="winxdp_tx_trial"))]
+use wbd_platform::windows_native_io::NpcapTx as NativeTx;
+#[cfg(feature="winxdp_tx_trial")]
+use wbd_platform::windows_xdp_tx::XdpTx as NativeTx;
+#[cfg(not(feature="winxdp_native_trial"))]
+use wbd_platform::windows_native_io::NpcapRx as NativeRx;
+#[cfg(feature="winxdp_native_trial")]
+use wbd_platform::windows_xdp_rx::XdpRx as NativeRx;
+use wbd_platform::ipv4_tcp::{
      build_bytes, finish_bytes_in_place, BASE_OVERHEAD, build_presentation_ack, build_presentation_ack_sack,
      SackRange32 as WireSack, Ipv4Tuple, PacketPersona, Presentation,
  };
  use wbd_platform::rx_ipv4_tcp::{parse_data_packet_fast,parse_ack_packet,extend_seq32,TrustedRx};
+ #[cfg(feature="winxdp_native_trial")]
+ #[path="v4_windows_normal_rotation.rs"]
+ mod rotation;
 
  // std::thread::Builder::name is only a Rust thread name on some
  // Windows runtimes. Expose the actual OS thread description once so that
@@ -218,8 +229,21 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      pub tx_capture:usize,
      pub wintun_session:usize,
      pub wintun_read_event:usize,
+     #[cfg(not(feature="winxdp_native_trial"))]
      pub npcap:NpcapFns,
+     // Layout stays the original 6 pointer words. Raw representation permits
+     // XDP cold attach with no Npcap function addresses; Game still uses NPF.
+     #[cfg(feature="winxdp_native_trial")]
+     pub npcap:[usize;6],
      pub wintun:WintunFns,
+ }
+ #[cfg(feature="winxdp_native_trial")]
+ impl WbdWinNativeAttachV1{
+     pub(super) fn npcap_fns(&self)->Option<NpcapFns>{
+         if self.npcap[..3].contains(&0){return None}
+         // Same original validated same-process libpcap function table.
+         Some(unsafe{std::mem::transmute(self.npcap)})
+     }
  }
  #[repr(C)]
  #[derive(Clone, Copy, Default)]
@@ -235,6 +259,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  }
  struct Counters {
      tx_copied:AtomicU64,
+     cipher_outside_lock:AtomicU64,
      rx_delivered:AtomicU64,
      rx_tx_notify_attempts:AtomicU64,
      post_ingress_direct_to_rx:AtomicU64,
@@ -264,7 +289,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  }
  impl Counters {
      fn new(ack:u32,seq:u32)->Self{
-         Self{tx_copied:AtomicU64::new(0),rx_delivered:AtomicU64::new(0),
+         Self{tx_copied:AtomicU64::new(0),cipher_outside_lock:AtomicU64::new(0),rx_delivered:AtomicU64::new(0),
              rx_tx_notify_attempts:AtomicU64::new(0),
              post_ingress_direct_to_rx:AtomicU64::new(0),
              tx_after_rx:AtomicU64::new(0),rejected:AtomicU64::new(0),
@@ -441,13 +466,21 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      counters:Arc<Counters>,
      tx:JoinHandle<i32>,
      rx:JoinHandle<i32>,
+     #[cfg(feature="winxdp_native_trial")]
+     rotation:Option<Arc<rotation::NormalRotation>>,
  }
  static NATIVE:OnceLock<Mutex<BTreeMap<u64,NativeSession>>>=OnceLock::new();
  fn active()->&'static Mutex<BTreeMap<u64,NativeSession>>{
      NATIVE.get_or_init(||Mutex::new(BTreeMap::new()))
  }
  pub(super) fn active_owner(h:u64)->bool{
-     active().lock().map_or(true,|g|g.contains_key(&h))
+     active().lock().map_or(true,|g|{
+         if g.contains_key(&h){return true}
+         #[cfg(feature="winxdp_native_trial")]
+         {g.values().any(|s|s.rotation.as_ref().is_some_and(|r|r.owns(h)))}
+         #[cfg(not(feature="winxdp_native_trial"))]
+         {false}
+     })
  }
 
  // The owner is already authenticated and M4 OS-pinned before construction.
@@ -464,7 +497,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      Ok(0)
  }
  fn packet_frame<'a>(cfg:&WbdWinNativeAttachV1,seq:u32,ack:u32,
-     wire:&[u8],ip_id:u16,frame:&'a mut [u8;MAX_LINK])
+     wire:&[u8],ip_id:u16,frame:&'a mut [u8])
      ->Result<&'a [u8],i32>{
      let bytes=build_bytes(Ipv4Tuple{
              src_ip:&cfg.local_ip,dst_ip:&cfg.peer_ip,
@@ -484,12 +517,39 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  #[derive(Clone,Copy,Debug,Default,Eq,PartialEq)]
  struct StageWork{tunnel:usize,captured:usize,direct:usize}
  impl StageWork{fn quantum_full(self)->bool{self.captured==BATCH}}
- fn stage_sources(
+ // Only the NPF comparator needs the existing final-frame scratch slab.
+// B writes the identical frame layout into registered UMEM chunks.
+#[cfg(not(feature="winxdp_tx_trial"))]
+struct NpfSourceBatch<'a>{
+    tx:&'a mut NativeTx,frames:&'a mut [[u8;MAX_LINK];BATCH],
+}
+#[cfg(not(feature="winxdp_tx_trial"))]
+impl NpfSourceBatch<'_>{
+    #[inline] fn frame(&mut self,i:usize)->&mut [u8]{&mut self.frames[i]}
+    #[inline] fn submit(self,lens:&[usize])->wbd_platform::TxBatchOutcome{
+        let mut ready:[&[u8];BATCH]=[&[];BATCH];
+        for (i,n) in lens.iter().enumerate(){ready[i]=&self.frames[i][..*n];}
+        self.tx.send_batch(&ready[..lens.len()])
+    }
+}
+#[inline]
+fn native_tx_failed(_tx:&NativeTx)->bool{
+    #[cfg(feature="winxdp_tx_trial")]
+    { _tx.failed() }
+    #[cfg(not(feature="winxdp_tx_trial"))]
+    { false }
+}
+#[cfg(not(feature="winxdp_tx_trial"))]
+type SourceFrames=[[u8;MAX_LINK];BATCH];
+#[cfg(feature="winxdp_tx_trial")]
+type SourceFrames=();
+fn stage_sources(
      cfg:&WbdWinNativeAttachV1,
-     lane:&Arc<Mutex<Entry>>,tun:&mut WintunRx,npf:&mut NpcapTx,
+     lane:&Arc<Mutex<Entry>>,tun:&mut WintunRx,npf:&mut NativeTx,
      counters:&Counters,ip_id:&mut u16,fixed:bool,
      split:&mut Option<NativeSplitWorker>,now_ms:u64,
-     sources:&mut [[u8;MAX_IPV4];BATCH],frames:&mut [[u8;MAX_LINK];BATCH],
+     sources:&mut [[u8;MAX_IPV4];BATCH],frames:&mut SourceFrames,
+     cipher_outside_lock:bool,
  )->Result<StageWork,i32>{
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
@@ -501,7 +561,13 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      // One bounded RX quantum even when EVERY packet belongs to Direct.
      // Only the Tunnel subset may enter the existing M3/FEC/AEAD seal.
      // Direct never queues behind an old large Tunnel batch or vice versa.
-     for _ in 0..BATCH {
+     #[cfg(feature="winxdp_tx_trial")]
+     let admitted=npf.credit(BATCH).map_err(|_|BAD_STAGE)?;
+     #[cfg(not(feature="winxdp_tx_trial"))]
+     let admitted=BATCH;
+     // No Wintun loan is consumed without a physical descriptor. Use
+     // even a single ready credit; never wait to assemble a full batch.
+     for _ in 0..admitted {
          if counters.stopping.load(Ordering::Acquire){break}
          match tun.read(&mut sources[count]){
              Ok(ReadResult::Frame(n))=>{
@@ -548,6 +614,10 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          }
      }
      if count==0{return Ok(StageWork{tunnel:0,captured,direct})}
+     #[cfg(not(feature="winxdp_tx_trial"))]
+     let mut batch=NpfSourceBatch{tx:npf,frames};
+     #[cfg(feature="winxdp_tx_trial")]
+     let mut batch={let _=frames;npf.reserve(count).map_err(|_|BAD_STAGE)?};
      let order:[usize;BATCH]=if count==BATCH{
          crate::v4_ingress_fair::ready_order(std::array::from_fn(|i|
              crate::v4_ingress_fair::flow_key(&sources[i][..source_len[i]])),count)
@@ -555,6 +625,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      let mut meta=[(0u64,0u32,0usize);BATCH];
      let mut staged_pad=[0usize;BATCH]; // stack-only, exact source index
      let mut native_off_loan=None;
+     let mut deferred_loan=None;
      {
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          if fixed{
@@ -565,7 +636,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
                      let (used,seq,pn)=fec2::stage_fixed_source_entry(
                          &mut e,cfg.epoch,cfg.luid,cfg.ifindex,
                          &sources[j][..source_len[j]],
-                         &mut frames[i][FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+MAX_IPV4]
+                         &mut batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+MAX_IPV4]
                      )?;
                      meta[i]=(pn,seq,used);
                  }
@@ -593,43 +664,62 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
                  meta[i]=v3_queue_source(&mut e,source,budget,now,pad,MAX_IPV4)?;
              }
              let keep_pending=!v3_native_off_loan(&e);
+             // The original checked M1 batch remains immutable and holds
+             // its generation ledger through copy and driver submission.
+             // Preserve pending original ciphertext for repair when enabled.
              let loan=v3_drain_source_loan(&mut e,now,&meta[..count],keep_pending,|i,wire|{
-                 frames[i][FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+wire.len()]
-                     .copy_from_slice(wire);
+                 if !cipher_outside_lock{
+                     batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+wire.len()]
+                         .copy_from_slice(wire);
+                 }
              })?;
-             if keep_pending{e.tx_scratch=loan.recycle();}
+             if cipher_outside_lock{deferred_loan=Some((loan,keep_pending));}
+             else if keep_pending{e.tx_scratch=loan.recycle();}
              else{native_off_loan=Some(loan);}
 
          }
+     }
+     if let Some((loan,_))=deferred_loan.as_ref(){
+         // checked_tx_ready was already performed under the original lock
+         // in v3_drain_source_loan. No fresh/reordered records can enter
+         // this exact immutable batch while the single TX owner copies.
+         for (i,row) in loan.as_slice().iter().enumerate(){
+             let wire=row.record.bytes();
+             batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+wire.len()]
+                 .copy_from_slice(wire);
+         }
+         counters.cipher_outside_lock.fetch_add(count as u64,Ordering::Relaxed);
      }
      let mut lens=[0usize;BATCH];
      let ack=counters.ack.load(Ordering::Acquire);
      for i in 0..count {
          let (_,seq,used)=meta[i];
+         let frame=batch.frame(i);
          let bytes=finish_bytes_in_place(Ipv4Tuple{
              src_ip:&cfg.local_ip,dst_ip:&cfg.peer_ip,
              src_port:cfg.local_port,dst_port:cfg.peer_port,
          },Presentation{ack32:ack,advertised_window:65535,
              ip_id:*ip_id,persona:PacketPersona::Windows11},
-             u64::from(seq),used,cfg.path_mtu as usize,&mut frames[i][14..])
+             u64::from(seq),used,cfg.path_mtu as usize,&mut frame[14..MAX_LINK])
              .map_err(|_|INVALID)?;
          lens[i]=14+bytes.len();
-         frames[i][..6].copy_from_slice(&cfg.next_hop_mac);
-         frames[i][6..12].copy_from_slice(&cfg.source_mac);
-         frames[i][12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+         frame[..6].copy_from_slice(&cfg.next_hop_mac);
+         frame[6..12].copy_from_slice(&cfg.source_mac);
+         frame[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
          *ip_id=ip_id.wrapping_add(1);
      }
      let (_,last_seq,last_used)=meta[count-1];
      counters.tx_seq.store(last_seq.wrapping_add(last_used as u32),Ordering::Release);
-     let mut ready:[&[u8];BATCH]=[&[];BATCH];
-     for i in 0..count {ready[i]=&frames[i][..lens[i]];}
-     let result=npf.send_batch(&ready[..count]);
+     let result=batch.submit(&lens[..count]);
      if result.accepted_prefix>0{
          counters.ack_sent.store(ack,Ordering::Release);
      }
      {
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
-         let settled_native_off=if let Some(loan)=native_off_loan{
+         let settled_native_off=if let Some((loan,keep_pending))=deferred_loan{
+             if keep_pending{e.tx_scratch=loan.recycle();false}
+             else{v3_finish_native_off_loan(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,loan)?;true}
+         }else if let Some(loan)=native_off_loan{
              v3_finish_native_off_loan(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,loan)?;
              true
          }else{false};
@@ -665,7 +755,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
              }
          }
      }
-     if result.error.is_some(){return Err(BAD_STAGE)}
+     if result.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
      Ok(StageWork{tunnel:count,captured,direct})
  }
 
@@ -675,8 +765,12 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  #[cfg(feature="fec2_product_record")]
  fn send_fixed_parity(
      cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
-     npf:&mut NpcapTx,counters:&Counters,ip_id:&mut u16,
+     npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
  )->Result<bool,i32>{
+     // The original FixedStream consumes a whole <=4-row quantum when
+     // polled. Do not consume its PN/row if carrier admission is unavailable.
+     #[cfg(feature="winxdp_tx_trial")]
+     if npf.credit(4).map_err(|_|BAD_STAGE)?<4{return Ok(false)}
      let batch={
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          fec2::stage_fixed_parity_entry(
@@ -685,21 +779,35 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      };
      let count=batch.count as usize;
      if count==0{return Ok(false)}
-     let mut frames=[[0u8;MAX_LINK];4];
      let mut lengths=[0usize;4];
      let ack=counters.ack.load(Ordering::Acquire);
-     for (i,row) in batch.rows[..count].iter().enumerate(){
-         let wire_len=row.used as usize;
-         let f=packet_frame(cfg,row.seq,ack,&row.wire[..wire_len],
-             *ip_id,&mut frames[i])?;
-         lengths[i]=f.len();
-         *ip_id=ip_id.wrapping_add(1);
-     }
-     let last=&batch.rows[count-1];
-     counters.tx_seq.store(last.seq.wrapping_add(last.used),Ordering::Release);
-     let mut packets:[&[u8];4]=[&[];4];
-     for i in 0..count{packets[i]=&frames[i][..lengths[i]]}
-     let outcome=npf.send_batch(&packets[..count]);
+     #[cfg(not(feature="winxdp_tx_trial"))]
+     let outcome={
+         let mut frames=[[0u8;MAX_LINK];4];
+         for (i,row) in batch.rows[..count].iter().enumerate(){
+             lengths[i]=packet_frame(cfg,row.seq,ack,&row.wire[..row.used as usize],
+                 *ip_id,&mut frames[i])?.len();
+             *ip_id=ip_id.wrapping_add(1);
+         }
+         let last=&batch.rows[count-1];
+         counters.tx_seq.store(last.seq.wrapping_add(last.used),Ordering::Release);
+         let packets:[&[u8];4]=std::array::from_fn(|i|&frames[i][..lengths[i]]);
+         npf.send_batch(&packets[..count])
+     };
+     #[cfg(feature="winxdp_tx_trial")]
+     let outcome=match npf.reserve(count){
+         Ok(mut loan)=>{
+             for (i,row) in batch.rows[..count].iter().enumerate(){
+                 lengths[i]=packet_frame(cfg,row.seq,ack,&row.wire[..row.used as usize],
+                     *ip_id,loan.frame(i))?.len();
+                 *ip_id=ip_id.wrapping_add(1);
+             }
+             let last=&batch.rows[count-1];
+             counters.tx_seq.store(last.seq.wrapping_add(last.used),Ordering::Release);
+             loan.submit(&lengths[..count])
+         },
+         Err(e)=>wbd_platform::TxBatchOutcome{accepted_prefix:0,uncertain_index:None,error:Some(e)},
+     };
      let mut copied=0u8;
      let mut uncertain=0u8;
      for i in 0..count{
@@ -725,13 +833,15 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
              counters.ack_sent.store(ack,Ordering::Release);
          }
      }
-     if outcome.error.is_some(){return Err(BAD_STAGE)}
+     if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
      Ok(true)
  }
  fn send_control(
      cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
-     npf:&mut NpcapTx,counters:&Counters,ip_id:&mut u16,
+     npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
  )->Result<bool,i32>{
+     #[cfg(feature="winxdp_tx_trial")]
+     if npf.credit(1).map_err(|_|BAD_STAGE)?==0{return Ok(false)}
      let mut wire=[0u8;MAX_IPV4];
      let ack=counters.ack.load(Ordering::Acquire);
      let feedback={
@@ -753,7 +863,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          m2_finish_feedback_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
              pn,u32::from(accepted))?;
-         if outcome.error.is_some(){return Err(BAD_STAGE)}
+         if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
          return Ok(true)
      }
      let repair={
@@ -777,13 +887,13 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          m2_complete_repair_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
              pn,kernel)?;
-         if outcome.error.is_some(){return Err(BAD_STAGE)}
+         if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
          return Ok(true)
      }
      Ok(false)
  }
  fn send_presentation_ack(cfg:&WbdWinNativeAttachV1,
-     npf:&mut NpcapTx,counters:&Counters,ip_id:&mut u16,
+     npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
      sack_negotiated:bool,
  )->Result<(),i32>{
      // Build pure TCP-looking ACK directly at Ethernet L3 offset.
@@ -818,6 +928,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      counters.ack_sent.store(ack,Ordering::Release);
      counters.sack_sent_rev.store(rev,Ordering::Release);
      counters.pure_ack_outer_bytes.fetch_add((14+n) as u64,Ordering::Relaxed);
+     if native_tx_failed(npf){return Err(BAD_STAGE)}
      Ok(())
  }
   /// Exact event-driven M2 wake. Both deadlines use the same Rust
@@ -950,17 +1061,27 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
              counters.startup_pad_npf_bytes.load(Ordering::Relaxed));
      }
  }
- fn tx_loop(cfg:WbdWinNativeAttachV1,lane:Arc<Mutex<Entry>>,
-     mut tun:WintunRx,mut npf:NpcapTx,stop:Arc<WakeEvent>,
-     notify:Arc<WakeEvent>,counters:Arc<Counters>,fixed:bool,auto:bool,
-     sack_negotiated:bool,mut split:Option<NativeSplitWorker>,
+ fn tx_loop(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
+     mut tun:WintunRx,mut npf:NativeTx,stop:Arc<WakeEvent>,
+     notify:Arc<WakeEvent>,mut counters:Arc<Counters>,fixed:bool,auto:bool,
+     mut sack_negotiated:bool,mut split:Option<NativeSplitWorker>,
      direct_return:Option<SyncSender<Vec<u8>>>,
      direct_notify:Arc<WakeEvent>,
-     tcp_control:Option<Receiver<TcpColdCommand>>)->i32{
+     tcp_control:Option<Receiver<TcpColdCommand>>,
+     #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
+     let root_counters=Arc::clone(&counters);
      let mut ip_id=1u16;
      // Genuine reverse ACK-only fallback, only when no piggybacked DATA
      // has settled current progress; never a periodic ACK/PTO generator.
      let mut last_pure_ack=None::<Instant>;
+     let lab_cipher_outside_lock=cfg!(feature="winxdp_tx_trial")
+         &&option_env!("WBD_XDP_PRESSURE_LAB")==Some("1")
+         &&std::env::var("WBD_XDP_LAB_POLICY").ok().as_deref()==Some("rx-single-cipher");
+     #[cfg(feature="winxdp_tx_trial")]
+     let lab_feedback_first=option_env!("WBD_XDP_PRESSURE_LAB")==Some("1")
+         &&std::env::var("WBD_XDP_LAB_POLICY").ok().as_deref()==Some("feedback");
+     #[cfg(feature="winxdp_tx_trial")]
+     let mut lab_pressure_turn=false;
      // Cache Auto next check in the worker. A full packet batch never
      // takes an extra owner mutex for a 2-second policy decision.
      let mut next_auto_check=m2_clock().0.saturating_add(2_000_000_000);
@@ -974,7 +1095,10 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      // Reuse ready-only source and final frame slabs for the TX owner.
      // Only the written prefix reaches the driver.
      let mut sources=[[0u8;MAX_IPV4];BATCH];
+     #[cfg(not(feature="winxdp_tx_trial"))]
      let mut frames=[[0u8;MAX_LINK];BATCH];
+     #[cfg(feature="winxdp_tx_trial")]
+     let mut frames=();
      // Signed-only original normal small TCP: no product-default change.
      let same_turn_direct=cfg!(feature="m0_v4_probe") &&
          std::env::var("GITHUB_ACTIONS").ok().as_deref()==Some("true") &&
@@ -984,10 +1108,22 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          std::env::var("WBD_PLAN029_P2_POST_INGRESS_FLUSH_SCENE").ok()
              .as_deref()==Some("1");
      loop {
-         if counters.stopping.load(Ordering::Acquire){
+         if root_counters.stopping.load(Ordering::Acquire){
              log_padding_driver_receipt(&split,&counters);
              return OK
          }
+         #[cfg(feature="winxdp_native_trial")]
+         let rotation_progress=if let Some(r)=rotation.as_ref(){
+             match r.tx_turn(&mut npf,&mut ip_id,&direct_notify){
+                 Ok((next,progress))=>{
+                     if let Some(p)=next{cfg=p.cfg;lane=p.lane;counters=p.counters;sack_negotiated=p.sack;last_pure_ack=None;}
+                     progress
+                 },
+                 Err(e)=>return e,
+             }
+         }else{false};
+         #[cfg(not(feature="winxdp_native_trial"))]
+         let rotation_progress=false;
          let result=(||->Result<bool,i32>{
              {
                  let mut e=lock_owner(&lane,&counters,LockDirection::Tx)?;
@@ -1106,11 +1242,38 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
                  if reverse_count==DIRECT_RETURN_QUANTUM{still_ready=true}
                  } // reverse work genuinely pending
              }
+             // Lab candidate: a constrained alternating turn gives feedback
+             // and one due parity quantum first access to the SAME credit.
+             // The remainder follows the original service order and bounds.
+             let mut early_control=false;
+             #[allow(unused_mut)]
+             let mut early_parity=false;
+             #[cfg(feature="winxdp_tx_trial")]
+             if lab_feedback_first{
+                 let credit=npf.credit(77).map_err(|_|BAD_STAGE)?;
+                 if credit<77&&credit>0{
+                     lab_pressure_turn=!lab_pressure_turn;
+                     if lab_pressure_turn{
+                         let next_ack=counters.ack.load(Ordering::Acquire);
+                         let pending=counters.sack_rev.load(Ordering::Acquire)!=counters.sack_sent_rev.load(Ordering::Acquire);
+                         if native_ack_only_due(sack_negotiated,pending,
+                             next_ack!=counters.ack_sent.load(Ordering::Acquire),true,
+                             last_pure_ack.is_none_or(|t|t.elapsed()>=Duration::from_millis(10))){
+                             send_presentation_ack(&cfg,&mut npf,&counters,&mut ip_id,sack_negotiated)?;
+                             last_pure_ack=Some(Instant::now());
+                             work+=1;
+                         }
+                         early_control=send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?;
+                         #[cfg(feature="fec2_product_record")]
+                         if fixed{early_parity=send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id)?;}
+                     }
+                 }
+             }
              for _ in 0..RX_WAKE_BATCH/BATCH {
                  if counters.stopping.load(Ordering::Acquire){return Ok(true)}
                  let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,
                      &counters,&mut ip_id,fixed,&mut split,now_ms,
-                     &mut sources,&mut frames)?;
+                     &mut sources,&mut frames,lab_cipher_outside_lock)?;
                  work+=staged.tunnel;
                  fresh_direct_ingress|=staged.direct>0;
                  direct_progress|=staged.direct>0;
@@ -1177,8 +1340,8 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
              // Each original driver prefix settles before the next quantum.
              #[cfg(feature="fec2_product_record")]
              let parity=if fixed{
-                 let mut sent=false;
-                 for _ in 0..10{
+                 let mut sent=early_parity;
+                 for _ in 0..(10-usize::from(early_parity)){
                      if !send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id)?{break}
                      sent=true;
                  }
@@ -1189,8 +1352,8 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
              // One repair per 32 new packets would cap useful opportunities
              // near 3%, even at 30% real loss. Four ready-only control slots
              // per bounded fresh turn; v3 credit and 8192pps remain hard gates.
-             let mut control=false;
-             for _ in 0..4 {
+             let mut control=early_control;
+             for _ in 0..(4-usize::from(early_control)) {
                  if counters.stopping.load(Ordering::Acquire){break}
                  if !send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?{break}
                  control=true;
@@ -1212,19 +1375,36 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
              if native_ack_only_due(sack_negotiated,sack_pending,
                  next_ack!=counters.ack_sent.load(Ordering::Acquire),active,
                  last_pure_ack.is_none_or(|t|t.elapsed()>=Duration::from_millis(10))){
+                 #[cfg(feature="winxdp_tx_trial")]
+                 let ack_credit=npf.credit(1).map_err(|_|BAD_STAGE)?>0;
+                 #[cfg(not(feature="winxdp_tx_trial"))]
+                 let ack_credit=true;
+                 if ack_credit{
                  send_presentation_ack(&cfg,&mut npf,&counters,&mut ip_id,
                      sack_negotiated)?;
                  last_pure_ack=Some(Instant::now());
                  return Ok(false)
+                 }
              }
              // Original authenticated Tunnel ACK semantics use Tunnel
              // work only. Direct socket progress keeps scheduling fair
              // without waiting for the 10ms poll; WouldBlock falls through.
-             if active||direct_progress||still_ready{return Ok(false)}
+             if active||direct_progress||still_ready||rotation_progress{return Ok(false)}
+             #[cfg(feature="winxdp_tx_trial")]
+             let (carrier_blocked,parity_blocked,completion)={
+                 let required=if fixed{4}else{1};
+                 let credit=npf.credit(required).map_err(|_|BAD_STAGE)?;
+                 let completion=if credit<required{
+                     Some(npf.completion_event().map_err(|_|BAD_STAGE)?)
+                 }else{None};
+                 (credit==0,fixed&&credit<4,completion)
+             };
+             #[cfg(not(feature="winxdp_tx_trial"))]
+             let (carrier_blocked,parity_blocked,completion)=(false,false,None::<usize>);
              let timeout={
                  let e=lock_owner(&lane,&counters,LockDirection::Tx)?;
                  let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
-                 let fec_due=if fixed{
+                 let fec_due=if fixed&&!parity_blocked{
                      #[cfg(feature="fec2_product_record")]
                      {e.fec2_tx.as_ref().and_then(|tx|tx.next_deadline())}
                      #[cfg(not(feature="fec2_product_record"))]
@@ -1249,7 +1429,16 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
                       .chain(m.health.next_tx_deadline().map(MonoNs))
                       .chain(auto_due).min_by_key(|d|d.0);
                   let receipt_due=None; // PLAN027 no per-record M2 timer
-                  m2_wake_timeout_ms(now,receipt_due,next)
+                  if carrier_blocked{
+                      // An expired send deadline cannot make a full ring
+                      // ready. Wait for a genuine completion, Direct/Stop,
+                      // or the unchanged authenticated 90s peer deadline.
+                      if m.health.unhealthy(now.0){return Err(AUTHENTICATED_PEER_DEAD)}
+                      let age=m.health.last_authenticated_age_ns(now.0)
+                          .unwrap_or_else(||m.health.attached_age_ns(now.0));
+                      let dead=m.health.policy().dead_ns().saturating_sub(age);
+                      dead.div_ceil(1_000_000).min(u64::from(u32::MAX-1)) as u32
+                  }else{m2_wake_timeout_ms(now,receipt_due,next)}
              };
              // Only non-event UDP overflow and DNS retain <=10ms poll.
              // The ordinary 16 Direct UDP sockets now signal native TX
@@ -1307,9 +1496,17 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
              if base_n==19||udp_count>0{
                  wait_phase=(wait_phase+1)%3;
              }
-             let mut ordered=[0usize;35];
+             let mut ordered=[0usize;36];
+             // If no credits, a permanently ready Wintun event would
+             // spin. Replace only that event; preserve Direct and Stop.
+             if carrier_blocked{handles[1]=completion.unwrap();}
              for i in 0..n{ordered[i]=handles[usize::from(order[i])];}
+             if !carrier_blocked{
+                 if let Some(event)=completion{ordered[n]=event;n+=1;}
+             }
              match io::wait_ready(&ordered[..n],timeout){
+                 Ok(WaitResult::Ready(index)) if index>=order.len()||
+                     (!carrier_blocked&&completion.is_some()&&index==n-1)=>Ok(false),
                  Ok(WaitResult::Ready(index)) if order[index]==0=>Ok(true),
                  Ok(WaitResult::Ready(index))=>{
                      let kind=usize::from(order[index]);
@@ -1424,20 +1621,20 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      counters.rx_tx_notify_attempts.fetch_add(1,Ordering::Relaxed);
      let _=tx_notify.wake();
  }
- fn rx_loop(cfg:WbdWinNativeAttachV1,lane:Arc<Mutex<Entry>>,
-     mut tun:WintunTx,mut npf:NpcapRx,stop:Arc<WakeEvent>,
+ fn rx_loop(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
+     mut tun:WintunTx,mut npf:NativeRx,stop:Arc<WakeEvent>,
      tx_notify:Arc<WakeEvent>,early_notify:Arc<WakeEvent>,
      early:Arc<Mutex<VecDeque<(u32,Vec<u8>)>>>,
-     counters:Arc<Counters>,fixed:bool,sack_negotiated:bool,
+     mut counters:Arc<Counters>,fixed:bool,mut sack_negotiated:bool,
      direct_returns:Option<Receiver<Vec<u8>>>,
-     tunnel_dns:Option<Arc<Mutex<TunnelDnsMap>>>)->i32{
+     tunnel_dns:Option<Arc<Mutex<TunnelDnsMap>>>,
+     #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
+     let root_counters=Arc::clone(&counters);
+     #[cfg(feature="winxdp_native_trial")]
+     let mut rotation_rx=rotation::RotationRx::default();
+     #[cfg(not(feature="winxdp_native_trial"))]
      let event=match npf.event(){Ok(e)=>e,Err(_)=>return BAD_STAGE};
-     let trusted=TrustedRx{
-         tuple:Ipv4Tuple{src_ip:&cfg.peer_ip,dst_ip:&cfg.local_ip,
-             src_port:cfg.peer_port,dst_port:cfg.local_port},
-         persona:PacketPersona::Legacy,mtu:cfg.path_mtu as usize,
-         authenticated_options:None,
-     };
+     #[cfg(not(feature="winxdp_native_trial"))]
      let mut frame=[0u8;MAX_NPF];
      let mut plain=[0u8;MAX_IPV4];
      let mut ack=PresentationAck::new(cfg.initial_rx_seq);
@@ -1448,7 +1645,18 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      let mut deferred_direct_tcp:Option<Vec<u8>>=None;
      let mut boundary_rx=BoundaryQpcTrace::new("RX_WINTUN_SEND");
      loop{
-         if counters.stopping.load(Ordering::Acquire){return OK}
+         if root_counters.stopping.load(Ordering::Acquire){return OK}
+         #[cfg(feature="winxdp_native_trial")]
+         if let Some(r)=rotation.as_ref(){
+             match rotation_rx.turn(r,&mut cfg,&mut lane,&mut counters,&mut ack,&mut sack_negotiated,
+                 &mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref()){
+                 Ok(true)=>last_sack_publish=Instant::now(),Ok(false)=>{},Err(e)=>return e,
+             }
+         }
+         // Fast ready XDP turns may skip the kernel wait; the existing TX
+         // worker-error state is the other producer of the shared Stop event.
+         #[cfg(feature="winxdp_native_trial")]
+         if root_counters.worker_error.load(Ordering::Acquire)!=0{return OK}
          // Both Tunnel and Direct packets have ONE native Wintun TX owner.
          // A TCP ACK/window-update or DATA must survive a transient full
          // Wintun ring; discarding it here incurs real kernel RTO stalls.
@@ -1524,6 +1732,23 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          // indefinite low-CPU Tunnel RX wait.
          let wait_ms=direct_rx_wait_timeout_ms(
              deferred_direct_tcp.is_some(),direct_processed);
+         #[cfg(feature="winxdp_native_trial")]
+         let wait_ms=wait_ms.min(rotation.as_ref().map_or(u32::MAX,|r|r.rx_wait_ms()));
+     let trusted=TrustedRx{
+         tuple:Ipv4Tuple{src_ip:&cfg.peer_ip,dst_ip:&cfg.local_ip,
+             src_port:cfg.peer_port,dst_port:cfg.local_port},
+         persona:PacketPersona::Legacy,mtu:cfg.path_mtu as usize,
+         authenticated_options:None,
+     };
+
+         #[cfg(feature="winxdp_native_trial")]
+         let batch=match npf.next_turn(stop.handle(),early_notify.handle(),wait_ms){
+             Ok(wbd_platform::windows_xdp_rx::RxTurn::Ready(b))=>b,
+             Ok(wbd_platform::windows_xdp_rx::RxTurn::Stop)=>return OK,
+             Ok(wbd_platform::windows_xdp_rx::RxTurn::Idle)=>continue,
+             Err(_)=>return BAD_STAGE,
+         };
+         #[cfg(not(feature="winxdp_native_trial"))]
          match io::wait_ready(&[stop.handle(),event,early_notify.handle()],wait_ms){
              Ok(WaitResult::Ready(0))=>return OK,
              Ok(WaitResult::Ready(1|2))=>{},
@@ -1534,16 +1759,32 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          let mut npf_wakes=TxWakeBatch::default();
          let mut verified_batch=false;
          let mut last_outer_ack=None::<(u32,[WireSack;4],usize)>;
-         for _ in 0..RX_WAKE_BATCH{
+         #[cfg(feature="winxdp_native_trial")]
+         let ready=batch.len();
+         #[cfg(not(feature="winxdp_native_trial"))]
+         let ready=RX_WAKE_BATCH;
+         for _i in 0..ready{
              if counters.stopping.load(Ordering::Acquire){return OK}
-             let n=match npf.read(&mut frame){
-                 Ok(ReadResult::Frame(n))=>n,
-                 Ok(ReadResult::NoPacket)=>break,
-                 Ok(ReadResult::Skipped|ReadResult::SkippedIpv6)=>continue,
-                 Ok(ReadResult::EndOfStream)=>return BAD_STAGE,
-                 Err(_)=>return BAD_STAGE,
+             #[cfg(not(feature="winxdp_native_trial"))]
+             let frame_bytes={
+                 let n=match npf.read(&mut frame){
+                     Ok(ReadResult::Frame(n))=>n,
+                     Ok(ReadResult::NoPacket)=>break,
+                     Ok(ReadResult::Skipped|ReadResult::SkippedIpv6)=>continue,
+                     Ok(ReadResult::EndOfStream)=>return BAD_STAGE,
+                     Err(_)=>return BAD_STAGE,
+                 };
+                 &frame[..n]
              };
-             let Some(packet)=io::ethernet_ipv4(&frame[..n])else{continue};
+             #[cfg(feature="winxdp_native_trial")]
+             let frame_bytes=batch.frame(_i);
+             let Some(packet)=io::ethernet_ipv4(frame_bytes)else{continue};
+             #[cfg(feature="winxdp_native_trial")]
+             if let Some(r)=rotation.as_ref(){
+                 match rotation_rx.other(r,cfg.local_port,packet,frame_bytes,&mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref()){
+                     Ok(true)=>continue,Ok(false)=>{},Err(e)=>return e,
+                 }
+             }
              // Optional SACK only after actual original Go protected
              // FakeTCP SYN/SYN-ACK; packet checksum is NOT crypto proof.
              if packet.len()>=40 && packet[0]==0x45 && packet[33]==0x10 {
@@ -1576,6 +1817,8 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
                   }
               }
           }
+          #[cfg(feature="winxdp_native_trial")]
+          drop(batch); // recycle all driver chunks before taking the next Entry lock
           // Advance only on a genuine authenticated RX ready batch; this
           // cannot create a timer, extra DATA, or an inner delivery ACK.
           if sack_negotiated&&verified_batch&&ack.abandon_stalled(m2_clock().0){
@@ -1719,6 +1962,18 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      if cfg.is_null(){return INVALID}
      start_native(unsafe{*cfg},false,None,false,None)
  }
+ fn configure_native_auto(e:&mut Entry,auto_policy:Option<bool>)->Result<(),i32>{
+     #[cfg(feature="fec2_product_record")]
+     if let Some(aggressive)=auto_policy{
+         if e.auto_actor.is_some(){return Err(BAD_STAGE)}
+         let stream=e.fec2_tx.as_ref().ok_or(BAD_STAGE)?;
+         e.auto_actor=Some(auto_native::NativeAutoActor::new(stream.profile_index(),stream.revision().0,aggressive,m2_clock().0));
+         e.m2.as_mut().ok_or(BAD_STAGE)?.auto_low_rate_mode=true;
+     }
+     #[cfg(not(feature="fec2_product_record"))]
+     if auto_policy.is_some(){return Err(BAD_STAGE)}
+     Ok(())
+ }
  fn start_native(config:WbdWinNativeAttachV1,fixed:bool,
      auto_policy:Option<bool>,sack_negotiated:bool,
      mut split:Option<NativeSplitWorker>
@@ -1742,34 +1997,51 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          }
          #[cfg(not(feature="fec2_product_record"))]
          if fixed{return BAD_STAGE}
-         #[cfg(feature="fec2_product_record")]
-         if let Some(aggressive)=auto_policy{
-             if e.auto_actor.is_some(){return BAD_STAGE}
-             let Some(stream)=e.fec2_tx.as_ref()else{return BAD_STAGE};
-             let profile=stream.profile_index();
-             let rev=stream.revision().0;
-             e.auto_actor=Some(auto_native::NativeAutoActor::new(
-                 profile,rev,aggressive,m2_clock().0));
-              if let Some(m)=e.m2.as_mut(){m.auto_low_rate_mode=true;}
-              else{return BAD_STAGE}
-         }
-         #[cfg(not(feature="fec2_product_record"))]
-         if auto_policy.is_some(){return BAD_STAGE}
+         if let Err(code)=configure_native_auto(&mut e,auto_policy){return code}
      }
      let (wtx,wrx)=match unsafe{io::split_borrowed_wintun(
          config.wintun_session,config.wintun_read_event,config.wintun)}{
          Ok((rx,tx))=>(rx,tx),Err(_)=>return INVALID
      };
-     let capture=match unsafe{NpcapRx::from_borrowed(config.rx_capture,config.npcap)}{
+     #[cfg(not(feature="winxdp_native_trial"))]
+     let capture=match unsafe{NativeRx::from_borrowed(config.rx_capture,config.npcap)}{
          Ok(v)=>v,Err(_)=>return INVALID
      };
+     #[cfg(not(feature="winxdp_native_trial"))]
      if capture.event().is_err(){return BAD_STAGE}
-     let sender=match unsafe{NpcapTx::from_borrowed(config.tx_capture,config.npcap)}{
+     // Distinguish opaque XDP handles from the old pcap_t ABI before borrowing.
+     #[cfg(feature="winxdp_native_trial")]
+     if config.npcap != [0;6]{return INVALID}
+     #[cfg(feature="winxdp_native_trial")]
+     let capture=match unsafe{NativeRx::from_cold(config.rx_capture)}{
+         Ok(v)=>v,Err(_)=>return INVALID
+     };
+     #[cfg(not(feature="winxdp_tx_trial"))]
+     let sender=match unsafe{NativeTx::from_borrowed(config.tx_capture,config.npcap)}{
+         Ok(v)=>v,Err(_)=>return INVALID
+     };
+     // The attach ifindex identifies Wintun, NOT the physical carrier.
+     // Resolve the original authenticated physical IP/MAC once at cold attach.
+     #[cfg(all(feature="winxdp_tx_trial",not(feature="winxdp_native_trial")))]
+     let sender=match NativeTx::open(config.local_ip,config.source_mac){
+         Ok(v)=>v,Err(_)=>return BAD_STAGE
+     };
+     #[cfg(feature="winxdp_native_trial")]
+     let sender=match unsafe{NativeTx::from_cold(config.tx_capture)}{
          Ok(v)=>v,Err(_)=>return INVALID
      };
      let stop=match WakeEvent::new(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
      let notify=match WakeEvent::new_auto(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
      let counters=Arc::new(Counters::new(config.initial_rx_seq,config.initial_tx_seq));
+     #[cfg(feature="winxdp_native_trial")]
+     let rotation=if unsafe{wbd_platform::windows_xdp_rx::is_rotatable(config.rx_capture)}{
+         Some(Arc::new(rotation::NormalRotation::new(rotation::NormalPath{cfg:config,lane:Arc::clone(&lane),
+             counters:Arc::clone(&counters),sack:sack_negotiated},fixed,auto_policy)))
+     }else{None};
+     #[cfg(feature="winxdp_native_trial")]
+     let tx_rotation=rotation.clone();
+     #[cfg(feature="winxdp_native_trial")]
+     let rx_rotation=rotation.clone();
      let rx_notify=match WakeEvent::new_auto(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
      let early=Arc::new(Mutex::new(VecDeque::with_capacity(64)));
      let tunnel_dns_map=split.as_ref().map(|s|s.tunnel_map());
@@ -1805,8 +2077,10 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
              Arc::clone(&tx_counters),fixed,auto_policy.is_some(),sack_negotiated,
              split,direct_sender,Arc::clone(&rx_notify_for_tx),
-             tcp_receiver);
+             tcp_receiver,
+             #[cfg(feature="winxdp_native_trial")] tx_rotation);
          if rc!=OK{
+             eprintln!("WBD_WINDOWS_NATIVE_WORKER_FAILURE role=TX rc={}",rc);
              tx_counters.worker_error.store(rc,Ordering::Release);
              let _=tx_stop.wake();
          }
@@ -1820,8 +2094,10 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});
          let rc=rx_loop(config,rx_lane,wrx,capture,Arc::clone(&rx_stop),tx_notify_for_rx,
              rx_event,rx_early,Arc::clone(&rx_counters),fixed,sack_negotiated,
-             direct_receiver,tunnel_dns_map);
+             direct_receiver,tunnel_dns_map,
+             #[cfg(feature="winxdp_native_trial")] rx_rotation);
          if rc!=OK{
+             eprintln!("WBD_WINDOWS_NATIVE_WORKER_FAILURE role=RX rc={}",rc);
              rx_counters.worker_error.store(rc,Ordering::Release);
              let _=rx_stop.wake();
          }
@@ -1829,7 +2105,9 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      }).expect("Rust RX worker spawn");
      guard.insert(config.owner,NativeSession{stop,tx_notify:notify,
          epoch:config.epoch,luid:config.luid,ifindex:config.ifindex,
-         tcp_control:tcp_sender,rx_notify,early,counters,tx,rx});
+         tcp_control:tcp_sender,rx_notify,early,counters,tx,rx,
+         #[cfg(feature="winxdp_native_trial")]
+         rotation});
      OK
  }
  /// After the exact four-stage OS Apply receipt, the original Go owner
@@ -1906,7 +2184,11 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      if out.is_null(){return INVALID}
      let guard=match active().lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
      let Some(session)=guard.get(&h)else{return UNKNOWN};
-     unsafe{out.write(session.counters.snapshot())};
+     #[cfg(feature="winxdp_native_trial")]
+     let snapshot=session.rotation.as_ref().map_or_else(||session.counters.snapshot(),|r|r.snapshot());
+     #[cfg(not(feature="winxdp_native_trial"))]
+     let snapshot=session.counters.snapshot();
+     unsafe{out.write(snapshot)};
      OK
  }
  // Stop belongs to the original Win32 native owner, not the Go timeout.
@@ -1929,6 +2211,8 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          let g=match active().lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
          let Some(s)=g.get(&h)else{return UNKNOWN};
          s.counters.stopping.store(true,Ordering::Release);
+         #[cfg(feature="winxdp_native_trial")]
+         if let Some(r)=s.rotation.as_ref(){r.mark_stop();}
          let _=s.stop.wake();
          let _=s.tx_notify.wake();
          let _=s.rx_notify.wake();
@@ -1950,6 +2234,11 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      };
      let tx=session.tx.join().unwrap_or(STOP_INCOMPLETE);
      let rx=session.rx.join().unwrap_or(STOP_INCOMPLETE);
+     #[cfg(feature="winxdp_native_trial")]
+     if let Some(r)=session.rotation.as_ref(){r.finish_stop();}
+     if option_env!("WBD_XDP_PRESSURE_LAB")==Some("1"){
+         eprintln!("WBD_XDP_CIPHER_LOAN_LAB packets={}",session.counters.cipher_outside_lock.load(Ordering::Relaxed));
+     }
      eprintln!("PLAN029B_WINTUN_IPV6_SKIPPED_STOP packets={} joined=true original_wintun_owner=1",
          session.counters.skipped_ipv6.load(Ordering::Relaxed));
      eprintln!("WBD_WINDOWS_RUST_NATIVE_WAKE_BATCH max_verified_per_wake={} tx_wake_attempts={} rx_data_delivered={} joined=true",
@@ -2124,6 +2413,8 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
              counters:Arc::clone(&counters),
              tx:thread::spawn(||AUTHENTICATED_PEER_DEAD),
              rx:thread::spawn(||OK),
+             #[cfg(feature="winxdp_native_trial")]
+             rotation:None,
          };
          assert!(active().lock().unwrap().insert(owner,session).is_none());
          assert_eq!(counters.snapshot().worker_error,AUTHENTICATED_PEER_DEAD);
@@ -2146,6 +2437,8 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
              counters:Arc::clone(&counters),
              tx:thread::spawn(||INVALID),
              rx:thread::spawn(||OK),
+             #[cfg(feature="winxdp_native_trial")]
+             rotation:None,
          };
          assert!(active().lock().unwrap().insert(owner,session).is_none());
          assert_eq!(counters.snapshot().worker_error,INVALID);
@@ -2372,3 +2665,63 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          assert_eq!(kernel_result(out,4,3),Ok(0));
      }
  }
+
+// Internal cold driver ABI only. The actual authenticated owner is still
+// established through original TLS and Wintun attach; no record ABI changes.
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_xdp_open(index:u32,port:u16,handles:*mut usize)->i32{
+    match wbd_platform::windows_xdp_rx::cold_open(index,port){
+        Ok((rx,tx))=>{unsafe{handles.write(rx);handles.add(1).write(tx)};0},
+        Err(_)=>BAD_STAGE,
+    }
+}
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_xdp_read(rx:usize,dst:*mut u8,cap:usize)->i32{
+    unsafe{wbd_platform::windows_xdp_rx::cold_read(rx,dst,cap)}
+}
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_xdp_write(tx:usize,src:*const u8,len:usize)->i32{
+    unsafe{wbd_platform::windows_xdp_rx::cold_write(tx,src,len)}
+}
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_xdp_close(rx:usize,tx:usize)->i32{
+    unsafe{wbd_platform::windows_xdp_rx::close_after_join(rx,tx)};0
+}
+
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_xdp_open_ports(index:u32,ports:*const u16,count:u32,udp:u32,handles:*mut usize)->i32{
+    if !matches!(count,1|2|4)||udp>1||(udp==1&&count!=1){return INVALID}
+    let ports=unsafe{std::slice::from_raw_parts(ports,count as usize)};
+    match wbd_platform::windows_xdp_rx::cold_open_ports(index,ports,udp==1){
+        Ok((rx,tx))=>{unsafe{handles.write(rx);handles.add(1).write(tx)};0},
+        Err(_)=>BAD_STAGE,
+    }
+}
+
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_xdp_open_rotatable(index:u32,local4:*const u8,ports:*const u16,count:u32,handles:*mut usize)->i32{
+    if !matches!(count,1|2|4){return INVALID}
+    let local4=unsafe{*(local4 as *const [u8;4])};
+    let ports=unsafe{std::slice::from_raw_parts(ports,count as usize)};
+    match wbd_platform::windows_xdp_rx::cold_open_rotatable(index,local4,ports){
+        Ok((rx,tx))=>{unsafe{handles.write(rx);handles.add(1).write(tx)};0},
+        Err(_)=>BAD_STAGE,
+    }
+}
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_xdp_change_port(rx:usize,port:u16,add:u32)->i32{
+    if add>1{return INVALID}
+    match unsafe{wbd_platform::windows_xdp_rx::cold_change_port(rx,port,add==1)}{
+        Ok(())=>0,Err(_)=>BAD_STAGE,
+    }
+}
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub extern "C" fn wbd_m0_win_xdp_driver_status()->i32{wbd_platform::windows_xdp_rx::driver_status()}

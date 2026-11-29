@@ -66,6 +66,8 @@ for mode in modes:
  mode_seconds=(270 if hard8 else 185 if minimal_game_fec else
   350 if game_stages else 240 if (slow and mode.startswith("game"))
   else 690 if slow else 165)
+ if env.get("WBD_XDP_WINDOWS_ROTATION")=="1":mode_seconds=330 if mode.startswith("game") else 225
+ if env.get("WBD_XDP_CANDIDATE_FAILURE")=="1":mode_seconds=420
  # H1907: only this EXACT signed Normal original-owner 10-GiB challenge
  # gets 900s inside its separate 1060s PID supervisor and the existing
  # 24-minute Windows step watchdog. Never widen ordinary 165s Normal.
@@ -184,6 +186,16 @@ for mode in modes:
   v2.get("owned_stop")=="PASS_BOTH_OWNED" and
   (staged_real if staged else
    first_delivery_ok_for_scenario(scene,v2.get("first_delivery_fraction",{})))))
+ if os.environ.get("WBD_XDP_GAME_DOWNLOAD_DIAG")=="1":
+  # An overloaded one-way diagnostic is not bidirectional qualification.
+  v2_delivery_ok=(v2.get("scenario_sha256")==scene["scenario_sha256"] and
+    v2.get("owned_stop")=="PASS_BOTH_OWNED" and
+    v2.get("status") in ("MEASURED_TCP_DOWNLOAD","MEASURED_BOTH_OS_KERNEL","CAPACITY_LIMITED_GENERATOR_OFFER"))
+  if os.environ.get("WBD_XDP_GAME_DOWNLOAD_BBR")=="1":
+   bbr=result.get("game_download_bbr",{})
+   v2_delivery_ok=v2_delivery_ok and bbr.get("ready") and bbr.get("stop")
+   if os.environ.get("WBD_XDP_GAME_DOWNLOAD_TRANSPORT")=="tcp":
+    v2_delivery_ok=v2_delivery_ok and bbr.get("accepted",0)>=4
  passed=rc==0 and result.get("mode_public","").startswith("PASS_ACTUAL_") and (
   not performance or str(result.get("WL_N0","")).startswith("PASS_SCOPED_")) and (
   not stress or str(result.get("WL_P200","")).startswith("PASS_SCOPED_")) and v2_delivery_ok

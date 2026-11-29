@@ -33,6 +33,8 @@ type V4WindowsAuthenticatedGameGroup struct{
  mu sync.Mutex
  members []*V4WindowsAuthenticatedClientOwner
  sessions []*V4ClientSession
+ anchor *V4WindowsAuthenticatedClientOwner
+ staged,retiring *V4WindowsGameLaneCandidate
  epoch [16]byte
  authenticatedLease string
  authenticatedCipher uint8
@@ -90,36 +92,8 @@ func V4WindowsEstablishOriginalGameClientGroup(
   if e!=nil{return fail(e)}
   cfg:=base
   cfg.LaneID=uint8(i+1)
-  // The SYN loop has finished, but each lane still has real TLS DATA
-  // in the original FakeTCP Sender. Drive its RTO until TLS returns,
-  // then join before Detach so no Go send can race the Rust owner.
-  pumpCtx,stopPump:=context.WithCancel(ctx)
-  type coldResult struct{copied uint64;err error}
-  pumpDone:=make(chan coldResult,1)
-  go func(){
-   ticker:=time.NewTicker(100*time.Millisecond)
-   defer ticker.Stop()
-   var copied uint64
-   for{
-    select{
-    case <-pumpCtx.Done():pumpDone<-coldResult{copied:copied};return
-    case <-ticker.C:
-     if assoc.State()!=faketcp.ClientAssociationEstablished{
-      pumpDone<-coldResult{copied:copied};return
-     }
-     sent,err:=assoc.EmitRetransmitDue(time.Now())
-     if err!=nil{assoc.Close();pumpDone<-coldResult{copied,err};return}
-     if sent{copied++}
-    }
-   }
-  }()
-  session,e:=EstablishClientV4(ctx,assoc.BootstrapConn(),cfg,
-   V4ClientOptions{DataPlaneReady:true,Epoch:g.epoch,
-    fec2Product:true,GameFec:g.gameFec,StartupPadding:g.paddingMode})
-  stopPump()
-  pump:=<-pumpDone
-  fmt.Printf("WBD_WINDOWS_GAME_COLD_TLS_LANE lane=%d rto_copied=%d joined=1 result=%t\n",i+1,pump.copied,e==nil&&pump.err==nil)
-  if e!=nil||pump.err!=nil{return fail(fmt.Errorf("Game lane %d original TLS: %w",i+1,errors.Join(e,pump.err)))}
+  session,e:=establishWindowsGameLaneTLS(ctx,assoc,cfg,g.epoch,g.gameFec,g.paddingMode)
+  if e!=nil{return fail(e)}
   if i==0{g.epoch=session.Epoch}
   if session.Epoch!=g.epoch||g.epoch==[16]byte{}{return fail(ErrAdmissionUnsupported)}
   lease,leaseErr:=session.AuthenticatedLeaseIPv4()
@@ -214,6 +188,7 @@ func(g *V4WindowsAuthenticatedGameGroup) BindAndJoinOriginalWintun(
  runtime.KeepAlive(handles)
  if group==0{return errV4WindowsOwner}
  g.joined=group
+ g.anchor=g.members[0]
  // Linux authority: each lane's protected GameFec TLS extension matches
  // g.gameFec before Detach. Enable ONE Rust GameFec owner, never Go FEC.
  if g.gameFec!=0{
@@ -385,7 +360,14 @@ func(g *V4WindowsAuthenticatedGameGroup) StopCryptoAfterDriverDrain(
  if g.closed{return nil}
  if err:=ctx.Err();err!=nil{return err}
  if g.joined==0{return errV4WindowsOwner}
- for _,s:=range g.members{
+ owners:=append([]*V4WindowsAuthenticatedClientOwner(nil),g.members...)
+ if g.anchor!=nil{owners=append(owners,g.anchor)}
+ if g.staged!=nil{owners=append(owners,g.staged.owner)}
+ if g.retiring!=nil{owners=append(owners,g.retiring.old)}
+ seen:=map[*V4WindowsAuthenticatedClientOwner]bool{}
+ unique:=owners[:0]
+ for _,s:=range owners{if !seen[s]{seen[s]=true;unique=append(unique,s)}}
+ for _,s:=range unique{
   if s==nil||s.device==nil||s.bridge==nil{return errV4WindowsOwner}
   lease:=s.device;b:=s.bridge
   if err:=lease.device.VerifyCurrentNative(ctx,lease.identity);err!=nil{return err}
@@ -397,7 +379,7 @@ func(g *V4WindowsAuthenticatedGameGroup) StopCryptoAfterDriverDrain(
   runtime.KeepAlive(b.epoch)
  }
  if err:=winOwnerCall(g.stopProc,uintptr(g.joined));err!=nil{return err}
- for _,s:=range g.members{
+ for _,s:=range unique{
   if err:=s.StopScopedOwner(ctx);err!=nil{return err}
  }
  g.closed=true;g.joined=0
@@ -410,6 +392,7 @@ func(g *V4WindowsAuthenticatedGameGroup) FirstOriginalOwner()*V4WindowsAuthentic
  if g==nil{return nil}
  g.mu.Lock();defer g.mu.Unlock()
  if g.closed||len(g.members)<2{return nil}
+ if g.anchor!=nil{return g.anchor}
  return g.members[0]
 }
 func(g *V4WindowsAuthenticatedGameGroup) OriginalGameTCPBoundaries()([][2]uint32,error){
@@ -423,4 +406,205 @@ func(g *V4WindowsAuthenticatedGameGroup) OriginalGameTCPBoundaries()([][2]uint32
   v=append(v,[2]uint32{tx,rx})
  }
  return v,nil
+}
+
+func establishWindowsGameLaneTLS(ctx context.Context,assoc *faketcp.ClientAssociation,
+ cfg ClientAdmissionConfig,epoch [16]byte,gameFec,paddingMode uint8,
+)(*V4ClientSession,error){
+  // The SYN loop has finished, but each lane still has real TLS DATA
+  // in the original FakeTCP Sender. Drive its RTO until TLS returns,
+  // then join before Detach so no Go send can race the Rust owner.
+  pumpCtx,stopPump:=context.WithCancel(ctx)
+  type coldResult struct{copied uint64;err error}
+  pumpDone:=make(chan coldResult,1)
+  go func(){
+   ticker:=time.NewTicker(100*time.Millisecond)
+   defer ticker.Stop()
+   var copied uint64
+   for{
+    select{
+    case <-pumpCtx.Done():pumpDone<-coldResult{copied:copied};return
+    case <-ticker.C:
+     if assoc.State()!=faketcp.ClientAssociationEstablished{
+      pumpDone<-coldResult{copied:copied};return
+     }
+     sent,err:=assoc.EmitRetransmitDue(time.Now())
+     if err!=nil{assoc.Close();pumpDone<-coldResult{copied,err};return}
+     if sent{copied++}
+    }
+   }
+  }()
+  session,e:=EstablishClientV4(ctx,assoc.BootstrapConn(),cfg,
+   V4ClientOptions{DataPlaneReady:true,Epoch:epoch,
+    fec2Product:true,GameFec:gameFec,StartupPadding:paddingMode})
+  stopPump()
+  pump:=<-pumpDone
+  fmt.Printf("WBD_WINDOWS_GAME_COLD_TLS_LANE lane=%d rto_copied=%d joined=1 result=%t\n",cfg.LaneID,pump.copied,e==nil&&pump.err==nil)
+  if e!=nil||pump.err!=nil{return nil,fmt.Errorf("Game lane %d original TLS: %w",cfg.LaneID,errors.Join(e,pump.err))}
+ return session,nil
+}
+
+// The candidate is still not a physical M4 member. The caller must stop
+// its original cold reader before native staging, and the Rust workers
+// must independently prove its new AEAD path before publishing it.
+type V4WindowsGameLaneCandidate struct{
+ lane uint8
+ old,owner *V4WindowsAuthenticatedClientOwner
+ session *V4ClientSession
+}
+// Stage only after the original candidate association has detached and its
+// Go reader/writer has joined. Readiness is the original native worker's
+// accepted copy plus the candidate's own authenticated reverse record.
+func(g *V4WindowsAuthenticatedGameGroup) StageNativeLaneCandidate(ctx context.Context,c *V4WindowsGameLaneCandidate,transport *faketcp.XdpGameCandidate,peerPort uint16)error{
+ if g==nil||c==nil||transport==nil||ctx==nil||peerPort==0{return errV4WindowsOwner}
+ if err:=ctx.Err();err!=nil{return err}
+ tx,rx,err:=c.TCPBoundaries();if err!=nil{return err}
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.closed||g.joined==0||c.lane<1||int(c.lane)>len(g.members)||g.members[c.lane-1]!=c.old{return errV4WindowsOwner}
+ if g.staged!=nil||g.retiring!=nil{return errV4WindowsOwner}
+ g.staged=c
+ proc,err:=c.old.bridge.fixedProc("wbd_m0_win_game_candidate_stage");if err!=nil{return err}
+ if err=transport.TakeNative();err!=nil{return err}
+ return winOwnerCall(proc,uintptr(g.joined),uintptr(c.lane),uintptr(c.old.bridge.handle),uintptr(c.owner.bridge.handle),uintptr(transport.CandidatePort()),uintptr(peerPort),uintptr(tx),uintptr(rx))
+}
+func(g *V4WindowsAuthenticatedGameGroup) NativeLaneCandidateReady(ctx context.Context,c *V4WindowsGameLaneCandidate,transport *faketcp.XdpGameCandidate)(bool,error){
+ if g==nil||ctx==nil||c==nil||transport==nil{return false,errV4WindowsOwner}
+ if err:=ctx.Err();err!=nil{return false,err}
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.closed||g.joined==0||c.lane<1||int(c.lane)>len(g.members)||g.members[c.lane-1]!=c.old{return false,errV4WindowsOwner}
+ proc,err:=c.old.bridge.fixedProc("wbd_m0_win_game_candidate_ready");if err!=nil{return false,err}
+ rc,_,_:=proc.Call(uintptr(g.joined),uintptr(transport.CandidatePort()))
+ if int32(rc)!=0&&int32(rc)!=1{return false,errV4WindowsOwner}
+ return rc==1,nil
+}
+func(c *V4WindowsGameLaneCandidate) TCPBoundaries()(uint32,uint32,error){
+ if c==nil||c.owner==nil{return 0,0,errV4WindowsOwner}
+ return c.owner.OriginalVerifiedTCPBoundaries()
+}
+// Only legal before native selected-slot commit. A committed physical lane
+// is retired by the existing group/worker ownership transaction instead.
+func(c *V4WindowsGameLaneCandidate) Abort(ctx context.Context)error{
+ if c==nil||c.owner==nil{return errV4WindowsOwner}
+ return c.owner.StopScopedOwner(ctx)
+}
+
+// Called only after the original candidate port has been removed and its
+// Go reader joined. No active or retiring member is released.
+func(g *V4WindowsAuthenticatedGameGroup) AbortNativeGameLaneCandidate(ctx context.Context,c *V4WindowsGameLaneCandidate)error{
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.closed||g.joined==0||c==nil||c.lane<1||int(c.lane)>len(g.members)||
+  g.members[c.lane-1]!=c.old||(g.staged!=nil&&g.staged!=c){return errV4WindowsOwner}
+ if e:=c.Abort(ctx);e!=nil{return e}
+ if g.staged==c{g.staged=nil}
+ return nil
+}
+
+// Authenticate one same-epoch original Go TLS association just like the
+// Linux ReplaceClientGameLane. Do not hold g.mu across network or TLS:
+// the old group and all siblings remain live. The caller serializes
+// turns and supplies the actual candidate-only FakeTCP reader/writer.
+func(g *V4WindowsAuthenticatedGameGroup) PrepareOriginalGameLaneCandidate(
+ ctx context.Context,assoc *faketcp.ClientAssociation,base ClientAdmissionConfig,lane uint8,
+)(*V4WindowsGameLaneCandidate,error){
+ if g==nil||ctx==nil||assoc==nil||assoc.BootstrapConn()==nil||
+    lane<1||lane>base.DesiredLanes||base.Policy.Transport!=TransportGame||
+    (base.DesiredLanes!=2&&base.DesiredLanes!=4)||base.Policy.DesiredLanes!=base.DesiredLanes||base.Policy.SupportedNow()!=nil{
+  return nil,ErrAdmissionParams
+ }
+ if err:=ctx.Err();err!=nil{return nil,err}
+ i:=int(lane)-1
+ g.mu.Lock()
+ if g.closed||g.joined==0||len(g.members)!=int(base.DesiredLanes)||len(g.sessions)!=len(g.members)||g.staged!=nil||g.retiring!=nil{
+  g.mu.Unlock();return nil,ErrAdmissionUnsupported
+ }
+ old:=g.members[i];previous:=g.sessions[i]
+ if old==nil||old.bridge==nil||old.device==nil||previous==nil{
+  g.mu.Unlock();return nil,errV4WindowsOwner
+ }
+ sessions:=append([]*V4ClientSession(nil),g.sessions...)
+ epoch,fec,padding,lease,cipher:=g.epoch,g.gameFec,g.paddingMode,g.authenticatedLease,g.authenticatedCipher
+ library:=old.bridge.dll.Name
+ device:=old.device
+ joined:=g.joined
+ g.mu.Unlock()
+ prior,e:=previous.ColdSnapshot()
+ if e!=nil{return nil,e}
+ base.LaneID=lane
+ session,e:=establishWindowsGameLaneTLS(ctx,assoc,base,epoch,fec,padding)
+ if e!=nil{return nil,fmt.Errorf("%w: %w",ErrV4GameLaneUncommittedCold,e)}
+ fresh,e:=session.ColdSnapshot()
+ actualLease,le:=session.AuthenticatedLeaseIPv4()
+ if e!=nil||le!=nil||session.Epoch!=epoch||fresh.Cipher()!=cipher||
+    fresh.StartupPaddingMode()!=padding||actualLease!=lease||
+    prior.laneID!=lane||fresh.laneID!=lane||
+    prior.server!=fresh.server||prior.principal!=fresh.principal||
+    prior.tunnelID!=fresh.tunnelID||prior.epoch!=fresh.epoch||
+    prior.features!=fresh.features||prior.cipher!=fresh.cipher||
+    prior.clientLimit!=fresh.clientLimit||prior.serverLimit!=fresh.serverLimit||
+    prior.incarnation==fresh.incarnation||prior.keys.C2S==fresh.keys.C2S||
+    prior.keys.S2C==fresh.keys.S2C{
+  return nil,ErrAdmissionParams
+ }
+ // Reuse complete group identity/key uniqueness check for every sibling.
+ sessions[i]=session
+ if _,e=v4OriginalGameClientColdSet(sessions...);e!=nil{return nil,e}
+ b,e:=newV4WindowsPrivateOwnerBridge(library)
+ if e!=nil{return nil,e}
+ owner:=&V4WindowsAuthenticatedClientOwner{bridge:b}
+ fail:=func(cause error)(*V4WindowsGameLaneCandidate,error){
+  stop,cancel:=context.WithTimeout(context.Background(),15*time.Second);defer cancel()
+  if b.committed{cause=errors.Join(cause,owner.StopScopedOwner(stop))}
+  if b.handle==0{_ = b.dll.Release()}
+  return nil,cause
+ }
+ handoff,e:=assoc.Detach();if e!=nil{return fail(e)}
+ for j:=0;j<2;j++{_,_=assoc.RepeatGameColdFinalACK(nil)}
+ if e=b.prepareAuthenticatedClient(session,handoff,assoc.Flow());e!=nil{return fail(e)}
+ // Pin the exact existing Wintun; retain the original authenticated
+ // budget inputs rather than rebinding it using an unrelated inner MTU.
+ var geometry []uint32
+ if device.originalGeometry[0]!=0{geometry=device.originalGeometry[:]}
+ held,e:=b.holdOriginalCreatedWintunBudget(ctx,device.device,device.identity,device.originalPathMTU,geometry...)
+ if held!=nil{owner.device=held}
+ if e!=nil{return fail(e)}
+ if held.maxIPv4!=device.maxIPv4{return fail(ErrAdmissionParams)}
+ g.mu.Lock()
+ unchanged:=!g.closed&&g.joined==joined&&g.members[i]==old&&g.sessions[i]==previous
+ g.mu.Unlock()
+ if !unchanged{return fail(ErrAdmissionUnsupported)}
+ return &V4WindowsGameLaneCandidate{lane:lane,old:old,owner:owner,session:session},nil
+}
+
+func(g *V4WindowsAuthenticatedGameGroup) OfferNativeGameCandidateEarly(c *V4WindowsGameLaneCandidate,port uint16,seq uint32,wire []byte)error{
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.staged!=c||len(wire)==0{return errV4WindowsOwner}
+ proc,err:=c.owner.bridge.fixedProc("wbd_m0_win_game_candidate_early");if err!=nil{return err}
+ err=winOwnerCall(proc,uintptr(g.joined),uintptr(port),uintptr(seq),uintptr(unsafe.Pointer(&wire[0])),uintptr(len(wire)))
+ runtime.KeepAlive(wire);return err
+}
+func(g *V4WindowsAuthenticatedGameGroup) PromoteNativeGameLane(ctx context.Context,c *V4WindowsGameLaneCandidate,port uint16,grace time.Duration)error{
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.staged!=c||g.retiring!=nil{return errV4WindowsOwner}
+ proc,err:=c.owner.bridge.fixedProc("wbd_m0_win_game_candidate_promote");if err!=nil{return err}
+ if err=winOwnerCall(proc,uintptr(g.joined),uintptr(port),uintptr(grace.Milliseconds()));err!=nil{return err}
+ status,err:=c.owner.bridge.fixedProc("wbd_m0_win_game_candidate_status");if err!=nil{return err}
+ tick:=time.NewTicker(25*time.Millisecond);defer tick.Stop()
+ for{
+  rc,_,_:=status.Call(uintptr(g.joined),uintptr(c.old.bridge.handle),uintptr(c.owner.bridge.handle))
+  if int32(rc)<0{return errV4WindowsOwner}
+  if rc>=1{break}
+  select{case <-ctx.Done():return ctx.Err();case <-tick.C:}
+ }
+ g.members[c.lane-1]=c.owner;g.sessions[c.lane-1]=c.session
+ g.retiring=c;g.staged=nil
+ return nil
+}
+func(g *V4WindowsAuthenticatedGameGroup) RetireNativeGameLane(ctx context.Context)(bool,error){
+ g.mu.Lock();defer g.mu.Unlock()
+ c:=g.retiring;if c==nil{return true,nil}
+ status,err:=c.owner.bridge.fixedProc("wbd_m0_win_game_candidate_status");if err!=nil{return false,err}
+ rc,_,_:=status.Call(uintptr(g.joined),uintptr(c.old.bridge.handle),uintptr(c.owner.bridge.handle))
+ if int32(rc)<0{return false,errV4WindowsOwner};if rc!=2{return false,nil}
+ if c.old!=g.anchor{if err=c.old.StopScopedOwner(ctx);err!=nil{return false,err}}
+ g.retiring=nil;return true,nil
 }

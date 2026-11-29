@@ -8,6 +8,9 @@ use std::collections::{BTreeMap,BTreeSet,VecDeque};
 use std::sync::{Arc,Mutex,OnceLock};
 use std::time::Instant;
 use crate::cold_v4::{UntrustedColdV4,COLD_V4_LEN};
+#[cfg(feature="winxdp_native_trial")]
+#[path = "v4_windows_cold_port.rs"]
+mod cold_port;
 #[path = "v4_windows_native_runtime.rs"]
 mod native_runtime;
 #[path = "v4_windows_game_owner.rs"]
@@ -114,6 +117,7 @@ struct WindowsOriginalM2 {
     quality_slow_due:VecDeque<(u64,wbd_recovery::quality_window::LossBounds)>,
     // Per-lane state, no thread/timer; TX Health deadline not yet activated.
     health:crate::v4_native_health::HealthClock,
+    verified_peer_health:bool, // exact original Health hint, not generic authenticated activity
     retire_notice_due:bool,retire_notice_inflight:bool,
     retire_notice_sent:bool,retire_notice_attempts:u8,
     // Same W168 mature source-only denominator as Linux Fixed; never a
@@ -258,6 +262,7 @@ pub unsafe extern "C" fn wbd_m0_win_owner_v9_native_health_config(
     if m.shadow.outstanding()>0||m.in_flight.is_some()||
         m.feedback_pending.is_some(){return BAD_STAGE}
     m.health=crate::v4_native_health::HealthClock::new(policy,m2_clock().0);
+    m.verified_peer_health=false;
     OK
 }
 #[no_mangle]
@@ -386,6 +391,7 @@ fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>
         quality_slow_due:VecDeque::with_capacity(16),
         health:crate::v4_native_health::HealthClock::new(
             crate::v4_native_health::HealthPolicy::default_connected(),now.0),
+        verified_peer_health:false,
         retire_notice_due:false,retire_notice_inflight:false,
         retire_notice_sent:false,retire_notice_attempts:0,
         #[cfg(feature="fec2_product_record")]
@@ -868,6 +874,7 @@ fn m2_authenticated_kind1_entry(e:&mut Entry,reverse_pn:u64,
         m.health.on_authenticated_peer_retire(now.0);
     }else if let Some(idle)=control.peer_idle_ns{
         m.health.on_peer_idle_hint(now.0,idle);
+        m.verified_peer_health=true;
     }else{m.health.on_authenticated_control(now.0)}
     #[cfg(feature="fec2_product_record")]
     if let Some(summary)=control.low_rate_quality{
@@ -1007,8 +1014,14 @@ fn allocate(r:&mut Registry, cold:&[u8],command:&[u8],server:bool)->Result<u64,i
     // M1 records. Linux v3 detaches only sampled repair ciphertext; M1
     // retains the proven bounded 2048 slots/5MB (Arena hard cap 8192).
     let normal=handoff.negotiated_features==3;
-    let slots=if normal||handoff.negotiated_features==7{2048}else{64};
-    let bytes=if normal||handoff.negotiated_features==7{5_000_000}else{3_000_000};
+    // Actual Windows feature7 owner: up to 1536 original frozen repair
+    // slabs plus <= floor(2MiB/(2048+48))=1000 FEC source slabs, staged
+    // seals, transient RX/control and returned slab headroom.
+    // Arena need not be a power of two. Keep original ciphertext loans
+    // and existing repair/FEC policies, not a second copy or queue.
+    let (slots,bytes)=if handoff.negotiated_features==7{
+        (3072,7_500_000)
+    }else if normal{(2048,5_000_000)}else{(64,3_000_000)};
     let arena=Arena::new(generation,slots,2048,64,bytes)
         .map_err(|_|FULL)?;
     let rx_limit=if server{parsed.identity().server_limit}
