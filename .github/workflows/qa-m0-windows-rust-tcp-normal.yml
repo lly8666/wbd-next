@@ -1,4 +1,4 @@
-name: M0 W1 Windows native TCP Normal vs Linux BBR splice
+name: M0 W1 Windows native TCP Normal vs Linux BBR splice (portable clock)
 run-name: "M0 W1 Normal native TCP A/B | ${{ github.sha }}"
 on:
   push:

@@ -9690,15 +9690,21 @@ mod tests {
 
     #[test]
     fn fin_wait_2_timeout_can_be_disabled() {
+        // Windows Instant cannot represent time before the clock origin.
+        // Advance the existing deterministic test clock, never backdate it.
+        freeze();
         let mut client = Conn::new(cfg(40321, 80).fin_wait2_timeout(None));
         let mut server = Conn::new(cfg(80, 40321));
         drive_handshake(&mut client, &mut server);
         let fin = client.release();
         let ack = deliver(&mut server, &fin);
         deliver(&mut client, &ack);
-        client.last_recv = test_now() - Duration::from_secs(3600);
+        assert_eq!(client.state(), State::FinWait2);
+        assert!(client.fin_wait2_deadline().is_none());
+        advance(Duration::from_secs(3600));
         client.tick();
         assert_eq!(client.state(), State::FinWait2);
+        assert!(client.fin_wait2_deadline().is_none());
     }
 
     // RFC 9293 §3.10.7.2-3: text in a SYN is queued until the connection is

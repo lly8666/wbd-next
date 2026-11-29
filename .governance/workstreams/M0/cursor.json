@@ -4,26 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2594,
-  "checkpoint_sha": "700d9996c0d5608ddccb04e843949c53dd981dcb",
+  "sequence": 2595,
+  "checkpoint_sha": "b288dafe2fef17e3ed9f49298f60a0ecd0648a72",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "用户最新授权：优先Windows Normal，继续W1 exact 6beec94 Windows native/BBR ABBA 46271836022和Linux双ISA回归46271835601，读取实际结果及原始证据；不重复dispatch。再处理实际失败和Windows瓶颈，Direct复用有用socket逻辑、彻底退役FakeIP、按真实IP分流；不新增兼容旧架构。",
+  "next_action": "W1首轮Windows 379/380测试通过，既有FIN-WAIT-2测试Instant回拨下溢；修测试时钟后重新验收真实Normal/BBR A/B，Linux双ISA/9组lane CI绿。按新源查对应run，不重复dispatch；治理证据只挂同SOURCE。",
   "unverified": true,
-  "last_tested_source": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "last_tested_source": "6beec94de6bec2c2b34a532e927d5525b341f965",
   "evidence_refs": [
-    "docs/evidence/M0/20261129-H2593-NORMAL-LANE-200MS-ACCEPTANCE-RESULT.json",
-    "docs/evidence/M0/20261129-H2592-MERGED-LOGICAL-TCP-LANE-CORRECTED-RESULT.json",
-    "docs/evidence/M0/20261129-H2592-MERGED-LOGICAL-TCP-LANE-FIRST-RESULT.json"
+    "docs/evidence/M0/20261129-H2595-W1-FIRST-RUN-TRIAGE.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261129-M0-H2595-W1-FIRST-RUN-TRIAGE.md",
     "docs/devlog/M0/20261129-M0-WINDOWS-RUST-TCP-NORMAL-W1.md",
     "docs/devlog/M0/20261129-M0-H2593-NORMAL-LANE-200MS-ACCEPTANCE.md",
     "docs/devlog/M0/20261129-M0-LOGICAL-TCP-LANE-CONTINUITY-H2592.md"
   ],
   "open_requests": [],
-  "partial_summary": "W1共享ClientOwner及Windows Normal Wintun/WinXDP首个源码增量已推送6beec94；原RX为唯一Wintun writer，现有TX负责同一TCP核心与native deadline。Windows/BBR A/B和Linux回归已启动，尚无业务结果。Direct/FakeIP退役与其余模式未完成。保留H2593原证据，不改外层契约。"
+  "partial_summary": "H2595：实际读取CI日志，W1 Windows三个新测试均通过，唯一失败为旧测试Instant下溢，release/pressure未运行；Linux双ISA 376+8+1/ISA、9组lane全部CI通过。修复测试时钟，历史证据独立保存；尚无Windows业务性能结论。"
 }

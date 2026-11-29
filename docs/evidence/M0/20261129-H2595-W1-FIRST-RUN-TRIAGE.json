@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "6beec94de6bec2c2b34a532e927d5525b341f965",
+  "result": "PARTIAL",
+  "artifact_verified": false,
+  "scope": "GitHub Actions job status and decoded logs reviewed; ZIP contents not independently downloaded",
+  "windows": {
+    "run": 46271836022,
+    "job": 141374250152,
+    "compiled_test_binary": true,
+    "passed": 379,
+    "failed": 1,
+    "failed_test": "fin_wait_2_timeout_can_be_disabled",
+    "error": "overflow when subtracting duration from instant",
+    "new_tests_pass": [
+      "common_client_splits_syn_and_owns_both_sequence_spaces",
+      "native_one_shot_timer_signals_real_deadline",
+      "native_receipt_is_data_attempt_not_ack_or_control"
+    ],
+    "release_dll": "NOT_RUN",
+    "pressure": "NOT_RUN",
+    "coverage": "EMPTY_DEPENDENCY"
+  },
+  "linux": {
+    "run": 46271835601,
+    "conclusion": "success",
+    "native": [
+      {
+        "arch": "x86_64",
+        "core": 376,
+        "path_budget": 8,
+        "game_native_clock": 1
+      },
+      {
+        "arch": "aarch64",
+        "core": 376,
+        "path_budget": 8,
+        "game_native_clock": 1
+      }
+    ],
+    "lane_jobs_pass": 9,
+    "artifact_receipts": 13,
+    "limits": "CI logs and job status only; no independent raw hash/EOF recalculation in this review"
+  },
+  "governance": {
+    "run": 46271835580,
+    "tests": 832,
+    "failures": 3,
+    "errors": 2,
+    "cause": "historical failed evidence d8ea1c9 referenced with live source f3cbdcc; guard correctly rejects; preserve archive and move out of active evidence_refs"
+  },
+  "baseline": {
+    "windows_source": "569b51abe62c499e1ea7e2f4e232f205756a891f",
+    "run": 46097895116,
+    "build": "success",
+    "coverage": "failure",
+    "note": "frozen artifact exists; prior run did not meet coverage gate; not a claimed qualified performance baseline"
+  },
+  "limitations": [
+    "No Windows product end-to-end, throughput or CPU measurements",
+    "No release DLL build completed",
+    "No Direct/FakeIP retirement",
+    "Rerun required after portable test-only clock change"
+  ]
+}
