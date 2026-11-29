@@ -57,6 +57,8 @@ pub(super) struct NormalTcp{
     timer:DeadlineTimer,generation:u64,
     local_attempts:u64,middle_attempts:u64,middle_copied:u64,parse_errors:u64,
     local_peak:usize,tunnel_peak:usize,
+    middle_ack_attempts:u64,middle_ack_copied:u64,middle_batch_count:u64,middle_batch_packets:u64,middle_batch_max:usize,
+    probe_next:Option<Instant>,
 }
 impl NormalTcp{
     pub(super) fn new(mtu:u16,generation:u64)->Result<(Self,TcpRx),i32>{
@@ -66,7 +68,8 @@ impl NormalTcp{
         Ok((Self{owner:ClientOwner::new(mtu,mtu),inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
             timer,generation,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
-            local_peak:0,tunnel_peak:0},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new()}))
+            local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
+            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now())},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new()}))
     }
     fn output(&mut self,out:ClientOutput){
         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
@@ -74,7 +77,7 @@ impl NormalTcp{
         self.tunnel_peak=self.tunnel_peak.max(self.tunnel_ready.len());
     }
     pub(super) fn can_accept(&self)->bool{
-        self.tunnel_ready.is_empty()&&self.local_ready.len()<LOCAL_SOFT
+        self.tunnel_ready.len()<BATCH&&self.local_ready.len()<LOCAL_SOFT
     }
     pub(super) fn local_blocked(&self)->bool{self.local_ready.len()>=LOCAL_SOFT}
     pub(super) fn pop_tunnel(&mut self)->Option<Vec<u8>>{self.tunnel_ready.pop_front()}
@@ -85,7 +88,20 @@ impl NormalTcp{
             Err(_)=>{self.parse_errors+=1;true},
         }
     }
+    pub(super) fn note_batch(&mut self,n:usize){
+        if n>0{
+            self.middle_batch_count+=1;self.middle_batch_packets+=n as u64;
+            self.middle_batch_max=self.middle_batch_max.max(n);
+        }
+    }
     pub(super) fn note_middle(&mut self,ip:&[u8],at:Instant,copied:bool)->Result<(),i32>{
+        // Generated inner ACK records have no DATA admission receipt. Count
+        // actual attempts separately so a core-generated ACK is not confused
+        // with a descriptor submitted to the carrier.
+        if ip.len()>=40&&ip[0]==0x45&&ip[9]==6&&
+            ip.len()==20+usize::from(ip[32]>>4)*4&&ip[33]&0x17==0x10{
+            self.middle_ack_attempts+=1;self.middle_ack_copied+=u64::from(copied);
+        }
         if let Some(a)=attempt(ip,at){
             self.middle_attempts+=1;self.middle_copied+=u64::from(copied);
             self.owner.admit_header(false,&a.header,a.len,a.at).map_err(|_|BAD_STAGE)?;
@@ -137,6 +153,13 @@ impl NormalTcp{
             self.output(out);
         }
         progressed|=self.flush_local(send,wake)?;
+        if self.probe_next.is_some_and(|d|Instant::now()>=d){
+            let now=Instant::now();self.probe_next=Some(now+Duration::from_secs(1));
+            let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+            eprintln!("WBD_WIN_TCP_SERVICE wall_ns={} ack_attempts={} ack_copied={} batches={} packets={} batch_max={} local_pending={} tunnel_pending={} middle_ready={}",
+                wall_ns,self.middle_ack_attempts,self.middle_ack_copied,self.middle_batch_count,self.middle_batch_packets,self.middle_batch_max,
+                self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len());
+        }
         Ok(progressed)
     }
     pub(super) fn wait_event(&self)->Result<Option<usize>,i32>{
@@ -152,6 +175,8 @@ impl Drop for NormalTcp{
         eprintln!("WBD_WIN_RUST_TCP_STOP generation={} local_attempts={} middle_attempts={} middle_copied={} ingress_full={} parse_errors={} local_peak={} tunnel_peak={} pending_local={} pending_tunnel={} pending_middle={}",
             self.generation,self.local_attempts,self.middle_attempts,self.middle_copied,q.dropped,self.parse_errors,
             self.local_peak,self.tunnel_peak,self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len()+q.middle.len());
+        eprintln!("WBD_WIN_TCP_SERVICE_STOP ack_attempts={} ack_copied={} batches={} packets={} batch_max={}",
+            self.middle_ack_attempts,self.middle_ack_copied,self.middle_batch_count,self.middle_batch_packets,self.middle_batch_max);
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier=windows-normal",self.generation);
     }
 }
@@ -189,6 +214,25 @@ mod tests{
         assert!(attempt(&ip[..40],at).is_none());
         assert_eq!(attempt(&ip,at).unwrap().len,41);
         ip[33]=0x12;assert!(attempt(&ip,at).is_none());
+    }
+    #[test]
+    fn ready_middle_ingress_is_not_serialized_by_first_output(){
+        // Complete IPv4/TCP ACK with valid checksums, no matching local flow.
+        // Each real core input generates a RST in tunnel_ready. Old adapter
+        // serviced only the first input, even with a whole ready batch.
+        let ip=vec![69,0,0,40,0,0,64,0,64,6,110,138,192,0,2,2,10,66,0,2,21,24,156,65,0,0,0,10,0,0,0,20,80,16,255,255,50,23,0,0];
+        let (mut owner,mut rx)=NormalTcp::new(1389,1).unwrap();
+        let wake=WakeEvent::new_auto().unwrap();
+        let (send,_recv)=sync_channel(256);
+        for _ in 0..BATCH{rx.middle.push(ip.clone());}
+        rx.publish(&wake).unwrap();
+        assert!(owner.pump(&send,&wake).unwrap());
+        assert_eq!(owner.tunnel_ready.len(),BATCH);
+        assert_eq!(owner.parse_errors,0);
+        assert!(owner.middle_ready.is_empty());
+        assert!(!owner.can_accept());
+        assert!(owner.pop_tunnel().is_some());
+        assert!(owner.can_accept());
     }
     #[test]
     fn native_one_shot_timer_signals_real_deadline(){

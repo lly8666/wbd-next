@@ -519,7 +519,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  // Tunnel staging separate from Direct scheduling and other L3 ingress.
  #[derive(Clone,Copy,Debug,Default,Eq,PartialEq)]
  struct StageWork{tunnel:usize,captured:usize,direct:usize,tcp:usize}
- impl StageWork{fn quantum_full(self)->bool{self.captured==BATCH}}
+ impl StageWork{fn quantum_full(self)->bool{self.captured==BATCH||self.tunnel==BATCH}}
  // Only the NPF comparator needs the existing final-frame scratch slab.
 // B writes the identical frame layout into registered UMEM chunks.
 #[cfg(not(feature="winxdp_tx_trial"))]
@@ -572,7 +572,9 @@ fn stage_sources(
      let admitted=BATCH;
      // No Wintun loan is consumed without a physical descriptor. Use
      // even a single ready credit; never wait to assemble a full batch.
-     for _ in 0..admitted {
+     // Physical source slots and Wintun input are independent budgets.
+     // Consuming a local TCP ACK does not consume an XDP descriptor.
+     while count<admitted {
          if counters.stopping.load(Ordering::Acquire){break}
          if let Some(t)=tcp.as_mut(){
              if let Some(p)=t.pop_tunnel(){
@@ -582,6 +584,7 @@ fn stage_sources(
              }
              if !t.can_accept(){break}
          }
+         if captured==BATCH{break}
          match tun.read(&mut sources[count]){
              Ok(ReadResult::Frame(n))=>{
                  captured+=1;
@@ -774,6 +777,7 @@ fn stage_sources(
          }
      }
      if let (Some(t),Some(at))=(tcp.as_mut(),attempt_at){
+         t.note_batch(generated.iter().filter(|p|p.is_some()).count());
          for (i,&j) in order[..count].iter().enumerate(){
              if let Some(p)=generated[j].as_ref(){t.note_middle(p,at,i<result.accepted_prefix)?;}
          }
