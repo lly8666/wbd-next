@@ -10,6 +10,9 @@
      NativeSplitWorker,NativeDecision,NativeReverse,ColdSplitSourceV1,
  };
  use crate::v4_windows_native_dns_tunnel::TunnelDnsMap;
+ #[path="v4_windows_rust_tcp.rs"]
+ mod rust_tcp;
+ use rust_tcp::{NormalTcp,TcpRx};
  use crate::v4_windows_native_tcp_direct::{reply_qpc_now,reply_qpc_frequency};
  use crate::v4_client_startup_padding::StartupMode;
  use std::time::Duration;
@@ -515,7 +518,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  // A direct-only Wintun batch still consumed real ingress slots. Keep
  // Tunnel staging separate from Direct scheduling and other L3 ingress.
  #[derive(Clone,Copy,Debug,Default,Eq,PartialEq)]
- struct StageWork{tunnel:usize,captured:usize,direct:usize}
+ struct StageWork{tunnel:usize,captured:usize,direct:usize,tcp:usize}
  impl StageWork{fn quantum_full(self)->bool{self.captured==BATCH}}
  // Only the NPF comparator needs the existing final-frame scratch slab.
 // B writes the identical frame layout into registered UMEM chunks.
@@ -549,15 +552,17 @@ fn stage_sources(
      counters:&Counters,ip_id:&mut u16,fixed:bool,
      split:&mut Option<NativeSplitWorker>,now_ms:u64,
      sources:&mut [[u8;MAX_IPV4];BATCH],frames:&mut SourceFrames,
-     cipher_outside_lock:bool,
+     cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,
  )->Result<StageWork,i32>{
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
      // No Vec, Go call, thread pool or shared registry lookup per packet.
      let mut source_len=[0usize;BATCH];
+     let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
      let mut count=0;
      let mut captured=0usize;
      let mut direct=0usize;
+     let mut tcp_consumed=0usize;
      // One bounded RX quantum even when EVERY packet belongs to Direct.
      // Only the Tunnel subset may enter the existing M3/FEC/AEAD seal.
      // Direct never queues behind an old large Tunnel batch or vice versa.
@@ -569,6 +574,14 @@ fn stage_sources(
      // even a single ready credit; never wait to assemble a full batch.
      for _ in 0..admitted {
          if counters.stopping.load(Ordering::Acquire){break}
+         if let Some(t)=tcp.as_mut(){
+             if let Some(p)=t.pop_tunnel(){
+                 source_len[count]=p.len();generated[count]=Some(p);count+=1;
+                 if count==BATCH{break}
+                 continue
+             }
+             if !t.can_accept(){break}
+         }
          match tun.read(&mut sources[count]){
              Ok(ReadResult::Frame(n))=>{
                  captured+=1;
@@ -593,6 +606,9 @@ fn stage_sources(
                          },
                      }
                  }
+                 if tcp.as_mut().is_some_and(|t|t.local(&sources[count][..n])){
+                     tcp_consumed+=1;continue
+                 }
                  source_len[count]=n;
                  count+=1;
                  if count==BATCH{break}
@@ -613,14 +629,15 @@ fn stage_sources(
              Err(_)=>return Err(BAD_STAGE),
          }
      }
-     if count==0{return Ok(StageWork{tunnel:0,captured,direct})}
+     if count==0{return Ok(StageWork{tunnel:0,captured,direct,tcp:tcp_consumed})}
+     let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..source_len[i]]);
      #[cfg(not(feature="winxdp_tx_trial"))]
      let mut batch=NpfSourceBatch{tx:npf,frames};
      #[cfg(feature="winxdp_tx_trial")]
      let mut batch={let _=frames;npf.reserve(count).map_err(|_|BAD_STAGE)?};
      let order:[usize;BATCH]=if count==BATCH{
          crate::v4_ingress_fair::ready_order(std::array::from_fn(|i|
-             crate::v4_ingress_fair::flow_key(&sources[i][..source_len[i]])),count)
+             crate::v4_ingress_fair::flow_key(source(i))),count)
      }else{std::array::from_fn(|i|i)};
      let mut meta=[(0u64,0u32,0usize);BATCH];
      let mut staged_pad=[0usize;BATCH]; // stack-only, exact source index
@@ -635,7 +652,7 @@ fn stage_sources(
                  {
                      let (used,seq,pn)=fec2::stage_fixed_source_entry(
                          &mut e,cfg.epoch,cfg.luid,cfg.ifindex,
-                         &sources[j][..source_len[j]],
+                         source(j),
                          &mut batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+MAX_IPV4]
                      )?;
                      meta[i]=(pn,seq,used);
@@ -653,7 +670,7 @@ fn stage_sources(
              // No new delay, second queue, worker or PN allocator.
              for i in 0..count{
                  let j=order[i];
-                 let source=&sources[j][..source_len[j]];
+                 let source=source(j);
                  let pad=if pad_enabled{
                      let room=budget.record_wire_mtu.min(MAX_IPV4).saturating_sub(
                          source.len().saturating_add(FIXED_WIRE_OVERHEAD));
@@ -710,6 +727,7 @@ fn stage_sources(
      }
      let (_,last_seq,last_used)=meta[count-1];
      counters.tx_seq.store(last_seq.wrapping_add(last_used as u32),Ordering::Release);
+     let attempt_at=tcp.as_ref().map(|_|Instant::now());
      let result=batch.submit(&lens[..count]);
      if result.accepted_prefix>0{
          counters.ack_sent.store(ack,Ordering::Release);
@@ -755,8 +773,13 @@ fn stage_sources(
              }
          }
      }
+     if let (Some(t),Some(at))=(tcp.as_mut(),attempt_at){
+         for (i,&j) in order[..count].iter().enumerate(){
+             if let Some(p)=generated[j].as_ref(){t.note_middle(p,at,i<result.accepted_prefix)?;}
+         }
+     }
      if result.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
-     Ok(StageWork{tunnel:count,captured,direct})
+     Ok(StageWork{tunnel:count,captured,direct,tcp:tcp_consumed})
  }
 
  // Only the existing FixedStream owns actual-k parity and block close.
@@ -1068,6 +1091,7 @@ fn stage_sources(
      direct_return:Option<SyncSender<Vec<u8>>>,
      direct_notify:Arc<WakeEvent>,
      tcp_control:Option<Receiver<TcpColdCommand>>,
+     mut tcp:Option<NormalTcp>,
      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
      let root_counters=Arc::clone(&counters);
      let mut ip_id=1u16;
@@ -1176,11 +1200,14 @@ fn stage_sources(
              }
              let mut work=0;
              let mut direct_progress=false;
+             if let Some(t)=tcp.as_mut(){
+                 direct_progress=t.pump(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)?;
+             }
              let mut fresh_direct_ingress=false;
              let mut still_ready=false;
              let now_ms=m2_clock().0/1_000_000;
              if let Some(owner)=split.as_mut(){
-                 direct_progress=owner.tick(now_ms);
+                 direct_progress|=owner.tick(now_ms);
                  // P1: a pure Tunnel epoch has no Direct TCP/UDP sockets,
                  // DNS reply, or ready packet. Avoid rotating empty
                  // reverse queues on every hot TX turn. The existing tick
@@ -1273,13 +1300,16 @@ fn stage_sources(
                  if counters.stopping.load(Ordering::Acquire){return Ok(true)}
                  let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,
                      &counters,&mut ip_id,fixed,&mut split,now_ms,
-                     &mut sources,&mut frames,lab_cipher_outside_lock)?;
+                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp)?;
                  work+=staged.tunnel;
                  fresh_direct_ingress|=staged.direct>0;
-                 direct_progress|=staged.direct>0;
+                 direct_progress|=staged.direct>0||staged.tcp>0;
                  // Exact exhaustion is a conservative next-turn hint.
                  still_ready|=staged.quantum_full();
                  if !staged.quantum_full(){break}
+             }
+             if let Some(t)=tcp.as_mut(){
+                 direct_progress|=t.flush_local(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)?;
              }
              // The original 32-item return drain runs BEFORE stage_sources.
              // A freshly NAT-translated Wintun segment otherwise waits for
@@ -1496,17 +1526,24 @@ fn stage_sources(
              if base_n==19||udp_count>0{
                  wait_phase=(wait_phase+1)%3;
              }
-             let mut ordered=[0usize;36];
+             let mut ordered=[0usize;37];
              // If no credits, a permanently ready Wintun event would
              // spin. Replace only that event; preserve Direct and Stop.
              if carrier_blocked{handles[1]=completion.unwrap();}
+             if !carrier_blocked&&tcp.as_ref().is_some_and(|t|t.local_blocked()){
+                 let i=order[..n].iter().position(|&v|v==1).expect("Wintun wait slot");
+                 order.copy_within(i+1..n,i);n-=1;
+             }
              for i in 0..n{ordered[i]=handles[usize::from(order[i])];}
+             let native_n=n;
              if !carrier_blocked{
                  if let Some(event)=completion{ordered[n]=event;n+=1;}
              }
+             if let Some(t)=tcp.as_ref(){
+                 if let Some(event)=t.wait_event()?{ordered[n]=event;n+=1;}
+             }
              match io::wait_ready(&ordered[..n],timeout){
-                 Ok(WaitResult::Ready(index)) if index>=order.len()||
-                     (!carrier_blocked&&completion.is_some()&&index==n-1)=>Ok(false),
+                 Ok(WaitResult::Ready(index)) if index>=native_n=>Ok(false),
                  Ok(WaitResult::Ready(index)) if order[index]==0=>Ok(true),
                  Ok(WaitResult::Ready(index))=>{
                      let kind=usize::from(order[index]);
@@ -1554,7 +1591,7 @@ fn stage_sources(
      tun:&mut WintunTx,counters:&Counters,
      ack:&mut PresentationAck,seq:u32,wire:&[u8],
      plain:&mut [u8;MAX_IPV4],fixed:bool,
-     tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>)->Result<bool,i32>{
+     tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
      if fixed{
          #[cfg(feature="fec2_product_record")]
          {
@@ -1568,7 +1605,7 @@ fn stage_sources(
                      for mut frame in frames{
                          let data=&mut frame.frame[..frame.length as usize];
                          if owned_tunnel_dns_reply(data,tunnel_dns)?{
-                             tun.deliver_authenticated(data).map_err(|_|BAD_STAGE)?;
+                             tcp_rx.deliver(tun,data)?;
                              counters.rx_delivered.fetch_add(1,Ordering::Release);
                          }else{
                              counters.rejected.fetch_add(1,Ordering::Relaxed);
@@ -1596,7 +1633,7 @@ fn stage_sources(
      match opened {
          Ok((used,1,_))=>{
              if owned_tunnel_dns_reply(&mut plain[..used],tunnel_dns)?{
-                 tun.deliver_authenticated(&plain[..used]).map_err(|_|BAD_STAGE)?;
+                 tcp_rx.deliver(tun,&plain[..used])?;
                  counters.rx_delivered.fetch_add(1,Ordering::Release);
              }else{
                  counters.rejected.fetch_add(1,Ordering::Relaxed);
@@ -1628,6 +1665,7 @@ fn stage_sources(
      mut counters:Arc<Counters>,fixed:bool,mut sack_negotiated:bool,
      direct_returns:Option<Receiver<Vec<u8>>>,
      tunnel_dns:Option<Arc<Mutex<TunnelDnsMap>>>,
+     mut tcp_rx:TcpRx,
      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
      let root_counters=Arc::clone(&counters);
      #[cfg(feature="winxdp_native_trial")]
@@ -1649,7 +1687,7 @@ fn stage_sources(
          #[cfg(feature="winxdp_native_trial")]
          if let Some(r)=rotation.as_ref(){
              match rotation_rx.turn(r,&mut cfg,&mut lane,&mut counters,&mut ack,&mut sack_negotiated,
-                 &mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref()){
+                 &mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref(),&mut tcp_rx){
                  Ok(true)=>last_sack_publish=Instant::now(),Ok(false)=>{},Err(e)=>return e,
              }
          }
@@ -1680,8 +1718,10 @@ fn stage_sources(
                  let before=if key.is_some(){
                      reply_qpc_now().unwrap_or(0)
                  }else{0};
+                 let attempt_at=Instant::now();
                  match tun.deliver_native_direct_response(&packet){
                      Ok(())=>{
+                         tcp_rx.local_attempt(&packet,attempt_at);
                          if let (Some(t),Some(k))=(boundary_rx.as_mut(),key){
                              t.note(k,0,before,reply_qpc_now().unwrap_or(0));
                          }
@@ -1719,13 +1759,14 @@ fn stage_sources(
              let Some((seq,record))=next else{break};
              let verified=match open_and_deliver(&cfg,&lane,&mut tun,
                  &counters,&mut ack,seq,&record,&mut plain,fixed,
-                 tunnel_dns.as_ref()){
+                 tunnel_dns.as_ref(),&mut tcp_rx){
                  Ok(v)=>v,Err(code)=>return code
              };
              if verified&&early_wakes.note_verified(){
                  flush_tx_wake(&tx_notify,&counters);
              }
          }
+         if let Err(e)=tcp_rx.publish(&tx_notify){return e}
          if early_wakes.finish(){flush_tx_wake(&tx_notify,&counters);}
          // Only a real TCP Wintun allocation refusal needs a bounded
          // 5ms retry. Otherwise preserve the original event-driven,
@@ -1781,7 +1822,7 @@ fn stage_sources(
              let Some(packet)=io::ethernet_ipv4(frame_bytes)else{continue};
              #[cfg(feature="winxdp_native_trial")]
              if let Some(r)=rotation.as_ref(){
-                 match rotation_rx.other(r,cfg.local_port,packet,frame_bytes,&mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref()){
+                 match rotation_rx.other(r,cfg.local_port,packet,frame_bytes,&mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref(),&mut tcp_rx){
                      Ok(true)=>continue,Ok(false)=>{},Err(e)=>return e,
                  }
              }
@@ -1803,7 +1844,7 @@ fn stage_sources(
              };
              let verified=match open_and_deliver(&cfg,&lane,&mut tun,
                  &counters,&mut ack,sealed.seq32,sealed.ciphertext,&mut plain,fixed,
-                 tunnel_dns.as_ref()){
+                 tunnel_dns.as_ref(),&mut tcp_rx){
                  Ok(v)=>v,Err(code)=>return code
              };
              if verified{
@@ -1819,6 +1860,7 @@ fn stage_sources(
           }
           #[cfg(feature="winxdp_native_trial")]
           drop(batch); // recycle all driver chunks before taking the next Entry lock
+          if let Err(e)=tcp_rx.publish(&tx_notify){return e}
           // Advance only on a genuine authenticated RX ready batch; this
           // cannot create a timer, extra DATA, or an inner delivery ACK.
           if sack_negotiated&&verified_batch&&ack.abandon_stalled(m2_clock().0){
@@ -2050,7 +2092,18 @@ fn stage_sources(
          let (tx,rx)=sync_channel::<TcpColdCommand>(1);
          (Some(tx),Some(rx))
      }else{(None,None)};
-     let (direct_sender,direct_receiver)=if split.is_some(){
+     // Normal is the first paired Rust TCP carrier. A physical lane
+     // promotion never reconstructs this logical client owner.
+     let (tcp,tcp_rx)=if !fixed{
+         let mtu=match lane.lock().map_err(|_|BAD_STAGE)
+             .and_then(|e|normal_off_windows_budget(&e).map(|b|b.single_business_payload_mtu as u16)){
+             Ok(v)=>v,Err(e)=>return e
+         };
+         match NormalTcp::new(mtu,config.owner){
+             Ok((t,r))=>(Some(t),r),Err(e)=>return e
+         }
+     }else{(None,TcpRx::default())};
+     let (direct_sender,direct_receiver)=if split.is_some()||tcp.is_some(){
          let (tx,rx)=sync_channel::<Vec<u8>>(256);
          (Some(tx),Some(rx))
      }else{(None,None)};
@@ -2077,7 +2130,7 @@ fn stage_sources(
          let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
              Arc::clone(&tx_counters),fixed,auto_policy.is_some(),sack_negotiated,
              split,direct_sender,Arc::clone(&rx_notify_for_tx),
-             tcp_receiver,
+             tcp_receiver,tcp,
              #[cfg(feature="winxdp_native_trial")] tx_rotation);
          if rc!=OK{
              eprintln!("WBD_WINDOWS_NATIVE_WORKER_FAILURE role=TX rc={}",rc);
@@ -2094,7 +2147,7 @@ fn stage_sources(
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});
          let rc=rx_loop(config,rx_lane,wrx,capture,Arc::clone(&rx_stop),tx_notify_for_rx,
              rx_event,rx_early,Arc::clone(&rx_counters),fixed,sack_negotiated,
-             direct_receiver,tunnel_dns_map,
+             direct_receiver,tunnel_dns_map,tcp_rx,
              #[cfg(feature="winxdp_native_trial")] rx_rotation);
          if rc!=OK{
              eprintln!("WBD_WINDOWS_NATIVE_WORKER_FAILURE role=RX rc={}",rc);

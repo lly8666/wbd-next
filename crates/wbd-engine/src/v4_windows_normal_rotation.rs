@@ -237,14 +237,14 @@ impl RxPath{
         let ack=PresentationAck::new(path.cfg.initial_rx_seq);Self{path,ack}
     }
     fn receive(&mut self,packet:&[u8],tun:&mut WintunTx,plain:&mut [u8;MAX_IPV4],
-        wake:&WakeEvent,fixed:bool,dns:Option<&Arc<Mutex<TunnelDnsMap>>>)->Result<(),i32>{
+        wake:&WakeEvent,fixed:bool,dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<(),i32>{
         let cfg=&self.path.cfg;
         let trusted=TrustedRx{tuple:Ipv4Tuple{src_ip:&cfg.peer_ip,dst_ip:&cfg.local_ip,
             src_port:cfg.peer_port,dst_port:cfg.local_port},
             persona:PacketPersona::Legacy,mtu:cfg.path_mtu as usize,authenticated_options:None};
         let Ok(data)=parse_data_packet_fast(packet,trusted)else{return Ok(())};
         if open_and_deliver(cfg,&self.path.lane,tun,&self.path.counters,&mut self.ack,
-            data.seq32,data.ciphertext,plain,fixed,dns)?{
+            data.seq32,data.ciphertext,plain,fixed,dns,tcp_rx)?{
             flush_tx_wake(wake,&self.path.counters);
         }
         Ok(())
@@ -256,7 +256,7 @@ impl RotationRx{
     pub(super) fn turn(&mut self,r:&NormalRotation,cfg:&mut WbdWinNativeAttachV1,
         lane:&mut Arc<Mutex<Entry>>,counters:&mut Arc<Counters>,ack:&mut PresentationAck,
         sack:&mut bool,tun:&mut WintunTx,plain:&mut [u8;MAX_IPV4],wake:&WakeEvent,
-        dns:Option<&Arc<Mutex<TunnelDnsMap>>>)->Result<bool,i32>{
+        dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
         let phase=r.phase();
         if matches!(phase,PROBE|PROMOTE|TX_SWITCHED){
             if self.candidate.is_none(){
@@ -267,12 +267,12 @@ impl RotationRx{
                     let row=r.early.lock().map_err(|_|BAD_STAGE)?.pop_front();
                     let Some((seq,wire))=row else{break};
                     if open_and_deliver(&p.path.cfg,&p.path.lane,tun,&p.path.counters,&mut p.ack,
-                        seq,&wire,plain,r.fixed,dns)?{flush_tx_wake(wake,&p.path.counters);}
+                        seq,&wire,plain,r.fixed,dns,tcp_rx)?{flush_tx_wake(wake,&p.path.counters);}
                 }
                 for _ in 0..32{
                     let frame=r.transport.rx.lock().map_err(|_|BAD_STAGE)?.pop_front();
                     let Some(frame)=frame else{break};
-                    if let Some(ipv4)=io::ethernet_ipv4(&frame){p.receive(ipv4,tun,plain,wake,r.fixed,dns)?;}
+                    if let Some(ipv4)=io::ethernet_ipv4(&frame){p.receive(ipv4,tun,plain,wake,r.fixed,dns,tcp_rx)?;}
                 }
             }
         }
@@ -290,7 +290,7 @@ impl RotationRx{
     }
     pub(super) fn other(&mut self,r:&NormalRotation,active:u16,packet:&[u8],frame:&[u8],
         tun:&mut WintunTx,plain:&mut [u8;MAX_IPV4],wake:&WakeEvent,
-        dns:Option<&Arc<Mutex<TunnelDnsMap>>>)->Result<bool,i32>{
+        dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
         if packet.len()<20||packet[9]!=6{return Ok(false)}
         let off=usize::from(packet[0]&15)*4;
         let Some(p)=packet.get(off+2..off+4)else{return Ok(false)};
@@ -298,7 +298,7 @@ impl RotationRx{
         if port==active{return Ok(false)}
         for path in self.candidate.iter_mut().chain(self.retiring.iter_mut()){
             if path.path.cfg.local_port==port{
-                path.receive(packet,tun,plain,wake,r.fixed,dns)?;return Ok(true)
+                path.receive(packet,tun,plain,wake,r.fixed,dns,tcp_rx)?;return Ok(true)
             }
         }
         // During TLS (or one genuine RX batch racing Stage) only the
