@@ -1,0 +1,541 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "harness_sha": "213dc43323596a54839a6d7e203c4239b500bdcd",
+  "result": "PASS_SCOPED_NORMAL_ALL_MODES_200MS_EACH_DIRECTION_ZERO_LOSS_AND_HISTORICAL_GAP",
+  "run": 46266708185,
+  "baseline_source_sha": "77723251388ff9544c367483dfff87cdb3f264eb",
+  "baseline_artifact": 15252410575,
+  "product_artifacts": {
+    "x86_64": 15312585131,
+    "aarch64": 15311737004
+  },
+  "scope": "All nine native jobs success, six normal same-path tests across dual ISA plus three intentional candidate-SYN rejection ARM tests. Same-host AB/BA for each Normal mode on ARM. 120s 500Hz no-retry 256B UDP echo, one continuous 50Mbps fixture-ceiling TCP download, 1460 outer MTU, 18s±3s original rotation timer. 200ms configured in each direction before SYN, actual tc drops zero. All nine ZIP CRC and SHA256, raw UDP sequence sets and timestamps, TCP bytes/hash/EOF independently verified. Historical 10ms bin metric here excludes start/end transients and counts any interior empty bin; not an identical historical traffic generator.",
+  "history": {
+    "H1230": {
+      "run": 41970545107,
+      "normal_all_modes_missing": 0
+    },
+    "H1355": {
+      "run": 42436151532,
+      "normal_all_modes_max_active_empty_bin_ms": 10
+    },
+    "H1358": {
+      "run": 42440112109,
+      "normal_all_modes_max_active_empty_bin_ms": 10
+    },
+    "H1527": {
+      "run": 42781585712,
+      "oneway_ms": 200,
+      "loss_pct": 0,
+      "all_leg_max_active_gap_ms": 200,
+      "scope": "Historical application/Stop scoped pass, original bandwidth overshoot and reporter failure retained; different workload."
+    },
+    "H1537": {
+      "run": 42788212678,
+      "oneway_ms": 200,
+      "loss_pct": 0,
+      "outer_mbps": 333.93,
+      "scope": "Historical five-client 600s pass at different high load, not current capacity test."
+    }
+  },
+  "aggregate": {
+    "candidate_cases": 9,
+    "udp_echo_sent": 539969,
+    "udp_echo_received": 539969,
+    "udp_up_missing": 0,
+    "udp_down_missing": 0,
+    "max_empty_10ms_bins_ms": 0,
+    "max_raw_received_gap_ms": 12.850891,
+    "promotions": 44,
+    "tcp_bytes": 6309216256,
+    "tcp_interior_zero_second_bins": 0,
+    "all_tcp_sha_eof_match": true,
+    "all_owned_stop": true,
+    "all_three_matched_noninferior": true,
+    "baseline_missing": 3240
+  },
+  "cases": [
+    {
+      "artifact": 15312746383,
+      "job": 141358193280,
+      "arch": "aarch64",
+      "mode": "normal",
+      "order": "AB",
+      "blocked_candidate_syn": false,
+      "zip_sha256": "0b59a2eeea34b637fe8de2f0cc5dedd137bc499b38661dfcee2179cc644a1a9c",
+      "zip_crc": "PASS",
+      "A": {
+        "udp_sent": 59999,
+        "udp_origin_received": 59050,
+        "udp_echo_received": 59050,
+        "up_missing": 949,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 384.023835,
+        "max_raw_down_gap_ms": 384.081639,
+        "max_empty_10ms_bins_ms": 380,
+        "median_rtt_ms": 400.296196,
+        "promotions": 6,
+        "old_exact_stops_before_app_end": 5,
+        "tcp_received_bytes": 670105600,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          572260,
+          292729
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          0,
+          0
+        ],
+        "status": "FAIL_STRICT_UDP_LOSS_AND_GAP"
+      },
+      "matched_noninferior": {
+        "up": true,
+        "down": true
+      },
+      "B": {
+        "udp_sent": 60000,
+        "udp_origin_received": 60000,
+        "udp_echo_received": 60000,
+        "up_missing": 0,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 9.755992,
+        "max_raw_down_gap_ms": 9.798274,
+        "max_empty_10ms_bins_ms": 0,
+        "median_rtt_ms": 400.340329,
+        "promotions": 6,
+        "old_exact_stops_before_app_end": 5,
+        "tcp_received_bytes": 700907520,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          595651,
+          333785
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          1,
+          1
+        ],
+        "status": "PASS"
+      }
+    },
+    {
+      "artifact": 15311903328,
+      "job": 141358193441,
+      "arch": "aarch64",
+      "mode": "fec-fixed",
+      "order": "BA",
+      "blocked_candidate_syn": false,
+      "zip_sha256": "b511af89dbe51a0222bbb5df8197163a72081c3ed537076e3b5abb8b37e05718",
+      "zip_crc": "PASS",
+      "A": {
+        "udp_sent": 60000,
+        "udp_origin_received": 58853,
+        "udp_echo_received": 58853,
+        "up_missing": 1147,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 386.426178,
+        "max_raw_down_gap_ms": 386.442374,
+        "max_empty_10ms_bins_ms": 380,
+        "median_rtt_ms": 400.320717,
+        "promotions": 6,
+        "old_exact_stops_before_app_end": 5,
+        "tcp_received_bytes": 671481856,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          1289190,
+          678584
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          0,
+          0
+        ],
+        "status": "FAIL_STRICT_UDP_LOSS_AND_GAP"
+      },
+      "matched_noninferior": {
+        "up": true,
+        "down": true
+      },
+      "B": {
+        "udp_sent": 59999,
+        "udp_origin_received": 59999,
+        "udp_echo_received": 59999,
+        "up_missing": 0,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 10.16431,
+        "max_raw_down_gap_ms": 10.170646,
+        "max_empty_10ms_bins_ms": 0,
+        "median_rtt_ms": 400.363338,
+        "promotions": 5,
+        "old_exact_stops_before_app_end": 4,
+        "tcp_received_bytes": 701628416,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          1345103,
+          746868
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          1,
+          1
+        ],
+        "status": "PASS"
+      }
+    },
+    {
+      "artifact": 15312074679,
+      "job": 141358193350,
+      "arch": "aarch64",
+      "mode": "fec-auto",
+      "order": "AB",
+      "blocked_candidate_syn": false,
+      "zip_sha256": "4972e311d442fd3f19afc338b6137a9e836f1da93341f72a276656fe6ef07bd0",
+      "zip_crc": "PASS",
+      "A": {
+        "udp_sent": 60000,
+        "udp_origin_received": 58856,
+        "udp_echo_received": 58856,
+        "up_missing": 1144,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 385.643339,
+        "max_raw_down_gap_ms": 385.650639,
+        "max_empty_10ms_bins_ms": 380,
+        "median_rtt_ms": 400.33377,
+        "promotions": 6,
+        "old_exact_stops_before_app_end": 5,
+        "tcp_received_bytes": 670236672,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          1142823,
+          604206
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          0,
+          0
+        ],
+        "status": "FAIL_STRICT_UDP_LOSS_AND_GAP"
+      },
+      "matched_noninferior": {
+        "up": true,
+        "down": true
+      },
+      "B": {
+        "udp_sent": 60000,
+        "udp_origin_received": 60000,
+        "udp_echo_received": 60000,
+        "up_missing": 0,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 4.619701,
+        "max_raw_down_gap_ms": 7.13383,
+        "max_empty_10ms_bins_ms": 0,
+        "median_rtt_ms": 400.366698,
+        "promotions": 6,
+        "old_exact_stops_before_app_end": 5,
+        "tcp_received_bytes": 703660032,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          1195579,
+          663999
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          1,
+          1
+        ],
+        "status": "PASS"
+      }
+    },
+    {
+      "artifact": 15312498033,
+      "job": 141358193301,
+      "arch": "x86_64",
+      "mode": "normal",
+      "order": "B",
+      "blocked_candidate_syn": false,
+      "zip_sha256": "7c19001f8ab586a7c346cf379d73df7f9b2883777a958fbbe3cecb1cccfe56e4",
+      "zip_crc": "PASS",
+      "B": {
+        "udp_sent": 60000,
+        "udp_origin_received": 60000,
+        "udp_echo_received": 60000,
+        "up_missing": 0,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 10.20713,
+        "max_raw_down_gap_ms": 10.229268,
+        "max_empty_10ms_bins_ms": 0,
+        "median_rtt_ms": 400.179146,
+        "promotions": 4,
+        "old_exact_stops_before_app_end": 3,
+        "tcp_received_bytes": 696975360,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          592723,
+          332020
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          1,
+          1
+        ],
+        "status": "PASS"
+      }
+    },
+    {
+      "artifact": 15312298604,
+      "job": 141358193129,
+      "arch": "x86_64",
+      "mode": "fec-fixed",
+      "order": "B",
+      "blocked_candidate_syn": false,
+      "zip_sha256": "9a4755ce13dd43668394932e4a3566fd4d5586271f17c16e5b0fb244f8ca909c",
+      "zip_crc": "PASS",
+      "B": {
+        "udp_sent": 59970,
+        "udp_origin_received": 59970,
+        "udp_echo_received": 59970,
+        "up_missing": 0,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 9.775252,
+        "max_raw_down_gap_ms": 9.811948,
+        "max_empty_10ms_bins_ms": 0,
+        "median_rtt_ms": 400.180358,
+        "promotions": 5,
+        "old_exact_stops_before_app_end": 5,
+        "tcp_received_bytes": 701825024,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          1346059,
+          747451
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          1,
+          1
+        ],
+        "status": "PASS"
+      }
+    },
+    {
+      "artifact": 15311683757,
+      "job": 141358193243,
+      "arch": "x86_64",
+      "mode": "fec-auto",
+      "order": "B",
+      "blocked_candidate_syn": false,
+      "zip_sha256": "d118ad2d87c032592d398f6dfac78e8ed20a4bf862b3447f20d8f62687686ac3",
+      "zip_crc": "PASS",
+      "B": {
+        "udp_sent": 60000,
+        "udp_origin_received": 60000,
+        "udp_echo_received": 60000,
+        "up_missing": 0,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 6.334856,
+        "max_raw_down_gap_ms": 6.350611,
+        "max_empty_10ms_bins_ms": 0,
+        "median_rtt_ms": 400.20731,
+        "promotions": 5,
+        "old_exact_stops_before_app_end": 4,
+        "tcp_received_bytes": 700907520,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          1214036,
+          661453
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          1,
+          1
+        ],
+        "status": "PASS"
+      }
+    },
+    {
+      "artifact": 15312362179,
+      "job": 141358193371,
+      "arch": "aarch64",
+      "mode": "normal",
+      "order": "B",
+      "blocked_candidate_syn": true,
+      "zip_sha256": "56971f46077a759b7ce3b490f67fabd7d81045a6be6ebd3bead22dd94fc1f661",
+      "zip_crc": "PASS",
+      "B": {
+        "udp_sent": 60000,
+        "udp_origin_received": 60000,
+        "udp_echo_received": 60000,
+        "up_missing": 0,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 12.771897,
+        "max_raw_down_gap_ms": 12.850891,
+        "max_empty_10ms_bins_ms": 0,
+        "median_rtt_ms": 400.336603,
+        "promotions": 4,
+        "old_exact_stops_before_app_end": 4,
+        "tcp_received_bytes": 701497344,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          596018,
+          333899
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          1,
+          1
+        ],
+        "status": "PASS"
+      }
+    },
+    {
+      "artifact": 15311608844,
+      "job": 141358193334,
+      "arch": "aarch64",
+      "mode": "fec-fixed",
+      "order": "B",
+      "blocked_candidate_syn": true,
+      "zip_sha256": "71a7fe6f7dc1afeab20984436113cc46e82cd37732900efdb560299c8a177ac3",
+      "zip_crc": "PASS",
+      "B": {
+        "udp_sent": 60000,
+        "udp_origin_received": 60000,
+        "udp_echo_received": 60000,
+        "up_missing": 0,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 8.141126,
+        "max_raw_down_gap_ms": 8.253383,
+        "max_empty_10ms_bins_ms": 0,
+        "median_rtt_ms": 400.356524,
+        "promotions": 4,
+        "old_exact_stops_before_app_end": 3,
+        "tcp_received_bytes": 701759488,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          1345214,
+          747073
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          1,
+          1
+        ],
+        "status": "PASS"
+      }
+    },
+    {
+      "artifact": 15311967980,
+      "job": 141358193490,
+      "arch": "aarch64",
+      "mode": "fec-auto",
+      "order": "B",
+      "blocked_candidate_syn": true,
+      "zip_sha256": "bb700333417e48539ef81f9459268311e2d5e31a7b4a59f3a30952acd52838f2",
+      "zip_crc": "PASS",
+      "B": {
+        "udp_sent": 60000,
+        "udp_origin_received": 60000,
+        "udp_echo_received": 60000,
+        "up_missing": 0,
+        "down_missing_after_echo_sent": 0,
+        "duplicates": 0,
+        "max_raw_up_gap_ms": 9.816843,
+        "max_raw_down_gap_ms": 9.655037,
+        "max_empty_10ms_bins_ms": 0,
+        "median_rtt_ms": 400.302649,
+        "promotions": 5,
+        "old_exact_stops_before_app_end": 4,
+        "tcp_received_bytes": 700055552,
+        "tcp_sha_eof_match": true,
+        "tcp_interior_zero_second_bins": 0,
+        "netem_packets_rc0_rs0": [
+          1194082,
+          661563
+        ],
+        "netem_drops": [
+          0,
+          0
+        ],
+        "owned_stop": true,
+        "owner_starts": [
+          1,
+          1
+        ],
+        "status": "PASS"
+      }
+    }
+  ],
+  "limitations": [
+    "A is an original donor binary previously successful in scoped mixed-server candidate test; its standalone mode is not the same historical mixed-server configuration. A fails current exact standalone comparison, do not imply every historical success had 380ms interruption.",
+    "No product performance capacity/CPU parity, physical WAN, full group MTU change, Windows Rust TCP, or multi-client high load qualification. 10ms empty bins are not raw per-packet gap; 12.850891ms maximum across candidate cases.",
+    "No new product change for H2593; use exact H2592 corrected source. Retain H2592 first failure and all A failures."
+  ]
+}
