@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2571 direction/zero-loss/ordered jitter contrasts and opt-in ACK/SACK/RACK trace pending; L2 open.",
+  "summary": "H2572: forward reordering + loss implicated; ordered control 93% splice; traced receiver coverage delayed before sampled first-loss marks; L2 open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -49,7 +49,8 @@
     "docs/devlog/M0/20261129-M0-L2-WEAK-FACTOR-RACK-RETRANS-EXPERIMENT.md",
     "docs/devlog/M0/20261129-M0-L2-BBRV3-LOSS-PREFIX-AB.md",
     "docs/devlog/M0/20261129-M0-L2-WEAK-FACTOR-H2570-ACCEPTANCE.md",
-    "docs/devlog/M0/20261129-M0-L2-JITTER-DIRECTION-ORDER-TRACE.md"
+    "docs/devlog/M0/20261129-M0-L2-JITTER-DIRECTION-ORDER-TRACE.md",
+    "docs/devlog/M0/20261129-M0-L2-JITTER-H2572-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -106,7 +107,8 @@
     "H2566 RACK keep-window rejected; H2568 matrix and deterministic regression/trace pending. Trace is diagnostic only, not production qualification.",
     "H2569 BBRv3 prefix correction actual on_lost regression and exact predecessor/current 180s weak AB pending; no default promotion.",
     "H2570: jitter association in both loss models; direction/outer-repair cause unresolved; N2 local ingress1110; CPU parity unmet. Both correctness tests native pass; trace book-to-M4 P99 84.958us; BBRv3 still collapses.",
-    "H2571: five frozen A/B plus current same-binary trace off/on; netem child FIFO not order guarantee; rate-clamp control changes delay distribution."
+    "H2571: five frozen A/B plus current same-binary trace off/on; netem child FIFO not order guarantee; rate-clamp control changes delay distribution.",
+    "H2572 six scenarios passed business; J6 trace overhead significant; pre-insert receipt not retention; no CPU/mixed/dual-ISA L2 qualification. Next client-middle SACK compression and retention isolation."
   ],
   "promotion": null
 }
