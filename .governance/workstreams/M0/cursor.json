@@ -4,21 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2572,
-  "checkpoint_sha": "c4e1b6ba0135cbcf66f7618993fa18f7cc7f5dff",
+  "sequence": 2573,
+  "checkpoint_sha": "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "H2572验收完毕。下一步定向隔离客户端Middle SACK compression：真实源码parity强制开启，若获继续授权加仅实验显式OFF，保留原默认；同二进制on/off 1%下行乱序180s A/B；低扰动采样insert后完整retain/trim/prune，生成ACK覆盖及server接受。若retain但覆盖缺失，修SACK报告语义；若未retain，定位实际receive window/OOO budget或owner ingress；不盲目放大RACK、队列或改外层。J6 trace造成明显开销，不能作无扰动性能证据。L2 OPEN。",
+  "next_action": "验收H2573 exact native双ISA及SACK 128轮复现、S1/S2/S3无诊断四组合与S4/S5稀疏诊断。检查两端实际sack_compress/rotate/sample、同manifest、每组业务hash/EOF/Stop/自然退休及真实损伤；分析覆盖生成延迟P50/P95、retain/trim/prune/evicted/skipped/censored、唯一sender scoreboard接受、重传、吞吐与CPU。选择实际获益组合，未达门不晋级。L2 OPEN。",
   "unverified": true,
   "last_tested_source": "c2b6196439eb2457e03589ac4fe368aea82f204e",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-JITTER-H2571-RESULT.json",
-    "docs/devlog/M0/20261129-M0-L2-JITTER-H2572-ACCEPTANCE.md"
+    "docs/evidence/M0/20261129-L2-SACK-H2573-DISPATCH.json",
+    "docs/devlog/M0/20261129-M0-L2-SACK-COVERAGE-FACTOR-H2573.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2571六实验绿、双ISA366测试各自PASS，24 ZIP、13 hash/EOF/Stop、7退休、48 taps。J1/J2/J3/J4/J5相对A58.7/132.4/62.6/135.3/93.3%；J5下行倒序0/20016，真实P50延迟249ms。J6 A/T/U173.40/173.17/84.61M；零netem损伤但J3/J4/J6 ingress有满。J6 726原段在客户端pre-insert处理早于server判丢的因果证据，725无已证明早期覆盖ACK，669首次可见覆盖P50 970ms，635唯一匹配input均晚于mark。未证实缓冲保留，需区分trim/prune/recent-SACK压缩。无新实验或产品变更。"
+  "partial_summary": "H2573合并两agent建议：修显式middle SACK压缩OFF、候选轮转一个SACK槽保持最新/DSACK，实际组装才推进游标，128轮回归；1/2048八个在途稀疏采样post-insert及覆盖/eviction/发送端接受。五个180s场景23legs与一个双ISA native均已实际创建；SOURCE04d9474，尚未验证构建或结果，默认/外层不变。"
 }
