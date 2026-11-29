@@ -2,9 +2,8 @@
 """Frozen x86 Linux client/server on the same Windows runner's WSL kernel.
 Diagnostic only: same workload and impairment; distinct Linux veth path.
 """
-import hashlib,json,os,pathlib,re,subprocess,sys,time
+import hashlib,json,os,pathlib,re,subprocess,sys,time,tempfile,shutil
 import m0_dual_rust_tcp_local as h
-from m0_winxdp_pressure_tcp import client as app_client
 O=h.O
 ROOT=pathlib.Path("linux-dual-tcp-bundle").resolve()
 SOURCE="f3cbdccc9b66d3df109d0374fa2be85946b873ea"
@@ -17,19 +16,22 @@ row={"status":"INCOMPLETE","source_sha":SOURCE,"fixture_sha":os.environ["GITHUB_
 server=client=origin=None
 target="198.18.77.2"
 port=5400
+# Real Linux inode permissions, not DrvFS chmod emulation.
+secrets=pathlib.Path(tempfile.mkdtemp(prefix='wbd-w1-',dir='/tmp'))
 try:
     h.make()
     h.ns(h.T,"sysctl","-qw","net.ipv4.tcp_congestion_control=cubic")
     h.ns(h.T,"tc","qdisc","replace","dev","app0","root","fq")
-    (O/"route-key.hex").write_text(hashlib.sha256(("W1-TRACE-"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
-    (O/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
-    h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(O/"key.pem"),"-out",str(O/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
-    for name in ("route-key.hex","users.json","key.pem"):(O/name).chmod(0o600)
-    common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",O/"route-key.hex","--mode","normal","--outer-repair","on","--outer-mtu","1460"]
+    for ns in (h.C,h.S):h.ns(ns,"tc","qdisc","replace","dev","wan0","root","fq")
+    (secrets/"route-key.hex").write_text(hashlib.sha256(("W1-TRACE-"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
+    (secrets/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
+    h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(secrets/"key.pem"),"-out",str(secrets/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
+    for name in ("route-key.hex","users.json","key.pem"):(secrets/name).chmod(0o600)
+    common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",secrets/"route-key.hex","--mode","normal","--outer-repair","on","--outer-mtu","1460"]
     env=["env","WBD_M0_ACK_PROBE=2","WBD_M0_TRACE_RETRANS=1","LD_LIBRARY_PATH="+str(ROOT)]
-    server=h.spawn(h.S,O/"server.log",*env,ROOT/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",O/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",O/"cert.pem","--tls-key",O/"key.pem",*common)
+    server=h.spawn(h.S,O/"server.log",*env,ROOT/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",secrets/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",secrets/"cert.pem","--tls-key",secrets/"key.pem",*common)
     h.until(server,lambda:"V4_PUBLIC_MULTI_SERVER_READY role=server port=443" in (O/"server.log").read_text())
-    client=h.spawn(h.C,O/"client.log",*env,ROOT/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port","44100","--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",O/"install",*common)
+    client=h.spawn(h.C,O/"client.log",*env,ROOT/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port","44100","--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",secrets/"install",*common)
     h.until(client,lambda:"V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client" in (O/"client.log").read_text())
     assert "WBD_DUAL_RUST_TCP_OWNER_START" in (O/"client.log").read_text()
     h.ns(h.C,"ip","route","replace",target+"/32","dev","wbdc0")
@@ -59,7 +61,7 @@ finally:
         if proc and proc.poll() is None:
             try:h.stop(proc)
             except Exception as e:row["cleanup_error"]=repr(e)
-    for name in ("route-key.hex","users.json","key.pem","cert.pem","install"):(O/name).unlink(missing_ok=True)
+    shutil.rmtree(secrets)
     for ns in reversed(h.N):subprocess.run(["ip","netns","del",ns],check=False)
     h.save(O/"result.json",row);print("W1_FROZEN_LINUX_TRACE "+json.dumps(row),flush=True)
 if row["status"]!="MEASURED_EXACT":raise SystemExit(2)

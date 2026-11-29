@@ -7,6 +7,7 @@ on:
     paths:
       - 'crates/wbd-engine/src/v4_rust_tcp/**'
       - 'crates/wbd-engine/src/v4_embedded_go.rs'
+      - 'crates/wbd-engine/src/v4_game_public_kernel.rs'
       - 'crates/wbd-engine/src/v4_windows_*.rs'
       - 'crates/wbd-platform/src/windows_*.rs'
       - 'r0/go_overlay/cmd/wbd-client/**'
@@ -139,7 +140,7 @@ jobs:
         if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
         shell: pwsh
         run: |
-          python -m py_compile tools/m0_winxdp_pressure_client.py tools/m0_winxdp_pressure_server.py tools/m0_winxdp_pressure_tcp.py tools/m0_winxdp_pressure_profile.py
+          python -m py_compile tools/m0_winxdp_pressure_client.py tools/m0_winxdp_pressure_server.py tools/m0_winxdp_pressure_tcp.py tools/m0_winxdp_pressure_profile.py tools/m0_w1_frozen_linux_trace.py tools/m0_dual_rust_tcp_local.py
           if($LASTEXITCODE -ne 0){throw 'pressure script syntax'}
           python tools/test_m0_winxdp_pressure_tcp_drain.py
           if($LASTEXITCODE -ne 0){throw 'TCP fixture drain regression'}
@@ -169,7 +170,11 @@ jobs:
           mkdir -p linux-candidate-download linux-dual-tcp-candidate
           for i in $(seq 1 90); do
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/qa-m0-dual-rust-tcp-core.yml/runs?head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty')
-            if [[ -n "$run" ]] && gh run download "$run" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-candidate-download >/dev/null 2>&1; then break; fi
+            if [[ -n "$run" ]]; then
+              if gh run download "$run" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-candidate-download >/dev/null 2>&1; then break; fi
+              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | select(.name=="native (ubuntu-24.04, x86_64)") | .conclusion // empty')
+              if [[ -n "$status" && "$status" != success ]]; then echo "Native x86 build failed: $status"; exit 2; fi
+            fi
             sleep 5
           done
           test -s linux-candidate-download/bundle.tar

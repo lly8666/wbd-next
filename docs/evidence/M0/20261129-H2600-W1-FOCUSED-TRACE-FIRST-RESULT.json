@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "7948a69b872216a618821e6a5b31753e1ad25eb2",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "scope": "Windows W1 raw ZIP CRC/SHA and primary flow trace pairing, Actions decoded logs; Q0 not run; Linux reference not run",
+  "runs": {
+    "windows": 46280557310,
+    "linux": 46280557306,
+    "governance": [
+      46280557295,
+      46280557373
+    ]
+  },
+  "artifact": {
+    "id": 15317929158,
+    "sha256": "c0118f0a85a39c28a43899f932d9a44b35fca29ee152dd6258ee0562971f19fd"
+  },
+  "windows": {
+    "native_pass": 381,
+    "release": "PASS",
+    "business": "INCOMPLETE",
+    "loss_pct": 1,
+    "seconds": 40,
+    "rx_mbps": 0.24773408,
+    "received": 2147337,
+    "sent": 2344064,
+    "server_ingress": {
+      "offered": 783,
+      "full": 0,
+      "disconnected": 0
+    },
+    "win_ack_attempted": 763,
+    "win_ack_copied": 763,
+    "main_tuple": "10.66.0.2:53439 -> 192.0.2.2:5400",
+    "ack_pairs": 759,
+    "emit_to_submit_ms": {
+      "p50": 1.2957,
+      "p95": 9.2492,
+      "p99": 11.3532,
+      "max": 13.3919
+    },
+    "submit_to_return_ms": {
+      "p50": 0.1854,
+      "p95": 1.3315,
+      "p99": 1.6954,
+      "max": 2.0113
+    },
+    "server_m4_to_first_cumulative_cover_s": [
+      1.504,
+      4.354,
+      2.339,
+      1.524,
+      2.052,
+      1.013,
+      1.163,
+      0.965,
+      0.938,
+      0.803,
+      0.72,
+      0.849
+    ],
+    "note": "M4 to cumulative coverage includes recovery/holes and is not per-packet RTT; no cross-host Instant subtraction. Samples matched by seq/ack FIFO within Windows clock. Trace may perturb service."
+  },
+  "linux": {
+    "build": "E0061/E0023 Game enum callers omitted; both ISA",
+    "zero_pair": "NOT_RUN",
+    "reference": "NOT_RUN owner-only key rejected on DrvFS"
+  },
+  "limitations": [
+    "Frozen server rate samples per second, no per-ACK model-update timestamp",
+    "No proof of first causal trigger; Linux reference required",
+    "No new performance acceptance"
+  ]
+}

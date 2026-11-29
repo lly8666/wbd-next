@@ -170,7 +170,7 @@ fn publish_game_tcp(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generation:u32,
 }
 fn game_tcp_ingress(input:&(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>),frame:&[u8])->Option<bool>{
     if frame.get(9)!=Some(&6){return None}
-    let accepted=input.0.try_send(OriginalTunIngress::MiddleTcp(frame.to_vec())).is_ok();
+    let accepted=input.0.try_send(OriginalTunIngress::MiddleTcp(frame.to_vec(),None)).is_ok();
     if accepted{input.1.signal();}
     Some(accepted)
 }
@@ -471,7 +471,7 @@ impl GameKernelOwner{
                         };
                         native_turn=true;
                         match packet{
-                            OriginalTunIngress::MiddleTcp(frame)=>{
+                            OriginalTunIngress::MiddleTcp(frame,_)=>{
                                 native_admitted+=1;
                                 match native_tcp.middle(&frame){
                                     Ok(out)=>publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
