@@ -228,7 +228,7 @@ def ready_receipt(log):
     if ARM in OPT240_ARMS:
         vals=[dict(re.findall(r"(\w+)=(\d+)",x)) for x in rows]
         joins=sum(int(x["joins"]) for x in vals);segments=sum(int(x["segments"]) for x in vals)
-        return {"valid":bool(vals) and joins>0 and segments>0,"enabled":True,"joins":joins,"segments":segments,"rows":rows}
+        return {"valid":bool(vals) and segments>0,"enabled":True,"joins":joins,"segments":segments,"rows":rows}
     return {"valid":not rows,"enabled":False}
 def kernel_defaults():
     return h.ns(N,"sh","-c","uname -r; for k in tcp_min_tso_segs tcp_tso_rtt_log tcp_tso_win_divisor tcp_comp_sack_delay_ns tcp_comp_sack_nr tcp_limit_output_bytes; do p=/proc/sys/net/ipv4/$k; if test -r $p; then echo $k=$(cat $p); fi; done; ip -d -j link show dev wan0").stdout

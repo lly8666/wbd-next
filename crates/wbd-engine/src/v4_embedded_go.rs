@@ -3590,6 +3590,13 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
     let Some(e)=r.game_groups.get_mut(&group)else{return UNKNOWN};
     if e.stopped||e.stopping||e.drivers.is_some(){return BAD_STAGE}
     #[cfg(target_os="linux")]
+    let native_ingress=if std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1")){
+        let Some(shared)=e.shared_tun.as_mut()else{return BAD_STAGE};
+        let Ok(wake)=NativeTcpWake::new()else{return INVALID};
+        shared.tcp_wake=Some(Arc::clone(&wake));
+        Some((shared.sender.clone(),wake))
+    }else{None};
+    #[cfg(target_os="linux")]
     let alive=e.shared_tun.as_ref().map(|s|Arc::clone(&s.alive));
     #[cfg(target_os="linux")]
     let ingress=e.shared_tun.as_mut().and_then(|s|s.receiver.take());
@@ -3604,7 +3611,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
         // Server must continue enforcing the peer's authenticated /32
         // on every inbound inner source. TLS/AEAD+PN remain required both ways.
         if e.server{e.client_lease_ipv4}else{None},
-        ingress,alive
+        ingress,alive,native_ingress
     );
     let Ok(owner)=owner else{return BAD_STAGE};
     e.drivers=Some(owner);
@@ -3615,7 +3622,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
             let Ok(router)=shared_tun_reader(shared.router)else{return BAD_STAGE};
             if router.stop.load(Ordering::Acquire){return BAD_STAGE}
             let Ok(mut routes)=router.routes.lock()else{return BAD_STAGE};
-            let candidate=SharedTunRoute{tcp_wake:None,flow_fair:true,
+            let candidate=SharedTunRoute{tcp_wake:shared.tcp_wake.clone(),flow_fair:true,
                 generation:shared.generation,alive:Arc::clone(&shared.alive),
                 send:shared.sender.clone(),
             };
@@ -3673,7 +3680,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_promote_after_rx(grou
             r.alive.load(Ordering::Acquire)
         ){OK}else{BAD_STAGE}
     }
-    let candidate=SharedTunRoute{tcp_wake:None,flow_fair:true,
+    let candidate=SharedTunRoute{tcp_wake:shared.tcp_wake.clone(),flow_fair:true,
         generation:shared.generation,alive:Arc::clone(&shared.alive),
         send:shared.sender.clone(),
     };
@@ -3712,7 +3719,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_server_promote_after_client_heal
             r.alive.load(Ordering::Acquire)
         ){OK}else{BAD_STAGE}
     }
-    let candidate=SharedTunRoute{tcp_wake:None,flow_fair:true,
+    let candidate=SharedTunRoute{tcp_wake:shared.tcp_wake.clone(),flow_fair:true,
         generation:shared.generation,alive:Arc::clone(&shared.alive),
         send:shared.sender.clone(),
     };
@@ -6229,7 +6236,7 @@ fn background_raw_once(
                 receipt.authenticated_data_pn.is_some(){
                 authenticated_at=authenticated_at.max(when.0);
             }
-            if receipt.delivered>0{
+            if receipt.delivered>0||receipt.native_tcp_admitted>0{
                 business_at=business_at.max(when.0);
             }
             if let Some(idle)=receipt.authenticated_health_hint{
@@ -7253,6 +7260,12 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 }
                 match original_fixed_stage_source(e,slab,n,budget,loop_now()){
                     Ok(true)=>{
+                        if let Some(i)=native_receipt {
+                            // The synchronous source callback just staged one kind2 PN.
+                            if let Some(&(pn,2,_))=e.fec2_staged_pns.last(){
+                                native_clock_receipts[i].pn=Some(wbd_types::RecordPn(pn));
+                            }
+                        }
                         accepted+=1;
                         e.counters.fec_m1_stage[1].fetch_add(1,Ordering::Relaxed);
                     }
@@ -8177,7 +8190,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         e.raw_tx=Some(Arc::new(tx));
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
-    // Explicit paired Normal/off research entry, with the existing shared TUN.
+    // Explicit paired Normal/fixed FEC research entry, with the existing shared TUN.
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
     let native_edt_mode=if dual_tcp{match std::env::var_os("WBD_M0_NATIVE_EDT").as_deref().and_then(|s|s.to_str()){
         Some("1")=>1,Some("linux")=>2,Some("train8")=>8,_=>0,
@@ -8188,10 +8201,16 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     }
     let (mut native_tcp_owner,native_tcp_rx)=if dual_tcp{
         #[cfg(feature="fec2_product_record")]
-        if e.fixed_pending.is_some()||e.fixed_applied.is_some()||e.auto_low_rate_mode{return BAD_STAGE}
+        if e.auto_low_rate_mode{return BAD_STAGE}
         let destination=Ipv4Addr::from(if e.server_side{e.flow.client_ip}else{e.flow.server_ip});
         let Ok(budget)=e.owner.observe_linux_normal_off_route_budget(&ifname,ifindex,destination)else{return INVALID};
-        let Ok(mtu)=u16::try_from(budget.frame.single_business_payload_mtu)else{return INVALID};
+        let mut inner=budget.frame.single_business_payload_mtu;
+        #[cfg(feature="fec2_product_record")]
+        if e.fixed_pending.is_some()||e.fixed_applied.is_some(){
+            let Ok(fec_mtu)=wbd_codec::fec_v2::max_original_for_record_budget(budget.frame.record_payload_mtu)else{return INVALID};
+            inner=inner.min(fec_mtu);
+        }
+        let Ok(mtu)=u16::try_from(inner)else{return INVALID};
         let Ok(wake)=NativeTcpWake::new()else{return INVALID};
         let Ok(owner)=NativeTcpOwner::new(e.server_side,mtu,mtu,Arc::clone(&wake))else{return INVALID};
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={}",e.generation,e.server_side,mtu);

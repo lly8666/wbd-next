@@ -67,6 +67,81 @@ def shape(active):
             args[args.index("limit")+1]="3000"
             args+=["rate",str(RATE)+"mbit"]
         ns(R,*args)
+
+def mode_smoke(mode):
+    global LOSS
+    assert mode in ("fec-fixed","game2","game4")
+    LOSS=20
+    d=O/mode;d.mkdir()
+    server=client=origin=app=None
+    game=mode.startswith("game")
+    mode_flags=["--mode",mode]+(["--game-fec","fixed6"] if game else ["--fec-profile","6"])
+    common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",O/"route-key.hex",
+            "--outer-repair","on","--outer-mtu","1460","--dual-rust-tcp","--tun-fq-maxrate-mbps","0",*mode_flags]
+    shared=["WBD_M0_ACK_PROBE=2","WBD_M0_MIDDLE_CC=bbr1","WBD_M0_BBR1_INITIAL_600M=1","WBD_M0_ACK2_LINUX=1","WBD_M0_SACK_COMPRESS=1","WBD_M0_NATIVE_EDT=0"]
+    target="198.18.77.2";port=5300
+    row={"mode":mode,"profile":6,"source":os.environ["GITHUB_SHA"],"loss_pct_each_direction":LOSS,"source_seconds":60,"status":"INCOMPLETE"}
+    try:
+        server=spawn(S,d/"server.log","env",*shared,"WBD_M0_PAWS_DISORDERED_ACK=1","WBD_M0_NATIVE_FEEDBACK=service","LD_LIBRARY_PATH="+str(ROOT),ROOT/"wbd-v4-server",
+            "--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",O/"users.json",
+            "--lease-pool","10.66.0.128/25","--tls-cert",O/"cert.pem","--tls-key",O/"key.pem",*common)
+        server_ready="V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443"
+        until(server,lambda:server_ready in (d/"server.log").read_text())
+        client=spawn(C,d/"client.log","env",*shared,"WBD_M0_SACK_LINUX=1","WBD_M0_SACK_NO_REREGISTER=1","LD_LIBRARY_PATH="+str(ROOT),ROOT/"wbd-v4-client",
+            "--raw-interface","wan0","--local-ip","10.248.81.2","--local-port","44100","--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0",
+            "--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install",*common)
+        ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
+        until(client,lambda:ready in (d/"client.log").read_text())
+        until(server,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in (d/"server.log").read_text())
+        assert "WBD_DUAL_RUST_TCP_OWNER_START" in (d/"client.log").read_text()
+        ns(C,"ip","route","replace",target+"/32","dev","wbdc0")
+        app_path=pathlib.Path("tools/m0_dual_tcp_weak_history_60_app.py").resolve()
+        origin=spawn(T,d/"origin.json",sys.executable,app_path,"origin",str(port),target,"60")
+        until(origin,lambda:f":{port} " in ns(T,"ss","-ltn"))
+        shape(True)
+        save(d/"qdisc-before.json",{dev:json.loads(ns(R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")})
+        app=spawn(C,d/"client.json",sys.executable,app_path,"client",str(port),target,"60")
+        app.wait(timeout=180);assert app.returncode==0
+        origin.wait(timeout=45);assert origin.returncode==0
+        after={dev:json.loads(ns(R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")}
+        save(d/"qdisc-after.json",after)
+        before=json.loads((d/"qdisc-before.json").read_text())
+        observed={}
+        for dev in after:
+            old=next(q for q in before[dev] if q["kind"]=="netem")
+            new=next(q for q in after[dev] if q["kind"]=="netem")
+            emitted=new["packets"]-old["packets"];dropped=new["drops"]-old["drops"]
+            observed[dev]={"emitted":emitted,"dropped":dropped,"actual_loss_pct":100*dropped/(emitted+dropped) if emitted+dropped else None}
+            assert emitted>0 and dropped>0,observed
+        row["observed_loss"]=observed
+        received=json.loads((d/"client.json").read_text());sent=json.loads((d/"origin.json").read_text())
+        row.update(received=received,sent=sent)
+        assert received["eof"] and sent["sent_bytes"]==received["received_bytes"]>0 and sent["sha256"]==received["sha256"] and sent["seconds"]>=60
+        stop(client);stop(server)
+        assert client.returncode==server.returncode==0
+        for role in ("client","server"):
+            log=(d/(role+".log")).read_text()
+            assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "WBD_DUAL_TCP_WIRE role=" in log and "WBD_M0_TCP_INFO " in log,role
+            assert "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log,role
+            if game:
+                assert f"V4_PUBLIC_GAME_FEC_APPLIED role={role} lanes={mode[-1]} mode=fixed profile=6" in log,role
+            else:
+                assert any("V4_PUBLIC_FEC2_READBACK role="+role in x and "profile=6" in x for x in log.splitlines()),role
+        sl=(d/"server.log").read_text()
+        marker="V4_PUBLIC_GAME_FEC_COUNTERS role=server" if game else "V4_PUBLIC_FEC2_TX role=server"
+        parity=[int(m.group(1)) for line in sl.splitlines() if marker in line and (m:=re.search(r"\brsent=(\d+)",line))]
+        assert parity and max(parity)>0,"No actual server FEC parity copies"
+        row["server_parity_copied"]=max(parity)
+        row["status"]="PASS"
+    except Exception as err:
+        row["error"]=repr(err)
+        raise
+    finally:
+        for p in (app,origin,client,server):
+            if p and p.poll() is None:stop(p)
+        save(d/"result.json",row)
+        print("DUAL_TCP_MODE_SMOKE "+json.dumps(row),flush=True)
+
 def functional():
     d=O/"normal";d.mkdir()
     server=client=app=None
@@ -470,7 +545,8 @@ try:
     run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(O/"key.pem"),"-out",str(O/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
     (O/"key.pem").chmod(0o600)
     shape(False)
-    if os.environ.get("DUAL_TCP_RECOVERY")=="1":controlled_recovery()
+    if os.environ.get("DUAL_TCP_MODE_SMOKE"):mode_smoke(os.environ["DUAL_TCP_MODE_SMOKE"])
+    elif os.environ.get("DUAL_TCP_RECOVERY")=="1":controlled_recovery()
     else:functional()
 finally:
     for name in ("route-key.hex","users.json","key.pem","cert.pem"):

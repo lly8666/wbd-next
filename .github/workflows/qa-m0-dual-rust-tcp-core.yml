@@ -144,6 +144,14 @@ jobs:
           name: dual-tcp-native-build-${{ matrix.arch }}
           path: bundle.tar
           if-no-files-found: error
+      - name: Fixed FEC and Game2/Game4 maximum 20 percent loss 60s actual TCP
+        if: matrix.arch == 'aarch64'
+        run: |
+          rc=0
+          for mode in fec-fixed game2 game4; do
+            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="dual-tcp-out/smoke-$mode" DUAL_TCP_MODE_SMOKE="$mode" python3 -u tools/m0_dual_rust_tcp_local.py || rc=1
+          done
+          exit "$rc"
       - name: Preserve owned evidence
         if: always()
         run: |

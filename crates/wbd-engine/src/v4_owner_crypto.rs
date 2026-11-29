@@ -481,9 +481,19 @@ impl ProtectedBackgroundRx{
                     if deliveries.is_empty(){receipt.pending=1}
                     for first in deliveries{
                         if first.recovered{receipt.fec_rx[5]+=1}else{receipt.fec_rx[4]+=1}
-                        if crate::v4_session_address::admitted_client_source(
-                            &first.frame,authenticated_client_ip) &&
-                            tun.write_authenticated_ipv4(self.generation,&first.frame)
+                        if !crate::v4_session_address::admitted_client_source(&first.frame,authenticated_client_ip){
+                            receipt.fec_rx[8]+=1;receipt.failed+=1;continue
+                        }
+                        // Systematic and recovered TCP enter the same per-flow owner.
+                        // Ingress admission is not OS TUN or application delivery.
+                        if first.frame.get(9)==Some(&6){
+                            if let Some(consume)=native_tcp.as_deref_mut(){
+                                if consume(&first.frame){receipt.native_tcp_admitted+=1;}
+                                else{receipt.failed+=1;}
+                                continue
+                            }
+                        }
+                        if tun.write_authenticated_ipv4(self.generation,&first.frame)
                             .ok()==Some(first.frame.len()){
                             receipt.delivered=receipt.delivered.saturating_add(1);
                             if first.recovered{receipt.fec_rx[7]+=1}else{receipt.fec_rx[6]+=1}
