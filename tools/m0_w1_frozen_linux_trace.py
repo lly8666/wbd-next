@@ -5,6 +5,7 @@ Diagnostic only: same workload and impairment; distinct Linux veth path.
 import hashlib,json,os,pathlib,re,subprocess,sys,time,tempfile,shutil
 import m0_dual_rust_tcp_local as h
 O=h.O
+TRACE=os.environ.get("WBD_W1_TRACE","1")=="1"
 ROOT=pathlib.Path("linux-dual-tcp-bundle").resolve()
 SOURCE="f3cbdccc9b66d3df109d0374fa2be85946b873ea"
 m=json.loads((ROOT/"manifest.json").read_text())
@@ -12,7 +13,7 @@ assert m["source_sha"]==SOURCE and m["architecture"]=="x86_64"
 for name in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
     assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==m["sha256"][name]
 row={"status":"INCOMPLETE","source_sha":SOURCE,"fixture_sha":os.environ["GITHUB_SHA"],"duration":40,
-     "loss_pct":1,"delay_ms_each":200,"jitter_ms":0,"offer_mbps":250,"scope":"same Windows VM WSL kernel, native Linux TUN/RAW and independent veth/netem topology"}
+     "loss_pct":1,"delay_ms_each":200,"jitter_ms":0,"offer_mbps":250,"scope":"native Linux TUN/RAW and independent veth/netem topology", "kernel":os.uname().release,"trace_enabled":TRACE}
 server=client=origin=None
 target="198.18.77.2"
 port=5400
@@ -28,7 +29,7 @@ try:
     h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(secrets/"key.pem"),"-out",str(secrets/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
     for name in ("route-key.hex","users.json","key.pem"):(secrets/name).chmod(0o600)
     common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",secrets/"route-key.hex","--mode","normal","--outer-repair","on","--outer-mtu","1460"]
-    env=["env","WBD_M0_ACK_PROBE=2","WBD_M0_TRACE_RETRANS=1","LD_LIBRARY_PATH="+str(ROOT)]
+    env=["env","WBD_M0_ACK_PROBE=2","WBD_M0_TRACE_RETRANS="+str(int(TRACE)),"LD_LIBRARY_PATH="+str(ROOT)]
     server=h.spawn(h.S,O/"server.log",*env,ROOT/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",secrets/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",secrets/"cert.pem","--tls-key",secrets/"key.pem",*common)
     h.until(server,lambda:"V4_PUBLIC_MULTI_SERVER_READY role=server port=443" in (O/"server.log").read_text())
     client=h.spawn(h.C,O/"client.log",*env,ROOT/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port","44100","--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",secrets/"install",*common)

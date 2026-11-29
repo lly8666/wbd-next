@@ -5,6 +5,7 @@ on:
     branches: ['experiment/m0-dual-rust-tcp']
     # Run after the next product development commit, not this fixture-only revision.
     paths:
+      - '.github/workflows/qa-m0-windows-rust-tcp-normal.yml'
       - 'crates/wbd-engine/src/v4_rust_tcp/**'
       - 'crates/wbd-engine/src/v4_embedded_go.rs'
       - 'crates/wbd-engine/src/v4_game_public_kernel.rs'
@@ -16,6 +17,7 @@ on:
 permissions: {contents: read, actions: read}
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[feedback-reuse]') }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -99,10 +101,11 @@ jobs:
         with: {name: winxdp-current-ab-build, path: 'xdp-build/', if-no-files-found: error, retention-days: 30}
   pressure:
     needs: build
+    if: ${{ always() && (needs.build.result == 'success' || contains(github.event.head_commit.message, '[feedback-reuse]')) }}
     strategy:
       fail-fast: false
       matrix:
-        replica: ${{ fromJSON(contains(github.event.head_commit.message, '[feedback-focus]') && '["Q0A","Q0B","Q0C","W1"]' || '["A","B","C","D","L1","L3","L5"]') }}
+        replica: ${{ fromJSON(contains(github.event.head_commit.message, '[feedback-reuse]') && '["Q0A","Q0B","Q0D","W0"]' || contains(github.event.head_commit.message, '[feedback-focus]') && '["Q0A","Q0B","Q0C","W1"]' || '["A","B","C","D","L1","L3","L5"]') }}
     runs-on: windows-2025
     timeout-minutes: 35
     env:
@@ -113,6 +116,8 @@ jobs:
       WBD_XDP_CARRIER_CURRENT: '1'
       WBD_XDP_PRESSURE_PATH: bbr
       H2478_REPLICA: ${{ matrix.replica }}
+      REUSE_FEEDBACK: ${{ contains(github.event.head_commit.message, '[feedback-reuse]') }}
+      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[feedback-reuse]') && 'a95a958fc6924875e405007a51b7b67348c7514b' || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -132,12 +137,12 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: 'h2476-cpu-gate-${{ matrix.replica }}', path: h2442-out/cpu-gate.json, if-no-files-found: error, retention-days: 14}
       - name: Fetch pinned driver installer package only
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
         shell: bash
         run: |
           gh run download 45914310196 -R "$GITHUB_REPOSITORY" -n winxdp-release -D xdp-build
       - name: Validate comparison fixture syntax
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
         shell: pwsh
         run: |
           python -m py_compile tools/m0_winxdp_pressure_client.py tools/m0_winxdp_pressure_server.py tools/m0_winxdp_pressure_tcp.py tools/m0_winxdp_pressure_profile.py tools/m0_w1_frozen_linux_trace.py tools/m0_dual_rust_tcp_local.py
@@ -145,12 +150,12 @@ jobs:
           python tools/test_m0_winxdp_pressure_tcp_drain.py
           if($LASTEXITCODE -ne 0){throw 'TCP fixture drain regression'}
       - name: Fetch exact frozen Linux x86_64 product for local WSL server
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
         shell: bash
         env:
           WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
         run: |
-          if [[ "$H2478_REPLICA" != Q0* && "$H2478_REPLICA" != W1 ]]; then
+          if [[ "$H2478_REPLICA" != Q0* && "$H2478_REPLICA" != W1 && "$H2478_REPLICA" != W0 ]]; then
             GITHUB_SHA=26b11e2da236e909b73f461964c52d5a86d42dca bash tools/m0_h2476_fetch_frozen_linux.sh
             cp -a linux-plan029-public-bundle linux-product
           fi
@@ -162,12 +167,18 @@ jobs:
           python -c 'import json; m=json.load(open("linux-dual-tcp-bundle/manifest.json")); assert m["source_sha"]=="f3cbdccc9b66d3df109d0374fa2be85946b873ea" and m["architecture"]=="x86_64"'
           cp linux-dual-tcp-bundle/manifest.json h2439-out/dual-server-manifest.json
       - name: Reuse exact x86 native candidate from concurrent Linux regression
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' && startsWith(matrix.replica, 'Q0') }}
+        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'Q0D') && startsWith(matrix.replica, 'Q0') }}
         shell: bash
         timeout-minutes: 12
         run: |
           set -euo pipefail
           mkdir -p linux-candidate-download linux-dual-tcp-candidate
+          if [[ "$REUSE_FEEDBACK" == true ]]; then
+            run=46286822359
+            test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$EXPECTED_PRODUCT_SHA success"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = 15320865886
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-candidate-download
+          else
           for i in $(seq 1 90); do
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/qa-m0-dual-rust-tcp-core.yml/runs?head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty')
             if [[ -n "$run" ]]; then
@@ -177,13 +188,14 @@ jobs:
             fi
             sleep 5
           done
+          fi
           test -s linux-candidate-download/bundle.tar
           tar -xf linux-candidate-download/bundle.tar -C linux-dual-tcp-candidate
           (cd linux-dual-tcp-candidate && sha256sum -c SHA256SUMS)
-          python -c 'import os,json; m=json.load(open("linux-dual-tcp-candidate/manifest.json")); assert m["source_sha"]==os.environ["GITHUB_SHA"] and m["architecture"]=="x86_64"'
+          python -c 'import os,json; m=json.load(open("linux-dual-tcp-candidate/manifest.json")); assert m["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"] and m["architecture"]=="x86_64"'
           cp linux-dual-tcp-candidate/manifest.json h2439-out/candidate-server-manifest.json
       - name: WSL stage 1 - bounded distro inventory
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
         id: wsl_inventory
         shell: pwsh
         timeout-minutes: 2
@@ -199,7 +211,7 @@ jobs:
           "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
       - name: WSL stage 2 - official pinned image download
-        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1') && steps.wsl_inventory.outputs.needs_import == 'true' }}
+        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D')) && steps.wsl_inventory.outputs.needs_import == 'true' }}
         shell: pwsh
         timeout-minutes: 4
         run: |
@@ -219,7 +231,7 @@ jobs:
           python -u tools/m0_h2476_import_wsl.py
           if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
       - name: WSL stage 4 - bounded guest network startup
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
         shell: pwsh
         timeout-minutes: 2
         run: |
@@ -236,7 +248,7 @@ jobs:
           $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
           Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
       - name: Prepare real WSL kernel tools
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
         shell: pwsh
         timeout-minutes: 5
         run: |
@@ -245,7 +257,7 @@ jobs:
           & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool)'
           if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
       - name: Extract final portable package and run the real bundled installer
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
         shell: pwsh
         timeout-minutes: 10
         run: |
@@ -281,14 +293,22 @@ jobs:
           }
           if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
+        if: ${{ env.REUSE_FEEDBACK != 'true' && (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1') }}
         with: {name: winxdp-current-ab-build, path: current-ab}
+      - name: Consume already-tested Windows release without rebuilding
+        if: ${{ env.REUSE_FEEDBACK == 'true' && (steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'Q0D' || matrix.replica == 'W0') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh run view 46286822341 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$EXPECTED_PRODUCT_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46286822341/artifacts" --jq '.artifacts[] | select(.name=="winxdp-current-ab-build" and .expired==false) | .id')" = 15319804438
+          gh run download 46286822341 -R "$GITHUB_REPOSITORY" -n winxdp-current-ab-build -D current-ab
       - name: Verify and stage frozen WinXDP A and current native TCP B
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $focus=$env:H2478_REPLICA -like 'Q0*' -or $env:H2478_REPLICA -eq 'W1'
+          $focus=$env:H2478_REPLICA -like 'Q0*' -or $env:H2478_REPLICA -in @('W1','W0')
           if(-not $focus){
           gh run download 46097895116 -R $env:GITHUB_REPOSITORY -n winxdp-current-ab-build -D old-xdp
           if($LASTEXITCODE -ne 0){throw 'frozen WinXDP A unavailable'}
@@ -302,21 +322,22 @@ jobs:
           New-Item -ItemType Directory -Force carrier-ab/A,carrier-ab/B | Out-Null
           $b=Get-Content current-ab/current-dll-manifest.json -Raw | ConvertFrom-Json
           $go=Get-Content current-ab/timer-go-manifest.json -Raw | ConvertFrom-Json
-          if($b.source_sha -ne $env:GITHUB_SHA -or $go.source_sha -ne $env:GITHUB_SHA -or $b.lab -ne $false -or $b.features -notmatch 'native_fec_acceleration'){throw 'current source or release feature mismatch'}
+          if($b.source_sha -ne $env:EXPECTED_PRODUCT_SHA -or $go.source_sha -ne $env:EXPECTED_PRODUCT_SHA -or $b.lab -ne $false -or $b.features -notmatch 'native_fec_acceleration'){throw 'current source or release feature mismatch'}
           if((Get-FileHash current-ab/wbd_engine.dll).Hash.ToLowerInvariant() -ne $b.dll -or (Get-FileHash current-ab/wbd-client-embedded.exe).Hash.ToLowerInvariant() -ne $go.exe){throw 'current source bytes mismatch'}
           Copy-Item current-ab/wbd_engine.dll carrier-ab/B/wbd_engine.dll
           Copy-Item current-ab/wbd-client-embedded.exe carrier-ab/B/wbd-client-embedded.exe
           if(-not $focus){
             [ordered]@{source_sha=$m.source_sha;go_source_sha=$ago.source_sha;artifact_run=46097895116;carrier='WinXDP';exe=$ago.exe;dll=$m.dll;features=$m.features} | ConvertTo-Json | Set-Content carrier-ab/A/identity.json
           }
-          [ordered]@{source_sha=$b.source_sha;artifact_run=[long]$env:GITHUB_RUN_ID;carrier='WinXDP';exe=$go.exe;dll=$b.dll;features=$b.features;lab=$b.lab} | ConvertTo-Json | Set-Content carrier-ab/B/identity.json
+          $buildRun=if($env:REUSE_FEEDBACK -eq 'true'){46286822341}else{[long]$env:GITHUB_RUN_ID}
+          [ordered]@{source_sha=$b.source_sha;artifact_run=$buildRun;carrier='WinXDP';exe=$go.exe;dll=$b.dll;features=$b.features;lab=$b.lab} | ConvertTo-Json | Set-Content carrier-ab/B/identity.json
           if($focus){Copy-Item carrier-ab/B/* carrier-ab/A -Force}
           "WBD_XDP_TESTED_DLL_SHA=$($b.source_sha)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Get-Content carrier-ab/A/identity.json,carrier-ab/B/identity.json
       - name: Real Normal pair or 40-second feedback trace
         id: native_pressure
         shell: pwsh
-        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1') }}
+        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D')) }}
         timeout-minutes: 18
         run: |
           $ErrorActionPreference='Stop'
@@ -381,11 +402,12 @@ jobs:
             if($rst){& wsl.exe -d Ubuntu -u root -- iptables -D OUTPUT -p tcp --tcp-flags RST RST --sport 443 -j DROP}
           }
       - name: Same WSL host frozen Linux client and server 40-second weak reference
-        if: ${{ always() && matrix.replica == 'W1' && steps.native_pressure.outcome != 'skipped' }}
+        if: ${{ always() && (matrix.replica == 'W1' || matrix.replica == 'W0') && steps.native_pressure.outcome != 'skipped' }}
         shell: pwsh
         timeout-minutes: 8
         run: |
-          & wsl.exe -d Ubuntu -u root --cd (Get-Location).Path --exec env "GITHUB_SHA=$env:GITHUB_SHA" "GITHUB_RUN_ID=$env:GITHUB_RUN_ID" DUAL_TCP_OUT=h2476-out/linux-reference python3 tools/m0_w1_frozen_linux_trace.py
+          $trace=if($env:H2478_REPLICA -eq 'W0'){'0'}else{'1'}
+          & wsl.exe -d Ubuntu -u root --cd (Get-Location).Path --exec env "GITHUB_SHA=$env:GITHUB_SHA" "GITHUB_RUN_ID=$env:GITHUB_RUN_ID" "WBD_W1_TRACE=$trace" DUAL_TCP_OUT=h2476-out/linux-reference python3 tools/m0_w1_frozen_linux_trace.py
           if($LASTEXITCODE -ne 0){throw 'frozen Linux diagnostic incomplete; inspect retained evidence'}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -408,8 +430,43 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  native-weak-reference:
+    if: ${{ contains(github.event.head_commit.message, '[feedback-reuse]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Exact frozen native Linux reference
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "$(gh run view 46265376707 -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "f3cbdccc9b66d3df109d0374fa2be85946b873ea success"
+          gh run download 46265376707 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D frozen
+          mkdir linux-dual-tcp-bundle
+          tar -xf frozen/bundle.tar -C linux-dual-tcp-bundle
+          (cd linux-dual-tcp-bundle && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          python3 -m py_compile tools/m0_w1_frozen_linux_trace.py
+      - name: Same native Linux VM, trace off then on, 40s each
+        run: |
+          set +e
+          for trace in 0 1; do
+            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_W1_TRACE="$trace" DUAL_TCP_OUT="native-reference/trace-$trace" python3 -u tools/m0_w1_frozen_linux_trace.py
+            rc=$?
+            echo "W1_NATIVE_TRACE_RESULT trace=$trace rc=$rc"
+            if [[ "$rc" != 0 ]]; then failed=1; fi
+          done
+          exit "${failed:-0}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: native-weak-reference, path: native-reference/, if-no-files-found: warn, retention-days: 14}
+
   coverage:
-    needs: pressure
+    needs: [pressure, native-weak-reference]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -418,7 +475,8 @@ jobs:
         with: {pattern: 'winxdp-carrier-abba-*', path: evidence}
       - name: Exact-source receipts, focused experiment or normal matrix
         env:
-          FEEDBACK_FOCUS: ${{ contains(github.event.head_commit.message, '[feedback-focus]') }}
+          FEEDBACK_FOCUS: ${{ contains(github.event.head_commit.message, '[feedback-focus]') || contains(github.event.head_commit.message, '[feedback-reuse]') }}
+          EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[feedback-reuse]') && 'a95a958fc6924875e405007a51b7b67348c7514b' || github.sha }}
         shell: python
         run: |
           import json,os,pathlib,sys
@@ -426,6 +484,8 @@ jobs:
           groups=("normal-zero-server-service",) if focus else ("normal-down250","normal-loss1-down250","normal-loss3-jitter20-down250","normal-loss5-jitter20-down250")
           valid={k:[] for k in groups}
           weak={}
+          diagnostic=[]
+          expected=os.environ["EXPECTED_PRODUCT_SHA"]
           for root in pathlib.Path("evidence").glob("winxdp-carrier-abba-*"):
               gates=list(root.rglob("cpu-gate.json"))
               if len(gates)!=1:continue
@@ -433,8 +493,8 @@ jobs:
               summaries=list(root.rglob("summary.json"))
               if len(summaries)!=1:continue
               summary=json.loads(summaries[0].read_text())
-              if summary.get("tested_release")!=os.environ["GITHUB_SHA"]:continue
-              if focus and root.name.endswith("-W1"):
+              if summary.get("tested_release")!=expected:continue
+              if focus and root.name.endswith(("-W1","-W0")):
                   rows=summary.get("rows",[])
                   ref=next(iter(root.rglob("linux-reference/result.json")),None)
                   weak={"windows":rows,"linux":json.loads(ref.read_text()) if ref else None}
@@ -443,14 +503,18 @@ jobs:
                   rows=[x for x in summary["rows"] if x.get("group")==name]
                   seq="".join(x["arm"] for x in rows)
                   if seq!="AB" or not all(x.get("pressure_valid") for x in rows):continue
-                  if name in ("normal-down250","normal-zero-server-service") and (not gate.get("eligible") or not all(x.get("cpu_s_per_gib") is not None for x in rows)):continue
-                  if not all(x.get("binary_identity",{}).get("source_sha")== (os.environ["GITHUB_SHA"] if focus or x["arm"]=="B" else "569b51abe62c499e1ea7e2f4e232f205756a891f") for x in rows):continue
-                  if focus and not all((x.get("server_identity") or {}).get("source_sha")==("f3cbdccc9b66d3df109d0374fa2be85946b873ea" if x["arm"]=="A" else os.environ["GITHUB_SHA"]) for x in rows):continue
+                  if name in ("normal-down250","normal-zero-server-service") and not all(x.get("cpu_s_per_gib") is not None for x in rows):continue
+                  if not all(x.get("binary_identity",{}).get("source_sha")== (expected if focus or x["arm"]=="B" else "569b51abe62c499e1ea7e2f4e232f205756a891f") for x in rows):continue
+                  if focus and not all((x.get("server_identity") or {}).get("source_sha")==("f3cbdccc9b66d3df109d0374fa2be85946b873ea" if x["arm"]=="A" else expected) for x in rows):continue
                   pair=next(iter(root.rglob("pair-"+name+".json")),None)
                   if pair is None:continue
                   r=json.loads(pair.read_text())
                   if not r.get("valid") or r.get("sequence")!=seq:continue
+                  if name in ("normal-down250","normal-zero-server-service") and not gate.get("eligible"):
+                      diagnostic.append({"runner":root.name,"cpu":gate.get("names"),"pair":r,"scope":"CPU_UNQUALIFIED_CAUSAL_ONLY"})
+                      continue
                   valid[name].append({"runner":root.name,"sequence":seq,"pair":r})
+          print("W1_ZERO_DIAGNOSTIC "+json.dumps(diagnostic))
           print("WINDOWS_NATIVE_TCP_NORMAL_COVERAGE "+json.dumps(valid))
           if focus:
               # Failed real delivery remains red; diagnostic logs are useful

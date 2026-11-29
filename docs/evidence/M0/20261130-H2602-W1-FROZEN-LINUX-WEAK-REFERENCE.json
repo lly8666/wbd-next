@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "a95a958fc6924875e405007a51b7b67348c7514b",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "scope": "W1 raw ZIP downloaded, CRC/SHA256 and actual logs inspected; Q0 all CPU skips; no performance qualification",
+  "runs": {
+    "windows": 46286822341,
+    "linux": 46286822359,
+    "governance": 46286822364
+  },
+  "windows_native": 381,
+  "linux_continuity": 9,
+  "governance": "feature-impact missing at SOURCE; cursor green",
+  "artifact": {
+    "id": 15320369098,
+    "sha256": "a1c988c70a75582b4eca7f9add47f155284a75ac05a8dfa0768e93eb6725d6f4"
+  },
+  "q0": "all 3 skipped CPU (7763/9V74/9V74)",
+  "weak": {
+    "condition": "1% per direction, 200ms each, 40s, 250Mbps offer, trace enabled",
+    "windows": {
+      "mbps": 0.21223808,
+      "received": 1949507,
+      "sent": 2081920,
+      "exact": false,
+      "full": 0,
+      "ack_accepted": 805,
+      "srtt_sample4": "2.108395s",
+      "sample10_pacing_Bps": 112312,
+      "sample39_pacing_Bps": 15673
+    },
+    "linux": {
+      "mbps": 0.06374816,
+      "received": 2135872,
+      "sent": 2135872,
+      "download_hash": true,
+      "download_eof": true,
+      "source_reverse_eof": false,
+      "stop": true,
+      "exact": false,
+      "full": 0,
+      "srtt_sample4": "1.850863s",
+      "sample10_pacing_Bps": 75000000,
+      "sample39_pacing_Bps": 35964
+    },
+    "limitations": "Same Windows/WSL host with different carrier path and full trace, not identical path or independent native Linux VM. Both failures show Windows adapter not necessary for collapse; no proof of root cause."
+  }
+}
