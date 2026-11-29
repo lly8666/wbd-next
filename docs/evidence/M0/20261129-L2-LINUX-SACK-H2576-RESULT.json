@@ -1,0 +1,539 @@
+{
+  "schema_version": 1,
+  "status": "FUNCTIONAL_PASS_COVERAGE_FIXED_IN_SAMPLES_PERFORMANCE_PARTIAL_L2_OPEN",
+  "source": "c5736b184cefe26be4bf638181b6b810b30fe949",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native": {
+    "run": 46219274065,
+    "jobs": [
+      141210168919,
+      141210169072
+    ],
+    "tests_each": 369,
+    "failed_each": 0,
+    "named_regressions": [
+      "linux_sack_flushes_before_old_block_promotion",
+      "linux_sack_flushes_before_third_new_block"
+    ],
+    "artifacts": [
+      15293650181,
+      15293640630
+    ]
+  },
+  "batch": 46219274077,
+  "manifests": {
+    "A": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f",
+    "R_L": "4915fffb2f3efbd9c093d008327f0f42219e424f200cad12d84ed27fc94f8ea3"
+  },
+  "counts": {
+    "zip_crc_clean": 20,
+    "scenarios_pass": 5,
+    "measured": 15,
+    "business_hash_eof_joined_stop": 15,
+    "rust_natural_retired": 10,
+    "capture_taps_valid": 40,
+    "capture_kernel_drops": 0,
+    "shared_tun_full": 0
+  },
+  "review": "All summaries byte-identical to client, build receipts client/server identical and R/L identical. First180 recomputed from receiver_second_bytes; displayed values rounded 3 decimals. Actual flags and profile receipts checked all arms. Rust merge/TCP_INFO latest client-middle id1 periodic samples; Linux ss live180 snapshot same middle flow, not final retirement. CPU both products full transfer per GiB. Independent random losses and triplets; order reversed L4. Linux nstat netns-wide, socket d indicates socket drop counter not qdisc/pcap drop, Rust ingress full separate scope. ACK proxy (segs_out-data_segs_out)/data_segs_in includes control, not exact pure wire ACK. No Linux per-sequence coverage oracle; no complete parity claim.",
+  "linux_actual": {
+    "release": "7.0.0-1020-azure",
+    "comp_sack_delay_ns": 1000000,
+    "comp_sack_nr": 44,
+    "comp_sack_rtt_percent": 33,
+    "comp_sack_slack_ns": 10000,
+    "backlog_ack_defer": 1
+  },
+  "cases": [
+    {
+      "name": "L1",
+      "actual_order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "metrics_order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "artifacts": [
+        15293846663,
+        15293791800,
+        15294315006,
+        15293766937
+      ],
+      "first180_mbps": [
+        61.551,
+        18.008,
+        94.515
+      ],
+      "cpu_s_per_gib": [
+        67.375,
+        133.42,
+        107.746
+      ],
+      "rust_retrans_pct_R_L": [
+        6.8913,
+        3.998
+      ],
+      "rust_ack_proxy_pct_R_L": [
+        30.5557,
+        99.1307
+      ],
+      "linux_client_nstat": {
+        "ack_compressed": 13996,
+        "ofo_queue": 1454778,
+        "ofo_drop": 0,
+        "dsack_ofo": 6035,
+        "dsack_old": 646
+      },
+      "linux_client_middle_ss_live180": {
+        "segs_out": 708427,
+        "data_segs_out": 1,
+        "data_segs_in": 1378301,
+        "rcv_ooopack": 1351791,
+        "socket_drops": 30423,
+        "ack_proxy": 0.5139849713524114
+      },
+      "rust_merge_R_L": [
+        {
+          "deferred": 383835,
+          "saved_equivalent": 301699,
+          "flush_new": 0,
+          "flush_promote": 0,
+          "flush_timer": 82136,
+          "max_pending": 30,
+          "pending": 0
+        },
+        {
+          "deferred": 2096106,
+          "saved_equivalent": 78979,
+          "flush_new": 1971745,
+          "flush_promote": 39548,
+          "flush_timer": 5834,
+          "max_pending": 5,
+          "pending": 0
+        }
+      ],
+      "rust_ingress_full_client_server_R_L": [
+        [
+          0,
+          0
+        ],
+        [
+          362,
+          168464
+        ]
+      ],
+      "rust_late_cwnd_and_bbr_bw_bytes_s_R_L": [
+        [
+          2135189,
+          3103293
+        ],
+        [
+          13563148,
+          20753432
+        ]
+      ]
+    },
+    {
+      "name": "L2",
+      "actual_order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "metrics_order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "artifacts": [
+        15293284212,
+        15294415009,
+        15294040594,
+        15293562375
+      ],
+      "first180_mbps": [
+        54.995,
+        13.924,
+        38.317
+      ],
+      "cpu_s_per_gib": [
+        88.626,
+        156.445,
+        147.934
+      ],
+      "rust_retrans_pct_R_L": [
+        11.3709,
+        10.2541
+      ],
+      "rust_ack_proxy_pct_R_L": [
+        45.8289,
+        97.6635
+      ],
+      "linux_client_nstat": {
+        "ack_compressed": 18261,
+        "ofo_queue": 1398815,
+        "ofo_drop": 0,
+        "dsack_ofo": 63121,
+        "dsack_old": 7945
+      },
+      "linux_client_middle_ss_live180": {
+        "segs_out": 679541,
+        "data_segs_out": 1,
+        "data_segs_in": 1289600,
+        "rcv_ooopack": 1251114,
+        "socket_drops": 95400,
+        "ack_proxy": 0.5269385856079405
+      },
+      "rust_merge_R_L": [
+        {
+          "deferred": 267950,
+          "saved_equivalent": 195556,
+          "flush_new": 0,
+          "flush_promote": 0,
+          "flush_timer": 72394,
+          "max_pending": 26,
+          "pending": 0
+        },
+        {
+          "deferred": 783351,
+          "saved_equivalent": 51977,
+          "flush_new": 682744,
+          "flush_promote": 40141,
+          "flush_timer": 8489,
+          "max_pending": 5,
+          "pending": 0
+        }
+      ],
+      "rust_ingress_full_client_server_R_L": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "rust_late_cwnd_and_bbr_bw_bytes_s_R_L": [
+        [
+          1546184.5,
+          2377650
+        ],
+        [
+          4828272,
+          7549490
+        ]
+      ]
+    },
+    {
+      "name": "L3",
+      "actual_order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "metrics_order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "artifacts": [
+        15294181395,
+        15293672462,
+        15294430805,
+        15293857149
+      ],
+      "first180_mbps": [
+        94.12,
+        188.753,
+        116.837
+      ],
+      "cpu_s_per_gib": [
+        28.852,
+        36.765,
+        42.794
+      ],
+      "rust_retrans_pct_R_L": [
+        1.4377,
+        0.9556
+      ],
+      "rust_ack_proxy_pct_R_L": [
+        4.3112,
+        6.7895
+      ],
+      "linux_client_nstat": {
+        "ack_compressed": 2034813,
+        "ofo_queue": 2153126,
+        "ofo_drop": 0,
+        "dsack_ofo": 157,
+        "dsack_old": 825
+      },
+      "linux_client_middle_ss_live180": {
+        "segs_out": 96191,
+        "data_segs_out": 1,
+        "data_segs_in": 2044361,
+        "rcv_ooopack": 2030484,
+        "socket_drops": 2415,
+        "ack_proxy": 0.04705137693391725
+      },
+      "rust_merge_R_L": [
+        {
+          "deferred": 4073124,
+          "saved_equivalent": 3982335,
+          "flush_new": 0,
+          "flush_promote": 0,
+          "flush_timer": 90789,
+          "max_pending": 44,
+          "pending": 0
+        },
+        {
+          "deferred": 2530088,
+          "saved_equivalent": 2405494,
+          "flush_new": 27693,
+          "flush_promote": 3924,
+          "flush_timer": 92977,
+          "max_pending": 44,
+          "pending": 0
+        }
+      ],
+      "rust_ingress_full_client_server_R_L": [
+        [
+          592,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "rust_late_cwnd_and_bbr_bw_bytes_s_R_L": [
+        [
+          21334562,
+          32014129
+        ],
+        [
+          13910461,
+          20754820
+        ]
+      ]
+    },
+    {
+      "name": "L4",
+      "actual_order": [
+        "A",
+        "L",
+        "R"
+      ],
+      "metrics_order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "artifacts": [
+        15294346943,
+        15293608861,
+        15294022874,
+        15293544110
+      ],
+      "first180_mbps": [
+        73.119,
+        35.093,
+        77.278
+      ],
+      "cpu_s_per_gib": [
+        70.241,
+        113.478,
+        117.179
+      ],
+      "rust_retrans_pct_R_L": [
+        8.5116,
+        4.5359
+      ],
+      "rust_ack_proxy_pct_R_L": [
+        23.7227,
+        99.0138
+      ],
+      "linux_client_nstat": {
+        "ack_compressed": 19825,
+        "ofo_queue": 1714890,
+        "ofo_drop": 0,
+        "dsack_ofo": 6998,
+        "dsack_old": 737
+      },
+      "linux_client_middle_ss_live180": {
+        "segs_out": 846154,
+        "data_segs_out": 1,
+        "data_segs_in": 1644109,
+        "rcv_ooopack": 1604536,
+        "socket_drops": 44415,
+        "ack_proxy": 0.5146574831717362
+      },
+      "rust_merge_R_L": [
+        {
+          "deferred": 744114,
+          "saved_equivalent": 645373,
+          "flush_new": 0,
+          "flush_promote": 0,
+          "flush_timer": 98741,
+          "max_pending": 33,
+          "pending": 0
+        },
+        {
+          "deferred": 1708259,
+          "saved_equivalent": 78242,
+          "flush_new": 1583389,
+          "flush_promote": 38404,
+          "flush_timer": 8224,
+          "max_pending": 7,
+          "pending": 0
+        }
+      ],
+      "rust_ingress_full_client_server_R_L": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          80151
+        ]
+      ],
+      "rust_late_cwnd_and_bbr_bw_bytes_s_R_L": [
+        [
+          3679892,
+          6149110.5
+        ],
+        [
+          8192084.5,
+          13073873
+        ]
+      ]
+    },
+    {
+      "name": "L5",
+      "actual_order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "metrics_order": [
+        "A",
+        "R",
+        "L"
+      ],
+      "artifacts": [
+        15294880024,
+        15294303532,
+        15293994447,
+        15294541893
+      ],
+      "first180_mbps": [
+        60.393,
+        40.588,
+        55.257
+      ],
+      "cpu_s_per_gib": [
+        78.479,
+        105.381,
+        139.045
+      ],
+      "rust_retrans_pct_R_L": [
+        9.8392,
+        3.4585
+      ],
+      "rust_ack_proxy_pct_R_L": [
+        22.2889,
+        97.5446
+      ],
+      "linux_client_nstat": {
+        "ack_compressed": 17335,
+        "ofo_queue": 1435418,
+        "ofo_drop": 0,
+        "dsack_ofo": 6023,
+        "dsack_old": 552
+      },
+      "linux_client_middle_ss_live180": {
+        "segs_out": 694290,
+        "data_segs_out": 1,
+        "data_segs_in": 1346403,
+        "rcv_ooopack": 1315423,
+        "socket_drops": 35051,
+        "ack_proxy": 0.5156621011688179
+      },
+      "rust_merge_R_L": [
+        {
+          "deferred": 857640,
+          "saved_equivalent": 767079,
+          "flush_new": 0,
+          "flush_promote": 0,
+          "flush_timer": 90561,
+          "max_pending": 44,
+          "pending": 0
+        },
+        {
+          "deferred": 1215727,
+          "saved_equivalent": 61939,
+          "flush_new": 1106432,
+          "flush_promote": 39525,
+          "flush_timer": 7831,
+          "max_pending": 6,
+          "pending": 0
+        }
+      ],
+      "rust_ingress_full_client_server_R_L": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "rust_late_cwnd_and_bbr_bw_bytes_s_R_L": [
+        [
+          5673674,
+          7595374
+        ],
+        [
+          6332813,
+          10224428
+        ]
+      ]
+    }
+  ],
+  "coverage": {
+    "scenario": "L5",
+    "R": {
+      "insert": 435,
+      "retained": 435,
+      "covered": 435,
+      "unique_sender": 404,
+      "delay_us_p50_p95_p99_max": [
+        2808,
+        865395,
+        887099,
+        1975457
+      ]
+    },
+    "L": {
+      "insert": 599,
+      "retained": 599,
+      "covered": 599,
+      "unique_sender": 599,
+      "delay_us_p50_p95_p99_max": [
+        84,
+        420,
+        694,
+        1067
+      ]
+    },
+    "trim_prune_eviction_skipped_pending_all_zero": true,
+    "scope": "sampled retained OFO; delay to assembled covering ACK, not network arrival; no Linux sequence-level coverage measurement"
+  },
+  "decision": "Keep candidate as experimental reference; sampled coverage defect effectively resolved and improvement repeated in reversed order. No default promotion: L2 69.7% A, L3 -38.1% R, all L CPU/GiB above A, L1/L4 server ingress full 168464/80151. In jitter L sends 97.5–99.1 ACK-like per100 data vs kernel 51.4–52.7; fixed L6.79 vs kernel4.71. Actual early flush active and most deferred events flushed individually; Linux nstat saved/OFO ~0.96–1.31% jitter,94.51% fixed, Rust saved/deferred not equivalent denominator; investigate actual immediate ACK scheduling, selective ACK list transitions, receive batching/GRO and tcp_backlog_ack_defer. Linux tcp_release_cb only defers relevant immediate ACK path, not proof all early flushes can be merged. Next isolate kernel backlog_ack_defer=0/1 same triplet then reproduce only verified ACK scheduling semantics; no new delay/thread/controller, no blindly coalescing coverage-preserving flush. Historical S4-X retirement not reproduced but unresolved. No new experiment or product edit on acceptance."
+}
