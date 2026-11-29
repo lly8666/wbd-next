@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "status": "NATIVE_PASS_FIXTURE_RETRY_DISPATCHED",
+  "product_source": "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6",
+  "fixture_source": "7eca941eda706c5b268108e27aaf68b47e233598",
+  "native": {
+    "run": 46210464068,
+    "artifact_arm64": 15289313928,
+    "artifact_x86_64": 15289037758,
+    "jobs": [
+      141182793799,
+      141182794051
+    ],
+    "tests_each": 367,
+    "failed_each": 0,
+    "regression": "sack_rotation_reports_retained_starved_range_and_preserves_newest PASS both"
+  },
+  "invalid_original": [
+    {
+      "run": 46210464167,
+      "case": "S1",
+      "status": "cancelled"
+    },
+    {
+      "run": 46210464134,
+      "case": "S2",
+      "status": "client initial row UnboundLocalError",
+      "job": 141184302004
+    },
+    {
+      "run": 46210464113,
+      "case": "S3",
+      "status": "client initial row UnboundLocalError",
+      "job": 141184324354
+    },
+    {
+      "run": 46210464095,
+      "case": "S4",
+      "status": "client initial row UnboundLocalError",
+      "job": 141184311203
+    },
+    {
+      "run": 46210464112,
+      "case": "S5",
+      "status": "cancelled"
+    }
+  ],
+  "business_completed_original": 0,
+  "fix": "rename sample(k) to sack_sampling_enabled(k); source frozen native artifact reused; symtable CI preflight; matrix max-parallel 2, fail-fast false; suffix metadata/artifact/hostnames/test-key and wait receipt isolation",
+  "retry": {
+    "run": 46213216951,
+    "scenarios": [
+      "S1-forward",
+      "S2-original",
+      "S3-fixed",
+      "S4-sample-forward",
+      "S5-sample-zero"
+    ],
+    "planned_legs": 23,
+    "max_parallel_triplets": 2,
+    "jobs_at_refresh": [
+      {
+        "name": "S2-original / prepare",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "S1-forward / prepare",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "S2-original / server-arm64",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "name": "S2-original / client-arm64",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "name": "S2-original / Real ARM64 middle L3 kernel router: ONLY netem egress per direction",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "name": "S1-forward / client-arm64",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "name": "S1-forward / server-arm64",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "name": "S1-forward / Real ARM64 middle L3 kernel router: ONLY netem egress per direction",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ]
+  },
+  "limitations": "No performance result. Retry workflow and two-triplet scheduler not yet empirically validated. No Rust product source or default change."
+}
