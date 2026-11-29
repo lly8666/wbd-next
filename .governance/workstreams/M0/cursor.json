@@ -4,22 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2576,
-  "checkpoint_sha": "c5736b184cefe26be4bf638181b6b810b30fe949",
+  "sequence": 2577,
+  "checkpoint_sha": "effa41ee5d6f9986dc9316c53735b4634834078c",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2576 native46219274065两ISA，两个Linux SACK提前冲刷新/旧区间回归及原功能；batch46219274077 L1-L5两组三ARM，验实际sack_linux标志、flush_new/promote/timer、saved_equivalent/pending和Linux nstat实际sysctl/ss，按scope归一化；L5覆盖延迟与保留，L1/L4反序及GE/固定性能和CPU、业务自然退休。无实际计数不得称生效；S4-X历史LastAck未解决，L2 OPEN。",
+  "next_action": "H2577接受Linux提前冲刷正确性和采样覆盖恢复，未晋级性能。下一步对实际Linux tcp_backlog_ack_defer=0/1同机对照，核selective_acks变更、GRO/接收批次和实际ACK节奏，验证差异后才移植对应owner语义；保留覆盖及时性、不额外等待或线程、不盲合并提前冲刷。最多两组三ARM；S4-X历史退休缺项独立未解决。L2 OPEN。",
   "unverified": true,
-  "last_tested_source": "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6",
+  "last_tested_source": "c5736b184cefe26be4bf638181b6b810b30fe949",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-LINUX-SACK-H2576-DISPATCH.json",
-    "docs/devlog/M0/20261129-M0-L2-LINUX-SACK-H2576.md",
-    "docs/evidence/M0/20261129-L2-SACK-H2574-RESULT.json"
+    "docs/evidence/M0/20261129-L2-LINUX-SACK-H2576-RESULT.json",
+    "docs/devlog/M0/20261129-M0-L2-LINUX-SACK-H2577-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2576确认Linux v7.0 tcp_sack_new_ofo_skb的expected2 pre-promotion flush缺失；复用现有recvbuf/ACK timer实现独立语义候选，保留旧R对照，L最近列表不补旧区间，两个真实ACK回归及低频merge计数，Linux nstat/ss对比。源码c5736b1；native和五场景15legs已创建、L1/L2 prepare运行，未验收。默认与外层不变。"
+  "partial_summary": "H2576双ISA各369 PASS、5场景15 legs/10自然退休/20 ZIP/40 taps零capture drop。L1 A/R/L61.55/18.01/94.51M，L2 55/13.92/38.32M，L3 94.12/188.75/116.84M，反序L4 73.12/35.09/77.28M，L5 60.39/40.59/55.26M。L5 R/L435/599全保留覆盖，P95 865.395→.420ms；实际flush_new/promote非零。Linux ss jitter ACK-like/data51–53%，L98–99%；L1/4服务端ingress168464/80151，CPU全高于A，未完全复刻。不改产品、不dispatch。"
 }
