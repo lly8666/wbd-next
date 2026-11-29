@@ -1,0 +1,27 @@
+name: M0 H2582 narrow PAWS ACK exception, 120s paired
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-paws-fix-batch-h2582.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2582-paws-fix
+  cancel-in-progress: false
+jobs:
+  paired:
+    name: ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {scenario: Z1-both, suffix: '-z1', arm: PAWSFIX120, network: internet, loss: 1}
+          - {scenario: Z2-both-reverse-order, suffix: '-z2', arm: PAWSFIXREV120, network: internet, loss: 1}
+          - {scenario: Z3-forward-control, suffix: '-z3', arm: PAWSFIX120, network: ge-forward, loss: 1}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: ${{ matrix.arm }}
+      loss: ${{ matrix.loss }}
+      network: ${{ matrix.network }}
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit

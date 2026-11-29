@@ -62,6 +62,7 @@ impl Endpoint {
             middle_sack_sample: middle && std::env::var_os("WBD_M0_SACK_SAMPLE").as_deref()==Some(std::ffi::OsStr::new("1")),
             middle_sack_linux: middle && std::env::var_os("WBD_M0_SACK_LINUX").as_deref()==Some(std::ffi::OsStr::new("1")),
             middle_sack_no_reregister: middle && std::env::var_os("WBD_M0_SACK_NO_REREGISTER").as_deref()==Some(std::ffi::OsStr::new("1")),
+            middle_paws_disordered_ack: middle && parity && std::env::var_os("WBD_M0_PAWS_DISORDERED_ACK").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_owner_turn: parity,
             rack_keep_reo_window:middle&&parity&&std::env::var_os("WBD_M0_RACK_KEEP_WINDOW").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_pace_quantum_mss:quantum_mss,

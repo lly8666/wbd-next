@@ -442,6 +442,7 @@ pub struct ConnConfig {
     pub(crate) middle_sack_sample: bool,
     pub(crate) middle_sack_linux: bool,
     pub(crate) middle_sack_no_reregister: bool,
+    pub(crate) middle_paws_disordered_ack: bool,
     /// Native owner diagnostic: bounded packet pacing burst, no accumulated late catch-up.
     pub(crate) native_bounded_pacing: bool,
     /// Native paired Middle TCP experiment: existing quantum cap in MSS.
@@ -564,6 +565,7 @@ impl Default for ConnConfig {
             middle_sack_sample: false,
             middle_sack_linux: false,
             middle_sack_no_reregister: false,
+            middle_paws_disordered_ack: false,
             native_bounded_pacing: false,
             native_pace_quantum_mss: 32,
             native_feedback_mode: 0,
@@ -775,7 +777,7 @@ pub struct Conn {
     #[cfg(feature="m0_v4_probe")]
     m0_sack_merge: [u64;7],
     #[cfg(feature="m0_v4_probe")]
-    m0_paws: [u64;9],
+    m0_paws: [u64;15],
     #[cfg(feature="m0_v4_probe")]
     m0_sack_samples: Vec<(u32,u32,Instant,u32)>,
     #[cfg(feature="m0_v4_probe")]
@@ -1042,7 +1044,7 @@ impl Conn {
             #[cfg(feature="m0_v4_probe")]
             m0_sack_merge: [0;7],
             #[cfg(feature="m0_v4_probe")]
-            m0_paws: [0;9],
+            m0_paws: [0;15],
             #[cfg(feature="m0_v4_probe")]
             m0_sack_samples: Vec::new(),
             #[cfg(feature="m0_v4_probe")]
@@ -1334,7 +1336,7 @@ impl Conn {
         #[cfg(feature="m0_v4_probe")]
         eprintln!("WBD_M0_SACK_MERGE wall_ns={} leg={} id={} linux={} deferred={} saved_equivalent={} flush_new={} flush_promote={} flush_timer={} max_pending={} pending={} no_reregister={} suppressed={} tail_timer={} tail_due={} ack_ratio={} limit=44 delay_cap_us=1000 expected_blocks=2",wall_ns,leg,id,self.cfg.middle_sack_linux,self.sack_ack_deferred,self.m0_sack_merge[0],self.m0_sack_merge[1],self.m0_sack_merge[2],self.m0_sack_merge[3],self.m0_sack_merge[4],self.sack_ack_pending,self.cfg.middle_sack_no_reregister,self.m0_sack_merge[5],self.m0_sack_merge[6],self.sack_tail_due,self.middle_ack_ratio());
         #[cfg(feature="m0_v4_probe")]
-        eprintln!("WBD_M0_PAWS wall_ns={} leg={} id={} pure_seen={} pure_rejected={} other_rejected={} pure_valid_ack={} pure_with_sack={} pure_new_sack_record={} pure_cumulative_advance={} pure_new_sack_or_cumulative={} max_old_ms={}",wall_ns,leg,id,self.m0_paws[0],self.m0_paws[1],self.m0_paws[2],self.m0_paws[3],self.m0_paws[4],self.m0_paws[5],self.m0_paws[6],self.m0_paws[7],self.m0_paws[8]);
+        eprintln!("WBD_M0_PAWS wall_ns={} leg={} id={} pure_seen={} pure_rejected={} other_rejected={} pure_valid_ack={} pure_with_sack={} pure_new_sack_record={} pure_cumulative_advance={} pure_new_sack_or_cumulative={} max_old_ms={} exception_enabled={} eligible={} admitted={} admitted_delivery_events={} admitted_delivery_bytes={} admitted_delivery_packets={} eligible_rejected_new_record={}",wall_ns,leg,id,self.m0_paws[0],self.m0_paws[1],self.m0_paws[2],self.m0_paws[3],self.m0_paws[4],self.m0_paws[5],self.m0_paws[6],self.m0_paws[7],self.m0_paws[8],self.cfg.middle_paws_disordered_ack,self.m0_paws[9],self.m0_paws[10],self.m0_paws[11],self.m0_paws[12],self.m0_paws[13],self.m0_paws[14]);
         if let Some(bbr)=self.cc.as_bbr(){bbr.m0_probe(leg,id,wall_ns);}
         if let Some(bbr)=self.cc.as_bbr1(){bbr.probe(leg,id,wall_ns);}
     }
@@ -2530,10 +2532,10 @@ impl Conn {
     /// window](Self::acks_past_closed_window), and answer for the octet
     /// that did not fit, so the peer sees the window is still shut.
     fn handle_ack_past_closed_window(&mut self, seg: &Segment) -> Vec<Vec<u8>> {
-        if !self.check_paws(seg) {
+        let Some(old_ack)=self.check_paws(seg) else {
             return self.take_outgoing();
-        }
-        if self.process_ack(seg) {
+        };
+        if self.process_ack(seg,old_ack) {
             self.note_alive();
             if self.state == State::FinWait1 && self.fin_acked() {
                 self.state = State::FinWait2;
@@ -2908,15 +2910,42 @@ impl Conn {
         self.handle_data_state(seg)
     }
 
-    /// PAWS (RFC 7323 §5), and TS.Recent for the echo. False if `seg`
-    /// must be dropped.
-    fn check_paws(&mut self, seg: &Segment) -> bool {
+    /// Linux tcp_disordered_ack_check: only old, pure duplicate ACKs at
+    /// RCV.NXT, with no Linux window update and within the RTO replay
+    /// bound. Called only after normal timestamp validation rejected.
+    fn paws_disordered_ack_eligible(&self, seg:&Segment)->bool {
+        if !seg.payload.is_empty() || seg.flags!=flags::ACK {return false;}
+        let (Some(rb),Some(sb),Some((wl1,_)),Some((ts,_)))=
+            (self.recv_buf.as_ref(),self.send_buf.as_ref(),self.snd_wl,get_timestamp(&seg.options))
+            else{return false;};
+        if seg.seq!=rb.nxt() || seg.ack!=sb.una(){return false;}
+        let wnd=(seg.window as u32)<<self.snd_wnd_shift;
+        if seq_after(seg.seq,wl1) || (seg.seq==wl1 && (wnd>self.snd_wnd || wnd==0)){return false;}
+        let age=self.ts_recent.wrapping_sub(ts) as i32;
+        // Linux's millisecond timestamp branch allows 1200 ticks per
+        // second of current RTO (the Rust peer uses 1000 ticks/s).
+        age>0 && (age as u128)<=self.rto.rto().as_millis()*6/5
+    }
+
+    /// PAWS and TS.Recent for the echo. None rejects; Some(true) is the
+    /// narrow old-ACK exception. It must not update the send window.
+    fn check_paws(&mut self, seg: &Segment) -> Option<bool> {
         #[cfg(feature="m0_v4_probe")]
         let pure=seg.payload.is_empty()&&seg.flags==flags::ACK;
         #[cfg(feature="m0_v4_probe")]
         if pure { self.m0_paws[0]+=1; }
         if self.update_timestamp(seg, self.now) {
-            return true;
+            return Some(false);
+        }
+        let eligible=(self.cfg.middle_paws_disordered_ack || cfg!(feature="m0_v4_probe"))
+            && self.paws_disordered_ack_eligible(seg);
+        #[cfg(feature="m0_v4_probe")]
+        { self.m0_paws[9]+=eligible as u64; }
+        if self.cfg.middle_paws_disordered_ack && eligible {
+            #[cfg(feature="m0_v4_probe")]
+            {self.m0_paws[10]+=1;}
+            // update_timestamp returned before changing TS.Recent.
+            return Some(true);
         }
         #[cfg(feature="m0_v4_probe")]
         {
@@ -2939,6 +2968,7 @@ impl Conn {
                             self.score.m0_sack_new_record(rest,seg.ack)
                         }else{false};
                         self.m0_paws[5]+=new_sack as u64;
+                        self.m0_paws[14]+=(eligible&&new_sack) as u64;
                         self.m0_paws[6]+=cumulative as u64;
                         self.m0_paws[7]+=(new_sack||cumulative) as u64;
                     }
@@ -2949,7 +2979,7 @@ impl Conn {
         // segment throttle as Linux does: replayed old segments must not
         // each draw one.
         self.queue_oow_ack(seg);
-        false
+        None
     }
 
     fn handle_data_state(&mut self, seg: &Segment) -> Vec<Vec<u8>> {
@@ -2959,11 +2989,11 @@ impl Conn {
         let mut sack_only = false;
         let mut preflush_sent = false;
 
-        if !self.check_paws(seg) {
+        let Some(old_ack)=self.check_paws(seg) else {
             return self.take_outgoing();
-        }
+        };
 
-        if seg.has_flag(flags::ACK) && !self.process_ack(seg) {
+        if seg.has_flag(flags::ACK) && !self.process_ack(seg,old_ack) {
             return self.take_outgoing();
         }
         self.note_alive();
@@ -3255,22 +3285,22 @@ impl Conn {
     // still carry timestamps: without PAWS and TS.Recent, every echo we
     // send would be stale and the peer's RTT samples would keep growing.
     fn handle_close_wait(&mut self, seg: &Segment) -> Vec<Vec<u8>> {
-        if !self.check_paws(seg) {
+        let Some(old_ack)=self.check_paws(seg) else {
             return self.take_outgoing();
-        }
-        if seg.has_flag(flags::ACK) && self.process_ack(seg) {
+        };
+        if seg.has_flag(flags::ACK) && self.process_ack(seg,old_ack) {
             self.note_alive();
         }
         self.take_outgoing()
     }
 
     fn handle_closing(&mut self, seg: &Segment) -> Vec<Vec<u8>> {
-        if !self.check_paws(seg) {
+        let Some(old_ack)=self.check_paws(seg) else {
             return self.take_outgoing();
-        }
+        };
         // Data and the FIN may still be in flight (or not yet sent), so ACKs
         // here need the full treatment, not just a check for the FIN's.
-        if seg.has_flag(flags::ACK) && self.process_ack(seg) {
+        if seg.has_flag(flags::ACK) && self.process_ack(seg,old_ack) {
             self.note_alive();
         }
         if self.fin_acked() {
@@ -3285,10 +3315,10 @@ impl Conn {
     }
 
     fn handle_last_ack(&mut self, seg: &Segment) -> Vec<Vec<u8>> {
-        if !self.check_paws(seg) {
+        let Some(old_ack)=self.check_paws(seg) else {
             return self.take_outgoing();
-        }
-        if seg.has_flag(flags::ACK) && self.process_ack(seg) {
+        };
+        if seg.has_flag(flags::ACK) && self.process_ack(seg,old_ack) {
             self.note_alive();
         }
         if self.fin_acked() {
@@ -3588,7 +3618,7 @@ impl Conn {
 
     /// Process the ACK field. Returns false if the segment must be dropped
     /// without looking at its data or FIN.
-    fn process_ack(&mut self, seg: &Segment) -> bool {
+    fn process_ack(&mut self, seg: &Segment, old_ack:bool) -> bool {
         let ack = seg.ack;
         let opts = &seg.options;
         let una = self.send_buf.as_ref().unwrap().una();
@@ -3614,7 +3644,7 @@ impl Conn {
         // extend the app-limited bubble on every ACK before relay refill.
         if !self.cfg.linux_parity { self.check_app_limited(); }
         // The window comes first: the flush below must see this segment's.
-        let wnd_changed = self.update_send_window(seg);
+        let wnd_changed = !old_ack && self.update_send_window(seg);
         let now = self.now;
         let ecr = self.ts_echo(seg);
         let flight = if self.cfg.linux_parity&&self.cc.as_bbr1().is_some(){self.score.admitted_pipe()}else{self.send_buf.as_ref().unwrap().unacked() as u32};
@@ -3647,6 +3677,12 @@ impl Conn {
                 self.score.set_mss(u32::from(self.mss));
                 d.merge(self.score.sack(rest, now, ecr));
             }
+        }
+        #[cfg(feature="m0_v4_probe")]
+        if old_ack {
+            self.m0_paws[11]+=(d.delivered>0) as u64;
+            self.m0_paws[12]+=u64::from(d.delivered);
+            self.m0_paws[13]+=u64::from(d.packets);
         }
         // ECN feedback, before the rate sample, which counts what it
         // reports marked.
@@ -9381,6 +9417,78 @@ mod tests {
         client.handle_segment(&ack);
         assert_eq!(client.score.sacked_bytes()-before,second.payload.len() as u32);
         assert_eq!(client.m0_paws[1],1);
+    }
+
+    #[test]
+    fn paws_disordered_ack_exception_recovers_sack_without_window_or_ts_update() {
+        let (mut client,server)=ts_pair(40317);
+        client.cfg.middle_paws_disordered_ack=true;
+        let (_,segs)=client.write(&[4;5000]);
+        assert!(segs.len()>=2);
+        let second=parse(&segs[1]);
+        let una=client.send_buf.as_ref().unwrap().una();
+        let recent=client.ts_recent;
+        let stamp=client.ts_recent_stamp;
+        let mut ack=bare_ack(&client,&server,una,2048);
+        client.snd_wl=Some((ack.seq,una));
+        client.snd_wnd=4096u32<<client.snd_wnd_shift;
+        let wnd=client.snd_wnd;
+        let wl=client.snd_wl;
+        let b=SackBlock{left:second.seq,right:second.seq.wrapping_add(second.payload.len() as u32)};
+        ack.options=vec![timestamp_option(recent.wrapping_sub(5),0),sack_option(&[b])];
+        assert!(client.paws_disordered_ack_eligible(&ack));
+        let before=client.score.sacked_bytes();
+        client.handle_segment(&ack);
+        assert_eq!(client.score.sacked_bytes()-before,second.payload.len() as u32);
+        assert_eq!(client.ts_recent,recent);
+        assert_eq!(client.ts_recent_stamp,stamp);
+        assert_eq!(client.snd_wnd,wnd);
+        assert_eq!(client.snd_wl,wl);
+        assert_eq!(client.send_buf.as_ref().unwrap().una(),una);
+        #[cfg(feature="m0_v4_probe")]
+        {
+            assert_eq!(client.m0_paws[9],1);
+            assert_eq!(client.m0_paws[10],1);
+            assert_eq!(client.m0_paws[11],1);
+            assert_eq!(client.m0_paws[12],second.payload.len() as u64);
+        }
+        // The same old SACK cannot deliver a second time.
+        client.handle_segment(&ack);
+        assert_eq!(client.score.sacked_bytes()-before,second.payload.len() as u32);
+        #[cfg(feature="m0_v4_probe")]
+        assert_eq!(client.m0_paws[12],second.payload.len() as u64);
+    }
+
+    #[test]
+    fn paws_disordered_ack_exception_rejects_wrong_seq_ack_window_age_and_data() {
+        let (mut client,server)=ts_pair(40318);
+        client.cfg.middle_paws_disordered_ack=true;
+        let una=client.send_buf.as_ref().unwrap().una();
+        let recent=client.ts_recent;
+        let mut ack=bare_ack(&client,&server,una,4096);
+        client.snd_wl=Some((ack.seq,una));
+        client.snd_wnd=4096u32<<client.snd_wnd_shift;
+        ack.options=vec![timestamp_option(recent.wrapping_sub(5),0)];
+        assert!(client.paws_disordered_ack_eligible(&ack));
+        let mut x=ack.clone(); x.seq=x.seq.wrapping_add(1);
+        assert!(!client.paws_disordered_ack_eligible(&x));
+        let mut x=ack.clone(); x.ack=x.ack.wrapping_add(1);
+        assert!(!client.paws_disordered_ack_eligible(&x));
+        let mut x=ack.clone(); x.window=4097;
+        assert!(!client.paws_disordered_ack_eligible(&x));
+        let mut x=ack.clone(); x.window=0;
+        assert!(!client.paws_disordered_ack_eligible(&x));
+        let mut x=ack.clone(); x.payload=vec![1];
+        assert!(!client.paws_disordered_ack_eligible(&x));
+        let mut x=ack.clone(); x.flags|=flags::FIN;
+        assert!(!client.paws_disordered_ack_eligible(&x));
+        let too_old=(client.rto.rto().as_millis()*6/5+1) as u32;
+        let mut x=ack.clone(); x.options=vec![timestamp_option(recent.wrapping_sub(too_old),0)];
+        assert!(!client.paws_disordered_ack_eligible(&x));
+        assert!(client.check_paws(&x).is_none());
+        assert_eq!(client.ts_recent,recent);
+        client.snd_wl=Some((ack.seq.wrapping_sub(1),una));
+        assert!(!client.paws_disordered_ack_eligible(&ack));
     }
 
     #[test]
