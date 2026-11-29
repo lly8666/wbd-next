@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "source": "9d6e5f6582d9855882ad9318c6fedad59ffb570d",
+  "predecessor": "c3c614b92987094406c2cd83bceb93e4a7b38b0e",
+  "Q_reference": "770dbab181ad34a34df27732b908cb02fcf8e78a",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native_run": 46233405394,
+  "batch_run": 46233405453,
+  "duration_s": 120,
+  "max_parallel_triplets": 3,
+  "scenarios": [
+    {
+      "id": "Z1",
+      "network": "internet",
+      "order": [
+        "A",
+        "Q",
+        "Z"
+      ]
+    },
+    {
+      "id": "Z2",
+      "network": "internet",
+      "order": [
+        "A",
+        "Z",
+        "Q"
+      ]
+    },
+    {
+      "id": "Z3",
+      "network": "ge-forward",
+      "order": [
+        "A",
+        "Q",
+        "Z"
+      ]
+    }
+  ],
+  "network": {
+    "loss_pct_each_direction": 1,
+    "model": "GE",
+    "forward_jitter_ms": 15,
+    "reverse_jitter_ms": [
+      10,
+      0
+    ],
+    "added_rtt_ms": 400,
+    "mtu": 1160,
+    "normal_repair": true
+  },
+  "planned_legs": 9,
+  "scope": "Same exact Q/Z build, candidate opt-in server Middle only. After normal PAWS failure, strict pure ACK, RCV.NXT, SND.UNA, Linux no-window-update and 1200Hz*RTO age predicate. Explicit skip Rust window update on old ACK; no TS.Recent mutation. Existing SACK/BBR/backpressure/outer unchanged. Actual eligible/admitted/delivery events/bytes/packets and rejected eligible whole-record count. Explicit two previously unselected feature tests plus two new exception tests.",
+  "decision": "Compare same-triplet late90 throughput, retrans byte ratio, CPU/GiB; actual feedback recovery counters and lifecycle. No expanded matrix or default promotion.",
+  "limits": "No native or performance results accepted yet. Linux ms compatibility predicate adapted to Rust 1ms TS, not a blanket PAWS bypass or claim full Linux TCP parity; strict ACK-only flag excludes ECN flags. Independent stochastic draws. Delivery bytes counted by scoreboard, not application bytes or counterfactual savings.",
+  "jobs_at_refresh": [
+    {
+      "name": "Z1-both / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Z3-forward-control / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Z2-both-reverse-order / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
+}
