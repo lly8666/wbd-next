@@ -1,0 +1,307 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "fixture_source": "1a8c606074e1b48dc47b4fb8c12facdd68d2cc23",
+  "batch_run": 46238235069,
+  "product_sources": {
+    "A": {
+      "source": "26b11e2da236e909b73f461964c52d5a86d42dca",
+      "run": 46147401831,
+      "artifact": 15264725995,
+      "manifest_sha256": "a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f"
+    },
+    "N": {
+      "source": "b6331f83d7a6949d15b280d6c40eeb242858f71a",
+      "run": 46235608369,
+      "artifact": 15300195978,
+      "manifest_sha256": "ad76c46060432943352a6faa763e432517755abb1f158323f7b19ee4c71a5621"
+    }
+  },
+  "product_rebuild": false,
+  "duration_s": 240,
+  "planned_legs": 36,
+  "max_parallel_triplets": 3,
+  "scenarios": [
+    {
+      "id": "W3-fixed",
+      "suffix": "-w3-1",
+      "loss_pct_each_direction": 3,
+      "network": "ge-fixed",
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "W3-moderate",
+      "suffix": "-w3-2",
+      "loss_pct_each_direction": 3,
+      "network": "internet",
+      "order": [
+        "N",
+        "A"
+      ]
+    },
+    {
+      "id": "W3-heavy",
+      "suffix": "-w3-3",
+      "loss_pct_each_direction": 3,
+      "network": "ge-heavy",
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "W3-severe",
+      "suffix": "-w3-4",
+      "loss_pct_each_direction": 3,
+      "network": "ge-severe",
+      "order": [
+        "N",
+        "A"
+      ]
+    },
+    {
+      "id": "W3-iid-heavy",
+      "suffix": "-w3-5",
+      "loss_pct_each_direction": 3,
+      "network": "iid-heavy",
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "W3-heavy-reverse",
+      "suffix": "-w3-6",
+      "loss_pct_each_direction": 3,
+      "network": "ge-heavy",
+      "order": [
+        "N",
+        "A"
+      ]
+    },
+    {
+      "id": "W5-fixed",
+      "suffix": "-w5-1",
+      "loss_pct_each_direction": 5,
+      "network": "ge-fixed",
+      "order": [
+        "N",
+        "A"
+      ]
+    },
+    {
+      "id": "W5-moderate",
+      "suffix": "-w5-2",
+      "loss_pct_each_direction": 5,
+      "network": "internet",
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "W5-heavy",
+      "suffix": "-w5-3",
+      "loss_pct_each_direction": 5,
+      "network": "ge-heavy",
+      "order": [
+        "N",
+        "A"
+      ]
+    },
+    {
+      "id": "W5-severe",
+      "suffix": "-w5-4",
+      "loss_pct_each_direction": 5,
+      "network": "ge-severe",
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "W5-iid-heavy",
+      "suffix": "-w5-5",
+      "loss_pct_each_direction": 5,
+      "network": "iid-heavy",
+      "order": [
+        "N",
+        "A"
+      ]
+    },
+    {
+      "id": "W5-heavy-reverse",
+      "suffix": "-w5-6",
+      "loss_pct_each_direction": 5,
+      "network": "ge-heavy",
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "W10-fixed",
+      "suffix": "-w10-1",
+      "loss_pct_each_direction": 10,
+      "network": "ge-fixed",
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "W10-moderate",
+      "suffix": "-w10-2",
+      "loss_pct_each_direction": 10,
+      "network": "internet",
+      "order": [
+        "N",
+        "A"
+      ]
+    },
+    {
+      "id": "W10-heavy",
+      "suffix": "-w10-3",
+      "loss_pct_each_direction": 10,
+      "network": "ge-heavy",
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "W10-severe",
+      "suffix": "-w10-4",
+      "loss_pct_each_direction": 10,
+      "network": "ge-severe",
+      "order": [
+        "N",
+        "A"
+      ]
+    },
+    {
+      "id": "W10-iid-heavy",
+      "suffix": "-w10-5",
+      "loss_pct_each_direction": 10,
+      "network": "iid-heavy",
+      "order": [
+        "A",
+        "N"
+      ]
+    },
+    {
+      "id": "W10-heavy-reverse",
+      "suffix": "-w10-6",
+      "loss_pct_each_direction": 10,
+      "network": "ge-heavy",
+      "order": [
+        "N",
+        "A"
+      ]
+    }
+  ],
+  "network": {
+    "one_way_added_ms": 200,
+    "profiles": {
+      "ge-fixed": [
+        0,
+        0
+      ],
+      "internet": [
+        15,
+        10
+      ],
+      "ge-heavy": [
+        40,
+        30
+      ],
+      "ge-severe": [
+        80,
+        60
+      ],
+      "iid-heavy": [
+        40,
+        30
+      ]
+    },
+    "jitter_correlation_pct": 50,
+    "jitter_distribution": "paretonormal",
+    "ge_good_loss_pct": 0.1,
+    "ge_bad_loss_pct": 90,
+    "ge_bad_good_pct": 25,
+    "ge_mean_bad_state_decisions": 4,
+    "bandwidth_cap": "none",
+    "queue_packets": 65536,
+    "independent_stochastic_draws": true,
+    "outer_mtu": 1160,
+    "mode": "normal",
+    "outer_repair": true
+  },
+  "scope": "Actual kernel L3 netem egress only, two directions. Same three ARM VMs per pair. N exact H2583 config, no new product behavior. Verify frozen artifacts and manifest/binary hashes; preserve receiver bins/EOF/hash/Stop/natural retirement, measured qdisc loss/RTT/reordering, CPU/GiB, recovery and local drops.",
+  "limits": "Not a real physical network trace; no artificial bandwidth bottleneck; jitter parameters not actual observed jitter percentiles; 240s source and fixed receiver measurement denominator, receiver window completeness recorded; 30s per socket stall unchanged, overall app wall timeout360s; separate 240s fixture. No results yet, three concurrent triplets configured, actual scheduling to verify.",
+  "jobs_at_refresh": [
+    {
+      "name": "W3-fixed / prepare",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "W3-moderate / prepare",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "W3-heavy / prepare",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "W3-fixed / Real ARM64 middle L3 kernel router: ONLY netem egress per direction",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "W3-fixed / server-arm64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "W3-fixed / client-arm64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "W3-heavy / server-arm64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "W3-heavy / client-arm64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "W3-heavy / Real ARM64 middle L3 kernel router: ONLY netem egress per direction",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "W3-moderate / client-arm64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "W3-moderate / Real ARM64 middle L3 kernel router: ONLY netem egress per direction",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "W3-moderate / server-arm64",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
+}
