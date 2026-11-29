@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "a95a958fc6924875e405007a51b7b67348c7514b",
+  "fixture_sha": "8809ca49b7789a55535aa6e1ac7ed9cded14ac70",
+  "result": "PARTIAL",
+  "artifact_verified": false,
+  "scope": "Actions job logs and actual business receipts read; independent raw artifact audit not yet done",
+  "run": 46289435669,
+  "governance": "PASS",
+  "native_linux": {
+    "source_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+    "job": 141429423076,
+    "trace_off": {
+      "mbps": 46.85448128,
+      "bytes": 231708480,
+      "exact": true,
+      "stop": true
+    },
+    "trace_on": {
+      "mbps": 163.1121568,
+      "bytes": 705271616,
+      "exact": true,
+      "stop": true
+    },
+    "kernel": "7.0.0-1018-aws"
+  },
+  "wsl_weak": {
+    "win": {
+      "mbps": 0.10610432,
+      "exact": false,
+      "full": 0
+    },
+    "linux": {
+      "mbps": 1.43295392,
+      "exact": false,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    }
+  },
+  "q0": {
+    "cpu": "AMD EPYC 7763",
+    "qualified": false,
+    "A": {
+      "mbps": 7.115041648484849,
+      "offered": 47325,
+      "full": 5903,
+      "exact": false
+    },
+    "B": {
+      "mbps": 2.8233040484848484,
+      "offered": 18617,
+      "full": 3701,
+      "exact": false,
+      "dwell_max_us": 4881617,
+      "dwell_total_us": 41461794,
+      "samples": 119
+    },
+    "decision": "Do not accept server arbitration candidate on this failed pair"
+  },
+  "limitations": "Independent random loss draws, distinct native/WSL hosts, no proof of causality; exact historical three-runner merge comparison pending"
+}

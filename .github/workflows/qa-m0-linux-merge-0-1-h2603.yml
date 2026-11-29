@@ -1,0 +1,22 @@
+name: M0 H2603 premerge vs merge vs H2592 Linux dual TCP 0 and 1 percent
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-linux-merge-0-1-h2603.yml']
+permissions: {contents: read, actions: read, id-token: write}
+jobs:
+  linux-merge:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {loss: 0, suffix: '-m0'}
+          - {loss: 1, suffix: '-m1'}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: MERGE
+      loss: ${{ matrix.loss }}
+      network: iid-fixed
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit
