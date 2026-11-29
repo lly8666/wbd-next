@@ -1,0 +1,11 @@
+# H2599 W1 parallel causal experiments
+
+Independent raw ZIP audit: H2598 frozen server ingress full 444914/399094 in zero loss, matches pure ACK discrepancy within 40/33. Loss1/3/5 full=0. Preserve the Windows batch correction. User authorized parallel targeted experiments and reconsideration of Linux ingress service. Prior H2598 summary understated the existing server ingress-full evidence.
+
+Zero: same Windows client binaries both arms, same host, 180s each at 400ms RTT zero loss 250Mbps; A frozen f3cbdcc Linux, B exact candidate. Reuse existing native x86 build from concurrent Linux regression. Server native round-robin had hard output-first even when selected server ingress-first enabled; use existing 32 input /64 output ready bounds for server only; no queue size, ACK algorithm, CC, M4 credit, or outer changes. Sample queue residence one in128 only under existing ACK probe, count dequeue and full. Compare full count, goodput, both product CPU statistics where present. Candidate only, not accepted. Linux client default stays unchanged.
+
+Weak: freeze Linux server source f3cbdcc, run Windows 40s at 1% 200ms each direction, main flow port5400. Existing core trace records data receive, ACK generation, server ACK input and per-second rate sample; add actual Windows ACK submit timestamp and accepted-prefix receipt with the same trace flag. On same WSL host run exact frozen native Linux client and server using same 40s application workload and impairment in separate veth namespaces, sequential to avoid contention. This is matched host/kernel/source, NOT identical carrier topology or same server process; no cross-host Instant subtraction. Frozen server has rate sample aggregates per second, not per-ACK model-update timestamp. Preserve raw traces even when delivery fails. No algorithm tuning on weak arm. Focus marker triggers zero and weak jobs concurrently, normal 180s four-condition matrix remains default on subsequent product changes. No claim of qualification until actual evidence.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Bounded existing server ingress service priority correction and opt-in native feedback timing probes; focused exact-source tests pending; outer protocol unchanged."}
+```

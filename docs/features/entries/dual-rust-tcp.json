@@ -85,7 +85,8 @@
     "docs/devlog/M0/20261129-M0-H2593-NORMAL-LANE-200MS-ACCEPTANCE.md",
     "docs/devlog/M0/20261129-M0-WINDOWS-RUST-TCP-NORMAL-W1.md",
     "docs/devlog/M0/20261129-M0-H2595-W1-FIRST-RUN-TRIAGE.md",
-    "docs/devlog/M0/20261129-M0-W1-WINDOWS-READY-BATCH-H2597.md"
+    "docs/devlog/M0/20261129-M0-W1-WINDOWS-READY-BATCH-H2597.md",
+    "docs/devlog/M0/20261129-M0-W1-FEEDBACK-FOCUS-H2599.md"
   ],
   "verification": [
     {
@@ -169,7 +170,8 @@
     "H2592 f3cbdcc 9/9 local lane continuity, 5400/5400 UDP. H2593 exact same frozen source Normal/Fixed6/Auto dual ISA 200ms each way, nine candidate cases pass, 539969/539969 UDP, 44 authenticated promotions, no full 10ms empty bin, 3 matched A/B pass; no physical/Windows/L2 or high-load qualification.",
     "W1 first all-tunnel Normal increment only: Windows native compilation and real A/B pending. Direct/FakeIP retirement, Fixed/Auto/Game, final IP-only policy and cross-platform performance qualification not complete. No new fallback.",
     "H2595 exact 6beec94 Windows native 379/380, three W1 tests pass, existing FIN-WAIT-2 test clock underflow; release/pressure NOT_RUN; Linux native 376+8+1 per ISA and nine lane jobs CI success; no independent ZIP verification. Portable test-only correction pending.",
-    "H2597 Windows ready-batch service correction and ACK submit receipt; real native AB pending; frozen Linux server unchanged."
+    "H2597 Windows ready-batch service correction and ACK submit receipt; real native AB pending; frozen Linux server unchanged.",
+    "H2599 server input priority candidate and two independent focused feedback experiments pending; no new product acceptance."
   ],
   "promotion": null
 }

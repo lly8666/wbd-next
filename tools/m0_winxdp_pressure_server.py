@@ -93,8 +93,9 @@ def start(i):
         path=CASES[i].get("path_mode",PATH_MODE)
         proxy=["--tcp-proxy-cc","bbr","--tcp-proxy-port","46180"] if path=="bbr" else []
         dual=os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal"
-        bundle=ROOT/"linux-dual-tcp-bundle" if path=="rust" else BUNDLE
+        bundle=ROOT/("linux-dual-tcp-candidate" if c.get("server_variant")=="candidate" else "linux-dual-tcp-bundle") if path=="rust" else BUNDLE
         pacing=(["WBD_M0_ACK_PROBE=2"] if path=="rust" else []) if dual or os.environ.get("WBD_XDP_SINGLE_WIDE")=="bbr-path" else ["WBD_M0_SPLICE_PACING_AB="+str(cap)]
+        if c.get("trace"):pacing.append("WBD_M0_TRACE_RETRANS=1")
         spawn("server",NODE,["env","LD_LIBRARY_PATH="+str(bundle),"WBD_SHARED_TUN_ROUTE_DIAG=1",*pacing,bundle/"wbd-v4-server","--raw-interface","eth0","--local-ip",PEER,"--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--server-name","wbd-h2228.example.test","--route-key-hex-file",TMP/"route-key.hex","--users-file",TMP/"users.json","--lease-pool","10.66.0.128/25","--manual-client-leases-file",TMP/"leases.json","--tls-cert",OUT/"cert.pem","--tls-key",TMP/"key.pem","--mode","shared","--peer-persona","legacy" if os.environ.get("WBD_H2455_SEGMENTS")=="linux" else "windows11","--outer-repair","on","--outer-mtu",str(c["mtu"]),"--tun-fq-maxrate-mbps","0",*proxy],folder)
         waitmark("server","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
         if path=="bbr":waitmark("server","WBD_TCP_SPLICE_READY")
@@ -127,6 +128,15 @@ def close():
         path=CASES[current].get("path_mode",PATH_MODE)
         accepts=s.count("WBD_TCP_SPLICE_ACCEPT target=192.0.2.2:5400 cc=bbr")
         proxy_stop="WBD_TCP_SPLICE_STOP error=<nil>" in s
+        if CASES[current].get("server_variant"):
+            import re
+            bundle=ROOT/("linux-dual-tcp-candidate" if CASES[current]["server_variant"]=="candidate" else "linux-dual-tcp-bundle")
+            result["server_identity"]=json.loads((bundle/"manifest.json").read_text())
+            def receipt(marker):
+                lines=[x for x in s.splitlines() if marker in x]
+                return {k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",lines[-1])} if lines else {}
+            result["tcp_ingress"]=receipt("WBD_M0_TCP_INGRESS offered=")
+            result["tcp_ingress_service"]=receipt("WBD_M0_TCP_INGRESS_SERVICE_STOP ")
         result.update(path_mode=path,splice_bbr_accepts=accepts,splice_stop=proxy_stop,
             path_ok=(("WBD_DUAL_RUST_TCP_OWNER_START" in s and "WBD_DUAL_TCP_WIRE role=server" in s and "WBD_TCP_SPLICE_READY" not in s) if path=="rust" else accepts>=CASES[current]["streams"] and proxy_stop if path=="bbr" else "V4_PUBLIC_SERVER_MASQUERADE_APPLIED" in s and "WBD_TCP_SPLICE_READY" not in s),
             pacing_ok=(path in ("nat","rust") or ("WBD_TCP_SPLICE_PACING " not in s if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal" or os.environ.get("WBD_XDP_SINGLE_WIDE")=="bbr-path" else "bytes_per_s="+str(CASES[current]["rate"]*125000) in s)),

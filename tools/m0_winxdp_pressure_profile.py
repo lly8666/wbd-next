@@ -200,10 +200,21 @@ if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal":
     SECONDS=180
     base=dict(isolate=True,rcvbuf=67108864,sndbuf=16777216,streams=1,profile=-1,mtu=1460,delay=200)
     replica=os.environ["H2478_REPLICA"]
-    loss={"L1":1,"L3":3,"L5":5}.get(replica,0)
+    loss={"L1":1,"L3":3,"L5":5,"W1":1}.get(replica,0)
     jitter=20 if loss in (3,5) else 0
     name="normal-down250" if not loss else f"normal-loss{loss}"+("-jitter20" if jitter else "")+"-down250"
     work=dict(name=name,direction="down",rate=250,loss=loss,jitter_ms=jitter)
     # Each runner has one sequential pair; different conditions run concurrently.
     CASES=[dict(base,**work,arm=arm,group=name,budget=work["rate"],
                 path_mode="bbr" if arm=="A" else "rust") for arm in "AB"]
+    if replica.startswith("Q0"):
+        # Both arms use identical Windows release; only Linux service changes.
+        name="normal-zero-server-service"
+        CASES=[dict(base,**work,arm=arm,group=name,budget=work["rate"],
+                    path_mode="rust",server_variant="frozen" if arm=="A" else "candidate")
+               for arm in "AB"]
+    elif replica=="W1":
+        # A 40-second causal trace, NOT a performance qualification pair.
+        SECONDS=40
+        CASES=[dict(base,**work,arm="B",group="normal-loss1-trace40",budget=work["rate"],
+                    path_mode="rust",server_variant="frozen",trace=True)]

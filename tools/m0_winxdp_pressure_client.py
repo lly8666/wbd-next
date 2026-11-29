@@ -150,7 +150,8 @@ def case(i):
             physical=route_for("192.0.2.2") if c["isolate"] else None
             expected=pin_underlay(d,owned)
             f=(d/"client.log").open("w");env=os.environ.copy()
-            if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal" and c.get("arm")=="B":env["WBD_M0_ACK_PROBE"]="2"
+            if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal" and c.get("path_mode")=="rust":env["WBD_M0_ACK_PROBE"]="2"
+            if c.get("trace"):env["WBD_M0_TRACE_RETRANS"]="1"
             p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=BIN,env=env)
             worker=threading.Thread(target=sample_windows_original_process,args=(p,d/"windows-cpu.jsonl",event),daemon=True);worker.start()
             t=time.monotonic()+30
@@ -355,7 +356,11 @@ def main():
                 r["tcp_wire"]=[l for l in s.splitlines() if "WBD_DUAL_TCP_WIRE role=client" in l]
                 r["tcp_native_service"]=receipt("WBD_WIN_TCP_SERVICE_STOP ")
                 native=r["native_tcp"]
-                r["pressure_valid"]=r["pressure_valid"] and ((bool(native) and native.get("local_attempts",0)>0 and native.get("parse_errors")==0 and bool(r["tcp_wire"])) if r["arm"]=="B" else not native)
+                r["pressure_valid"]=r["pressure_valid"] and ((bool(native) and native.get("local_attempts",0)>0 and native.get("parse_errors")==0 and bool(r["tcp_wire"])) if r.get("path_mode")=="rust" else not native)
+                if r.get("server_variant"):
+                    r["server_identity"]=r.get("server",{}).get("server_identity")
+                    r["server_ingress"]=r.get("server",{}).get("tcp_ingress")
+                    r["server_ingress_service"]=r.get("server",{}).get("tcp_ingress_service")
             if tune:
                 r["carrier_ok"]=r["tx"].get("published",0)>0 and r["tx"].get("published")==r["tx"].get("completed_before_close") and r["rx"].get("received",0)>0
                 r["pressure_valid"]=r["pressure_valid"] and r["carrier_ok"]
@@ -438,7 +443,7 @@ def main():
                     print(("WINXDP_NORMAL_TUNE_PAIR " if tune else "WINXDP_CARRIER_ABBA_PAIR ")+json.dumps(pair),flush=True)
                     save(OUT/("pair-"+r["group"]+".json"),pair)
             save(OUT/"summary.json",{"tested_release":os.environ.get("WBD_XDP_TESTED_DLL_SHA","bceefcd096c9a4b0301db46184210834f75775db"),"fixture_sha":os.environ["GITHUB_SHA"],"replica":os.environ["H2478_REPLICA"],"rows":rows})
-            print("WINXDP_PRESSURE_CASE "+json.dumps({k:r[k] for k in ("case","name","arm","group","carrier_ok","cpu_s_per_gib","binary_identity","direction","streams","rate","loss","profile","status","sent","received","rx_mbps","server_rx_mbps","flow_gaps_s","flow_tail","socket_sendbufs","socket_send_timeouts","steady_process_cpu_cores","server_rc","server_stop","server_path_ok","path_mode","splice_bbr_accepts","splice_stop","outer_netem","tx","rx","rx_queues","tx_lab","rx_lab","rx_peak_sampled","rx_slots","rx_pool","rss_map_before","reclaim_lab","wake_lab","cipher_lab","mechanism_exercised","pending_lab","steady_peak_working_set_bytes","steady_peak_private_bytes","policy","fec_ok","fec_receipts","traffic_ok","lab_ok","loss_observed","fatal","exact_hash","pressure_valid","kernel_counter_delta","native_tcp","tcp_wire","tcp_native_service","jitter_ms","error","server_error") if k in r}),flush=True)
+            print("WINXDP_PRESSURE_CASE "+json.dumps({k:r[k] for k in ("case","name","arm","group","carrier_ok","cpu_s_per_gib","binary_identity","direction","streams","rate","loss","profile","status","sent","received","rx_mbps","server_rx_mbps","flow_gaps_s","flow_tail","socket_sendbufs","socket_send_timeouts","steady_process_cpu_cores","server_rc","server_stop","server_path_ok","path_mode","splice_bbr_accepts","splice_stop","outer_netem","tx","rx","rx_queues","tx_lab","rx_lab","rx_peak_sampled","rx_slots","rx_pool","rss_map_before","reclaim_lab","wake_lab","cipher_lab","mechanism_exercised","pending_lab","steady_peak_working_set_bytes","steady_peak_private_bytes","policy","fec_ok","fec_receipts","traffic_ok","lab_ok","loss_observed","fatal","exact_hash","pressure_valid","kernel_counter_delta","native_tcp","tcp_wire","tcp_native_service","server_identity","server_ingress","server_ingress_service","jitter_ms","error","server_error") if k in r}),flush=True)
             if r.get("shape_clear_error") or not r.get("client_stop") or not r.get("server_stop") or r.get("underlay_cleanup_error") or r.get("isolation_cleanup_error"):
                 for pth in (SERVER/("case-"+str(i))/"server.log",SERVER/("case-"+str(i))/"source.log",d/"client.log"):
                     if pth.exists():

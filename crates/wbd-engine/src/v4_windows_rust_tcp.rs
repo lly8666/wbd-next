@@ -101,6 +101,15 @@ impl NormalTcp{
         if ip.len()>=40&&ip[0]==0x45&&ip[9]==6&&
             ip.len()==20+usize::from(ip[32]>>4)*4&&ip[33]&0x17==0x10{
             self.middle_ack_attempts+=1;self.middle_ack_copied+=u64::from(copied);
+            // Reuse existing retransmission trace, restricted to the main
+            // test flow. The actual attempt clock is before XDP submit,
+            // accepted-prefix receipt is recorded after submit returns.
+            #[cfg(feature="m0_v4_probe")]
+            if u16::from_be_bytes([ip[22],ip[23]])==5400&&crate::v4_rust_tcp::m0_trace_enabled(){
+                eprintln!("WBD_M0_RETRANS_TRACE event=win_ack_submit seq={} ack={} src={} dst={} at={:?} completed_at={:?} copied={}",
+                    u32::from_be_bytes(ip[24..28].try_into().unwrap()),u32::from_be_bytes(ip[28..32].try_into().unwrap()),
+                    u16::from_be_bytes([ip[20],ip[21]]),u16::from_be_bytes([ip[22],ip[23]]),at,Instant::now(),copied);
+            }
         }
         if let Some(a)=attempt(ip,at){
             self.middle_attempts+=1;self.middle_copied+=u64::from(copied);

@@ -575,7 +575,8 @@ def controlled_recovery():
     save(O/"summary.json",summary)
     if summary["status"]=="INCOMPLETE":raise SystemExit(2)
 
-try:
+if __name__=="__main__":
+  try:
     make()
     (O/"route-key.hex").write_text(hashlib.sha256(("DUAL-TCP"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
     (O/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
@@ -586,7 +587,7 @@ try:
     if os.environ.get("DUAL_TCP_MODE_SMOKE"):mode_smoke(os.environ["DUAL_TCP_MODE_SMOKE"])
     elif os.environ.get("DUAL_TCP_RECOVERY")=="1":controlled_recovery()
     else:functional()
-finally:
+  finally:
     for name in ("route-key.hex","users.json","key.pem","cert.pem"):
         (O/name).unlink(missing_ok=True)
     for n in reversed(N):subprocess.run(["ip","netns","del",n],check=False)

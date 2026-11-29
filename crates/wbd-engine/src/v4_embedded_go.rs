@@ -4499,7 +4499,7 @@ pub(crate) enum OriginalTunIngress{
     // before the original Normal/FEC seals it, never a second crypto path.
     Shared(SharedTunPacket),
     // Already authenticated and lease-admitted middle TCP, to the sole TX owner.
-    MiddleTcp(Vec<u8>),
+    MiddleTcp(Vec<u8>,Option<Instant>),
 }
 // PLAN028 real Linux process TUN ingress: exactly ONE kernel reader in this
 // process, independent of every session's duplicated Rust TUN *writer*.
@@ -8549,14 +8549,27 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut middle_offered=0u64;
             let mut middle_full=0u64;
             let mut middle_closed=0u64;
+            // Existing opt-in research probe only; one timestamp per 128
+            // authenticated inputs, no production clock call per packet.
+            let middle_diag=rx_server_side&&std::env::var_os("WBD_M0_ACK_PROBE").is_some();
+            let mut middle_diag_last=Instant::now();
             let mut native_tcp_input=|bytes:&[u8]|->bool{
                 let Some((sender,wake))=&native_tcp_rx else{return false};
                 middle_offered+=1;
-                match sender.try_send(OriginalTunIngress::MiddleTcp(bytes.to_vec())){
+                let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
+                let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes.to_vec(),at)){
                     Ok(())=>{wake.signal();true},
                     Err(TrySendError::Full(_))=>{middle_full+=1;false},
                     Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
+                };
+                if let Some(now)=at{
+                    if now.duration_since(middle_diag_last)>=Duration::from_secs(1){
+                        middle_diag_last=now;
+                        eprintln!("WBD_M0_TCP_INGRESS_LIVE generation={} at={:?} offered={} full={} disconnected={}",
+                            generation,now,middle_offered,middle_full,middle_closed);
+                    }
                 }
+                admitted
             };
             #[cfg(feature="fec2_product_record")]
             let mut rx_presentation_ack=OriginalPresentationAck::new(rx_anchor);
@@ -8816,6 +8829,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut ingress_first_service_turns=0u64;
             let mut ingress_turn_peak=0usize;
             let mut ingress_with_pending=0u64;
+            let mut middle_dequeued=0u64;
+            let mut middle_dwell_samples=0u64;
+            let mut middle_dwell_total_us=0u64;
+            let mut middle_dwell_max_us=0u64;
+            let mut middle_dwell_last=Instant::now();
             let mut publish_calls=0u64;
             let mut local_batch_max=0usize;
             let mut middle_batch_max=0usize;
@@ -8957,12 +8975,16 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // Above the soft watermark, drain output first; one
                         // normal owner event may exceed it, never drop frames.
                         // A failed try_recv immediately falls through to output.
-                        let output_first = if native_round_robin {
-                            // Complete the already-produced batch before another
-                            // core event. Every flow can produce at most one grant;
-                            // new ingress is considered as soon as those slots move.
+                        let output_first = if native_round_robin&&!(tx_server_side&&native_ingress_first) {
+                            // Preserve the selected client round-robin order.
                             true
-                        }else{!fair_native_turn||input_empty||input_turns>=32||tcp_out.len()>=64};
+                        }else{
+                            // Server: consume already-ready feedback before
+                            // another send grant, bounded by the EXISTING input
+                            // turn and generated-output watermark. No ACK
+                            // filtering, queue enlargement or wait-to-fill.
+                            !fair_native_turn||input_empty||input_turns>=32||tcp_out.len()>=64
+                        };
                         if let Some(frame)=tcp_out.front().filter(|_|output_first){
                             let loan=if let Some(slab)=tx_prefetched.pop(){Ok(slab)}else{let Ok(mut e)=tx_cell.lock()else{break};
                                 if e.phase!=PH_ACTIVE{break}
@@ -9018,7 +9040,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             ingress_with_pending+=u64::from(!tcp_out.is_empty());
                         }
                         let group=if local_ready_group{
-                            match &next{Ok(OriginalTunIngress::MiddleTcp(frame))=>native_ready_data_key(frame),_=>None}
+                            match &next{Ok(OriginalTunIngress::MiddleTcp(frame,_))=>native_ready_data_key(frame),_=>None}
                         }else{None};
                         if !local_ready.is_empty()&&group!=native_ready_data_key(&local_ready[0]){
                             let owner=native_tcp_owner.as_mut().expect("native local ready owner");
@@ -9027,8 +9049,20 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         match next{
                             Ok(OriginalTunIngress::Small(buf,n))=>tx_pending.push((buf,n)),
                             Ok(OriginalTunIngress::Jumbo(buf))=>jumbo_queue.push_back(buf),
-                            Ok(OriginalTunIngress::MiddleTcp(frame))=>{
+                            Ok(OriginalTunIngress::MiddleTcp(frame,queued_at))=>{
                                 let Some(owner)=native_tcp_owner.as_mut()else{continue};
+                                middle_dequeued+=1;
+                                if let Some(at)=queued_at{
+                                    let now=Instant::now();
+                                    let us=now.saturating_duration_since(at).as_micros() as u64;
+                                    middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);
+                                    middle_dwell_max_us=middle_dwell_max_us.max(us);
+                                    if now.duration_since(middle_dwell_last)>=Duration::from_secs(1){
+                                        middle_dwell_last=now;
+                                        eprintln!("WBD_M0_TCP_INGRESS_SERVICE generation={} at={:?} dequeued={} samples={} dwell_total_us={} dwell_max_us={} pending={}",
+                                            generation,now,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us,tcp_out.len());
+                                    }
+                                }
                                 match owner.middle(&frame){Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
                             },
                             Ok(OriginalTunIngress::Shared(buf))=>{
@@ -9392,6 +9426,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if native_edt{eprintln!("WBD_M0_TCP_EDT timed_copied={} max_delay_ns={} mode={} planned_copied={} group_heads={} max_group={}",edt_copied,edt_max_delay_ns,native_edt_mode,edt_planned,edt_group_heads,edt_group_max);}
                 if native_m4_clock{eprintln!("WBD_M0_TCP_M4_CLOCK copied={} not_proven_copied={} no_normal_pn={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);}
                 if local_gso_groups!=0||std::env::var_os("WBD_M0_LOCAL_TUN_GSO").as_deref()==Some(std::ffi::OsStr::new("1")){eprintln!("WBD_M0_LOCAL_TUN_GSO groups={} segments={}",local_gso_groups,local_gso_segments);}
+                eprintln!("WBD_M0_TCP_INGRESS_SERVICE_STOP generation={} dequeued={} samples={} dwell_total_us={} dwell_max_us={}",
+                    generation,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us);
                 eprintln!("WBD_M0_TCP_PUBLISH calls={} local_batch_max={} middle_batch_max={} pending_peak={} local_write_failed={} ingress_first={} ingress_turn_peak={} ingress_with_pending={} admission_drain_before_service={} ingress_first_service_turns={}",publish_calls,local_batch_max,middle_batch_max,pending_peak,local_write_failed,fair_native_turn,ingress_turn_peak,ingress_with_pending,native_round_robin,ingress_first_service_turns);
             }
             if let Some(logical)=&native_tcp_logical{
