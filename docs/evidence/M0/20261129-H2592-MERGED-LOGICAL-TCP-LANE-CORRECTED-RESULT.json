@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "harness_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "result": "FUNCTIONAL_PASS_NINE_LOCAL_NATIVE_LANE_CONTINUITY_CASES",
+  "run": 46265376707,
+  "scope": "Actual local Linux native veth, near-zero delay, 1460 outer MTU, zero actual netem drops, one 60s continuous TCP download at 50Mbps fixture source ceiling and one 100ms UDP echo socket. Two intentional SYN failure scenes separate. Source-specific successful job JSON receipts; artifact IDs retained, not independently downloaded here.",
+  "native_builds": {
+    "x86_64": {
+      "job": 141354061420,
+      "artifact": 15312585131
+    },
+    "aarch64": {
+      "job": 141354061715,
+      "artifact": 15311737004
+    }
+  },
+  "aggregate": {
+    "cases": 9,
+    "udp_sent": 5400,
+    "udp_received": 5400,
+    "lane_transitions": 61,
+    "all_tcp_sha_eof_match": true,
+    "all_joined_stop": true
+  },
+  "cases": [
+    {
+      "name": "normal",
+      "job": 141355380369,
+      "artifact": 15311607527,
+      "lane_transitions": 4,
+      "tcp_bytes": 360316928,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.10249727,
+      "old_exact_stops_before_app_end": 3,
+      "tcp_sha_eof_match": true,
+      "status": "PASS"
+    },
+    {
+      "name": "fixed6",
+      "job": 141355380277,
+      "artifact": 15312002554,
+      "lane_transitions": 3,
+      "tcp_bytes": 360382464,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.104046268,
+      "old_exact_stops_before_app_end": 3,
+      "tcp_sha_eof_match": true,
+      "status": "PASS"
+    },
+    {
+      "name": "auto",
+      "job": 141355380288,
+      "artifact": 15312486213,
+      "lane_transitions": 3,
+      "tcp_bytes": 361168896,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.156402178,
+      "old_exact_stops_before_app_end": 3,
+      "tcp_sha_eof_match": true,
+      "status": "PASS"
+    },
+    {
+      "name": "normal-failed-candidate-x86",
+      "job": 141355380340,
+      "artifact": 15312456303,
+      "lane_transitions": 3,
+      "tcp_bytes": 360316928,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.102105329,
+      "old_exact_stops_before_app_end": 2,
+      "tcp_sha_eof_match": true,
+      "status": "PASS"
+    },
+    {
+      "name": "game2-off",
+      "job": 141355380291,
+      "artifact": 15311114793,
+      "lane_transitions": 10,
+      "tcp_bytes": 360316928,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.101176119,
+      "old_exact_stops_before_app_end": null,
+      "tcp_sha_eof_match": true,
+      "status": "PASS"
+    },
+    {
+      "name": "game2-fixed6",
+      "job": 141355380262,
+      "artifact": 15312237068,
+      "lane_transitions": 10,
+      "tcp_bytes": 360316928,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.102047724,
+      "old_exact_stops_before_app_end": null,
+      "tcp_sha_eof_match": true,
+      "status": "PASS"
+    },
+    {
+      "name": "game4-off",
+      "job": 141355380334,
+      "artifact": 15312366532,
+      "lane_transitions": 10,
+      "tcp_bytes": 360316928,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.108236602,
+      "old_exact_stops_before_app_end": null,
+      "tcp_sha_eof_match": true,
+      "status": "PASS"
+    },
+    {
+      "name": "game4-fixed6",
+      "job": 141355380249,
+      "artifact": 15311957598,
+      "lane_transitions": 10,
+      "tcp_bytes": 360382464,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.108360789,
+      "old_exact_stops_before_app_end": null,
+      "tcp_sha_eof_match": true,
+      "status": "PASS"
+    },
+    {
+      "name": "game2-failed-candidate",
+      "job": 141355380286,
+      "artifact": 15312415877,
+      "lane_transitions": 8,
+      "tcp_bytes": 360316928,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.10109513,
+      "old_exact_stops_before_app_end": null,
+      "tcp_sha_eof_match": true,
+      "status": "PASS"
+    }
+  ],
+  "prior_failure": "docs/evidence/M0/20261129-H2592-MERGED-LOGICAL-TCP-LANE-FIRST-RESULT.json",
+  "new_acceptance": {
+    "harness_source": "213dc43323596a54839a6d7e203c4239b500bdcd",
+    "run": 46266708185,
+    "status": "IN_PROGRESS",
+    "oneway_ms": 200,
+    "netem_loss_pct": 0
+  },
+  "limitations": "No all-mode 200ms or historical noninferiority yet; no Windows Rust TCP, physical WAN, changed MTU, disconnected epoch, or full L2 CPU qualification."
+}
