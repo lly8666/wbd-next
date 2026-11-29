@@ -34,7 +34,7 @@ jobs:
         with: {persist-credentials: false}
       - name: Preflight duration fixture
         run: |
-          python3 -m py_compile tools/m0_dual_tcp_arm_weak_history.py tools/m0_dual_tcp_weak_relay.py tools/m0_dual_tcp_weak_history_60_app.py tools/m0_dual_tcp_long_app.py
+          python3 -m py_compile tools/m0_dual_tcp_arm_weak_history.py tools/m0_dual_tcp_weak_relay.py tools/m0_dual_tcp_weak_history_60_app.py tools/m0_dual_tcp_long_app.py tools/m0_dual_tcp_240_app.py
           bash -n tools/m0_dual_tcp_weak_relay_start.sh
           bash -n tools/m0_h2228_three_runner_case.sh
           python3 - <<'PY'
@@ -57,6 +57,7 @@ jobs:
             H) run=45985127583; source=bd36c2e19244a3fd6646c44342740a8a73f2f8e6; artifact=15191328068;;
             I) run=45925278759; source=9ede62e1aa3e2a1396c73d899f78e21db1db4920; artifact=15166476557;;
             J) run=45916282014; source=65aae40cdbd99c0a9957518db1748ad533181bdc; artifact=15162850992;;
+            N240|NREV240) run=46235608369; source=b6331f83d7a6949d15b280d6c40eeb242858f71a; artifact=15300195978;;
             SACK|SACKDIAG|SACKZERO) run=46210464068; source=04d9474eddb7921049df5bc03ed4ec7e2fdae0c6; artifact=15289313928;;
             TRACE|V3|LSACK|LSACKREV|LSACKDIAG|ACK120|ACKREV120|ACKDIAG120|BACKLOG120|PAWS120|PAWSREV120|PAWSFIX120|PAWSFIXREV120|ZBBR120|ZBBRREV120)
               qualified_native(){
@@ -269,6 +270,7 @@ jobs:
             I) source=9ede62e1aa3e2a1396c73d899f78e21db1db4920;;
             J) source=65aae40cdbd99c0a9957518db1748ad533181bdc;;
             TRACE|LSACK|LSACKREV|LSACKDIAG|ACK120|ACKREV120|ACKDIAG120|BACKLOG120|PAWS120|PAWSREV120|PAWSFIX120|PAWSFIXREV120|ZBBR120|ZBBRREV120) source="$GITHUB_SHA";;
+            N240|NREV240) source=b6331f83d7a6949d15b280d6c40eeb242858f71a;;
             SACK|SACKDIAG|SACKZERO) source=04d9474eddb7921049df5bc03ed4ec7e2fdae0c6;;
             V3) source="1c457813f843a3b05c13eb38eeea454d3bcca755";;
             *) exit 2;;
@@ -407,6 +409,7 @@ jobs:
             I) source=9ede62e1aa3e2a1396c73d899f78e21db1db4920;;
             J) source=65aae40cdbd99c0a9957518db1748ad533181bdc;;
             TRACE|LSACK|LSACKREV|LSACKDIAG|ACK120|ACKREV120|ACKDIAG120|BACKLOG120|PAWS120|PAWSREV120|PAWSFIX120|PAWSFIXREV120|ZBBR120|ZBBRREV120) source="$GITHUB_SHA";;
+            N240|NREV240) source=b6331f83d7a6949d15b280d6c40eeb242858f71a;;
             SACK|SACKDIAG|SACKZERO) source=04d9474eddb7921049df5bc03ed4ec7e2fdae0c6;;
             V3) source="1c457813f843a3b05c13eb38eeea454d3bcca755";;
             *) exit 2;;

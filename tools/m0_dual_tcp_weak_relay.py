@@ -6,13 +6,13 @@ import m0_h2228_three_runner_relay as h
 def impair(loss,delay,model):
     loss=float(loss);delay=int(delay)
     # H2228 relay_net installs a clean IID qdisc before any measured leg.
-    profiles=("internet","ge-fixed","ge-forward","iid-fixed","iid-jitter","iid-forward","iid-reverse","iid-ordered")
+    profiles=("internet","ge-fixed","ge-forward","iid-fixed","iid-jitter","iid-forward","iid-reverse","iid-ordered","ge-heavy","ge-severe","iid-heavy")
     h.guard((delay==0 and loss==0 and model in ("iid",*profiles)) or
-        (model in profiles and delay==200 and loss in (0.,1.,3.,5.)),"WEAK_PROFILE")
-    ge_enabled=model in ("internet","ge-fixed","ge-forward")
-    jitter_by_role={"internet":(15,10),"ge-forward":(15,0),"iid-jitter":(15,10),"iid-forward":(15,0),"iid-reverse":(0,10),"iid-ordered":(15,10)}.get(model,(0,0))
+        (model in profiles and delay==200 and loss in (0.,1.,3.,5.,10.)),"WEAK_PROFILE")
+    ge_enabled=model in ("internet","ge-fixed","ge-forward","ge-heavy","ge-severe")
+    jitter_by_role={"ge-heavy":(40,30),"ge-severe":(80,60),"iid-heavy":(40,30),"internet":(15,10),"ge-forward":(15,0),"iid-jitter":(15,10),"iid-forward":(15,0),"iid-reverse":(0,10),"iid-ordered":(15,10)}.get(model,(0,0))
     ordered=model=="iid-ordered"
-    # Dedicated 1/3/5 set; the historical helper excludes 3%.
+    # Dedicated 1/3/5/10 set; the historical helper excludes 3%.
     # Same stationary GE equation, not an altered loss distribution.
     ge=None
     if loss and ge_enabled:

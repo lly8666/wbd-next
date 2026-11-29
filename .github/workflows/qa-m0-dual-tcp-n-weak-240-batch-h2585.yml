@@ -1,0 +1,42 @@
+name: M0 H2585 frozen N versus splice 240s strong weak network
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-n-weak-240-batch-h2585.yml']
+permissions: {contents: read, actions: read, id-token: write}
+concurrency:
+  group: m0-h2585-n-weak-240
+  cancel-in-progress: false
+jobs:
+  paired:
+    name: ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {scenario: W3-fixed, suffix: '-w3-1', arm: N240, network: ge-fixed, loss: 3}
+          - {scenario: W3-moderate, suffix: '-w3-2', arm: NREV240, network: internet, loss: 3}
+          - {scenario: W3-heavy, suffix: '-w3-3', arm: N240, network: ge-heavy, loss: 3}
+          - {scenario: W3-severe, suffix: '-w3-4', arm: NREV240, network: ge-severe, loss: 3}
+          - {scenario: W3-iid-heavy, suffix: '-w3-5', arm: N240, network: iid-heavy, loss: 3}
+          - {scenario: W3-heavy-reverse, suffix: '-w3-6', arm: NREV240, network: ge-heavy, loss: 3}
+          - {scenario: W5-fixed, suffix: '-w5-1', arm: NREV240, network: ge-fixed, loss: 5}
+          - {scenario: W5-moderate, suffix: '-w5-2', arm: N240, network: internet, loss: 5}
+          - {scenario: W5-heavy, suffix: '-w5-3', arm: NREV240, network: ge-heavy, loss: 5}
+          - {scenario: W5-severe, suffix: '-w5-4', arm: N240, network: ge-severe, loss: 5}
+          - {scenario: W5-iid-heavy, suffix: '-w5-5', arm: NREV240, network: iid-heavy, loss: 5}
+          - {scenario: W5-heavy-reverse, suffix: '-w5-6', arm: N240, network: ge-heavy, loss: 5}
+          - {scenario: W10-fixed, suffix: '-w10-1', arm: N240, network: ge-fixed, loss: 10}
+          - {scenario: W10-moderate, suffix: '-w10-2', arm: NREV240, network: internet, loss: 10}
+          - {scenario: W10-heavy, suffix: '-w10-3', arm: N240, network: ge-heavy, loss: 10}
+          - {scenario: W10-severe, suffix: '-w10-4', arm: NREV240, network: ge-severe, loss: 10}
+          - {scenario: W10-iid-heavy, suffix: '-w10-5', arm: N240, network: iid-heavy, loss: 10}
+          - {scenario: W10-heavy-reverse, suffix: '-w10-6', arm: NREV240, network: ge-heavy, loss: 10}
+    uses: ./.github/workflows/qa-m0-dual-tcp-weak-history.yml
+    with:
+      arm: ${{ matrix.arm }}
+      loss: ${{ matrix.loss }}
+      network: ${{ matrix.network }}
+      suffix: ${{ matrix.suffix }}
+    secrets: inherit

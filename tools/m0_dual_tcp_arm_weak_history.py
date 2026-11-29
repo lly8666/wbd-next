@@ -13,17 +13,20 @@ N=h.NODE;ORIGIN=fixture.ORIGIN
 ARM=os.environ["WBD_M0_WEAK_ARM"]
 LOSS=float(os.environ["WBD_M0_WEAK_LOSS"])
 NET=os.environ.get("WBD_M0_WEAK_NET","internet")
-assert NET in ("internet","ge-fixed","ge-forward","iid-fixed","iid-jitter","iid-forward","iid-reverse","iid-ordered")
+assert NET in ("internet","ge-fixed","ge-forward","iid-fixed","iid-jitter","iid-forward","iid-reverse","iid-ordered","ge-heavy","ge-severe","iid-heavy")
+N240_ARMS=("N240","NREV240")
+N240_JITTER={"ge-fixed":(0,0),"internet":(15,10),"ge-heavy":(40,30),"ge-severe":(80,60),"iid-heavy":(40,30)}
+if ARM in N240_ARMS:assert NET in N240_JITTER and LOSS in (3.,5.,10.)
 PAWS_ARMS=("PAWS120","PAWSREV120")
-BBR_RETEST_ARMS=("ZBBR120","ZBBRREV120")
+BBR_RETEST_ARMS=("ZBBR120","ZBBRREV120",*N240_ARMS)
 PAWS_FIX_ARMS=("PAWSFIX120","PAWSFIXREV120",*BBR_RETEST_ARMS)
 ACK120_ARMS=("ACK120","ACKREV120","ACKDIAG120",*PAWS_ARMS,*PAWS_FIX_ARMS)
 LINUX_SACK_ARMS=("LSACK","LSACKREV","LSACKDIAG",*ACK120_ARMS)
 SACK_ARMS=("SACK","SACKDIAG","SACKZERO",*LINUX_SACK_ARMS)
 SACK_LEGS=("R","S","F1","X","L","Q","P","Z","N","Y")
-assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3","BACKLOG120",*SACK_ARMS) and LOSS in (0.,1.,3.,5.)
-ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A","R","S","F1","X"),"SACKDIAG":("A","R","S","F1","X"),"SACKZERO":("A","R","F1"),"LSACK":("A","R","L"),"LSACKREV":("A","L","R"),"LSACKDIAG":("A","R","L"),"ACK120":("A","L","Q"),"ACKREV120":("A","Q","L"),"ACKDIAG120":("A","L","Q"),"BACKLOG120":("A","A0"),"PAWS120":("A","P","Q"),"PAWSREV120":("A","Q","P"),"PAWSFIX120":("A","Q","Z"),"PAWSFIXREV120":("A","Z","Q"),"ZBBR120":("A","Z","N","Y"),"ZBBRREV120":("A","Y","N","Z")}.get(ARM,("A",ARM))
-DURATION=120 if ARM in (*ACK120_ARMS,"BACKLOG120") else 180 if ARM in ("ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) else 60
+assert ARM in ("B","C","D","ABC","E","F","G","H","I","J","ABK","M","TRACE","V3","BACKLOG120",*SACK_ARMS) and LOSS in ((3.,5.,10.) if ARM in N240_ARMS else (0.,1.,3.,5.))
+ORDER={"ABC":("A","B","C"),"ABK":("A","B","K"),"M":("A","B"),"TRACE":("A","T","U"),"V3":("A","V","W"),"SACK":("A","R","S","F1","X"),"SACKDIAG":("A","R","S","F1","X"),"SACKZERO":("A","R","F1"),"LSACK":("A","R","L"),"LSACKREV":("A","L","R"),"LSACKDIAG":("A","R","L"),"ACK120":("A","L","Q"),"ACKREV120":("A","Q","L"),"ACKDIAG120":("A","L","Q"),"BACKLOG120":("A","A0"),"PAWS120":("A","P","Q"),"PAWSREV120":("A","Q","P"),"PAWSFIX120":("A","Q","Z"),"PAWSFIXREV120":("A","Z","Q"),"ZBBR120":("A","Z","N","Y"),"ZBBRREV120":("A","Y","N","Z"),"N240":("A","N"),"NREV240":("N","A")}.get(ARM,("A",ARM))
+DURATION=240 if ARM in N240_ARMS else 120 if ARM in (*ACK120_ARMS,"BACKLOG120") else 180 if ARM in ("ABC","E","F","G","H","I","J","ABK","M","TRACE","V3",*SACK_ARMS) else 60
 CASES=tuple(range(len(ORDER)))
 PROFILES={"A":"frozen-linux-kernel-bbr-splice","A0":"same-splice-client-backlog-ack-defer-off",
     "B":"H2537-service-epoch-reference-bbr1-unseeded",
@@ -58,7 +61,8 @@ PRODUCT_SOURCE={"B":"172fca30ceb2ed9b0840465d5d24ab7b009bc13d",
     "V":"1c457813f843a3b05c13eb38eeea454d3bcca755","W":os.environ["GITHUB_SHA"],
     **{k:(os.environ["GITHUB_SHA"] if ARM in LINUX_SACK_ARMS else "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6") for k in SACK_LEGS}}
 BASELINE_SOURCE="26b11e2da236e909b73f461964c52d5a86d42dca"
-SOURCES={"A":BASELINE_SOURCE,**{k:(BASELINE_SOURCE if k=="A0" else PRODUCT_SOURCE[k]) for k in ORDER[1:]}}
+if ARM in N240_ARMS:PRODUCT_SOURCE["N"]="b6331f83d7a6949d15b280d6c40eeb242858f71a"
+SOURCES={k:(BASELINE_SOURCE if k in ("A","A0") else PRODUCT_SOURCE[k]) for k in ORDER}
 def dual(i):return i>=0 and ORDER[i] not in ("A","A0")
 def splice(i):return i>=0 and ORDER[i] in ("A","A0")
 def loss_for(i):return LOSS
@@ -85,7 +89,7 @@ def profile_env(k,server):
     seed=["WBD_M0_BBR3_INITIAL_600M=1"] if k in ("D","V","W") else (["WBD_M0_BBR1_INITIAL_600M=1"] if k=="C" else [])
     return ["WBD_M0_MIDDLE_CC="+cc]+(["WBD_M0_TRACE_RETRANS="+("1" if k=="U" else "0"),"WBD_M0_NATIVE_EDT=0","WBD_M0_LOCAL_READY_GROUP=0"] if ARM in ("TRACE","V3") else [])+(["WBD_M0_RACK_KEEP_WINDOW="+("1" if k=="K" and server else "0")] if ARM=="ABK" else [])+(["WBD_M0_LINUX_PARITY=1"] if k in ("I","J") else [])+seed+(["WBD_M0_NATIVE_FEEDBACK=service"] if server and k not in ("E","F","G","H","I","J") else [])
 def app_args(i,role):
-    return [sys.executable,str(ROOT/"tools"/("m0_dual_tcp_long_app.py" if DURATION in (120,180) else "m0_dual_tcp_weak_history_60_app.py")),role,
+    return [sys.executable,str(ROOT/"tools"/("m0_dual_tcp_240_app.py" if DURATION==240 else "m0_dual_tcp_long_app.py" if DURATION in (120,180) else "m0_dual_tcp_weak_history_60_app.py")),role,
             str(PORT if i>=0 else 5202),TARGET if i>=0 else "10.248.82.2",str(DURATION)]
 def set_cc(ns,i):
     cc=cc_for(i)
@@ -113,7 +117,12 @@ def manifests():
     assert len({v["manifest_sha256"] for v in rows.values()})==len(set(SOURCES.values()))
     if ARM=="ABK":assert rows["B"]==rows["K"]
     if ARM=="TRACE":assert rows["T"]==rows["U"]
-    if ARM in SACK_ARMS:assert all(rows[k]==rows[ORDER[1]] for k in ORDER[1:])
+    if ARM in SACK_ARMS:
+        rust=[k for k in ORDER if k not in ("A","A0")]
+        assert all(rows[k]==rows[rust[0]] for k in rust)
+    if ARM in N240_ARMS:
+        assert rows["A"]["manifest_sha256"]=="a15c4ecebe8afff2302c845f355efef1af71a7392cc904822feceb3cb6f4459f"
+        assert rows["N"]["manifest_sha256"]=="ad76c46060432943352a6faa763e432517755abb1f158323f7b19ee4c71a5621"
     save(OUT/"builds.json",rows)
     return rows
 def spawn(key,ns,log,*args):
@@ -423,7 +432,10 @@ def client_case(i):
             (d/"route.txt").write_text(route)
             receipt=shape(loss_for(i),200,network_for(i))
             save(d/"shape.json",receipt)
-            if ARM in (*PAWS_ARMS,*PAWS_FIX_ARMS):
+            if ARM in N240_ARMS:
+                fwd,rev=N240_JITTER[NET]
+                assert receipt["loss_target_pct"]==LOSS and receipt["one_way_added_delay_ms"]==200 and bool(receipt["gilbert"])==(NET!="iid-heavy") and receipt["jitter_ms_by_egress"]=={"client":fwd,"server":rev},receipt
+            elif ARM in (*PAWS_ARMS,*PAWS_FIX_ARMS):
                 assert receipt["gilbert"] and receipt["jitter_ms_by_egress"]=={"client":15,"server":0 if network_for(i)=="ge-forward" else 10},receipt
             time.sleep(.6)
         else:save(d/"shape.json",shape(0,200));time.sleep(.6)
@@ -456,7 +468,7 @@ def client_case(i):
                         try:sample[name]=read()
                         except Exception as e:sample[name+"_error"]=repr(e)
                     save(d/("live-"+str(at)+".json"),sample)
-                p.wait(timeout=max(1,270-(time.monotonic()-t)))
+                p.wait(timeout=max(1,(360 if DURATION==240 else 270)-(time.monotonic()-t)))
             finally:
                 if p.poll() is None:p.kill();p.wait()
         row["end_wall_ns"]=time.time_ns()
@@ -546,9 +558,9 @@ def client():
         summary={"source_sha":os.environ["GITHUB_SHA"],"product_sources":SOURCES,"run_id":os.environ["GITHUB_RUN_ID"],"scenario_suffix":os.environ.get("WBD_M0_WEAK_SUFFIX",""),
             "real_three_runner_l3_relay":True,"all_three_distinct_native_machines":distinct,"architecture":"aarch64","added_rtt_ms":400,
             "planned_source_seconds":DURATION,"application_offer":"saturated","outer_mtu":1160,"product_tun_fq_maxrate_mbps":0,
-            "initial_rust_bbr_pacing_bytes_s":({k:75000000 if k in ("C","N") else None for k in ORDER[1:]} if ARM in ("ABC",*BBR_RETEST_ARMS) else ({"V":75000000,"W":75000000} if ARM=="V3" else (75000000 if ARM in ("C","D") else None))),"kernel_cc":"bbr","server_native_feedback_mode":0 if ARM in ("E","F","G","H","I","J") else 2,"client_native_feedback_mode":0,
-            "loss_target_pct_per_direction":LOSS,"loss_model":"Gilbert-Elliott" if NET in ("internet","ge-fixed","ge-forward") else "IID","jitter_model":{"internet":"paretonormal 50% corr; 15/10ms; time-sorted netem","ge-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-jitter":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-reverse":"paretonormal 50% corr; 0/10ms; time-sorted netem","iid-ordered":"paretonormal 50% corr; 15/10ms; 10gbit netem rate deadline clamp"}.get(NET,"fixed delay"),"network_profile":("per-arm" if ARM in PAWS_ARMS else NET),"network_profile_by_arm":{k:network_for(i) for i,k in enumerate(ORDER)},
-            "edt_product_enabled_by_arm":{k:False for k in ORDER},"endpoint_wan_qdisc":"fq all arms","server_middle_ack_ratio":2,"client_middle_ack_ratio_by_arm":{k:int(ack_for(k)) for k in ORDER[1:]},"client_ready_group_by_arm":{k:False for k in ORDER},"order":list(ORDER),**({"server_rack_keep_reo_window_by_arm":{"B":False,"K":True},"client_rack_keep_reo_window_by_arm":{"B":False,"K":False}} if ARM=="ABK" else {}),"profiles":{k:PROFILES[k] for k in SOURCES},
+            "initial_rust_bbr_pacing_bytes_s":({k:75000000 if k in ("C","N") else None for k in ORDER if k not in ("A","A0")} if ARM in ("ABC",*BBR_RETEST_ARMS) else ({"V":75000000,"W":75000000} if ARM=="V3" else (75000000 if ARM in ("C","D") else None))),"kernel_cc":"bbr","server_native_feedback_mode":0 if ARM in ("E","F","G","H","I","J") else 2,"client_native_feedback_mode":0,
+            "loss_target_pct_per_direction":LOSS,"loss_model":"Gilbert-Elliott" if NET in ("internet","ge-fixed","ge-forward","ge-heavy","ge-severe") else "IID","jitter_model":{"ge-heavy":"paretonormal 50% corr; 40/30ms; time-sorted netem","ge-severe":"paretonormal 50% corr; 80/60ms; time-sorted netem","iid-heavy":"paretonormal 50% corr; 40/30ms; time-sorted netem","internet":"paretonormal 50% corr; 15/10ms; time-sorted netem","ge-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-jitter":"paretonormal 50% corr; 15/10ms; time-sorted netem","iid-forward":"paretonormal 50% corr; 15/0ms; time-sorted netem","iid-reverse":"paretonormal 50% corr; 0/10ms; time-sorted netem","iid-ordered":"paretonormal 50% corr; 15/10ms; 10gbit netem rate deadline clamp"}.get(NET,"fixed delay"),"network_profile":("per-arm" if ARM in PAWS_ARMS else NET),"network_profile_by_arm":{k:network_for(i) for i,k in enumerate(ORDER)},
+            "edt_product_enabled_by_arm":{k:False for k in ORDER},"endpoint_wan_qdisc":"fq all arms","server_middle_ack_ratio":2,"client_middle_ack_ratio_by_arm":{k:int(ack_for(k)) for k in ORDER if k not in ("A","A0")},"client_ready_group_by_arm":{k:False for k in ORDER},"order":list(ORDER),**({"server_rack_keep_reo_window_by_arm":{"B":False,"K":True},"client_rack_keep_reo_window_by_arm":{"B":False,"K":False}} if ARM=="ABK" else {}),"profiles":{k:PROFILES[k] for k in SOURCES},
             "status":("MEASURED_SACK_FACTOR" if ARM in (*SACK_ARMS,"BACKLOG120") else ("MEASURED_WEAK_HISTORY_ABC" if ARM=="ABC" else ("MEASURED_WEAK_HISTORY_ABK" if ARM=="ABK" else ("MEASURED_WEAK_HISTORY_TRACE" if ARM=="TRACE" else ("MEASURED_WEAK_HISTORY_V3" if ARM=="V3" else ("MEASURED_WEAK_HISTORY_AB_LIVE_ONLY" if ARM in ("I","J") else "MEASURED_WEAK_HISTORY_AB")))))) if complete else "INCOMPLETE","rows":rows}
         save(OUT/"summary.json",summary)
     finally:
