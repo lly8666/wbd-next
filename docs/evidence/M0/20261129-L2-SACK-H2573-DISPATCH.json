@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "source": "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6",
+  "predecessor": "c4e1b6ba0135cbcf66f7618993fa18f7cc7f5dff",
+  "frozen_splice": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native_build": 46210464068,
+  "arms": {
+    "A": "frozen kernel splice",
+    "R": {
+      "compress": true,
+      "rotate": false
+    },
+    "S": {
+      "compress": false,
+      "rotate": false
+    },
+    "F1": {
+      "compress": true,
+      "rotate": true
+    },
+    "X": {
+      "compress": false,
+      "rotate": true
+    }
+  },
+  "runs": [
+    {
+      "id": 46210464167,
+      "case": "S1",
+      "profile": "iid-forward",
+      "loss_pct": 1,
+      "sample": false,
+      "order": [
+        "A",
+        "R",
+        "S",
+        "F1",
+        "X"
+      ]
+    },
+    {
+      "id": 46210464134,
+      "case": "S2",
+      "profile": "internet",
+      "loss_pct": 1,
+      "sample": false,
+      "order": [
+        "A",
+        "R",
+        "S",
+        "F1",
+        "X"
+      ]
+    },
+    {
+      "id": 46210464113,
+      "case": "S3",
+      "profile": "iid-fixed",
+      "loss_pct": 1,
+      "sample": false,
+      "order": [
+        "A",
+        "R",
+        "S",
+        "F1",
+        "X"
+      ]
+    },
+    {
+      "id": 46210464095,
+      "case": "S4",
+      "profile": "iid-forward",
+      "loss_pct": 1,
+      "sample": true,
+      "order": [
+        "A",
+        "R",
+        "S",
+        "F1",
+        "X"
+      ]
+    },
+    {
+      "id": 46210464112,
+      "case": "S5",
+      "profile": "iid-forward",
+      "loss_pct": 0,
+      "sample": true,
+      "order": [
+        "A",
+        "R",
+        "F1"
+      ]
+    }
+  ],
+  "scope": "23 total sequential legs inside five separate same-three ARM jobs; 180s per leg, 400ms added RTT, Normal1160 repair ON, ACK2, unseeded BBR1; client Middle only altered compression/rotation; server 1/0. One exact native build. Sparse diagnostics 1/2048 up to eight pending, not all packets; same binary, no dense trace. No outer or default changes.",
+  "limits": "All five workflow IDs and native run observed; no new results accepted, native and Python preflight not yet verified. Fixed within-job order and stochastic no-seed paths. Diagnostic delay is actual ACK assembly coverage, not delivery to peer; unique sender scoreboard samples separately matched. Incomplete/evicted and skipped samples retained. No assumption of zero actual drops or no diagnostic perturbation."
+}
