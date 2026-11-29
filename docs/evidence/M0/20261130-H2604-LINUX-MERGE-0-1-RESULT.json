@@ -1,0 +1,339 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "2798bb654e46d39fe7898aa526f852d43f309a1c",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run": 46316870515,
+  "scope": "Exact three-source ARM native Linux comparison; fixture source is not a product source; product sources listed per arm. Six measured business legs, single ordered sample per condition/source; performance regression signal, not causal qualification.",
+  "product_sources": {
+    "PRE": "1c207414ad859dc05c4d481e1570171f34861176",
+    "MERGED": "61347383504b1b4d1e6d868dabbce166f01980c0",
+    "POST": "f3cbdccc9b66d3df109d0374fa2be85946b873ea"
+  },
+  "governance_runs": [
+    46316870418,
+    46316870577,
+    46316925431
+  ],
+  "artifacts": [
+    {
+      "id": 15331774590,
+      "role": "0-client",
+      "sha256": "02c5a8aa2a38be461b571ec65bf209dc32c1b293745cea8bbaf29f42544da924",
+      "crc_ok": true,
+      "path_sample_valid": true
+    },
+    {
+      "id": 15332532208,
+      "role": "0-server",
+      "sha256": "9ea0e3e71b1c03d241f579bdbb180ad94c4b007cfc3aefd8bf4f1952a7e54831",
+      "crc_ok": true,
+      "path_sample_valid": true
+    },
+    {
+      "id": 15332537256,
+      "role": "0-relay",
+      "sha256": "05a8533103d5391f741e8752775b44713ec20095d4a808db113967c51841a746",
+      "crc_ok": true,
+      "path_sample_valid": true
+    },
+    {
+      "id": 15333155618,
+      "role": "1-client",
+      "sha256": "8b18158bd3ca673fddd2843406b56a2a187ed2f1b72c90250271133b45f4bcca",
+      "crc_ok": true,
+      "path_sample_valid": true
+    },
+    {
+      "id": 15332652012,
+      "role": "1-server",
+      "sha256": "18ef98f1877e2629a0f09dc56abb71320965a13da40fee7d257763f4e2d19ca9",
+      "crc_ok": true,
+      "path_sample_valid": true
+    },
+    {
+      "id": 15332397759,
+      "role": "1-relay",
+      "sha256": "0d02479f8c244ab0828e05db89e6e25858e5547d263631ac1c7563a6115d5a97",
+      "crc_ok": true,
+      "path_sample_valid": true
+    }
+  ],
+  "scope_conditions": {
+    "isa": "aarch64",
+    "mode": "normal",
+    "outer_mtu": 1160,
+    "repair": "on",
+    "added_rtt_ms": 400,
+    "source_seconds": 180,
+    "loss_model": "IID fixed delay",
+    "order": [
+      "PRE",
+      "MERGED",
+      "POST"
+    ],
+    "measured_ping_avg_ms": {
+      "zero": [
+        482.076,
+        482.082,
+        482.329
+      ],
+      "loss1": [
+        511.233,
+        511.053,
+        511.495
+      ]
+    },
+    "actual_loss_ratios_percent": {
+      "zero": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "loss1": [
+        [
+          0.9990386333723358,
+          0.995148650329643
+        ],
+        [
+          0.9953002899556855,
+          1.0146257756848973
+        ],
+        [
+          0.992427903979378,
+          1.011417033547184
+        ]
+      ]
+    }
+  },
+  "rows": [
+    {
+      "loss": 0,
+      "arm": "PRE",
+      "product_source": "1c207414ad859dc05c4d481e1570171f34861176",
+      "mbps": 271.162037613552,
+      "bytes": 6147604480,
+      "seconds": 181.370653034,
+      "cpu_client": 19.352350087948405,
+      "cpu_server": 18.304388891850117,
+      "client_full": 0,
+      "server_full": 0,
+      "forward_drops": 0,
+      "reverse_drops": 0,
+      "retrans_ratio": 0.0005408442892322163,
+      "timeouts": 1,
+      "window30_mbps": [
+        138.34,
+        331.88,
+        319.45,
+        161.12,
+        345.54,
+        333.76
+      ],
+      "first180_mbps": 271.68394884444444,
+      "hash_match": true,
+      "eof": true,
+      "client_stop": true,
+      "server_stop": true,
+      "bulk_retired": true,
+      "endpoint_direct": true,
+      "profile_valid": true,
+      "edt_gso_valid": true,
+      "fq_drained": true,
+      "independent_server_result_match": true
+    },
+    {
+      "loss": 0,
+      "arm": "MERGED",
+      "product_source": "61347383504b1b4d1e6d868dabbce166f01980c0",
+      "mbps": 347.11584653646844,
+      "bytes": 7854555136,
+      "seconds": 181.024409329,
+      "cpu_client": 16.516465277719835,
+      "cpu_server": 16.88693060550183,
+      "client_full": 2334,
+      "server_full": 0,
+      "forward_drops": 0,
+      "reverse_drops": 0,
+      "retrans_ratio": 0.0019046590406899685,
+      "timeouts": 0,
+      "window30_mbps": [
+        314.92,
+        350.53,
+        355.68,
+        368.56,
+        361.32,
+        342.85
+      ],
+      "first180_mbps": 348.97672453333337,
+      "hash_match": true,
+      "eof": true,
+      "client_stop": true,
+      "server_stop": true,
+      "bulk_retired": true,
+      "endpoint_direct": true,
+      "profile_valid": true,
+      "edt_gso_valid": true,
+      "fq_drained": true,
+      "independent_server_result_match": true
+    },
+    {
+      "loss": 0,
+      "arm": "POST",
+      "product_source": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+      "mbps": 348.901,
+      "bytes": 7894990848,
+      "seconds": 181.025347274,
+      "cpu_client": 16.07,
+      "cpu_server": 16.858,
+      "client_full": 0,
+      "server_full": 0,
+      "forward_drops": 0,
+      "reverse_drops": 0,
+      "retrans_ratio": 0.0018834073586719725,
+      "timeouts": 0,
+      "window30_mbps": [
+        302.18,
+        362.96,
+        373.46,
+        359.2,
+        341.82,
+        364.9
+      ],
+      "first180_mbps": 350.75403684444444,
+      "hash_match": true,
+      "eof": true,
+      "client_stop": true,
+      "server_stop": true,
+      "bulk_retired": true,
+      "endpoint_direct": true,
+      "profile_valid": true,
+      "edt_gso_valid": true,
+      "fq_drained": true,
+      "independent_server_result_match": true
+    },
+    {
+      "loss": 1,
+      "arm": "PRE",
+      "product_source": "1c207414ad859dc05c4d481e1570171f34861176",
+      "mbps": 166.279,
+      "bytes": 3804233728,
+      "seconds": 183.029469612,
+      "cpu_client": 19.134,
+      "cpu_server": 17.804,
+      "client_full": 708,
+      "server_full": 0,
+      "forward_drops": 38294,
+      "reverse_drops": 2000,
+      "retrans_ratio": 0.010473847161517738,
+      "timeouts": 6,
+      "window30_mbps": [
+        129.95,
+        163.83,
+        164.22,
+        183.63,
+        175.51,
+        182.53
+      ],
+      "first180_mbps": 166.6110968888889,
+      "hash_match": true,
+      "eof": true,
+      "client_stop": true,
+      "server_stop": true,
+      "bulk_retired": true,
+      "endpoint_direct": true,
+      "profile_valid": true,
+      "edt_gso_valid": true,
+      "fq_drained": true,
+      "independent_server_result_match": true
+    },
+    {
+      "loss": 1,
+      "arm": "MERGED",
+      "product_source": "61347383504b1b4d1e6d868dabbce166f01980c0",
+      "mbps": 140.854,
+      "bytes": 3208970240,
+      "seconds": 182.258361268,
+      "cpu_client": 21.579,
+      "cpu_server": 19.357,
+      "client_full": 95,
+      "server_full": 0,
+      "forward_drops": 32057,
+      "reverse_drops": 2034,
+      "retrans_ratio": 0.00988713140243306,
+      "timeouts": 2,
+      "window30_mbps": [
+        81.82,
+        119.98,
+        141.16,
+        145.35,
+        172.47,
+        182.74
+      ],
+      "first180_mbps": 140.5866356888889,
+      "hash_match": true,
+      "eof": true,
+      "client_stop": true,
+      "server_stop": true,
+      "bulk_retired": true,
+      "endpoint_direct": true,
+      "profile_valid": true,
+      "edt_gso_valid": true,
+      "fq_drained": true,
+      "independent_server_result_match": true
+    },
+    {
+      "loss": 1,
+      "arm": "POST",
+      "product_source": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+      "mbps": 83.67446326269231,
+      "bytes": 1929576448,
+      "seconds": 184.484142259,
+      "cpu_client": 25.853365485854024,
+      "cpu_server": 22.31424786876337,
+      "client_full": 0,
+      "server_full": 0,
+      "forward_drops": 19096,
+      "reverse_drops": 1638,
+      "retrans_ratio": 0.009719570678284155,
+      "timeouts": 4,
+      "window30_mbps": [
+        30.14,
+        50.04,
+        59.24,
+        74.8,
+        115.48,
+        174.18
+      ],
+      "first180_mbps": 83.97933795555556,
+      "hash_match": true,
+      "eof": true,
+      "client_stop": true,
+      "server_stop": true,
+      "bulk_retired": true,
+      "endpoint_direct": true,
+      "profile_valid": true,
+      "edt_gso_valid": true,
+      "fq_drained": true,
+      "independent_server_result_match": true
+    }
+  ],
+  "limitations": [
+    "CPU/throughput values rounded in some rows; original artifacts authoritative",
+    "One fixed PRE/MERGED/POST order per loss condition; stochastic loss draws and host/path time-varying capacity not controlled by repeats",
+    "Separate host triplet across loss conditions; added RTT not actual RTT",
+    "No historical merge causality proven; no Windows performance acceptance"
+  ],
+  "decision": "Functional comparison PASS; zero loss no measured regression; 1% material early growth regression signal strongest after merge. Keep product parity OPEN. Next reverse/order-balanced repeated matched 1% comparison; inspect merge and post-merge diffs before intervention."
+}
