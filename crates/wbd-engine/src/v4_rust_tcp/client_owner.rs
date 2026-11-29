@@ -130,7 +130,7 @@ impl ClientOwner{
             wall_ns,"client",self.flows.len(),self.deadlines.len(),self.local_in,self.local_out,self.middle_in,self.middle_out);
         for (&id,entry) in &self.flows {
             eprintln!("WBD_M0_TCP_FLOW wall_ns={} id={} tuple={:?} interest={} deadline_in_us={:?}",
-                wall_ns,id,entry.tuple,entry.interest,entry.deadline.map(|d|d.saturating_duration_since(now).as_micros()));
+                wall_ns,id,entry.tuple,0,entry.deadline.map(|d|d.saturating_duration_since(now).as_micros()));
             entry.flow.probe(id,wall_ns);
         }
     }

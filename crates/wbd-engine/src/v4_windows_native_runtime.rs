@@ -12,7 +12,7 @@
  use crate::v4_windows_native_dns_tunnel::TunnelDnsMap;
  #[path="v4_windows_rust_tcp.rs"]
  mod rust_tcp;
- use rust_tcp::{NormalTcp,TcpRx};
+ use self::rust_tcp::{NormalTcp,TcpRx};
  use crate::v4_windows_native_tcp_direct::{reply_qpc_now,reply_qpc_frequency};
  use crate::v4_client_startup_padding::StartupMode;
  use std::time::Duration;
@@ -2585,22 +2585,22 @@ fn stage_sources(
      }
      #[test]
      fn plan029_direct_only_full_ingress_quantum_is_not_idle(){
-         let full=StageWork{tunnel:0,captured:BATCH,direct:BATCH};
+         let full=StageWork{tunnel:0,captured:BATCH,direct:BATCH,tcp:0};
          assert_eq!(full.tunnel,0);
          assert!(full.quantum_full());
-         assert!(!StageWork{tunnel:0,captured:BATCH-1,direct:BATCH-1}.quantum_full());
-         assert!(StageWork{tunnel:BATCH,captured:BATCH,direct:0}.quantum_full());
+         assert!(!StageWork{tunnel:0,captured:BATCH-1,direct:BATCH-1,tcp:0}.quantum_full());
+         assert!(StageWork{tunnel:BATCH,captured:BATCH,direct:0,tcp:0}.quantum_full());
      }
      #[test]
      fn plan029b_ipv6_skipped_rx_consumes_quantum_and_keeps_next_ipv4_ready(){
          // Original WintunRx::read already skips/releases IPv6; the
          // scheduler's consumed-slot quantum must still be complete.
-         let all_skipped=StageWork{tunnel:0,captured:BATCH,direct:0};
+         let all_skipped=StageWork{tunnel:0,captured:BATCH,direct:0,tcp:0};
          assert!(all_skipped.quantum_full());
          assert_ne!(ReadResult::SkippedIpv6, ReadResult::Skipped);
-         let mixed=StageWork{tunnel:1,captured:BATCH,direct:0};
+         let mixed=StageWork{tunnel:1,captured:BATCH,direct:0,tcp:0};
          assert!(mixed.quantum_full());
-         assert!(!StageWork{tunnel:1,captured:BATCH-1,direct:0}.quantum_full());
+         assert!(!StageWork{tunnel:1,captured:BATCH-1,direct:0,tcp:0}.quantum_full());
      }
      #[test]
      fn plan029_closed_nat_owner_wakes_at_due_not_10ms_busy_tick(){

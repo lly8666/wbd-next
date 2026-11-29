@@ -194,3 +194,13 @@ if os.environ.get("WBD_XDP_RECLAIM_FEC_GROUP"):
                 policy="rx-single" if arm=="A" else "rx-single-reclaim",
                 budget=w["rate"])
            for w in workloads for order in orders for arm in order]
+
+# W1: same Windows host/carrier, original BBR splice vs paired native TCP.
+if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal":
+    SECONDS=60
+    base=dict(isolate=True,rcvbuf=67108864,sndbuf=16777216,streams=1,profile=-1,mtu=1460,delay=200)
+    seq="BAAB" if os.environ.get("H2478_REPLICA") in "BDFHJL" else "ABBA"
+    workloads=[dict(name="normal-down250",direction="down",rate=250,loss=0),
+               dict(name="normal-loss1-down250",direction="down",rate=250,loss=1)]
+    CASES=[dict(base,**work,arm=arm,group=work["name"],budget=work["rate"],
+                path_mode="bbr" if arm=="A" else "rust") for work in workloads for arm in seq]

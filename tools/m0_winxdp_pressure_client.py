@@ -147,7 +147,9 @@ def case(i):
             args=[str(BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",PEER,"--server-port","443","--source-port",str(41031+2*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4","10.66.0.2/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu",str(c["mtu"]),"--lanes","1","--fec-mode","fixed" if prof>=0 else "off","--fec-parity","4" if prof>=0 else "0","--fec.mode","fixed" if prof>=0 else "off","--fec.profile",["light","mild","medium","balanced","high","strong","maximum"][max(0,prof)],"--route-mode","all","--outer-repair","on"]
             physical=route_for("192.0.2.2") if c["isolate"] else None
             expected=pin_underlay(d,owned)
-            f=(d/"client.log").open("w");p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=BIN)
+            f=(d/"client.log").open("w");env=os.environ.copy()
+            if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal" and c.get("arm")=="B":env["WBD_M0_ACK_PROBE"]="2"
+            p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=BIN,env=env)
             worker=threading.Thread(target=sample_windows_original_process,args=(p,d/"windows-cpu.jsonl",event),daemon=True);worker.start()
             t=time.monotonic()+30
             while "WBD_WINDOWS_CLIENT_READY" not in (d/"client.log").read_text(errors="replace"):
@@ -246,14 +248,15 @@ def main():
         order=list(range(len(CASES)))
         if os.environ["H2478_REPLICA"] in "BDFHJL":order.reverse()
         if os.environ["H2478_REPLICA"]=="S":order=[0,1,4] if os.environ.get("WBD_XDP_STRESS_PHASE")=="upload" else [0,5] if os.environ.get("WBD_XDP_PRESSURE_LAB")=="1" else [0,2]
-        abba=os.environ.get("WBD_XDP_STRESS_PHASE")=="carrier-abba"
+        dual=os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal"
+        abba=dual or os.environ.get("WBD_XDP_STRESS_PHASE")=="carrier-abba"
         if abba:
             order=list(range(len(CASES)))
             if os.environ["H2478_REPLICA"] in "BDFHJL":
                 order=[i for g in reversed(range(len(CASES)//4)) for i in range(4*g,4*g+4)]
             # S reproduces the previous duplex tail failure, even off 9V45.
             # Other replicas run only the H2480-style clean quartets.
-            order=[i for i in order if (CASES[i]["group"]=="lossy-duplex")== (os.environ["H2478_REPLICA"]=="S")]
+            if not dual:order=[i for i in order if (CASES[i]["group"]=="lossy-duplex")== (os.environ["H2478_REPLICA"]=="S")]
         efficiency=os.environ.get("WBD_XDP_STRESS_PHASE")=="normal-efficiency"
         maximum_memory=os.environ.get("WBD_XDP_STRESS_PHASE")=="maximum-memory"
         pool=os.environ.get("WBD_XDP_STRESS_PHASE")=="pool-qualification"
@@ -335,12 +338,17 @@ def main():
             r["pressure_valid"]=r["status"]=="MEASURED_EXACT" and r["exact_hash"] and all(v>0 for v in r.get("netem_packets",{}).values()) and len(r.get("netem_packets",{}))==2 and r["tx"].get("invalid")==0 and r["rx"].get("truncated")==0 and not r["fatal"] and r["fec_ok"] and r["traffic_ok"] and r["lab_ok"] and (r["loss"]==0 or r["loss_observed"]>0)
             if abba:
                 r["binary_identity"]=m
-                if r["arm"]=="A":
+                if r["arm"]=="A" and not dual:
                     r["carrier_ok"]=not any(marker in s for marker in ("WBD_XDP_TX_READY","WBD_XDP_RX_READY","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP"))
                     r["pressure_valid"]=r["status"]=="MEASURED_EXACT" and r["exact_hash"] and r["carrier_ok"] and r["fec_ok"] and r["traffic_ok"] and len(r.get("netem_packets",{}))==2 and all(v>0 for v in r.get("netem_packets",{}).values()) and (r["loss"]==0 or r["loss_observed"]>0) and not r["fatal"]
                 else:
                     r["carrier_ok"]="WBD_XDP_TX_READY" in s and "WBD_XDP_RX_READY" in s and r["tx"].get("published",0)>0 and r["tx"].get("published")==r["tx"].get("completed_before_close") and r["rx"].get("received",0)>0
                     r["pressure_valid"]=r["pressure_valid"] and r["carrier_ok"]
+            if dual:
+                r["native_tcp"]=receipt("WBD_WIN_RUST_TCP_STOP ")
+                r["tcp_wire"]=[l for l in s.splitlines() if "WBD_DUAL_TCP_WIRE role=client" in l]
+                native=r["native_tcp"]
+                r["pressure_valid"]=r["pressure_valid"] and ((bool(native) and native.get("local_attempts",0)>0 and native.get("parse_errors")==0 and bool(r["tcp_wire"])) if r["arm"]=="B" else not native)
             if tune:
                 r["carrier_ok"]=r["tx"].get("published",0)>0 and r["tx"].get("published")==r["tx"].get("completed_before_close") and r["rx"].get("received",0)>0
                 r["pressure_valid"]=r["pressure_valid"] and r["carrier_ok"]
