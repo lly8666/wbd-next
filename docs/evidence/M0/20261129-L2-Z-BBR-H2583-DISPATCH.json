@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "source": "b6331f83d7a6949d15b280d6c40eeb242858f71a",
+  "accepted_reference_source": "9d6e5f6582d9855882ad9318c6fedad59ffb570d",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native_run": 46235608369,
+  "batch_run": 46235608425,
+  "duration_s": 120,
+  "max_parallel_triplets": 3,
+  "scenarios": [
+    {
+      "id": "B1",
+      "network": "internet",
+      "order": [
+        "A",
+        "Z",
+        "N",
+        "Y"
+      ]
+    },
+    {
+      "id": "B2",
+      "network": "internet",
+      "order": [
+        "A",
+        "Y",
+        "N",
+        "Z"
+      ]
+    },
+    {
+      "id": "B3",
+      "network": "ge-forward",
+      "order": [
+        "A",
+        "Z",
+        "N",
+        "Y"
+      ]
+    }
+  ],
+  "planned_legs": 12,
+  "profiles": {
+    "Z": "BBR1 unseeded, Q receiver and narrow PAWS",
+    "N": "same Z + existing BBR1 600M initial pacing seed, both middle endpoints",
+    "Y": "same Z feedback + corrected unseeded BBRv3, both middle endpoints"
+  },
+  "scope": "Same exact diagnostic binary Z/N/Y. Probe-only rate sample classifications at existing periodic snapshots, explicit feature unit. No new congestion or rate algorithm, SACK, PAWS, backpressure, outer or default changes.",
+  "decision": "Require actual cc/seed/PAWS receipts and full business/retirement; compare early30 late90 throughput, retrans, CPU/GiB and rate sample causes on both orderings; preserve forward control. No promotion on one peak.",
+  "limitations": "Native and performance not accepted. Seed is initial pacing, not fixed rate, cwnd or estimated bandwidth; Y unseeded isolates controller not historical seeded combination. Actual 3-triplet runner capacity previously verified; current physical scheduling pending. Counts are sample events, sum of overlapping intervals not elapsed time; random impairments differ.",
+  "jobs_at_refresh": [
+    {
+      "name": "B2-both-reverse / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "B1-both / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "B3-forward-control / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
+}
