@@ -14,7 +14,7 @@ use std::sync::mpsc::{self,Receiver,SyncSender};
 // overflowed despite bounded 4-source drain while FEC parity was polled.
 // The native TUN reader already reads up to eight packets per batch.
 const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
-use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock};
+use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,SharedTunSession};
 use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
 use wbd_platform::linux_packet_preflight::observe_ipv4_route_mtu;
 use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake},ClientOutput as NativeTcpOutput};
@@ -180,9 +180,9 @@ impl GameKernelOwner{
         server:bool,ifname:&str,ifindex:u32,fd:OwnedFd,tun_name:&str,
         generation:u32,outer_repair_enabled:bool,
         peer_persona:PacketPersona,authenticated_client_ip:Option<[u8;4]>,
-        shared_ingress:Receiver<OriginalTunIngress>,
+        shared:&mut SharedTunSession,
         shared_alive:Arc<AtomicBool>,
-        native_ingress:(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>),peer_mss:u16,
+        epoch:[u8;16],peer_mss:u16,
     )->Result<Self,()>{
         let n=flows.len();
         if !matches!(n,2|4)||seqs.len()!=n||rx_seqs.len()!=n||generation==0||
@@ -327,8 +327,8 @@ impl GameKernelOwner{
         };
         let mut lane_openers=lane_openers.into_iter();
         let mtu=u16::try_from(inner_mtu).map_err(|_|())?;
-        let mut native_tcp=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&native_ingress.1)).map_err(|_|())?;
-        eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier=game",generation,server,mtu);
+        let logical=shared.attach_native_tcp(server,epoch,mtu,"game").map_err(|_|())?;
+        let native_ingress=(logical.sender.clone(),Arc::clone(&logical.wake));
         let epoch_clock=Instant::now();
         let lane_activity=Arc::new(GameLaneActivity::new(n,epoch_clock));
         let tx_health_rx=Arc::clone(&health_rx);
@@ -355,6 +355,8 @@ impl GameKernelOwner{
                 // original TX owner handles it on the next turn; never let
                 // a timer consume and drop source data.
                 let mut wakeup_shared=None::<OriginalTunIngress>;
+                let mut native_tcp:Option<NativeTcpOwner>=None;
+                let mut shared_ingress:Option<Receiver<OriginalTunIngress>>=None;
                 let mut native_pending=NativeTcpOutput::default();
                 let mut tcp_out=VecDeque::<Vec<u8>>::new();
                 let mut local_gso=(0u64,0u64);
@@ -378,6 +380,23 @@ impl GameKernelOwner{
                 let mut observed_offers=0u64;
                 let mut observed_polls=0u64;
                 while !tx_stop.load(Ordering::Acquire){
+                    if logical.is_active(generation){
+                        if native_tcp.is_none(){
+                            if let Some(run)=logical.take(generation){
+                                native_tcp=Some(run.owner);
+                                shared_ingress=Some(run.ingress);
+                                tcp_out=run.output;
+                                native_pending=run.ready;
+                                wakeup_shared=run.wakeup.or_else(||run.deferred.map(OriginalTunIngress::Shared));
+                            }
+                        }
+                    }else{
+                        if let Some(owner)=native_tcp.take(){
+                        logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),
+                            output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
+                            wakeup:wakeup_shared.take(),deferred:None});
+                    }
+                    }
                     // The original path supervisor admits exactly one
                     // protected cold lane. Rekey within the existing TX
                     // thread so a logical Game4 job cannot seal with the
@@ -439,11 +458,12 @@ impl GameKernelOwner{
                     let Ok(mut game)=tx_adapter.lock()else{break};
                     let mut did_business=false;
                     let mut native_turn=false;
+                    if let Some(native_tcp)=native_tcp.as_mut(){
                     let out=std::mem::take(&mut native_pending);
-                    publish_game_tcp(&mut native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
+                    publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
                     let mut extra_accepted=0u64;
                     for turn in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
-                        let next=if let Some(packet)=wakeup_shared.take(){Ok(packet)}else{shared_ingress.try_recv()};
+                        let next=if let Some(packet)=wakeup_shared.take(){Ok(packet)}else{shared_ingress.as_ref().unwrap().try_recv()};
                         let packet=match next{
                             Ok(p)=>p,
                             Err(std::sync::mpsc::TryRecvError::Empty)=>break,
@@ -454,7 +474,7 @@ impl GameKernelOwner{
                             OriginalTunIngress::MiddleTcp(frame)=>{
                                 native_admitted+=1;
                                 match native_tcp.middle(&frame){
-                                    Ok(out)=>publish_game_tcp(&mut native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
+                                    Ok(out)=>publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
                                     Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
                                 }
                             },
@@ -463,7 +483,7 @@ impl GameKernelOwner{
                                 if bytes.get(9)==Some(&6){
                                     // Server TCP exits through the actual origin socket, never old TUN TCP.
                                     match native_tcp.local(bytes){
-                                        Ok(Some(out))=>publish_game_tcp(&mut native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
+                                        Ok(Some(out))=>publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
                                         Ok(None)|Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
                                     }
                                     continue
@@ -527,6 +547,7 @@ impl GameKernelOwner{
                                 }
                             }
                         }
+                    }
                     }
                     if did_business{
                         health.on_local_business(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
@@ -791,7 +812,7 @@ impl GameKernelOwner{
                     // this is counted separately, not claimed as copied.
                     for (_,clock) in native_clocks.drain(..){
                         native_m4_counts[if clock.copied{0}else if clock.attempted(){1}else{2}]+=1;
-                        if native_tcp.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                        if let Some(owner)=native_tcp.as_mut(){if owner.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}}
                     }
                     // Whether Game FEC is OFF or fixed, an enabled original
                     // outer policy may replay one sparse frozen TCP-looking
@@ -896,15 +917,20 @@ impl GameKernelOwner{
                     if tcp_out.is_empty(){
                         let wait=if native_turn||did_business||parity_ready||wakeup_shared.is_some()||!pending_ip_fragments.is_empty(){Duration::ZERO}
                             else{Duration::from_nanos(remain.min(10_000_000))};
-                        match native_tcp.service(wait){
-                            Ok(out)=>native_pending=out,
-                            Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);break}
-                        }
+                        if let Some(owner)=native_tcp.as_mut(){
+                            match owner.service(wait){
+                                Ok(out)=>native_pending=out,
+                                Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);break}
+                            }
+                        }else if !wait.is_zero(){thread::sleep(wait);}
                     }
                     arena.drain_returns();
                 }
-                drop(native_tcp);
-                eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier=game",generation);
+                if let Some(owner)=native_tcp.take(){
+                        logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),
+                            output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
+                            wakeup:wakeup_shared.take(),deferred:None});
+                    }
                 eprintln!("WBD_M0_TCP_M4_CLOCK carrier=game copied={} not_proven_copied={} no_same_turn_m4={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);
                 eprintln!("WBD_M0_GAME_TCP_OWNER admitted_middle={} source_admitted={} source_rejected={} local_gso_groups={} local_gso_segments={}",native_admitted,source_admitted,source_rejected,local_gso.0,local_gso.1);
                 eprintln!("WBD_GAME_IPV4_MTU_EXCEPTION df0_ip_fragments={} icmp3_code4_kernel_sent={} icmp3_code4_rejected={} NOT_REMOTE_APPLIED=1",

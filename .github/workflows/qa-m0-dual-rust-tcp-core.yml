@@ -1,4 +1,4 @@
-name: M0 H2590 default Rust TCP all Linux carriers 60s
+name: M0 H2592 merged native TCP lane continuity
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -16,6 +16,7 @@ on:
       - 'r0/go_overlay/assembly/manifest-plan020-m0.json'
       - 'r0/go_overlay/internal/v4productcli/linux.go'
       - 'tools/m0_dual_rust_tcp_*.py'
+      - 'tools/m0_dual_tcp_lane_*.py'
       - '.github/workflows/qa-m0-dual-rust-tcp-core.yml'
       - '.github/workflows/qa-m0-dual-tcp-arm-linux-parity.yml'
       - '.github/workflows/qa-m0-dual-tcp-arm-ajja.yml'
@@ -49,7 +50,7 @@ jobs:
           uname -m | tee dual-tcp-out/arch.txt
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
-          python3 -m py_compile tools/m0_dual_rust_tcp_local.py tools/m0_dual_rust_tcp_app.py tools/m0_dual_tcp_weak_history_60_app.py
+          python3 -m py_compile tools/m0_dual_rust_tcp_local.py tools/m0_dual_rust_tcp_app.py tools/m0_dual_tcp_weak_history_60_app.py tools/m0_dual_tcp_lane_smoke.py tools/m0_dual_tcp_lane_udp.py
           bash tools/m0_plan029_linux_dual_native_build.sh >dual-tcp-build.log 2>&1 || { tail -n 180 dual-tcp-build.log; exit 2; }
           cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} dual-tcp-out/
       - name: Native complete Rust TCP core (unchanged complexity limit)
@@ -67,14 +68,6 @@ jobs:
           name: dual-tcp-native-build-${{ matrix.arch }}
           path: bundle.tar
           if-no-files-found: error
-      - name: Normal defaults 3 percent and FEC Fixed/Auto Game2/4 20 percent 60s actual TCP
-        if: matrix.arch == 'aarch64'
-        run: |
-          rc=0
-          for mode in normal fec-fixed fec-auto game2 game4; do
-            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="dual-tcp-out/smoke-$mode" DUAL_TCP_MODE_SMOKE="$mode" python3 -u tools/m0_dual_rust_tcp_local.py || rc=1
-          done
-          exit "$rc"
       - name: Preserve owned evidence
         if: always()
         run: |
@@ -89,4 +82,56 @@ jobs:
           path: |
             dual-tcp-out/
             dual-tcp-build.log
+          if-no-files-found: error
+
+  rotation:
+    name: ${{ matrix.case }} continuous TCP and UDP
+    needs: native
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {case: normal, runner: ubuntu-24.04-arm, arch: aarch64, mode: normal, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: fixed6, runner: ubuntu-24.04-arm, arch: aarch64, mode: fec-fixed, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: auto, runner: ubuntu-24.04-arm, arch: aarch64, mode: fec-auto, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: game2-off, runner: ubuntu-24.04-arm, arch: aarch64, mode: game2, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: game2-fixed6, runner: ubuntu-24.04-arm, arch: aarch64, mode: game2, mtu: 1460, game_fec: fixed6, fault: '0'}
+          - {case: game4-off, runner: ubuntu-24.04-arm, arch: aarch64, mode: game4, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: game4-fixed6, runner: ubuntu-24.04-arm, arch: aarch64, mode: game4, mtu: 1460, game_fec: fixed6, fault: '0'}
+          - {case: normal-failed-candidate-x86, runner: ubuntu-24.04, arch: x86_64, mode: normal, mtu: 1460, game_fec: 'off', fault: '1'}
+          - {case: game2-failed-candidate, runner: ubuntu-24.04-arm, arch: aarch64, mode: game2, mtu: 1460, game_fec: 'off', fault: '1'}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dual-tcp-native-build-${{ matrix.arch }}
+          path: frozen
+      - name: Verify actual candidate native product
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          mkdir -p linux-plan029-public-bundle dual-tcp-out
+          tar -xf frozen/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; m=json.load(open("linux-plan029-public-bundle/manifest.json")); assert m["source_sha"]==os.environ["GITHUB_SHA"]'
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} dual-tcp-out/
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl tcpdump
+      - name: Actual 60s logical business across original lane transition
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="$GITHUB_SHA" DUAL_TCP_OUT=dual-tcp-out DUAL_TCP_MODE_SMOKE="${{ matrix.mode }}" DUAL_TCP_OUTER_MTU="${{ matrix.mtu }}" DUAL_TCP_GAME_FEC="${{ matrix.game_fec }}" DUAL_TCP_CANDIDATE_FAULT="${{ matrix.fault }}" python3 -u tools/m0_dual_tcp_lane_smoke.py
+      - name: Preserve owned evidence
+        if: always()
+        run: |
+          if test -d dual-tcp-out;then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2592-lane-${{ matrix.case }}
+          path: dual-tcp-out/
           if-no-files-found: error

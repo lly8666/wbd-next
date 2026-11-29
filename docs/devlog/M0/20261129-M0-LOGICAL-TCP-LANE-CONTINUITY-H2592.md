@@ -1,0 +1,9 @@
+# M0 H2592 Linux logical TCP owner — source candidate
+
+After merge 61347383504b1b4d1e6d868dabbce166f01980c0, transfer the existing sole native TCP owner, epoll, per-flow TCP state and origin sockets at the already-authenticated Shared-TUN route publication. Stable logical epoch/lease reuses the existing ingress sender, receiver and wake; old authenticated RX in grace feeds it; candidate cannot acquire the owner before publication; prior TX finishes its current bounded turn and moves unsealed ready work. Cold move uses a single mailbox, no per-packet lock or extra worker, no new network control, no re-seal of old ciphertext. Keep existing Go peer-Health/DATA proof, promotion, randomized old grace, candidate failed/next timer and Game selected-slot semantics. Existing route/TUN Stop drops only last logical owner reference. Same-path lane continuity is the qualification target; changed physical MTU across established flows and disconnected/no-live-route epoch restart are NOT qualified by this batch. No Windows TCP port in this change.
+
+Native candidate builds both ISAs then seven 60s ARM64 original modes plus actual blocked-SYN retry cases Normal x86 and Game2 ARM64. All use 1460 MTU, 50Mbps fixture source ceiling (not product pacing), zero injected loss except real candidate SYN filter, actual one TCP download bytes/hash/EOF and one unchanged UDP socket. Require original promotion logs, same owner, no RESET_NO_FLOW and joined Stop. Prior source-specific H2591/WinXDP results retained. No result claimed here.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp","game-lanes","original-lane-rotation-jitter"],"reason":"Integrate donor carrier and selected-slot rotation; retain logical native TCP owner through original authenticated generation publication; combined qualification pending."}
+```
