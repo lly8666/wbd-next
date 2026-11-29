@@ -4,21 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2573,
-  "checkpoint_sha": "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6",
+  "sequence": 2574,
+  "checkpoint_sha": "7eca941eda706c5b268108e27aaf68b47e233598",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2573 exact native双ISA及SACK 128轮复现、S1/S2/S3无诊断四组合与S4/S5稀疏诊断。检查两端实际sack_compress/rotate/sample、同manifest、每组业务hash/EOF/Stop/自然退休及真实损伤；分析覆盖生成延迟P50/P95、retain/trim/prune/evicted/skipped/censored、唯一sender scoreboard接受、重传、吞吐与CPU。选择实际获益组合，未达门不晋级。L2 OPEN。",
+  "next_action": "验收H2574 batch run46213216951，matrix最多两组三ARM，S1/S2已通过prepare且六ARM job运行。精确复用H2573产品04d9474 artifact15289313928，夹具7eca941。按scenario后缀分别取五组四份产物，逐项核实际压缩/轮转/采样、业务、抓包、覆盖与CPU，缺项不晋级。红灯定位首错，不重复native。L2 OPEN。",
   "unverified": true,
-  "last_tested_source": "c2b6196439eb2457e03589ac4fe368aea82f204e",
+  "last_tested_source": "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-SACK-H2573-DISPATCH.json",
-    "docs/devlog/M0/20261129-M0-L2-SACK-COVERAGE-FACTOR-H2573.md"
+    "docs/evidence/M0/20261129-L2-SACK-H2574-RETRY.json",
+    "docs/devlog/M0/20261129-M0-L2-SACK-H2574-FIXTURE-RETRY.md",
+    "docs/evidence/M0/20261129-L2-SACK-H2573-DISPATCH.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2573合并两agent建议：修显式middle SACK压缩OFF、候选轮转一个SACK槽保持最新/DSACK，实际组装才推进游标，128轮回归；1/2048八个在途稀疏采样post-insert及覆盖/eviction/发送端接受。五个180s场景23legs与一个双ISA native均已实际创建；SOURCE04d9474，尚未验证构建或结果，默认/外层不变。"
+  "partial_summary": "H2573 native双ISA各367 PASS，128轮SACK starvation回归确实PASS；原五性能场景0业务完成，S2/3/4 client初始row sample局部同名UnboundLocalError，S1/5取消。H2574仅夹具改名/来源锁/两组三机matrix与场景隔离，已启动46213216951，S1/2 prepare成功且6 ARM job并行；无新性能数据。"
 }
