@@ -4,22 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2574,
-  "checkpoint_sha": "7eca941eda706c5b268108e27aaf68b47e233598",
+  "sequence": 2575,
+  "checkpoint_sha": "f05507072f5114579f6f5fd4a661839818456bc1",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2574 batch run46213216951，matrix最多两组三ARM，S1/S2已通过prepare且六ARM job运行。精确复用H2573产品04d9474 artifact15289313928，夹具7eca941。按scenario后缀分别取五组四份产物，逐项核实际压缩/轮转/采样、业务、抓包、覆盖与CPU，缺项不晋级。红灯定位首错，不重复native。L2 OPEN。",
+  "next_action": "H2575验收完成：下一步保留SACK压缩，候选coverage-aware coalescing（未报告OFO区间保护、实际ACK组装推进，最新/DSACK优先，不扫描全表），先确定性回归，再无诊断同机顺序含反向次序对照A/R/F1/新候选，1%下行/双向/固定延迟，最多两组三ARM并行。S4-X LastAck/TimeWait FIN/ACK自然退休缺项单独定位，不放宽验收；L2 OPEN。未触发新实验。",
   "unverified": true,
   "last_tested_source": "04d9474eddb7921049df5bc03ed4ec7e2fdae0c6",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-SACK-H2574-RETRY.json",
-    "docs/devlog/M0/20261129-M0-L2-SACK-H2574-FIXTURE-RETRY.md",
-    "docs/evidence/M0/20261129-L2-SACK-H2573-DISPATCH.json"
+    "docs/evidence/M0/20261129-L2-SACK-H2574-RESULT.json",
+    "docs/devlog/M0/20261129-M0-L2-SACK-H2575-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2573 native双ISA各367 PASS，128轮SACK starvation回归确实PASS；原五性能场景0业务完成，S2/3/4 client初始row sample局部同名UnboundLocalError，S1/5取消。H2574仅夹具改名/来源锁/两组三机matrix与场景隔离，已启动46213216951，S1/2 prepare成功且6 ARM job并行；无新性能数据。"
+  "partial_summary": "H2574 batch四组全绿、S4-X缺自然退休；20 ZIP/23 hash EOF Stop/22 measured/17 Rust退休/40 taps零drop；S1 A/R/S/F1/X 74.13/48.90/108.84/89.23/53.54M，S2 61.47/21.57/51.28/21.86/78.83，S3 80.13/166.35/63.17/154.87/97.43。8265采样全保留全覆盖，S4 R/S/F1/X P95 901.8/0/375.4/0ms，同tick非网络延迟；关闭压缩ACK proxy约100%，固定组CPU36.48→98.05，S1 server ingress245497。无通用胜者，不默认晋级。"
 }
