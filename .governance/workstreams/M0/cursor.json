@@ -4,29 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2544,
-  "checkpoint_sha": "3b2a852ea73162e7652986734cdbab1c2b344705",
+  "sequence": 2592,
+  "checkpoint_sha": "1549309961e56723e34587c394ee67856f13010d",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "先验收37d4e69原生产品回归余ARM。再在现有Rust owner内融合每流pacing与已验证RAW SCM_TXTIME，使用PN映射和实际accepted-prefix，分离逻辑clock/计划EDT/实际发送，约束本地socket资源与Stop，避免跨流HOL/outer repair假触发。先实际产品双ISA功能、混合小流/Stop、partial；后独立同机C vs候选ABBA/BAAB清洁弱网与三机。无第二控制器或固定速率。旧splice对照已确认CPU差距，L2 OPEN。",
+  "next_action": "先核对 f3cbdccc9b66d3df109d0374fa2be85946b873ea 的精确 Actions 46265376707（已启动，勿重复启动），验证独立Normal服务端复用原10–20s旧代宽限后九组真实连续TCP/UDP/换lane/失败候选及Stop。若仍失败按原始产物定位，不降低零丢包门。通过后补实际证据；随后Windows共用逻辑TCP owner、异MTU/物理切换及L2性能按原任务独立验收。",
   "unverified": true,
-  "last_tested_source": "37d4e69b881acd621f659814db141b9998f53b7c",
+  "last_tested_source": "d8ea1c909035c8701848c659f852efe03b0b514b",
   "evidence_refs": [
-    "docs/evidence/M0/20261128-L2-RAW-EDT-FQ-AND-SPLICE-PARITY-RESULT.json"
+    "docs/evidence/M0/20261129-H2592-MERGED-LOGICAL-TCP-LANE-FIRST-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261128-M0-L2-STALLED-RECEIVE-MEASUREMENT.md",
-    "docs/devlog/M0/20261128-M0-L2-FROZEN-C-CAPACITY-DIAGNOSTIC.md",
-    "docs/devlog/M0/20261128-M0-L2-ACCUMULATED-CREDIT-COMPARISON.md",
-    "docs/devlog/M0/20261128-M0-L2-X86-CONTROLLED-PATH.md",
-    "docs/devlog/M0/20261128-M0-L2-X86-RETRANS-THRESHOLD.md",
-    "docs/devlog/M0/20261128-M0-L2-THREE-RUNNER-PATH-FINGERPRINT.md",
-    "docs/devlog/M0/20261128-M0-L2-STOP-MICROTUNING-AND-SPLICE-PARITY.md",
-    "docs/devlog/M0/20261128-M0-L2-RAW-EDT-FQ-FUSION.md"
+    "docs/devlog/M0/20261129-M0-LOGICAL-TCP-LANE-CONTINUITY-H2592.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2544原生RAW EDT/FQ双ISA正反序4组65,536包无缺失/重复/倒置；A batch span53.6–108.5us→B464.5–476.3us，outq73,728→0，sender进程CPU下降非整机。实际旧splice/C两组已完：C clean retired零重传，吞吐+12.36/-1.47%，client CPU+86.77/+51.44%，host+37.26/+14.79%。完整native x86已过、ARM待验。现有产品caller仍None；尚未生产EDT/TSQ。"
+  "partial_summary": "WinXDP d4c62ef 全历史双亲合并6134738，双ISA和静态五模式回归PASS。逻辑TCP owner d8ea1c 双ISA 375+8+1 PASS，九组TCP SHA/EOF全一致；Game五组48换lane/3000 UDP全通过，Normal/FEC四组UDP缺口，原始产物确认owner不重建。独立Normal服务端立即Stop旧代与原mixed grace不一致，f3cbdcc复用原随机10–20s旧代宽限，复测未完成。首轮失败保留，未晋级main。"
 }
