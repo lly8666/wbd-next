@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""H2591 one 60s native carrier/MTU case; derived from the frozen H2590 fixture. Functional scope only."""
+import hashlib,json,os,pathlib,re,signal,struct,subprocess,sys,time
+O=pathlib.Path(os.environ.get("DUAL_TCP_OUT","dual-tcp-out")).resolve(); O.mkdir(parents=True,exist_ok=True)
+ROOT=pathlib.Path("linux-plan029-public-bundle").resolve()
+C,R,S,T="h21client","h21router","h21server","h21origin"
+N=(C,R,S,T)
+LOSS=0
+DELAY=0
+RATE=0
+def run(*args):
+    try:return subprocess.check_output(args,stderr=subprocess.STDOUT,text=True)
+    except subprocess.CalledProcessError as e:
+        print(f"COMMAND_FAILED {args[0]} rc={e.returncode}: {e.output}",file=sys.stderr,flush=True)
+        raise
+def ns(n,*args):return run("ip","netns","exec",n,*args)
+def save(p,d):p.write_text(json.dumps(d,indent=2)+"\n")
+def spawn(n,path,*args):
+    with path.open("w") as f:
+        p=subprocess.Popen(["ip","netns","exec",n,*map(str,args)],stdout=f,stderr=subprocess.STDOUT)
+    p.fixture_log=path
+    return p
+def until(p,pred):
+    for i in range(240):
+        if p.poll() is not None:
+            raise RuntimeError(f"early exit {p.returncode}: {p.fixture_log}\n{p.fixture_log.read_text()[-3500:]}")
+        if pred():return
+        time.sleep(.25)
+    raise RuntimeError(f"readiness timeout: {p.fixture_log}\n{p.fixture_log.read_text()[-3500:]}")
+def stop(p):
+    if p and p.poll() is None:
+        p.send_signal(signal.SIGTERM)
+        try:p.wait(20)
+        except subprocess.TimeoutExpired:p.kill();p.wait();raise RuntimeError("Stop timeout")
+def make():
+    run("modprobe","tcp_bbr")
+    for n in N:
+        run("ip","netns","add",n);ns(n,"ip","link","set","lo","up")
+        for key in ("net.ipv4.conf.all.rp_filter=0","net.ipv4.conf.default.rp_filter=0","net.ipv4.tcp_congestion_control=bbr","net.ipv4.tcp_rmem=4096 87380 67108864","net.ipv4.tcp_wmem=4096 65536 67108864","net.core.rmem_max=67108864","net.core.wmem_max=67108864"):
+            ns(n,"sysctl","-qw",key)
+    for n,a,ip,m,b,jp in [(C,"wan0","10.248.81.2/24",R,"rc0","10.248.81.1/24"),(S,"wan0","10.248.82.2/24",R,"rs0","10.248.82.1/24"),(S,"exit0","198.18.77.1/24",T,"app0","198.18.77.2/24")]:
+        run("ip","link","add","h21v1","type","veth","peer","name","h21v2")
+        for dev,name,space,addr in (("h21v1",a,n,ip),("h21v2",b,m,jp)):
+            run("ip","link","set",dev,"netns",space)
+            ns(space,"ip","link","set",dev,"name",name)
+            ns(space,"ip","addr","add",addr,"dev",name)
+            ns(space,"ip","link","set",name,"mtu","1500","up")
+            ns(space,"sysctl","-qw","net.ipv4.conf."+name+".rp_filter=0")
+            # One netem event per actual L3 datagram, not a GSO train.
+            ns(space,"ethtool","-K",name,"gro","off","gso","off","tso","off")
+    ns(C,"ip","route","add","10.248.82.0/24","via","10.248.81.1")
+    ns(S,"ip","route","add","10.248.81.0/24","via","10.248.82.1")
+    ns(T,"ip","route","add","10.66.0.0/24","via","198.18.77.1")
+    for n in (R,S):ns(n,"sysctl","-qw","net.ipv4.ip_forward=1")
+    for n,flag in ((C,"--dport"),(S,"--sport")):
+        ns(n,"iptables","-A","OUTPUT","-o","wan0","-p","tcp",flag,"443","--tcp-flags","RST","RST","-j","DROP")
+    ns(S,"iptables","-t","nat","-A","POSTROUTING","-o","exit0","-s","10.66.0.0/24","-j","MASQUERADE")
+    ns(T,"tc","qdisc","replace","dev","app0","root","fq","maxrate","600mbit")
+    if os.environ.get("DUAL_TCP_MODE_SMOKE") or os.environ.get("WBD_M0_NATIVE_EDT") in ("1","linux","train8"):
+        for endpoint in (C,S):
+            ns(endpoint,"tc","qdisc","replace","dev","wan0","root","fq")
+    save(O/"topology.json",{n:{"routes":ns(n,"ip","route"),"links":json.loads(ns(n,"ip","-j","link")),"cc":ns(n,"sysctl","-n","net.ipv4.tcp_congestion_control")} for n in N})
+def shape(active):
+    for dev in ("rc0","rs0"):
+        args=["tc","qdisc","replace","dev",dev,"root","netem","delay",str(DELAY if active else 0)+"ms","loss","random",str(LOSS if active else 0)+"%","limit","65536"]
+        if active and RATE:
+            args[args.index("limit")+1]="3000"
+            args+=["rate",str(RATE)+"mbit"]
+        ns(R,*args)
+
+def mode_smoke(mode):
+    global LOSS
+    assert mode in ("normal","fec-fixed","fec-auto","game2","game4")
+    outer=int(os.environ['DUAL_TCP_OUTER_MTU'])
+    game_off=mode.startswith('game') and os.environ['DUAL_TCP_GAME_FEC']=='off'
+    auto_wave=mode=='fec-auto'
+    LOSS=3 if mode=='normal' or game_off else 30 if auto_wave else 20
+    d=O/mode;d.mkdir()
+    server=client=origin=app=capture=None
+    game=mode.startswith("game")
+    mode_flags=["--mode",mode]+(["--game-fec","off" if game_off else "fixed6"] if game else ["--fec-profile","6"] if mode=="fec-fixed" else [])
+    expected_mtu=outer-40-(47 if game_off else 62 if game else 45 if mode.startswith("fec-") else 31)
+    common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",O/"route-key.hex",
+            *mode_flags,"--outer-mtu",str(outer)]
+    # No algorithm setting or --dual-rust-tcp flag: qualify actual product defaults.
+    shared=["WBD_M0_ACK_PROBE=2","WBD_M0_RX_PACKET_STATS=1"]
+    target="198.18.77.2";port=5300
+    row={"mode":mode,"profile":"off" if game_off else 6 if game or mode=="fec-fixed" else "auto" if mode=="fec-auto" else "off","source":os.environ["WBD_PRODUCT_SOURCE"],"harness_source":os.environ["GITHUB_SHA"],"loss_pct_each_direction":LOSS,"loss_waveform":"30% first 15s, then 0% remainder" if auto_wave else "constant","outer_mtu":outer,"expected_business_mtu":expected_mtu,"source_seconds":60,"status":"INCOMPLETE"}
+    try:
+        server=spawn(S,d/"server.log","env",*shared,"LD_LIBRARY_PATH="+str(ROOT),ROOT/"wbd-v4-server",
+            "--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",O/"users.json",
+            "--lease-pool","10.66.0.128/25","--tls-cert",O/"cert.pem","--tls-key",O/"key.pem",*common)
+        server_ready="V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443"
+        until(server,lambda:server_ready in (d/"server.log").read_text())
+        client=spawn(C,d/"client.log","env",*shared,"LD_LIBRARY_PATH="+str(ROOT),ROOT/"wbd-v4-client",
+            "--raw-interface","wan0","--local-ip","10.248.81.2","--local-port","44100","--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0",
+            "--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install",*common)
+        ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
+        until(client,lambda:ready in (d/"client.log").read_text())
+        until(server,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in (d/"server.log").read_text())
+        assert "WBD_DUAL_RUST_TCP_OWNER_START" in (d/"client.log").read_text()
+        mtus={}
+        for role,namespace,dev in (("client",C,"wbdc0"),("server",S,"wbds0")):
+            log=(d/(role+".log")).read_text()
+            owner=next(x for x in log.splitlines() if "WBD_DUAL_RUST_TCP_OWNER_START" in x)
+            mtu=int(re.search(r"\bmtu=(\d+)",owner).group(1))
+            tun=json.loads(ns(namespace,"ip","-j","link","show","dev",dev))[0]["mtu"]
+            mtus[role]={"owner":mtu,"tun":tun}
+            assert mtu==tun==expected_mtu,mtus
+        row["mtu_readback"]=mtus
+        ns(C,"ip","route","replace",target+"/32","dev","wbdc0")
+        app_path=pathlib.Path("tools/m0_dual_tcp_weak_history_60_app.py").resolve()
+        origin=spawn(T,d/"origin.json",sys.executable,app_path,"origin",str(port),target,"60")
+        until(origin,lambda:f":{port} " in ns(T,"ss","-ltn"))
+        shape(True)
+        save(d/"qdisc-before.json",{dev:json.loads(ns(R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")})
+        capture=spawn(R,d/"wire-capture.log","tcpdump","-i","rc0","-s","96","-c","4096","-w",d/"wire.pcap","ip and tcp port 443")
+        until(capture,lambda:"listening on" in (d/"wire-capture.log").read_text())
+        app=spawn(C,d/"client.json",sys.executable,app_path,"client",str(port),target,"60")
+        if auto_wave:
+            time.sleep(15)
+            save(d/"qdisc-high-end.json",{dev:json.loads(ns(R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")})
+            for dev in ("rc0","rs0"):
+                ns(R,"tc","qdisc","change","dev",dev,"root","netem","delay","0ms","loss","random","0%","limit","65536")
+            save(d/"qdisc-low-start.json",{dev:json.loads(ns(R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")})
+        app.wait(timeout=180);assert app.returncode==0
+        origin.wait(timeout=45);assert origin.returncode==0
+        after={dev:json.loads(ns(R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")}
+        save(d/"qdisc-after.json",after)
+        before=json.loads((d/"qdisc-before.json").read_text())
+        phases=[("constant",before,after)] if not auto_wave else [("high",before,json.loads((d/"qdisc-high-end.json").read_text())),("low",json.loads((d/"qdisc-low-start.json").read_text()),after)]
+        observed={}
+        for label,start,end in phases:
+            observed[label]={}
+            for dev in end:
+                old=next(q for q in start[dev] if q["kind"]=="netem")
+                new=next(q for q in end[dev] if q["kind"]=="netem")
+                emitted=new["packets"]-old["packets"];dropped=new["drops"]-old["drops"]
+                observed[label][dev]={"emitted":emitted,"dropped":dropped,"actual_loss_pct":100*dropped/(emitted+dropped) if emitted+dropped else None}
+                assert emitted>0 and (dropped>0 if label!="low" else dropped>=0),observed
+        row["observed_loss"]=observed
+        stop(capture)
+        raw=(d/"wire.pcap").read_bytes()
+        endian="<" if raw[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1") else ">"
+        assert struct.unpack_from(endian+"I",raw,20)[0]==1,"expected Ethernet pcap"
+        at=24;lengths=[];fragments=0
+        while at+16<=len(raw):
+            caplen=struct.unpack_from(endian+"I",raw,at+8)[0];at+=16
+            frame=raw[at:at+caplen];at+=caplen
+            if len(frame)>=34 and frame[12:14]==b"\x08\x00":
+                lengths.append(int.from_bytes(frame[16:18],"big"));fragments+=bool(int.from_bytes(frame[20:22],"big")&0x3fff)
+        row["wire_sample"]={"ipv4_packets":len(lengths),"max_ipv4_len":max(lengths,default=0),"fragmented":fragments,"over_ceiling":sum(x>outer for x in lengths)}
+        assert lengths and max(lengths)<=outer,row["wire_sample"]
+        received=json.loads((d/"client.json").read_text());sent=json.loads((d/"origin.json").read_text())
+        row.update(received=received,sent=sent)
+        assert received["eof"] and sent["sent_bytes"]==received["received_bytes"]>0 and sent["sha256"]==received["sha256"] and sent["seconds"]>=60
+        stop(client);stop(server)
+        assert client.returncode==server.returncode==0
+        for role in ("client","server"):
+            log=(d/(role+".log")).read_text()
+            assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "WBD_DUAL_TCP_WIRE role=" in log and "WBD_M0_TCP_INFO " in log,role
+            assert "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log,role
+            middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
+            assert middle and all("sack_compress=true" in x and "sack_linux="+str(role=="client").lower() in x and "sack_no_reregister="+str(role=="client").lower() in x and "native_feedback_mode="+("2" if role=="server" else "0") in x for x in middle),role
+            assert any("WBD_M0_ACK2 " in x and "leg="+role+"-middle " in x and "enabled=true" in x for x in log.splitlines()),role
+            assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled="+str(role=="server").lower() in x for x in log.splitlines()),role
+            clock=next(x for x in log.splitlines() if "WBD_M0_TCP_M4_CLOCK " in x)
+            clocks={k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",clock)}
+            if role=="server":assert clocks["copied"]>0,clock
+            row.setdefault("native_m4_clock",{})[role]=clocks
+            if not game:
+                assert any("WBD_M0_TCP_EDT " in x and "mode=8 " in x for x in log.splitlines()),role
+                if role=="client":assert "WBD_M0_LOCAL_READY_GROUP " in log
+            if game:
+                receipt=next(x for x in log.splitlines() if "WBD_M0_GAME_TCP_OWNER admitted_middle=" in x)
+                counters={k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",receipt)}
+                assert counters["admitted_middle"]>0 and counters["source_admitted"]>0,receipt
+                row.setdefault("game_tcp",{})[role]=counters
+                assert f"V4_PUBLIC_GAME_FEC_APPLIED role={role} lanes={mode[-1]} mode="+("off profile=0" if game_off else "fixed profile=6") in log,role
+            elif mode.startswith("fec-"):
+                readback="V4_PUBLIC_FEC2_READBACK role=client" if role=="client" else "V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server"
+                rows=[x for x in log.splitlines() if readback in x]
+                if mode=="fec-fixed":
+                    assert any("mode=fixed" in x and "profile=6" in x and "applied=1" in x and "pending=false" in x for x in rows),role
+                else:
+                    assert any("mode=auto" in x and (m:=re.search(r"\bapplied=(\d+)",x)) and int(m.group(1))>0 for x in rows),role
+                    row.setdefault("auto_readbacks",{})[role]=rows
+        sl=(d/"server.log").read_text();cl=(d/"client.log").read_text()
+        if game and not game_off:
+            parity=[int(m.group(1)) for line in sl.splitlines() if "V4_PUBLIC_GAME_FEC_COUNTERS role=server" in line and (m:=re.search(r"\brsent=(\d+)",line))]
+            assert parity and max(parity)>0,"No actual server Game FEC parity copies"
+            row["server_parity_copied"]=max(parity)
+        elif mode.startswith("fec-"):
+            # The multi-server emits its applied readback, not the single-owner TX snapshot.
+            # Client's authenticated parity RX is direct evidence that server parity reached the wire.
+            parity=[int(m.group(1)) for line in cl.splitlines() if "V4_PUBLIC_FEC2_RX_PROOF role=client" in line and (m:=re.search(r"\bparity_accepted=(\d+)",line))]
+            assert parity and max(parity)>0,"No authenticated server parity received"
+            row["server_parity_accepted_by_client"]=max(parity)
+        row["status"]="PASS"
+    except Exception as err:
+        row["error"]=repr(err)
+        raise
+    finally:
+        for p in (capture,app,origin,client,server):
+            if p and p.poll() is None:stop(p)
+        save(d/"result.json",row)
+        print("DUAL_TCP_MODE_SMOKE "+json.dumps(row),flush=True)
+
+try:
+    make()
+    (O/"route-key.hex").write_text(hashlib.sha256(("DUAL-TCP"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
+    (O/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
+    for name in ("route-key.hex","users.json"):(O/name).chmod(0o600)
+    run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(O/"key.pem"),"-out",str(O/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
+    (O/"key.pem").chmod(0o600)
+    shape(False)
+    mode_smoke(os.environ["DUAL_TCP_MODE_SMOKE"])
+finally:
+    for name in ("route-key.hex","users.json","key.pem","cert.pem"):
+        (O/name).unlink(missing_ok=True)
+    for n in reversed(N):subprocess.run(["ip","netns","del",n],check=False)

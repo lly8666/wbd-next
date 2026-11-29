@@ -1,0 +1,62 @@
+name: M0 H2591 frozen Rust TCP carrier MTU 60s
+run-name: M0 H2591 frozen H2590, one MTU per mode and Auto transition
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-dual-tcp-mtu-h2591.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  mtu:
+    name: ${{ matrix.case }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {case: normal-1500, mode: normal, mtu: 1500, game_fec: 'off'}
+          - {case: fixed6-1280, mode: fec-fixed, mtu: 1280, game_fec: 'off'}
+          - {case: auto-1160, mode: fec-auto, mtu: 1160, game_fec: 'off'}
+          - {case: game2-off-1400, mode: game2, mtu: 1400, game_fec: 'off'}
+          - {case: game2-fixed6-1280, mode: game2, mtu: 1280, game_fec: fixed6}
+          - {case: game4-off-1160, mode: game4, mtu: 1160, game_fec: 'off'}
+          - {case: game4-fixed6-1500, mode: game4, mtu: 1500, game_fec: fixed6}
+    env:
+      WBD_PRODUCT_SOURCE: 1c207414ad859dc05c4d481e1570171f34861176
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dual-tcp-native-build-aarch64
+          run-id: 46255370188
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Frozen native product identity
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          mkdir -p linux-plan029-public-bundle dual-tcp-out
+          tar -xf frozen/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; m=json.load(open("linux-plan029-public-bundle/manifest.json")); assert m["source_sha"]==os.environ["WBD_PRODUCT_SOURCE"] and m["architecture"]=="aarch64"'
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} dual-tcp-out/
+          git rev-parse HEAD > dual-tcp-out/harness-source.txt
+          uname -a > dual-tcp-out/kernel.txt
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl tcpdump
+      - name: Native carrier MTU actual 60s TCP
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT=dual-tcp-out DUAL_TCP_MODE_SMOKE="${{ matrix.mode }}" DUAL_TCP_OUTER_MTU="${{ matrix.mtu }}" DUAL_TCP_GAME_FEC="${{ matrix.game_fec }}" python3 -u tools/m0_dual_tcp_mtu_smoke.py
+      - name: Preserve owned evidence
+        if: always()
+        run: |
+          if test -d dual-tcp-out;then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2591-${{ matrix.case }}
+          path: dual-tcp-out/
+          if-no-files-found: error
