@@ -1,0 +1,104 @@
+name: M0 H2593 Normal lane zero-loss 200ms matched native acceptance
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2593-normal-lane-200ms.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  native:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: normal, arch: aarch64, runner: ubuntu-24.04-arm, order: AB, fault: '0'}
+          - {mode: fec-fixed, arch: aarch64, runner: ubuntu-24.04-arm, order: BA, fault: '0'}
+          - {mode: fec-auto, arch: aarch64, runner: ubuntu-24.04-arm, order: AB, fault: '0'}
+          - {mode: normal, arch: x86_64, runner: ubuntu-24.04, order: B, fault: '0'}
+          - {mode: fec-fixed, arch: x86_64, runner: ubuntu-24.04, order: B, fault: '0'}
+          - {mode: fec-auto, arch: x86_64, runner: ubuntu-24.04, order: B, fault: '0'}
+          - {mode: normal, arch: aarch64, runner: ubuntu-24.04-arm, order: B, fault: '1'}
+          - {mode: fec-fixed, arch: aarch64, runner: ubuntu-24.04-arm, order: B, fault: '1'}
+          - {mode: fec-auto, arch: aarch64, runner: ubuntu-24.04-arm, order: B, fault: '1'}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dual-tcp-native-build-${{ matrix.arch }}
+          run-id: 46265376707
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: contains(matrix.order, 'A')
+        with:
+          name: plan028-h1231-native-arm64-build-77723251388ff9544c367483dfff87cdb3f264eb
+          run-id: 46116426256
+          github-token: ${{ github.token }}
+          path: A
+      - name: Verify frozen native product sources and prepare same host
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          mkdir -p B h2593
+          tar -xf frozen/bundle.tar -C B
+          (cd B && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          b=pathlib.Path("B")
+          assert json.loads((b/"manifest.json").read_text())["source_sha"]=="f3cbdccc9b66d3df109d0374fa2be85946b873ea"
+          a=pathlib.Path("A")
+          if a.exists():
+              m=json.loads((a/"manifest.json").read_text())
+              assert m["source_sha"]=="77723251388ff9544c367483dfff87cdb3f264eb"
+              for n,h in m["sha256"].items():assert hashlib.sha256((a/n).read_bytes()).hexdigest()==h
+          PY
+          chmod +x B/wbd-v4-client B/wbd-v4-server
+          if test -d A;then chmod +x A/wbd-v4-client A/wbd-v4-server;fi
+          python3 -m py_compile tools/m0_h2593_{lane,udp,tcp}.py
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl
+          cp B/manifest.json h2593/B-manifest.json
+          if test -d A;then cp A/manifest.json h2593/A-manifest.json;fi
+      - name: Sequential same-host original and Rust TCP lane continuity
+        run: |
+          set -uo pipefail
+          order="${{ matrix.order }}"
+          rc=0
+          for ((i=0;i<${#order};i++));do
+            leg="${order:i:1}"
+            source="f3cbdccc9b66d3df109d0374fa2be85946b873ea"
+            if test "$leg" = A;then source=77723251388ff9544c367483dfff87cdb3f264eb;fi
+            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="$source" H2593_BUNDLE="$leg" H2593_ROLE="$leg" H2593_FAULT="${{ matrix.fault }}" DUAL_TCP_OUT="h2593/$leg" DUAL_TCP_MODE_SMOKE="${{ matrix.mode }}" python3 -u tools/m0_h2593_lane.py || rc=1
+          done
+          exit "$rc"
+      - name: Historical strict and matched comparison gate
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib,json,sys
+          root=pathlib.Path("h2593")
+          b=json.loads(next((root/"B").glob("*/result.json")).read_text())
+          result={"B":b,"candidate_pass":b["status"]=="PASS"}
+          if (root/"A").exists():
+              a=json.loads(next((root/"A").glob("*/result.json")).read_text())
+              result["A"]=a
+              if "udp" in a and "udp" in b:
+                  result["matched_noninferior"]={d:b["udp"][d]["max_empty_10ms_bins_ms"]<=a["udp"][d]["max_empty_10ms_bins_ms"] and b["udp"][d]["max_gap_ms"]<=a["udp"][d]["max_gap_ms"]+10 for d in ("up","down")}
+              else:result["matched_noninferior"]={"incomplete":False}
+          (root/"comparison.json").write_text(json.dumps(result,indent=2))
+          print("H2593_GATE",result["candidate_pass"],result.get("matched_noninferior"),flush=True)
+          assert result["candidate_pass"] and all(result.get("matched_noninferior",{}).values())
+          PY
+      - name: Preserve raw evidence
+        if: always()
+        run: |
+          sudo find h2593 -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+          sudo chown -R "$(id -u):$(id -g)" h2593
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2593-${{ matrix.arch }}-${{ matrix.mode }}-fault${{ matrix.fault }}
+          path: h2593/
+          if-no-files-found: error
