@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "d8ea1c909035c8701848c659f852efe03b0b514b",
+  "harness_sha": "d8ea1c909035c8701848c659f852efe03b0b514b",
+  "result": "TCP_CONTINUITY_ALL_NINE_GAME_STRICT_PASS_NORMAL_UDP_OPEN",
+  "scope": "Native Linux local veth, 1460 outer MTU, 60s one continuous TCP download and UDP echo; 50Mbps fixture source ceiling; zero netem loss. First four rows independently inspected ZIP application/log evidence, remaining five actual successful job JSON records.",
+  "run": 46264645644,
+  "merge_sha": "61347383504b1b4d1e6d868dabbce166f01980c0",
+  "merge_regression_run": 46263405604,
+  "builds": {
+    "x86_64": {
+      "job": 141351781637,
+      "artifact": 15311801375,
+      "tests": [
+        375,
+        8,
+        1
+      ]
+    },
+    "aarch64": {
+      "job": 141351781917,
+      "artifact": 15312195467,
+      "tests": [
+        375,
+        8,
+        1
+      ]
+    }
+  },
+  "cases": [
+    {
+      "mode": "normal",
+      "arch": "aarch64",
+      "blocked_candidate_syn": false,
+      "job": 141352961571,
+      "artifact": 15311581608,
+      "tcp_bytes": 357105664,
+      "tcp_sha_eof_match": true,
+      "lane_transitions": 4,
+      "udp_sent": 592,
+      "udp_received": 584,
+      "udp_max_gap_s": 0.701321584,
+      "status": "UDP_RECEIPT_FAIL",
+      "evidence": "downloaded ZIP application and owner logs"
+    },
+    {
+      "mode": "fixed6",
+      "arch": "aarch64",
+      "blocked_candidate_syn": false,
+      "job": 141352961536,
+      "artifact": 15312295338,
+      "tcp_bytes": 357564416,
+      "tcp_sha_eof_match": true,
+      "lane_transitions": 4,
+      "udp_sent": 593,
+      "udp_received": 586,
+      "udp_max_gap_s": 0.500822705,
+      "status": "UDP_RECEIPT_FAIL",
+      "evidence": "downloaded ZIP application and owner logs"
+    },
+    {
+      "mode": "auto",
+      "arch": "aarch64",
+      "blocked_candidate_syn": false,
+      "job": 141352961562,
+      "artifact": 15311841567,
+      "tcp_bytes": 356450304,
+      "tcp_sha_eof_match": true,
+      "lane_transitions": 5,
+      "udp_sent": 590,
+      "udp_received": 580,
+      "udp_max_gap_s": 0.500911329,
+      "status": "UDP_RECEIPT_FAIL",
+      "evidence": "downloaded ZIP application and owner logs"
+    },
+    {
+      "mode": "normal",
+      "arch": "x86_64",
+      "blocked_candidate_syn": true,
+      "job": 141352961593,
+      "artifact": 15312130255,
+      "tcp_bytes": 358547456,
+      "tcp_sha_eof_match": true,
+      "lane_transitions": 3,
+      "udp_sent": 593,
+      "udp_received": 586,
+      "udp_max_gap_s": 0.702239231,
+      "status": "UDP_RECEIPT_FAIL",
+      "evidence": "downloaded ZIP application and owner logs"
+    },
+    {
+      "mode": "game2-off",
+      "arch": "aarch64",
+      "blocked_candidate_syn": false,
+      "job": 141352961587,
+      "artifact": 15312155759,
+      "tcp_bytes": 360906752,
+      "tcp_sha_eof_match": true,
+      "lane_transitions": 10,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.141642376,
+      "status": "PASS",
+      "evidence": "successful job result JSON"
+    },
+    {
+      "mode": "game2-fixed6",
+      "arch": "aarch64",
+      "blocked_candidate_syn": false,
+      "job": 141352961542,
+      "artifact": 15311516880,
+      "tcp_bytes": 360316928,
+      "tcp_sha_eof_match": true,
+      "lane_transitions": 10,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.101071591,
+      "status": "PASS",
+      "evidence": "successful job result JSON"
+    },
+    {
+      "mode": "game4-off",
+      "arch": "aarch64",
+      "blocked_candidate_syn": false,
+      "job": 141352961618,
+      "artifact": 15311364141,
+      "tcp_bytes": 360316928,
+      "tcp_sha_eof_match": true,
+      "lane_transitions": 10,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.108087406,
+      "status": "PASS",
+      "evidence": "successful job result JSON"
+    },
+    {
+      "mode": "game4-fixed6",
+      "arch": "aarch64",
+      "blocked_candidate_syn": false,
+      "job": 141352961623,
+      "artifact": 15310824848,
+      "tcp_bytes": 360251392,
+      "tcp_sha_eof_match": true,
+      "lane_transitions": 10,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.108202782,
+      "status": "PASS",
+      "evidence": "successful job result JSON"
+    },
+    {
+      "mode": "game2-off",
+      "arch": "aarch64",
+      "blocked_candidate_syn": true,
+      "job": 141352961608,
+      "artifact": 15311483316,
+      "tcp_bytes": 360316928,
+      "tcp_sha_eof_match": true,
+      "lane_transitions": 8,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "udp_max_gap_s": 0.101696321,
+      "status": "PASS",
+      "evidence": "successful job result JSON"
+    }
+  ],
+  "correction": {
+    "source_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+    "run": 46265376707,
+    "status": "RUNNING_AT_REVIEW",
+    "reason": "Standalone Normal server stopped old generation immediately after B's client Health while client continued awaiting authenticated B server proof (~0.47s in Normal artifact). Align existing standalone retirement with mixed server original randomized grace and current sweep; root cause validation pending."
+  },
+  "limitations": "No Windows Rust TCP/physical WAN, changed MTU, disconnected epoch, multi-TCP pressure or comparative CPU qualification. Do not inherit prior test PASS to corrected source."
+}
