@@ -4,22 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2578,
-  "checkpoint_sha": "770dbab181ad34a34df27732b908cb02fcf8e78a",
+  "sequence": 2579,
+  "checkpoint_sha": "36289e722007ce3894a10a60367a0203a3c2e374",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2578 native46224532854双ISA、63/64/65覆盖及尾段定时回归；batch46224532915 Q1-Q5 120s A/L/Q（Q4反序），K1/K2真实Linux client backlog defer1/0。核实际抑制计数/tail_timer、P99、ACK比例、吞吐/CPU/重传/ingress、hash EOF Stop自然退休；matrix max-parallel3，实际九ARM待核。另shared long_app触发旧EDT run46224532879，不并入本轮证据。L2 OPEN。",
+  "next_action": "H2579选择Q作为下一阶段接收端实验基线，保留Linux提前冲刷及no-reregister+尾段定时器，不再无证据改SACK策略；默认尚不晋级。下一步120s三组三ARM，冻结Q与A同机对照IID双向/GE固定/GE下行/GE双向，复算实际残余丢包乱序及发送端确认/恢复/速率采样，区分GE与反向抖动；再扩弱网和Linux双ISA性能。K1/K2不支持移植backlog，Q2零入口满仍慢，L2 OPEN。未触发新实验。",
   "unverified": true,
-  "last_tested_source": "c5736b184cefe26be4bf638181b6b810b30fe949",
+  "last_tested_source": "770dbab181ad34a34df27732b908cb02fcf8e78a",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-ACK-TAIL-H2578-DISPATCH.json",
-    "docs/devlog/M0/20261129-M0-L2-ACK-TAIL-BACKLOG-H2578.md",
-    "docs/evidence/M0/20261129-L2-LINUX-SACK-H2576-RESULT.json"
+    "docs/evidence/M0/20261129-L2-ACK-TAIL-H2578-RESULT.json",
+    "docs/devlog/M0/20261129-M0-L2-ACK-TAIL-H2579-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2578用户授权两路线：Q消除提前冲刷后的重复登记、保留既有1ms尾段deadline，FIN/ECN/DSACK等原路径，原L同二进制对照；K1/K2 Linux frozen ON/OFF。七场景19legs每120s、三组并行已创建，native及结果未验。共享app文件额外触发旧180s ABBA，不属于本批。"
+  "partial_summary": "H2578双ISA各371 PASS，7场景19 legs、10 Rust自然退休、28ZIP、56 taps零capture drop，9 ARM真实并行。Q1/2/3/4/5 A/L/Q 62.31/53.73/108.63、60.63/39.33/37.58、72.27/37.28/106.50、62.18/66.86/74.64、63.20/87.61/140.39M；Q ACK比例52.6/62.1/6.83/52.75/52.63%，下行与Linux接近，Q5 998/998覆盖P99 .401ms、997唯一发送端匹配；CPU全高于A。真实Linux backlog1/0 ACK差<1pp。Q2重传12.81% Recovery90/100，双端ingress0。Q机制参考定型、L2未定型。"
 }
