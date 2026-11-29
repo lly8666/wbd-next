@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "status": "DISPATCHED_NOT_ACCEPTED",
+  "source": "8912a1df2ddc9cd21bd3effc7037a09c0135c5ea",
+  "predecessor": "36289e722007ce3894a10a60367a0203a3c2e374",
+  "Q_reference": "770dbab181ad34a34df27732b908cb02fcf8e78a",
+  "baseline": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "native_run": 46231160617,
+  "batch_run": 46231160974,
+  "duration_s": 120,
+  "max_parallel_triplets": 3,
+  "scenarios": [
+    {
+      "id": "P1",
+      "A": "ge-forward",
+      "order": [
+        "A",
+        "P",
+        "Q"
+      ]
+    },
+    {
+      "id": "P2",
+      "A": "internet",
+      "order": [
+        "A",
+        "Q",
+        "P"
+      ]
+    },
+    {
+      "id": "P3",
+      "A": "internet",
+      "order": [
+        "A",
+        "P",
+        "Q"
+      ]
+    }
+  ],
+  "network": {
+    "P": "GE bidirectional 1%, forward jitter15 reverse0ms",
+    "Q": "GE bidirectional 1%, forward jitter15 reverse10ms",
+    "added_rtt_ms": 400,
+    "mtu": 1160,
+    "normal_repair": true
+  },
+  "planned_legs": 9,
+  "scope": "Same diagnostic Q source and full existing backpressure, no behavior change. Feature-only strict pure ACK count/reject, valid ACK bound, ordinary new full admitted unsacked scoreboard record (exclude DSACK, pending, FIN, previous-cache overlaps), cumulative advance/union/max age, existing periodic BBR LT status. Two deterministic regressions. All actual qdisc receipts and product configuration checked, natural retirement unchanged.",
+  "limits": "No native or performance result accepted yet. Counters are ACK events not unique missed segments or counterfactual bytes; conservative whole-record evidence excludes partial MSS and ambiguous cache cases. BBR LT duration estimated from actual periodic wall timestamps, not exact transition clock. Three distinct triplets, order reversed once; independent stochastic GE draws, no seed shopping.",
+  "jobs_at_refresh": [
+    {
+      "name": "P3-repeat / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "P2-reverse-first / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "P1-forward-first / prepare",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
+}
