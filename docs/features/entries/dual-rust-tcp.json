@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2580: frozen Q receiver behavior, PAWS read-only feedback counters and GE reverse jitter same-triplet contrast pending; L2 open.",
+  "summary": "H2581: reverse jitter rejects ~78% pure ACKs, ~57% new-SACK events; LT not sampled active. Q receiver retained, PAWS exception next, L2 open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -57,7 +57,8 @@
     "docs/devlog/M0/20261129-M0-L2-LINUX-SACK-H2577-ACCEPTANCE.md",
     "docs/devlog/M0/20261129-M0-L2-ACK-TAIL-BACKLOG-H2578.md",
     "docs/devlog/M0/20261129-M0-L2-ACK-TAIL-H2579-ACCEPTANCE.md",
-    "docs/devlog/M0/20261129-M0-L2-PAWS-FEEDBACK-H2580.md"
+    "docs/devlog/M0/20261129-M0-L2-PAWS-FEEDBACK-H2580.md",
+    "docs/devlog/M0/20261129-M0-L2-PAWS-H2581-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -122,7 +123,8 @@
     "H2576 L2 69.7% splice, L3 -38.1% original Rust, all L CPU above A, L1/L4 ingress full. Next actual kernel ACK scheduling/coverage parity; no default promotion.",
     "H2578 Q candidate and Linux client backlog ON/OFF, 7 scenarios, 19 legs; no promotion until native and actual counters/performance.",
     "H2578 Q2 only62% A; all Q CPU/GiB above A, 120s 1% scope, default unchanged. Kernel backlog ON/OFF no material ACK difference.",
-    "H2580 PAWS whole-record diagnostic is conservative, not counterfactual exact bytes; LT seconds sampled. No product/default change."
+    "H2580 PAWS whole-record diagnostic is conservative, not counterfactual exact bytes; LT seconds sampled. No product/default change.",
+    "H2580 9 business legs pass, ordinary371/ISA, two probe-feature tests not selected; Linux strict exception eligibility not yet measured. P1 residual deficit persists."
   ],
   "promotion": null
 }
