@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2607,
-  "checkpoint_sha": "bdb6cc4f82f10328b4db115562041ad500e80a17",
+  "sequence": 2608,
+  "checkpoint_sha": "55727dca6c524ff327603c3e17640fd9ed251ec5",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收 fixture bdb6cc4 run46329204221 0/1/3/5% same-host AB180s, 3/5 each-way20ms jitter, 0% CPU gate only. 检查storage.json真实fs、manifest/hash、A/B业务、XDP/owner/入口full、CPU/GiB，旧 mounted 结果不得视为产品资格。B frozen f3cbdcc Linux, no unaccepted server schedule change. 若真实剩余差距按证据修复，不重派、不改外层。",
+  "next_action": "验收 exact 55727dc Windows run46330938844、Linux continuity46330938843和治理。P3同机同二进制probe全量/主流，查真实scope、耗时、ingress_full、吞吐；Z0只作因果诊断除非9V45合格，0/1/3/5原A/B exact receipts、CPU/GiB。冻结B Linux f3cbdcc不使用未验收调度候选。依据结果修具体接线、后续Direct/FakeIP；不重复dispatch，不改外层。",
   "unverified": true,
-  "last_tested_source": "6863367363a36f6ad996ca83f76767b34f3cdb34",
+  "last_tested_source": "bdb6cc4f82f10328b4db115562041ad500e80a17",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2607-WSL-NATIVE-FILESYSTEM-RESULT.json"
+    "docs/evidence/M0/20261130-H2608-WINDOWS-NATIVE-FS-AB.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2608-WINDOWS-INGRESS-PROBE-SCOPE.md",
     "docs/devlog/M0/20261130-M0-H2607-NATIVE-SERVER-FIXTURE.md",
-    "docs/devlog/M0/20261130-M0-H2606-DELIVERY-BOUNDARY.md",
-    "docs/devlog/M0/20261130-M0-H2605-WEAK-STARTUP-CAUSAL-ANALYSIS.md"
+    "docs/devlog/M0/20261130-M0-H2606-DELIVERY-BOUNDARY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2607 6863367 fixture run46327863321 same WSL frozen f3cbdcc mounted/native: 0%6.827 incomplete→242.719 exact, 1%17.090→219.020 exact; 2 raw ZIP CRC/SHA verified. Native trace 124/90 unique PN+seal_seq+peer matches, physical p95 200.268/200.066ms, M4→TX p95<0.5ms, trace perturbs. DrvFS active product/log storage major confound; not isolated syscall, no Windows native performance acceptance. bdb6cc4 fixture moves live server bundles/cwd/logs native /tmp, hash/storage receipt and export after Stop; frozen Windows candidate and old A/Linux bytes reused; no production change."
+  "partial_summary": "H2608 native fs Windows 1/3/5% A/B180s全6腿MEASURED_EXACT；A/B Mbps5.626/209.087、6.697/14.419、5.054/11.034；0%四台CPU跳过，覆盖红。3份ZIP CRC/SHA；B Windows ingress_full205742/5271/0，server full0，Windows同步诊断日志51743/222499/46232行。55727dc仅已有probe支持主流端口筛选与耗时、现有inbox占用统计，数据面不改；P3同版本全量/主流对照，Z0非合格诊断，正常四场景并行。"
 }
