@@ -9142,6 +9142,21 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         let owner=native_tcp_owner.as_mut().expect("native local ready owner");
                         publish_tcp(owner,NativeTcpOutput::default(),&mut tcp_out,&mut local_ready,None);
                     }
+                    // A full ingress turn can hit the existing M1 staging cap
+                    // before the in-loop service branch. Do not skip ready
+                    // origin socket work just because ACK output is staged.
+                    // Same single service grant and existing output watermark.
+                    if input_turns==32 {
+                        tcp_input_exhausted=native_tcp_owner.is_some();
+                        if tx_server_side&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
+                            ingress_first_service_turns+=1;
+                            let owner=native_tcp_owner.as_mut().expect("native ingress owner");
+                            match owner.service(Duration::ZERO){
+                                Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                                Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
+                            }
+                        }
+                    }
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
                     if owner.finish_middle_turn().is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}

@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "584bfc92f13c34bd7ed6b848593069ea78e6c0c8",
+  "baseline_windows": "606365eb4e1132cc0088d05f36bbc18e85bb2034",
+  "linux_both_arms": "606365eb4e1132cc0088d05f36bbc18e85bb2034",
+  "run": 46396878706,
+  "result": "REJECT_UNIVERSAL_WINDOWS_SERVICE_MODE2",
+  "artifact_verified": true,
+  "all_12_exact": true,
+  "all_netem_drops_zero": true,
+  "metric_order": [
+    "mbps",
+    "cpu_s_per_app_gib",
+    "cpu_s_per_outer_gib",
+    "outer_down_mbps",
+    "outer_up_mbps",
+    "middle_sent_bytes",
+    "middle_retrans_bytes",
+    "middle_retrans_segments",
+    "rto",
+    "win_ingress_full",
+    "linux_ingress_full"
+  ],
+  "pairs": [
+    {
+      "mode": "normalup",
+      "artifact": 15368537083,
+      "sha256": "5dd5953104699d87babc3f9676f9d42934f64d3a8c25fe92defa062b8a381abf",
+      "baseline": [
+        605.9153,
+        8.8692,
+        7.8882,
+        3.0614,
+        647.2673,
+        8872064150,
+        129618831,
+        96948,
+        0,
+        3718,
+        92914
+      ],
+      "candidate": [
+        637.6083,
+        8.947,
+        7.8711,
+        3.6046,
+        679.4942,
+        9420992053,
+        232648243,
+        174011,
+        1,
+        12622,
+        157974
+      ]
+    },
+    {
+      "mode": "fixed",
+      "artifact": 15368761979,
+      "sha256": "a1e018895de77b92e3675146b015d47007be49a53d5e34970231505bf07c05b3",
+      "baseline": [
+        353.2442,
+        17.62,
+        6.7893,
+        5.2682,
+        881.0632,
+        5394548398,
+        159532716,
+        120586,
+        4,
+        9517,
+        63778
+      ],
+      "candidate": [
+        405.3532,
+        16.4611,
+        6.3647,
+        6.0126,
+        1009.3592,
+        6141478608,
+        160794318,
+        121538,
+        3,
+        2870,
+        60500
+      ]
+    },
+    {
+      "mode": "auto",
+      "artifact": 15369761027,
+      "sha256": "0aa7ac97aa471c156c8658d22b1caf1b2dbdfdf6f13b4c348ef5d931e0fccb26",
+      "baseline": [
+        410.8599,
+        17.5164,
+        8.4506,
+        4.3402,
+        820.5364,
+        6054080678,
+        2683044,
+        2028,
+        0,
+        0,
+        545
+      ],
+      "candidate": [
+        421.5553,
+        16.8779,
+        8.6495,
+        4.2445,
+        788.8667,
+        6197802361,
+        980343,
+        741,
+        0,
+        0,
+        740
+      ]
+    },
+    {
+      "mode": "game2fixed",
+      "artifact": 15369686159,
+      "sha256": "714af0ed50b923ff33bd9bcb44ca92675721f1c5e6517eb5471ad5e58f5fd3ba",
+      "baseline": [
+        207.3427,
+        17.8921,
+        3.4097,
+        7.1383,
+        1003.9994,
+        3035312998,
+        90977124,
+        69661,
+        3,
+        0,
+        63038
+      ],
+      "candidate": [
+        207.8999,
+        19.0414,
+        3.6887,
+        9.0715,
+        991.5111,
+        2974519352,
+        25293302,
+        19367,
+        0,
+        0,
+        18893
+      ]
+    },
+    {
+      "mode": "game4fixed",
+      "artifact": 15369701145,
+      "sha256": "c367121cbea4e3940c3561f0d63dc68b88b2ce911dd44196fbcea603dd071d48",
+      "baseline": [
+        96.9151,
+        51.1367,
+        4.9476,
+        14.252,
+        913.66,
+        1379104528,
+        3944120,
+        3020,
+        1,
+        0,
+        2382
+      ],
+      "candidate": [
+        75.3672,
+        54.6571,
+        5.275,
+        13.0101,
+        719.5362,
+        1087374668,
+        3212618,
+        2460,
+        0,
+        0,
+        1733
+      ]
+    },
+    {
+      "mode": "fixeddown",
+      "artifact": 15367888141,
+      "sha256": "412db35b99f95796d6f5914c9117573b986fbb6b18b0a53fb0f03db2f0fd92bc",
+      "baseline": [
+        185.1973,
+        25.9293,
+        9.9259,
+        447.424,
+        23.1761,
+        2746023937,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "candidate": [
+        178.2129,
+        26.772,
+        10.258,
+        436.0436,
+        22.6275,
+        2678390785,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "normal_ingress_live": {
+    "baseline_nonzero_intervals": 85,
+    "baseline_samples": 110,
+    "candidate_nonzero_intervals": 93,
+    "candidate_samples": 114,
+    "baseline_dwell_max_us": 62595,
+    "candidate_dwell_max_us": 133545
+  },
+  "limits": "C/B order; each mode own VM. Sender TCP_INFO largest bytes_sent snapshot, not guaranteed retired. Game ingress sum lane attempts. qdisc outer cost uses both directional deltas and independent CPU interval. No sole cause or physical qualification. Windows mode2 readback verified upload; Linux sender mode2 both download arms."
+}

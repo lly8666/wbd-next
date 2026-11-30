@@ -425,7 +425,7 @@ def windows():
     if WIN_READY:
         order=["C","B"];rotations=[False,False]
     elif SATURATE:
-        order=["B"] if SAT_DIRECTION else ["B","B"];rotations=[False]*len(order)
+        order=["B","B"] if PAIR or not SAT_DIRECTION else ["B"];rotations=[False]*len(order)
     elif TURN_REPEAT and not TCP50:
         order=["B","B","B"];rotations=[False,False,True]
     elif TURN_PAIR:

@@ -68,7 +68,8 @@
     "docs/devlog/M0/20261130-M0-H2633-WINDOWS-UPLOAD-READY-BACKPRESSURE.md",
     "docs/devlog/M0/20261130-M0-H2634-LINUX-READY-REFRESH-GAME-CREDIT.md",
     "docs/devlog/M0/20261130-M0-H2636-UPLOAD-FULL-STAGE-SETTLEMENT.md",
-    "docs/devlog/M0/20261130-M0-H2637-REUSE-DOWNLOAD-SERVICE-EPOCH.md"
+    "docs/devlog/M0/20261130-M0-H2637-REUSE-DOWNLOAD-SERVICE-EPOCH.md",
+    "docs/devlog/M0/20261130-M0-H2638-LINUX-FULL-INGRESS-SERVICE.md"
   ],
   "verification": [
     {
@@ -143,7 +144,8 @@
     "H2633 Windows upload existing generated-output settlement before fresh Wintun when prior ready Middle input remains; no additional queues or shared TCP core change. Five clean single-upload same-host pairs pending; H2632 downloads remain independent.",
     "H2634 Linux platform owner reconciles current ready flow at turn boundary; Game4 OFF Win source credit matches physical seats; independent comparisons pending.",
     "H2636 Windows Normal/Fixed/Auto full-stage settlement returns to held Middle input before another fresh capture; frozen Linux upload comparison pending.",
-    "H2636 full-stage yield rejected on upload throughput; H2637 removes it and selects the already existing download sender native service epoch for Windows Middle only, all carriers. Exact paired validation pending."
+    "H2636 full-stage yield rejected on upload throughput; H2637 removes it and selects the already existing download sender native service epoch for Windows Middle only, all carriers. Exact paired validation pending.",
+    "H2637 six paired clean workloads exact, universal Windows service mode2 not selected; H2638 restores H2634 shared flow defaults and tests Linux server full-ingress existing service grant at M1 cap exit. No core algorithm change; pending."
   ],
   "promotion": null
 }
