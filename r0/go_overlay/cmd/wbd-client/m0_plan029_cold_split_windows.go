@@ -164,3 +164,21 @@ func m0Plan029TrialCold(o m0NativeV4Options,physical netip.Addr,
  c.TCPSynthetic4=synth
  return &c,nil
 }
+
+// Normal W2: the DNS resolver path is independent of business geography.
+// No CN domain snapshot, synthesized A, or FakeIP journal is opened.
+// Retain the old DNS/TCP-only listener for this increment.
+func m0Plan029NormalCold(o m0NativeV4Options,physical netip.Addr,
+ ifindex uint32,lease netip.Addr,innerMTU uint32,epoch [16]byte,
+)(*realityfront.V4WindowsColdSplitConfig,error){
+ effective:=o
+ if !o.SplitEnable && !(os.Getenv("GITHUB_ACTIONS")=="true"&&os.Getenv("WBD_PLAN029_NATIVE_V3_TRIAL")=="1"){
+  effective.RouteMode="all"
+ }
+ effective.CNDomainDirect=false
+ c,e:=m0Plan029ColdSource(effective,physical,ifindex,lease,innerMTU,nil)
+ if e!=nil{return nil,e}
+ c.TCPSynthetic4,e=m0Plan029SyntheticForGeneration(o.Installation,epoch)
+ if e!=nil{return nil,e}
+ return &c,nil
+}

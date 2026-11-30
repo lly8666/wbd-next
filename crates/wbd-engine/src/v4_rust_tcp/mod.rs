@@ -6,6 +6,8 @@ mod flow;
 pub(crate) mod client_owner;
 #[cfg(target_os="windows")]
 pub(crate) mod monitor;
+#[cfg(target_os="windows")]
+pub(crate) mod windows_direct_owner;
 // Snapshot expressions are evaluated immediately; only their owned values
 // survive the turn. Linux retains the historical research sink.
 macro_rules! probe_record {

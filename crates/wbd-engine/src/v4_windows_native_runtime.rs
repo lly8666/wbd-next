@@ -589,6 +589,13 @@ fn stage_sources(
              Ok(ReadResult::Frame(n))=>{
                  captured+=1;
                  if let Some(s)=split.as_mut(){
+                     if let Some(t)=tcp.as_mut(){
+                         if s.real_direct_tcp(&sources[count][..n]){
+                             let (source,ifindex,hard)=s.direct_underlay();
+                             t.local_direct(&sources[count][..n],source,ifindex,hard)?;
+                             direct+=1;continue
+                         }
+                     }
                      match s.on_packet(&sources[count][..n],now_ms){
                          NativeDecision::Tunnel=>{},
                          NativeDecision::TunnelDns=>{
@@ -1530,7 +1537,7 @@ fn stage_sources(
              if base_n==19||udp_count>0{
                  wait_phase=(wait_phase+1)%3;
              }
-             let mut ordered=[0usize;37];
+             let mut ordered=[0usize;53];
              // If no credits, a permanently ready Wintun event would
              // spin. Replace only that event; preserve Direct and Stop.
              if carrier_blocked{handles[1]=completion.unwrap();}
@@ -1546,7 +1553,16 @@ fn stage_sources(
              if let Some(t)=tcp.as_ref(){
                  if let Some(event)=t.wait_event()?{ordered[n]=event;n+=1;}
              }
+             let direct_begin=n;
+             if let Some(t)=tcp.as_ref(){
+                 let events=t.direct_wait_handles();
+                 ordered[n..n+events.len()].copy_from_slice(events);n+=events.len();
+             }
              match io::wait_ready(&ordered[..n],timeout){
+                 Ok(WaitResult::Ready(index)) if index>=direct_begin=>{
+                     tcp.as_mut().ok_or(BAD_STAGE)?.direct_wake(index-direct_begin)?;
+                     Ok(false)
+                 },
                  Ok(WaitResult::Ready(index)) if index>=native_n=>Ok(false),
                  Ok(WaitResult::Ready(index)) if order[index]==0=>Ok(true),
                  Ok(WaitResult::Ready(index))=>{
@@ -2026,6 +2042,7 @@ fn stage_sources(
  )->i32{
      if let Some(owner)=split.as_mut(){
          if owner.set_wintun_ifindex(config.ifindex).is_err(){return INVALID}
+         if !fixed{owner.select_rust_direct();}
      }
      if config.version!=1||config.size as usize!=std::mem::size_of::<WbdWinNativeAttachV1>()
          ||config.owner==0||config.local_port==0||config.peer_port==0

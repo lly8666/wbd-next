@@ -1126,12 +1126,14 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   nativePeer.disableOuterRepair=o.DisableOuterRepair
   // PLAN029 cold source: explicit saved opt-in OR source-locked CI trial.
   // Actual signed driver/OS/owner receipt below determines Applied/Ready.
-  trial,e:=m0Plan029TrialCold(o,underlay.Source4,
+  coldSource:=m0Plan029TrialCold
+  if o.Mode==m0WinModeNormal{coldSource=m0Plan029NormalCold}
+  trial,e:=coldSource(o,underlay.Source4,
    physicalPath.InterfaceIndex,o.Lease4.Addr(),o.TunnelMTU,session.Epoch)
   if e!=nil{return fmt.Errorf("PLAN029 original Go cold V3 rejected: %w",e)}
   if trial!=nil{
    nativePeer.plan029Cold=trial
-   tcpDNSOnly=trial.RouteMode==0
+   tcpDNSOnly=trial.RouteMode==0||o.Mode==m0WinModeNormal
    if trial.TCPSynthetic4!=[4]byte{}{tcpSynthetic=netip.AddrFrom4(trial.TCPSynthetic4)}
    fmt.Printf("WBD_PLAN029B_V3_COLD_EFFECTIVE route_mode=%d requested_route_mode=%s business_split=%t cn_domain_fakeip=%t direct_dns=%v tunnel_dns=%v cn_rows=%d domain_bytes=%d inner_mtu=%d single_original_owner=1 readiness=AWAIT_REAL_OS_RUST_RECEIPT\\n",
     trial.RouteMode,o.RouteMode,trial.RouteMode!=0,trial.PolicyFlags&1!=0,

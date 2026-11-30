@@ -336,6 +336,16 @@ impl NativeSplitWorker {
         self.dns_tcp_endpoints.wintun_ifindex=ifindex;
         Ok(())
     }
+    /// Normal business TCP uses the shared Rust endpoint. Keep the
+    /// original DNS-only listener until W2 DNS/TCP migration is verified.
+    pub(crate) fn select_rust_direct(&mut self){
+        if let Some(plan)=self.tcp_plan.as_mut(){plan.business_direct=false;}
+    }
+    pub(crate) fn real_direct_tcp(&self,packet:&[u8])->bool{self.ingress.real_direct_tcp(packet)}
+    pub(crate) fn direct_underlay(&self)->(Ipv4Addr,u32,usize){
+        (self.dns_tcp_endpoints.physical,self.dns_tcp_endpoints.physical_ifindex,
+            self.tcp_plan.map_or(MAX_HARD_FLOWS,|p|p.hard))
+    }
     pub(crate) fn has_deferred_tcp(&self)->bool{self.tcp_plan.is_some()}
     /// Only the already-authenticated original Rust TX worker may call
     /// this after Go's actual four-stage OS Apply, with the leased /32

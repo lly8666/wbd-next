@@ -319,3 +319,17 @@ func TestPlan029BOrdinaryCNKeepsDnsTrieWithoutFakeIpJournal(t *testing.T){
   t.Fatalf("advanced CN does not own journal: %+v %v",c,e)
  }
 }
+
+func TestM0WindowsRustTCPRealIPColdNoDomainOrFakeJournal(t *testing.T){
+ o:=plan029Options("bypass-lan-cn")
+ o.SplitEnable=true
+ o.CNDomainDirect=true
+ o.StatePath=filepath.Join(t.TempDir(),"network-state")
+ o.CNRulesFile="deliberately-not-a-file"
+ c,e:=m0Plan029NormalCold(o,netip.MustParseAddr("10.1.0.7"),14,
+  netip.MustParseAddr("10.234.12.34"),1280,[16]byte{2})
+ if e!=nil||c==nil||c.RouteMode!=2||len(c.CN)==0||c.PolicyFlags!=0||
+  len(c.Domains)!=0||len(c.FakeJournalPath)!=0{
+  t.Fatalf("Normal real IP cold snapshot: %+v %v",c,e)
+ }
+}

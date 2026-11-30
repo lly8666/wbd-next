@@ -283,10 +283,26 @@ impl ServerFlow {
     fn with_socket(syn: &Packet, mtu: u16, stream: TcpStream, connected: bool)
         -> io::Result<(Self, Packets)>
     {
-        let mut middle = Endpoint::new(syn.tuple.reverse(), mtu, CongestionKind::Bbr, true, true)?;
+        Self::with_socket_kind(syn,mtu,stream,connected,true)
+    }
+    // Direct and server egress share the same endpoint/socket byte relay.
+    // Direct uses the app-facing CUBIC profile, never Middle BBR.
+    #[cfg(target_os="windows")]
+    pub(super) fn with_connected_direct(syn:&Packet,mtu:u16,stream:TcpStream)->io::Result<(Self,Packets)>{
+        Self::with_socket_kind(syn,mtu,stream,true,false)
+    }
+    #[cfg(target_os="windows")]
+    pub(super) fn direct_io_credit(&self)->(usize,usize){
+        (self.middle.conn.readable(),self.middle.conn.relay_send_available())
+    }
+    fn with_socket_kind(syn:&Packet,mtu:u16,stream:TcpStream,connected:bool,middle_leg:bool)
+        ->io::Result<(Self,Packets)>
+    {
+        let mut middle = Endpoint::new(syn.tuple.reverse(), mtu,
+            if middle_leg{CongestionKind::Bbr}else{CongestionKind::Cubic}, middle_leg, middle_leg)?;
         let mut out = Vec::new();
         middle.accept(syn, &mut out)?;
-        let ack_drain=middle.conn.native_turn_enabled()&&std::env::var_os("WBD_M0_SERVER_ACK_DRAIN").as_deref()==Some(std::ffi::OsStr::new("1"));
+        let ack_drain=middle_leg&&middle.conn.native_turn_enabled()&&std::env::var_os("WBD_M0_SERVER_ACK_DRAIN").as_deref()==Some(std::ffi::OsStr::new("1"));
         Ok((Self { middle, stream, connected, origin_eof: false, origin_write_closed: false,ack_drain }, out))
     }
     pub(crate) fn probe(&self, id:u64, wall_ns:u128) {

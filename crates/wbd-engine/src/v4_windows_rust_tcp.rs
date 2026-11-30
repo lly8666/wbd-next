@@ -3,7 +3,7 @@
 //! remains the sole Wintun writer. Only ready business packets cross the
 //! existing worker boundary, with actual Wintun and XDP attempt receipts.
 use super::*;
-use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput};
+use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput,windows_direct_owner::DirectOwner};
 
 const INGRESS_CAP:usize=1024;
 const LOCAL_SOFT:usize=256;
@@ -52,7 +52,7 @@ impl DeadlineTimer{
 impl Drop for DeadlineTimer{fn drop(&mut self){unsafe{CloseHandle(self.0)};}}
 
 pub(super) struct NormalTcp{
-    owner:ClientOwner,inbox:SharedInbox,
+    owner:ClientOwner,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
     timer:DeadlineTimer,generation:u64,
     local_attempts:u64,middle_attempts:u64,middle_copied:u64,parse_errors:u64,
@@ -65,7 +65,7 @@ impl NormalTcp{
         let inbox=Arc::new(Mutex::new(Inbox::default()));
         let timer=DeadlineTimer::new()?;
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier=windows-normal",generation,mtu);
-        Ok((Self{owner:ClientOwner::new(mtu,mtu),inbox:Arc::clone(&inbox),
+        Ok((Self{owner:ClientOwner::new(mtu,mtu),direct:None,mtu,inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
             timer,generation,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
@@ -87,6 +87,24 @@ impl NormalTcp{
             Ok(None)=>false,
             Err(_)=>{self.parse_errors+=1;true},
         }
+    }
+    pub(super) fn local_direct(&mut self,ip:&[u8],source:std::net::Ipv4Addr,ifindex:u32,hard:usize)->Result<(),i32>{
+        if self.direct.is_none(){
+            self.direct=Some(DirectOwner::new(self.mtu,source,ifindex,hard).map_err(|_|BAD_STAGE)?);
+        }
+        let d=self.direct.as_mut().unwrap();
+        match d.local(ip){
+            Ok(local)=>self.output(ClientOutput{local,tunnel:Vec::new()}),
+            Err(_)=>self.parse_errors+=1,
+        }
+        Ok(())
+    }
+    pub(super) fn direct_wait_handles(&self)->&[usize]{
+        if !self.can_accept(){return &[]}
+        self.direct.as_ref().map_or(&[],|d|d.handles())
+    }
+    pub(super) fn direct_wake(&mut self,shard:usize)->Result<(),i32>{
+        self.direct.as_mut().ok_or(BAD_STAGE)?.wake(shard).map_err(|_|BAD_STAGE)
     }
     pub(super) fn note_batch(&mut self,n:usize){
         if n>0{
@@ -141,7 +159,8 @@ impl NormalTcp{
         };
         for a in receipts{
             self.local_attempts+=1;
-            self.owner.admit_header(true,&a.header,a.len,a.at).map_err(|_|BAD_STAGE)?;
+            let direct=if let Some(d)=self.direct.as_mut(){d.admit(&a.header,a.len,a.at).map_err(|_|BAD_STAGE)?}else{false};
+            if !direct{self.owner.admit_header(true,&a.header,a.len,a.at).map_err(|_|BAD_STAGE)?;}
             progressed=true;
         }
         for _ in 0..INPUT_TURN{
@@ -159,6 +178,13 @@ impl NormalTcp{
             progressed|=!out.local.is_empty()||!out.tunnel.is_empty();
             self.output(out);
         }
+        if self.can_accept(){
+            if let Some(d)=self.direct.as_mut(){
+                let (local,ready)=d.service(Instant::now()).map_err(|_|BAD_STAGE)?;
+                progressed|=ready||!local.is_empty();
+                self.output(ClientOutput{local,tunnel:Vec::new()});
+            }
+        }
         progressed|=self.flush_local(send,wake)?;
         if self.probe_next.is_some_and(|d|Instant::now()>=d){
             let now=Instant::now();self.probe_next=Some(now+Duration::from_secs(1));
@@ -170,7 +196,9 @@ impl NormalTcp{
     pub(super) fn wait_event(&self)->Result<Option<usize>,i32>{
         // If a real output slot is blocked, its existing native completion or
         // Wintun writer credit wakes us; never spin on an expired deadline.
-        let d=if self.can_accept(){self.owner.next_deadline()}else{None};
+        let d=if self.can_accept(){
+            self.owner.next_deadline().into_iter().chain(self.direct.as_ref().and_then(|d|d.deadline())).min()
+        }else{None};
         self.timer.arm(d)
     }
 }

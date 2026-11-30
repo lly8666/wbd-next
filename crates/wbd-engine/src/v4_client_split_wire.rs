@@ -187,6 +187,16 @@ impl PacketIngress{
         Some(self.policy.dns_egress(crate::v4_client_split::DnsUse::Ordinary{
             china_domain:china}))
     }
+    /// The Normal Rust Direct owner owns the TCP tuple itself. The cold
+    /// policy is immutable for this generation, so no duplicate FlowPin
+    /// is needed for ordinary TCP. DNS keeps its existing purpose path.
+    #[cfg(target_os="windows")]
+    pub(crate) fn real_direct_tcp(&self,packet:&[u8])->bool{
+        let Ok(v)=parse_ipv4(packet)else{return false};
+        if v.src!=self.lease4||v.proto!=6||v.fragment_offset!=0||v.more_fragments{return false}
+        if !matches!(read_ports(v.transport),Ok((_,p)) if p!=53){return false}
+        matches!(self.policy.destination(v.dst),Egress::Direct{real_dst,presented_dst} if real_dst==v.dst&&presented_dst==v.dst)
+    }
     pub fn flow_count(&self)->usize{self.pins.len()}
     pub fn fragment_count(&self)->usize{self.fragment_pins.len()}
     pub fn on_ipv4(&mut self,packet:&[u8],now_ms:u64)
