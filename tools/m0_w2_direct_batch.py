@@ -13,9 +13,13 @@ TARGET=os.environ.get("WBD_W3_TARGET")=="1"
 BOUNDARY=os.environ.get("WBD_W3_BOUNDARY")=="1"
 DIAG=os.environ.get("WBD_W3_DIAG")=="1"
 TURN_PAIR=os.environ.get("WBD_W3_TURN_PAIR")=="1"
+TURN_REPEAT=os.environ.get("WBD_W3_TURN_REPEAT")=="1"
+TCP50=os.environ.get("WBD_W3_TCP50")=="1"
+BASELINE_INDEX=0 if TURN_REPEAT else (1 if BOUNDARY else 0)
 PAIR=TURN_PAIR or (TARGET and not DIAG and MODE in ("fixed","auto"))
 GAME_TARGET=TARGET and MODE=="game4fixed"
 MIX_TCP_RATE=1 if GAME_TARGET else 125
+TUNNEL_TCP_RATE=50 if TCP50 else MIX_TCP_RATE
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
 PORT=5402; UPORT=5403; SECONDS=180
@@ -92,7 +96,7 @@ class Peer(socketserver.BaseRequestHandler):
             op=recv(s,1)
             if op==b"L":
                 i=recv(s,1)[0]; s.sendall(b"R")
-                rate,direction,n=LONG.get(SCENE,(MIX_TCP_RATE,"down",1))
+                rate,direction,n=LONG.get(SCENE,(TUNNEL_TCP_RATE if host==TUNNEL else MIX_TCP_RATE,"down",1))
                 row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),False))
             elif op==b"E":
                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
@@ -169,7 +173,7 @@ def guest():
     b.CASES=[dict(b.CASES[0]) for _ in range(3)]
     if TARGET:
         for i,c in enumerate(b.CASES):
-            c["server_variant"]="frozen" if PAIR and i==(1 if BOUNDARY else 0) else "candidate"
+            c["server_variant"]="frozen" if PAIR and i==BASELINE_INDEX else "candidate"
     if DIAG and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
     if TURN_PAIR:os.environ["WBD_GAME_TX_SAMPLE"]="1"
     original_start,original_close=b.start,b.close
@@ -198,7 +202,7 @@ def guest():
         hosts=[DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if SCENE=="dns" or os.environ.get("WBD_W3_MODE"):
             b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_CN_DNS_SMOKE="+os.environ.get("WBD_CN_DNS_SMOKE","0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
@@ -399,7 +403,9 @@ def windows():
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
-    if TURN_PAIR:
+    if TURN_REPEAT and not TCP50:
+        order=["B","B","B"];rotations=[False,False,True]
+    elif TURN_PAIR:
         order=["B","B"];rotations=[False,False]
     elif DIAG or (BOUNDARY and GAME_TARGET):
         order=["B"];rotations=[False]
@@ -414,7 +420,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -479,7 +485,7 @@ def windows():
                 elif SCENE.startswith("short"):row["business"]=short(local,int(SCENE[5:]))
                 elif SCENE=="mixed":
                     with cf.ThreadPoolExecutor(5 if MODE else 4) as pool:
-                        tasks={"direct":pool.submit(long_flow,DIRECT,local,MIX_TCP_RATE,"down",1),"tunnel":pool.submit(long_flow,TUNNEL,local,MIX_TCP_RATE,"down",1),"direct_udp":pool.submit(udp_flow,DIRECT,local),"tunnel_udp":pool.submit(udp_flow,TUNNEL,local)}
+                        tasks={"direct":pool.submit(long_flow,DIRECT,local,MIX_TCP_RATE,"down",1),"tunnel":pool.submit(long_flow,TUNNEL,local,TUNNEL_TCP_RATE,"down",1),"direct_udp":pool.submit(udp_flow,DIRECT,local),"tunnel_udp":pool.submit(udp_flow,TUNNEL,local)}
                         if MODE and row["dns_required"]:tasks["domain_check"]=pool.submit(dns_test,local)
                         # Preserve each independent actual result even when
                         # one sibling fails. Never replace missing bytes/hash.
@@ -563,9 +569,9 @@ def windows():
                 if "business" in row and "server" in row:
                     try:
                         row["server_source_sha"]=(row["server"].get("server_identity") or {}).get("source_sha")
-                        expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if PAIR and i==(1 if BOUNDARY else 0) else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
+                        expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if PAIR and i==BASELINE_INDEX else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
                         if (STATIC or TARGET) and row["server_source_sha"]!=expected:raise RuntimeError("actual server source mismatch")
-                        if TARGET:row["server_variant"]="baseline" if PAIR and i==(1 if BOUNDARY else 0) else "candidate"
+                        if TARGET:row["server_variant"]="baseline" if PAIR and i==BASELINE_INDEX else "candidate"
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
