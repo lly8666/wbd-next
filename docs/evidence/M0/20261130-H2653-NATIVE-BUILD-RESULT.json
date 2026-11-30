@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "eca0a46ffd31337e3f7855347b83ab26bcdb442a",
+  "run": 46458172081,
+  "result": "LINUX_NATIVE_PASS_WINDOWS_NASM_FEED_503_BUSINESS_NOT_RUN",
+  "artifact_verified": false,
+  "linux": {
+    "job": 141986774057,
+    "artifact": 15397308417,
+    "core_tests": 377,
+    "focused_tests": 12,
+    "result": "PASS"
+  },
+  "windows": {
+    "job": 141986774560,
+    "result": "BUILD_PREREQUISITE_FAILURE",
+    "error": "Chocolatey V2 feed NASM 3.2.0 HTTP 503; ISA-L NASM missing after install",
+    "go_tests": "PASS"
+  },
+  "business": {
+    "completed": 0
+  },
+  "next": "User supersedes duplex scope. H2654 only four one-way Normal OFF pairs 0/3% up/down 120s 400ms, latest exact source both clients/server, Game4 OFF deferred until Normal evaluated. Retain H2653 product change unverified in business. No duplicate old jobs or broad matrix."
+}

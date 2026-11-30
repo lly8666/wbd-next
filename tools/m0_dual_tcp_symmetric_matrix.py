@@ -108,7 +108,10 @@ def main():
                 rx=s if direction=="up" else c
                 row["up_mbps"]=s["steady_rx_bytes"]*8/(seconds-15)/1e6;row["down_mbps"]=c["steady_rx_bytes"]*8/(seconds-15)/1e6
                 row["business_mbps"]=row["up_mbps"]+row["down_mbps"] if platform else rx["steady_rx_bytes"]*8/(seconds-15)/1e6
-                assert (c["received"]>0 and s["received"]>0) if platform else rx["received"]>0
+                assert rx["received"]>0
+                if platform:
+                    assert direction in ("up","down")
+                    assert (c["received"]==s["sent"]==0) if direction=="up" else (s["received"]==c["sent"]==0)
                 business_bytes=c["received"]+s["received"] if platform else rx["received"]
                 row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(business_bytes/2**30)
                 row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
