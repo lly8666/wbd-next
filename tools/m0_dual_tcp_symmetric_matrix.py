@@ -109,9 +109,8 @@ def main():
                 row["up_mbps"]=s["steady_rx_bytes"]*8/(seconds-15)/1e6;row["down_mbps"]=c["steady_rx_bytes"]*8/(seconds-15)/1e6
                 row["business_mbps"]=row["up_mbps"]+row["down_mbps"] if platform else rx["steady_rx_bytes"]*8/(seconds-15)/1e6
                 assert rx["received"]>0
-                if platform:
-                    assert direction in ("up","down")
-                    assert (c["received"]==s["sent"]==0) if direction=="up" else (s["received"]==c["sent"]==0)
+                assert direction in ("up","down")
+                assert (c["received"]==s["sent"]==0) if direction=="up" else (s["received"]==c["sent"]==0)
                 business_bytes=c["received"]+s["received"] if platform else rx["received"]
                 row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(business_bytes/2**30)
                 row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
@@ -122,7 +121,7 @@ def main():
                     middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
                     assert middle
                     expected_sack=platform or arm=="C" or role=="client"
-                    expected_feedback=0 if platform else (2 if arm=="C" or role=="server" else 0)
+                    expected_feedback=0 if platform or arm=="C" else (2 if role=="server" else 0)
                     assert all("native_pace_ceiling_bytes_s=62500000 " in x and "sack_linux="+str(expected_sack).lower()+" " in x and "sack_no_reregister="+str(expected_sack).lower()+" " in x and "native_feedback_mode="+str(expected_feedback)+" " in x for x in middle)
                     assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true " in x for x in log.splitlines())
                     if not game:

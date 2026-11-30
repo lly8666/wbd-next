@@ -408,8 +408,7 @@ def evaluate(row,peers,physical):
             return p["protocol"]==x["protocol"] and p["query"][4:]==x["query"][4:] and p["answer"][4:]==x["answer"][4:] and (not cn_smoke or (p.get("resolver")== (DIRECT if direct_dns else DNS) and (p.get("peer")==physical)==direct_dns))
         return len(data["dns"])==2*len(NAMES) and all(x["exact"] and any(matches(x,p) for p in dns) for x in data["dns"]) and len(data["echoes"])==2*sum(len(ips) for ips in NAMES.values()) and echoes(data["echoes"])
     if SATURATE:
-        if PLATFORM_AB:
-            assert row["direction"] in ("up","down")
+        if row["direction"] in ("up","down"):
             flow=data["long"]["flows"][0]
             if not (flow["sent"]>0 and flow["received"]==0 if row["direction"]=="up" else flow["received"]>0 and flow["sent"]==0):return False
         return (exact_long(data["long"],[p for p in tunnel if p.get("kind")=="long"]) and bool(tunnel)
