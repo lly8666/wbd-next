@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54",
+  "harness_sha": "a7a199bec75e988fd5a1eebfded9cbe79f0045cb",
+  "windows_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "run_id": 46377853119,
+  "result": "PARTIAL_FUNCTIONAL_PASS_INTERNAL_INGRESS_LOSS",
+  "artifact_verified": true,
+  "all_tcp_bytes_sha_eof_exact": true,
+  "all_stop": true,
+  "all_netem_drop_zero": true,
+  "all_monitor_skipped_zero": true,
+  "all_observed_flow_ids_single_target": true,
+  "scope": "120s unpaced one TCP stream upload then download, 200ms each direction, zero injected loss/jitter, MTU1460, separate hosted VMs",
+  "cases": [
+    {
+      "mode": "normal",
+      "artifact": 15358245236,
+      "sha256": "63887a20e38df65077c3a8ebc5e41fb7ec12637363ac3b1e7bd0d5a998b28691",
+      "up": {
+        "mbps": 371.96223428571426,
+        "bytes": 5652873216,
+        "retrans_segments": 189219,
+        "retrans_bytes": 252984368,
+        "timeouts": 3,
+        "recoveries": 50,
+        "dsack_dups": 20641,
+        "linux_ingress_offered": 4374369,
+        "linux_ingress_full": 125047,
+        "linux_ingress_dequeued": 4249322,
+        "linux_ingress_dwell_samples": 33231,
+        "linux_ingress_dwell_total_us": 64266953,
+        "linux_ingress_dwell_max_us": 115608,
+        "win_ingress_full": 19101,
+        "win_middle_attempts": 4417319,
+        "win_middle_copied": 4417319,
+        "win_xdp_tx_published": 4447980,
+        "win_xdp_rx_dropped": 0,
+        "win_cpu_s": 67.484375
+      },
+      "down": {
+        "mbps": 260.25398163809524,
+        "bytes": 3832610816,
+        "retrans_segments": 88,
+        "retrans_bytes": 117656,
+        "timeouts": 0,
+        "recoveries": 1,
+        "linux_ingress_offered": 1421452,
+        "linux_ingress_full": 0,
+        "linux_ingress_dequeued": 1421452,
+        "linux_m4_copied": 2866839,
+        "linux_m4_not_proven": 0,
+        "win_ingress_full": 88,
+        "win_local_retrans_segments": 2,
+        "win_local_retrans_bytes": 1774,
+        "win_xdp_rx_dropped": 0,
+        "win_cpu_s": 61.0625
+      }
+    },
+    {
+      "mode": "auto",
+      "artifact": 15357926092,
+      "sha256": "a9148aec25026f548840c79dad19cc1bd614a68ee70300c1cde6557f80383d9a",
+      "up": {
+        "mbps": 572.1446016,
+        "bytes": 8269987840,
+        "retrans_segments": 13075,
+        "retrans_bytes": 17298225,
+        "timeouts": 0,
+        "linux_ingress_offered": 6258774,
+        "linux_ingress_full": 7600,
+        "win_cpu_s": 90.25
+      },
+      "down": {
+        "mbps": 227.20070940952382,
+        "bytes": 3369140224,
+        "retrans_segments": 0,
+        "retrans_bytes": 0,
+        "timeouts": 0,
+        "linux_ingress_full": 0,
+        "win_cpu_s": 61
+      }
+    },
+    {
+      "mode": "game4off",
+      "artifact": 15356754893,
+      "sha256": "ce6dac2b860289cbad27149e003257a530fb2a77b519de38dacc9c8479bb8535",
+      "up": {
+        "mbps": 194.4154361142857,
+        "bytes": 2852978688,
+        "retrans_segments": 55146,
+        "retrans_bytes": 72847288,
+        "timeouts": 8,
+        "win_cpu_s": 62.671875
+      },
+      "down": {
+        "mbps": 96.21076754285714,
+        "bytes": 1476591616,
+        "retrans_segments": 18,
+        "retrans_bytes": 23778,
+        "timeouts": 0,
+        "dsack_dups": 18,
+        "win_cpu_s": 54.921875
+      }
+    },
+    {
+      "mode": "game4fixed",
+      "artifact": 15358095694,
+      "sha256": "9a59a70f36e3c4d644608f257383efcb7b72aa62f2bfac3df377957606bd9f15",
+      "up": {
+        "mbps": 96.828,
+        "bytes": 1388052480,
+        "retrans_segments": 3279,
+        "retrans_bytes": 4282374,
+        "timeouts": 0,
+        "win_cpu_s": 56.421875
+      },
+      "down": {
+        "mbps": 58.55300220952381,
+        "bytes": 903610368,
+        "retrans_segments": 4,
+        "retrans_bytes": 5224,
+        "timeouts": 0,
+        "dsack_dups": 4,
+        "win_local_retrans_segments": 1,
+        "win_cpu_s": 47.953125
+      }
+    }
+  ],
+  "previous_download_target_flow_recheck": [
+    {
+      "mode": "normal",
+      "flow_id": 102,
+      "retrans_segments": 1161,
+      "retrans_bytes": 1552257
+    },
+    {
+      "mode": "fixed",
+      "flow_id": 1,
+      "retrans_segments": 0,
+      "retrans_bytes": 0
+    },
+    {
+      "mode": "auto",
+      "flow_id": 1,
+      "retrans_segments": 557,
+      "retrans_bytes": 736911
+    },
+    {
+      "mode": "game2off",
+      "flow_id": 1,
+      "retrans_segments": 0,
+      "retrans_bytes": 0
+    },
+    {
+      "mode": "game2fixed",
+      "flow_id": 1,
+      "retrans_segments": 5,
+      "retrans_bytes": 6530
+    },
+    {
+      "mode": "game4off",
+      "flow_id": 102,
+      "retrans_segments": 3,
+      "retrans_bytes": 3963
+    },
+    {
+      "mode": "game4fixed",
+      "flow_id": 1,
+      "retrans_segments": 3,
+      "retrans_bytes": 3918
+    }
+  ],
+  "limits": "Counters maximum observed target sender Middle TCP. Normal upload 125047 explicit Linux ingress-full rejects and 19101 Windows ingress-full rejects; distinct stages and directions, not sum of losses or all retrans. Download 88 Windows ingress-full equals 88 Middle retrans, no per-sequence matching. Game4 off/fixed download DSACK equals retrans, not proof every retrans spurious. Other modes not rerun with clean fixture. No cross-VM ranking or product quality qualification."
+}
