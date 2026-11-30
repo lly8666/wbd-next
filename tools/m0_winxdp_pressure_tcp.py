@@ -15,7 +15,7 @@ def exchange(sock,seconds,rate,send,receive,windows):
     result["rx_after_business_bytes"]=0
     result["tx_shutdown_elapsed_s"]=None
     if os.environ.get("WBD_W3_WEAK_MATRIX")=="1":
-        result["rx_bytes_per_second"]=[0]*seconds
+        result["rx_bytes_per_second"]=[0]*int(__import__("math").ceil(seconds))
         result["first_rx_elapsed_s"]=None
     start=time.monotonic();errors=[]
     def tx():

@@ -7,3 +7,5 @@ H2641 run46409556694 still building when requested. Freeze last measured pair, W
 ```feature-impact
 {"kind":"none","ids":[],"reason":"User-requested frozen seven-mode weak network saturation matrix, fixture only."}
 ```
+
+First run46410697648 failed fixture drain regression before business: preexisting 0.2s fractional-duration test could not allocate a list using float duration. Correct histogram length to ceil(seconds), preserve 180s arrays and original drain test. Re-trigger same frozen matrix, retain first failed run; no product results from fixture failure.
