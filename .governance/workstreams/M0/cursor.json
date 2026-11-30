@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2651,
-  "checkpoint_sha": "fd281b47a559b637ab759a36008e629961b632b3",
+  "sequence": 2652,
+  "checkpoint_sha": "1bc4ffbd128fa53f3d620322d76055eb79f6d3e8",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收run46451203060仅4组AB；实际Win A和Linux B上下行/CPU/outer/重传/PAWS/入口、400ms及GE实际qdisc、hash/EOF/Stop，明确WSL/native topology区别；不恢复原矩阵，不扩模式/损率，不重复跑。若fixture失败仅定位实际故障，产品候选尚未验证；QoS独立PR81不合并，main不动。",
+  "next_action": "收取run46454695173唯一Normal3 120s AB冻结H2651；核对peer独立业务/hash/EOF/Stop，缺失仍未验收。继续从零损双向Linux ingress压力定位有证据的热路径，保持500M、SACK/PAWS对等、外层及无HOL红线；不猜测加队列/线程/控制器、不恢复大矩阵、PR81/main不合并。",
   "unverified": true,
-  "last_tested_source": "ee270b2e870076719cf7030631a28013a1fdbca4",
+  "last_tested_source": "fd281b47a559b637ab759a36008e629961b632b3",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2650-SCOPED-RESULT.json"
+    "docs/evidence/M0/20261130-H2651-PLATFORM-AB-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261129-M0-NATIVE-TCP-DEFAULTS-H2590.md",
     "docs/devlog/M0/20261130-M0-H2649-SYMMETRIC-BACKPRESSURE.md",
-    "docs/devlog/M0/20261130-M0-H2651-PLATFORM-AB.md"
+    "docs/devlog/M0/20261130-M0-H2652-DUPLEX-RECEIPT.md"
   ],
   "open_requests": [],
-  "partial_summary": "用户取消大矩阵，禁止恢复；后续仅四组120s Win/Linux同宿主AB。H2649已完成抽样：Win Normal clean up456.46->292.87M、ARM400.36->321.01M，均零入口/重传，Win weak1% up22.65->39.78、重传14.73->13.29%，3% up16.03->34.65但down35.74->26.71；Fixed3 up222.04->134.96且入口恶化。H2651撤回双端service epoch mode2默认（仍保留已有显式lab），保持双端SACK/PAWS/500M/M4/128KiB/ingress-first；非隔离因果证明。新run46451203060仅Win+x86构建，4组120s duplex Normal/Game4 OFF 0/3% GE+抖动，A WinXDP B WSL2 native Linux，精确同源server，不同实际carrier拓扑。未验收。"
+  "partial_summary": "H2651四ZIP SHA/CRC通过，7/8实际业务臂精确。Normal0 A355.50/240.60 B137.61/138.41M；零损A Linux ingress376738，B双端273645/189936，最长采样排队160.9/779.1ms，重传7.13/0 vs10.30/13.81%。Game4零损高lane拒绝尝试。Normal3 A双端Stop与客户端EOF但独立peer回执缺，未验收；B69.38/59.78M。H2652仅fixture等待实际peer receipt，冻结H2651构件单组Normal3复验，不改产品、不恢复矩阵。"
 }
