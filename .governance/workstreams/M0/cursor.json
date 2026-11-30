@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2636,
-  "checkpoint_sha": "dbedadbc67b64b3662770f5b655f3792ea787058",
+  "sequence": 2637,
+  "checkpoint_sha": "584bfc92f13c34bd7ed6b848593069ea78e6c0c8",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2636 run46393243590 Windows全批次后回Middle反馈，Normal/Fixed Maximum/Auto三组同机上传，核真实吞吐、内层重传、双端入口、CPU、M4、XDP，保持Linux H2634冻结。H2634 Normal上传提高但未清零；Game4 OFF credit候选退化不晋级，Game Maximum Linux owner候选退化；继续定位Linux入口消耗及Game物理提交成本，禁止通过减吞吐冒充修复。H2635四档下载均真实交付，Game最高档高流量倍率待独立归因。公共TCP、冷TLS及外层契约不动，不扩队列，不merge main。",
+  "next_action": "验收H2637 run46396878706: H2634 Windows基线vs新Windows仅Middle既有service反馈选择，H2634 Linux冻结，Normal/Fixed Max/Auto/Game2 Max/Game4 Max上传、Fixed Max下载六同机配对。确认实际mode2、M4实际提交、吞吐、双端入口、重传/RTO、真实hash/EOF/Stop、实际netem零；CPU同时按业务和双向外层GiB、实际外层速度。Fixed下行若重复入口拒绝再按ready生产/消费定位，不扩队列。H2636已撤回，H2634 Game4 credit及Game Max未晋级；公共TCP算法、外层和TLS不动，不merge main。",
   "unverified": true,
-  "last_tested_source": "606365eb4e1132cc0088d05f36bbc18e85bb2034",
+  "last_tested_source": "dbedadbc67b64b3662770f5b655f3792ea787058",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2634-H2635-SATURATION-RESULT.json"
+    "docs/evidence/M0/20261130-H2636-H2637-SERVICE-AND-OUTER-COST.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261130-M0-H2633-WINDOWS-UPLOAD-READY-BACKPRESSURE.md",
     "docs/devlog/M0/20261130-M0-H2634-LINUX-READY-REFRESH-GAME-CREDIT.md",
     "docs/devlog/M0/20261130-M0-H2635-FEC-DOWN-SATURATION.md",
     "docs/devlog/M0/20261130-M0-H2636-UPLOAD-FULL-STAGE-SETTLEMENT.md",
+    "docs/devlog/M0/20261130-M0-H2637-REUSE-DOWNLOAD-SERVICE-EPOCH.md",
     "docs/evidence/M0/20261130-H2634-H2635-SATURATION-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2634七对、H2635四档共18臂ZIP CRC/SHA独立核验，真实交付。Normal上传431.16→597.01M、重传率4.715→2.462%、Linux full184241→151594、Win12413→5018；Game2/4 Max上传退化，独立Game4 credit220.65→205.41M不晋级。H2635 Fixed/Auto/Game2Max/Game4Max下载203.18/256.03/110.30/48.74M；Middle重传111/0/16/0，RTO0。H2636源dbedadbc全批次后回Middle反馈，run46393243590未完成；source治理因feature-impact格式失败，本H纠正文档不改变测试源。"
+  "partial_summary": "H2636三ZIP独立CRC/SHA、6臂均真实交付；候选吞吐Normal569.99→457.52、Fixed357.44→337.68、Auto425.38→414.80，全部退化，Normal Linux full125279→175643。H2637恢复H2634 Windows原stage，Windows Middle BBR复用已有Linux下载service epoch mode2（实际提交结算原pacing stamp），不改pktkit算法。Fixed下行111次拒绝集中一个采样秒，前后已排空，XDP零drop/credit/completion wait，原因未证实。Game2/4外层CPU6.90/7.41s/GiB。新source584bfc9已推送，实际业务未完成。"
 }
