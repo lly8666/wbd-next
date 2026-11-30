@@ -1,0 +1,52 @@
+{
+  "source_sha": "38ae99228380fcbb7d7ce31efb3a255d0e1907b8",
+  "run_id": 46363447724,
+  "windows_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "baseline_linux_source": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "baseline_run": 46360186672,
+  "native_builds": "PASS x86_64 and aarch64",
+  "governance": "PASS",
+  "scope": "independent runners, not paired causal qualification; actual job FAIL residual UDP",
+  "cases": [
+    {
+      "mode": "fixed",
+      "artifact": 15351966137,
+      "sha256": "c88a3d57a9b9960ee271600e5cec7ce918cb3abc65fa474b46d0075a99805ca6",
+      "crc": "PASS",
+      "baseline_missing": 1469,
+      "sent": 112501,
+      "received": 112498,
+      "missing": 3,
+      "origin_received": 112501,
+      "tunnel_mbps": 124.9808450909091,
+      "tunnel_bytes": 2812739584,
+      "tunnel_sha256": "48c1eae685e97810baeeede6846e7cf59a186f0b597fe6a05c235b802431d982",
+      "direct_mbps": 124.99298909090909,
+      "direct_udp_missing": 0,
+      "tcp_exact": true,
+      "stop": true,
+      "route_cleanup": true,
+      "promotions": 0
+    },
+    {
+      "mode": "auto",
+      "artifact": 15352160480,
+      "sha256": "122077e2dd0903455192b48098c0748927fb0deb43665fe648dfa4f512dc1db8",
+      "crc": "PASS",
+      "baseline_missing": 1301,
+      "sent": 112490,
+      "received": 112486,
+      "missing": 4,
+      "origin_received": 112490,
+      "tunnel_mbps": 124.90741798787879,
+      "tunnel_bytes": 2811887616,
+      "tunnel_sha256": "302913874c105975d91d4aae700d97baaee7dcbf8d26f3c506ef54f1d5c1b",
+      "direct_mbps": 124.9953375030303,
+      "direct_udp_missing": 0,
+      "tcp_exact": true,
+      "stop": true,
+      "route_cleanup": true,
+      "promotions": 0
+    }
+  ]
+}

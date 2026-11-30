@@ -9,6 +9,10 @@ SCENE=os.environ["WBD_DIRECT_BATCH"]
 MODE=os.environ.get("WBD_W3_MODE","")
 FOLLOW=os.environ.get("WBD_W3_FOLLOWUP")=="1"
 STATIC=os.environ.get("WBD_W3_STATIC")=="1"
+TARGET=os.environ.get("WBD_W3_TARGET")=="1"
+PAIR=TARGET and MODE in ("fixed","auto")
+GAME_TARGET=TARGET and MODE=="game4fixed"
+MIX_TCP_RATE=1 if GAME_TARGET else 125
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
 PORT=5402; UPORT=5403; SECONDS=180
@@ -54,7 +58,7 @@ class Peer(socketserver.BaseRequestHandler):
             op=recv(s,1)
             if op==b"L":
                 i=recv(s,1)[0]; s.sendall(b"R")
-                rate,direction,n=LONG.get(SCENE,(125,"down",1))
+                rate,direction,n=LONG.get(SCENE,(MIX_TCP_RATE,"down",1))
                 row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),False))
             elif op==b"E":
                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
@@ -114,6 +118,9 @@ def guest():
     import http.server
     import m0_winxdp_pressure_server as b
     b.CASES=[dict(b.CASES[0]) for _ in range(3)]
+    if TARGET:
+        for i,c in enumerate(b.CASES):
+            c["server_variant"]="frozen" if PAIR and i==0 else "candidate"
     original_start,original_close=b.start,b.close
     def route_snapshot(path):
         host=os.environ["WBD_W3_HOST"]
@@ -137,7 +144,7 @@ def guest():
         hosts=[DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if SCENE=="dns" or os.environ.get("WBD_W3_MODE"):
             b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_CN_DNS_SMOKE="+os.environ.get("WBD_CN_DNS_SMOKE","0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
@@ -214,7 +221,10 @@ def short(local,workers):
             "latency_ms":{key:{str(q):pct([r[key] for r in good],q) for q in (.5,.95,.99)} for key in ("connect_ms","first_ms","reply_ms","total_ms")} if good else {},"rows":rows})
     return {"short":all_rows}
 def udp_flow(host,local):
-    # 5 Mbps offered application payload, echoed in both directions.
+    # Original 5 Mbps mixed fixture; Game4 target 20 Mbps tunnel UDP echo.
+    pps=2500 if GAME_TARGET and host==TUNNEL else 625
+    measure_first=GAME_TARGET and host==TUNNEL
+    tx_times=[];first_ms=[]
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
         s.bind((local,0));s.connect((host,UPORT));s.settimeout(.15)
         # Explicit receive buffer for this diagnostic workload; record the
@@ -233,6 +243,7 @@ def udp_flow(host,local):
                 if len(b)!=1000 or b[8:]!=b"x"*992:bad+=1;continue
                 idx=struct.unpack("!Q",b[:8])[0]
                 if idx not in seen:
+                    if measure_first and idx<len(tx_times):first_ms.append((time.perf_counter_ns()-tx_times[idx])/1e6)
                     last_rx=time.monotonic()-start
                     bucket=int(last_rx//10)
                     rx_bins[bucket]=rx_bins.get(bucket,0)+1
@@ -242,8 +253,9 @@ def udp_flow(host,local):
             while True:
                 now=time.monotonic()
                 if now-start>=SECONDS:break
-                remaining=start+sent/625-now
+                remaining=start+sent/pps-now
                 if remaining>0:time.sleep(min(.002,remaining));continue
+                if measure_first:tx_times.append(time.perf_counter_ns())
                 try:s.send(struct.pack("!Q",sent)+b"x"*992)
                 except OSError as e:errors.append("tx:"+repr(e));break
                 sent+=1
@@ -251,7 +263,7 @@ def udp_flow(host,local):
                 tx_bins[bucket]=tx_bins.get(bucket,0)+1
             time.sleep(1)
         finally:end.set();t.join(2)
-    return {"host":host,"sent":sent,"received":len(seen),"bad":bad,"outside":sum(i>=sent for i in seen),"errors":errors,"rcvbuf":rcvbuf,"last_rx_elapsed_s":last_rx,"tx_10s":tx_bins,"rx_10s":rx_bins}
+    return {"host":host,"sent":sent,"received":len(seen),"bad":bad,"outside":sum(i>=sent for i in seen),"errors":errors,"rcvbuf":rcvbuf,"last_rx_elapsed_s":last_rx,"tx_10s":tx_bins,"rx_10s":rx_bins,"offered_mbps":pps*8000/1e6,"rx_mbps":len(seen)*8000/SECONDS/1e6,**({"first_echo_rtt_p99_ms":pct(first_ms,.99) if first_ms else None,"first_echo_samples":len(first_ms)} if measure_first else {})}
 def dns_test(local):
     rows=[]; echoes=[]
     for proto in ("udp","tcp"):
@@ -324,7 +336,9 @@ def windows():
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
-    if STATIC:
+    if TARGET:
+        order=["B","B"];rotations=[False,GAME_TARGET]
+    elif STATIC:
         order=["B"];rotations=[False]
     elif FOLLOW and MODE.startswith("game"):
         order=["B","B"]
@@ -333,7 +347,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -398,7 +412,7 @@ def windows():
                 elif SCENE.startswith("short"):row["business"]=short(local,int(SCENE[5:]))
                 elif SCENE=="mixed":
                     with cf.ThreadPoolExecutor(5 if MODE else 4) as pool:
-                        tasks={"direct":pool.submit(long_flow,DIRECT,local,125,"down",1),"tunnel":pool.submit(long_flow,TUNNEL,local,125,"down",1),"direct_udp":pool.submit(udp_flow,DIRECT,local),"tunnel_udp":pool.submit(udp_flow,TUNNEL,local)}
+                        tasks={"direct":pool.submit(long_flow,DIRECT,local,MIX_TCP_RATE,"down",1),"tunnel":pool.submit(long_flow,TUNNEL,local,MIX_TCP_RATE,"down",1),"direct_udp":pool.submit(udp_flow,DIRECT,local),"tunnel_udp":pool.submit(udp_flow,TUNNEL,local)}
                         if MODE and row["dns_required"]:tasks["domain_check"]=pool.submit(dns_test,local)
                         # Preserve each independent actual result even when
                         # one sibling fails. Never replace missing bytes/hash.
@@ -482,7 +496,9 @@ def windows():
                 if "business" in row and "server" in row:
                     try:
                         row["server_source_sha"]=(row["server"].get("server_identity") or {}).get("source_sha")
-                        if STATIC and row["server_source_sha"]!=os.environ["EXPECTED_LINUX_SHA"]:raise RuntimeError("actual server source mismatch")
+                        expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if PAIR and i==0 else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
+                        if (STATIC or TARGET) and row["server_source_sha"]!=expected:raise RuntimeError("actual server source mismatch")
+                        if TARGET:row["server_variant"]="baseline" if PAIR and i==0 else "candidate"
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
