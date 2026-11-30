@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2621,
-  "checkpoint_sha": "a484b82f352bc098baf9bf846bad826ed6d09daf",
+  "sequence": 2622,
+  "checkpoint_sha": "38ae99228380fcbb7d7ce31efb3a255d0e1907b8",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "先验收46360186672 x86/ARM候选编译、route reobservation unit、六个w3-static实际bytes/hash/EOF/UDP计数/health/route cleanup/零晋升及 exact server source；Game首次真实kernel fault记录确定原poison原因，实际失败定点修正。Fixed/Auto冻结；不跑任何换lane直到静态全部收口。旧46357384275 Fixed基础设施在途，不等同业务失败；无可用取消工具。候选Game Linux未晋级正常冻结。",
+  "next_action": "先验收46363447724双ISA native build/原额度单测、固定Win6c2aff0与新Linux38ae992的Fixed/Auto静态180s真实TCP bytes/hash/EOF、双UDP完整计数、实际server source、Stop与route cleanup；收46363447708治理维护和46363447648治理。无同机性能因果PASS。若仍有UDP缺失，按已存在M1/FEC/M4/RX收据逐级定位，不盲改Windows ring/拥塞算法；Game2 Fixed UDP与Game4 Fixed 44.558Mbps另定位实际service/RAW压力，先静态质量不换lane。",
   "unverified": true,
   "last_tested_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
   "evidence_refs": [
@@ -20,8 +20,9 @@
   "context_refs": [
     "docs/devlog/M0/20261130-M0-H2621-STATIC-LANES-FIRST.md",
     "docs/devlog/M0/20261130-M0-H2620-GAME-RAW-ROUTE-DIAGNOSIS.md",
-    "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md"
+    "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
+    "docs/devlog/M0/20261130-M0-H2622-FEC-SOURCE-TURN-QUALITY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2621用户明确先固定lane再换lane。H2620 run46357384275五份ZIP CRC/SHA已核验；Fixed仍卡WSL import；Game2off静态180s exact两TCP/两UDP112491、raw_route=0、0晋升、Stop/route cleanup绿；Game4off/2fixed/4fixed静态实际断流112.469/.14/21.922s与peer-dead。Auto带换代双TCP exact、隧道UDP少64、DNS及清理通过。WSL startup eth0真实DOWN/UP，不能单独证明根因。Game原raw partial/transient route error后永久poison无同scope恢复；7fe5f24 Game限定候选下一新提交前同ifindex/MTU/route重观察、保留accepted prefix/uncertain、不重封或重放，首次真实kernel fault异常一次记录。a484b82静态-only六组run46360186672 native build中，Game用新Linux候选，Fixed/Auto冻结f3cbdcc，全部Windows复用6c2aff0，禁止rotation与旧Normal矩阵；尚未验收。"
+  "partial_summary": "用户授权读写，网络质量优先。H2621六ZIP独立复核，六组TCP exact与Stop、无promotion，Fixed/Auto隧道UDP缺1469/1301、Game2 Fixed缺111；Game4 Fixed exact但44.558Mbps，OFF两组约125Mbps。Fixed/Auto非Middle TCP交付计数111037/111207，Linux Shared-TUN 112506/112509，定位在Linux TUN至Windows解码交付区段，未唯一归因。Game四组真实partial、无peer-dead；RAW压力未解决。H2622实际修复Linux共享TCP预填充绕过现有31/23 FEC source额度，仅封装min(pending.len(),read_cap)，剩余原FIFO；同步旧Game raw结构测试及额度回归。新SOURCE38ae992，run46363447724在途；不改Windows构件、外层、main或rotation。"
 }
