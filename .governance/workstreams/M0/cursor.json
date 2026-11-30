@@ -4,28 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2647,
-  "checkpoint_sha": "2ced6be8a6b0e86a8e8c59c904d375ace9298cda",
+  "sequence": 2648,
+  "checkpoint_sha": "998042085265dac4fe16b3d07b30bfc218aeb1c0",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收 run46433742746：原九组双端B/C，冻结H2644候选及H2646离线依赖，真实WSL本地安装和产品源/字节校验；核实500M/PAWS、真实业务bytes/hash/EOF/Stop、入口拒绝、Middle重传及双端CPU与外层效率。未完成不merge main，不盲重跑，不改外层。",
+  "next_action": "收取run46439739557 H2648六组冻结H2644同机配置对照，Normal clean up、Fixed3 up/down、Auto3 up只改实际发送端quantum32->8；Game4 Maximum3 down两顺序只改Windows receiver ACK2->4。核实实际readback、双向hash/EOF/Stop、入口拒绝、重传、双端CPU及外层成本/ACK密度/BBR模型。仅在收益证据成立后改产品默认，500M固定；保持外层TCP-like/TLS-like/TLS1.3/FEC/HOL红线，不增加控制器、队列、线程。W3/L2仍OPEN，main不merge。",
   "unverified": true,
   "last_tested_source": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2644-DUPLEX-PROFILE-ATTEMPT1.json",
-    "docs/evidence/M0/20261130-H2644-DUPLEX-PROFILE-ATTEMPT2.json",
-    "docs/evidence/M0/20261130-H2646-FROZEN-ARTIFACT-LOOKUP.json"
+    "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md",
-    "docs/devlog/M0/20261130-M0-H2647-ARTIFACT-PAGINATION.md",
-    "docs/devlog/M0/20261130-M0-H2646-OFFLINE-WSL-PREREQUISITES.md",
-    "docs/devlog/M0/20261130-M0-H2645-DUPLEX-VALIDATION-RETRY.md"
+    "docs/devlog/M0/20261130-M0-H2648-DUPLEX-ACCEPTANCE-AND-SCREENS.md",
+    "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json",
+    "docs/evidence/M0/20261130-H2646-FROZEN-ARTIFACT-LOOKUP.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2646 offline prerequisite bundle PASS artifact15383982502，9个业务job在冻结候选构件查找失败。已证实H2644 run有41个artifact，默认30条漏掉Linux15378454357、Win15378833891，均实际存在。H2647 workflow修复分页并直接复用H2646离线包，不重编/不重下载依赖；保持原H2644 product source，未验收。"
+  "partial_summary": "H2647 run46433742746 9 ZIP digest/CRC独立核实、18/18真实业务双端hash/EOF/Stop，H2644双端实际500M及PAWS ON。Normal零损上行两组461–467M，双入口/重传/RTO=0，单位CPU+10–19%。Normal1%上下7.49->22M/38.62->85.44M。Fixed3%上Linux434102 full、重传25.10%，下吞吐-8.8%；Auto下单位CPU退化；Game4 Max下15.32M/outer174.65M、实际BBR低速非500M限制。H2648冻结同一产品对照sender quantum8及Game4 receiver ACK4，未改产品。"
 }
