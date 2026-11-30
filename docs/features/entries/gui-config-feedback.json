@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "gui-config-feedback",
   "name": "配置/CLI/WinForms状态回执",
-  "summary": "WinGUI real-IP split settings; retired domain controls stripped on import/load, no domain synthesis controls; exact current GUI test pending.",
+  "summary": "WinGUI China domain DNS selector and built-in/manual domain table retained, enables China IPv4 split; real DNS answers, no FakeIP.",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -53,7 +53,8 @@
     "docs/devlog/M0/20261119-PLAN029B-H2205-H2204-RELEASE-MAIN-INTEGRATION.md",
     "docs/devlog/M0/20261120-H2226-WIN-GUI-LOWRATE-V2-NO-M2-GENERATION-HEALTH.md",
     "docs/evidence/M0/20261124-H2395-GUI-HISTORICAL-LIMITATIONS.json",
-    "docs/devlog/M0/20261130-M0-H2617-REAL-IP-SETTINGS-AND-RESET.md"
+    "docs/devlog/M0/20261130-M0-H2617-REAL-IP-SETTINGS-AND-RESET.md",
+    "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md"
   ],
   "verification": [
     {
@@ -242,7 +243,7 @@
     "2026-11-24 用户实际报告崩溃后退出/升级v2恢复死锁；独立 fix/m0-windows-crash-recovery 改动待真实WinForms与签名Wintun子进程崩溃验证，不改变数据面。",
     "H2395：最新真实网卡消失恢复与GUI通过；用户实体机器新包复测、v1迁移及物理重启未测。",
     "b3c74eb 安装发行版真实测试9/9通过，实体NIC Native、已有系统驱动升级/卸载、历史 NPF 源码裁剪及治理验收不在本次通过范围。",
-    "H2617 all Windows modes use real-IP cold policy; FakeIP/domain controls removed; targeted lifecycle/DNS/GUI checks pending; internal legacy implementation not physically deleted."
+    "H2618 restores optional built-in/manual CN-domain direct DNS only, implies real-IP China split, FakeIP never activated; actual Windows DNS/lifecycle/GUI verification pending."
   ],
   "promotion": null,
   "legacy_branch_reason": "对2026-10-27之前已存在/集成的历史能力首次登记，保留研发/集成分支来源；此历史例外不是新增代码实验的授权。"

@@ -21,6 +21,7 @@ def digest(data):return hashlib.sha256(data).hexdigest()
 def receipt(row):print(json.dumps(row,separators=(",",":")),flush=True)
 def namewire(name):return b"".join(bytes([len(x)])+x.encode("ascii") for x in name.split("."))+b"\0"
 NAMES={"real-a.cn":[DIRECT],"foreign.cn":[TUNNEL],"alias.cn":[DIRECT],"multi.cn":[DIRECT,TUNNEL]}
+if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1" or os.environ.get("WBD_CN_DNS_SMOKE")=="1":NAMES["global.example"]=[DIRECT,TUNNEL]
 def dnswire(q):
     end=q.index(b"\0",12)+1
     # Decode labels without regex interpreting length bytes as characters.
@@ -86,11 +87,11 @@ class DnsTCP(socketserver.BaseRequestHandler):
     def handle(self):
         self.request.settimeout(10);q=recv(self.request,struct.unpack("!H",recv(self.request,2))[0]);ans=dnswire(q)
         self.request.sendall(struct.pack("!H",len(ans))+ans)
-        receipt({"kind":"dns","protocol":"tcp","peer":self.client_address[0],"query":q.hex(),"answer":ans.hex()})
+        receipt({"kind":"dns","protocol":"tcp","resolver":self.server.server_address[0],"peer":self.client_address[0],"query":q.hex(),"answer":ans.hex()})
 class DnsUDP(socketserver.BaseRequestHandler):
     def handle(self):
         q,s=self.request;ans=dnswire(q);s.sendto(ans,self.client_address)
-        receipt({"kind":"dns","protocol":"udp","peer":self.client_address[0],"query":q.hex(),"answer":ans.hex()})
+        receipt({"kind":"dns","protocol":"udp","resolver":self.server.server_address[0],"peer":self.client_address[0],"query":q.hex(),"answer":ans.hex()})
 def service(host,kind):
     servers=[]
     if kind=="dns":
@@ -124,8 +125,11 @@ def guest():
             b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if SCENE=="dns":
-            b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
+            b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_CN_DNS_SMOKE="+os.environ.get("WBD_CN_DNS_SMOKE","0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
             b.waitmark("batch-dns","BATCH_READY")
+            if os.environ.get("WBD_CN_DNS_SMOKE")=="1":
+                b.spawn("batch-cn-dns",b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_CN_DNS_SMOKE=1",sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DIRECT,"dns"],b.folder)
+                b.waitmark("batch-cn-dns","BATCH_READY")
         return result
     def close():
         folder=b.folder
@@ -265,7 +269,11 @@ def evaluate(row,peers,physical):
             ok=ok and u["sent"]==u["received"]==p.get("count") and not u["bad"] and not u["outside"] and (p.get("peers")==[physical] if host==DIRECT else bool(p.get("peers")) and physical not in p["peers"])
     elif SCENE=="dns":
         dns=[p for p in peers if p.get("kind")=="dns"]
-        ok=len(data["dns"])==8 and all(x["exact"] and any(p["protocol"]==x["protocol"] and p["query"][4:]==x["query"][4:] and p["answer"][4:]==x["answer"][4:] for p in dns) for x in data["dns"]) and echoes(data["echoes"])
+        cn_smoke=os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1"
+        def matches(x,p):
+            direct_dns=x["name"].endswith(".cn")
+            return p["protocol"]==x["protocol"] and p["query"][4:]==x["query"][4:] and p["answer"][4:]==x["answer"][4:] and (not cn_smoke or (p.get("resolver")== (DIRECT if direct_dns else DNS) and (p.get("peer")==physical)==direct_dns))
+        ok=len(data["dns"])==2*len(NAMES) and all(x["exact"] and any(matches(x,p) for p in dns) for x in data["dns"]) and len(data["echoes"])==2*sum(len(ips) for ips in NAMES.values()) and echoes(data["echoes"])
     else:
         ok=echoes(data["echoes"]) and data["remote_reset"] and data["local_abort"] and data["rotation_same_socket"] and data.get("stop_socket_closed") and row.get("rotation_promoted",0)>0 and row.get("rotation_retired",0)>0 and any(p.get("kind")=="local_abort" and p.get("reset") is True for p in direct) and any(p.get("kind")=="remote_reset" and p.get("abortive_close") is True for p in direct)
     # Proof comes from independent real peer socket identity, not the app's selected IP alone.
@@ -279,7 +287,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,
-        "python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -306,7 +314,12 @@ def windows():
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     env.pop("WBD_M0_ACK_PROBE",None);env.pop("WBD_M0_TRACE_RETRANS",None)
                     args=[str(h.BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port",str(41031+2*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(h.SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4",LEASE+"/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1460","--lanes","1","--fec-mode","off","--fec-parity","0","--fec.mode","off","--fec.profile","light","--route-mode","bypass-lan-cn","--china-ip-file",str(cn),"--dns4",DNS,"--outer-repair","on"]
-                    if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":args+=["--split-enable=true"]
+                    if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
+                        if SCENE=="dns":
+                            # Request domain split ALONE, intentionally conflicting IP mode.
+                            args[args.index("--route-mode")+1]="all"
+                            args+=["--cn-domain-direct=true","--cn-rules-file",str(domains.resolve()),"--dns.direct",DIRECT]
+                        else:args+=["--split-enable=true"]
                     if SCENE=="lifecycle":args+=["--rotate-min","30s","--rotate-max","30s"]
                     oldphysical=h.route_for(TUNNEL)
                     f=(d/"client.log").open("w");p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=h.BIN,env=env)
@@ -350,7 +363,8 @@ def windows():
                     s=(d/"client.log").read_text(errors="replace")
                     row["stop"]=p.returncode==0 and "WBD_WINDOWS_NATIVE_DISCONNECTED_V1" in s
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
-                        row["retired_policy"]=("cn_domain_fakeip=false" in s and "domain_bytes=0" in s and not (d/"owned-wal.json.n4-fakeip-journal").exists())
+                        domain_expected="domain_bytes=3" if SCENE=="dns" else "domain_bytes=0"
+                        row["retired_policy"]=("cn_domain_fakeip=false" in s and domain_expected in s and "route_mode=2" in s and not (d/"owned-wal.json.n4-fakeip-journal").exists())
                         if not row["retired_policy"]:row["policy_error"]="unexpected retired configuration"
                     row["old_nat"]="WBD_PLAN029_NATIVE_DIRECT_TCP_ENABLED_COLD" in s
                     row["new_rust"]="WBD_PLAN029B_PUBLIC_DNS_TCP_ONLY_ENABLED_COLD" in s and "WBD_WIN_RUST_DIRECT_STOP " in s

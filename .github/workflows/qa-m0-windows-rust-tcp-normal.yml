@@ -40,7 +40,7 @@ jobs:
           New-Item -ItemType Directory -Force xdp-build | Out-Null
           Push-Location legacy
           try{
-            go test -tags wbd_v4_embedded_go -run '^(TestM0WindowsNative(RotationBounds|CanceledTickNeverMasqueradesAsMTUDrift)|TestM0WindowsRustTCPRealIPColdNoDomainOrFakeJournal|TestPlan029GoColdRustThreeModesDnsEqualAllowedNoBackup|TestPlan029BAllOffIgnoresInactiveBusinessCapacity|TestM0PLAN029BGame2Game4ThreeRouteModesColdV4)$' -count=1 ./cmd/wbd-client
+            go test -tags wbd_v4_embedded_go -run '^(TestM0WindowsNative(RotationBounds|CanceledTickNeverMasqueradesAsMTUDrift)|TestM0WindowsRustTCPRealIPColdNoDomainOrFakeJournal|TestPlan029GoColdRustThreeModesDnsEqualAllowedNoBackup|TestPlan029BAllOffIgnoresInactiveBusinessCapacity|TestM0PLAN029BGame2Game4ThreeRouteModesColdV4|TestPlan029BThreeGenerationsAdvancedOrdinaryAllNoStaleWriter|TestH2378EmbeddedGeolocationCNAndColdDefault|TestH2378ManualUpdateActualSnapshotAndFailurePreservesOld)$' -count=1 ./cmd/wbd-client
             if($LASTEXITCODE -ne 0){throw 'Windows rotation bounds unit failed'}
             go build -trimpath -tags wbd_v4_embedded_go -o ../xdp-build/wbd-client-embedded.exe ./cmd/wbd-client
             if($LASTEXITCODE -ne 0){throw 'original Go client build failed'}
@@ -589,7 +589,7 @@ jobs:
           python tools/m0_h2476_gate.py h2442-out/cpu-names.json h2442-out/cpu-gate.json
           if($LASTEXITCODE -ne 0){throw 'CPU gate receipt failed'}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with: {name: 'h2617-cpu-${{ matrix.scenario }}', path: h2442-out/cpu-gate.json, if-no-files-found: error, retention-days: 14}
+        with: {name: 'h2618-cpu-${{ matrix.scenario }}', path: h2442-out/cpu-gate.json, if-no-files-found: error, retention-days: 14}
       - name: Fetch pinned driver installer package only
         shell: bash
         run: |
@@ -780,8 +780,8 @@ jobs:
             Write-Output 'WL_REAL_ORIGINAL_GO_SCOPED_LINUX_GUEST_MAC_FFI_HANDOFF_ARMED'
             New-NetFirewallHyperVRule -Name ($name+'-bare') -DisplayName ($name+'-bare') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $guestIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('5202') | Out-Null
             if($env:H2478_REPLICA -eq 'DIP'){
-              New-NetFirewallHyperVRule -Name ($name+'-direct') -DisplayName ($name+'-direct') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses '192.0.2.3' -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('5401','5402') | Out-Null
-              New-NetFirewallHyperVRule -Name ($name+'-direct-udp') -DisplayName ($name+'-direct-udp') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol UDP -LocalAddresses '192.0.2.3' -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('5403') | Out-Null
+              New-NetFirewallHyperVRule -Name ($name+'-direct') -DisplayName ($name+'-direct') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses '192.0.2.3' -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('5401','5402','53') | Out-Null
+              New-NetFirewallHyperVRule -Name ($name+'-direct-udp') -DisplayName ($name+'-direct-udp') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol UDP -LocalAddresses '192.0.2.3' -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('5403','53') | Out-Null
             }
             & python -u tools/m0_w2_direct_batch.py windows
             if($LASTEXITCODE -ne 0){throw 'pressure case failed'}
@@ -797,7 +797,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h2617-direct-${{ matrix.scenario }}
+          name: h2618-direct-${{ matrix.scenario }}
           path: |
             h2442-out/cpu-gate.json
             h2439-out/dual-server-manifest.json
@@ -837,7 +837,7 @@ jobs:
           $go=Get-Content current-ab/timer-go-manifest.json -Raw | ConvertFrom-Json
           if($b.source_sha -ne $env:GITHUB_SHA -or $go.source_sha -ne $env:GITHUB_SHA -or $b.lab -ne $false){throw 'GUI product source mismatch'}
           if((Get-FileHash current-ab/wbd_engine.dll).Hash.ToLowerInvariant() -ne $b.dll -or (Get-FileHash current-ab/wbd-client-embedded.exe).Hash.ToLowerInvariant() -ne $go.exe){throw 'GUI product hash mismatch'}
-          & ./tools/m0_plan028_h1640_win_gui_compile.ps1 -LegacyRoot legacy -OutputDirectory result/gui -SourceSHA $env:GITHUB_SHA -Version H2617
+          & ./tools/m0_plan028_h1640_win_gui_compile.ps1 -LegacyRoot legacy -OutputDirectory result/gui -SourceSHA $env:GITHUB_SHA -Version H2618
           if($LASTEXITCODE -ne 0){throw 'WinGUI compile failed'}
           Copy-Item current-ab/wbd-client-embedded.exe result/gui/wbd-client.exe
           Copy-Item current-ab/wbd_engine.dll result/gui/wbd_engine.dll
@@ -845,11 +845,11 @@ jobs:
           $p=Start-Process -FilePath (Join-Path $dir 'WBD.exe') -ArgumentList '--self-test' -WorkingDirectory $dir -Wait -PassThru
           $v=Get-Content (Join-Path $dir 'gui-test-result.json') -Raw | ConvertFrom-Json
           if($p.ExitCode -ne 0 -or $v.source_sha -ne $env:GITHUB_SHA -or $v.result -ne 'PASS'){throw ('GUI selftest failed '+($v|ConvertTo-Json -Compress -Depth 5))}
-          if(-not ($v.checks -contains 'retired FakeIP fields removed on import') -or -not ($v.checks -contains 'retired fields absent from actual CLI config')){throw 'retired settings assertions absent'}
+          if(-not ($v.checks -contains 'CN domain DNS implies China IPv4 split') -or -not ($v.checks -contains 'actual CLI domain split implies IP split')){throw 'domain settings assertions absent'}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h2617-gui-receipt
+          name: h2618-gui-receipt
           path: |
             result/gui/gui-test-result.json
             result/gui/gui-fields.json
