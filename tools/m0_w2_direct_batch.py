@@ -15,6 +15,7 @@ if WEAK_MATRIX:assert SATURATE and WEAK_LOSS in (1,3,5)
 REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
 WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
 DUPLEX_PROFILE=os.environ.get("WBD_W3_DUPLEX_PROFILE")=="1"
+PROFILE_SCREEN=os.environ.get("WBD_W3_PROFILE_SCREEN","")
 SAT_DIRECTION=os.environ.get("WBD_W3_SAT_DIRECTION","")
 SAT_NETEM_LIMIT=262144
 MODE=os.environ.get("WBD_W3_MODE","")
@@ -208,6 +209,8 @@ def guest():
         # native-FS staging, Stop and receipt implementation. Discard only
         # unconsumed historical fixture listeners before measurement.
         b.CASES[i]["real_ip_direct"]=False
+        if PROFILE_SCREEN=="quantum8" and SAT_DIRECTION=="down" and i!=BASELINE_INDEX:
+            b.CASES[i]["native_pace_quantum8"]=True
         result=original_start(i)
         if FOLLOW:
             # Passive kernel notification stream, no product hot-path probe.
@@ -448,7 +451,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -487,6 +490,14 @@ def windows():
                     if SATURATE:
                         env["WBD_M0_ACK_PROBE"]="2"
                         if SAT_CLEAN:env["WBD_M0_ACK_PROBE_PORT"]=str(PORT)
+                    if PROFILE_SCREEN:
+                        row["profile_screen"]=PROFILE_SCREEN
+                        env.pop("WBD_M0_NATIVE_PACE_QUANTUM8",None)
+                        if arm=="C" and PROFILE_SCREEN=="quantum8" and row["direction"]=="up":env["WBD_M0_NATIVE_PACE_QUANTUM8"]="1"
+                        if arm=="C" and PROFILE_SCREEN=="ack4":env["WBD_M0_ACK_PROBE"]="4"
+                        row["requested_client_quantum8"]=env.get("WBD_M0_NATIVE_PACE_QUANTUM8")=="1"
+                        row["requested_client_ack_probe"]=env.get("WBD_M0_ACK_PROBE")
+                        row["requested_server_quantum8"]=arm=="C" and PROFILE_SCREEN=="quantum8" and row["direction"]=="down"
                     args=[str(h.BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port",str(41031+(32 if FOLLOW else 2)*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(h.SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4",LEASE+"/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1460","--lanes","1","--fec-mode","off","--fec-parity","0","--fec.mode","off","--fec.profile","light","--route-mode","bypass-lan-cn","--china-ip-file",str(cn),"--dns4",DNS,"--outer-repair","on"]
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         if SCENE=="dns" or MODE:

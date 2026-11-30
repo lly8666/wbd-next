@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2644 user-authorized symmetric Middle PAWS ACK exception and 500Mbps per-flow native pacing default; both endpoints and W3 modes pending paired validation. H2592/H2612 functional baseline and later evidence retained.",
+  "summary": "H2644 symmetric Middle PAWS and 500Mbps pacing; H2647 18/18 exact hosted WinXDP/WSL business; clean Normal upload zero ingress/retrans in two paired groups; W3 performance remains OPEN.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -41,17 +41,15 @@
     "crates/wbd-engine/src/v4_rust_tcp/windows_direct_owner.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261130-M0-H2633-WINDOWS-UPLOAD-READY-BACKPRESSURE.md",
-    "docs/devlog/M0/20261130-M0-H2634-LINUX-READY-REFRESH-GAME-CREDIT.md",
-    "docs/devlog/M0/20261130-M0-H2636-UPLOAD-FULL-STAGE-SETTLEMENT.md",
-    "docs/devlog/M0/20261130-M0-H2637-REUSE-DOWNLOAD-SERVICE-EPOCH.md",
     "docs/devlog/M0/20261130-M0-H2638-LINUX-FULL-INGRESS-SERVICE.md",
     "docs/devlog/M0/20261130-M0-H2639-FRESH-ORIGIN-WRITE.md",
     "docs/devlog/M0/20261130-M0-H2640-UPLOAD-EXISTING-PACE-CEILING.md",
     "docs/devlog/M0/20261130-M0-H2641-CLIENT-READY-REFRESH.md",
     "docs/devlog/M0/20261130-M0-H2643-INBOX-READY-NOTIFICATION.md",
     "docs/devlog/M0/20261130-H2643-dual-rust-tcp-catalog-archive.json",
-    "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md"
+    "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md",
+    "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json",
+    "docs/devlog/M0/20261130-M0-H2648-DUPLEX-ACCEPTANCE-AND-SCREENS.md"
   ],
   "verification": [
     {
@@ -102,15 +100,21 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "2029c51ad2bf911e980dba22c3c092080925c00d",
       "evidence": "docs/evidence/M0/20261130-H2612-WINDOWS-NORMAL-STAGE-ACCEPTANCE.json"
+    },
+    {
+      "platform": "Windows x86_64 hosted WinXDP + WSL Linux x86_64",
+      "scope": "H2644 candidate nine paired clean/weak profiles, 18 exact business legs, joined Stop, both Middle cap62500000 and PAWS ON; native builds plus verified ZIP digests; performance partial",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
+      "evidence": "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json"
     }
   ],
   "limitations": [
-    "H2637 six paired clean workloads exact, universal Windows service mode2 not selected; H2638 restores H2634 shared flow defaults and tests Linux server full-ingress existing service grant at M1 cap exit. No core algorithm change; pending.",
-    "H2638 Normal upload promising single pair; Fixed down recurrent ingress pressure. H2639 shared Linux owner attempts fresh origin write within existing zero-wait grant before EPOLLOUT registration; exact paired validation pending.",
     "H2639 fresh write not selected uniformly; H2640 restores H2638 Linux owner, screens 400/500 Mbps on existing opt-in native pace ceiling; no default cap or new controller; Linux process CPU fixture receipts added.",
     "H2640 400/500 ceiling lowers entrance loss but both CPU/GiB denominators worsen in all pairs; no cap selected. H2641 client existing ready turn reconciles same-flow deadline once; Normal upload and Fixed/Auto download paired validation pending.",
     "H2641 rejected CPU/throughput, restores original client deadline servicing. H2643 existing Windows inbox auto-reset notification on empty→nonempty, ready-only; paired validation pending.",
-    "H2643 ready notification candidate rejected on Windows CPU/GiB; H2644 restores exact H2640 Windows adapter. H2642 all 42 exact; Normal OFF upload collapse without local loss, Fixed/Auto upload large local ingress loss, Game4 Maximum download poor efficiency. H2644 not yet tested; CPU, weak loss, physical and L2/W3 performance remain open. Prior limitations preserved in archive."
+    "H2643 ready notification candidate rejected on Windows CPU/GiB; H2644 restores exact H2640 Windows adapter. H2642 all 42 exact; Normal OFF upload collapse without local loss, Fixed/Auto upload large local ingress loss, Game4 Maximum download poor efficiency. H2644 not yet tested; CPU, weak loss, physical and L2/W3 performance remain open. Prior limitations preserved in archive.",
+    "H2647 exact H2644 functional 18/18, clean Normal upload 461–467M with zero ingress/retrans but CPU/GiB increases; weak Normal improves, Fixed upload remains severe, Fixed down regresses throughput, Game4 Max down 15.32M at outer174.65M; full W3/L2/physical unverified."
   ],
   "promotion": null
 }
