@@ -1,0 +1,99 @@
+{
+  "source_sha": "38ae99228380fcbb7d7ce31efb3a255d0e1907b8",
+  "harness_sha": "1c9d952cffc8bd89c8fa30a7f7ff2f98ff5200dc",
+  "windows_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "baseline_linux_source": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "run_id": 46366225908,
+  "result": "PARTIAL_FAIL_UDP_LOSS_RETAINED",
+  "artifact_verified": true,
+  "scope": "same host sequential A/B but 80 intervening commits, not isolated H2622; Game4 clean hosted 20M echo with 1M TCP per path, not one-way latency or physical WAN",
+  "cases": [
+    {
+      "mode": "fixed",
+      "artifact": 15352149664,
+      "sha256": "f528a4c915a5e84d3652dd0d46facd63ae5d2f52a22168903823f48a2da774f9",
+      "arms": [
+        {
+          "variant": "baseline",
+          "sent": 112491,
+          "origin": 112491,
+          "received": 112403,
+          "missing": 88,
+          "tcp_mbps": 124.90008130909091
+        },
+        {
+          "variant": "candidate",
+          "sent": 112501,
+          "origin": 112501,
+          "received": 112377,
+          "missing": 124,
+          "tcp_mbps": 124.45372096969697
+        }
+      ]
+    },
+    {
+      "mode": "auto",
+      "artifact": 15353240535,
+      "sha256": "f0e192973dc39f1e7c4e563910f21db5e1dac2e9dc1e9fd70361aba48bd9587e",
+      "arms": [
+        {
+          "variant": "baseline",
+          "sent": 112501,
+          "origin": 112501,
+          "received": 112448,
+          "missing": 53,
+          "tcp_mbps": 124.85398031515152
+        },
+        {
+          "variant": "candidate",
+          "sent": 112491,
+          "origin": 112491,
+          "received": 112433,
+          "missing": 58,
+          "tcp_mbps": 124.94398269090908
+        }
+      ]
+    },
+    {
+      "mode": "game4fixed",
+      "artifact": 15352044486,
+      "sha256": "a19bc1d51334c3616ee5a2890ff30ee5e9eae01e019ee9ee3eb3e4882d74eaa2",
+      "arms": [
+        {
+          "variant": "static",
+          "sent": 449963,
+          "origin": 449884,
+          "received": 449884,
+          "missing": 79,
+          "udp_mbps": 19.994844444444443,
+          "echo_p99_ms": 9.6389,
+          "promotions": 0,
+          "raw_reject": 400,
+          "raw_backpressure_records": 211,
+          "server_fec_rx_expired": 53,
+          "server_tun_delivered": 449914
+        },
+        {
+          "variant": "rotation",
+          "sent": 450000,
+          "origin": 449973,
+          "received": 449973,
+          "missing": 27,
+          "udp_mbps": 19.9988,
+          "echo_p99_ms": 9.0031,
+          "promotions": 6,
+          "retirements": 6,
+          "raw_reject": 288,
+          "raw_backpressure_records": 125,
+          "server_fec_rx_expired": 45,
+          "server_tun_delivered": 449999
+        }
+      ]
+    }
+  ],
+  "all_tcp_counts_eof_match": true,
+  "all_direct_udp_exact": true,
+  "all_stop": true,
+  "all_windows_xdp_drop_truncate_credit_limited_zero": true,
+  "limits": "No per-sequence origin or TUN capture on H2623; no one-way first-arrival, no exact route reobservation counts/timing; source-cap quality causality NOT qualified."
+}

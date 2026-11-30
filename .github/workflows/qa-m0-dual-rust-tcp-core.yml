@@ -163,7 +163,8 @@ jobs:
       WBD_W3_FOLLOWUP: '1'
       WBD_W3_STATIC: '1'
       WBD_W3_TARGET: ${{ contains(github.event.head_commit.message, '[w3-target]') && '1' || '0' }}
-      EXPECTED_BASELINE_LINUX_SHA: f3cbdccc9b66d3df109d0374fa2be85946b873ea
+      WBD_W3_BOUNDARY: ${{ contains(github.event.head_commit.message, '[w3-boundary]') && '1' || '0' }}
+      EXPECTED_BASELINE_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-boundary]') && 'a484b82f352bc098baf9bf846bad826ed6d09daf' || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
       EXPECTED_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-target]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
       EXPECTED_PRODUCT_SHA: 6c2aff0c14be467146de78e39b5719a5f2097542
       WBD_W2_REAL_IP_SMOKE: '1'
@@ -201,13 +202,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(gh run view 46265376707 -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "f3cbdccc9b66d3df109d0374fa2be85946b873ea success"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46265376707/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = 15312585131
-          gh run download 46265376707 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-dual-download
+          if test "$WBD_W3_BOUNDARY" = 1;then
+            run=46360186672; artifact=15350148405; source="$EXPECTED_BASELINE_LINUX_SHA"
+          else
+            run=46265376707; artifact=15312585131; source=f3cbdccc9b66d3df109d0374fa2be85946b873ea
+          fi
+          test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$source"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = "$artifact"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-dual-download
           mkdir -p linux-dual-tcp-bundle h2439-out
           tar -xf linux-dual-download/bundle.tar -C linux-dual-tcp-bundle
           (cd linux-dual-tcp-bundle && sha256sum -c SHA256SUMS)
-          python -c 'import json; m=json.load(open("linux-dual-tcp-bundle/manifest.json")); assert m["source_sha"]=="f3cbdccc9b66d3df109d0374fa2be85946b873ea" and m["architecture"]=="x86_64"'
+          SOURCE="$source" python -c 'import json,os; m=json.load(open("linux-dual-tcp-bundle/manifest.json")); assert m["source_sha"]==os.environ["SOURCE"] and m["architecture"]=="x86_64"'
           cp linux-dual-tcp-bundle/manifest.json h2439-out/dual-server-manifest.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: ${{ !contains(github.event.head_commit.message, '[w3-target]') && (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) }}

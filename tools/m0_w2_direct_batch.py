@@ -10,6 +10,7 @@ MODE=os.environ.get("WBD_W3_MODE","")
 FOLLOW=os.environ.get("WBD_W3_FOLLOWUP")=="1"
 STATIC=os.environ.get("WBD_W3_STATIC")=="1"
 TARGET=os.environ.get("WBD_W3_TARGET")=="1"
+BOUNDARY=os.environ.get("WBD_W3_BOUNDARY")=="1"
 PAIR=TARGET and MODE in ("fixed","auto")
 GAME_TARGET=TARGET and MODE=="game4fixed"
 MIX_TCP_RATE=1 if GAME_TARGET else 125
@@ -17,6 +18,37 @@ LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
 PORT=5402; UPORT=5403; SECONDS=180
 def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf-8")
+def seq_ranges(values):
+    runs=[]
+    for v in sorted(values):
+        if runs and v==runs[-1][1]+1:runs[-1][1]=v
+        else:runs.append([v,v])
+    return runs
+
+def tun_udp_receipt(path):
+    """Decode only the test UDP sequence prefix from the actual TUN capture."""
+    seen={"up":set(),"down":set()};counts={"up":0,"down":0}
+    with path.open("rb") as f:
+        header=f.read(24)
+        endian="<" if header[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1") else ">"
+        assert header[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\xc3\xd4",b"\xa1\xb2\x3c\x4d")
+        link=struct.unpack_from(endian+"I",header,20)[0]&0xffff
+        offset={12:0,101:0,228:0,1:14,113:16,276:20}[link]
+        while record:=f.read(16):
+            assert len(record)==16
+            _,_,cap,_=struct.unpack(endian+"IIII",record)
+            packet=f.read(cap);assert len(packet)==cap
+            ip=packet[offset:]
+            if len(ip)<28 or ip[0]>>4!=4 or ip[9]!=17:continue
+            ihl=(ip[0]&15)*4
+            if len(ip)<ihl+16:continue
+            sp,dp=struct.unpack_from("!HH",ip,ihl)
+            direction="up" if dp==UPORT else "down" if sp==UPORT else None
+            if direction is None:continue
+            seq=struct.unpack_from("!Q",ip,ihl+8)[0]
+            counts[direction]+=1;seen[direction].add(seq)
+    return {"linktype":link,"counts":counts,"unique":{k:len(v) for k,v in seen.items()},"seq_ranges":{k:seq_ranges(v) for k,v in seen.items()}}
+
 def recv(s,n):
     out=bytearray()
     while len(out)<n:
@@ -90,6 +122,7 @@ class EchoUDP(socketserver.BaseRequestHandler):
         # aggregate in owner of the listener; do not emit per packet
         with self.server.lock:
             self.server.count+=1;self.server.peers.add(self.client_address[0])
+            if BOUNDARY and len(data)==1000:self.server.seen.add(struct.unpack_from("!Q",data)[0])
 class DnsTCP(socketserver.BaseRequestHandler):
     def handle(self):
         self.request.settimeout(10);q=recv(self.request,struct.unpack("!H",recv(self.request,2))[0]);ans=dnswire(q)
@@ -106,21 +139,21 @@ def service(host,kind):
     else:
         servers=[TCP((host,PORT),Peer)]
         if SCENE=="mixed":
-            u=UDP((host,UPORT),EchoUDP);u.count=0;u.peers=set();u.lock=threading.Lock();servers.append(u)
+            u=UDP((host,UPORT),EchoUDP);u.count=0;u.peers=set();u.lock=threading.Lock();u.seen=set();servers.append(u)
     end=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:end.set())
     for s in servers:threading.Thread(target=s.serve_forever,daemon=True).start()
     print("BATCH_READY",flush=True);end.wait()
     for s in servers:
         s.shutdown();s.server_close()
-        if hasattr(s,"count"):receipt({"kind":"udp","host":host,"count":s.count,"peers":sorted(s.peers)})
+        if hasattr(s,"count"):receipt({"kind":"udp","host":host,"count":s.count,"peers":sorted(s.peers),**({"unique":len(s.seen),"seq_ranges":seq_ranges(s.seen)} if BOUNDARY else {})})
 def guest():
     import http.server
     import m0_winxdp_pressure_server as b
     b.CASES=[dict(b.CASES[0]) for _ in range(3)]
     if TARGET:
         for i,c in enumerate(b.CASES):
-            c["server_variant"]="frozen" if PAIR and i==0 else "candidate"
+            c["server_variant"]="frozen" if PAIR and i==(1 if BOUNDARY else 0) else "candidate"
     original_start,original_close=b.start,b.close
     def route_snapshot(path):
         host=os.environ["WBD_W3_HOST"]
@@ -141,10 +174,13 @@ def guest():
             b.spawn("batch-route-events",b.NODE,["stdbuf","-oL","ip","-ts","monitor","link","route","neigh"],b.folder)
             route_snapshot(b.folder/"underlay-before.json")
         b.stop("probe");b.stop("source")
+        if BOUNDARY:
+            b.spawn("batch-tun-capture",b.NODE,["tcpdump","-n","-p","-i","wbds0","-s","96","-B","4096","-w",b.folder/"tun-udp.pcap","udp and port 5403 and host 192.0.2.2"],b.folder)
+            b.waitmark("batch-tun-capture","listening on")
         hosts=[DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if SCENE=="dns" or os.environ.get("WBD_W3_MODE"):
             b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_CN_DNS_SMOKE="+os.environ.get("WBD_CN_DNS_SMOKE","0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
@@ -156,6 +192,14 @@ def guest():
     def close():
         folder=b.folder
         if FOLLOW:route_snapshot(folder/"underlay-after.json")
+        boundary=None
+        if BOUNDARY:
+            cap=b.procs["batch-tun-capture"]
+            if cap.poll() is None:cap.send_signal(signal.SIGINT)
+            cap.wait(10);b.stop("batch-tun-capture")
+            boundary=tun_udp_receipt(folder/"tun-udp.pcap")
+            boundary["capture_exit"]=cap.returncode
+            boundary["capture_log"]=(folder/"batch-tun-capture.log").read_text(errors="replace")
         # Stop listeners after clients have closed, preserving each origin receipt.
         for key in list(b.procs):
             if key.startswith("batch-"):b.stop(key)
@@ -165,6 +209,7 @@ def guest():
                 if l.startswith("{"):peers.append(json.loads(l))
         result=original_close()
         result["peers"]=peers
+        if boundary is not None:result["tun_udp_boundary"]=boundary
         save(b.EXPORT/folder.name/"batch-peer-result.json",result)
         return result
     b.start=start;b.close=close
@@ -263,7 +308,7 @@ def udp_flow(host,local):
                 tx_bins[bucket]=tx_bins.get(bucket,0)+1
             time.sleep(1)
         finally:end.set();t.join(2)
-    return {"host":host,"sent":sent,"received":len(seen),"bad":bad,"outside":sum(i>=sent for i in seen),"errors":errors,"rcvbuf":rcvbuf,"last_rx_elapsed_s":last_rx,"tx_10s":tx_bins,"rx_10s":rx_bins,"offered_mbps":pps*8000/1e6,"rx_mbps":len(seen)*8000/SECONDS/1e6,**({"first_echo_rtt_p99_ms":pct(first_ms,.99) if first_ms else None,"first_echo_samples":len(first_ms)} if measure_first else {})}
+    return {"host":host,"sent":sent,"received":len(seen),"bad":bad,"outside":sum(i>=sent for i in seen),"errors":errors,"rcvbuf":rcvbuf,"last_rx_elapsed_s":last_rx,"tx_10s":tx_bins,"rx_10s":rx_bins,"offered_mbps":pps*8000/1e6,"rx_mbps":len(seen)*8000/SECONDS/1e6,**({"seq_ranges":seq_ranges(seen)} if BOUNDARY else {}),**({"first_echo_rtt_p99_ms":pct(first_ms,.99) if first_ms else None,"first_echo_samples":len(first_ms)} if measure_first else {})}
 def dns_test(local):
     rows=[]; echoes=[]
     for proto in ("udp","tcp"):
@@ -336,7 +381,9 @@ def windows():
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
-    if TARGET:
+    if BOUNDARY and GAME_TARGET:
+        order=["B"];rotations=[False]
+    elif TARGET:
         order=["B","B"];rotations=[False,GAME_TARGET]
     elif STATIC:
         order=["B"];rotations=[False]
@@ -347,7 +394,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -496,9 +543,9 @@ def windows():
                 if "business" in row and "server" in row:
                     try:
                         row["server_source_sha"]=(row["server"].get("server_identity") or {}).get("source_sha")
-                        expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if PAIR and i==0 else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
+                        expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if PAIR and i==(1 if BOUNDARY else 0) else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
                         if (STATIC or TARGET) and row["server_source_sha"]!=expected:raise RuntimeError("actual server source mismatch")
-                        if TARGET:row["server_variant"]="baseline" if PAIR and i==0 else "candidate"
+                        if TARGET:row["server_variant"]="baseline" if PAIR and i==(1 if BOUNDARY else 0) else "candidate"
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
