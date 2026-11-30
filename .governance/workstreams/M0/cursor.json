@@ -4,26 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2653,
-  "checkpoint_sha": "eca0a46ffd31337e3f7855347b83ab26bcdb442a",
+  "sequence": 2654,
+  "checkpoint_sha": "c62910f1051ff27a887640fbb1b66249d079fdf5",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "收取run46458172081 H2653仅四组120s Normal/Game4 OFF 0/3% 400ms Win/Linux平台AB，真实构件/hash/EOF/Stop、M4、入口、重传、CPU；历史H2651/52为跨runner参考非严格因果，若无益不宣称修复。保持500M、外层红线，不恢复大矩阵，不合并main/PR81。",
+  "next_action": "收取run46459459528 H2654 四组单向Normal 0/3% up/down平台AB；核实业务方向/bytes/hash/EOF/Stop/实际netem、500M、入口、重传、CPU和outer，先修单向真实问题再Game4 OFF；不恢复双工或大矩阵，保持外层红线、不merge main/PR81。",
   "unverified": true,
-  "last_tested_source": "fd281b47a559b637ab759a36008e629961b632b3",
+  "last_tested_source": "eca0a46ffd31337e3f7855347b83ab26bcdb442a",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2651-PLATFORM-AB-RESULT.json",
-    "docs/evidence/M0/20261130-H2652-NORMAL3-RECEIPT-RESULT.json"
+    "docs/evidence/M0/20261130-H2653-NATIVE-BUILD-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261129-M0-NATIVE-TCP-DEFAULTS-H2590.md",
     "docs/devlog/M0/20261130-M0-H2649-SYMMETRIC-BACKPRESSURE.md",
-    "docs/devlog/M0/20261130-M0-H2653-ORIGIN-READY-SYSCALL.md"
+    "docs/devlog/M0/20261130-M0-H2654-ONEWAY-PLATFORM-AB.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2652冻结Normal3复验ZIP SHA/CRC、双向真实字节/hash/EOF/Stop均通过；Win70.47/58.83M vs Linux56.13/52.66M，CPU/GiB119.77 vs137.05，重传12.90/9.68 vs7.94/7.82%；入口仍Win45540/server76608，Linux19920/server12203。H2651四场景已有完整功能证据，不是性能PASS。H2653仅删除Linux established origin普通epoll IN/OUT/RDHUP的重复SO_ERROR syscall，连接阶段/ERR/HUP及实际IO异常保留，Windows Direct原行为不变；未证明根因，性能未验。"
+  "partial_summary": "用户停止双工验收，先修单向上传/下载。H2653 Linux native 377 core+12 focused PASS，Windows Go测试PASS但Chocolatey NASM 503未生成native构件，业务0。H2654 fixture-only两端方向一致且验证反向应用payload=0，Normal OFF 0/3%上/下四组120s A Win B Linux，400ms及500M不变；Game4 OFF待Normal结果再跑，不自动扩矩阵。H2653删除普通Linux origin SO_ERROR仍待业务验证。"
 }
