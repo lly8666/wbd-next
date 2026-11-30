@@ -1448,7 +1448,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "4a2632db6d26278426395205bf72690a3ae12290"
+      "result_blob": "70d265710c9b2c369ee5152c71f298f342525f90"
     },
     {
       "kind": "create",
@@ -1975,13 +1975,13 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cold_split_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows.go",
-      "result_blob": "904afaf7fdb028f7131d387fcfe0458803a4e7b3"
+      "result_blob": "669490fc161b866dafb02a44f64494673f23f346"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cold_split_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows_test.go",
-      "result_blob": "84e00c65803113811033bd92ba0d2c750833610a"
+      "result_blob": "fc9f0f578610c2cd03bff8936f0ab3ab2e428a01"
     },
     {
       "kind": "create",

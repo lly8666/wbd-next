@@ -9,3 +9,5 @@ No new worker or outer changes. Cold source Go unit and real connected socket Ru
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Normal real-IP business Direct endpoint with existing physical socket and readiness; no FakeIP allocation in Normal cold policy; DNS/TCP and other modes pending."}
 ```
+
+First exact-source Actions 46343206029 and maintenance 46343206080 failed before Windows compilation: three changed Go overlay files retained old assembly pins (maintenance 831/832). Governance scope passed 46343205994. Refresh only the three actual blob pins, retain strict original assembly verification, no product code changes in the pin repair. No Windows business result from the failed attempt.
