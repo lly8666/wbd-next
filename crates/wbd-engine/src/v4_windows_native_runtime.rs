@@ -582,7 +582,7 @@ fn stage_sources(
                  if count==BATCH{break}
                  continue
              }
-             if !t.can_accept(){break}
+             if !t.can_accept()||t.settle_before_local(count){break}
          }
          if captured==BATCH{break}
          match tun.read(&mut sources[count]){

@@ -694,7 +694,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             if let Some(p)=tcp.pop_tunnel(){
                 lengths[count]=p.len();generated[count]=Some(p);count+=1;continue
             }
-            if captured==BATCH||!tcp.can_accept(){break}
+            if captured==BATCH||!tcp.can_accept()||tcp.settle_before_local(count){break}
             let bytes=&mut sources[count];
             match tun.read(bytes){
                 Ok(ReadResult::Frame(n))=>{

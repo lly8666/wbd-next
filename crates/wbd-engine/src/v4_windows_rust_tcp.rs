@@ -85,6 +85,13 @@ impl NormalTcp{
     }
     pub(crate) fn local_blocked(&self)->bool{self.local_ready.len()>=LOCAL_SOFT}
     pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{self.tunnel_ready.pop_front()}
+    // After draining already-generated output into a real carrier batch,
+    // let that batch settle before reading more application data if the
+    // owner still holds authenticated Middle inputs from its previous turn.
+    // No ACK classification, new credit, queue, or extra owner service.
+    pub(crate) fn settle_before_local(&self,staged:usize)->bool{
+        staged!=0&&!self.middle_ready.is_empty()
+    }
     pub(crate) fn local(&mut self,ip:&[u8])->bool{
         match self.owner.local(ip){
             Ok(Some(out))=>{self.output(out);true},
@@ -288,11 +295,16 @@ mod tests{
         assert!(owner.pump(&send,&wake).unwrap());
         assert_eq!(owner.middle_ready.len(),INPUT_TURN-BATCH);
         assert_eq!(owner.inbox.lock().unwrap().middle.len(),8);
+        assert!(owner.settle_before_local(1));
+        assert!(!owner.settle_before_local(0));
         for _ in 0..BATCH{assert!(owner.pop_tunnel().is_some());}
         assert!(owner.pump(&send,&wake).unwrap());
         assert_eq!(owner.inbox.lock().unwrap().middle.len(),0);
         assert_eq!(owner.middle_ready.len(),8);
         assert_eq!(owner.tunnel_ready.len(),BATCH);
+        assert!(owner.settle_before_local(BATCH));
+        owner.middle_ready.clear();
+        assert!(!owner.settle_before_local(BATCH));
         assert_eq!(owner.parse_errors,0);
     }
     #[test]
