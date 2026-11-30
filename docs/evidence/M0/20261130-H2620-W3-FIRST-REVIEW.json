@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "source_sha": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "linux_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "run_id": 46355422426,
+  "result": "PARTIAL",
+  "build": "PASS",
+  "linux_run": 46355422396,
+  "maintenance_run": 46355422409,
+  "governance_run": 46355498114,
+  "artifacts": [
+    {
+      "mode": "fixed",
+      "id": 15348298399,
+      "sha256": "a08376a2524241a6586fdef70317a7944b9a79791b24574b448e8df369b6571c",
+      "crc_ok": true
+    },
+    {
+      "mode": "auto",
+      "id": 15348077948,
+      "sha256": "0833f06ec9acfe19265594e31e6ad77fe1f3c12e7c616580a69ecf2a9bed7d05",
+      "crc_ok": true
+    },
+    {
+      "mode": "game2off",
+      "id": 15348785711,
+      "sha256": "5e560f37985ff0a131ed4b307e3fcba8057a16112596269b03d98fe3770d9611",
+      "crc_ok": true
+    },
+    {
+      "mode": "game2fixed",
+      "id": 15347624056,
+      "sha256": "a9535debe3307c9dc0da46466d8accbcb9c0f116a30fe3a9defc384a5f89d894",
+      "crc_ok": true
+    },
+    {
+      "mode": "game4off",
+      "id": 15348721784,
+      "sha256": "a2789d049e55d11ae36b9c1fb6fa27c33d5459747f6f448efe3a9dbf942992b2",
+      "crc_ok": true
+    },
+    {
+      "mode": "game4fixed",
+      "id": 15348775983,
+      "sha256": "e7ae2f87b1201e41eed2b9b194dabfcd7e26ce78282ff68c19bff1ce8cec58f0",
+      "crc_ok": true
+    }
+  ],
+  "fixed": {
+    "tcp_direct_bytes": 2812718012,
+    "tcp_tunnel_bytes": 2813067264,
+    "tcp_exact": true,
+    "direct_mbps": 124.99356955151515,
+    "tunnel_mbps": 124.94362918787878,
+    "direct_udp": {
+      "sent": 112490,
+      "received": 112490
+    },
+    "tunnel_udp": {
+      "sent": 112490,
+      "origin": 112490,
+      "received": 112113
+    },
+    "dns_exact": 10,
+    "real_connections": 14,
+    "rotation_promoted": 6,
+    "rotation_retired": 5,
+    "stop": true
+  },
+  "auto": {
+    "fixture_error": "ValueError sleep length must be non-negative",
+    "origin_direct_sent": 2812849084,
+    "origin_tunnel_sent": 2813248640,
+    "origin_eof": true,
+    "client_business_missing": true,
+    "rotation_promoted": 6,
+    "rotation_retired": 5,
+    "stop": true
+  },
+  "game2off": {
+    "direct_exact": true,
+    "direct_bytes": 2812411904,
+    "tunnel_received": 2024792895,
+    "tunnel_rx_end": "error",
+    "tunnel_udp_sent": 112491,
+    "tunnel_udp_received": 80996,
+    "dns_exact": 10,
+    "real_connections": 14,
+    "promoted": 4,
+    "retired": 4,
+    "raw_route": 63756,
+    "health_dead": true
+  },
+  "game2fixed": {
+    "raw_route": 261085,
+    "health_dead": true,
+    "promoted": 0,
+    "fixture_error": "OSError 10022",
+    "client_business_missing": true
+  },
+  "game4off": {
+    "raw_route": 4750171,
+    "health_dead": true,
+    "promoted": 0,
+    "fixture_error": "negative sleep",
+    "client_business_missing": true
+  },
+  "game4fixed": {
+    "raw_route": 3696844,
+    "health_dead": true,
+    "promoted": 0,
+    "fixture_error": "OSError 10022",
+    "client_business_missing": true
+  },
+  "common": "All route-cleanup attempts RuntimeError(''); fixture cannot establish absence. Linux eth0 UP MTU1500 before/after on all six. Four Game authenticated peer-dead failures with Linux actual raw route unavailable/stale aggregate, not proved root cause. Three modes without successful rotation also fail, cannot attribute only to promotion. Do not alter frozen Linux or health deadline.",
+  "next": "Same exact products, 6 jobs, Game four same-host rotation/no rotation pairs, Fixed missing UDP under same mixed load, Auto missing receipt. Passive WSL route events/snapshots, individual subtask results, UDP monotonic pacing and receive buffer/readback, exact route cleanup. No repeat already accepted DNS for Fixed/Game2off."
+}
