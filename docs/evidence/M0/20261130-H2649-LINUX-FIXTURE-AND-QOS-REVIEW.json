@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "ee270b2e870076719cf7030631a28013a1fdbca4",
+  "run": 46442871227,
+  "result": "NATIVE_PASS_LINUX_FIXTURE_BLOCK_WINDOWS_IN_FLIGHT",
+  "linux": {
+    "failed_jobs": 52,
+    "business_complete": 0,
+    "sampled_jobs": [
+      141935843275,
+      141935854092,
+      141935847275
+    ],
+    "sampled_error": "invalid route-key-hex-file: secret must be a regular owner-only file",
+    "baseline_and_candidate": true
+  },
+  "native": {
+    "x86": 15390667465,
+    "arm": 15389873260,
+    "windows": 15391830610
+  },
+  "qos": {
+    "branch": "experiment/m0-linux-client-qos",
+    "head": "c057dc4116a15b64b5d50deab3fcfec2ae6fd5c5",
+    "pr": 81,
+    "product": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+    "baseline_run": 46442645326,
+    "verified_zip_ids": [
+      15391086187,
+      15389813277,
+      15391416745,
+      15390942306,
+      15390348168,
+      15389783707
+    ],
+    "baseline_abba": {
+      "normal": {
+        "mbps": [
+          464.007,
+          464.441,
+          463.578,
+          463.669
+        ],
+        "cpu_combined": [
+          23.149,
+          23.389,
+          23.347,
+          23.318
+        ],
+        "p99_ms": [
+          0.581522,
+          0.546456,
+          0.524382,
+          0.511666
+        ]
+      },
+      "game4max": {
+        "mbps": [
+          113.156,
+          112.824,
+          116.298,
+          113.476
+        ],
+        "cpu_combined": [
+          183.06,
+          184.184,
+          178.747,
+          181.578
+        ],
+        "p99_ms": [
+          5.86335,
+          6.220224,
+          8.450492,
+          8.445018
+        ]
+      }
+    },
+    "weak_run": 46443667075,
+    "weak_result": "0/4 paired complete; eight arms owner-only key rejection, exact same fixture failure, no business",
+    "rotation_evidence": "child reports scoped functional and rank contention; not yet independently reverified all historical ZIPs",
+    "integration": "Not merged: TLS admission V3 changes cold contract and scheduler touches same v4_embedded_go owner; Windows interop and combined H2649 performance not qualified."
+  },
+  "limitations": "Linux fail cause sampled three jobs, all52 same failed step; independent QoS ZIP digest/CRC verified, no blanket performance PASS or cross-platform claim; Windows still in flight."
+}

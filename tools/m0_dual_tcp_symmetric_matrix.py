@@ -53,13 +53,15 @@ def main():
         for space in (h.C,h.S):h.ns(space,"tc","qdisc","replace","dev","wan0","root","fq")
         (o/"route-key.hex").write_text(hashlib.sha256(("H2649-"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
         (o/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
+        for name in ("route-key.hex","users.json"):(o/name).chmod(0o600)
         h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(o/"key.pem"),"-out",str(o/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
+        (o/"key.pem").chmod(0o600)
         # Independent cases have opposite order across direction/loss; no cross-runner rate comparison.
         order=["B","C"] if (direction=="up")!=(loss==3) else ["C","B"]
         for i,arm in enumerate(order):
             d=o/("case-"+str(i));d.mkdir();root=pathlib.Path("linux-matrix-baseline" if arm=="B" else "linux-matrix-candidate").resolve()
             identity=json.loads((root/"manifest.json").read_text())
-            assert identity["source_sha"]==(os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ["GITHUB_SHA"])
+            assert identity["source_sha"]==(os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]))
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             client=server=origin=app=None
             try:
@@ -69,7 +71,7 @@ def main():
                 server=h.spawn(h.S,d/"server.log","env",*env,root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",o/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",o/"cert.pem","--tls-key",o/"key.pem",*common)
                 ready="V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443"
                 h.until(server,lambda:ready in (d/"server.log").read_text())
-                client=h.spawn(h.C,d/"client.log","env",*env,root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+i*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install",*common)
+                client=h.spawn(h.C,d/"client.log","env",*env,root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+i*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install","--rotation-interval","0s",*common)
                 ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
                 h.until(client,lambda:ready in (d/"client.log").read_text())
                 h.until(server,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in (d/"server.log").read_text())
@@ -120,7 +122,7 @@ def main():
                 (d/"install").unlink(missing_ok=True)
                 h.save(d/"result.json",row);rows.append(row)
                 print("H2649_LINUX_MATRIX "+json.dumps(row),flush=True)
-        h.save(o/"summary.json",{"source_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence"})
+        h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence"})
         assert len(rows)==2 and all(r["status"]=="MEASURED_EXACT" for r in rows)
     finally:
         for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)

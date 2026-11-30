@@ -1,0 +1,195 @@
+name: M0 H2650 frozen Linux and independent QoS acceptance
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2650-frozen-linux-acceptance.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  linux-pilot:
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJSON('[{"scene":"normaldown","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"down","loss":0},{"scene":"normalup-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"up","loss":1},{"scene":"normaldown","runner":"ubuntu-24.04","arch":"x86_64","mode":"normal","direction":"down","loss":0},{"scene":"normalup-l1","runner":"ubuntu-24.04","arch":"x86_64","mode":"normal","direction":"up","loss":1}]') }}
+    runs-on: ${{ matrix.runner }}
+    name: Linux ${{ matrix.arch }} ${{ matrix.scene }}
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASELINE_SOURCE: 15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8
+      CANDIDATE_SOURCE: ee270b2e870076719cf7030631a28013a1fdbca4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify frozen baseline and candidate native product
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          arch="$(uname -m)"
+          artifact=15378454357
+          if test "$arch" = aarch64; then artifact=15380141454; fi
+          test "$(gh run view 46422137503 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$BASELINE_SOURCE"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46422137503/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-'"$arch"'" and .expired==false) | .id')" = "$artifact"
+          gh run download 46422137503 -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-$arch" -D baseline
+          candidate_artifact=15390667465
+          if test "$arch" = aarch64; then candidate_artifact=15389873260; fi
+          test "$(gh run view 46442871227 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$CANDIDATE_SOURCE"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46442871227/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-'"$arch"'" and .expired==false) | .id')" = "$candidate_artifact"
+          gh run download 46442871227 -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-$arch" -D candidate
+          mkdir -p linux-matrix-baseline linux-matrix-candidate dual-tcp-out
+          tar -xf baseline/bundle.tar -C linux-matrix-baseline
+          tar -xf candidate/bundle.tar -C linux-matrix-candidate
+          for pair in "linux-matrix-baseline:$BASELINE_SOURCE" "linux-matrix-candidate:$CANDIDATE_SOURCE"; do
+            dir="${pair%%:*}"; sha="${pair#*:}"
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            python3 -c 'import json,sys,platform; m=json.load(open(sys.argv[1]+"/manifest.json")); assert m["source_sha"]==sys.argv[2] and m["architecture"]==platform.machine()' "$dir" "$sha"
+            cp "$dir/manifest.json" "dual-tcp-out/$dir-manifest.json"
+          done
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          python3 -m py_compile tools/m0_dual_tcp_symmetric_matrix.py
+      - name: Actual paired application upload or download over native Linux
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$BASELINE_SOURCE" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" DUAL_TCP_OUT=dual-tcp-out DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_LOSS="${{ matrix.loss }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+      - name: Retain receipts
+        if: always()
+        run: |
+          if test -d dual-tcp-out;then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2650-linux-${{ matrix.arch }}-${{ matrix.scene }}
+          path: dual-tcp-out/
+          if-no-files-found: error
+
+  linux-rest:
+    needs: linux-pilot
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJSON('[{"scene":"normalup","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"up","loss":0},{"scene":"normaldown-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"down","loss":1},{"scene":"normalup-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"up","loss":3},{"scene":"normaldown-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"down","loss":3},{"scene":"normalup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"up","loss":5},{"scene":"normaldown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"down","loss":5},{"scene":"fixedup-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"up","loss":1},{"scene":"fixeddown-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"down","loss":1},{"scene":"fixedup-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"up","loss":3},{"scene":"fixeddown-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"down","loss":3},{"scene":"fixedup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"up","loss":5},{"scene":"fixeddown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"down","loss":5},{"scene":"autoup-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"auto","direction":"up","loss":1},{"scene":"autodown-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"auto","direction":"down","loss":1},{"scene":"autoup-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"auto","direction":"up","loss":3},{"scene":"autodown-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"auto","direction":"down","loss":3},{"scene":"autoup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"auto","direction":"up","loss":5},{"scene":"autodown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"auto","direction":"down","loss":5},{"scene":"game2offup-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2off","direction":"up","loss":1},{"scene":"game2offdown-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2off","direction":"down","loss":1},{"scene":"game2offup-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2off","direction":"up","loss":3},{"scene":"game2offdown-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2off","direction":"down","loss":3},{"scene":"game2offup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2off","direction":"up","loss":5},{"scene":"game2offdown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2off","direction":"down","loss":5},{"scene":"game2fixedup-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2fixed","direction":"up","loss":1},{"scene":"game2fixeddown-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2fixed","direction":"down","loss":1},{"scene":"game2fixedup-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2fixed","direction":"up","loss":3},{"scene":"game2fixeddown-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2fixed","direction":"down","loss":3},{"scene":"game2fixedup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2fixed","direction":"up","loss":5},{"scene":"game2fixeddown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game2fixed","direction":"down","loss":5},{"scene":"game4offup-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4off","direction":"up","loss":1},{"scene":"game4offdown-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4off","direction":"down","loss":1},{"scene":"game4offup-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4off","direction":"up","loss":3},{"scene":"game4offdown-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4off","direction":"down","loss":3},{"scene":"game4offup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4off","direction":"up","loss":5},{"scene":"game4offdown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4off","direction":"down","loss":5},{"scene":"game4fixedup-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4fixed","direction":"up","loss":1},{"scene":"game4fixeddown-l1","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4fixed","direction":"down","loss":1},{"scene":"game4fixedup-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4fixed","direction":"up","loss":3},{"scene":"game4fixeddown-l3","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4fixed","direction":"down","loss":3},{"scene":"game4fixedup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4fixed","direction":"up","loss":5},{"scene":"game4fixeddown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"game4fixed","direction":"down","loss":5},{"scene":"normalup","runner":"ubuntu-24.04","arch":"x86_64","mode":"normal","direction":"up","loss":0},{"scene":"normaldown-l1","runner":"ubuntu-24.04","arch":"x86_64","mode":"normal","direction":"down","loss":1},{"scene":"normalup-l3","runner":"ubuntu-24.04","arch":"x86_64","mode":"normal","direction":"up","loss":3},{"scene":"normaldown-l3","runner":"ubuntu-24.04","arch":"x86_64","mode":"normal","direction":"down","loss":3},{"scene":"normalup-l5","runner":"ubuntu-24.04","arch":"x86_64","mode":"normal","direction":"up","loss":5},{"scene":"normaldown-l5","runner":"ubuntu-24.04","arch":"x86_64","mode":"normal","direction":"down","loss":5}]') }}
+    runs-on: ${{ matrix.runner }}
+    name: Linux ${{ matrix.arch }} ${{ matrix.scene }}
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASELINE_SOURCE: 15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8
+      CANDIDATE_SOURCE: ee270b2e870076719cf7030631a28013a1fdbca4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify frozen baseline and candidate native product
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          arch="$(uname -m)"
+          artifact=15378454357
+          if test "$arch" = aarch64; then artifact=15380141454; fi
+          test "$(gh run view 46422137503 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$BASELINE_SOURCE"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46422137503/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-'"$arch"'" and .expired==false) | .id')" = "$artifact"
+          gh run download 46422137503 -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-$arch" -D baseline
+          candidate_artifact=15390667465
+          if test "$arch" = aarch64; then candidate_artifact=15389873260; fi
+          test "$(gh run view 46442871227 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$CANDIDATE_SOURCE"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46442871227/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-'"$arch"'" and .expired==false) | .id')" = "$candidate_artifact"
+          gh run download 46442871227 -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-$arch" -D candidate
+          mkdir -p linux-matrix-baseline linux-matrix-candidate dual-tcp-out
+          tar -xf baseline/bundle.tar -C linux-matrix-baseline
+          tar -xf candidate/bundle.tar -C linux-matrix-candidate
+          for pair in "linux-matrix-baseline:$BASELINE_SOURCE" "linux-matrix-candidate:$CANDIDATE_SOURCE"; do
+            dir="${pair%%:*}"; sha="${pair#*:}"
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            python3 -c 'import json,sys,platform; m=json.load(open(sys.argv[1]+"/manifest.json")); assert m["source_sha"]==sys.argv[2] and m["architecture"]==platform.machine()' "$dir" "$sha"
+            cp "$dir/manifest.json" "dual-tcp-out/$dir-manifest.json"
+          done
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          python3 -m py_compile tools/m0_dual_tcp_symmetric_matrix.py
+      - name: Actual paired application upload or download over native Linux
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$BASELINE_SOURCE" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" DUAL_TCP_OUT=dual-tcp-out DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_LOSS="${{ matrix.loss }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+      - name: Retain receipts
+        if: always()
+        run: |
+          if test -d dual-tcp-out;then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2650-linux-${{ matrix.arch }}-${{ matrix.scene }}
+          path: dual-tcp-out/
+          if-no-files-found: error
+
+  qos-weak-receipt:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {loss: 0, order: AB}
+          - {loss: 1, order: BA}
+          - {loss: 3, order: AB}
+          - {loss: 5, order: BA}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c057dc4116a15b64b5d50deab3fcfec2ae6fd5c5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qos-weak-baseline-arm
+          path: frozen-a
+          run-id: 46443667075
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dual-tcp-native-build-aarch64
+          path: frozen-b
+          run-id: 46437217739
+          github-token: ${{ github.token }}
+      - name: Verify both source-locked product pairs
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          mkdir -p a-bundle b-bundle weak-out
+          tar -xf frozen-a/baseline.tar -C a-bundle
+          tar -xf frozen-b/bundle.tar -C b-bundle
+          (cd a-bundle && sha256sum -c SHA256SUMS)
+          (cd b-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json;assert json.load(open("a-bundle/manifest.json"))["source_sha"]=="6d2bd41de08a883651c93287986257d238c29e90";assert json.load(open("b-bundle/manifest.json"))["source_sha"]=="dfba5aecdbe0259ed723fb0b610dd015f9c4d231"'
+          cp a-bundle/manifest.json weak-out/a-manifest.json
+          cp b-bundle/manifest.json weak-out/b-manifest.json
+          cp a-bundle/SHA256SUMS weak-out/a-SHA256SUMS
+          cp b-bundle/SHA256SUMS weak-out/b-SHA256SUMS
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl
+      - name: Real single TCP download A/B at 400ms
+        run: |
+          # Exact QoS fixture checkout; repair only existing secret permissions.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('tools/m0_linux_qos_weak_download.py')
+          s=p.read_text(); old='    rows=[case(k) for k in ORDER]'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'    for name in ("route-key.hex","users.json","key.pem"):(O/name).chmod(0o600)\n'+old))
+          PY
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT=weak-out DUAL_TCP_MODE_SMOKE=normal WBD_QOS_WEAK_LOSS="${{ matrix.loss }}" WBD_QOS_WEAK_ORDER="${{ matrix.order }}" WBD_QOS_A_BUNDLE="$PWD/a-bundle" WBD_QOS_B_BUNDLE="$PWD/b-bundle" python3 -u tools/m0_linux_qos_weak_download.py
+      - name: Preserve raw evidence
+        if: always()
+        run: |
+          if test -d weak-out;then
+            sudo find weak-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" weak-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: qos-weak-download-${{ matrix.loss }}
+          path: weak-out/
+          if-no-files-found: error
