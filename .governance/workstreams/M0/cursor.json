@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2641,
-  "checkpoint_sha": "c90b2c0db2cb7064794537f3c5be5656b23dca9c",
+  "sequence": 2642,
+  "checkpoint_sha": "3b7828a854f2f94beab0dd6334cdd3b062bfe352",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2641 run46409556694 Windows原生build/单测及六组同机A/B：Normal500上行AB/BA（候选500+refresh vs基线不限速）、Normal上行不限速两臂（独立refresh）、Fixed最高档下行AB/BA及Auto下行（均不限速）。Linux冻结H2638 e5a714c，Windows H2640 7dd067f vs c90b2c0。核双方真实bytes/hash/EOF/Stop、实际netem零、pacing readback、双端入口/重传/RTO、双端CPU总量及业务/实际双向外层GiB成本。用户允许降上行吞吐但CPU成本不增。H2640两cap不晋级，Fixed下行历史三次短时入口满仍未修好；若AB均不复现不得宣称修好。不得扩队列、加控制器、防御机制或改变TCP状态机、外层TCP-like/TLS-like、冷TLS、无HOL红线；不merge main。",
+  "next_action": "并行验收H2641 run46409556694六组CPU受约束上下行A/B（原游标条件不变）及H2642 run46410697648七模式×1/3/5%双向独立随机丢包、每方向200ms+20ms正态抖动、MTU1460、180s单TCP不限速、上下行各一臂共42。H2642 Windows H2640 artifact15372201824、Linux H2638 artifact15369935111精确冻结，双方不启用pace cap；核21ZIP SHA/CRC、实际source/hash/EOF/Stop、每秒吞吐及空窗/首次交付/尾部、真实netem配置及丢包、双端CPU总量及app/outer GiB、TCP重传/RTO/cwnd/rwnd/pacing/DSACK、双端入口及XDP/M4/FEC/Auto/各lane/内存；失败或未完成保留，不作物理NIC资格或跨VM因果排名。公共TCP算法、外层协议和冷TLS冻结，不merge main。",
   "unverified": true,
   "last_tested_source": "7dd067fd48b0849b1aef4579d91b3c44b70405a8",
   "evidence_refs": [
@@ -22,8 +22,9 @@
     "docs/devlog/M0/20261130-M0-H2640-UPLOAD-EXISTING-PACE-CEILING.md",
     "docs/devlog/M0/20261130-M0-H2641-CLIENT-READY-REFRESH.md",
     "docs/evidence/M0/20261130-H2638-LINUX-INGRESS-RESULT.json",
-    "docs/evidence/M0/20261130-H2639-FRESH-ORIGIN-WRITE-RESULT.json"
+    "docs/evidence/M0/20261130-H2639-FRESH-ORIGIN-WRITE-RESULT.json",
+    "docs/devlog/M0/20261130-M0-H2642-ALL-MODE-WEAK-SATURATION-MATRIX.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2640四ZIP独立SHA/CRC、8臂真实bytes/hash/EOF/Stop及netem零，实际50/62.5MB/s cap，Linux入口full146776→992、97865→0、125728→0、178448→1246；但双端合计CPU/app及CPU/outer GiB四对全部升，400/500均不晋级。Fixed下行H2635 111、H2638 1025/839、H2637与H2639均0，未修好。H2641 c90b2c0复用Linux同流ready turn deadline合并，Win共享ClientOwner输入在实际flow/turn边界刷新，不改状态机、包服务及发送准入，6对上下行并行待验。"
+  "partial_summary": "H2640四ZIP独立SHA/CRC、8臂真实bytes/hash/EOF/Stop及netem零，实际50/62.5MB/s cap，Linux入口full146776→992、97865→0、125728→0、178448→1246；但双端合计CPU/app及CPU/outer GiB四对全部升，400/500均不晋级。Fixed下行H2635 111、H2638 1025/839、H2637与H2639均0，未修好。H2641 c90b2c0复用Linux同流ready turn deadline合并，Win共享ClientOwner输入在实际flow/turn边界刷新，不改状态机、包服务及发送准入，6对上下行并行待验。 H2642 3b7828a用户请求全模式弱网180秒矩阵，纯夹具提交，21任务已建立、6运行15排队，H2641 Windows构建已通过且6任务实际运行中，两批均无新性能结果。"
 }
