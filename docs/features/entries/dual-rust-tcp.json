@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2592 Linux native TCP across original modes; stable logical owner and authenticated carrier rotation. W1 shared client owner in Windows Normal Wintun/WinXDP; H2612 hosted real all-tunnel Normal functional baseline passed, full performance and other Windows features pending.",
+  "summary": "H2644 user-authorized symmetric Middle PAWS ACK exception and 500Mbps per-flow native pacing default; both endpoints and W3 modes pending paired validation. H2592/H2612 functional baseline and later evidence retained.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -11,17 +11,17 @@
   ],
   "defaults": {
     "--dual-rust-tcp": "true; mandatory Game; existing false only explicit non-Game comparison",
-    "middle-cc": "BBR1; initial 600Mbps seed, not fixed limit",
+    "middle-cc": "BBR1; initial 600Mbps model seed; 500Mbps native pacing ceiling per Middle flow",
     "local-cc": "CUBIC",
     "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit",
-    "middle-ack": "Linux ACK2 and SACK compression both ends; H2586 client SACK preflush/no-reregister; server PAWS exception and native service feedback",
+    "middle-ack": "Linux ACK2, SACK compression and narrow disordered pure ACK PAWS exception both ends; existing role-specific SACK preflush/no-reregister and native service feedback unchanged",
     "native-M4": "Normal/Fixed/Auto actual attempt and train8 EDT; Game same-turn logical-ID first copied attempt, no credit for stagger/parity copies",
     "local-ready-GSO": "client on, no join required",
     "--tun-fq-maxrate-mbps": "0"
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Default Rust TCP in Normal/fec-fixed/fec-auto/game2/game4 and shared server; no --dual-rust-tcp flag needed. Existing false only explicit historical non-Game comparisons.",
-    "config": "H2586/H2587 exact role-specific algorithm defaults; original configured outer MTU remains 1460 default. Explicit historic lab overrides preserved. Game has no old TCP path.",
+    "config": "H2644 shared Middle pacing and PAWS defaults; existing historical explicit lab overrides, including 0 for uncapped. Original configured outer MTU 1460; no outer change. Game has no old TCP path.",
     "gui": "Not exposed"
   },
   "code_refs": [
@@ -41,30 +41,6 @@
     "crates/wbd-engine/src/v4_rust_tcp/windows_direct_owner.rs"
   ],
   "doc_refs": [
-    "docs/evidence/M0/20261129-H2593-NORMAL-LANE-200MS-ACCEPTANCE-RESULT.json",
-    "docs/devlog/M0/20261129-M0-H2593-NORMAL-LANE-200MS-ACCEPTANCE.md",
-    "docs/devlog/M0/20261129-M0-WINDOWS-RUST-TCP-NORMAL-W1.md",
-    "docs/devlog/M0/20261129-M0-H2595-W1-FIRST-RUN-TRIAGE.md",
-    "docs/devlog/M0/20261129-M0-W1-WINDOWS-READY-BATCH-H2597.md",
-    "docs/devlog/M0/20261129-M0-W1-FEEDBACK-FOCUS-H2599.md",
-    "docs/devlog/M0/20261129-M0-H2600-W1-FOCUSED-TRACE-REPAIR.md",
-    "docs/devlog/M0/20261130-M0-H2608-WINDOWS-INGRESS-PROBE-SCOPE.md",
-    "docs/devlog/M0/20261130-M0-H2609-DEFER-WINDOWS-TCP-MONITOR.md",
-    "docs/devlog/M0/20261130-M0-H2609-MONITOR-SNAPSHOT-CATALOG.md",
-    "docs/devlog/M0/20261130-M0-H2612-WINDOWS-NORMAL-STAGE-CLOSE.md",
-    "docs/evidence/M0/20261130-H2612-WINDOWS-NORMAL-STAGE-ACCEPTANCE.json",
-    "docs/devlog/M0/20261130-M0-H2613-FEATURE-CARD-ARCHIVE.json",
-    "docs/devlog/M0/20261130-M0-H2613-W2-REAL-IP-DIRECT.md",
-    "docs/devlog/M0/20261130-M0-H2617-REAL-IP-SETTINGS-AND-RESET.md",
-    "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md",
-    "docs/evidence/M0/20261130-H2619-NORMAL-FINAL-REVIEW.json",
-    "docs/devlog/M0/20261130-M0-H2619-W3-WINDOWS-ALL-MODES.md",
-    "docs/evidence/M0/20261130-H2621-W3-STATIC-REVIEW.json",
-    "docs/devlog/M0/20261130-M0-H2621-STATIC-LANES-FIRST.md",
-    "docs/devlog/M0/20261130-M0-H2622-FEC-SOURCE-TURN-QUALITY.md",
-    "docs/devlog/M0/20261130-M0-H2626-GAME4-READY-SERVICE.md",
-    "docs/devlog/M0/20261130-M0-H2631-READY-HANDOFF-AND-GAME-M4.md",
-    "docs/devlog/M0/20261130-M0-H2632-DOWNLOAD-READY-FREEZE.md",
     "docs/devlog/M0/20261130-M0-H2633-WINDOWS-UPLOAD-READY-BACKPRESSURE.md",
     "docs/devlog/M0/20261130-M0-H2634-LINUX-READY-REFRESH-GAME-CREDIT.md",
     "docs/devlog/M0/20261130-M0-H2636-UPLOAD-FULL-STAGE-SETTLEMENT.md",
@@ -73,7 +49,9 @@
     "docs/devlog/M0/20261130-M0-H2639-FRESH-ORIGIN-WRITE.md",
     "docs/devlog/M0/20261130-M0-H2640-UPLOAD-EXISTING-PACE-CEILING.md",
     "docs/devlog/M0/20261130-M0-H2641-CLIENT-READY-REFRESH.md",
-    "docs/devlog/M0/20261130-M0-H2643-INBOX-READY-NOTIFICATION.md"
+    "docs/devlog/M0/20261130-M0-H2643-INBOX-READY-NOTIFICATION.md",
+    "docs/devlog/M0/20261130-H2643-dual-rust-tcp-catalog-archive.json",
+    "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md"
   ],
   "verification": [
     {
@@ -127,33 +105,12 @@
     }
   ],
   "limitations": [
-    "H2592 f3cbdcc 9/9 local lane continuity, 5400/5400 UDP. H2593 exact same frozen source Normal/Fixed6/Auto dual ISA 200ms each way, nine candidate cases pass, 539969/539969 UDP, 44 authenticated promotions, no full 10ms empty bin, 3 matched A/B pass; no physical/Windows/L2 or high-load qualification.",
-    "W1 first all-tunnel Normal increment only: Windows native compilation and real A/B pending. Direct/FakeIP retirement, Fixed/Auto/Game, final IP-only policy and cross-platform performance qualification not complete. No new fallback.",
-    "H2595 exact 6beec94 Windows native 379/380, three W1 tests pass, existing FIN-WAIT-2 test clock underflow; release/pressure NOT_RUN; Linux native 376+8+1 per ISA and nine lane jobs CI success; no independent ZIP verification. Portable test-only correction pending.",
-    "H2597 Windows ready-batch service correction and ACK submit receipt; real native AB pending; frozen Linux server unchanged.",
-    "H2599 server input priority candidate and two independent focused feedback experiments pending; no new product acceptance.",
-    "H2600 H2599 Linux compile failure corrected at Game callers; W1 frozen comparator secret path corrected; 759 main ACK trace pairs, no new performance acceptance.",
-    "H2608 native filesystem 1/3/5% six exact legs; zero CPU skipped; Windows ingress pressure and probe scope experiment pending.",
-    "H2609 P3 probe cost measured, bounded deferred Windows owner observations and replicated weak matrix pending; Linux sink unchanged.",
-    "Exact 2029c51 scalar snapshot copy correction; source catalog failed because the changed feature card was omitted, corrected in this documentation-only follow-up; product test remains pinned to 2029c51.",
-    "H2612 all 4 new Win/Linux cross pairs exact, 1460 3% throughput deficit remains, 5% inconsistent, 1160 close; no formal CPU/650M qualification. Recommend freeze Normal core and continue W2 real-IP, Fixed/Auto, Game; stage remains experimental.",
-    "H2613 Normal W2 real IP business TCP to physical Winsock; DNS/TCP synthetic listener and other modes remain pending; not a whole feature retirement. DIP actual real-IP mixed proof and regular Normal regression pending.",
-    "H2618 restores optional built-in/manual CN-domain direct DNS only, implies real-IP China split, FakeIP never activated; actual Windows DNS/lifecycle/GUI verification pending.",
-    "H2619 Normal DNS/GUI/RST business accepted on bb42f59; W3 Fixed/Auto/Game shared TCP and Direct wiring awaiting exact new build/business; physical NIC and formal qualification pending.",
-    "H2621 static Game failures verified independent of lane rotation; Game-only candidate reobserves exact same scope after known transient route or partial kernel submission, static-only qualification pending.",
-    "H2622 restores existing Linux FEC source-turn budget for prefilled shared/native TCP ingress; Windows fixed/auto mixed quality candidate pending. Game2 Fixed UDP and Game4 Fixed throughput remain open.",
-    "H2626 Game4 Fixed Linux server ready input 8→16 candidate, same-host target-rate validation pending. H2625 confirmed 14947 local Shared-TUN queue drops, not FEC recovery or WinXDP RX loss in that run.",
-    "H2631 withdraws unqualified Game4 server input16, restores8; existing Linux Normal RX first/last wake and nonempty publication, Game M4 copied-prefix counter amortization candidates awaiting frozen same-host proof.",
-    "H2632 freezes shared TCP core; withdraws Game stats candidate, tests existing Windows ready-seat refill on Normal and Game download. Unverified.",
-    "H2633 Windows upload existing generated-output settlement before fresh Wintun when prior ready Middle input remains; no additional queues or shared TCP core change. Five clean single-upload same-host pairs pending; H2632 downloads remain independent.",
-    "H2634 Linux platform owner reconciles current ready flow at turn boundary; Game4 OFF Win source credit matches physical seats; independent comparisons pending.",
-    "H2636 Windows Normal/Fixed/Auto full-stage settlement returns to held Middle input before another fresh capture; frozen Linux upload comparison pending.",
-    "H2636 full-stage yield rejected on upload throughput; H2637 removes it and selects the already existing download sender native service epoch for Windows Middle only, all carriers. Exact paired validation pending.",
     "H2637 six paired clean workloads exact, universal Windows service mode2 not selected; H2638 restores H2634 shared flow defaults and tests Linux server full-ingress existing service grant at M1 cap exit. No core algorithm change; pending.",
     "H2638 Normal upload promising single pair; Fixed down recurrent ingress pressure. H2639 shared Linux owner attempts fresh origin write within existing zero-wait grant before EPOLLOUT registration; exact paired validation pending.",
     "H2639 fresh write not selected uniformly; H2640 restores H2638 Linux owner, screens 400/500 Mbps on existing opt-in native pace ceiling; no default cap or new controller; Linux process CPU fixture receipts added.",
     "H2640 400/500 ceiling lowers entrance loss but both CPU/GiB denominators worsen in all pairs; no cap selected. H2641 client existing ready turn reconciles same-flow deadline once; Normal upload and Fixed/Auto download paired validation pending.",
-    "H2641 rejected CPU/throughput, restores original client deadline servicing. H2643 existing Windows inbox auto-reset notification on empty→nonempty, ready-only; paired validation pending."
+    "H2641 rejected CPU/throughput, restores original client deadline servicing. H2643 existing Windows inbox auto-reset notification on empty→nonempty, ready-only; paired validation pending.",
+    "H2643 ready notification candidate rejected on Windows CPU/GiB; H2644 restores exact H2640 Windows adapter. H2642 all 42 exact; Normal OFF upload collapse without local loss, Fixed/Auto upload large local ingress loss, Game4 Maximum download poor efficiency. H2644 not yet tested; CPU, weak loss, physical and L2/W3 performance remain open. Prior limitations preserved in archive."
   ],
   "promotion": null
 }

@@ -67,7 +67,7 @@ impl Endpoint {
             middle_sack_sample: middle && std::env::var_os("WBD_M0_SACK_SAMPLE").as_deref()==Some(std::ffi::OsStr::new("1")),
             middle_sack_linux: middle && selected("WBD_M0_SACK_LINUX",parity&&!server),
             middle_sack_no_reregister: middle && selected("WBD_M0_SACK_NO_REREGISTER",parity&&!server),
-            middle_paws_disordered_ack: middle && parity && selected("WBD_M0_PAWS_DISORDERED_ACK",server),
+            middle_paws_disordered_ack: middle && parity && selected("WBD_M0_PAWS_DISORDERED_ACK",true),
             native_owner_turn: parity,
             rack_keep_reo_window:middle&&parity&&std::env::var_os("WBD_M0_RACK_KEEP_WINDOW").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_pace_quantum_mss:quantum_mss,
@@ -80,13 +80,16 @@ impl Endpoint {
             }else{0},
             // Selected paired research default; explicit 0 retains the old admission.
             relay_pending_limit:if parity&&std::env::var_os("WBD_M0_RELAY_PENDING_CREDIT").as_deref()!=Some(std::ffi::OsStr::new("0")){Some(2*TURN_BYTES)}else{None},
+            // H2644: existing per-flow Middle pacing in both directions, not an outer wire limit.
             native_pace_ceiling:if middle&&parity{
                 match std::env::var_os("WBD_M0_NATIVE_PACE_MBPS").as_deref().and_then(|s|s.to_str()){
                     Some("500")=>Some(62_500_000),
                     Some("400")=>Some(50_000_000),
                     Some("160")=>Some(20_000_000),
                     Some("80")=>Some(10_000_000),
+                    Some("0")=>None,
                     _ if std::env::var_os("WBD_M0_NATIVE_PACE80").as_deref()==Some(std::ffi::OsStr::new("1"))=>Some(10_000_000),
+                    None=>Some(62_500_000),
                     _=>None,
                 }
             }else{None},
