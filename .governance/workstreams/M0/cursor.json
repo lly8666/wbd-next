@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2617,
-  "checkpoint_sha": "1098c976d0e0fca3e75841ecf166683ff57c68df",
+  "sequence": 2618,
+  "checkpoint_sha": "bb42f59041b666e76f219037dbeabf39637e544c",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收exact1098c97 Windows 46350990496 build/real DNS+RST/FIN/MBB/Stop/GUI receipt、Linux 46350990492、maintenance46350990508及治理；如历史静态/GUI断言仍引用旧功能，按实际失败定点修复，不篡改历史；检查全部模式无FakeIP cold activation、旧GUI配置去除key，普通DNS真实地址与peer。余下内部FakeIP实现/ABI、DNS专用listener与其余模式功能施工另行清理验证；不重复吞吐/短连接/混合批量。",
+  "next_action": "验收bb42f59精确Actions、下载原始产物，检查Go/Rust编译、真实两DNS出口及每个真实IP路径、GUI开关联动/内置与更新、RST两端/FIN/MBB/Stop。维护与Linux按实际结果，不重复已验H2616性能；内部FakeIP物理代码删除、其他模式业务和DNS专用listener仍未验。",
   "unverified": true,
   "last_tested_source": "405081635392e7dff3e33b409a7a673ac04cfe7d",
   "evidence_refs": [
     "docs/evidence/M0/20261130-H2616-DIRECT-BATCH-REVIEW.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md",
     "docs/devlog/M0/20261130-M0-H2617-REAL-IP-SETTINGS-AND-RESET.md",
-    "docs/devlog/M0/20261130-M0-H2616-DIRECT-BATCH-ACCEPTANCE.md",
-    "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md"
+    "docs/devlog/M0/20261130-M0-H2616-DIRECT-BATCH-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2617 1098c97所有Windows模式冷配置真实IP，不再配置FakeIP/domain journal；Go CLI删除两selector、WinGUI删除域名设置/按钮，旧GUI导入/加载清除两个字段，保留IP表与DNS；原ABI和内部历史实现尚未物理删除，DNS专用synthetic listener不等于FakeIP。Direct保留WSA实际event error，异常关闭物理socket使用abortive linger；修正旧fixture远端RST实际可能先shutdown FIN、Stop路由清理误报；只跑DNS/lifecycle/WinGUI，复用单次构建，旧压力矩阵跳过。actual runs46350990496/46350990492/46350990508/46350990502 in_progress，尚无新验收。"
+  "partial_summary": "H2618按用户纠正恢复CN域名分流与内置/手动更新；域名开关开启即CN IP split，CN DNS走Direct、非CN走Tunnel，真实A/CNAME不改写、无FakeIP journal，IP-only不载入域名表。H2617 Windows46350990496 Go编译旧测试引用失败未运行；Linux46350990492双架构及9模式绿；maintenance 830/832旧断言已修。H2618 bb42f59已推，Windows focus DNS双resolver与实际peer、RST/FIN/Stop、GUI同源构建，未验。"
 }
