@@ -232,7 +232,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        scenario: ${{ contains(github.event.head_commit.message, '[w3-owner-ready]') && fromJSON('["normalup","normaldown","game2off","game2fixed","game4off","game4fixed","game4credit"]') || contains(github.event.head_commit.message, '[w3-win-ready]') && fromJSON(contains(github.event.head_commit.message, '[w3-upload-ready]') && '["normalup","game2off","game2fixed","game4off","game4fixed"]' || '["normaldown","game2off","game2fixed","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-repair]') && fromJSON('["normalup","normaldown","game4fixed50"]') || contains(github.event.head_commit.message, '[w3-sat-clean]') && fromJSON('["normal","auto","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-saturate]') && fromJSON('["normal","fixed","auto","game2off","game2fixed","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-turn-repeat]') && fromJSON('["game4fixed","game4fixed50"]') || contains(github.event.head_commit.message, '[w3-turn]') && fromJSON('["game4fixed"]') || contains(github.event.head_commit.message, '[w3-diag]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
+        scenario: ${{ contains(github.event.head_commit.message, '[w3-fec-down]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-owner-ready]') && fromJSON('["normalup","normaldown","game2off","game2fixed","game4off","game4fixed","game4credit"]') || contains(github.event.head_commit.message, '[w3-win-ready]') && fromJSON(contains(github.event.head_commit.message, '[w3-upload-ready]') && '["normalup","game2off","game2fixed","game4off","game4fixed"]' || '["normaldown","game2off","game2fixed","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-repair]') && fromJSON('["normalup","normaldown","game4fixed50"]') || contains(github.event.head_commit.message, '[w3-sat-clean]') && fromJSON('["normal","auto","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-saturate]') && fromJSON('["normal","fixed","auto","game2off","game2fixed","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-turn-repeat]') && fromJSON('["game4fixed","game4fixed50"]') || contains(github.event.head_commit.message, '[w3-turn]') && fromJSON('["game4fixed"]') || contains(github.event.head_commit.message, '[w3-diag]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
     runs-on: windows-2025
     timeout-minutes: 55
     env:
@@ -247,7 +247,7 @@ jobs:
       WBD_W3_OWNER_READY: ${{ contains(github.event.head_commit.message, '[w3-owner-ready]') && '1' || '0' }}
       WBD_W3_WIN_READY: ${{ contains(github.event.head_commit.message, '[w3-owner-ready]') && (matrix.scenario == 'game4credit' && '1' || '0') || contains(github.event.head_commit.message, '[w3-win-ready]') && '1' || '0' }}
       WBD_W3_REPAIR_PAIR: ${{ ((contains(github.event.head_commit.message, '[w3-owner-ready]') && matrix.scenario != 'game4credit') || contains(github.event.head_commit.message, '[w3-repair]')) && '1' || '0' }}
-      WBD_W3_SAT_DIRECTION: ${{ contains(github.event.head_commit.message, '[w3-owner-ready]') && (matrix.scenario == 'normaldown' && 'down' || 'up') || contains(github.event.head_commit.message, '[w3-upload-ready]') && 'up' || contains(github.event.head_commit.message, '[w3-win-ready]') && 'down' || matrix.scenario == 'normalup' && 'up' || matrix.scenario == 'normaldown' && 'down' || '' }}
+      WBD_W3_SAT_DIRECTION: ${{ contains(github.event.head_commit.message, '[w3-fec-down]') && 'down' || contains(github.event.head_commit.message, '[w3-owner-ready]') && (matrix.scenario == 'normaldown' && 'down' || 'up') || contains(github.event.head_commit.message, '[w3-upload-ready]') && 'up' || contains(github.event.head_commit.message, '[w3-win-ready]') && 'down' || matrix.scenario == 'normalup' && 'up' || matrix.scenario == 'normaldown' && 'down' || '' }}
       WBD_W3_SAT_CLEAN: ${{ contains(github.event.head_commit.message, '[w3-win-ready]') && '1' || (contains(github.event.head_commit.message, '[w3-repair]') && startsWith(matrix.scenario, 'normal')) && '1' || contains(github.event.head_commit.message, '[w3-sat-clean]') && '1' || '0' }}
       WBD_W3_MODE: ${{ matrix.scenario == 'game4credit' && 'game4off' || matrix.scenario == 'game4fixed50' && 'game4fixed' || startsWith(matrix.scenario, 'normal') && 'normal' || matrix.scenario }}
       WBD_W3_TCP50: ${{ matrix.scenario == 'game4fixed50' && '1' || '0' }}
@@ -259,10 +259,10 @@ jobs:
       WBD_W3_TURN_PAIR: ${{ contains(github.event.head_commit.message, '[w3-turn]') && '1' || '0' }}
       WBD_W3_TURN_REPEAT: ${{ contains(github.event.head_commit.message, '[w3-turn-repeat]') && '1' || '0' }}
       EXPECTED_BASELINE_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-owner-ready]') && '0a6a903ca4ef70caf70871ab7eb81c210a36788d' || contains(github.event.head_commit.message, '[w3-turn]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || contains(github.event.head_commit.message, '[w3-boundary]') && 'a484b82f352bc098baf9bf846bad826ed6d09daf' || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
-      EXPECTED_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-win-ready]') && github.sha || (contains(github.event.head_commit.message, '[w3-saturate]') || contains(github.event.head_commit.message, '[w3-turn-repeat]')) && '00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54' || contains(github.event.head_commit.message, '[w3-turn]') && github.sha || contains(github.event.head_commit.message, '[w3-target]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
-      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[w3-owner-ready]') && '0a6a903ca4ef70caf70871ab7eb81c210a36788d' || '6c2aff0c14be467146de78e39b5719a5f2097542' }}
-      FROZEN_WIN_RUN: ${{ contains(github.event.head_commit.message, '[w3-owner-ready]') && '46385774820' || '46355422426' }}
-      FROZEN_WIN_ARTIFACT: ${{ contains(github.event.head_commit.message, '[w3-owner-ready]') && '15360528442' || '15348770356' }}
+      EXPECTED_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-fec-down]') && '606365eb4e1132cc0088d05f36bbc18e85bb2034' || contains(github.event.head_commit.message, '[w3-win-ready]') && github.sha || (contains(github.event.head_commit.message, '[w3-saturate]') || contains(github.event.head_commit.message, '[w3-turn-repeat]')) && '00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54' || contains(github.event.head_commit.message, '[w3-turn]') && github.sha || contains(github.event.head_commit.message, '[w3-target]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
+      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[w3-fec-down]') && '606365eb4e1132cc0088d05f36bbc18e85bb2034' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '0a6a903ca4ef70caf70871ab7eb81c210a36788d' || '6c2aff0c14be467146de78e39b5719a5f2097542' }}
+      FROZEN_WIN_RUN: ${{ contains(github.event.head_commit.message, '[w3-fec-down]') && '46389627624' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '46385774820' || '46355422426' }}
+      FROZEN_WIN_ARTIFACT: ${{ contains(github.event.head_commit.message, '[w3-fec-down]') && '15362647888' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '15360528442' || '15348770356' }}
       WBD_W2_REAL_IP_SMOKE: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -331,14 +331,19 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: ${{ contains(github.event.head_commit.message, '[w3-win-ready]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')) }}
         with: {name: dual-tcp-native-build-x86_64, path: linux-quality-candidate}
-      - name: Reuse exact H2626 native candidate
+      - name: Reuse exact frozen native candidate
         if: ${{ contains(github.event.head_commit.message, '[w3-turn-repeat]') || contains(github.event.head_commit.message, '[w3-saturate]') }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$(gh run view 46372410128 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$EXPECTED_LINUX_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46372410128/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = 15355645248
-          gh run download 46372410128 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-quality-candidate
+          if test "$EXPECTED_LINUX_SHA" = 606365eb4e1132cc0088d05f36bbc18e85bb2034; then
+            run=46389627624; artifact=15363810029
+          else
+            run=46372410128; artifact=15355645248
+          fi
+          test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$EXPECTED_LINUX_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = "$artifact"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-quality-candidate
       - name: Stage exact native candidate for same-host Game4 or saturation
         if: ${{ contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-turn]') || contains(github.event.head_commit.message, '[w3-saturate]') }}
         shell: bash
