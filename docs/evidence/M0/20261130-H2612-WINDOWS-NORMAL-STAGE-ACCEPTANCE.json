@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "2029c51ad2bf911e980dba22c3c092080925c00d",
+  "fixture_sha": "61483c569b36e379a7e832a09ecc4e2f4258b35c",
+  "linux_frozen_source": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run": 46336685735,
+  "scope": "four independent same-host Win/Linux Rust comparisons, eight real legs exact; staged Normal functional baseline acceptance, not whole product or performance promotion",
+  "conditions": {
+    "duration": 180,
+    "offer_mbps": 250,
+    "delay_ms_each": 200,
+    "jitter_ms_each": 20,
+    "distribution": "normal",
+    "loss_model": "independent random",
+    "order_by_loss": {
+      "3": "LW",
+      "5": "WL"
+    }
+  },
+  "rows": [
+    {
+      "name": "X3R",
+      "artifact": {
+        "id": 15340322030,
+        "sha256": "f32337838cc67f33307003bf53b61c1654cc97de9a6a547ed8537a7897aa5749",
+        "crc_ok": true
+      },
+      "loss": 3,
+      "mtu": 1460,
+      "main_server_mss": 1349,
+      "win": 32.35670472727273,
+      "linux_mbps": 53.187528630303035,
+      "win_bytes": 725009536,
+      "linux_bytes": 1183615984,
+      "win_cpu_s_per_gib": 38.24241002604775,
+      "win_monitor": {
+        "captured": 3172,
+        "skipped": 0,
+        "probe_us": 1574,
+        "probe_max_us": 29
+      },
+      "win_ingress_full": 0,
+      "win_parse_errors": 0,
+      "win_server_full": 0,
+      "linux_server_full": 337,
+      "linux_client_full": 0,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "main_server_largest_sent_sample": {
+        "win_retrans": 98946127,
+        "win_sent": 823955664,
+        "linux_retrans": 211081793,
+        "linux_sent": 1394697778,
+        "win_rto": 11,
+        "linux_rto": 8
+      }
+    },
+    {
+      "name": "X5R",
+      "artifact": {
+        "id": 15340058303,
+        "sha256": "c604dee3d7e9b4c4e7642c5e9400a526d769b3ec9f3bec1718ea1d8b1fa38023",
+        "crc_ok": true
+      },
+      "loss": 5,
+      "mtu": 1460,
+      "main_server_mss": 1349,
+      "win": 19.87447321212121,
+      "linux_mbps": 13.855609115151514,
+      "win_bytes": 442483840,
+      "linux_bytes": 306812736,
+      "win_cpu_s_per_gib": 46.39652676086493,
+      "win_monitor": {
+        "captured": 3155,
+        "skipped": 0,
+        "probe_us": 1771,
+        "probe_max_us": 75
+      },
+      "win_ingress_full": 0,
+      "win_parse_errors": 0,
+      "win_server_full": 0,
+      "linux_server_full": 0,
+      "linux_client_full": 0,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "main_server_largest_sent_sample": {
+        "win_retrans": 71587058,
+        "win_sent": 514070899,
+        "linux_retrans": 44512742,
+        "linux_sent": 351325479,
+        "win_rto": 6,
+        "linux_rto": 6
+      }
+    },
+    {
+      "name": "X3M",
+      "artifact": {
+        "id": 15340033490,
+        "sha256": "22a34c97ce54a4157c3c9b7ff3bb948a6104bb14ee15b66726f112bb29f65e38",
+        "crc_ok": true
+      },
+      "loss": 3,
+      "mtu": 1160,
+      "main_server_mss": 1049,
+      "win": 24.866732072727274,
+      "linux_mbps": 25.87380858181818,
+      "win_bytes": 551535744,
+      "linux_bytes": 572888896,
+      "win_cpu_s_per_gib": 97.04613498177997,
+      "win_monitor": {
+        "captured": 3175,
+        "skipped": 0,
+        "probe_us": 1614,
+        "probe_max_us": 62
+      },
+      "win_ingress_full": 0,
+      "win_parse_errors": 0,
+      "win_server_full": 0,
+      "linux_server_full": 0,
+      "linux_client_full": 0,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "main_server_largest_sent_sample": {
+        "win_retrans": 88216555,
+        "win_sent": 639752300,
+        "linux_retrans": 92362480,
+        "linux_sent": 665251377,
+        "win_rto": 8,
+        "linux_rto": 10
+      }
+    },
+    {
+      "name": "X5M",
+      "artifact": {
+        "id": 15340257478,
+        "sha256": "2c04d91e99990f79d09810090f97a4130168b865747dab7ec03419836d2dd112",
+        "crc_ok": true
+      },
+      "loss": 5,
+      "mtu": 1160,
+      "main_server_mss": 1049,
+      "win": 13.131245818181819,
+      "linux_mbps": 12.680430642424243,
+      "win_bytes": 293586048,
+      "linux_bytes": 280598336,
+      "win_cpu_s_per_gib": 119.15421980434989,
+      "win_monitor": {
+        "captured": 3207,
+        "skipped": 0,
+        "probe_us": 1574,
+        "probe_max_us": 43
+      },
+      "win_ingress_full": 0,
+      "win_parse_errors": 0,
+      "win_server_full": 0,
+      "linux_server_full": 0,
+      "linux_client_full": 0,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "main_server_largest_sent_sample": {
+        "win_retrans": 44888193,
+        "win_sent": 338474242,
+        "linux_retrans": 41581056,
+        "linux_sent": 322179393,
+        "win_rto": 8,
+        "linux_rto": 6
+      }
+    }
+  ],
+  "prior_runs": {
+    "cross": 46334815320,
+    "old_ab": 46333660256,
+    "linux": 46333660332
+  },
+  "governance": {
+    "source_run": 46336685640,
+    "source_status": "PASS",
+    "cursor_run": 46336729196,
+    "cursor_status": "FAIL",
+    "reason": "evidence is for a different SOURCE; feature catalog structure PASS, mixed-source evidence_refs must be corrected"
+  },
+  "decision": "Recommend freezing current Windows Normal functional baseline and starting W2 real-IP Direct/Tunnel work next; do not close full package, change default MTU, accept formal CPU parity or delete old splice until evidence. Retain 1460 3% deficit as targeted parallel research, not a blocker for functional wiring.",
+  "limitations": [
+    "single stochastic pair per condition/MTU on different hosts; no same-host within-platform MTU causal claim",
+    "1460 3% deficit repeated, 5% sign reverses; Linux server ingress 337 in X3R; not zero drops across all endpoints",
+    "CPU metrics Windows only; formal 9V45 old comparison absent; no 650M, physical NIC or Windows mode/rotation/Direct/UDP qualification",
+    "prior H2611 evidence retained; Windows source exact, Linux frozen reference different source; not equivalent core-only comparison"
+  ]
+}

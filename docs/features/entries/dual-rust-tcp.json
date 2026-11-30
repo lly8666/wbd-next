@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2592 Linux native TCP across all original modes; stable logical epoch/lease owner, existing ingress and original authenticated carrier promotion, cold owner transfer; rotation qualification pending. W1 extracts a shared native client owner; Windows Normal uses it in the original Wintun/WinXDP workers (unverified).",
+  "summary": "H2592 Linux native TCP across original modes; stable logical owner and authenticated carrier rotation. W1 shared client owner in Windows Normal Wintun/WinXDP; H2612 hosted real all-tunnel Normal functional baseline passed, full performance and other Windows features pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -90,7 +90,9 @@
     "docs/devlog/M0/20261129-M0-H2600-W1-FOCUSED-TRACE-REPAIR.md",
     "docs/devlog/M0/20261130-M0-H2608-WINDOWS-INGRESS-PROBE-SCOPE.md",
     "docs/devlog/M0/20261130-M0-H2609-DEFER-WINDOWS-TCP-MONITOR.md",
-    "docs/devlog/M0/20261130-M0-H2609-MONITOR-SNAPSHOT-CATALOG.md"
+    "docs/devlog/M0/20261130-M0-H2609-MONITOR-SNAPSHOT-CATALOG.md",
+    "docs/devlog/M0/20261130-M0-H2612-WINDOWS-NORMAL-STAGE-CLOSE.md",
+    "docs/evidence/M0/20261130-H2612-WINDOWS-NORMAL-STAGE-ACCEPTANCE.json"
   ],
   "verification": [
     {
@@ -134,6 +136,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
       "evidence": "docs/evidence/M0/20261129-H2593-NORMAL-LANE-200MS-ACCEPTANCE-RESULT.json"
+    },
+    {
+      "platform": "Windows x86_64 hosted WinXDP + WSL Linux server",
+      "scope": "Normal all-tunnel 0/1/3/5% direct cross-platform pairs, 180s, 1460/1160 MTU, actual bytes/hash/EOF/Stop; not physical or formal CPU qualification",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "2029c51ad2bf911e980dba22c3c092080925c00d",
+      "evidence": "docs/evidence/M0/20261130-H2612-WINDOWS-NORMAL-STAGE-ACCEPTANCE.json"
     }
   ],
   "limitations": [
@@ -179,7 +188,8 @@
     "H2600 H2599 Linux compile failure corrected at Game callers; W1 frozen comparator secret path corrected; 759 main ACK trace pairs, no new performance acceptance.",
     "H2608 native filesystem 1/3/5% six exact legs; zero CPU skipped; Windows ingress pressure and probe scope experiment pending.",
     "H2609 P3 probe cost measured, bounded deferred Windows owner observations and replicated weak matrix pending; Linux sink unchanged.",
-    "Exact 2029c51 scalar snapshot copy correction; source catalog failed because the changed feature card was omitted, corrected in this documentation-only follow-up; product test remains pinned to 2029c51."
+    "Exact 2029c51 scalar snapshot copy correction; source catalog failed because the changed feature card was omitted, corrected in this documentation-only follow-up; product test remains pinned to 2029c51.",
+    "H2612 all 4 new Win/Linux cross pairs exact, 1460 3% throughput deficit remains, 5% inconsistent, 1160 close; no formal CPU/650M qualification. Recommend freeze Normal core and continue W2 real-IP, Fixed/Auto, Game; stage remains experimental."
   ],
   "promotion": null
 }
