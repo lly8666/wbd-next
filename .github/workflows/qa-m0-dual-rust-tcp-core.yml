@@ -60,6 +60,7 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-codec --lib path_budget
           cargo +1.85.1 test --locked -p wbd-platform --lib game_same_scope_reobservation_requires_fresh_route_never_revives_invalid
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib game_native_m4_clock_first_copied_wins
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_fec_native_m4_quanta_control_and_source_fairness_budget
       - name: Retain exact native binary for performance jobs
         run: |
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
@@ -145,7 +146,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        scenario: [fixed, auto, game2off, game2fixed, game4off, game4fixed]
+        scenario: ${{ contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
     runs-on: windows-2025
     timeout-minutes: 55
     env:
@@ -160,7 +161,7 @@ jobs:
       WBD_W3_MODE: ${{ matrix.scenario }}
       WBD_W3_FOLLOWUP: '1'
       WBD_W3_STATIC: '1'
-      EXPECTED_LINUX_SHA: ${{ startsWith(matrix.scenario, 'game') && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
+      EXPECTED_LINUX_SHA: ${{ (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
       EXPECTED_PRODUCT_SHA: 6c2aff0c14be467146de78e39b5719a5f2097542
       WBD_W2_REAL_IP_SMOKE: '1'
     steps:
@@ -193,7 +194,7 @@ jobs:
           python tools/test_m0_winxdp_pressure_tcp_drain.py
           if($LASTEXITCODE -ne 0){throw 'TCP fixture drain regression'}
       - name: Fetch exact frozen Linux product
-        if: ${{ !startsWith(matrix.scenario, 'game') }}
+        if: ${{ !contains(github.event.head_commit.message, '[w3-quality]') && !startsWith(matrix.scenario, 'game') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -206,10 +207,10 @@ jobs:
           python -c 'import json; m=json.load(open("linux-dual-tcp-bundle/manifest.json")); assert m["source_sha"]=="f3cbdccc9b66d3df109d0374fa2be85946b873ea" and m["architecture"]=="x86_64"'
           cp linux-dual-tcp-bundle/manifest.json h2439-out/dual-server-manifest.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: ${{ startsWith(matrix.scenario, 'game') }}
+        if: ${{ contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game') }}
         with: {name: dual-tcp-native-build-x86_64, path: linux-dual-download}
-      - name: Verify candidate Game Linux source and actual bytes
-        if: ${{ startsWith(matrix.scenario, 'game') }}
+      - name: Verify candidate Linux source and actual bytes
+        if: ${{ contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game') }}
         shell: bash
         run: |
           set -euo pipefail

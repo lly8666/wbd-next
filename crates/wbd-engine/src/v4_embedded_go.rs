@@ -7360,7 +7360,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             // new turn may allocate new encrypted FEC PNs.
             if !e.fec2_staged_pns.is_empty(){return Err(BAD_STAGE)}
         }
-        for (mut slab,n) in pending.drain(..){
+        // Shared/native TCP ingress has already loaned up to 32 sources.
+        // Apply the same existing FEC source budget at the actual seal turn;
+        // excess unsealed loans stay in the original pending FIFO.
+        let turn_sources=pending.len().min(read_cap);
+        for (mut slab,n) in pending.drain(..turn_sources){
             if stop.load(Ordering::Acquire){failed=true;break}
             let native_receipt=if native_m4_clock{
                 NativeM4Clock::from_inner(&slab.writable()[14..14+n],started).map(|r|{

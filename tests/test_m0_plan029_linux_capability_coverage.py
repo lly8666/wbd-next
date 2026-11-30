@@ -92,7 +92,7 @@ class LinuxNonWindowsCapabilities(unittest.TestCase):
     def test_original_raw_kernel_copy_statistics_only_after_send_success(self):
         native=read("crates/wbd-engine/src/v4_game_public_kernel.rs")
         self.assertIn("game.stage_for_windows_native",native)
-        send=native.index("let report=item.raw.send_kernel_multimsg")
+        send=native.index("let report=item.raw.send_game_multimsg")
         prefix=native.index("let copied=report.outcome.accepted_prefix.min(records.len());",send)
         credit=native.index("for (frozen,&(id,pad)) in records.iter().zip(ids.iter()).take(copied)",prefix)
         self.assertLess(send,prefix)
@@ -107,6 +107,14 @@ class LinuxNonWindowsCapabilities(unittest.TestCase):
         self.assertIn("padded_records=",netns)
         self.assertIn("bytes_<=500*records",netns)
         self.assertIn("WBD_PLAN029_LINUX_COVERAGE",netns)
+
+    def test_shared_tcp_ingress_preserves_existing_fec_source_turn_budget(self):
+        native=read("crates/wbd-engine/src/v4_embedded_go.rs")
+        start=native.index("let (generation,defer_route,read_cap)=")
+        cap=native.index("original_fec_tx_data_cap(true,",start)
+        drain=native.index("let turn_sources=pending.len().min(read_cap);",cap)
+        self.assertIn("pending.drain(..turn_sources)",native[drain:drain+160])
+        self.assertLess(drain,native.index("original_fixed_stage_due(e,budget,loop_now(),",drain))
 
     def test_ipv6_owned_tun_boundary_is_verified_on_real_inner_mtu(self):
         smoke=read("tools/arm64_linux_netns_smoke.sh")
