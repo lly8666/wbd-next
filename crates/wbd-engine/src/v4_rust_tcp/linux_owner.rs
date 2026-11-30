@@ -204,6 +204,20 @@ impl Owner{
     /// Real readiness or earliest TCP/outer deadline. No per-flow scan.
     /// A zero duration services only already-ready work.
     pub(crate) fn service(&mut self,wait:Duration)->io::Result<ClientOutput>{
+        let mut out=ClientOutput::default();
+        // Newly received ring bytes are ready work. Spend the existing
+        // zero-wait service grant on the actual nonblocking write before
+        // registering OUT merely to immediately consume it via epoll.
+        let fresh_write=if self.parity&&wait.is_zero(){
+            self.pending_refresh.filter(|id|{
+                let e=&self.flows[id];
+                e.interest&OUT==0&&e.flow.interest().write
+            })
+        }else{None};
+        if let Some(id)=fresh_write{
+            let e=self.flows.get_mut(&id).unwrap();
+            out.tunnel.extend(e.flow.on_socket_ready(false,true,&mut self.scratch)?);
+        }
         self.finish_middle_turn()?;
         let now=Instant::now();
         let deadline=self.client.as_ref().and_then(ClientOwner::next_deadline).or_else(||self.deadlines.first().map(|(d,_)|*d));
@@ -215,15 +229,18 @@ impl Owner{
             let n=unsafe{ppoll(&mut fd,1,&ts,std::ptr::null())};
             if n<0&&io::Error::last_os_error().kind()!=io::ErrorKind::Interrupted{return Err(io::Error::last_os_error())}
         }
-        let mut out=ClientOutput::default();
         let mut events=[Event{events:0,token:0};32];
-        let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),32,0)};
+        let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),32-i32::from(fresh_write.is_some()),0)};
         if n<0{
             let e=io::Error::last_os_error();if e.kind()!=io::ErrorKind::Interrupted{return Err(e)}
         }
         for ev in events.iter().take(n.max(0) as usize){
             let id=ev.token;let bits=ev.events;
             if id==0{self.wake.clear();continue}
+            // Preserve actual read/error/hangup events, but a partial
+            // fresh write has already used this turn's OUT grant.
+            let bits=if fresh_write==Some(id){bits&!OUT}else{bits};
+            if bits==0{continue}
             let Some(e)=self.flows.get_mut(&id)else{continue};
             let f=&mut e.flow;
             out.tunnel.extend(f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,&mut self.scratch)?);
@@ -267,6 +284,35 @@ impl Drop for Owner{
 mod ready_refresh_tests{
     use super::*;
     use super::super::pktkit::vtcp::ecn::IpEcn;
+    #[test]
+    fn rust_tcp_owner_fresh_origin_write(){
+        use std::io::Read;
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
+        let tuple=Tuple{src:"10.66.0.2:5403".parse().unwrap(),dst};
+        let mut owner=Owner::new(true,1389,1389,Wake::new().unwrap()).unwrap();
+        let packet=|seq,ack,flags,payload|ipv4::encode(tuple,Segment{
+            src_port:tuple.src.port(),dst_port:tuple.dst.port(),seq,ack,flags,
+            window:65535,payload,..Segment::default()
+        }.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+        let syn=owner.middle(&packet(100,0,flags::SYN,vec![])).unwrap();
+        let ack=Packet::parse(&syn.tunnel[0]).unwrap().unwrap().segment.seq.wrapping_add(1);
+        let (mut origin,_)=listener.accept().unwrap();
+        origin.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        owner.service(Duration::from_millis(20)).unwrap();
+        owner.middle(&packet(101,ack,flags::ACK,vec![])).unwrap();
+        owner.service(Duration::ZERO).unwrap();
+        let bytes=b"fresh origin write";
+        owner.middle(&packet(101,ack,flags::ACK|flags::PSH,bytes.to_vec())).unwrap();
+        assert_eq!(owner.pending_refresh,Some(1));
+        assert_eq!(owner.flows[&1].interest&OUT,0);
+        assert!(owner.flows[&1].flow.interest().write);
+        owner.service(Duration::ZERO).unwrap();
+        let mut actual=vec![0;bytes.len()];
+        origin.read_exact(&mut actual).unwrap();
+        assert_eq!(actual,bytes);
+        assert_eq!(owner.flows[&1].interest&OUT,0);
+    }
     #[test]
     fn rust_tcp_owner_ready_refresh_before_service(){
         let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();

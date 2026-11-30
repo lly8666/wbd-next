@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "e5a714cdff14f122b5341286cd106210e4cb8b28",
+  "baseline_linux": "606365eb4e1132cc0088d05f36bbc18e85bb2034",
+  "windows_both_arms": "606365eb4e1132cc0088d05f36bbc18e85bb2034",
+  "run": 46399812596,
+  "result": "PROMISING_NORMAL_UPLOAD_NOT_UNIVERSAL_QUALIFICATION",
+  "artifact_verified": true,
+  "all_8_exact": true,
+  "all_netem_drops_zero": true,
+  "metric_order": [
+    "mbps",
+    "app_bytes",
+    "windows_cpu_s_per_app_gib",
+    "windows_cpu_s_per_outer_gib",
+    "middle_sent_bytes",
+    "middle_retrans_bytes",
+    "middle_retrans_segments",
+    "rto",
+    "win_ingress_full",
+    "linux_ingress_offered",
+    "linux_ingress_full",
+    "linux_ingress_dwell_max_us"
+  ],
+  "pairs": [
+    {
+      "mode": "normalup",
+      "artifact": 15370430654,
+      "sha256": "8d9796491d1d432e84482e6447ab69ec54c81886b8a3eaf83e958e426ea3c6b4",
+      "baseline": [
+        462.3398647619048,
+        6851198976,
+        8.87445117226734,
+        7.74244749022646,
+        7079326834,
+        228127856,
+        170629,
+        4,
+        9076,
+        5279604,
+        144873,
+        83823
+      ],
+      "candidate": [
+        677.6565116952381,
+        9696182272,
+        8.644533362171515,
+        7.691342126195388,
+        9835830886,
+        139648612,
+        104451,
+        0,
+        384,
+        7356065,
+        99280,
+        41922
+      ]
+    },
+    {
+      "mode": "normaldown",
+      "artifact": 15368999777,
+      "sha256": "749cae742d8d678f4738ef6d665bbee7f13d1a93d7a3392c40713aea3465231d",
+      "baseline": [
+        456.6895020952381,
+        6732906496,
+        9.182370347297928,
+        7.951927368026403,
+        6733755492,
+        848995,
+        635,
+        0,
+        635,
+        2504173,
+        0,
+        15537
+      ],
+      "candidate": [
+        459.8026976761905,
+        6714687488,
+        9.37469011692596,
+        8.11823706859204,
+        6714687489,
+        0,
+        0,
+        0,
+        0,
+        2509658,
+        0,
+        41177
+      ]
+    },
+    {
+      "mode": "fixed",
+      "artifact": 15369634799,
+      "sha256": "9211a9f422504dd581c8026dec57e21dadae19d3817c9cb97dddada51148de9d",
+      "baseline": [
+        345.0113660190476,
+        5037752320,
+        20.015090412384545,
+        7.944712446307064,
+        5039092521,
+        1340199,
+        1013,
+        0,
+        0,
+        3808063,
+        155,
+        39932
+      ],
+      "candidate": [
+        344.3889737904762,
+        5039587328,
+        19.525085177767952,
+        7.748807004901487,
+        5040890485,
+        1303155,
+        985,
+        0,
+        0,
+        3810260,
+        896,
+        70102
+      ]
+    },
+    {
+      "mode": "fixeddown",
+      "artifact": 15370745361,
+      "sha256": "3faea95e5ee0fd40b8710177a9d5e49109a99ff279765405923f4565d3c6ab37",
+      "baseline": [
+        231.50730194285714,
+        3469737984,
+        17.66334239951647,
+        6.896754013553382,
+        3471095383,
+        1357398,
+        1026,
+        0,
+        1025,
+        1303071,
+        0,
+        17113
+      ],
+      "candidate": [
+        215.65699817142857,
+        3251306496,
+        17.967628146983532,
+        6.930592808126304,
+        3252417817,
+        1111320,
+        840,
+        0,
+        839,
+        1222195,
+        0,
+        29084
+      ]
+    }
+  ],
+  "normalup_service_turns": [
+    385016,
+    493984
+  ],
+  "limits": "All AB order, each mode own VM. Sender TCP_INFO largest bytes_sent sample. No Linux server process CPU qualification. Normal positive paired result not replicated; Fixed download recurrent ingress full and throughput regression. H2638 experimental comparator only."
+}
