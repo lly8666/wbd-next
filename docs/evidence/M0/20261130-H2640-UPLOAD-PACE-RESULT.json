@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "7dd067fd48b0849b1aef4579d91b3c44b70405a8",
+  "baseline_windows": "606365eb4e1132cc0088d05f36bbc18e85bb2034",
+  "linux_both_arms": "e5a714cdff14f122b5341286cd106210e4cb8b28",
+  "run": 46406270705,
+  "result": "REJECT_BOTH_FIXED_CAPS_CPU_COST",
+  "artifact_verified": true,
+  "all_8_exact": true,
+  "all_netem_drops_zero": true,
+  "metric_order": [
+    "mbps",
+    "win_cpu_s",
+    "linux_cpu_s",
+    "combined_cpu_s_per_app_gib",
+    "combined_cpu_s_per_outer_gib",
+    "middle_sent_bytes",
+    "middle_retrans_bytes",
+    "middle_retrans_segments",
+    "rto",
+    "win_ingress_full",
+    "linux_ingress_full",
+    "linux_dwell_max_us",
+    "native_pace_ceiling_bytes_s"
+  ],
+  "pairs": [
+    {
+      "mode": "normal400",
+      "artifact": 15374115879,
+      "sha256": "0ee4d28de3e9abbdaba2d94658fd2cf90541ffcbc886af3b0ee8c13d167cf07a",
+      "baseline": [
+        552.723,
+        89.65625,
+        124.75,
+        28.483,
+        24.868,
+        8352463270,
+        269777316,
+        201779,
+        2,
+        5412,
+        146776,
+        211976,
+        0
+      ],
+      "candidate": [
+        372.676,
+        74.046875,
+        100.92,
+        34.509,
+        31.113,
+        5445508786,
+        1433264,
+        1072,
+        0,
+        0,
+        992,
+        63877,
+        50000000
+      ]
+    },
+    {
+      "mode": "normal400rev",
+      "artifact": 15373457177,
+      "sha256": "b198154d51b884a735a36258ba0c7d02e2fc83662b48ba33510662ee4856a718",
+      "baseline": [
+        477.0505,
+        75.390625,
+        90.23,
+        25.3646,
+        22.4033,
+        7162348522,
+        151241704,
+        113122,
+        1,
+        1957,
+        97865,
+        87142,
+        0
+      ],
+      "candidate": [
+        373.8655,
+        68.890625,
+        68.72,
+        27.0253,
+        24.3881,
+        5467406338,
+        0,
+        0,
+        0,
+        0,
+        0,
+        10128,
+        50000000
+      ]
+    },
+    {
+      "mode": "normal500",
+      "artifact": 15373656855,
+      "sha256": "2223b342703f510fa0b88da2f8cdea05b320be679f350fd0ac6fd85f0e68efb3",
+      "baseline": [
+        492.588,
+        60.546875,
+        74.93,
+        20.172,
+        17.649,
+        7411007500,
+        220138741,
+        164652,
+        1,
+        6165,
+        125728,
+        79017,
+        0
+      ],
+      "candidate": [
+        467.7961,
+        66.640625,
+        82.64,
+        23.6206,
+        21.2869,
+        6785990658,
+        0,
+        0,
+        0,
+        0,
+        0,
+        8300,
+        62500000
+      ]
+    },
+    {
+      "mode": "normal500rev",
+      "artifact": 15373996393,
+      "sha256": "7b6ddbb062c0984b002a839d2a91257458bb648bf6e2776935346ac84f4b2035",
+      "baseline": [
+        538.5685,
+        88.125,
+        121.87,
+        28.8209,
+        25.1132,
+        8086197592,
+        273934866,
+        204890,
+        0,
+        1524,
+        178448,
+        150311,
+        0
+      ],
+      "candidate": [
+        468.1628,
+        81.4375,
+        121.99,
+        32.1991,
+        29.0505,
+        6784564827,
+        1708686,
+        1278,
+        0,
+        0,
+        1246,
+        30726,
+        62500000
+      ]
+    }
+  ],
+  "fixed_down_prior": {
+    "h2635": [
+      111
+    ],
+    "h2638": [
+      1025,
+      839
+    ],
+    "h2639": [
+      0,
+      0
+    ],
+    "h2637": [
+      0,
+      0
+    ],
+    "scope": "In each observed reject episode cumulative full rises within one ~1s owner sample and subsequent samples drain. ACK attempts delta falls from ~10k/s to 1.5–3.7k/s. No exact stall duration or root cause; no repair qualification."
+  },
+  "limits": "Sender TCP_INFO largest bytes_sent snapshot; final wire may extend beyond last sample. Both processes measured, sample intervals Windows120.3–121.3s and Linux121.6–122.6s, not identical. Outer qdisc denominator both directions. All arms exact bytes/hash/EOF/Stop and actual netem0. No physical qualification."
+}

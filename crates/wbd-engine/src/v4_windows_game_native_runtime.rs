@@ -739,6 +739,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 },
             }
         }
+        if let Err(e)=tcp.finish_input_turn(){return e}
         if count>0{
             let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..lengths[i]]);
             let order:[usize;BATCH]=if count==BATCH{

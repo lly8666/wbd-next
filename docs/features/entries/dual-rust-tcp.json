@@ -71,7 +71,8 @@
     "docs/devlog/M0/20261130-M0-H2637-REUSE-DOWNLOAD-SERVICE-EPOCH.md",
     "docs/devlog/M0/20261130-M0-H2638-LINUX-FULL-INGRESS-SERVICE.md",
     "docs/devlog/M0/20261130-M0-H2639-FRESH-ORIGIN-WRITE.md",
-    "docs/devlog/M0/20261130-M0-H2640-UPLOAD-EXISTING-PACE-CEILING.md"
+    "docs/devlog/M0/20261130-M0-H2640-UPLOAD-EXISTING-PACE-CEILING.md",
+    "docs/devlog/M0/20261130-M0-H2641-CLIENT-READY-REFRESH.md"
   ],
   "verification": [
     {
@@ -149,7 +150,8 @@
     "H2636 full-stage yield rejected on upload throughput; H2637 removes it and selects the already existing download sender native service epoch for Windows Middle only, all carriers. Exact paired validation pending.",
     "H2637 six paired clean workloads exact, universal Windows service mode2 not selected; H2638 restores H2634 shared flow defaults and tests Linux server full-ingress existing service grant at M1 cap exit. No core algorithm change; pending.",
     "H2638 Normal upload promising single pair; Fixed down recurrent ingress pressure. H2639 shared Linux owner attempts fresh origin write within existing zero-wait grant before EPOLLOUT registration; exact paired validation pending.",
-    "H2639 fresh write not selected uniformly; H2640 restores H2638 Linux owner, screens 400/500 Mbps on existing opt-in native pace ceiling; no default cap or new controller; Linux process CPU fixture receipts added."
+    "H2639 fresh write not selected uniformly; H2640 restores H2638 Linux owner, screens 400/500 Mbps on existing opt-in native pace ceiling; no default cap or new controller; Linux process CPU fixture receipts added.",
+    "H2640 400/500 ceiling lowers entrance loss but both CPU/GiB denominators worsen in all pairs; no cap selected. H2641 client existing ready turn reconciles same-flow deadline once; Normal upload and Fixed/Auto download paired validation pending."
   ],
   "promotion": null
 }

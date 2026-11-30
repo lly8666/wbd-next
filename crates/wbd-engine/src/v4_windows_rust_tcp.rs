@@ -93,12 +93,13 @@ impl NormalTcp{
         staged!=0&&!self.middle_ready.is_empty()
     }
     pub(crate) fn local(&mut self,ip:&[u8])->bool{
-        match self.owner.local(ip){
+        match self.owner.local_turn(ip){
             Ok(Some(out))=>{self.output(out);true},
             Ok(None)=>false,
             Err(_)=>{self.parse_errors+=1;true},
         }
     }
+    pub(crate) fn finish_input_turn(&mut self)->Result<(),i32>{self.owner.finish_input_turn().map_err(|_|BAD_STAGE)}
     pub(crate) fn local_direct(&mut self,ip:&[u8],source:std::net::Ipv4Addr,ifindex:u32,hard:usize)->Result<(),i32>{
         if self.direct.is_none(){
             self.direct=Some(DirectOwner::new(self.mtu,source,ifindex,hard).map_err(|_|BAD_STAGE)?);
@@ -177,12 +178,13 @@ impl NormalTcp{
         for _ in 0..INPUT_TURN{
             if !self.can_accept(){break}
             let Some(ip)=self.middle_ready.pop_front()else{break};
-            match self.owner.middle(&ip){
+            match self.owner.middle_turn(&ip){
                 Ok(out)=>self.output(out),
                 Err(_)=>self.parse_errors+=1,
             }
             progressed=true;
         }
+        self.finish_input_turn()?;
         if self.can_accept(){
             let now=Instant::now();
             let out=self.owner.service(now).map_err(|_|BAD_STAGE)?;
