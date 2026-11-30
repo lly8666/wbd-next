@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2616,
-  "checkpoint_sha": "c5042edb4d002c9bfacdbbe24024a6e807e29e47",
+  "sequence": 2617,
+  "checkpoint_sha": "1098c976d0e0fca3e75841ecf166683ff57c68df",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Inspect real Winsock FD_CLOSE error propagation/relay abnormal shutdown, fix narrowly without modifying outer/TCP normal behavior or new defensive layers; targeted RST/FIN only after fix. No rerun already proven Direct long/short/DNS/mixed workload solely for red. Continue W2 old DNS TCP listener/FakeIP/GUI retirement and remaining modes per plan; p99 tail differences retained, physical NIC/other modes not qualified.",
+  "next_action": "验收exact1098c97 Windows 46350990496 build/real DNS+RST/FIN/MBB/Stop/GUI receipt、Linux 46350990492、maintenance46350990508及治理；如历史静态/GUI断言仍引用旧功能，按实际失败定点修复，不篡改历史；检查全部模式无FakeIP cold activation、旧GUI配置去除key，普通DNS真实地址与peer。余下内部FakeIP实现/ABI、DNS专用listener与其余模式功能施工另行清理验证；不重复吞吐/短连接/混合批量。",
   "unverified": true,
   "last_tested_source": "405081635392e7dff3e33b409a7a673ac04cfe7d",
   "evidence_refs": [
     "docs/evidence/M0/20261130-H2616-DIRECT-BATCH-REVIEW.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2617-REAL-IP-SETTINGS-AND-RESET.md",
     "docs/devlog/M0/20261130-M0-H2616-DIRECT-BATCH-ACCEPTANCE.md",
-    "docs/devlog/M0/20261130-M0-H2615-DIRECT-BATCH.md",
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2616 review all 12 CRC/SHA run46347634266: new 5 long exact at offered 250/500 up/down and duplex700; old up500/duplex reset, 3 new business red from live pre-Drop (consistent TIME_WAIT not directly observed); 18432 short exact (new6144 retired), DNS8 exact/10 real app connections, mixed TCP2x125M exact UDP2x112491 exact. Lifecycle 2 MBB swaps/75 same socket/Stop pass, remote RST became EOF and local abort origin EOF; genuine abnormal semantics gap. No repeat batch. Previous governance schema red corrected. Old L3D cancelled."
+  "partial_summary": "H2617 1098c97所有Windows模式冷配置真实IP，不再配置FakeIP/domain journal；Go CLI删除两selector、WinGUI删除域名设置/按钮，旧GUI导入/加载清除两个字段，保留IP表与DNS；原ABI和内部历史实现尚未物理删除，DNS专用synthetic listener不等于FakeIP。Direct保留WSA实际event error，异常关闭物理socket使用abortive linger；修正旧fixture远端RST实际可能先shutdown FIN、Stop路由清理误报；只跑DNS/lifecycle/WinGUI，复用单次构建，旧压力矩阵跳过。actual runs46350990496/46350990492/46350990508/46350990502 in_progress，尚无新验收。"
 }
