@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2605,
-  "checkpoint_sha": "129bd68cbec92b436f4bc0378e658db664dbdf2b",
+  "sequence": 2606,
+  "checkpoint_sha": "6863367363a36f6ad996ca83f76767b34f3cdb34",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收 46325391218:M0 H2605 native Linux weak merge counterbalanced order; 46325391176:experiment/m0-dual-rust-tcp|129bd68cbec92b436f4bc0378e658db664dbdf2b|governance; 46325391318:governance-maintenance|129bd68cbec92b436f4bc0378e658db664dbdf2b; 46325391228:M0 H2605 WSL bare RTT and frozen native EDT contrast。先查原生各顺序首30s/60s/末30、初期rwnd/flight/BBR及重传；WSL先对照裸IP RTT与业务SRTT、EDT actual receipt，再判断环境/发送调度，不改CC掩盖。原生1%保持性能资格OPEN、Windows未通过，不重复dispatch。",
+  "next_action": "验收 46327863188:experiment/m0-dual-rust-tcp|6863367363a36f6ad996ca83f76767b34f3cdb34|governance; 46327863321:M0 H2606 WSL native filesystem and physical delivery boundary; 46327863198:governance-maintenance|6863367363a36f6ad996ca83f76767b34f3cdb34；检查mounted/native差异、时钟锚点、seal_seq/M4→实际发送/到达→peer消费和ACK反向，区分物理路径/owner积压/trace成本，若定位具体缺陷再改生产；不重复dispatch，不扩大队列、不改外层。",
   "unverified": true,
-  "last_tested_source": "2798bb654e46d39fe7898aa526f852d43f309a1c",
+  "last_tested_source": "129bd68cbec92b436f4bc0378e658db664dbdf2b",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2605-WEAK-STARTUP-CAUSAL-ANALYSIS.json",
-    "docs/evidence/M0/20261130-H2604-LINUX-MERGE-0-1-RESULT.json"
+    "docs/evidence/M0/20261130-H2606-LINUX-COUNTERBALANCED-WSL-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2606-DELIVERY-BOUNDARY.md",
     "docs/devlog/M0/20261130-M0-H2605-WEAK-STARTUP-CAUSAL-ANALYSIS.md",
     "docs/devlog/M0/20261130-M0-H2604-LINUX-MERGE-0-1-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2605 原始日志定位弱网第8样本POST flight3569354/窗口3569664，早期接收窗口增长迟缓→BBR低带宽退出Startup；35个TCP核心blob三版完全相同，POST无切换，不能认定合并因果。WSL Linux与Win弱网以及零损实际SRTT约1s，原生Linux约401ms，需区分netem/EDT/M4/宿主。129bd68仅夹具和证据，历史1%两组180s轮换顺序，WSL frozen 0/1%并行、同机现有EDT default/off及clean/shaped bare ping，40s定点诊断，未改生产。"
+  "partial_summary": "H2606 H2605原生反序六轮完整，三组PRE/MERGED/POST平均142.38/134.72/142.93Mbps，H2592持续回退未复现；WSL四轮完整但0%7.29/8.17Mbps、裸RTT400ms、业务SRTT~1s，客户端full2001/2231，EDT关闭未消除。H2602旧WSL同核主流12个DATA M4→peer 1.29–9.11s、596 ACK emit→input P50 1.07s。6863367仅夹具，固定f3cbdcc，0/1%并行mounted/native无trace对照+独立native trace/双端outer头抓包。8份新原始ZIP已CRC/SHA核对。"
 }
