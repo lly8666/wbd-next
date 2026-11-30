@@ -66,7 +66,8 @@
     "docs/devlog/M0/20261130-M0-H2631-READY-HANDOFF-AND-GAME-M4.md",
     "docs/devlog/M0/20261130-M0-H2632-DOWNLOAD-READY-FREEZE.md",
     "docs/devlog/M0/20261130-M0-H2633-WINDOWS-UPLOAD-READY-BACKPRESSURE.md",
-    "docs/devlog/M0/20261130-M0-H2634-LINUX-READY-REFRESH-GAME-CREDIT.md"
+    "docs/devlog/M0/20261130-M0-H2634-LINUX-READY-REFRESH-GAME-CREDIT.md",
+    "docs/devlog/M0/20261130-M0-H2636-UPLOAD-FULL-STAGE-SETTLEMENT.md"
   ],
   "verification": [
     {
@@ -139,7 +140,8 @@
     "H2631 withdraws unqualified Game4 server input16, restores8; existing Linux Normal RX first/last wake and nonempty publication, Game M4 copied-prefix counter amortization candidates awaiting frozen same-host proof.",
     "H2632 freezes shared TCP core; withdraws Game stats candidate, tests existing Windows ready-seat refill on Normal and Game download. Unverified.",
     "H2633 Windows upload existing generated-output settlement before fresh Wintun when prior ready Middle input remains; no additional queues or shared TCP core change. Five clean single-upload same-host pairs pending; H2632 downloads remain independent.",
-    "H2634 Linux platform owner reconciles current ready flow at turn boundary; Game4 OFF Win source credit matches physical seats; independent comparisons pending."
+    "H2634 Linux platform owner reconciles current ready flow at turn boundary; Game4 OFF Win source credit matches physical seats; independent comparisons pending.",
+    "H2636 Windows Normal/Fixed/Auto full-stage settlement returns to held Middle input before another fresh capture; frozen Linux upload comparison pending."
   ],
   "promotion": null
 }

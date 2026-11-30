@@ -519,7 +519,10 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  // Tunnel staging separate from Direct scheduling and other L3 ingress.
  #[derive(Clone,Copy,Debug,Default,Eq,PartialEq)]
  struct StageWork{tunnel:usize,captured:usize,direct:usize,tcp:usize}
- impl StageWork{fn quantum_full(self)->bool{self.captured==BATCH||self.tunnel==BATCH}}
+ impl StageWork{
+     fn quantum_full(self)->bool{self.captured==BATCH||self.tunnel==BATCH}
+     fn continue_capture(self,settle_before_local:bool)->bool{self.quantum_full()&&!settle_before_local}
+ }
  // Only the NPF comparator needs the existing final-frame scratch slab.
 // B writes the identical frame layout into registered UMEM chunks.
 #[cfg(not(feature="winxdp_tx_trial"))]
@@ -1317,7 +1320,8 @@ fn stage_sources(
                  direct_progress|=staged.direct>0||staged.tcp>0;
                  // Exact exhaustion is a conservative next-turn hint.
                  still_ready|=staged.quantum_full();
-                 if !staged.quantum_full(){break}
+                 // Full batches must also return to the held Middle input turn.
+                 if !staged.continue_capture(tcp.as_ref().is_some_and(|t|t.settle_before_local(staged.tunnel))){break}
              }
              if let Some(t)=tcp.as_mut(){
                  direct_progress|=t.flush_local(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)?;
@@ -2617,6 +2621,16 @@ fn stage_sources(
          assert!(full.quantum_full());
          assert!(!StageWork{tunnel:0,captured:BATCH-1,direct:BATCH-1,tcp:0}.quantum_full());
          assert!(StageWork{tunnel:BATCH,captured:BATCH,direct:0,tcp:0}.quantum_full());
+     }
+     #[test]
+     fn full_source_batch_returns_to_held_middle_input(){
+         let full=StageWork{tunnel:BATCH,captured:0,direct:0,tcp:BATCH};
+         assert!(full.continue_capture(false));
+         assert!(!full.continue_capture(true));
+         let partial=StageWork{tunnel:BATCH-1,captured:0,direct:0,tcp:BATCH-1};
+         assert!(!partial.continue_capture(false));
+         let direct=StageWork{tunnel:0,captured:BATCH,direct:BATCH,tcp:0};
+         assert!(direct.continue_capture(false));
      }
      #[test]
      fn plan029b_ipv6_skipped_rx_consumes_quantum_and_keeps_next_ipv4_ready(){
