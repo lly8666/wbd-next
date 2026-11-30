@@ -8,7 +8,9 @@ O=h.O
 TRACE=os.environ.get("WBD_W1_TRACE","1")=="1"
 LOSS=int(os.environ.get("WBD_W1_LOSS","1"))
 EDT=os.environ.get("WBD_W1_EDT","default")
-assert LOSS in (0,1) and EDT in ("default","off")
+SECONDS=int(os.environ.get("WBD_W1_SECONDS","40"))
+JITTER=int(os.environ.get("WBD_W1_JITTER","0"))
+assert LOSS in (0,1,3,5) and EDT in ("default","off") and SECONDS in (40,180) and JITTER in (0,20)
 ROOT=pathlib.Path(os.environ.get("WBD_W1_BUNDLE","linux-dual-tcp-bundle")).resolve()
 CAPTURE=os.environ.get("WBD_W1_CAPTURE")=="1"
 SOURCE="f3cbdccc9b66d3df109d0374fa2be85946b873ea"
@@ -16,8 +18,8 @@ m=json.loads((ROOT/"manifest.json").read_text())
 assert m["source_sha"]==SOURCE and m["architecture"]=="x86_64"
 for name in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
     assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==m["sha256"][name]
-row={"status":"INCOMPLETE","source_sha":SOURCE,"fixture_sha":os.environ["GITHUB_SHA"],"duration":40,
-     "loss_pct":LOSS,"edt":EDT,"delay_ms_each":200,"jitter_ms":0,"offer_mbps":250,"scope":"native Linux TUN/RAW and independent veth/netem topology", "kernel":os.uname().release,"trace_enabled":TRACE,"capture_enabled":CAPTURE,"bundle_path":str(ROOT),"output_path":str(O)}
+row={"status":"INCOMPLETE","source_sha":SOURCE,"fixture_sha":os.environ["GITHUB_SHA"],"duration":SECONDS,
+     "loss_pct":LOSS,"edt":EDT,"delay_ms_each":200,"jitter_ms":JITTER,"offer_mbps":250,"scope":"native Linux TUN/RAW and independent veth/netem topology", "kernel":os.uname().release,"trace_enabled":TRACE,"capture_enabled":CAPTURE,"bundle_path":str(ROOT),"output_path":str(O)}
 server=client=origin=None
 captures=[]
 def clock_anchor():
@@ -58,9 +60,15 @@ try:
     h.ns(h.C,"ip","route","replace",target+"/32","dev","wbdc0")
     local=json.loads(h.ns(h.C,"ip","-j","-4","addr","show","dev","wbdc0"))[0]["addr_info"][0]["local"]
     app=pathlib.Path("tools/m0_winxdp_pressure_tcp.py").resolve()
-    origin=h.spawn(h.T,O/"origin.log",sys.executable,app,target,port,40,250,"down",1)
+    origin=h.spawn(h.T,O/"origin.log",sys.executable,app,target,port,SECONDS,250,"down",1)
     h.until(origin,lambda:"SOURCE_READY" in (O/"origin.log").read_text())
-    for dev in ("rc0","rs0"):h.ns(h.R,"tc","qdisc","replace","dev",dev,"root","netem","delay","200ms","loss",str(LOSS)+"%","limit","32768")
+    for dev in ("rc0","rs0"):
+        args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms"]
+        if JITTER:args.extend([str(JITTER)+"ms","distribution","normal"])
+        h.ns(h.R,*args,"loss",str(LOSS)+"%","limit","32768")
+    actual={dev:h.ns(h.R,"tc","-s","qdisc","show","dev",dev) for dev in ("rc0","rs0")}
+    h.save(O/"actual-netem-readback.json",actual)
+    assert all("200ms" in v and (not JITTER or str(JITTER)+"ms" in v) and (not LOSS or f"loss {LOSS}%" in v) for v in actual.values())
     if os.environ.get("WBD_W1_PATH_DIAG")=="1":
         # A direct IP echo bypasses the business TCP and the outer WBD carrier.
         (O/"ping-shaped.txt").write_text(h.ns(h.C,"ping","-n","-c","12","-i","0.2","-W","3","10.248.82.2"))
@@ -74,8 +82,8 @@ try:
             captures.append((proc,path))
             h.until(proc,lambda role=role:"listening on" in (O/(role+"-capture.log")).read_text())
     # Invoke the exact same benchmark client function on native Linux.
-    code="import json,sys;sys.path.insert(0,sys.argv[1]);from m0_winxdp_pressure_tcp import client;print(json.dumps(client(sys.argv[2],5400,sys.argv[3],40,dict(streams=1,rcvbuf=67108864,sndbuf=16777216,rate=250,direction='down'),None)))"
-    raw=h.ns(h.C,sys.executable,"-c",code,str(app.parent),target,local)
+    code="import json,sys;sys.path.insert(0,sys.argv[1]);from m0_winxdp_pressure_tcp import client;print(json.dumps(client(sys.argv[2],5400,sys.argv[3],int(sys.argv[4]),dict(streams=1,rcvbuf=67108864,sndbuf=16777216,rate=250,direction='down'),None)))"
+    raw=h.ns(h.C,sys.executable,"-c",code,str(app.parent),target,local,str(SECONDS))
     received=json.loads(raw);h.save(O/"app-client.json",received)
     origin.wait(timeout=25)
     sent=json.loads((O/"origin.log").read_text().splitlines()[-1])
