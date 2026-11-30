@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2611,
-  "checkpoint_sha": "61483c569b36e379a7e832a09ecc4e2f4258b35c",
+  "sequence": 2612,
+  "checkpoint_sha": "e8a143e40533ddd8f69e77c6e47d0cfbb28d6e86",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收 exact fixture61483c5 runs 46336685640:experiment/m0-dual-rust-tcp|61483c569b36e379a7e832a09ecc4e2f4258b35c|governance; 46336685656:governance-maintenance|61483c569b36e379a7e832a09ecc4e2f4258b35c; 46336685735:M0 H2611 Windows Linux Rust weak order and MTU discriminator，核验两端实际MTU/MSS、损伤、bytes/hash/EOF/Stop、RTO/retx/PAWS/SACK/ACK/rwnd/BBR前期增长，区分反序与MTU；若仍弱网差距，再匹配历史40/30ms correlated paretonormal/240s，或定点反馈路径研究。Windows deferred监控通过，Linux monitor logical lifetime待独立施工；不把未验收H2599调度候选作为基线，不改外层、不重复dispatch。",
+  "next_action": "进入已授权W2前刷新remote；以2029c51稳定Normal为基线，检查公共ClientOwner与既有Win Direct Winsock/真实DNS/路由，实施同一Rust本地端点真实IP CN直连/非CN隧道，TCP/UDP一致；实测真实地址、多A/CNAME、CN域名境外IP、mixed/Stop后删除FakeIP和旧synthetic/NAT，不保留fallback。再接Fixed/Auto与Game2/4，保留原TLS/外层/调度。3%1460残差及正式9V45 ACK/TX CPU/650M压力独立处理，不阻塞功能施工，未验不晋级。",
   "unverified": true,
   "last_tested_source": "2029c51ad2bf911e980dba22c3c092080925c00d",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2611-WINDOWS-LINUX-CROSS-AND-MONITOR.json",
-    "docs/evidence/M0/20261130-H2609-WINDOWS-PROBE-COST-AB.json"
+    "docs/evidence/M0/20261130-H2612-WINDOWS-NORMAL-STAGE-ACCEPTANCE.json",
+    "docs/evidence/M0/20261130-H2611-WINDOWS-LINUX-CROSS-AND-MONITOR.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2612-WINDOWS-NORMAL-STAGE-CLOSE.md",
     "docs/devlog/M0/20261130-M0-H2611-CROSS-ACCEPTANCE-AND-WEAK-MTU.md",
-    "docs/devlog/M0/20261130-M0-H2610-WIN-LINUX-RUST-CROSS-AB.md",
-    "docs/devlog/M0/20261130-M0-H2609-DEFER-WINDOWS-TCP-MONITOR.md"
+    "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2611 15 raw ZIP CRC/SHA verified, exact2029c51 Windows382/382 Release, Linux11/11, catalog doc corrected. H2610 direct all4 jobs 8legs exact, Win/Linux Mbps 0%238.064/239.891,1%112.289/117.217,3%22.732/28.245,5%20.185/37.528; all Win full0/monitor skipped0, monitor capture1.61–2.326ms cumulative. 5% RTO12/7 retrans ratio15.35/13.56%; no root proof. Old A matrix six CPU skips, sole eligible and Z0,L1 A incomplete before B; 3%1/4 and5%3/4 valid pairs; all8 executed B exact, 12/12 overall. 61483c5 only fixture, 4 same-host pairs reverse order1460 and historical MTU1160 at unchanged20ms jitter."
+  "partial_summary": "H2612 run46336685735 4jobs绿、4 ZIP CRC/SHA、8真实legs exact。3%/1460 Win/Linux32.357/53.188、5%19.874/13.856；1160 3%24.867/25.874、5%13.131/12.680。实际MSS1349/1049；Win ingress/parse/monitor skip及Win leg Linux server full0；Linux reference X3R server full337。8 cross pairs16 exact legs；另8 old AB executed Win B exact。建议冻结2029c51 Normal all-tunnel functional baseline并推进W2；1460 3%残差单独研究，5%回退不复现，MTU不改。正式CPU/650M/物理/全模式/Direct未验。修H2611 cursor mixed-source evidence_refs治理红。"
 }
