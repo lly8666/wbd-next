@@ -121,6 +121,7 @@ try:
     (O/"route-key.hex").write_text(hashlib.sha256(("QOS-WEAK/"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
     (O/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
     h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",O/"key.pem","-out",O/"cert.pem","-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
+    for name in ("route-key.hex","users.json","key.pem"):(O/name).chmod(0o600)
     rows=[case(k) for k in ORDER]
     save(O/"summary.json",{"order":ORDER,"loss":LOSS,"rows":rows})
     print("QOS_WEAK_SUMMARY "+json.dumps([{"variant":r["variant"],"status":r["status"],"mbps":r.get("download_mbps"),"first_120s_mbps":r.get("first_120s_mbps"),"cpu":r.get("cpu_s_per_gib"),"observed_loss":r.get("observed_loss")} for r in rows]),flush=True)

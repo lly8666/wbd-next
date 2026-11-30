@@ -30,7 +30,8 @@
     "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS.md",
     "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ADMISSION-TEST-FIX.md",
     "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-RUNTIME-REVIEW.md",
-    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ABBA-CLOSEOUT.md"
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ABBA-CLOSEOUT.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-SCOPED-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -81,6 +82,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
       "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-ABBA-RESULT.json"
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Same-host original vs QoS ABBA Normal and Game4 Max, eight exact arms, no material observed throughput/CPU cost in these scenes",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-WEAK-AND-BASELINE-ACCEPTANCE.json"
+    },
+    {
+      "platform": "linux/aarch64",
+      "scope": "400ms 0/1/3/5% weak download eight exact arms; four original artifact digests/CRC verified; mixed performance, no causal equivalence claim",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-WEAK-AND-BASELINE-ACCEPTANCE.json"
     }
   ],
   "limitations": [
