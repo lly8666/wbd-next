@@ -113,7 +113,7 @@ impl DirectOwner{
     }
     pub(crate) fn service(&mut self,now:Instant)->io::Result<(Vec<Vec<u8>>,bool)>{
         let mut out=Vec::new();
-        let due:Vec<_>=self.deadlines.range(..=(now,Tuple{src:"255.255.255.255:65535".parse().unwrap(),dst:"255.255.255.255:65535".parse().unwrap()})).take(8).copied().collect();
+        let due:Vec<_>=self.deadlines.iter().take_while(|(deadline,_)|*deadline<=now).take(8).copied().collect();
         for (_,key) in due{
             let e=self.flows.get_mut(&key).unwrap();
             match &mut e.phase{
@@ -172,7 +172,7 @@ impl Drop for DirectOwner{
 #[cfg(test)]
 mod tests{
     use super::*;
-    use std::{net::{TcpListener,TcpStream},io::{Read,Write}};
+    use std::{net::{TcpListener,TcpStream},io::Write};
     use super::super::pktkit::vtcp::ecn::IpEcn;
     #[test]
     fn rust_tcp_direct_connected_socket_uses_original_tuple_and_real_payload(){
@@ -189,10 +189,19 @@ mod tests{
         let p=Packet::parse(&ipv4::encode(key,ack.marshal(),IpEcn::NOT_ECT,1300).unwrap()).unwrap().unwrap();
         flow.on_packet(&p).unwrap();
         origin.write_all(b"direct origin payload").unwrap();
+        let until=Instant::now()+Duration::from_secs(2);
+        loop{
+            let mut one=[0u8;1];
+            match flow.socket().peek(&mut one){
+                Ok(n) if n>0=>break,
+                Err(e) if e.kind()==io::ErrorKind::WouldBlock&&Instant::now()<until=>std::thread::yield_now(),
+                other=>panic!("actual origin readiness: {other:?}"),
+            }
+        }
         let mut scratch=[0u8;65536];
         let data=flow.on_socket_ready(true,false,&mut scratch).unwrap();
         assert!(data.iter().any(|p|Packet::parse(p).unwrap().unwrap().segment.payload==b"direct origin payload"));
         assert!(flow.interest().read);
-        let _=origin.read(&mut []);
+        // App-facing endpoint has no Middle handshake or synthetic peer.
     }
 }
