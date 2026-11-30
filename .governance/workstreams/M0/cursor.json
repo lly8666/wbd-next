@@ -4,27 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2625,
-  "checkpoint_sha": "691f2997451d2bb56941aac9736185a847e62c87",
+  "sequence": 2626,
+  "checkpoint_sha": "00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收46370462236四个静态job、46370461969/46370462170与cursor治理。Fixed/Auto按现有FEC_EGRESS_DIAG核真实source/M4/parity/route_refresh/背压、与序号缺失时间关联，不能把累计TCP M4非copied当UDP损失。Game4源站socket drop及TUN边界；Game2 Fixed回程/上行。无新队列/控制器/生产监控，H2622未资格；若明确真实机制直接修复。Game4 Linux/Windows 50M TCP同宿主对照、正式ACK CPU仍待，不能以20M UDP通过替代TCP能力。",
+  "next_action": "收46372410128双ISA及同机Game4 20M B/A候选00bd8fc与旧38ae992真实产物，Windows6c2aff0固定，验证queue_full、UDP序号、RTT p99、RAW、TX sample、实际source、Stop/cleanup。若未改善或首到退化撤回8→16候选，不扩队列/新机制。验收46372410116/46372410079/46372410146和cursor治理。Fixed/Auto实际M4发送错误及parity缺口继续按既有提交失败分类定位，不能将全部错误直接归因UDP；Game2 Fixed14与Game4 50M Linux/Windows同环境TCP对照未收口。",
   "unverified": true,
   "last_tested_source": "38ae99228380fcbb7d7ce31efb3a255d0e1907b8",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2622-FEC-SOURCE-TURN-QUALITY-RESULT.json",
-    "docs/evidence/M0/20261130-H2623-QUALITY-PAIR-GAME-TARGET-RESULT.json",
-    "docs/evidence/M0/20261130-H2624-UDP-BOUNDARY-RESULT.json"
+    "docs/evidence/M0/20261130-H2624-UDP-BOUNDARY-RESULT.json",
+    "docs/evidence/M0/20261130-H2625-UDP-QUALITY-BOUNDARIES-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261130-M0-H2622-FEC-SOURCE-TURN-QUALITY.md",
-    "docs/devlog/M0/20261130-M0-H2624-UDP-BOUNDARY.md",
-    "docs/devlog/M0/20261130-M0-H2625-UDP-QUALITY-BOUNDARIES.md"
+    "docs/devlog/M0/20261130-M0-H2625-UDP-QUALITY-BOUNDARIES.md",
+    "docs/devlog/M0/20261130-M0-H2626-GAME4-READY-SERVICE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2624三ZIP SHA/CRC，五份TUN pcap独立重解码、零capture drop，双TCP各五组bytes/hash/EOF、Stop/cleanup完整。相邻BA Fixed A95/B86，Auto A22/B139，均TUN回程后缺；H2622网络质量无稳定益处、未验收。Game4 20M上行450001→TUN449838→origin449430→TUN回程449430→Windows449430，163隧道区间，408隧道外源站区间，19.9747M、echo RTT p99 19.2064ms；Windows firstsend4051836与server auth+dup总4051836吻合，非逐PN证明。H2625只夹具和证据，固定两产品构件，Fixed/Auto原诊断、Game4源站实际socket drop+1MiB请求、Game2 Fixed序号边界单臂，run46370462236在途。0419c5e治理修正PASS。"
+  "partial_summary": "H2625四ZIP CRC/SHA及原始pcap独立复核，均零抓包drop、源站socket drop0、双TCP bytes/hash/EOF及Stop/cleanup。Game4 449961上行/TUN/origin/回程TUN均完整→Windows435014，Shared-TUN queue_full14947恰等缺包，RTT p99 83.5933ms；源站2MiB实际缓冲，非上行/物理网卡结论。Fixed59缺(M4错误2765,route_refresh1373,parity计划2843107/发送2808990)，Auto4缺(78/218/1303567/1303112)，Game2 Fixed14缺(TCP114.078M、RAW reject76520/backpressure70937)，三组无Shared-TUN full。H2626仅Game4 Fixed Linux server既有ready FIFO输入turn8→16，generated TCP8/FEC/队列/协议均不变，假设减少每包服务开销，未验收。源00bd8fc；run46372410128双ISA及同机B/A 20M；H2625治理已PASS。"
 }
