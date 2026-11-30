@@ -1,11 +1,14 @@
 {
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "result": "PARTIAL_FAIL_UDP_LOSS_RETAINED",
+  "artifact_verified": true,
   "source_sha": "38ae99228380fcbb7d7ce31efb3a255d0e1907b8",
   "harness_sha": "1c9d952cffc8bd89c8fa30a7f7ff2f98ff5200dc",
   "windows_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
   "baseline_linux_source": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
   "run_id": 46366225908,
-  "result": "PARTIAL_FAIL_UDP_LOSS_RETAINED",
-  "artifact_verified": true,
   "scope": "same host sequential A/B but 80 intervening commits, not isolated H2622; Game4 clean hosted 20M echo with 1M TCP per path, not one-way latency or physical WAN",
   "cases": [
     {

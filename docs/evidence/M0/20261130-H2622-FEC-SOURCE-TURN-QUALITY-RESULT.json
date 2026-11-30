@@ -1,4 +1,9 @@
 {
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "result": "PARTIAL_FAIL_UDP_LOSS_RETAINED",
+  "artifact_verified": true,
   "source_sha": "38ae99228380fcbb7d7ce31efb3a255d0e1907b8",
   "run_id": 46363447724,
   "windows_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
