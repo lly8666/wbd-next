@@ -4,7 +4,7 @@ use std::{collections::{BTreeSet,HashMap},io,net::{Ipv4Addr,SocketAddrV4},time::
 use super::{flow::{ClientFlow,ClientOutput},ipv4::{self,Packet,Tuple},pktkit::vtcp::{flags,Segment}};
 // Count real TCP at the already parsed ingress and serialized egress.
 // No new parser, packet logging, worker or wake.
-#[derive(Default,Debug)]
+#[derive(Default,Debug,Clone,Copy)]
 pub(super) struct TcpWireCount{ack_only:u64,data:u64,data_bytes:u64,psh_data:u64,
     lt256:u64,lt1024:u64,ge1024:u64,control:u64}
 impl TcpWireCount{

@@ -7,3 +7,5 @@ Windows Normal owner live TCP probes now capture owned typed values into one own
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Windows Normal TCP owner captures bounded opt-in monitoring observations without synchronous hot-path log formatting/output; emits at existing owner exit; replicated weak AB and zero CPU qualification pending."}
 ```
+
+Post-push static review caught the new snapshot macro needs an owned copy of the four scalar-only TcpWireCount aggregates rather than moving out of the borrowed owner. Derive Clone/Copy for these eight u64 fields; no behavior change. Original bc61f15 Actions may fail compilation; new exact source supersedes it, no manual duplicate dispatch.
