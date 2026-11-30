@@ -100,11 +100,13 @@ jobs:
     needs: native
     if: ${{ !contains(github.event.head_commit.message, '[w3-static]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
+          - {case: qos-paired-normal, runner: ubuntu-24.04, arch: x86_64, mode: normal, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: qos-paired-game4, runner: ubuntu-24.04-arm, arch: aarch64, mode: game4, mtu: 1460, game_fec: fixed6, fault: '0'}
           - {case: qos-contention, runner: ubuntu-24.04, arch: x86_64, mode: normal, mtu: 1460, game_fec: 'off', fault: '0'}
           - {case: normal, runner: ubuntu-24.04-arm, arch: aarch64, mode: normal, mtu: 1460, game_fec: 'off', fault: '0'}
           - {case: fixed6, runner: ubuntu-24.04-arm, arch: aarch64, mode: fec-fixed, mtu: 1460, game_fec: 'off', fault: '0'}
@@ -134,7 +136,7 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl tcpdump
       - name: Actual 60s logical business across original lane transition
         run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="$GITHUB_SHA" DUAL_TCP_OUT=dual-tcp-out WBD_QOS_SMOKE=1 WBD_QOS_CONTENTION="${{ matrix.case == 'qos-contention' && '1' || '0' }}" DUAL_TCP_MODE_SMOKE="${{ matrix.mode }}" DUAL_TCP_OUTER_MTU="${{ matrix.mtu }}" DUAL_TCP_GAME_FEC="${{ matrix.game_fec }}" DUAL_TCP_CANDIDATE_FAULT="${{ matrix.fault }}" python3 -u tools/m0_dual_tcp_lane_smoke.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="$GITHUB_SHA" DUAL_TCP_OUT=dual-tcp-out WBD_QOS_SMOKE=1 WBD_QOS_PAIRED="${{ startsWith(matrix.case, 'qos-paired-') && '1' || '0' }}" WBD_QOS_CONTENTION="${{ matrix.case == 'qos-contention' && '1' || '0' }}" DUAL_TCP_MODE_SMOKE="${{ matrix.mode }}" DUAL_TCP_OUTER_MTU="${{ matrix.mtu }}" DUAL_TCP_GAME_FEC="${{ matrix.game_fec }}" DUAL_TCP_CANDIDATE_FAULT="${{ matrix.fault }}" python3 -u tools/m0_dual_tcp_lane_smoke.py
       - name: Preserve owned evidence
         if: always()
         run: |

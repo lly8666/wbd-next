@@ -68,7 +68,11 @@ def shape(active):
             args+=["rate",str(RATE)+"mbit"]
         ns(R,*args)
 
-def mode_smoke(mode):
+def cpu_seconds(p):
+    fields=pathlib.Path(f"/proc/{p.pid}/stat").read_text().rsplit(")",1)[1].split()
+    return (int(fields[11])+int(fields[12]))/os.sysconf("SC_CLK_TCK")
+
+def mode_smoke(mode,case=None,scheduler="small-strict",offer=50):
     global LOSS
     assert mode in ("normal","fec-fixed","fec-auto","game2","game4")
     outer=int(os.environ['DUAL_TCP_OUTER_MTU'])
@@ -76,7 +80,9 @@ def mode_smoke(mode):
     auto_wave=False
     fault=os.environ.get('DUAL_TCP_CANDIDATE_FAULT')=='1'
     LOSS=0
-    d=O/mode;d.mkdir()
+    d=O/(case or mode);d.mkdir()
+    ns(T,"tc","qdisc","replace","dev","app0","root","fq","maxrate",str(offer)+"mbit")
+    small=str(scheduler=="small-strict").lower()
     server=client=origin=app=capture=udp_origin=udp_app=None
     game=mode.startswith("game")
     mode_flags=["--mode",mode]+(["--game-fec","off" if game_off else "fixed6"] if game else ["--fec-profile","6"] if mode=="fec-fixed" else [])
@@ -87,7 +93,7 @@ def mode_smoke(mode):
     shared=["WBD_M0_ACK_PROBE=2","WBD_M0_RX_PACKET_STATS=1"]
     target="198.18.77.2";port=5300
     udp_path=pathlib.Path("tools/m0_dual_tcp_lane_udp.py").resolve()
-    row={"mode":mode,"profile":"off" if game_off else 6 if game or mode=="fec-fixed" else "auto" if mode=="fec-auto" else "off","source":os.environ["WBD_PRODUCT_SOURCE"],"harness_source":os.environ["GITHUB_SHA"],"loss_pct_each_direction":LOSS,"loss_waveform":"constant","candidate_fault":fault,"rotation_interval_s":5,"application_offer_mbps":50,"outer_mtu":outer,"expected_business_mtu":expected_mtu,"source_seconds":60,"status":"INCOMPLETE"}
+    row={"mode":mode,"profile":"off" if game_off else 6 if game or mode=="fec-fixed" else "auto" if mode=="fec-auto" else "off","source":os.environ["WBD_PRODUCT_SOURCE"],"harness_source":os.environ["GITHUB_SHA"],"loss_pct_each_direction":LOSS,"loss_waveform":"constant","candidate_fault":fault,"rotation_interval_s":5,"application_offer_mbps":offer,"scheduler":scheduler,"outer_mtu":outer,"expected_business_mtu":expected_mtu,"source_seconds":60,"status":"INCOMPLETE"}
     try:
         server=spawn(S,d/"server.log","env",*shared,"LD_LIBRARY_PATH="+str(ROOT),ROOT/"wbd-v4-server",
             "--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",O/"users.json",
@@ -96,14 +102,14 @@ def mode_smoke(mode):
         until(server,lambda:server_ready in (d/"server.log").read_text())
         client=spawn(C,d/"client.log","env",*shared,"LD_LIBRARY_PATH="+str(ROOT),ROOT/"wbd-v4-client",
             "--raw-interface","wan0","--local-ip","10.248.81.2","--local-port","44100","--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0",
-            "--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install","--rotation-interval","5s","--rotation-jitter","0s",*common,*(["--client-priority","high","--packet-scheduler","small-strict"] if os.environ.get("WBD_QOS_SMOKE")=="1" else []))
+            "--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install","--rotation-interval","5s","--rotation-jitter","0s",*common,*(["--client-priority","high","--packet-scheduler",scheduler] if os.environ.get("WBD_QOS_SMOKE")=="1" else []))
         ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
         until(client,lambda:ready in (d/"client.log").read_text())
         until(server,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in (d/"server.log").read_text())
         assert "WBD_DUAL_RUST_TCP_OWNER_START" in (d/"client.log").read_text()
         if os.environ.get("WBD_QOS_SMOKE")=="1":
             for role,serverflag in (("client","false"),("server","true")):
-                assert f"WBD_CLIENT_QOS_APPLIED server={serverflag} priority=2 small=true" in (d/(role+".log")).read_text()
+                assert f"WBD_CLIENT_QOS_APPLIED server={serverflag} priority=2 small={small}" in (d/(role+".log")).read_text()
         mtus={}
         for role,namespace,dev in (("client",C,"wbdc0"),("server",S,"wbds0")):
             log=(d/(role+".log")).read_text()
@@ -126,7 +132,8 @@ def mode_smoke(mode):
         save(d/"qdisc-before.json",{dev:json.loads(ns(R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")})
         capture=spawn(R,d/"wire-capture.log","tcpdump","-i","rc0","-s","96","-c","4096","-w",d/"wire.pcap","ip and tcp port 443")
         until(capture,lambda:"listening on" in (d/"wire-capture.log").read_text())
-        udp_app=spawn(C,d/"udp-client.json",sys.executable,udp_path,"client",target,"5301")
+        cpu_start={role:cpu_seconds(p) for role,p in (("client",client),("server",server))}
+        udp_app=spawn(C,d/"udp-client.json",sys.executable,udp_path,"client",target,"5301",str(.01 if case else .1))
         app=spawn(C,d/"client.json",sys.executable,app_path,"client",str(port),target,"60")
         if fault:
             marker="V4_PUBLIC_GAME_SINGLE_LANE_COLD_DEFERRED role=client" if game else "V4_PUBLIC_PATH_CANDIDATE_FAILED role=client generation=2"
@@ -153,7 +160,10 @@ def mode_smoke(mode):
         origin.wait(timeout=45);assert origin.returncode==0
         udp_app.wait(timeout=15);assert udp_app.returncode==0
         row["udp"]=json.loads((d/"udp-client.json").read_text())
-        assert row["udp"]["sent"]>=500 and row["udp"]["received"]==row["udp"]["sent"] and row["udp"]["max_gap_s"]<1,row["udp"]
+        if case:
+            # Saturated policy comparison retains actual missing probes as results.
+            assert row["udp"]["sent"]>=100 and row["udp"]["received"]>0,row["udp"]
+        else:assert row["udp"]["sent"]>=500 and row["udp"]["received"]==row["udp"]["sent"] and row["udp"]["max_gap_s"]<1,row["udp"]
         stop(udp_origin)
         after={dev:json.loads(ns(R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")}
         save(d/"qdisc-after.json",after)
@@ -183,11 +193,24 @@ def mode_smoke(mode):
         assert lengths and max(lengths)<=outer,row["wire_sample"]
         received=json.loads((d/"client.json").read_text());sent=json.loads((d/"origin.json").read_text())
         row.update(received=received,sent=sent)
+        row["product_cpu_s"]={role:cpu_seconds(p)-cpu_start[role] for role,p in (("client",client),("server",server))}
+        row["product_cpu_s_per_gib"]={role:cpu/(received["received_bytes"]/(1024**3)) for role,cpu in row["product_cpu_s"].items()}
         assert received["eof"] and sent["sent_bytes"]==received["received_bytes"]>0 and sent["sha256"]==received["sha256"] and sent["seconds"]>=60
         cl=(d/"client.log").read_text();sl=(d/"server.log").read_text()
         if game:
             swaps=re.findall(r"V4_PUBLIC_GAME_SINGLE_LANE_READY role=client generation=1 lane=(\d+) cycle=\d+ old_client_port=(\d+) new_client_port=(\d+)",cl)
-            assert swaps and all(old!=new and re.search(r"V4_PUBLIC_GAME_SINGLE_LANE_READY role=server lane="+lane+r" .*client_port="+new+r" server_port=443",sl) for lane,old,new in swaps),swaps
+            assert swaps and all(old!=new for lane,old,new in swaps),swaps
+            # Freeze the client promotion set at the end of application work.
+            # Both original endpoints may finish that last promotion at different
+            # instants; require every frozen client tuple to appear on the server.
+            def matched():
+                server_log=(d/"server.log").read_text()
+                return all(re.search(r"V4_PUBLIC_GAME_SINGLE_LANE_READY role=server lane="+lane+r" .*client_port="+new+r" server_port=443",server_log) for lane,old,new in swaps)
+            deadline=time.monotonic()+5
+            while not matched() and time.monotonic()<deadline and server.poll() is None:
+                time.sleep(.05)
+            assert matched(),swaps
+            sl=(d/"server.log").read_text()
             assert "V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=2" not in cl,cl[-4000:]
             assert "V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED" in cl and "V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED" in sl
             row["lane_swaps"]=swaps
@@ -201,7 +224,7 @@ def mode_smoke(mode):
         for role,log in (("client",cl),("server",sl)):
             if os.environ.get("WBD_QOS_SMOKE")=="1":
                 applied=[x for x in log.splitlines() if "WBD_CLIENT_QOS_APPLIED" in x]
-                assert applied and all("priority=2 small=true" in x for x in applied),applied
+                assert applied and all(f"priority=2 small={small}" in x for x in applied),applied
             assert log.count("WBD_DUAL_RUST_TCP_OWNER_START")==1,(role,log[-6000:])
             assert "WBD_DUAL_RUST_TCP_OWNER_STOP" not in log,(role,log[-6000:])
             if not game:assert "WBD_DUAL_RUST_TCP_OWNER_ATTACH" in log and log.count("WBD_DUAL_RUST_TCP_OWNER_TAKE")>=2,(role,log[-6000:])
@@ -348,6 +371,19 @@ try:
     (O/"key.pem").chmod(0o600)
     shape(False)
     if os.environ.get("WBD_QOS_CONTENTION")=="1":qos_contention()
+    elif os.environ.get("WBD_QOS_PAIRED")=="1":
+        mode=os.environ["DUAL_TCP_MODE_SMOKE"]
+        rows=[]
+        for arm,scheduler in enumerate(("flow-fair","small-strict","small-strict","flow-fair")):
+            case=f"paired-{arm}-{scheduler}"
+            mode_smoke(mode,case,scheduler,500)
+            r=json.loads((O/case/"result.json").read_text())
+            rows.append({"arm":arm,"scheduler":scheduler,"tcp_mbps":r["received"]["mbps"],
+                         "tcp_bytes":r["received"]["received_bytes"],"cpu_s_per_gib":r["product_cpu_s_per_gib"],
+                         "udp_sent":r["udp"]["sent"],"udp_received":r["udp"]["received"],
+                         "udp_rtt_p99_ms":r["udp"]["rtt_p99_ms"],"udp_max_gap_s":r["udp"]["max_gap_s"]})
+            save(O/"qos-paired.json",rows)
+        print("QOS_PAIRED_RESULT "+json.dumps(rows),flush=True)
     else:mode_smoke(os.environ["DUAL_TCP_MODE_SMOKE"])
 finally:
     for name in ("route-key.hex","users.json","key.pem","cert.pem"):

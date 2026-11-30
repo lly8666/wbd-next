@@ -1,0 +1,78 @@
+{
+  "source_sha": "2680cbc862719b74d4fe2570b567346834443399",
+  "actions_run": 46434414048,
+  "native_build": {
+    "x86_64": "PASS",
+    "aarch64": "PASS"
+  },
+  "governance": "PASS",
+  "contention": {
+    "shape_mbps": 20,
+    "offer_each_mbps": 30,
+    "offered_each": 46880,
+    "rows": [
+      {
+        "rank": [
+          "high",
+          "low"
+        ],
+        "received": [
+          25888,
+          3114
+        ],
+        "bad": [
+          0,
+          0
+        ]
+      },
+      {
+        "rank": [
+          "low",
+          "high"
+        ],
+        "received": [
+          3001,
+          25837
+        ],
+        "bad": [
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "rotation": {
+    "duration_s": 60,
+    "mtu": 1460,
+    "all_tcp_exact": true,
+    "all_udp_received": 600,
+    "passed": [
+      "normal",
+      "fixed6",
+      "auto",
+      "game2-off",
+      "game2-fixed6",
+      "game4-off",
+      "normal-failed-candidate-x86",
+      "game2-failed-candidate"
+    ],
+    "game4_fixed6": {
+      "status": "FAIL_HARNESS_SNAPSHOT",
+      "bytes": 360841216,
+      "udp_received": 600,
+      "udp_sent": 600,
+      "udp_max_gap_s": 0.10878168499999674,
+      "client_swaps": 11,
+      "server_matches_in_final_artifact": 11,
+      "last_client": "14:07:43",
+      "last_server": "14:07:44",
+      "artifact_id": 15385833377,
+      "qualification": "NOT_RUN full requalification after harness correction"
+    }
+  },
+  "limitations": [
+    "Not performance qualification; original 50M offered scenes.",
+    "Priority ratio is local FQ under controlled bottleneck, not fixed per-client share.",
+    "No real-world policy P99 comparison yet."
+  ]
+}

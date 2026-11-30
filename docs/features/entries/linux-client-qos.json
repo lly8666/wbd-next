@@ -28,7 +28,8 @@
   ],
   "doc_refs": [
     "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS.md",
-    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ADMISSION-TEST-FIX.md"
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ADMISSION-TEST-FIX.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-RUNTIME-REVIEW.md"
   ],
   "verification": [
     {
@@ -44,6 +45,27 @@
       "status": "FAIL",
       "source_sha": "4475b09604dfc57fb5009ccb1c9c5fc107b62ed9",
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/46430372892"
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Native builds, eight original continuous TCP+UDP lane cases (including failed candidates), exact app delivery",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "2680cbc862719b74d4fe2570b567346834443399",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-RUNTIME-RESULT.json"
+    },
+    {
+      "platform": "linux/x86_64",
+      "scope": "Two Normal UDP clients exchange high/low ranks at local TBF+fq bottleneck; exact payload, observed high/low 8.31/8.61",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "2680cbc862719b74d4fe2570b567346834443399",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-RUNTIME-RESULT.json"
+    },
+    {
+      "platform": "linux/aarch64",
+      "scope": "Game4 Maximum incomplete original harness read before final server promotion; all eleven matched in final raw artifact, exact application data",
+      "status": "FAIL",
+      "source_sha": "2680cbc862719b74d4fe2570b567346834443399",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-RUNTIME-RESULT.json"
     }
   ],
   "limitations": [
