@@ -1,0 +1,194 @@
+{
+  "source_sha": "405081635392e7dff3e33b409a7a673ac04cfe7d",
+  "run_id": 46343688127,
+  "status": "PARTIAL_FUNCTIONAL_PASS_PERFORMANCE_NOT_QUALIFIED",
+  "build": {
+    "job": 141600966998,
+    "rust_tests_passed": 383,
+    "release": "success"
+  },
+  "governance": [
+    46343688115,
+    46343688128,
+    46343735142
+  ],
+  "linux_same_product_prior_source": {
+    "sha": "0e09a667634edf052c44762eac3e80a93aeeff89",
+    "run": 46343578149,
+    "jobs_passed": 11
+  },
+  "outstanding": [
+    {
+      "id": 141602414007,
+      "name": "pressure (L3D)",
+      "status": "in_progress",
+      "steps": [
+        {
+          "name": "WSL stage 3 - file-backed import with one owned retry",
+          "status": "in_progress",
+          "conclusion": null,
+          "number": 11,
+          "started_at": "2026-11-30T02:59:18Z",
+          "completed_at": null
+        }
+      ]
+    }
+  ],
+  "old_control_incomplete": [
+    "L3C",
+    "L5D"
+  ],
+  "windows_cpu_skips": [
+    "A",
+    "B",
+    "D",
+    "E"
+  ],
+  "rows": [
+    {
+      "case_id": "C",
+      "A_mbps": 242.135456727,
+      "B_mbps": 236.148874182,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": 5.94015081,
+      "B_cpu_s_per_gib": 10.9672395
+    },
+    {
+      "case_id": "F",
+      "A_mbps": 249.988520242,
+      "B_mbps": 234.785892121,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": 6.14563896,
+      "B_cpu_s_per_gib": 10.60797484
+    },
+    {
+      "case_id": "G",
+      "A_mbps": 233.901324897,
+      "B_mbps": 233.637868509,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": 6.37173444,
+      "B_cpu_s_per_gib": 11.01302511
+    },
+    {
+      "case_id": "Z0",
+      "A_mbps": 238.239863515,
+      "B_mbps": 238.678738279,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": 11.90683413,
+      "B_cpu_s_per_gib": 19.03791885
+    },
+    {
+      "case_id": "L1",
+      "A_mbps": 19.696250279,
+      "B_mbps": 227.902128048,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": 24.6391338,
+      "B_cpu_s_per_gib": 8.46606666
+    },
+    {
+      "case_id": "L3A",
+      "A_mbps": 7.548186424,
+      "B_mbps": 26.339677333,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": null,
+      "B_cpu_s_per_gib": null
+    },
+    {
+      "case_id": "L3B",
+      "A_mbps": 7.639820315,
+      "B_mbps": 34.83480543,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": null,
+      "B_cpu_s_per_gib": null
+    },
+    {
+      "case_id": "L3C",
+      "A_mbps": 7.417962958,
+      "B_mbps": 25.649072776,
+      "A_exact": false,
+      "B_exact": true,
+      "A_cpu_s_per_gib": null,
+      "B_cpu_s_per_gib": null
+    },
+    {
+      "case_id": "L5A",
+      "A_mbps": 5.085975273,
+      "B_mbps": 6.444862109,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": null,
+      "B_cpu_s_per_gib": null
+    },
+    {
+      "case_id": "L5B",
+      "A_mbps": 5.182972461,
+      "B_mbps": 20.990617212,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": null,
+      "B_cpu_s_per_gib": null
+    },
+    {
+      "case_id": "L5C",
+      "A_mbps": 5.687318594,
+      "B_mbps": 10.023566836,
+      "A_exact": true,
+      "B_exact": true,
+      "A_cpu_s_per_gib": null,
+      "B_cpu_s_per_gib": null
+    },
+    {
+      "case_id": "L5D",
+      "A_mbps": 5.707071224,
+      "B_mbps": 17.920269624,
+      "A_exact": false,
+      "B_exact": true,
+      "A_cpu_s_per_gib": null,
+      "B_cpu_s_per_gib": null
+    }
+  ],
+  "dip": {
+    "job_id": 141602414206,
+    "artifact_id": 15343437483,
+    "artifact_sha256": "9303db878fba15b094aa70abb25f40cf9df5b36f3917d9f5bab9108658584c52",
+    "zip_crc": "PASS",
+    "cpu": "AMD EPYC 7763",
+    "direct": {
+      "app_peer": "192.0.2.3",
+      "app_source": "10.66.0.2",
+      "origin_peer": "172.28.80.1",
+      "wintun_ifindex": 31,
+      "sent": 1048576,
+      "received": 1048576,
+      "sha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83",
+      "opened": 1,
+      "connected": 1,
+      "retired": 1,
+      "failed": 0,
+      "live": 0,
+      "echo_exact": true,
+      "eof": true,
+      "throughput": "NOT_MEASURED",
+      "latency": "NOT_MEASURED",
+      "cpu": "NOT_ISOLATED"
+    },
+    "tunnel": {
+      "received": 5104649344,
+      "mbps": 230.87047815757575,
+      "cpu_s_per_gib": 19.25617441823403,
+      "exact": true,
+      "windows_ingress_full": 1011,
+      "linux_ingress_full": 14901,
+      "xdp_rx_drops": 0,
+      "stop": true
+    }
+  },
+  "scope": "Windows Normal only; real IPv4 Direct 1MiB echo simultaneous tunnel download; no real DNS answer policy proof, UDP or TCP direct sustained performance, split mode matrix, actual lane rotation under Direct, or other Windows modes."
+}
