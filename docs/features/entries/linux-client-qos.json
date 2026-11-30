@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "linux-client-qos",
+  "name": "Linux client-declared QoS",
+  "summary": "TLS-protected extensible client settings, server egress priority and bounded ready-source scheduling at both Linux endpoints.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-linux-client-qos",
+  "available_on": [
+    "experiment/m0-linux-client-qos"
+  ],
+  "defaults": {
+    "client-priority": "normal",
+    "packet-scheduler": "flow-fair",
+    "qos-egress-fq": false
+  },
+  "usage": {
+    "cli": "Client --client-priority low|normal|high --packet-scheduler flow-fair|small-strict; server --qos-egress-fq on a dedicated raw interface, or configure multiband fq externally.",
+    "config": "Linux CLI; settings retained across logical session lane transitions.",
+    "gui": "Not implemented"
+  },
+  "code_refs": [
+    "r0/go_overlay/internal/realityfront/admission_v4.go",
+    "crates/wbd-engine/src/v4_ingress_fair.rs",
+    "crates/wbd-engine/src/v4_embedded_go.rs",
+    "crates/wbd-engine/src/v4_game_public_kernel.rs",
+    "crates/wbd-platform/src/linux_raw_carrier.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS.md"
+  ],
+  "verification": [
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Native build, settings TLV, ready scheduler, lane continuity, two-client egress contention",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    }
+  ],
+  "limitations": [
+    "Client ranks are Linux local egress priority bands, not fixed individual bandwidth reservations; requires multiband fq at actual bottleneck.",
+    "Scheduling covers existing ready quanta, preserves flow FIFO, no preemption of already sealed packets.",
+    "No legacy admission interoperability or Windows QoS implementation."
+  ],
+  "promotion": null
+}

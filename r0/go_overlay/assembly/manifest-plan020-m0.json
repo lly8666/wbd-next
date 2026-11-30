@@ -1848,13 +1848,13 @@
       "kind": "create",
       "path": "internal/realityfront/admission_v4.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/admission_v4.go",
-      "result_blob": "99950ebbdeb816497852d83bf5c5a9608aa26492"
+      "result_blob": "1674effc6927b57ddf270b7096f85abab920ad48"
     },
     {
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "ffd440ba0b4a8df774e56d42438788c96cfa69ad"
+      "result_blob": "ff200e87625b38a363238616f26b2917ea40691c"
     },
     {
       "kind": "replace",
@@ -1867,7 +1867,7 @@
       "kind": "create",
       "path": "internal/realityfront/admission_v4_test.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/admission_v4_test.go",
-      "result_blob": "a9156b5061e3b5c20510f1bf4740d5edb318b67c"
+      "result_blob": "3dfd891e586ca3f89a490c8d31949dbd81851447"
     },
     {
       "kind": "create",
@@ -1935,7 +1935,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "8522b7ea7143ada7f74820e48e4690b30e610975"
+      "result_blob": "c7db7c992097b04d93001c9ae1514a2612fda226"
     },
     {
       "kind": "create",

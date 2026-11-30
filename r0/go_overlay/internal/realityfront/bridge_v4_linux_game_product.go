@@ -16,6 +16,7 @@ import (
 )
 
 type V4LinuxGameProductConfig struct {
+    QoS ClientQoS
     Fallback *FallbackConfig // per-association decoy before protected Game/Normal policy
     FallbackSlots chan struct{} // shared service-wide bound
     NetworkInterface string
@@ -162,6 +163,16 @@ func (p *V4LinuxGameProduct) commitGroupedOwnerLocked()error{
     if p.cfg.SharedTun!=nil{
         if err=p.native.bindAuthenticatedSharedTun(p.cfg.SharedTun);err!=nil{return err}
     }
+    // One setting for the logical group, inherited by the existing hot-lane replacement.
+    var selectedQoS ClientQoS
+    if p.server {
+        for i,s:=range p.serverSessions {
+            cold,e:=s.ColdSnapshot();if e!=nil{return e}
+            if i!=0&&cold.QoS()!=selectedQoS{return ErrAdmissionParams}
+            selectedQoS=cold.QoS()
+        }
+    }else{selectedQoS=p.cfg.QoS}
+    if err=p.native.configureClientQoS(selectedQoS);err!=nil{return err}
     if err=p.native.startNativeM4(
         p.cfg.NetworkInterface,p.cfg.NetworkIfIndex,p.cfg.Tun,p.cfg.TunName,
     );err!=nil{return err}
@@ -195,7 +206,7 @@ func (p *V4LinuxGameProduct) ConnectClientGame(
         if p.cfg.GameFecEnabled{gameFec=p.cfg.GameFecProfile+1}
         session,e:=EstablishClientV4(ctx,a.BootstrapConn(),cfg,V4ClientOptions{
             DataPlaneReady:true,Epoch:epoch,fec2Product:true,GameFec:gameFec,
-            StartupPadding:p.cfg.StartupPaddingMode,
+            StartupPadding:p.cfg.StartupPaddingMode,QoS:p.cfg.QoS,
         })
         if e!=nil{return errors.Join(e,p.abortLocked())}
         if i==0{epoch=session.Epoch}
@@ -249,7 +260,7 @@ func sameOriginalGameLaneHotIdentity(old,next V4ColdSessionSnapshot,lane uint8)b
     return lane>=1&&lane<=4&&old.server==next.server&&
         old.laneID==lane&&next.laneID==lane&&
         old.principal==next.principal&&old.tunnelID==next.tunnelID&&
-        old.epoch==next.epoch&&old.features==next.features&&
+        old.epoch==next.epoch&&old.features==next.features&&old.qos==next.qos&&
         old.cipher==next.cipher&&old.clientLimit==next.clientLimit&&
         old.serverLimit==next.serverLimit&&
         old.incarnation!=next.incarnation&&
@@ -288,7 +299,7 @@ func (p *V4LinuxGameProduct) ReplaceClientGameLane(
     if p.cfg.GameFecEnabled{fec=p.cfg.GameFecProfile+1}
     next,e:=EstablishClientV4(ctx,a.BootstrapConn(),base,V4ClientOptions{
         DataPlaneReady:true,Epoch:previous.Epoch,fec2Product:true,GameFec:fec,
-        StartupPadding:p.cfg.StartupPaddingMode,
+        StartupPadding:p.cfg.StartupPaddingMode,QoS:p.cfg.QoS,
     })
     if e!=nil{return fmt.Errorf("%w: %w",ErrV4GameLaneUncommittedCold,e)}
     cold,e:=next.ColdSnapshot()
