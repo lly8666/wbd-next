@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "source_sha": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "linux_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "fixture_sha": "d6651d1e05fee375fd423ed7a289725e4d61bca5",
+  "run_id": 46357384275,
+  "result": "PARTIAL",
+  "artifacts": [
+    {
+      "mode": "auto",
+      "id": 15349855120,
+      "sha256": "53e241d77e2ed27fb38089dccc9eb7731d1588ce07839a30269b1c630068c5e4",
+      "crc_ok": true
+    },
+    {
+      "mode": "game4off",
+      "id": 15349586475,
+      "sha256": "f5091d3c5eafde9efd10423822f4ab0e9cd07c2ba888919db385fe6c7d7dda42",
+      "crc_ok": true
+    },
+    {
+      "mode": "game2off",
+      "id": 15349476174,
+      "sha256": "76c0fce35f7e666d5e4811d70e754861ccd7b71ed5bbd1ae1e7340e83df53fe8",
+      "crc_ok": true
+    },
+    {
+      "mode": "game2fixed",
+      "id": 15349355827,
+      "sha256": "e9cd9a152160d557c47be38afcf3abf1468f1343ed005a233e33bbc03d98c124",
+      "crc_ok": true
+    },
+    {
+      "mode": "game4fixed",
+      "id": 15349336444,
+      "sha256": "fe91e1659c9e9b027e74e07fedf5c992a11c04117b4b3721f94a4ff351226f4b",
+      "crc_ok": true
+    }
+  ],
+  "fixed": "WSL import still in progress at initial inspection; no business receipt then",
+  "auto": {
+    "rotation": true,
+    "direct_bytes": 2802188288,
+    "tunnel_bytes": 2794848256,
+    "tcp_exact": true,
+    "direct_udp": [
+      112491,
+      112491
+    ],
+    "tunnel_udp": [
+      112491,
+      112427
+    ],
+    "dns": [
+      10,
+      14
+    ],
+    "promoted": 6,
+    "retired": 6,
+    "stop": true,
+    "cleanup": true
+  },
+  "static": [
+    {
+      "mode": "game2off",
+      "direct_bytes": 2810052608,
+      "tunnel_bytes": 2810889344,
+      "tcp_exact_both": true,
+      "udp_both": [
+        112491,
+        112491
+      ],
+      "raw_route": 0,
+      "stop": true,
+      "rotation": 0,
+      "cleanup": true,
+      "status": "MEASURED_EXACT"
+    },
+    {
+      "mode": "game4off",
+      "tunnel_bytes": 1600838510,
+      "tunnel_last_rx_s": 112.469,
+      "raw_route": 3961454,
+      "health_dead": true
+    },
+    {
+      "mode": "game2fixed",
+      "tunnel_bytes": 1136938,
+      "tunnel_last_rx_s": 0.14,
+      "raw_route": 260402,
+      "health_dead": true
+    },
+    {
+      "mode": "game4fixed",
+      "tunnel_bytes": 96624572,
+      "tunnel_last_rx_s": 21.922,
+      "health_dead": true,
+      "raw_route": "no final breakdown in exported log"
+    }
+  ],
+  "observation": "Passive route stream shows WSL eth0 NO-CARRIER DOWN/UP in startup of each arm, including successful game2off; not sufficient causal evidence alone. Static Game failures independent of rotation. Game raw batch permanently invalidates scope on positive partial count and transient route error; no recovery present. Candidate same-interface MTU and route reobservation before subsequent new sends; one first real kernel error receipt per scope; not established actual first cause yet.",
+  "decision": "No rotation experiments until static accepted. Frozen Windows exact build reused; Fixed/Auto use frozen Linux, Game uses narrow Linux candidate. Normal server path unchanged."
+}

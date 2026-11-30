@@ -8,6 +8,7 @@ from m0_winxdp_pressure_tcp import exchange, active, summarize
 SCENE=os.environ["WBD_DIRECT_BATCH"]
 MODE=os.environ.get("WBD_W3_MODE","")
 FOLLOW=os.environ.get("WBD_W3_FOLLOWUP")=="1"
+STATIC=os.environ.get("WBD_W3_STATIC")=="1"
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
 PORT=5402; UPORT=5403; SECONDS=180
@@ -323,7 +324,9 @@ def windows():
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
-    if FOLLOW and MODE.startswith("game"):
+    if STATIC:
+        order=["B"];rotations=[False]
+    elif FOLLOW and MODE.startswith("game"):
         order=["B","B"]
         rotations=[True,False] if MODE in ("game2off","game4fixed") else [False,True]
     log=(out/"server-control.log").open("w")
@@ -338,7 +341,7 @@ def windows():
             if guest.poll() is not None or time.monotonic()>until:raise RuntimeError("guest setup failed")
             time.sleep(.2)
         for i,arm in enumerate(order):
-            d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off"))}
+            d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False
             try:
                 h.control("server","/start",{"case":i});started=True
@@ -424,6 +427,8 @@ def windows():
                     s=(d/"client.log").read_text(errors="replace")
                     game_mode=MODE.startswith("game")
                     row["stop"]=p.returncode==0 and ("WBD_WINDOWS_GAME_NATIVE_DISCONNECTED" if game_mode else "WBD_WINDOWS_NATIVE_DISCONNECTED_V1") in s
+                    row["health_dead"]="M0_GAME_NATIVE_HEALTH_DEAD" in s
+                    if STATIC and row["health_dead"]:row["health_error"]="authenticated peer-dead"
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         domain_expected="domain_bytes=3" if SCENE=="dns" or MODE else "domain_bytes=0"
                         row["retired_policy"]=("cn_domain_fakeip=false" in s and domain_expected in s and "route_mode=2" in s and not (d/"owned-wal.json.n4-fakeip-journal").exists())
@@ -476,6 +481,8 @@ def windows():
                     except Exception as e:row["server_error"]=repr(e)
                 if "business" in row and "server" in row:
                     try:
+                        row["server_source_sha"]=(row["server"].get("server_identity") or {}).get("source_sha")
+                        if STATIC and row["server_source_sha"]!=os.environ["EXPECTED_LINUX_SHA"]:raise RuntimeError("actual server source mismatch")
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
