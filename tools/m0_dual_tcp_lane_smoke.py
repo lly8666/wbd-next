@@ -364,47 +364,48 @@ print(json.dumps({"offered_each":seq}),flush=True)
     finally:subprocess.run(["ip","netns","del",c2],check=False)
 
 
-try:
-    make()
-    (O/"route-key.hex").write_text(hashlib.sha256(("DUAL-TCP"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
-    (O/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
-    for name in ("route-key.hex","users.json"):(O/name).chmod(0o600)
-    run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(O/"key.pem"),"-out",str(O/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
-    (O/"key.pem").chmod(0o600)
-    shape(False)
-    if os.environ.get("WBD_QOS_CONTENTION")=="1":qos_contention()
-    elif os.environ.get("WBD_QOS_BASELINE")=="1":
-        mode=os.environ["DUAL_TCP_MODE_SMOKE"]
-        rows=[]
-        for arm,which in enumerate(("baseline","candidate","candidate","baseline")):
-            ROOT=pathlib.Path(os.environ["WBD_QOS_"+which.upper()+"_BUNDLE"]).resolve()
-            source=json.loads((ROOT/"manifest.json").read_text())["source_sha"]
-            os.environ["WBD_PRODUCT_SOURCE"]=source
-            os.environ["WBD_QOS_SMOKE"]="1" if which=="candidate" else "0"
-            case=f"baseline-{arm}-{which}"
-            mode_smoke(mode,case,"flow-fair",500)
-            r=json.loads((O/case/"result.json").read_text())
-            rows.append({"arm":arm,"variant":which,"source":source,"tcp_mbps":r["received"]["mbps"],
-                         "tcp_bytes":r["received"]["received_bytes"],"cpu_s_per_gib":r["product_cpu_s_per_gib"],
-                         "udp_sent":r["udp"]["sent"],"udp_received":r["udp"]["received"],
-                         "udp_rtt_p99_ms":r["udp"]["rtt_p99_ms"],"udp_max_gap_s":r["udp"]["max_gap_s"]})
-            save(O/"qos-baseline.json",rows)
-        print("QOS_BASELINE_RESULT "+json.dumps(rows),flush=True)
-    elif os.environ.get("WBD_QOS_PAIRED")=="1":
-        mode=os.environ["DUAL_TCP_MODE_SMOKE"]
-        rows=[]
-        for arm,scheduler in enumerate(("flow-fair","small-strict","small-strict","flow-fair")):
-            case=f"paired-{arm}-{scheduler}"
-            mode_smoke(mode,case,scheduler,500)
-            r=json.loads((O/case/"result.json").read_text())
-            rows.append({"arm":arm,"scheduler":scheduler,"tcp_mbps":r["received"]["mbps"],
-                         "tcp_bytes":r["received"]["received_bytes"],"cpu_s_per_gib":r["product_cpu_s_per_gib"],
-                         "udp_sent":r["udp"]["sent"],"udp_received":r["udp"]["received"],
-                         "udp_rtt_p99_ms":r["udp"]["rtt_p99_ms"],"udp_max_gap_s":r["udp"]["max_gap_s"]})
-            save(O/"qos-paired.json",rows)
-        print("QOS_PAIRED_RESULT "+json.dumps(rows),flush=True)
-    else:mode_smoke(os.environ["DUAL_TCP_MODE_SMOKE"])
-finally:
-    for name in ("route-key.hex","users.json","key.pem","cert.pem"):
-        (O/name).unlink(missing_ok=True)
-    for n in reversed(N):subprocess.run(["ip","netns","del",n],check=False)
+if __name__ == '__main__':
+    try:
+        make()
+        (O/"route-key.hex").write_text(hashlib.sha256(("DUAL-TCP"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
+        (O/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
+        for name in ("route-key.hex","users.json"):(O/name).chmod(0o600)
+        run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(O/"key.pem"),"-out",str(O/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
+        (O/"key.pem").chmod(0o600)
+        shape(False)
+        if os.environ.get("WBD_QOS_CONTENTION")=="1":qos_contention()
+        elif os.environ.get("WBD_QOS_BASELINE")=="1":
+            mode=os.environ["DUAL_TCP_MODE_SMOKE"]
+            rows=[]
+            for arm,which in enumerate(("baseline","candidate","candidate","baseline")):
+                ROOT=pathlib.Path(os.environ["WBD_QOS_"+which.upper()+"_BUNDLE"]).resolve()
+                source=json.loads((ROOT/"manifest.json").read_text())["source_sha"]
+                os.environ["WBD_PRODUCT_SOURCE"]=source
+                os.environ["WBD_QOS_SMOKE"]="1" if which=="candidate" else "0"
+                case=f"baseline-{arm}-{which}"
+                mode_smoke(mode,case,"flow-fair",500)
+                r=json.loads((O/case/"result.json").read_text())
+                rows.append({"arm":arm,"variant":which,"source":source,"tcp_mbps":r["received"]["mbps"],
+                             "tcp_bytes":r["received"]["received_bytes"],"cpu_s_per_gib":r["product_cpu_s_per_gib"],
+                             "udp_sent":r["udp"]["sent"],"udp_received":r["udp"]["received"],
+                             "udp_rtt_p99_ms":r["udp"]["rtt_p99_ms"],"udp_max_gap_s":r["udp"]["max_gap_s"]})
+                save(O/"qos-baseline.json",rows)
+            print("QOS_BASELINE_RESULT "+json.dumps(rows),flush=True)
+        elif os.environ.get("WBD_QOS_PAIRED")=="1":
+            mode=os.environ["DUAL_TCP_MODE_SMOKE"]
+            rows=[]
+            for arm,scheduler in enumerate(("flow-fair","small-strict","small-strict","flow-fair")):
+                case=f"paired-{arm}-{scheduler}"
+                mode_smoke(mode,case,scheduler,500)
+                r=json.loads((O/case/"result.json").read_text())
+                rows.append({"arm":arm,"scheduler":scheduler,"tcp_mbps":r["received"]["mbps"],
+                             "tcp_bytes":r["received"]["received_bytes"],"cpu_s_per_gib":r["product_cpu_s_per_gib"],
+                             "udp_sent":r["udp"]["sent"],"udp_received":r["udp"]["received"],
+                             "udp_rtt_p99_ms":r["udp"]["rtt_p99_ms"],"udp_max_gap_s":r["udp"]["max_gap_s"]})
+                save(O/"qos-paired.json",rows)
+            print("QOS_PAIRED_RESULT "+json.dumps(rows),flush=True)
+        else:mode_smoke(os.environ["DUAL_TCP_MODE_SMOKE"])
+    finally:
+        for name in ("route-key.hex","users.json","key.pem","cert.pem"):
+            (O/name).unlink(missing_ok=True)
+        for n in reversed(N):subprocess.run(["ip","netns","del",n],check=False)

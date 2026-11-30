@@ -1,0 +1,84 @@
+name: M0 QoS single TCP download 400ms A/B
+on:
+  push:
+    branches: [experiment/m0-linux-client-qos]
+    paths: ['.github/workflows/qa-m0-linux-client-qos-weak-download.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: aarch64
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 6d2bd41de08a883651c93287986257d238c29e90
+      - name: Build exact pre-QoS ARM native bundle once
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          export GITHUB_SHA=6d2bd41de08a883651c93287986257d238c29e90
+          bash tools/m0_plan029_linux_dual_native_build.sh >baseline-build.log 2>&1 || { tail -n 180 baseline-build.log; exit 2; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json;assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]=="6d2bd41de08a883651c93287986257d238c29e90"'
+          tar -C linux-plan029-public-bundle -cf baseline.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: qos-weak-baseline-arm, path: baseline.tar, if-no-files-found: error}
+  paired:
+    needs: baseline
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {loss: 0, order: AB}
+          - {loss: 1, order: BA}
+          - {loss: 3, order: AB}
+          - {loss: 5, order: BA}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: qos-weak-baseline-arm, path: frozen-a}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dual-tcp-native-build-aarch64
+          path: frozen-b
+          run-id: 46437217739
+          github-token: ${{ github.token }}
+      - name: Verify both source-locked product pairs
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          mkdir -p a-bundle b-bundle weak-out
+          tar -xf frozen-a/baseline.tar -C a-bundle
+          tar -xf frozen-b/bundle.tar -C b-bundle
+          (cd a-bundle && sha256sum -c SHA256SUMS)
+          (cd b-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json;assert json.load(open("a-bundle/manifest.json"))["source_sha"]=="6d2bd41de08a883651c93287986257d238c29e90";assert json.load(open("b-bundle/manifest.json"))["source_sha"]=="dfba5aecdbe0259ed723fb0b610dd015f9c4d231"'
+          cp a-bundle/manifest.json weak-out/a-manifest.json
+          cp b-bundle/manifest.json weak-out/b-manifest.json
+          cp a-bundle/SHA256SUMS weak-out/a-SHA256SUMS
+          cp b-bundle/SHA256SUMS weak-out/b-SHA256SUMS
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl
+      - name: Real single TCP download A/B at 400ms
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT=weak-out DUAL_TCP_MODE_SMOKE=normal WBD_QOS_WEAK_LOSS="${{ matrix.loss }}" WBD_QOS_WEAK_ORDER="${{ matrix.order }}" WBD_QOS_A_BUNDLE="$PWD/a-bundle" WBD_QOS_B_BUNDLE="$PWD/b-bundle" python3 -u tools/m0_linux_qos_weak_download.py
+      - name: Preserve raw evidence
+        if: always()
+        run: |
+          if test -d weak-out;then
+            sudo find weak-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" weak-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: qos-weak-download-${{ matrix.loss }}
+          path: weak-out/
+          if-no-files-found: error
