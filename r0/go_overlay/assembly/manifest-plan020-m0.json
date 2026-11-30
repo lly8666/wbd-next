@@ -1516,7 +1516,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "800a64aa2dce1ab4b64ae80d1d50e163914663fd"
+      "result_blob": "fcaf50803c5b08053dcc12a40cc5ecd1fc8e8ba0"
     },
     {
       "kind": "create",
@@ -1594,7 +1594,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "c4cae48616b8bdc21e7e22859a96d08c4ed7a324"
+      "result_blob": "90c10fb6c8b92e1e84edf5b3e5286a71893ab233"
     },
     {
       "kind": "create",

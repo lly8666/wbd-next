@@ -56,7 +56,9 @@
     "docs/devlog/M0/20261130-M0-H2613-FEATURE-CARD-ARCHIVE.json",
     "docs/devlog/M0/20261130-M0-H2613-W2-REAL-IP-DIRECT.md",
     "docs/devlog/M0/20261130-M0-H2617-REAL-IP-SETTINGS-AND-RESET.md",
-    "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md"
+    "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md",
+    "docs/evidence/M0/20261130-H2619-NORMAL-FINAL-REVIEW.json",
+    "docs/devlog/M0/20261130-M0-H2619-W3-WINDOWS-ALL-MODES.md"
   ],
   "verification": [
     {
@@ -121,7 +123,8 @@
     "Exact 2029c51 scalar snapshot copy correction; source catalog failed because the changed feature card was omitted, corrected in this documentation-only follow-up; product test remains pinned to 2029c51.",
     "H2612 all 4 new Win/Linux cross pairs exact, 1460 3% throughput deficit remains, 5% inconsistent, 1160 close; no formal CPU/650M qualification. Recommend freeze Normal core and continue W2 real-IP, Fixed/Auto, Game; stage remains experimental.",
     "H2613 Normal W2 real IP business TCP to physical Winsock; DNS/TCP synthetic listener and other modes remain pending; not a whole feature retirement. DIP actual real-IP mixed proof and regular Normal regression pending.",
-    "H2618 restores optional built-in/manual CN-domain direct DNS only, implies real-IP China split, FakeIP never activated; actual Windows DNS/lifecycle/GUI verification pending."
+    "H2618 restores optional built-in/manual CN-domain direct DNS only, implies real-IP China split, FakeIP never activated; actual Windows DNS/lifecycle/GUI verification pending.",
+    "H2619 Normal DNS/GUI/RST business accepted on bb42f59; W3 Fixed/Auto/Game shared TCP and Direct wiring awaiting exact new build/business; physical NIC and formal qualification pending."
   ],
   "promotion": null
 }

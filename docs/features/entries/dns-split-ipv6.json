@@ -46,7 +46,9 @@
     "docs/decisions/M0-PLAN029B-OPTIONAL-SPLIT-FAKEIP-IPV6-20261116.md",
     "docs/devlog/M0/20261130-H2617-dns-split-ipv6-catalog-archive.json",
     "docs/devlog/M0/20261130-M0-H2617-REAL-IP-SETTINGS-AND-RESET.md",
-    "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md"
+    "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md",
+    "docs/evidence/M0/20261130-H2619-NORMAL-FINAL-REVIEW.json",
+    "docs/devlog/M0/20261130-M0-H2619-W3-WINDOWS-ALL-MODES.md"
   ],
   "verification": [
     {
@@ -87,7 +89,8 @@
   ],
   "limitations": [
     "Linux主动入站TCP未测；Game填充未接线；全宿主IPv6、P-B2和小TCP p99未验。",
-    "H2618 restores optional built-in/manual CN-domain direct DNS only, implies real-IP China split, FakeIP never activated; actual Windows DNS/lifecycle/GUI verification pending."
+    "H2618 restores optional built-in/manual CN-domain direct DNS only, implies real-IP China split, FakeIP never activated; actual Windows DNS/lifecycle/GUI verification pending.",
+    "H2619 Normal DNS/GUI/RST business accepted on bb42f59; W3 Fixed/Auto/Game shared TCP and Direct wiring awaiting exact new build/business; physical NIC and formal qualification pending."
   ],
   "promotion": null,
   "legacy_branch_reason": "历史分支登记"

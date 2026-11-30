@@ -1,0 +1,9 @@
+# H2619 — Normal final review and W3 Fixed/Auto/Game wiring
+
+H2618 exact bb42f59 build 383 tests, GUI 436 checks, DNS 10 exact (8 direct resolver,2 tunnel), 14 actual TCP destinations (8 Direct,6 Tunnel), no FakeIP; lifecycle actual remote RST and origin app-abort RST, half close, 75 same socket, 2 MBB promotions/retirements, active Stop and independent server Stop. Three ZIP CRC/SHA independently reviewed. Only lifecycle job red due fixture route cleanup RuntimeError(''); not a product business failure. Fixture-owned physical route absence not independently verified. Correct cleanup for future runs; no repeat of proven workload. Linux 11/11, maintenance and governance green. See docs/evidence/M0/20261130-H2619-NORMAL-FINAL-REVIEW.json. No old Normal pressure rerun.
+
+W3 connects same NormalTcp adapter to Fixed and Auto existing TX/RX and uses real fixed source payload cap (record payload minus existing 14B FEC source header). Game uses same TCP owner across group and lane promotion, existing GameAdapter offer/ID/M4 copied-prefix receipts, same per-turn attempted/unstaged accounting as Linux, same bounded Middle receive handoff, one Wintun writer, existing event/timer/flow lifecycle and Direct Winsock; no new worker, no outer TLS/AEAD/PN/FEC/scheduler changes. Fixed/Auto and Game business Direct no old NAT, DNS-only synthetic listener still retained. Six exact new-mode jobs: Fixed, Auto, Game2/4 off/fixed, 180s mixed 125M+125M TCP and 5M+5M UDP, real CN vs global DNS and actual IP paths, 30s actual MBB/slot rotation, full bytes/hash/EOF/Stop and fixture route readback. No CPU screening. New code not yet compiled/tested. No claims of full performance equivalence or physical NIC qualification, internal FakeIP deletion remains separate.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp","dns-split-ipv6"],"reason":"Extend shared Windows logical TCP and real-IP Direct to Fixed/Auto/Game; targeted real-mode validation."}
+```

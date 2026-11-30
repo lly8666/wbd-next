@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "source_sha": "bb42f59041b666e76f219037dbeabf39637e544c",
+  "result": "PARTIAL",
+  "scope": "Normal functional final review, not full package performance qualification",
+  "run": 46352770421,
+  "artifacts": [
+    {
+      "scene": "gui",
+      "id": 15347411621,
+      "sha256": "f37b5b87c2ae9c6fd22effbf4e2717ab99b806eea9567e620ad81837606fb1e7",
+      "crc_ok": true
+    },
+    {
+      "scene": "lifecycle",
+      "id": 15346743867,
+      "sha256": "1c519c9d76652e91bdbcc1c99f763034e0854ef0cce0943256f4c9f7436cf64a",
+      "crc_ok": true
+    },
+    {
+      "scene": "dns",
+      "id": 15346489693,
+      "sha256": "ad7c04b246fef90f45643b2e4bbd85d837e8a55a9e79ab664399f8dc3f335983",
+      "crc_ok": true
+    }
+  ],
+  "windows_tests": 383,
+  "gui_checks": 436,
+  "dns": {
+    "answers_exact": 10,
+    "cn_direct_dns": 8,
+    "global_tunnel_dns": 2,
+    "real_connections": 14,
+    "direct": 8,
+    "tunnel": 6,
+    "stop": true,
+    "fakeip": false
+  },
+  "lifecycle": {
+    "remote_reset": true,
+    "local_abort_origin_reset": true,
+    "half_close_exact": true,
+    "promotions": 2,
+    "retirements": 2,
+    "same_socket": 75,
+    "held_socket_closed": true,
+    "stop": true,
+    "fixture_route_cleanup_error": "RuntimeError('')",
+    "adjudication": "all product business assertions met; fixture physical route cleanup unverified; no repeat"
+  },
+  "linux_run": 46352770354,
+  "linux_jobs": 11,
+  "maintenance_run": 46352770342,
+  "maintenance": "PASS",
+  "governance_runs": [
+    46352770367,
+    46352811270
+  ],
+  "governance": "PASS",
+  "decision": "Freeze accepted Normal functional baseline; no repeat of passed DNS/GUI/RST/throughput; test only new modes. Physical NIC, formal CPU and internal FakeIP retirement not covered."
+}

@@ -361,7 +361,7 @@ func runM0NativeV4WindowsGame(
   if tcpErr=group.Plan029GameEnableNativeTCPAfterDefender(ctx,port);tcpErr!=nil{
    return errors.Join(fmt.Errorf("Game%d DNS/Direct TCP ENABLE: %w",count,tcpErr),stop())
   }
-  fmt.Printf("WBD_PLAN029B_GAME_NATIVE_DNS_TCP_ENABLED lanes=%d business_split=%t port=%d synthetic=%s owned_allow=1\n",count,gameSplit.RouteMode!=0,port,synthetic)
+  fmt.Printf("WBD_PLAN029B_GAME_NATIVE_DNS_TCP_ENABLED lanes=%d business_split=%t port=%d synthetic=%s owned_allow=1 direct_business_nat=0\n",count,gameSplit.RouteMode!=0,port,synthetic)
  }
  fmt.Printf("WBD_WINDOWS_GAME_NATIVE_APPLIED lanes=%d fec=%d tls=1 rust=1 native_os_wal=1\n",count,fecMode)
  fmt.Println("WBD_WINDOWS_OS_APPLIED")
