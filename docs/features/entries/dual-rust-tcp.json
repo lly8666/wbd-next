@@ -87,7 +87,8 @@
     "docs/devlog/M0/20261129-M0-H2595-W1-FIRST-RUN-TRIAGE.md",
     "docs/devlog/M0/20261129-M0-W1-WINDOWS-READY-BATCH-H2597.md",
     "docs/devlog/M0/20261129-M0-W1-FEEDBACK-FOCUS-H2599.md",
-    "docs/devlog/M0/20261129-M0-H2600-W1-FOCUSED-TRACE-REPAIR.md"
+    "docs/devlog/M0/20261129-M0-H2600-W1-FOCUSED-TRACE-REPAIR.md",
+    "docs/devlog/M0/20261130-M0-H2608-WINDOWS-INGRESS-PROBE-SCOPE.md"
   ],
   "verification": [
     {
@@ -173,7 +174,8 @@
     "H2595 exact 6beec94 Windows native 379/380, three W1 tests pass, existing FIN-WAIT-2 test clock underflow; release/pressure NOT_RUN; Linux native 376+8+1 per ISA and nine lane jobs CI success; no independent ZIP verification. Portable test-only correction pending.",
     "H2597 Windows ready-batch service correction and ACK submit receipt; real native AB pending; frozen Linux server unchanged.",
     "H2599 server input priority candidate and two independent focused feedback experiments pending; no new product acceptance.",
-    "H2600 H2599 Linux compile failure corrected at Game callers; W1 frozen comparator secret path corrected; 759 main ACK trace pairs, no new performance acceptance."
+    "H2600 H2599 Linux compile failure corrected at Game callers; W1 frozen comparator secret path corrected; 759 main ACK trace pairs, no new performance acceptance.",
+    "H2608 native filesystem 1/3/5% six exact legs; zero CPU skipped; Windows ingress pressure and probe scope experiment pending."
   ],
   "promotion": null
 }

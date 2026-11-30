@@ -31,7 +31,7 @@ pub(crate) struct ClientOwner{
     keys:HashMap<Tuple,u64>,flows:HashMap<u64,Entry>,
     deadlines:BTreeSet<(Instant,u64)>,parse_scratch:Segment,
     local_in:TcpWireCount,local_out:TcpWireCount,middle_in:TcpWireCount,middle_out:TcpWireCount,
-    probe_next:Option<Instant>,parity:bool,
+    probe_next:Option<Instant>,probe_port:Option<u16>,parity:bool,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
@@ -39,6 +39,7 @@ impl ClientOwner{
             deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
+            probe_port:std::env::var("WBD_M0_ACK_PROBE_PORT").ok().and_then(|s|s.parse().ok()),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0"))}
     }
     fn insert(&mut self,tuple:Tuple,flow:ClientFlow)->io::Result<()>{
@@ -128,11 +129,20 @@ impl ClientOwner{
         let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
         eprintln!("WBD_M0_TCP_OWNER wall_ns={} role={} flows={} deadlines={} local_in={:?} local_out={:?} middle_in={:?} middle_out={:?}",
             wall_ns,"client",self.flows.len(),self.deadlines.len(),self.local_in,self.local_out,self.middle_in,self.middle_out);
+        let started=Instant::now();
+        let mut sampled=0usize;
         for (&id,entry) in &self.flows {
+            // This is an experiment-only sampling selector, not a packet
+            // classifier or TCP owner policy. Aggregate wire counts above
+            // still include every flow.
+            if self.probe_port.is_some_and(|p|entry.tuple.dst.port()!=p){continue}
+            sampled+=1;
             eprintln!("WBD_M0_TCP_FLOW wall_ns={} id={} tuple={:?} interest={} deadline_in_us={:?}",
                 wall_ns,id,entry.tuple,0,entry.deadline.map(|d|d.saturating_duration_since(now).as_micros()));
             entry.flow.probe(id,wall_ns);
         }
+        eprintln!("WBD_M0_TCP_PROBE_COST wall_ns={} port={} sampled={} flows={} elapsed_us={}",
+            wall_ns,self.probe_port.unwrap_or(0),sampled,self.flows.len(),started.elapsed().as_micros());
     }
 
     pub(crate) fn service(&mut self,now:Instant)->io::Result<ClientOutput>{

@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "bdb6cc4f82f10328b4db115562041ad500e80a17",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run": 46329204221,
+  "scope": "Native filesystem WSL Windows same host A/B 180s; three lossy pairs, four zero CPU skips; no zero-loss or physical NIC qualification",
+  "product_sources": {
+    "A_windows": "569b51abe62c499e1ea7e2f4e232f205756a891f",
+    "A_linux": "5e1b68331a4b666287ee28219f30a6b7c70df0dd",
+    "B_windows": "a95a958fc6924875e405007a51b7b67348c7514b",
+    "B_linux": "f3cbdccc9b66d3df109d0374fa2be85946b873ea"
+  },
+  "artifacts": [
+    {
+      "id": 15336944470,
+      "sha256": "ef2b54cafd7a394eb1f47d6ce12b02a5d0a594f807e515de9ddffeb48f3d5c61"
+    },
+    {
+      "id": 15337137914,
+      "sha256": "8241262291690257d3540d9c9558c044887c12c3f59ef13403907ab1c0dcb98d"
+    },
+    {
+      "id": 15337632343,
+      "sha256": "07cec8c174d4e7a0a3e19472b66d40a469e29db9369403caa77a21e5a15493a9"
+    }
+  ],
+  "rows": [
+    {
+      "loss": 1,
+      "jitter": 0,
+      "A": 5.626163927272728,
+      "B": 209.08671985454544,
+      "Abytes": 249152640,
+      "Bbytes": 4470981760,
+      "Acpu": 67.62108911272662,
+      "Bcpu": 16.608665171535705,
+      "client_full": 205742,
+      "server_full": 0,
+      "ack_copied": 145653,
+      "client_log_lines": 51743,
+      "middle_info_samples": 3630,
+      "flow_ids": 140,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "server_storage": "ext2/ext3; export v9fs"
+    },
+    {
+      "loss": 3,
+      "jitter": 20,
+      "A": 6.696926545454546,
+      "B": 14.419050715151515,
+      "Abytes": 207733888,
+      "Bbytes": 308987008,
+      "Acpu": 106.55267890197293,
+      "Bcpu": 272.81518691785305,
+      "client_full": 5271,
+      "server_full": 0,
+      "ack_copied": 156590,
+      "client_log_lines": 222499,
+      "middle_info_samples": 15822,
+      "flow_ids": 182,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "server_storage": "ext2/ext3; export v9fs"
+    },
+    {
+      "loss": 5,
+      "jitter": 20,
+      "A": 5.054187927272728,
+      "B": 11.034241551515152,
+      "Abytes": 128763008,
+      "Bbytes": 248104064,
+      "Acpu": 82.51538983289903,
+      "Bcpu": 112.78547887763663,
+      "client_full": 0,
+      "server_full": 0,
+      "ack_copied": 129986,
+      "client_log_lines": 46232,
+      "middle_info_samples": 3229,
+      "flow_ids": 77,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "server_storage": "ext2/ext3; export v9fs"
+    }
+  ],
+  "findings": "All six exact actual business. B Windows authenticated ingress full 205742/5271/0, Linux ingress full0. B 1% main server SRTT ~401ms; 3/5 growth constrained with small receive window and retransmission, large diagnostic volume differs. No claim that logging causes ingress overflow; controlled same-binary scope pair needed.",
+  "limitations": "Single randomized pair per condition; zero CPU skipped; Windows CPU only, not total CPU; no Direct/FakeIP qualification; no physical NIC."
+}

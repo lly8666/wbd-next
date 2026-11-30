@@ -200,7 +200,7 @@ if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal":
     SECONDS=180
     base=dict(isolate=True,rcvbuf=67108864,sndbuf=16777216,streams=1,profile=-1,mtu=1460,delay=200)
     replica=os.environ["H2478_REPLICA"]
-    loss={"L1":1,"L3":3,"L5":5,"W1":1,"W0":1}.get(replica,0)
+    loss={"L1":1,"L3":3,"L5":5,"W1":1,"W0":1,"P3":3}.get(replica,0)
     jitter=20 if loss in (3,5) else 0
     name="normal-down250" if not loss else f"normal-loss{loss}"+("-jitter20" if jitter else "")+"-down250"
     work=dict(name=name,direction="down",rate=250,loss=loss,jitter_ms=jitter)
@@ -212,6 +212,12 @@ if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal":
         name="normal-zero-server-service"
         CASES=[dict(base,**work,arm=arm,group=name,budget=work["rate"],
                     path_mode="rust",server_variant="frozen" if arm=="A" else "candidate")
+               for arm in "AB"]
+    elif replica=="P3":
+        # Same new Windows binary and frozen Linux server. Only the
+        # Windows experiment probe selector differs.
+        CASES=[dict(base,**work,arm=arm,group="normal-loss3-probe-scope",budget=work["rate"],
+                    path_mode="rust",server_variant="frozen",probe_all=arm=="A")
                for arm in "AB"]
     elif replica in ("W1","W0"):
         # A 40-second causal trace, NOT a performance qualification pair.

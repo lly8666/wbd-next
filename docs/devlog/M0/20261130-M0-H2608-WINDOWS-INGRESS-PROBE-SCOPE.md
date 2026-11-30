@@ -1,0 +1,9 @@
+# H2608 — accept native-filesystem lossy business; isolate Windows probe load
+
+Run46329204221 fixture bdb6cc4: all three lossy pairs MEASURED_EXACT, full hash/bytes/both EOF/Stop, actual native fs ext2/ext3 and export v9fs; A/B Mbps5.626/209.087,6.697/14.419,5.054/11.034. B Windows CPU s/GiB16.609/272.815/112.785 vs A67.621/106.553/82.515. All 4 zero CPU skips, coverage red, not a zero functional failure. Three raw ZIP CRC/SHA checked. See docs/evidence/M0/20261130-H2608-WINDOWS-NATIVE-FS-AB.json. B Windows authenticated Middle ingress full205742/5271/0; Linux full0. B main server SRTT ~401ms at1%; 3/5% small receive window and heavy retransmission, no proof of same root. Client log lines51743/222499/46232, mostly synchronous per-flow periodic probes; 140/182/77 observed flow IDs. Do not assume all background flows DNS; no proof probes cause ingress drops. 
+
+Use optional experiment-only destination-port selector for ClientOwner full per-flow sample, retaining aggregate all-flow wire/owner probes and detailed main port5400 BBR/RACK/SACK/RTT/window. Measure actual elapsed probe time and sampled count at existing cadence, no new worker/deadline. Windows fixture sets selector; ordinary product/old Linux server unchanged. At existing inbox batch transfer expose length/peak/full, no cap or drop policy changes. P3 same-host same new Windows release and frozen Linux server, 3%+20ms each way, 180s A(full probes)/B(main only) distinguishes diagnostic load; no causal result yet. Default AB 0/1/3/5 parallel still uses frozen Linux B and old BBR A, add Z0 zero-loss causal-only runner even if CPU noneligible, formal 9V45 gate unchanged. No new algorithm/outer changes; no Direct/FakeIP completion. 
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Retain full primary-flow measurements while limiting opt-in Windows per-flow probe volume; report existing ingress occupancy and probe cost; performance pending."}
+```

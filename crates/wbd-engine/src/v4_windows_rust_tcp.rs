@@ -20,7 +20,7 @@ fn attempt(packet:&[u8],at:Instant)->Option<Attempt>{
 struct Inbox{
     middle:VecDeque<Vec<u8>>,
     local:Vec<Attempt>,
-    dropped:u64,
+    dropped:u64,peak:usize,
 }
 type SharedInbox=Arc<Mutex<Inbox>>;
 
@@ -133,13 +133,13 @@ impl NormalTcp{
     pub(super) fn pump(&mut self,send:&SyncSender<Vec<u8>>,wake:&WakeEvent)->Result<bool,i32>{
         let mut progressed=self.flush_local(send,wake)?;
         // One batch ownership transfer, not one lock/notification per packet.
-        let receipts={
+        let (receipts,ingress_len,ingress_peak,ingress_full)={
             let mut inq=self.inbox.lock().map_err(|_|BAD_STAGE)?;
             if self.middle_ready.is_empty(){
                 let n=inq.middle.len().min(INPUT_TURN);
                 self.middle_ready.extend(inq.middle.drain(..n));
             }
-            std::mem::take(&mut inq.local)
+            (std::mem::take(&mut inq.local),inq.middle.len(),inq.peak,inq.dropped)
         };
         for a in receipts{
             self.local_attempts+=1;
@@ -165,9 +165,9 @@ impl NormalTcp{
         if self.probe_next.is_some_and(|d|Instant::now()>=d){
             let now=Instant::now();self.probe_next=Some(now+Duration::from_secs(1));
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-            eprintln!("WBD_WIN_TCP_SERVICE wall_ns={} ack_attempts={} ack_copied={} batches={} packets={} batch_max={} local_pending={} tunnel_pending={} middle_ready={}",
+            eprintln!("WBD_WIN_TCP_SERVICE wall_ns={} ack_attempts={} ack_copied={} batches={} packets={} batch_max={} local_pending={} tunnel_pending={} middle_ready={} ingress_len={} ingress_peak={} ingress_full={}",
                 wall_ns,self.middle_ack_attempts,self.middle_ack_copied,self.middle_batch_count,self.middle_batch_packets,self.middle_batch_max,
-                self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len());
+                self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len(),ingress_len,ingress_peak,ingress_full);
         }
         Ok(progressed)
     }
@@ -209,6 +209,7 @@ impl TcpRx{
         let n=self.middle.len().min(INGRESS_CAP.saturating_sub(q.middle.len()));
         let lost=self.middle.len()-n;
         q.dropped+=lost as u64;q.middle.extend(self.middle.drain(..n));self.middle.clear();
+        q.peak=q.peak.max(q.middle.len());
         q.local.append(&mut self.local);drop(q);
         wake.wake().map_err(|_|BAD_STAGE)
     }

@@ -105,7 +105,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        replica: ${{ fromJSON(contains(github.event.head_commit.message, '[feedback-reuse]') && '["Q0A","Q0B","Q0D","W0"]' || contains(github.event.head_commit.message, '[feedback-focus]') && '["Q0A","Q0B","Q0C","W1"]' || '["A","B","C","D","L1","L3","L5"]') }}
+        replica: ${{ fromJSON(contains(github.event.head_commit.message, '[feedback-reuse]') && '["Q0A","Q0B","Q0D","W0"]' || contains(github.event.head_commit.message, '[feedback-focus]') && '["Q0A","Q0B","Q0C","W1"]' || '["A","B","C","D","Z0","L1","L3","L5","P3"]') }}
     runs-on: windows-2025
     timeout-minutes: 35
     env:
@@ -137,12 +137,12 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: 'h2476-cpu-gate-${{ matrix.replica }}', path: h2442-out/cpu-gate.json, if-no-files-found: error, retention-days: 14}
       - name: Fetch pinned driver installer package only
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3') }}
         shell: bash
         run: |
           gh run download 45914310196 -R "$GITHUB_REPOSITORY" -n winxdp-release -D xdp-build
       - name: Validate comparison fixture syntax
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3') }}
         shell: pwsh
         run: |
           python -m py_compile tools/m0_winxdp_pressure_client.py tools/m0_winxdp_pressure_server.py tools/m0_winxdp_pressure_tcp.py tools/m0_winxdp_pressure_profile.py tools/m0_w1_frozen_linux_trace.py tools/m0_dual_rust_tcp_local.py
@@ -150,12 +150,12 @@ jobs:
           python tools/test_m0_winxdp_pressure_tcp_drain.py
           if($LASTEXITCODE -ne 0){throw 'TCP fixture drain regression'}
       - name: Fetch exact frozen Linux x86_64 product for local WSL server
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3') }}
         shell: bash
         env:
           WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
         run: |
-          if [[ "$H2478_REPLICA" != Q0* && "$H2478_REPLICA" != W1 && "$H2478_REPLICA" != W0 ]]; then
+          if [[ "$H2478_REPLICA" != Q0* && "$H2478_REPLICA" != W1 && "$H2478_REPLICA" != W0 && "$H2478_REPLICA" != P3 ]]; then
             GITHUB_SHA=26b11e2da236e909b73f461964c52d5a86d42dca bash tools/m0_h2476_fetch_frozen_linux.sh
             cp -a linux-plan029-public-bundle linux-product
           fi
@@ -167,7 +167,7 @@ jobs:
           python -c 'import json; m=json.load(open("linux-dual-tcp-bundle/manifest.json")); assert m["source_sha"]=="f3cbdccc9b66d3df109d0374fa2be85946b873ea" and m["architecture"]=="x86_64"'
           cp linux-dual-tcp-bundle/manifest.json h2439-out/dual-server-manifest.json
       - name: Reuse exact x86 native candidate from concurrent Linux regression
-        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'Q0D') && startsWith(matrix.replica, 'Q0') }}
+        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3') && startsWith(matrix.replica, 'Q0') }}
         shell: bash
         timeout-minutes: 12
         run: |
@@ -195,7 +195,7 @@ jobs:
           python -c 'import os,json; m=json.load(open("linux-dual-tcp-candidate/manifest.json")); assert m["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"] and m["architecture"]=="x86_64"'
           cp linux-dual-tcp-candidate/manifest.json h2439-out/candidate-server-manifest.json
       - name: WSL stage 1 - bounded distro inventory
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3') }}
         id: wsl_inventory
         shell: pwsh
         timeout-minutes: 2
@@ -211,7 +211,7 @@ jobs:
           "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
       - name: WSL stage 2 - official pinned image download
-        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D')) && steps.wsl_inventory.outputs.needs_import == 'true' }}
+        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3')) && steps.wsl_inventory.outputs.needs_import == 'true' }}
         shell: pwsh
         timeout-minutes: 4
         run: |
@@ -231,7 +231,7 @@ jobs:
           python -u tools/m0_h2476_import_wsl.py
           if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
       - name: WSL stage 4 - bounded guest network startup
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3') }}
         shell: pwsh
         timeout-minutes: 2
         run: |
@@ -248,7 +248,7 @@ jobs:
           $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
           Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
       - name: Prepare real WSL kernel tools
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3') }}
         shell: pwsh
         timeout-minutes: 5
         run: |
@@ -257,7 +257,7 @@ jobs:
           & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool)'
           if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
       - name: Extract final portable package and run the real bundled installer
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3') }}
         shell: pwsh
         timeout-minutes: 10
         run: |
@@ -293,7 +293,7 @@ jobs:
           }
           if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: ${{ env.REUSE_FEEDBACK != 'true' && (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1') }}
+        if: ${{ env.REUSE_FEEDBACK != 'true' && (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1' || matrix.replica == 'Z0' || matrix.replica == 'P3') }}
         with: {name: winxdp-current-ab-build, path: current-ab}
       - name: Consume already-tested Windows release without rebuilding
         if: ${{ env.REUSE_FEEDBACK == 'true' && (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'Q0D' || matrix.replica == 'W0') }}
@@ -304,11 +304,11 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46286822341/artifacts" --jq '.artifacts[] | select(.name=="winxdp-current-ab-build" and .expired==false) | .id')" = 15319804438
           gh run download 46286822341 -R "$GITHUB_REPOSITORY" -n winxdp-current-ab-build -D current-ab
       - name: Verify and stage frozen WinXDP A and current native TCP B
-        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D') }}
+        if: ${{ steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3') }}
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $focus=$env:H2478_REPLICA -like 'Q0*' -or $env:H2478_REPLICA -in @('W1','W0')
+          $focus=$env:H2478_REPLICA -like 'Q0*' -or $env:H2478_REPLICA -in @('W1','W0','P3')
           if(-not $focus){
           gh run download 46097895116 -R $env:GITHUB_REPOSITORY -n winxdp-current-ab-build -D old-xdp
           if($LASTEXITCODE -ne 0){throw 'frozen WinXDP A unavailable'}
@@ -337,7 +337,7 @@ jobs:
       - name: Real Normal pair or 40-second feedback trace
         id: native_pressure
         shell: pwsh
-        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D')) }}
+        if: ${{ (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || (matrix.replica == 'W1' || matrix.replica == 'W0' || matrix.replica == 'Q0D' || matrix.replica == 'Z0' || matrix.replica == 'P3')) }}
         timeout-minutes: 18
         run: |
           $ErrorActionPreference='Stop'
@@ -494,6 +494,10 @@ jobs:
               if len(summaries)!=1:continue
               summary=json.loads(summaries[0].read_text())
               if summary.get("tested_release")!=expected:continue
+              if root.name.endswith("-P3"):
+                  rows=summary["rows"]
+                  print("W1_PROBE_SCOPE_CAUSAL "+json.dumps({"runner":root.name,"rows":[{k:x.get(k) for k in ("arm","rx_mbps","pressure_valid","cpu_s_per_gib","native_tcp","tcp_probe_cost","server_identity","binary_identity")} for x in rows]}))
+                  continue
               if focus and root.name.endswith(("-W1","-W0")):
                   rows=summary.get("rows",[])
                   ref=next(iter(root.rglob("linux-reference/result.json")),None)
