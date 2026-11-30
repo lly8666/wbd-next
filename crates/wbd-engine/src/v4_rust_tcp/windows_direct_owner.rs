@@ -3,13 +3,13 @@
 //! Wintun writer as tunnel TCP; no synthetic address/listener or NAT.
 use std::{collections::{BTreeSet,HashMap,VecDeque},io,net::Ipv4Addr,os::windows::io::AsRawSocket,time::{Duration,Instant}};
 use super::{flow::{ServerFlow,Interest},ipv4::{self,Packet,Tuple},pktkit::vtcp::{flags,Segment}};
-use wbd_platform::windows_direct_tcp::{PhysicalTcpSocket,ConnectProgress,SocketReadiness,EVENT_CONNECT,TCP_EVENT_SHARDS};
+use wbd_platform::windows_direct_tcp::{PhysicalTcpSocket,ConnectProgress,SocketReadiness,EVENT_CONNECT,TCP_EVENT_SHARDS,set_abortive_close};
 enum Phase{Connecting{socket:PhysicalTcpSocket,syn:Packet,until:Instant},Active(ServerFlow)}
 impl Phase{
     fn socket(&self)->usize{match self{Self::Connecting{socket,..}=>socket.raw_socket(),Self::Active(f)=>f.socket().as_raw_socket() as usize}}
     fn deadline(&self)->Option<Instant>{match self{Self::Connecting{until,..}=>Some(*until),Self::Active(f)=>f.next_deadline()}}
 }
-struct Entry{phase:Phase,deadline:Option<Instant>,queued:bool}
+struct Entry{phase:Phase,deadline:Option<Instant>,queued:bool,socket_error:i32}
 pub(crate) struct DirectOwner{
     mtu:u16,source:Ipv4Addr,ifindex:u32,hard:usize,
     events:SocketReadiness,flows:HashMap<Tuple,Entry>,shards:[BTreeSet<Tuple>;TCP_EVENT_SHARDS],
@@ -47,6 +47,15 @@ impl DirectOwner{
             // Remove the old ready identity before a new SYN can reuse
             // the same app tuple; at most one ticket per live flow.
             if e.queued{self.ready.retain(|k|*k!=key);}
+            if let Phase::Active(f)=&e.phase{
+                if f.direct_abnormal_end(){
+                    // Only an abnormal app-facing termination takes this path.
+                    // A normal FIN/TIME_WAIT retains the default close semantics.
+                    if let Err(err)=set_abortive_close(f.socket()){
+                        eprintln!("WBD_WIN_RUST_DIRECT_ABORT_ERROR {err:?}");
+                    }
+                }
+            }
             self.retired+=1;
         }
     }
@@ -54,9 +63,12 @@ impl DirectOwner{
         let mut first=true;
         let mut keys=Vec::new();
         for &key in &self.shards[shard]{
-            let mask=self.events.take(self.flows[&key].phase.socket(),shard,first).map_err(|_|ioerr())?;
+            let (mask,error)=self.events.take_with_error(self.flows[&key].phase.socket(),shard,first).map_err(|_|ioerr())?;
             first=false;
-            if mask!=0{keys.push(key);}
+            if mask!=0{
+                if error!=0{self.flows.get_mut(&key).unwrap().socket_error=error;}
+                keys.push(key);
+            }
         }
         if first{self.events.clear_unused(shard).map_err(|_|ioerr())?;}
         for key in keys{self.queue(key);}
@@ -88,7 +100,7 @@ impl DirectOwner{
                             self.failed+=1;out.push(ipv4::reset_for(&p,self.mtu)?);
                         }else{
                             self.opened+=1;
-                            self.flows.insert(key,Entry{phase:Phase::Connecting{socket,syn:p,until:Instant::now()+Duration::from_secs(30)},deadline:None,queued:false});
+                            self.flows.insert(key,Entry{phase:Phase::Connecting{socket,syn:p,until:Instant::now()+Duration::from_secs(30)},deadline:None,queued:false,socket_error:0});
                             self.shards[Self::shard(key)].insert(key);
                             self.refresh(key);self.queue(key);
                             return Ok(out)
@@ -136,7 +148,8 @@ impl DirectOwner{
             let mut again=false;let mut dead=false;
             match e.phase{
                 Phase::Connecting{mut socket,syn,until}=>{
-                    match socket.poll_connected(){
+                    let progress=if e.socket_error!=0{Err(wbd_platform::windows_direct_tcp::DirectTcpError::SocketConnect(e.socket_error))}else{socket.poll_connected()};
+                    match progress{
                         Ok(ConnectProgress::Connected)=>{
                             let stream=socket.into_connected_stream().map_err(|_|ioerr())?;
                             let (flow,packets)=ServerFlow::with_connected_direct(&syn,self.mtu,stream)?;
@@ -152,7 +165,9 @@ impl DirectOwner{
                 },
                 Phase::Active(mut f)=>{
                     let interest=f.interest();let credit=f.direct_io_credit();
-                    let packets=f.on_socket_ready(interest.read,interest.write,&mut self.scratch)?;
+                    let packets=if e.socket_error!=0{f.direct_socket_error()?}
+                        else{f.on_socket_ready(interest.read,interest.write,&mut self.scratch)?};
+                    e.socket_error=0;
                     again=!packets.is_empty()||credit!=f.direct_io_credit()||interest!=f.interest();
                     out.extend(packets);e.phase=Phase::Active(f);
                 }

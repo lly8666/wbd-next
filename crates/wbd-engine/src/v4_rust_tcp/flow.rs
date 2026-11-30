@@ -334,6 +334,14 @@ impl ServerFlow {
     }
     pub(crate) fn next_deadline(&self) -> Option<Instant> { self.middle.deadline() }
     pub(crate) fn finished(&self) -> bool { self.middle.conn.is_closed() }
+    #[cfg(target_os="windows")]
+    pub(super) fn direct_abnormal_end(&self)->bool{self.middle.conn.abnormal_end()}
+    #[cfg(target_os="windows")]
+    pub(super) fn direct_socket_error(&mut self)->io::Result<Packets>{
+        let mut out=Vec::new();
+        self.middle.abort(&mut out)?;
+        Ok(out)
+    }
     pub(crate) fn tick(&mut self, now: Instant) -> io::Result<Packets> {
         self.middle.conn.begin_native_turn();let mut out = Vec::new();
         self.middle.tick(now, &mut out)?;

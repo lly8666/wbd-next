@@ -106,6 +106,14 @@ mod win{
         }
     }
     fn last()->i32{unsafe{WSAGetLastError()}}
+    /// An accepted application RST must not turn into an orderly kernel FIN.
+    /// Windows struct linger consists of two unsigned shorts.
+    pub fn set_abortive_close(stream:&TcpStream)->std::io::Result<()>{
+        let linger=[1u16,0u16];
+        let rc=unsafe{setsockopt(stream.as_raw_socket() as usize,0xffff,0x0080,
+            linger.as_ptr().cast(),4)};
+        if rc==0{Ok(())}else{Err(std::io::Error::from_raw_os_error(last()))}
+    }
     /// Shared wake shards, not one event or thread per flow. The original
     /// Rust TX owns all 16 event handles and polls socket events only for
     /// the signaled shard. Drop comes after owned sockets close.
@@ -140,14 +148,21 @@ mod win{
         /// wake in the middle of the scan. No lost FD_READ/FD_ACCEPT edges.
         pub fn take(&self,socket:usize,shard:usize,reset:bool)
             ->Result<i32,DirectTcpError>{
+            self.take_with_error(socket,shard,reset).map(|(mask,_)|mask)
+        }
+        /// Preserve the actual per-event error for the Rust Direct endpoint.
+        /// EnumNetworkEvents consumes this record, so SO_ERROR alone is insufficient.
+        pub fn take_with_error(&self,socket:usize,shard:usize,reset:bool)
+            ->Result<(i32,i32),DirectTcpError>{
             let mut item=WsaNetworkEvents{mask:0,errors:[0;10]};
             let event=if reset{self.events[shard]}else{0};
             if unsafe{WSAEnumNetworkEvents(socket,event,&mut item)}!=0{
                 return Err(DirectTcpError::SocketEvent(last()))
             }
-            // A reported socket error is still actionable by the owner
-            // via its existing nonblocking connect/read/write error path.
-            Ok(item.mask)
+            let error=item.errors.iter().enumerate()
+                .find(|(i,e)|item.mask&(1i32<<i)!=0&&**e!=0)
+                .map_or(0,|(_,e)|*e);
+            Ok((item.mask,error))
         }
         pub fn clear_unused(&self,shard:usize)->Result<(),DirectTcpError>{
             if unsafe{WSAResetEvent(self.events[shard])}==0{
@@ -309,7 +324,7 @@ mod win{
     }
 }
 #[cfg(target_os="windows")]
-pub use win::{PhysicalTcpSocket,open_kernel_tcp_listener,SocketReadiness,TCP_EVENT_SHARDS,
+pub use win::{PhysicalTcpSocket,open_kernel_tcp_listener,SocketReadiness,TCP_EVENT_SHARDS,set_abortive_close,
     EVENT_ACCEPT,EVENT_CONNECT,EVENT_READ,EVENT_WRITE,
     EVENT_CONNECTED,EVENT_CLOSED};
 

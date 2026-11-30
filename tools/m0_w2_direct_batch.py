@@ -58,6 +58,9 @@ class Peer(socketserver.BaseRequestHandler):
                 row.update(kind="echo",bytes=n,sha256=digest(data),eof=eof,token=data[:16].hex())
             elif op==b"R":
                 row.update(kind="remote_reset");s.setsockopt(socket.SOL_SOCKET,socket.SO_LINGER,struct.pack("ii",1,0))
+                # socketserver.shutdown_request normally sends FIN before close.
+                # Close here with linger=0 so the peer sees an actual RST.
+                s.close();row["abortive_close"]=True
             elif op==b"A":
                 row.update(kind="local_abort");s.sendall(b"R")
                 try:row["eof"]=s.recv(1)==b""
@@ -264,7 +267,7 @@ def evaluate(row,peers,physical):
         dns=[p for p in peers if p.get("kind")=="dns"]
         ok=len(data["dns"])==8 and all(x["exact"] and any(p["protocol"]==x["protocol"] and p["query"][4:]==x["query"][4:] and p["answer"][4:]==x["answer"][4:] for p in dns) for x in data["dns"]) and echoes(data["echoes"])
     else:
-        ok=echoes(data["echoes"]) and data["remote_reset"] and data["local_abort"] and data["rotation_same_socket"] and data.get("stop_socket_closed") and row.get("rotation_promoted",0)>0 and row.get("rotation_retired",0)>0 and any(p.get("kind")=="local_abort" and (p.get("eof") or p.get("reset")) for p in direct)
+        ok=echoes(data["echoes"]) and data["remote_reset"] and data["local_abort"] and data["rotation_same_socket"] and data.get("stop_socket_closed") and row.get("rotation_promoted",0)>0 and row.get("rotation_retired",0)>0 and any(p.get("kind")=="local_abort" and p.get("reset") is True for p in direct) and any(p.get("kind")=="remote_reset" and p.get("abortive_close") is True for p in direct)
     # Proof comes from independent real peer socket identity, not the app's selected IP alone.
     return bool(ok and direct and all(p.get("peer")==physical for p in direct) and all(p.get("peer")!=physical for p in tunnel))
 def windows():
@@ -299,8 +302,11 @@ def windows():
                     route=d/"route-key.hex";route.write_text(hashlib.sha256(("H2442-TEST-ONLY/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_SHA"]).encode()).hexdigest()+"\n")
                     cn=d/"cn.txt";cn.write_text(DIRECT+"/32\n");domains=d/"cn-domains.txt";domains.write_text("cn\n")
                     env=os.environ.copy();env["WBD_PLAN029_NATIVE_V3_TRIAL"]="1";env["WBD_PLAN029_CN_RULES_FILE"]=str(domains)
+                    if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
+                        env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     env.pop("WBD_M0_ACK_PROBE",None);env.pop("WBD_M0_TRACE_RETRANS",None)
                     args=[str(h.BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port",str(41031+2*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(h.SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4",LEASE+"/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1460","--lanes","1","--fec-mode","off","--fec-parity","0","--fec.mode","off","--fec.profile","light","--route-mode","bypass-lan-cn","--china-ip-file",str(cn),"--dns4",DNS,"--outer-repair","on"]
+                    if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":args+=["--split-enable=true"]
                     if SCENE=="lifecycle":args+=["--rotate-min","30s","--rotate-max","30s"]
                     oldphysical=h.route_for(TUNNEL)
                     f=(d/"client.log").open("w");p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=h.BIN,env=env)
@@ -343,6 +349,9 @@ def windows():
                     event.set();sampler.join(5);f.close()
                     s=(d/"client.log").read_text(errors="replace")
                     row["stop"]=p.returncode==0 and "WBD_WINDOWS_NATIVE_DISCONNECTED_V1" in s
+                    if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
+                        row["retired_policy"]=("cn_domain_fakeip=false" in s and "domain_bytes=0" in s and not (d/"owned-wal.json.n4-fakeip-journal").exists())
+                        if not row["retired_policy"]:row["policy_error"]="unexpected retired configuration"
                     row["old_nat"]="WBD_PLAN029_NATIVE_DIRECT_TCP_ENABLED_COLD" in s
                     row["new_rust"]="WBD_PLAN029B_PUBLIC_DNS_TCP_ONLY_ENABLED_COLD" in s and "WBD_WIN_RUST_DIRECT_STOP " in s
                     row["direct_stop"]=[x for x in s.splitlines() if "WBD_WIN_RUST_DIRECT_STOP " in x]
@@ -367,7 +376,11 @@ def windows():
                             row["product_cpu_sample_seconds"]=samples[-1]["monotonic_s"]-samples[0]["monotonic_s"]
                             row["peak_rss"]=max(x["working_set_bytes"] for x in samples)
                 try:
-                    if held is not None:h.unpin_underlay([x for x in isolated if x[0].endswith("/32")])
+                    if held is not None:
+                        # Stop removes its Wintun interface/route. Check actual
+                        # route presence instead of failing cleanup on absence.
+                        for prefix,idx,hop in reversed([x for x in isolated if x[0].endswith("/32")]):
+                            h.ps(f"Get-NetRoute -DestinationPrefix '{prefix}' -InterfaceIndex {idx} -NextHop '{hop}' -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false")
                     h.unpin_underlay([x for x in isolated if x[0].endswith("/2")]);h.unpin_underlay(owned)
                 except Exception as e:row["route_cleanup_error"]=repr(e)
                 if started:
