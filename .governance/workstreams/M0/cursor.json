@@ -4,25 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2613,
-  "checkpoint_sha": "405081635392e7dff3e33b409a7a673ac04cfe7d",
+  "sequence": 2614,
+  "checkpoint_sha": "9b2d4fd59a0dac7315cd357bf2e040e8a7155e61",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "读取4050816精确源码的Windows W1+DIP及maintenance/Linux回归Actions；检查Go/Rust编译、DIP真实Wintun输入/物理源地址/双向1MiB SHA/FIN/Stop和180s tunnel exact、原Normal零损与弱网，先修实际失败再继续DNS真实A/AAAA/CNAME及UDP/旧DNS TCP listener退役，后接Fixed/Auto/Game。正式9V45 CPU/650M/物理资格不混淆。",
+  "next_action": "先复核L3D最终基础设施状态和独立业务覆盖；不重复整矩阵。补真正同VM物理/历史NAT/新Rust Direct长吞吐、上下双向、小流及并发延迟/CPU与Tunnel UDP混合，真实DNS A/CNAME/multi-A/境外解析与TCP/UDP分流验证后推进旧DNS listener/FakeIP退役及其余模式。",
   "unverified": true,
-  "last_tested_source": "2029c51ad2bf911e980dba22c3c092080925c00d",
+  "last_tested_source": "405081635392e7dff3e33b409a7a673ac04cfe7d",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2612-WINDOWS-NORMAL-STAGE-ACCEPTANCE.json",
-    "docs/evidence/M0/20261130-H2611-WINDOWS-LINUX-CROSS-AND-MONITOR.json"
+    "docs/evidence/M0/20261130-H2614-W2-FIRST-REAL-IP-MIXED.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2614-W2-FIRST-MIXED-ACCEPTANCE.md",
     "docs/devlog/M0/20261130-M0-H2613-W2-REAL-IP-DIRECT.md",
-    "docs/devlog/M0/20261130-M0-H2612-WINDOWS-NORMAL-STAGE-CLOSE.md",
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2613 Normal真实IP TCP Direct初次接入共享Rust Endpoint/ServerFlow与已有物理Winsock/事件，普通DNS不载入域名表或分配FakeIP；DNS专用synthetic listener、UDP/GUI完整退役及Fixed/Auto/Game待验。9dec07c Windows 46343206029装配旧blob pin失败未编译、maintenance 831/832，scope绿；0e09a66三精确pin修复，4050816测试触发及非CN cold probe修正，无业务结论。前次验收source仍2029c51；活动feature card压缩并保留完整归档。"
+  "partial_summary": "H2614 W2 DIP real Wintun/physical Winsock Direct 1MiB双向exact/FIN/自然退役1/1/0，Tunnel 5.10GB/230.870Mbps exact Stop; 383/383 Release及治理绿，实际13 B legs全exact，旧A两组尾部不完整；L3D仍卡WSL import，coverage未结。零损9V45 CPU中位6.146/10.967，B高78%；DIP Windows/Linux ingress full1011/14901，Direct吞吐/独立CPU未测。"
 }
