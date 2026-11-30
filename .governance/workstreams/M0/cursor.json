@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2619,
-  "checkpoint_sha": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "sequence": 2620,
+  "checkpoint_sha": "d6651d1e05fee375fd423ed7a289725e4d61bca5",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收exact6c2aff0 Windows46355422426 build及fixed/auto/game2off/game2fixed/game4off/game4fixed六组原始业务、DNS/真实peer、FEC mode/MTU、TCP尝试和M4复制/ingress、UDP计数、rotation、Stop/fixture route readback；Linux/maintenance/governance按真实结果。假红仅记录不重测，真红定点修复；未验不晋级。Normal bb42f59性能/GUI/DNS/RST不重复。待内部FakeIP物理删除、DNS专用listener、正式CPU及物理NIC资格。",
+  "next_action": "验收46357384275每个exact产品/fixture artifact、Game同机两arm真实时间序列及Linux raw_route/route monitor/Health/MTU/换代，区分WSL underlay与产品错误，确定根因后窄修并定点重测；Fixed UDP缺口/Auto全部client hash回执；仅在必要时同源Linux native causal或一次性错误分类，禁止未证修改冻结Linux及盲目增队列/延Health。Normal DNS/GUI/RST与已验性能不重复；W3未收口，内部FakeIP物理删除和DNS专用listener另待。",
   "unverified": true,
-  "last_tested_source": "bb42f59041b666e76f219037dbeabf39637e544c",
+  "last_tested_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2619-NORMAL-FINAL-REVIEW.json"
+    "docs/evidence/M0/20261130-H2620-W3-FIRST-REVIEW.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2620-GAME-RAW-ROUTE-DIAGNOSIS.md",
     "docs/devlog/M0/20261130-M0-H2619-W3-WINDOWS-ALL-MODES.md",
-    "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md",
-    "docs/devlog/M0/20261130-M0-H2616-DIRECT-BATCH-ACCEPTANCE.md"
+    "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2619验收bb42f59 Windows383/383、GUI436、DNS10 exact及14真实连接、双向RST/FIN/75次同连接/MBB2/Stop通过，唯一lifecycle红为fixture清路由错误，物理route cleanup未证；不重跑已验。Linux11/11与maintenance/governance绿。6c2aff0已推W3 Fixed/Auto/Game公共逻辑TCP+真实IP Direct，Game同现有offer ID与实际M4 accepted-prefix，原RX唯一Wintun，原FEC/TLS调度不动；Windows46355422426构建中，六模式180s混合+DNS+30s换代，Linux46355422396/maintenance46355422409/governance46355422419已启动，未验。"
+  "partial_summary": "H2620 run46355422426六原始ZIP CRC/SHA核验；Windows build/Linux11/maintenance/governance绿。Fixed双TCP exact5.6258GB/DNS10+14连接/Direct UDP112490 exact/6晋升5退役/Stop，Tunnel UDP缺377；Auto夹具negative sleep丢掉client结果，origin双TCP EOF不能替代hash；Game2off Direct/DNS exact，Tunnel约129.6s停流，四Game peer-dead，Linux raw_route分别63756/261085/4750171/3696844，三模式零晋升仍失败，未证原始errno与根因。全六fixture route cleanup未证明，eth0前后UP/1500。d6651d1仅修夹具与诊断，同一冻结Win6c2aff0/Linux f3cbdcc复用，run46357384275六jobs（四Game同机有/无换代180s，Fixed缺UDP、Auto缺回执），不重复已验DNS，保存独立结果/UDP十秒计数/实际接收缓存/被动WSL route monitor与前后快照。未改生产、未延Health。"
 }
