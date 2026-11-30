@@ -33,7 +33,7 @@ permissions:
   actions: read
 jobs:
   native:
-    if: ${{ !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]'))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[qos-baseline-only]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]'))) }}
     strategy:
       fail-fast: false
       matrix:

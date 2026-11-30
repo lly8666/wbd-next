@@ -29,7 +29,8 @@
   "doc_refs": [
     "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS.md",
     "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ADMISSION-TEST-FIX.md",
-    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-RUNTIME-REVIEW.md"
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-RUNTIME-REVIEW.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ABBA-CLOSEOUT.md"
   ],
   "verification": [
     {
@@ -66,6 +67,20 @@
       "status": "FAIL",
       "source_sha": "2680cbc862719b74d4fe2570b567346834443399",
       "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-RUNTIME-RESULT.json"
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "All original mode rotation cases qualified across two runs; Fixed6 false red due one interleaved log, remaining checks independently recovered",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-ABBA-RESULT.json"
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Same-host fair/strict ABBA Normal and Game4 Maximum; all exact TCP and UDP delivery, similar throughput and CPU; not legacy cost",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-ABBA-RESULT.json"
     }
   ],
   "limitations": [

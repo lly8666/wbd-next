@@ -1,0 +1,74 @@
+name: M0 Linux QoS baseline cost ABBA
+on:
+  push:
+    branches: [experiment/m0-linux-client-qos]
+    paths:
+      - '.github/workflows/qa-m0-linux-client-qos-baseline.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64, mode: normal, fec: 'off'}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, mode: game4, fec: fixed6}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 6d2bd41de08a883651c93287986257d238c29e90
+          path: baseline-src
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dual-tcp-native-build-${{ matrix.arch }}
+          path: frozen-candidate
+          run-id: 46437217739
+          github-token: ${{ github.token }}
+      - name: Build exact original baseline and verify frozen candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl tcpdump
+          mkdir -p dual-tcp-out candidate-bundle
+          tar -xf frozen-candidate/bundle.tar -C candidate-bundle
+          (cd candidate-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json;assert json.load(open("candidate-bundle/manifest.json"))["source_sha"]=="dfba5aecdbe0259ed723fb0b610dd015f9c4d231"'
+          (
+            cd baseline-src
+            export GITHUB_SHA=6d2bd41de08a883651c93287986257d238c29e90
+            export GITHUB_WORKSPACE="$PWD"
+            bash tools/m0_plan029_linux_dual_native_build.sh
+          ) >dual-tcp-out/baseline-build.log 2>&1 || { tail -n 180 dual-tcp-out/baseline-build.log; exit 2; }
+          (cd baseline-src/linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json;assert json.load(open("baseline-src/linux-plan029-public-bundle/manifest.json"))["source_sha"]=="6d2bd41de08a883651c93287986257d238c29e90"'
+          cp candidate-bundle/manifest.json dual-tcp-out/candidate-manifest.json
+          cp candidate-bundle/SHA256SUMS dual-tcp-out/candidate-SHA256SUMS
+          cp baseline-src/linux-plan029-public-bundle/manifest.json dual-tcp-out/baseline-manifest.json
+          cp baseline-src/linux-plan029-public-bundle/SHA256SUMS dual-tcp-out/baseline-SHA256SUMS
+      - name: Same host ABBA default fair cost versus pre-QoS
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="dfba5aecdbe0259ed723fb0b610dd015f9c4d231" DUAL_TCP_OUT=dual-tcp-out WBD_QOS_BASELINE=1 WBD_QOS_BASELINE_BUNDLE="$PWD/baseline-src/linux-plan029-public-bundle" WBD_QOS_CANDIDATE_BUNDLE="$PWD/candidate-bundle" DUAL_TCP_MODE_SMOKE="${{ matrix.mode }}" DUAL_TCP_OUTER_MTU=1460 DUAL_TCP_GAME_FEC="${{ matrix.fec }}" DUAL_TCP_CANDIDATE_FAULT=0 python3 -u tools/m0_dual_tcp_lane_smoke.py
+      - name: Preserve owned evidence
+        if: always()
+        run: |
+          if test -d dual-tcp-out;then
+            sudo find dual-tcp-out -type f \( -name 'install*' -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: qos-baseline-${{ matrix.arch }}
+          path: dual-tcp-out/
+          if-no-files-found: error

@@ -235,7 +235,9 @@ def mode_smoke(mode,case=None,scheduler="small-strict",offer=50):
             log=(d/(role+".log")).read_text()
             assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "WBD_DUAL_TCP_WIRE role=" in log and "WBD_M0_TCP_INFO " in log,role
             assert "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log,role
-            middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
+            # Go log and Rust stderr can interleave in the same physical line.
+            # Only complete TCP_INFO records are policy readback, not prefixes.
+            middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and re.search(r"leg="+role+r"-middle id=\d+ ack3=",x) and " info=TcpInfo {" in x and x.endswith(" }")]
             assert middle and all("sack_compress=true" in x and "sack_linux="+str(role=="client").lower() in x and "sack_no_reregister="+str(role=="client").lower() in x and "native_feedback_mode="+("2" if role=="server" else "0") in x for x in middle),role
             assert any("WBD_M0_ACK2 " in x and "leg="+role+"-middle " in x and "enabled=true" in x for x in log.splitlines()),role
             assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true" in x for x in log.splitlines()),role
@@ -371,6 +373,23 @@ try:
     (O/"key.pem").chmod(0o600)
     shape(False)
     if os.environ.get("WBD_QOS_CONTENTION")=="1":qos_contention()
+    elif os.environ.get("WBD_QOS_BASELINE")=="1":
+        mode=os.environ["DUAL_TCP_MODE_SMOKE"]
+        rows=[]
+        for arm,which in enumerate(("baseline","candidate","candidate","baseline")):
+            ROOT=pathlib.Path(os.environ["WBD_QOS_"+which.upper()+"_BUNDLE"]).resolve()
+            source=json.loads((ROOT/"manifest.json").read_text())["source_sha"]
+            os.environ["WBD_PRODUCT_SOURCE"]=source
+            os.environ["WBD_QOS_SMOKE"]="1" if which=="candidate" else "0"
+            case=f"baseline-{arm}-{which}"
+            mode_smoke(mode,case,"flow-fair",500)
+            r=json.loads((O/case/"result.json").read_text())
+            rows.append({"arm":arm,"variant":which,"source":source,"tcp_mbps":r["received"]["mbps"],
+                         "tcp_bytes":r["received"]["received_bytes"],"cpu_s_per_gib":r["product_cpu_s_per_gib"],
+                         "udp_sent":r["udp"]["sent"],"udp_received":r["udp"]["received"],
+                         "udp_rtt_p99_ms":r["udp"]["rtt_p99_ms"],"udp_max_gap_s":r["udp"]["max_gap_s"]})
+            save(O/"qos-baseline.json",rows)
+        print("QOS_BASELINE_RESULT "+json.dumps(rows),flush=True)
     elif os.environ.get("WBD_QOS_PAIRED")=="1":
         mode=os.environ["DUAL_TCP_MODE_SMOKE"]
         rows=[]
