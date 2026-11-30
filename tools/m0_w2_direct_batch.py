@@ -8,6 +8,10 @@ from m0_winxdp_pressure_tcp import exchange, active, summarize
 SCENE=os.environ["WBD_DIRECT_BATCH"]
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
+WEAK_MATRIX=os.environ.get("WBD_W3_WEAK_MATRIX")=="1"
+WEAK_LOSS=int(os.environ.get("WBD_W3_WEAK_LOSS","0"))
+WEAK_JITTER=20 if WEAK_MATRIX else 0
+if WEAK_MATRIX:assert SATURATE and WEAK_LOSS in (1,3,5)
 REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
 WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
 SAT_DIRECTION=os.environ.get("WBD_W3_SAT_DIRECTION","")
@@ -28,7 +32,7 @@ MIX_TCP_RATE=1 if GAME_TARGET else 125
 TUNNEL_TCP_RATE=50 if TCP50 else MIX_TCP_RATE
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
-PORT=5402; UPORT=5403; SECONDS=120 if SATURATE else 180
+PORT=5402; UPORT=5403; SECONDS=180 if WEAK_MATRIX else (120 if SATURATE else 180)
 def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf-8")
 def seq_ranges(values):
     runs=[]
@@ -396,7 +400,7 @@ def evaluate(row,peers,physical):
                 and all(p.get("peer")!=physical for p in tunnel) and not direct
                 and row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0
                 and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
-                and all(q["packets"]>0 and (not SAT_CLEAN or q["drops"]==0) for q in row["netem_delta"].values()))
+                and all(q["packets"]>0 and (WEAK_MATRIX and q["drops"]>0 or not WEAK_MATRIX and (not SAT_CLEAN or q["drops"]==0)) for q in row["netem_delta"].values()))
     if SCENE in LONG:ok=exact_long(data["long"],[p for p in direct if p.get("kind")=="long"])
     elif SCENE.startswith("short"):ok=all(g["complete"]==512 and echoes(g["rows"]) for g in data["short"])
     elif SCENE=="mixed":
@@ -442,7 +446,7 @@ def windows():
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
-        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,
+        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),
         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
@@ -453,7 +457,7 @@ def windows():
         for i,arm in enumerate(order):
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
-            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=0,added_rtt_ms=400,loss_pct=0,jitter_ms=0)
+            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER)
             try:
                 h.control("server","/start",{"case":i});started=True
                 idx=h.pin_underlay(d,owned)
@@ -473,6 +477,8 @@ def windows():
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     env.pop("WBD_M0_ACK_PROBE",None);env.pop("WBD_M0_TRACE_RETRANS",None)
+                    if WEAK_MATRIX:
+                        env.pop("WBD_M0_NATIVE_PACE_MBPS",None);env.pop("WBD_M0_NATIVE_PACE80",None)
                     if os.environ.get("WBD_W3_PACE_CEILING"):
                         env.pop("WBD_M0_NATIVE_PACE_MBPS",None);env.pop("WBD_M0_NATIVE_PACE80",None)
                         if arm=="C":env["WBD_M0_NATIVE_PACE_MBPS"]=os.environ["WBD_W3_PACE_CEILING"]
@@ -541,11 +547,15 @@ def windows():
                         # 200ms this holds 1.31M packets/s per direction before
                         # queue overflow; verify actual kernel configuration.
                         for dev,handle in (("eth0","20:"),("ifbwlm0","10:")):
-                            h.wsl("tc","qdisc","change","dev",dev,"root","handle",handle,"netem","delay","200ms","loss","0%","limit",str(SAT_NETEM_LIMIT))
+                            delay=["200ms",str(WEAK_JITTER)+"ms","distribution","normal"] if WEAK_MATRIX else ["200ms"]
+                            h.wsl("tc","qdisc","change","dev",dev,"root","handle",handle,"netem","delay",*delay,"loss",str(WEAK_LOSS)+"%","limit",str(SAT_NETEM_LIMIT))
+                        if WEAK_MATRIX:
+                            row["shape_readback"]={dev:h.wsl("tc","-s","qdisc","show","dev",dev) for dev in ("eth0","ifbwlm0")}
+                            assert all("200ms" in v and "20ms" in v and f"loss {WEAK_LOSS}%" in v and "limit "+str(SAT_NETEM_LIMIT) in v for v in row["shape_readback"].values()),row["shape_readback"]
                     row["netem_before"]=h.snapshot()
                     if SAT_CLEAN:
                         actual=[q for q in row["netem_before"]["qdiscs"].values() if q.get("kind")=="netem" and q.get("dev") in ("eth0","ifbwlm0")]
-                        assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-.2)<.000001 and q["options"]["delay"].get("jitter",0)==0 for q in actual),actual
+                        assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-.2)<.000001 and abs(q["options"]["delay"].get("jitter",0)-WEAK_JITTER/1000)<.000001 for q in actual),actual
                 if SATURATE:row["server_cpu_before"]=h.control("server","/cpu")
                 row["start"]=time.monotonic();appcpu=time.process_time()
                 if SATURATE:
@@ -585,6 +595,8 @@ def windows():
                                 key=next(k for k,v in after["qdiscs"].items() if v.get("dev")==dev and v.get("kind")=="netem")
                                 delta[dev]={k:int(after["qdiscs"][key][k])-int(before["qdiscs"][key][k]) for k in ("bytes","packets","drops")}
                             row["netem_delta"]=delta
+                            if WEAK_MATRIX:
+                                row["netem_observed_drop_pct"]={dev:100*q["drops"]/(q["packets"]+q["drops"]) for dev,q in delta.items() if q["packets"]+q["drops"]>0}
                     except Exception as e:row["netem_snapshot_error"]=repr(e)
                     try:h.guest_shape(d/"netem",0)
                     except Exception as e:row["shape_clear_error"]=repr(e)

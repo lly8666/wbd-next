@@ -14,6 +14,9 @@ def exchange(sock,seconds,rate,send,receive,windows):
     result["rx_eof_elapsed_s"]=None
     result["rx_after_business_bytes"]=0
     result["tx_shutdown_elapsed_s"]=None
+    if os.environ.get("WBD_W3_WEAK_MATRIX")=="1":
+        result["rx_bytes_per_second"]=[0]*seconds
+        result["first_rx_elapsed_s"]=None
     start=time.monotonic();errors=[]
     def tx():
         h=hashlib.sha256()
@@ -48,6 +51,10 @@ def exchange(sock,seconds,rate,send,receive,windows):
                 now=time.monotonic()
                 if not n:
                     result["rx_end"]="eof";result["rx_eof_elapsed_s"]=now-start;return
+                if "rx_bytes_per_second" in result:
+                    if result["first_rx_elapsed_s"] is None:result["first_rx_elapsed_s"]=now-start
+                    second=int(now-start)
+                    if second<seconds:result["rx_bytes_per_second"][second]+=n
                 result["last_rx_elapsed_s"]=now-start
                 if now-start>=seconds:result["rx_after_business_bytes"]+=n
                 result["received"]+=n;h.update(memoryview(buf)[:n])
