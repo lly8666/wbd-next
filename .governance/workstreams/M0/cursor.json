@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2648,
-  "checkpoint_sha": "998042085265dac4fe16b3d07b30bfc218aeb1c0",
+  "sequence": 2649,
+  "checkpoint_sha": "ee270b2e870076719cf7030631a28013a1fdbca4",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "收取run46439739557 H2648六组冻结H2644同机配置对照，Normal clean up、Fixed3 up/down、Auto3 up只改实际发送端quantum32->8；Game4 Maximum3 down两顺序只改Windows receiver ACK2->4。核实实际readback、双向hash/EOF/Stop、入口拒绝、重传、双端CPU及外层成本/ACK密度/BBR模型。仅在收益证据成立后改产品默认，500M固定；保持外层TCP-like/TLS-like/TLS1.3/FEC/HOL红线，不增加控制器、队列、线程。W3/L2仍OPEN，main不merge。",
+  "next_action": "收取run46442871227：三原生构建后96组同机H2644/H2649 B/C。Windows七模式1/3/5%上下+Normal clean；Linux ARM同矩阵、x86 Normal同损率及clean；核对实际双端500M/ACK2/SACK/no-reregister/service2/PAWS、Linux ingress-first与EDT M4、实际字节/hash/EOF/Stop、netem、入口拒绝、重传RTO/DSACK/PAWS及双端CPU、吞吐/outer成本。保留失败，先收Normal1%及Fixed，明确H2637旧mode2负证据在500M新基线下是否改变；不扩大队列/加控制器/改变外层，不merge main。",
   "unverified": true,
   "last_tested_source": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json"
+    "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json",
+    "docs/evidence/M0/20261130-H2648-PROFILE-SCREEN-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md",
-    "docs/devlog/M0/20261130-M0-H2648-DUPLEX-ACCEPTANCE-AND-SCREENS.md",
-    "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json",
-    "docs/evidence/M0/20261130-H2646-FROZEN-ARTIFACT-LOOKUP.json"
+    "docs/devlog/M0/20261129-M0-NATIVE-TCP-DEFAULTS-H2590.md",
+    "docs/devlog/M0/20261130-M0-H2649-SYMMETRIC-BACKPRESSURE.md",
+    "docs/devlog/M0/20261130-M0-H2648-DUPLEX-ACCEPTANCE-AND-SCREENS.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2647 run46433742746 9 ZIP digest/CRC独立核实、18/18真实业务双端hash/EOF/Stop，H2644双端实际500M及PAWS ON。Normal零损上行两组461–467M，双入口/重传/RTO=0，单位CPU+10–19%。Normal1%上下7.49->22M/38.62->85.44M。Fixed3%上Linux434102 full、重传25.10%，下吞吐-8.8%；Auto下单位CPU退化；Game4 Max下15.32M/outer174.65M、实际BBR低速非500M限制。H2648冻结同一产品对照sender quantum8及Game4 receiver ACK4，未改产品。"
+  "partial_summary": "H2648六组12臂业务完整，quantum8/ACK4无普适收益不提升默认。用户要求Linux历史选定下载背压配置完整对等上传，Linux/Win客户端同效。H2649共同Middle去除role参数，SACK Linux/no-reregister双ON、native service epoch双mode2，Linux双端既有bounded ingress-first与满turn service顺序相同；保留500M、ACK2、128KiB、32MSS、M4、source-dry、Linux EDT/GSO，Win真实XDP时钟不伪造EDT。无外层改动。run46442871227三原生构建在途，Win44、Linux ARM44、x86 Normal8 B/C配对计划，未验收。"
 }
