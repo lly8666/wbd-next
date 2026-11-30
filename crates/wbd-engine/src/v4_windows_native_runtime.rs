@@ -639,7 +639,6 @@ fn stage_sources(
              Err(_)=>return Err(BAD_STAGE),
          }
      }
-     if let Some(t)=tcp.as_mut(){t.finish_input_turn()?;}
      if count==0{return Ok(StageWork{tunnel:0,captured,direct,tcp:tcp_consumed})}
      let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..source_len[i]]);
      #[cfg(not(feature="winxdp_tx_trial"))]

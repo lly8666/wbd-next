@@ -21,6 +21,7 @@ struct Inbox{
     middle:VecDeque<Vec<u8>>,
     local:Vec<Attempt>,
     dropped:u64,peak:usize,
+    published_batches:u64,ready_wakes:u64,
 }
 type SharedInbox=Arc<Mutex<Inbox>>;
 
@@ -58,7 +59,7 @@ pub(crate) struct NormalTcp{
     local_attempts:u64,middle_attempts:u64,middle_copied:u64,parse_errors:u64,
     local_peak:usize,tunnel_peak:usize,
     middle_ack_attempts:u64,middle_ack_copied:u64,middle_batch_count:u64,middle_batch_packets:u64,middle_batch_max:usize,
-    probe_next:Option<Instant>,
+    probe_next:Option<Instant>,probe_last:Option<Instant>,probe_gap_max_us:u64,
 }
 impl NormalTcp{
     #[cfg(test)]
@@ -73,7 +74,7 @@ impl NormalTcp{
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
-            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now())},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new()}))
+            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),probe_last:None,probe_gap_max_us:0},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new()}))
     }
     fn output(&mut self,out:ClientOutput){
         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
@@ -93,13 +94,12 @@ impl NormalTcp{
         staged!=0&&!self.middle_ready.is_empty()
     }
     pub(crate) fn local(&mut self,ip:&[u8])->bool{
-        match self.owner.local_turn(ip){
+        match self.owner.local(ip){
             Ok(Some(out))=>{self.output(out);true},
             Ok(None)=>false,
             Err(_)=>{self.parse_errors+=1;true},
         }
     }
-    pub(crate) fn finish_input_turn(&mut self)->Result<(),i32>{self.owner.finish_input_turn().map_err(|_|BAD_STAGE)}
     pub(crate) fn local_direct(&mut self,ip:&[u8],source:std::net::Ipv4Addr,ifindex:u32,hard:usize)->Result<(),i32>{
         if self.direct.is_none(){
             self.direct=Some(DirectOwner::new(self.mtu,source,ifindex,hard).map_err(|_|BAD_STAGE)?);
@@ -159,15 +159,19 @@ impl NormalTcp{
         Ok(moved!=0)
     }
     pub(crate) fn pump(&mut self,send:&SyncSender<Vec<u8>>,wake:&WakeEvent)->Result<bool,i32>{
+        if self.probe_next.is_some(){
+            let now=Instant::now();
+            if let Some(last)=self.probe_last.replace(now){self.probe_gap_max_us=self.probe_gap_max_us.max(now.duration_since(last).as_micros() as u64);}
+        }
         let mut progressed=self.flush_local(send,wake)?;
         // One batch ownership transfer, not one lock/notification per packet.
-        let (receipts,ingress_len,ingress_peak,ingress_full)={
+        let (receipts,ingress_len,ingress_peak,ingress_full,published_batches,ready_wakes)={
             let mut inq=self.inbox.lock().map_err(|_|BAD_STAGE)?;
             // Reuse all existing ready seats after a partial output-limited
             // turn. FIFO order and the same 32-entry capacity are preserved.
             let n=inq.middle.len().min(INPUT_TURN-self.middle_ready.len());
             self.middle_ready.extend(inq.middle.drain(..n));
-            (std::mem::take(&mut inq.local),inq.middle.len(),inq.peak,inq.dropped)
+            (std::mem::take(&mut inq.local),inq.middle.len(),inq.peak,inq.dropped,inq.published_batches,inq.ready_wakes)
         };
         for a in receipts{
             self.local_attempts+=1;
@@ -178,13 +182,12 @@ impl NormalTcp{
         for _ in 0..INPUT_TURN{
             if !self.can_accept(){break}
             let Some(ip)=self.middle_ready.pop_front()else{break};
-            match self.owner.middle_turn(&ip){
+            match self.owner.middle(&ip){
                 Ok(out)=>self.output(out),
                 Err(_)=>self.parse_errors+=1,
             }
             progressed=true;
         }
-        self.finish_input_turn()?;
         if self.can_accept(){
             let now=Instant::now();
             let out=self.owner.service(now).map_err(|_|BAD_STAGE)?;
@@ -202,6 +205,8 @@ impl NormalTcp{
         if self.probe_next.is_some_and(|d|Instant::now()>=d){
             let now=Instant::now();self.probe_next=Some(now+Duration::from_secs(1));
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+            crate::v4_rust_tcp::probe_record!("WBD_WIN_TCP_READY_GAP wall_ns={} max_pump_gap_us={} published_batches={} ready_wakes={}",v0=wall_ns,v1=self.probe_gap_max_us,v2=published_batches,v3=ready_wakes);
+            self.probe_gap_max_us=0;
             crate::v4_rust_tcp::probe_record!("WBD_WIN_TCP_SERVICE wall_ns={} ack_attempts={} ack_copied={} batches={} packets={} batch_max={} local_pending={} tunnel_pending={} middle_ready={} ingress_len={} ingress_peak={} ingress_full={}",v0=wall_ns,v1=self.middle_ack_attempts,v2=self.middle_ack_copied,v3=self.middle_batch_count,v4=self.middle_batch_packets,v5=self.middle_batch_max,v6=self.local_ready.len(),v7=self.tunnel_ready.len(),v8=self.middle_ready.len(),v9=ingress_len,v10=ingress_peak,v11=ingress_full);
         }
         Ok(progressed)
@@ -248,12 +253,21 @@ impl TcpRx{
     pub(crate) fn publish(&mut self,wake:&WakeEvent)->Result<(),i32>{
         if self.middle.is_empty()&&self.local.is_empty(){return Ok(())}
         let mut q=self.inbox.as_ref().unwrap().lock().map_err(|_|BAD_STAGE)?;
+        // Existing auto-reset event announces readiness, not packet count.
+        // A nonempty mailbox is already announced or being consumed by TX.
+        // Output-blocked TX is resumed by existing actual output credit.
+        let was_empty=q.middle.is_empty()&&q.local.is_empty();
         let n=self.middle.len().min(INGRESS_CAP.saturating_sub(q.middle.len()));
         let lost=self.middle.len()-n;
         q.dropped+=lost as u64;q.middle.extend(self.middle.drain(..n));self.middle.clear();
         q.peak=q.peak.max(q.middle.len());
-        q.local.append(&mut self.local);drop(q);
-        wake.wake().map_err(|_|BAD_STAGE)
+        q.local.append(&mut self.local);
+        q.published_batches+=1;
+        let ready=was_empty&&(!q.middle.is_empty()||!q.local.is_empty());
+        q.ready_wakes+=u64::from(ready);
+        drop(q);
+        if ready{wake.wake().map_err(|_|BAD_STAGE)?;}
+        Ok(())
     }
 }
 #[cfg(test)]
@@ -308,6 +322,22 @@ mod tests{
         owner.middle_ready.clear();
         assert!(!owner.settle_before_local(BATCH));
         assert_eq!(owner.parse_errors,0);
+    }
+    #[test]
+    fn ready_mailbox_notifies_once_until_consumed(){
+        let (mut owner,mut rx)=NormalTcp::new(1389,1).unwrap();
+        let wake=WakeEvent::new_auto().unwrap();
+        let ip=vec![69,0,0,40,0,0,64,0,64,6,110,138,192,0,2,2,10,66,0,2,21,24,156,65,0,0,0,10,0,0,0,20,80,16,255,255,50,23,0,0];
+        rx.middle.push(ip.clone());rx.publish(&wake).unwrap();
+        assert!(matches!(io::wait_ready(&[wake.handle()],0),Ok(WaitResult::Ready(0))));
+        rx.middle.push(ip.clone());rx.publish(&wake).unwrap();
+        assert!(matches!(io::wait_ready(&[wake.handle()],0),Ok(WaitResult::Timeout)));
+        let (send,_recv)=sync_channel(256);
+        assert!(owner.pump(&send,&wake).unwrap());
+        assert!(owner.inbox.lock().unwrap().middle.is_empty());
+        rx.middle.push(ip);rx.publish(&wake).unwrap();
+        assert!(matches!(io::wait_ready(&[wake.handle()],0),Ok(WaitResult::Ready(0))));
+        let q=owner.inbox.lock().unwrap();assert_eq!((q.published_batches,q.ready_wakes),(3,2));
     }
     #[test]
     fn native_one_shot_timer_signals_real_deadline(){

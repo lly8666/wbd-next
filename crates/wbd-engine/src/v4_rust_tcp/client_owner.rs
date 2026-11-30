@@ -30,14 +30,13 @@ pub(crate) struct ClientOwner{
     local_mtu:u16,middle_mtu:u16,next_id:u64,
     keys:HashMap<Tuple,u64>,flows:HashMap<u64,Entry>,
     deadlines:BTreeSet<(Instant,u64)>,parse_scratch:Segment,
-    pending_refresh:Option<u64>,
     local_in:TcpWireCount,local_out:TcpWireCount,middle_in:TcpWireCount,middle_out:TcpWireCount,
     probe_next:Option<Instant>,probe_port:Option<u16>,parity:bool,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
         Self{local_mtu,middle_mtu,next_id:1,keys:HashMap::new(),flows:HashMap::new(),
-            deadlines:BTreeSet::new(),parse_scratch:Segment::default(),pending_refresh:None,
+            deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
             probe_port:std::env::var("WBD_M0_ACK_PROBE_PORT").ok().and_then(|s|s.parse().ok()),
@@ -50,7 +49,6 @@ impl ClientOwner{
         self.refresh(id)
     }
     fn refresh(&mut self,id:u64)->io::Result<()>{
-        if self.pending_refresh==Some(id){self.pending_refresh=None;}
         let e=self.flows.get_mut(&id).unwrap();
         if e.flow.finished(){
             if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}
@@ -63,27 +61,13 @@ impl ClientOwner{
         Ok(())
     }
     pub(crate) fn next_deadline(&self)->Option<Instant>{self.deadlines.first().map(|(d,_)|*d)}
-    pub(crate) fn finish_input_turn(&mut self)->io::Result<()>{
-        if let Some(id)=self.pending_refresh{self.refresh(id)?;}Ok(())
-    }
-    fn refresh_after_input(&mut self,id:u64)->io::Result<()>{
-        if self.flows[&id].flow.finished(){self.refresh(id)}else{self.pending_refresh=Some(id);Ok(())}
-    }
-    // The single-packet caller keeps its original immediate deadline contract.
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
-        let out=self.local_turn(ip);self.finish_input_turn()?;out
-    }
-    // Already-ready native input turn: reconcile only at a real flow or
-    // turn boundary, as in the existing Linux server owner. No packet hold.
-    pub(crate) fn local_turn(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Ok(None)};
         self.local_in.add(p.segment.flags,p.segment.payload.len());
         let mut out=ClientOutput::default();
-        let current=self.keys.get(&p.tuple).copied();
-        if self.pending_refresh!=current{self.finish_input_turn()?;}
-        if let Some(id)=current{
+        if let Some(&id)=self.keys.get(&p.tuple){
             let f=&mut self.flows.get_mut(&id).unwrap().flow;
-            out=f.on_local(&p)?;self.refresh_after_input(id)?;
+            out=f.on_local(&p)?;self.refresh(id)?;
         }else if p.initial_syn(){
             let (f,o)=ClientFlow::open(&p,self.local_mtu,self.middle_mtu)?;
             self.insert(p.tuple,f)?;out=o;
@@ -96,18 +80,13 @@ impl ClientOwner{
         Ok(Some(out))
     }
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
-        let out=self.middle_turn(ip);self.finish_input_turn()?;out
-    }
-    pub(crate) fn middle_turn(&mut self,ip:&[u8])->io::Result<ClientOutput>{
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Err(io::ErrorKind::InvalidData.into())};
         self.middle_in.add(p.segment.flags,p.segment.payload.len());
         let mut out=ClientOutput::default();
         let tuple=p.tuple.reverse();
-        let current=self.keys.get(&tuple).copied();
-        if self.pending_refresh!=current{self.finish_input_turn()?;}
-        if let Some(id)=current{
+        if let Some(&id)=self.keys.get(&tuple){
             out=self.flows.get_mut(&id).unwrap().flow.on_middle(&p)?;
-            self.refresh_after_input(id)?;
+            self.refresh(id)?;
         }else if !p.segment.has_flag(flags::RST){
             if self.parity{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=middle tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
             out.tunnel.push(ipv4::reset_for(&p,self.middle_mtu)?);
@@ -164,7 +143,6 @@ impl ClientOwner{
     }
 
     pub(crate) fn service(&mut self,now:Instant)->io::Result<ClientOutput>{
-        self.finish_input_turn()?;
         let mut out=ClientOutput::default();
         let due:Vec<_>=self.deadlines.range(..=(now,u64::MAX)).take(32).copied().collect();
         for (_,id) in due{
@@ -200,19 +178,5 @@ mod tests{
         assert_eq!(b.segment.flags&(flags::SYN|flags::ACK),flags::SYN);
         assert_eq!(owner.flows.len(),1);
         assert!(owner.next_deadline().is_some());
-    }
-    #[test]
-    fn ready_same_flow_reconciles_at_turn_end(){
-        let mut owner=ClientOwner::new(1300,1300);
-        let tuple=Tuple{src:"10.66.0.2:40001".parse().unwrap(),dst:"192.0.2.1:443".parse().unwrap()};
-        let wire=|seq,ack,flags|ipv4::encode(tuple,Segment{src_port:40001,dst_port:443,seq,ack,flags,window:65535,..Default::default()}.marshal(),IpEcn::NOT_ECT,1300).unwrap();
-        let out=owner.local_turn(&wire(17,0,flags::SYN)).unwrap().unwrap();
-        let ack=Packet::parse(&out.local[0]).unwrap().unwrap().segment.seq.wrapping_add(1);
-        owner.local_turn(&wire(18,ack,flags::ACK)).unwrap();
-        owner.local_turn(&wire(18,ack,flags::ACK)).unwrap();
-        assert_eq!(owner.pending_refresh,Some(1));
-        owner.finish_input_turn().unwrap();
-        assert_eq!(owner.pending_refresh,None);
-        assert_eq!(owner.next_deadline(),owner.flows[&1].flow.next_deadline());
     }
 }
