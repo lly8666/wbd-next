@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2649 candidate: role-independent selected Middle TCP SACK preflush/no-reregister, PAWS and service epoch, Linux client same bounded ingress-first as server; 500M ceiling, no outer change. H2644 qualified scoped functional baseline, new full matrix pending.",
+  "summary": "H2651 candidate removes service-epoch default both endpoints after H2649 clean upload regressions; SACK/PAWS/500M symmetry retained. Four platform A/B cases only.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -13,7 +13,7 @@
     "--dual-rust-tcp": "true; mandatory Game; existing false only explicit non-Game comparison",
     "middle-cc": "BBR1; initial 600Mbps model seed; 500Mbps native pacing ceiling per Middle flow",
     "local-cc": "CUBIC",
-    "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit; both Middle senders native feedback service mode2; both Linux endpoints bounded ingress-first",
+    "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit; native feedback mode0 both Middle endpoints (existing service lab override); both Linux endpoints bounded ingress-first",
     "middle-ack": "Linux ACK2, SACK compression, SACK preflush/no-reregister, narrow PAWS pure ACK exception both endpoints",
     "native-M4": "Normal/Fixed/Auto actual attempt and train8 EDT; Game same-turn logical-ID first copied attempt, no credit for stagger/parity copies",
     "local-ready-GSO": "client on, no join required",
@@ -41,14 +41,14 @@
     "crates/wbd-engine/src/v4_rust_tcp/windows_direct_owner.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261130-M0-H2641-CLIENT-READY-REFRESH.md",
-    "docs/devlog/M0/20261130-M0-H2643-INBOX-READY-NOTIFICATION.md",
     "docs/devlog/M0/20261130-H2643-dual-rust-tcp-catalog-archive.json",
     "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md",
     "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json",
     "docs/devlog/M0/20261130-M0-H2648-DUPLEX-ACCEPTANCE-AND-SCREENS.md",
     "docs/evidence/M0/20261130-H2648-PROFILE-SCREEN-RESULT.json",
-    "docs/devlog/M0/20261130-M0-H2649-SYMMETRIC-BACKPRESSURE.md"
+    "docs/devlog/M0/20261130-M0-H2649-SYMMETRIC-BACKPRESSURE.md",
+    "docs/evidence/M0/20261130-H2650-SCOPED-RESULT.json",
+    "docs/devlog/M0/20261130-M0-H2651-PLATFORM-AB.md"
   ],
   "verification": [
     {
@@ -109,10 +109,10 @@
     }
   ],
   "limitations": [
-    "H2641 rejected CPU/throughput, restores original client deadline servicing. H2643 existing Windows inbox auto-reset notification on empty→nonempty, ready-only; paired validation pending.",
     "H2643 ready notification candidate rejected on Windows CPU/GiB; H2644 restores exact H2640 Windows adapter. H2642 all 42 exact; Normal OFF upload collapse without local loss, Fixed/Auto upload large local ingress loss, Game4 Maximum download poor efficiency. H2644 not yet tested; CPU, weak loss, physical and L2/W3 performance remain open. Prior limitations preserved in archive.",
     "H2647 exact H2644 functional 18/18, clean Normal upload 461–467M with zero ingress/retrans but CPU/GiB increases; weak Normal improves, Fixed upload remains severe, Fixed down regresses throughput, Game4 Max down 15.32M at outer174.65M; full W3/L2/physical unverified.",
-    "H2649 unverified; same-host WinXDP/WSL and Linux native namespace matrices planned, not physical path qualification. H2648 quantum8 and ACK4 not promoted; H2637 mode2 negative at uncapped load retained. Actual Windows and Linux driver timing is not identical."
+    "H2649 unverified; same-host WinXDP/WSL and Linux native namespace matrices planned, not physical path qualification. H2648 quantum8 and ACK4 not promoted; H2637 mode2 negative at uncapped load retained. Actual Windows and Linux driver timing is not identical.",
+    "H2649 sampled clean uploads regress on Win and Linux despite zero ingress/retrans; mode2 default removed as candidate, causality not isolated. Platform A/B uses Windows WinXDP vs actual Linux x86_64 WSL2 native namespace carrier, same physical hosted machine and same server binary but distinct carrier topology, not pure OS-only causal test or native physical Internet."
   ],
   "promotion": null
 }

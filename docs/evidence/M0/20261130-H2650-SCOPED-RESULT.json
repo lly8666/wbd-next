@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "ee270b2e870076719cf7030631a28013a1fdbca4",
+  "run": 46442871227,
+  "linux_run": 46445884607,
+  "result": "SCOPED_EXACT_MIXED_PERFORMANCE_NO_FULL_PROMOTION",
+  "artifact_verified": false,
+  "scope": "Sampled completed artifacts ZIP CRC, raw TCP_INFO maximum bytes_sent snapshots; not all artifacts or API digest audited; no canceled jobs resumed.",
+  "windows": [
+    [
+      "normalup",
+      15390589587,
+      456.46,
+      292.87,
+      0,
+      0,
+      26.24,
+      24.96
+    ],
+    [
+      "normaldown",
+      15390604477,
+      350.88,
+      353.18,
+      0.05,
+      0,
+      31.83,
+      32.03
+    ],
+    [
+      "normalup-l1",
+      15390253378,
+      22.65,
+      39.78,
+      14.73,
+      13.29,
+      167.28,
+      169.67
+    ],
+    [
+      "normalup-l3",
+      15390763587,
+      16.03,
+      34.65,
+      12.33,
+      14.05,
+      110.75,
+      106.12
+    ],
+    [
+      "normaldown-l3",
+      15391298124,
+      35.74,
+      26.71,
+      12.8,
+      12.38,
+      156.18,
+      157.87
+    ],
+    [
+      "fixedup-l3",
+      15391499239,
+      222.04,
+      134.96,
+      9.01,
+      13.9,
+      76.9,
+      125.81
+    ]
+  ],
+  "linux": [
+    [
+      "arm normalup",
+      15393335660,
+      400.36,
+      321.01,
+      0,
+      0,
+      36.09,
+      38.09
+    ],
+    [
+      "arm normaldown",
+      15392626021,
+      395.61,
+      395.56,
+      0,
+      0,
+      34.89,
+      34.22
+    ],
+    [
+      "arm normalup-l1",
+      15392426649,
+      26.09,
+      30.88,
+      14.85,
+      12.6,
+      98.04,
+      104.52
+    ],
+    [
+      "x86 normalup-l1",
+      15392801067,
+      31.13,
+      24.24,
+      16.19,
+      12.12,
+      105.04,
+      123.85
+    ],
+    [
+      "arm normalup-l3",
+      15393965098,
+      21.37,
+      19.48,
+      13.67,
+      11.3,
+      105.69,
+      120.29
+    ],
+    [
+      "arm normaldown-l3",
+      15393640715,
+      27.45,
+      44.72,
+      12.91,
+      14.17,
+      96.35,
+      89.6
+    ]
+  ],
+  "columns": [
+    "scenario",
+    "artifact",
+    "B_Mbps",
+    "C_Mbps",
+    "B_retrans_pct",
+    "C_retrans_pct",
+    "B_combined_cpu_s_per_business_gib",
+    "C_combined_cpu_s_per_business_gib"
+  ],
+  "diagnosis": "Clean upload both platform throughput regresses despite ingress/retrans zero. Win C mid sample BBR bw40544346 vs B61932953 B/s; actual pacing50173628 vs62500000 B/s, no rwnd limitation; C rebase of pacing epoch discards elapsed grant-to-native interval despite existing bounded credit. H2649 changes multiple variables, causality not isolated. Reject service epoch default for now on BOTH endpoints; retain explicit existing service lab override, symmetric SACK, PAWS, 500M, M4 and Linux ingress-first. User requests only small platform A/B going forward."
+}

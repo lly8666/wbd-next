@@ -136,7 +136,7 @@ def mode_smoke(mode):
             assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "WBD_DUAL_TCP_WIRE role=" in log and "WBD_M0_TCP_INFO " in log,role
             assert "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log,role
             middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
-            assert middle and all("sack_compress=true" in x and "sack_linux=true" in x and "sack_no_reregister=true" in x and "native_feedback_mode=2" in x and "native_pace_ceiling_bytes_s=62500000" in x for x in middle),role
+            assert middle and all("sack_compress=true" in x and "sack_linux=true" in x and "sack_no_reregister=true" in x and "native_feedback_mode="+("2" if os.environ.get("WBD_M0_NATIVE_FEEDBACK")=="service" else "0")+" " in x and "native_pace_ceiling_bytes_s=62500000" in x for x in middle),role
             assert any("WBD_M0_ACK2 " in x and "leg="+role+"-middle " in x and "enabled=true" in x for x in log.splitlines()),role
             assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true" in x for x in log.splitlines()),role
             clock=next(x for x in log.splitlines() if "WBD_M0_TCP_M4_CLOCK " in x)

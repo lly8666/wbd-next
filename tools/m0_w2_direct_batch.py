@@ -8,6 +8,7 @@ from m0_winxdp_pressure_tcp import exchange, active, summarize
 SCENE=os.environ["WBD_DIRECT_BATCH"]
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
+PLATFORM_AB=os.environ.get("WBD_W3_PLATFORM_AB")=="1"
 WEAK_MATRIX=os.environ.get("WBD_W3_WEAK_MATRIX")=="1"
 WEAK_LOSS=int(os.environ.get("WBD_W3_WEAK_LOSS","0"))
 WEAK_JITTER=20 if WEAK_MATRIX else 0
@@ -34,7 +35,7 @@ MIX_TCP_RATE=1 if GAME_TARGET else 125
 TUNNEL_TCP_RATE=50 if TCP50 else MIX_TCP_RATE
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
-PORT=5402; UPORT=5403; SECONDS=180 if WEAK_MATRIX else (120 if SATURATE else 180)
+PORT=5402; UPORT=5403; SECONDS=120 if PLATFORM_AB else (180 if WEAK_MATRIX else (120 if SATURATE else 180))
 def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf-8")
 def seq_ranges(values):
     runs=[]
@@ -430,7 +431,9 @@ def windows():
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
-    if WIN_READY:
+    if PLATFORM_AB:
+        order=["C"];rotations=[False]
+    elif WIN_READY:
         order=["B","C"] if os.environ.get("WBD_W3_PAIR_REVERSE")=="1" else ["C","B"];rotations=[False,False]
     elif SATURATE:
         order=["B","B"] if PAIR or not SAT_DIRECTION else ["B"];rotations=[False]*len(order)
@@ -450,7 +453,7 @@ def windows():
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
-        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),
+        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),
         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
@@ -460,6 +463,7 @@ def windows():
             time.sleep(.2)
         for i,arm in enumerate(order):
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
+            if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
             if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER)
             try:
@@ -560,10 +564,14 @@ def windows():
                         # queue overflow; verify actual kernel configuration.
                         for dev,handle in (("eth0","20:"),("ifbwlm0","10:")):
                             delay=["200ms",str(WEAK_JITTER)+"ms","distribution","normal"] if WEAK_MATRIX else ["200ms"]
-                            h.wsl("tc","qdisc","change","dev",dev,"root","handle",handle,"netem","delay",*delay,"loss",str(WEAK_LOSS)+"%","limit",str(SAT_NETEM_LIMIT))
+                            loss_terms=[str(WEAK_LOSS)+"%"]
+                            if PLATFORM_AB and WEAK_MATRIX:
+                                delay=["200ms","20ms","50%","distribution","paretonormal"]
+                                loss_terms=["gemodel","0.833333%","25%","90%","0.1%"]
+                            h.wsl("tc","qdisc","change","dev",dev,"root","handle",handle,"netem","delay",*delay,"loss",*loss_terms,"limit",str(SAT_NETEM_LIMIT))
                         if WEAK_MATRIX:
                             row["shape_readback"]={dev:h.wsl("tc","-s","qdisc","show","dev",dev) for dev in ("eth0","ifbwlm0")}
-                            assert all("200ms" in v and "20ms" in v and f"loss {WEAK_LOSS}%" in v and "limit "+str(SAT_NETEM_LIMIT) in v for v in row["shape_readback"].values()),row["shape_readback"]
+                            assert all("200ms" in v and "20ms" in v and ("gemodel" in v if PLATFORM_AB else f"loss {WEAK_LOSS}%" in v) and "limit "+str(SAT_NETEM_LIMIT) in v for v in row["shape_readback"].values()),row["shape_readback"]
                     row["netem_before"]=h.snapshot()
                     if SAT_CLEAN:
                         actual=[q for q in row["netem_before"]["qdiscs"].values() if q.get("kind")=="netem" and q.get("dev") in ("eth0","ifbwlm0")]
