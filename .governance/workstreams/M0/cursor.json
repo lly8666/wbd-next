@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2627,
-  "checkpoint_sha": "4fe9e18abb42a9258313e6bc7ea0c33722917623",
+  "sequence": 2628,
+  "checkpoint_sha": "2aedb2ef08a7fa43ae9edc697c7f3a280de2505b",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收46374991989两job所有5臂实际bytes/hash/EOF、序号集合、queue_full、echo P99、实际50M吞吐、raw、copy expiry、CPU、真实换代Stop；治理46374992025/46374992014及cursor。若8→16不能复现或实际首到明显受损，撤回候选，禁止扩队列。50M混合非纯TCP跨平台对照，Linux/Windows同宿主匹配测试仍待。Fixed/Auto M4失败与Game2 residual尚未解决；H2622未正式因果验收。无main merge。",
+  "next_action": "先验收H2627 run46374991989五臂及证据；再验收H2628 run46376097915七模式十四臂，核实际manifest/hash、真实400ms netem readback/每方向packets/drop、120s发送和steady goodput、TCP原始内层local/middle重传/RTO/RACK/拥塞RTT/cwnd、M4实际copied/backpressure、FEC、XDP、队列、CPU和Stop，不把零注入当零实际丢包，不把TCP hash完整当零重传；跨VM不做严格性能归因。治理46376097860/46376098246及cursor。Game4候选仍未最终资格，H2622未因果验收，无main merge。",
   "unverified": true,
   "last_tested_source": "00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54",
   "evidence_refs": [
@@ -19,10 +19,10 @@
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261130-M0-H2625-UDP-QUALITY-BOUNDARIES.md",
     "docs/devlog/M0/20261130-M0-H2626-GAME4-READY-SERVICE.md",
-    "docs/devlog/M0/20261130-M0-H2627-GAME4-READY-REPEAT.md"
+    "docs/devlog/M0/20261130-M0-H2627-GAME4-READY-REPEAT.md",
+    "docs/devlog/M0/20261130-M0-H2628-ALL-MODE-TCP-SATURATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2626双ISA/治理PASS，业务红仅旧臂；真实ZIP CRC/SHA与两TUN pcap独立解析。Game4 20M同机BA候选16入口449961/449961，TUN/origin全链路序号一致，queue_full0/backpressure0；旧8入口449963→449947，缺46940–46955、queue_full16/backpressure38。RAW reject331/796，backpressure201/524；候选P99 10.9923vs10.6696ms，Windows CPU61.297vs56.734s，copy expiry增加，非正式全面性能PASS。保留候选待反序。H2627纯夹具和证据，复用38ae992/00bd8fc与Windows6c2aff0，同机AB目标20M UDP+1M TCP再候选30s换lane，另50M TCP+20M UDP混合AB；run46374991989。"
+  "partial_summary": "H2627 run46374991989两Game4混合负载job仍运行，治理PASS；未覆写或重复。H2628按用户要求七模式Win6c2aff0→Linux00bd8fc冻结构件，MTU1460、各方向固定200ms、零注入丢包和抖动，每模式单连接120s不限速先上传后下载，无业务UDP/Direct并行/换lane。既有ACK_PROBE=2、FEC egress及Game抽样监测，真实双向netem包/字节/drop及TCP bytes/hash/EOF、CPU、Stop清理，未加生产代码；run46376097915已排队。"
 }
