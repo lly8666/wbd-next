@@ -4,25 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2644,
-  "checkpoint_sha": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
+  "sequence": 2645,
+  "checkpoint_sha": "48ad42d6129000e41b1df682378513c447701e87",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收 H2644 run46422137503 Windows原生与Linux x86/ARM、9组同机双端B/C：Normal零损上传正反序/下载，1%+20ms Normal上传下载，3%+20ms Fixed上传下载、Auto下载、Game4 Maximum下载。核实双方实际500M native ceiling及PAWS exception/admitted delivery、双方入口拒绝、Middle重传/RTO、真实业务bytes/hash/EOF/Stop、实际netem及双方CPU总量/业务GiB/外层GiB。以H2642/3历史失败作比较，不宣称已解决；下载Fixed间歇满和Game4低交付效率并行定位。不得扩队列、增加控制器或改变外层TCP-like/TLS-like/TLS1.3/FEC/HOL。未达标继续原分支，不merge main。",
+  "next_action": "收取run46422137503 attempt2九组业务，核实实际双端500M/PAWS与业务bytes/hash/EOF/Stop、入口丢包、Middle重传/RTO、双方CPU、Game4下行外层效率。若WSL同样阻塞，单独修测试依赖准备，不重复全矩阵、不改产品。保留历史失败；未达done_when继续原分支，不合main。",
   "unverified": true,
-  "last_tested_source": "441f17e8a2df54cad6dd78f768d79188c91a97ed",
-  "evidence_refs": [],
+  "last_tested_source": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
+  "evidence_refs": [
+    "docs/evidence/M0/20261130-H2644-DUPLEX-PROFILE-ATTEMPT1.json"
+  ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md",
+    "docs/devlog/M0/20261130-M0-H2645-DUPLEX-VALIDATION-RETRY.md",
     "docs/devlog/M0/20261130-M0-H2642-ALL-MODE-WEAK-SATURATION-MATRIX.md",
-    "docs/devlog/M0/20261129-M0-L2-PAWS-EXCEPTION-H2582-ACCEPTANCE.md",
-    "docs/evidence/M0/20261130-H2640-UPLOAD-PACE-RESULT.json",
-    "docs/evidence/M0/20261130-H2641-CLIENT-READY-REFRESH-RESULT.json"
+    "docs/devlog/M0/20261129-M0-L2-PAWS-EXCEPTION-H2582-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2642 21原始ZIP/42业务臂完整，Normal OFF上传无入口丢包仍3.46–5.69Mbps且大量PAWS拒绝新SACK；Fixed/Auto上传Linux数十万入口拒绝，Game4 Maximum下行近零重传但低效。H2643 六组单位Windows CPU均升，500M两组入口及重传为0仍成本退化，撤回通知候选。用户明确选500M；H2644双端已有狭义PAWS纯ACK例外、Middle每流默认500M pace，保留既有角色特定SACK/native feedback。SOURCE 15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8 已推，run46422137503原生验证在途。未验收，未改main或外层契约。"
+  "partial_summary": "H2644 Windows385/385、Linux x86/ARM各377/377 core及12项补充测试通过；9个业务job全在WSL依赖准备210s超时，0业务臂，性能未验。H2644旧SOURCE治理/maintenance mixed-source cursor红，checkpoint治理绿。用户继续验收，run46422137503 attempt2仅失败job重跑已排队，保持原SOURCE与双端500M/PAWS配置。"
 }
