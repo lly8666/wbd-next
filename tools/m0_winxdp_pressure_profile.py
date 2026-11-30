@@ -219,6 +219,9 @@ if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal":
         if replica.endswith("M"):base=dict(base,mtu=1160)
         CASES=[dict(base,**work,arm="B",group="cross-rust-"+replica,budget=work["rate"],
                     path_mode="rust",server_variant="frozen")]
+    elif replica=="DIP":
+        CASES=[dict(base,**work,arm="B",group="w2-real-ip-mixed",budget=work["rate"],
+                    path_mode="rust",server_variant="frozen",real_ip_direct=True)]
     elif replica=="P3":
         # Same new Windows binary and frozen Linux server. Only the
         # Windows experiment probe selector differs.

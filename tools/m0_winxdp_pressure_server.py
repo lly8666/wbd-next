@@ -86,6 +86,8 @@ def setup():
     h.root("ip","link","set","h2442app","netns",ORIGIN)
     h.ns(NODE,"ip","addr","add","192.0.2.1/24","dev","h2442exit");h.ns(NODE,"ip","link","set","h2442exit","up")
     for a in (("link","set","lo","up"),("addr","add","192.0.2.2/24","dev","h2442app"),("link","set","h2442app","up"),("route","add","default","via","192.0.2.1")):h.ns(ORIGIN,"ip",*a)
+    if any(c.get("real_ip_direct") for c in CASES):
+        h.ns(ORIGIN,"ip","addr","add","192.0.2.3/24","dev","h2442app")
     h.ns(NODE,"sysctl","-qw","net.ipv4.ip_forward=1")
     for ns in (NODE,ORIGIN):
         for k,v in (("net.ipv4.tcp_rmem","4096 87380 67108864"),("net.ipv4.tcp_wmem","4096 65536 67108864"),("net.core.rmem_max","67108864"),("net.core.wmem_max","67108864")):h.ns(ns,"sysctl","-qw",k+"="+v)
@@ -130,6 +132,9 @@ def start(i):
         h.save(folder/"origin-route.json",{"route":h.ns(NODE,"ip","route","get","192.0.2.2").stdout})
         spawn("probe",NODE,[sys.executable,APP,"probe","10.66.0.1",45901],folder);waitmark("probe","PROBE_READY")
         spawn("source",ORIGIN,[sys.executable,ROOT/"tools/m0_winxdp_pressure_tcp.py","192.0.2.2",5400,SECONDS,c["rate"],c["direction"],c["streams"]],folder);waitmark("source","SOURCE_READY")
+        if c.get("real_ip_direct"):
+            spawn("direct-echo",ORIGIN,[sys.executable,ROOT/"tools/m0_w2_direct_echo.py","192.0.2.3","5401"],folder)
+            waitmark("direct-echo","DIRECT_ECHO_READY")
     h.save(folder/"before.json",sample());return {"case":i,"ready":True}
 def close():
     global current
@@ -147,6 +152,9 @@ def close():
     try:result["source"]=json.loads((folder/"source.log").read_text().splitlines()[-1])
     except Exception:result["source"]=None
     if current>=0:
+        if CASES[current].get("real_ip_direct"):
+            try:result["direct_echo"]=json.loads((folder/"direct-echo.log").read_text().splitlines()[-1])
+            except Exception:result["direct_echo"]=None
         s=(folder/"server.log").read_text(errors="replace")
         path=CASES[current].get("path_mode",PATH_MODE)
         accepts=s.count("WBD_TCP_SPLICE_ACCEPT target=192.0.2.2:5400 cc=bbr")
