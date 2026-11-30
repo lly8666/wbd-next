@@ -333,9 +333,8 @@ impl Bbr {
         self.min_rtt
     }
 
-    pub(crate) fn m0_probe(&self,leg:&str,id:u64,wall_ns:u128) {
-        eprintln!("WBD_M0_BBR wall_ns={} leg={} id={} phase={:?} loss_thresh={} bw={} max_bw={} bw_shortterm={} bw_hi={:?} bw_latest={} inflight_longterm={} inflight_shortterm={} inflight_latest={} min_rtt={:?} round={} full_bw_reached={} full_bw={} full_bw_count={} pacing_gain={} cwnd_gain={} recovery={} conservation={} loss_events={} ack_phase={:?} initial_pacing_rate={}",
-            wall_ns,leg,id,self.state,self.loss_thresh,self.bw,self.max_bw,self.bw_shortterm,self.bw_hi,self.bw_latest,self.inflight_longterm,self.inflight_shortterm,self.inflight_latest,self.min_rtt,self.round_count,self.full_bw_reached,self.full_bw,self.full_bw_count,self.pacing_gain,self.cwnd_gain,self.in_recovery,self.packet_conservation,self.loss_events_in_round,self.ack_phase,self.initial_pacing_rate.unwrap_or(0));
+    pub(crate) fn m0_probe(&self,leg:&'static str,id:u64,wall_ns:u128) {
+        crate::v4_rust_tcp::probe_record!("WBD_M0_BBR wall_ns={} leg={} id={} phase={:?} loss_thresh={} bw={} max_bw={} bw_shortterm={} bw_hi={:?} bw_latest={} inflight_longterm={} inflight_shortterm={} inflight_latest={} min_rtt={:?} round={} full_bw_reached={} full_bw={} full_bw_count={} pacing_gain={} cwnd_gain={} recovery={} conservation={} loss_events={} ack_phase={:?} initial_pacing_rate={}",v0=wall_ns,v1=leg,v2=id,v3=self.state,v4=self.loss_thresh,v5=self.bw,v6=self.max_bw,v7=self.bw_shortterm,v8=self.bw_hi,v9=self.bw_latest,v10=self.inflight_longterm,v11=self.inflight_shortterm,v12=self.inflight_latest,v13=self.min_rtt,v14=self.round_count,v15=self.full_bw_reached,v16=self.full_bw,v17=self.full_bw_count,v18=self.pacing_gain,v19=self.cwnd_gain,v20=self.in_recovery,v21=self.packet_conservation,v22=self.loss_events_in_round,v23=self.ack_phase,v24=self.initial_pacing_rate.unwrap_or(0));
     }
 
     // Diagnostic seed, not a measured bandwidth, cwnd, or cap.

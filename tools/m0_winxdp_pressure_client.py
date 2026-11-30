@@ -358,6 +358,7 @@ def main():
                 r["native_tcp"]=receipt("WBD_WIN_RUST_TCP_STOP ")
                 r["tcp_wire"]=[l for l in s.splitlines() if "WBD_DUAL_TCP_WIRE role=client" in l]
                 r["tcp_native_service"]=receipt("WBD_WIN_TCP_SERVICE_STOP ")
+                r["tcp_monitor"]=receipt("WBD_M0_TCP_MONITOR_STOP ")
                 costs=[{k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",l)} for l in s.splitlines() if "WBD_M0_TCP_PROBE_COST " in l]
                 r["tcp_probe_cost"]={"samples":len(costs),"ports":sorted({v["port"] for v in costs}),
                     "sampled_flows":sum(v["sampled"] for v in costs),"elapsed_us":sum(v["elapsed_us"] for v in costs),
@@ -372,6 +373,7 @@ def main():
                 r["pressure_valid"]=r["pressure_valid"] and bool((r.get("server_storage") or {}).get("native"))
                 if r.get("path_mode")=="rust":
                     r["pressure_valid"]=r["pressure_valid"] and bool(costs) and r["tcp_probe_cost"]["ports"]==([0] if CASES[i].get("probe_all") else [5400])
+                    r["pressure_valid"]=r["pressure_valid"] and r["tcp_monitor"].get("captured",0)>0 and r["tcp_monitor"].get("skipped")==0 and "after_owner_exit=true" in s
             if tune:
                 r["carrier_ok"]=r["tx"].get("published",0)>0 and r["tx"].get("published")==r["tx"].get("completed_before_close") and r["rx"].get("received",0)>0
                 r["pressure_valid"]=r["pressure_valid"] and r["carrier_ok"]
@@ -454,7 +456,7 @@ def main():
                     print(("WINXDP_NORMAL_TUNE_PAIR " if tune else "WINXDP_CARRIER_ABBA_PAIR ")+json.dumps(pair),flush=True)
                     save(OUT/("pair-"+r["group"]+".json"),pair)
             save(OUT/"summary.json",{"tested_release":os.environ.get("WBD_XDP_TESTED_DLL_SHA","bceefcd096c9a4b0301db46184210834f75775db"),"fixture_sha":os.environ["GITHUB_SHA"],"replica":os.environ["H2478_REPLICA"],"rows":rows})
-            print("WINXDP_PRESSURE_CASE "+json.dumps({k:r[k] for k in ("case","name","arm","group","carrier_ok","cpu_s_per_gib","binary_identity","direction","streams","rate","loss","profile","status","sent","received","rx_mbps","server_rx_mbps","flow_gaps_s","flow_tail","socket_sendbufs","socket_send_timeouts","steady_process_cpu_cores","server_rc","server_stop","server_path_ok","path_mode","splice_bbr_accepts","splice_stop","outer_netem","tx","rx","rx_queues","tx_lab","rx_lab","rx_peak_sampled","rx_slots","rx_pool","rss_map_before","reclaim_lab","wake_lab","cipher_lab","mechanism_exercised","pending_lab","steady_peak_working_set_bytes","steady_peak_private_bytes","policy","fec_ok","fec_receipts","traffic_ok","lab_ok","loss_observed","fatal","exact_hash","pressure_valid","kernel_counter_delta","native_tcp","tcp_wire","tcp_native_service","tcp_probe_cost","server_identity","server_ingress","server_ingress_service","server_storage","jitter_ms","error","server_error") if k in r}),flush=True)
+            print("WINXDP_PRESSURE_CASE "+json.dumps({k:r[k] for k in ("case","name","arm","group","carrier_ok","cpu_s_per_gib","binary_identity","direction","streams","rate","loss","profile","status","sent","received","rx_mbps","server_rx_mbps","flow_gaps_s","flow_tail","socket_sendbufs","socket_send_timeouts","steady_process_cpu_cores","server_rc","server_stop","server_path_ok","path_mode","splice_bbr_accepts","splice_stop","outer_netem","tx","rx","rx_queues","tx_lab","rx_lab","rx_peak_sampled","rx_slots","rx_pool","rss_map_before","reclaim_lab","wake_lab","cipher_lab","mechanism_exercised","pending_lab","steady_peak_working_set_bytes","steady_peak_private_bytes","policy","fec_ok","fec_receipts","traffic_ok","lab_ok","loss_observed","fatal","exact_hash","pressure_valid","kernel_counter_delta","native_tcp","tcp_wire","tcp_native_service","tcp_probe_cost","tcp_monitor","server_identity","server_ingress","server_ingress_service","server_storage","jitter_ms","error","server_error") if k in r}),flush=True)
             if r.get("shape_clear_error") or not r.get("client_stop") or not r.get("server_stop") or r.get("underlay_cleanup_error") or r.get("isolation_cleanup_error"):
                 for pth in (SERVER/("case-"+str(i))/"server.log",SERVER/("case-"+str(i))/"source.log",d/"client.log"):
                     if pth.exists():

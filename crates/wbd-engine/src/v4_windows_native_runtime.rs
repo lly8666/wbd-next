@@ -2131,6 +2131,7 @@ fn stage_sources(
      let tx=thread::Builder::new().name("wbd-native-tx".into()).spawn(move||{
          set_native_thread_name(&NATIVE_TX_WIDE);
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={}",unsafe{GetCurrentThreadId()});
+         if tcp.is_some(){crate::v4_rust_tcp::monitor::begin();}
          let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
              Arc::clone(&tx_counters),fixed,auto_policy.is_some(),sack_negotiated,
              split,direct_sender,Arc::clone(&rx_notify_for_tx),
@@ -2141,6 +2142,7 @@ fn stage_sources(
              tx_counters.worker_error.store(rc,Ordering::Release);
              let _=tx_stop.wake();
          }
+         crate::v4_rust_tcp::monitor::finish();
          rc
      }).expect("Rust TX worker spawn");
      let rx_lane=Arc::clone(&lane);let rx_stop=Arc::clone(&stop);

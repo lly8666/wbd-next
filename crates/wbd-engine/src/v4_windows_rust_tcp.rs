@@ -106,9 +106,7 @@ impl NormalTcp{
             // accepted-prefix receipt is recorded after submit returns.
             #[cfg(feature="m0_v4_probe")]
             if u16::from_be_bytes([ip[22],ip[23]])==5400&&crate::v4_rust_tcp::m0_trace_enabled(){
-                eprintln!("WBD_M0_RETRANS_TRACE event=win_ack_submit seq={} ack={} src={} dst={} at={:?} completed_at={:?} copied={}",
-                    u32::from_be_bytes(ip[24..28].try_into().unwrap()),u32::from_be_bytes(ip[28..32].try_into().unwrap()),
-                    u16::from_be_bytes([ip[20],ip[21]]),u16::from_be_bytes([ip[22],ip[23]]),at,Instant::now(),copied);
+                crate::v4_rust_tcp::probe_record!("WBD_M0_RETRANS_TRACE event=win_ack_submit seq={} ack={} src={} dst={} at={:?} completed_at={:?} copied={}",v0=u32::from_be_bytes(ip[24..28].try_into().unwrap()),v1=u32::from_be_bytes(ip[28..32].try_into().unwrap()),v2=u16::from_be_bytes([ip[20],ip[21]]),v3=u16::from_be_bytes([ip[22],ip[23]]),v4=at,v5=Instant::now(),v6=copied);
             }
         }
         if let Some(a)=attempt(ip,at){
@@ -165,9 +163,7 @@ impl NormalTcp{
         if self.probe_next.is_some_and(|d|Instant::now()>=d){
             let now=Instant::now();self.probe_next=Some(now+Duration::from_secs(1));
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-            eprintln!("WBD_WIN_TCP_SERVICE wall_ns={} ack_attempts={} ack_copied={} batches={} packets={} batch_max={} local_pending={} tunnel_pending={} middle_ready={} ingress_len={} ingress_peak={} ingress_full={}",
-                wall_ns,self.middle_ack_attempts,self.middle_ack_copied,self.middle_batch_count,self.middle_batch_packets,self.middle_batch_max,
-                self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len(),ingress_len,ingress_peak,ingress_full);
+            crate::v4_rust_tcp::probe_record!("WBD_WIN_TCP_SERVICE wall_ns={} ack_attempts={} ack_copied={} batches={} packets={} batch_max={} local_pending={} tunnel_pending={} middle_ready={} ingress_len={} ingress_peak={} ingress_full={}",v0=wall_ns,v1=self.middle_ack_attempts,v2=self.middle_ack_copied,v3=self.middle_batch_count,v4=self.middle_batch_packets,v5=self.middle_batch_max,v6=self.local_ready.len(),v7=self.tunnel_ready.len(),v8=self.middle_ready.len(),v9=ingress_len,v10=ingress_peak,v11=ingress_full);
         }
         Ok(progressed)
     }

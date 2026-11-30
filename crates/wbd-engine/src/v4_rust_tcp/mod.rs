@@ -4,6 +4,22 @@ mod pktkit;
 mod ipv4;
 mod flow;
 pub(crate) mod client_owner;
+#[cfg(target_os="windows")]
+pub(crate) mod monitor;
+// Snapshot expressions are evaluated immediately; only their owned values
+// survive the turn. Linux retains the historical research sink.
+macro_rules! probe_record {
+    ($fmt:literal, $($name:ident=$value:expr),* $(,)?) => {{
+        #[cfg(target_os="windows")]
+        crate::v4_rust_tcp::monitor::record(|| {
+            $(let $name=$value;)*
+            move || eprintln!($fmt,$($name),*)
+        });
+        #[cfg(not(target_os="windows"))]
+        eprintln!($fmt,$($value),*);
+    }};
+}
+pub(crate) use probe_record;
 #[cfg(target_os="linux")]
 mod linux_socket;
 #[cfg(target_os="linux")]

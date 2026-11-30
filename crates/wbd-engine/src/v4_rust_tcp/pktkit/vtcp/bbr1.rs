@@ -185,10 +185,9 @@ impl Bbr1 {
         }
         if a.newly_acked>0{self.idle_restart=false;}
     }
-    pub(crate) fn probe(&self,leg:&str,id:u64,wall_ns:u128){
+    pub(crate) fn probe(&self,leg:&'static str,id:u64,wall_ns:u128){
         let (pg,cg)=self.gains();
-        eprintln!("WBD_M0_BBR1 wall_ns={} leg={} id={} phase={:?} cycle={} bw={} min_rtt={:?} round={} full_bw={} full_bw_reached={} pacing_gain={} cwnd_gain={} startup_pacing_gain={} cwnd={} pacing_rate={} recovery={} conservation={} extra_acked={} lt_bw={} lt_previous={} tso_goal={} initial_pacing_rate={}",
-            wall_ns,leg,id,self.mode,self.cycle,self.bw,self.min_rtt,self.round,self.full_bw,self.full,pg,cg,self.startup_pacing_gain,self.cwnd,self.rate,self.recovery,self.conserve_until.is_some(),self.extra[0].max(self.extra[1]),self.lt_bw,self.lt_previous,self.tso_goal(),self.initial_pacing_rate.unwrap_or(0));
+        crate::v4_rust_tcp::probe_record!("WBD_M0_BBR1 wall_ns={} leg={} id={} phase={:?} cycle={} bw={} min_rtt={:?} round={} full_bw={} full_bw_reached={} pacing_gain={} cwnd_gain={} startup_pacing_gain={} cwnd={} pacing_rate={} recovery={} conservation={} extra_acked={} lt_bw={} lt_previous={} tso_goal={} initial_pacing_rate={}",v0=wall_ns,v1=leg,v2=id,v3=self.mode,v4=self.cycle,v5=self.bw,v6=self.min_rtt,v7=self.round,v8=self.full_bw,v9=self.full,v10=pg,v11=cg,v12=self.startup_pacing_gain,v13=self.cwnd,v14=self.rate,v15=self.recovery,v16=self.conserve_until.is_some(),v17=self.extra[0].max(self.extra[1]),v18=self.lt_bw,v19=self.lt_previous,v20=self.tso_goal(),v21=self.initial_pacing_rate.unwrap_or(0));
     }
 }
 impl CongestionController for Bbr1{

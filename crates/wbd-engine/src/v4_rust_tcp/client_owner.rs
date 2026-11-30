@@ -72,7 +72,7 @@ impl ClientOwner{
             let (f,o)=ClientFlow::open(&p,self.local_mtu,self.middle_mtu)?;
             self.insert(p.tuple,f)?;out=o;
         }else if !p.segment.has_flag(flags::RST){
-            if self.parity{eprintln!("WBD_M0_TCP_RESET_NO_FLOW leg=local tuple={:?} flags={} seq={} ack={}",p.tuple,p.segment.flags,p.segment.seq,p.segment.ack);}
+            if self.parity{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=local tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
             out.local.push(ipv4::reset_for(&p,self.local_mtu)?);
         }
         self.parse_scratch=p.segment;
@@ -88,7 +88,7 @@ impl ClientOwner{
             out=self.flows.get_mut(&id).unwrap().flow.on_middle(&p)?;
             self.refresh(id)?;
         }else if !p.segment.has_flag(flags::RST){
-            if self.parity{eprintln!("WBD_M0_TCP_RESET_NO_FLOW leg=middle tuple={:?} flags={} seq={} ack={}",p.tuple,p.segment.flags,p.segment.seq,p.segment.ack);}
+            if self.parity{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=middle tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
             out.tunnel.push(ipv4::reset_for(&p,self.middle_mtu)?);
         }
         self.parse_scratch=p.segment;
@@ -127,8 +127,7 @@ impl ClientOwner{
         if !self.probe_next.is_some_and(|next|now>=next){return}
         self.probe_next=Some(now+Duration::from_secs(1));
         let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-        eprintln!("WBD_M0_TCP_OWNER wall_ns={} role={} flows={} deadlines={} local_in={:?} local_out={:?} middle_in={:?} middle_out={:?}",
-            wall_ns,"client",self.flows.len(),self.deadlines.len(),self.local_in,self.local_out,self.middle_in,self.middle_out);
+        crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_OWNER wall_ns={} role={} flows={} deadlines={} local_in={:?} local_out={:?} middle_in={:?} middle_out={:?}",v0=wall_ns,v1="client",v2=self.flows.len(),v3=self.deadlines.len(),v4=self.local_in,v5=self.local_out,v6=self.middle_in,v7=self.middle_out);
         let started=Instant::now();
         let mut sampled=0usize;
         for (&id,entry) in &self.flows {
@@ -137,12 +136,10 @@ impl ClientOwner{
             // still include every flow.
             if self.probe_port.is_some_and(|p|entry.tuple.dst.port()!=p){continue}
             sampled+=1;
-            eprintln!("WBD_M0_TCP_FLOW wall_ns={} id={} tuple={:?} interest={} deadline_in_us={:?}",
-                wall_ns,id,entry.tuple,0,entry.deadline.map(|d|d.saturating_duration_since(now).as_micros()));
+            crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_FLOW wall_ns={} id={} tuple={:?} interest={} deadline_in_us={:?}",v0=wall_ns,v1=id,v2=entry.tuple,v3=0,v4=entry.deadline.map(|d|d.saturating_duration_since(now).as_micros()));
             entry.flow.probe(id,wall_ns);
         }
-        eprintln!("WBD_M0_TCP_PROBE_COST wall_ns={} port={} sampled={} flows={} elapsed_us={}",
-            wall_ns,self.probe_port.unwrap_or(0),sampled,self.flows.len(),started.elapsed().as_micros());
+        crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_PROBE_COST wall_ns={} port={} sampled={} flows={} elapsed_us={}",v0=wall_ns,v1=self.probe_port.unwrap_or(0),v2=sampled,v3=self.flows.len(),v4=started.elapsed().as_micros());
     }
 
     pub(crate) fn service(&mut self,now:Instant)->io::Result<ClientOutput>{

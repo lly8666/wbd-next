@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "55727dca6c524ff327603c3e17640fd9ed251ec5",
+  "run": 46330938844,
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "windows_tests": 381,
+  "linux_regression": "11/11",
+  "governance": "PASS",
+  "artifacts": [
+    {
+      "id": 15338322633,
+      "sha256": "121f43736f277cbb799cf46fe75e93a6769b9fe2a6ef98948897d85edb6092ef",
+      "crc_ok": true
+    },
+    {
+      "id": 15338183201,
+      "sha256": "2049317dcbc3a2e7314139643734897302a98f744d6b60c456ebc4fea55f2a8b",
+      "crc_ok": true
+    },
+    {
+      "id": 15338133449,
+      "sha256": "ed8b7383c8c93cc61473374d7bd193e4289b171f064dfbb5766b9cb3e1c56b4c",
+      "crc_ok": true
+    },
+    {
+      "id": 15338058825,
+      "sha256": "917965ce6988dd1b29e498a19180e7e6c5532843619811970dde738650591994",
+      "crc_ok": true
+    },
+    {
+      "id": 15337584994,
+      "sha256": "f0426d09e24fe007285e7f1f1a0d0b66c5a2e380d735f5034acc159b581b9cbb",
+      "crc_ok": true
+    }
+  ],
+  "rows": [
+    {
+      "case": "Z0",
+      "A": 250.71104349,
+      "B": 236.86067947,
+      "A_cpu": 8.334096,
+      "B_cpu": 13.656325,
+      "exact": [
+        true,
+        true
+      ],
+      "cpu_qualified": false,
+      "B_full": 0
+    },
+    {
+      "case": "L1",
+      "A": 20.02589682,
+      "B": 77.52169207,
+      "exact": [
+        true,
+        true
+      ],
+      "B_full": 0
+    },
+    {
+      "case": "L3",
+      "A": 6.30370531,
+      "B": 30.83141488,
+      "exact": [
+        false,
+        true
+      ],
+      "B_full": 0
+    },
+    {
+      "case": "L5",
+      "A": 5.35557905,
+      "B": 11.42434788,
+      "exact": [
+        true,
+        true
+      ],
+      "B_full": 0
+    }
+  ],
+  "P3": {
+    "A": {
+      "scope": "all",
+      "mbps": 35.96842904,
+      "probe_us": 17582457,
+      "max_us": 456208,
+      "sampled_flows": 3967,
+      "full": 3212,
+      "exact": true
+    },
+    "B": {
+      "scope": "port5400",
+      "mbps": 28.66470812,
+      "probe_us": 1098583,
+      "max_us": 45895,
+      "sampled_flows": 187,
+      "full": 0,
+      "exact": true
+    }
+  },
+  "limitations": "All four formal zero CPU gates skipped; one stochastic pair each. P3 lower probe cost and zero ingress drop but lower throughput; not proof residual weakness is diagnostic."
+}

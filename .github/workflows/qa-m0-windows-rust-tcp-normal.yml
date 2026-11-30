@@ -105,7 +105,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        replica: ${{ fromJSON(contains(github.event.head_commit.message, '[feedback-reuse]') && '["Q0A","Q0B","Q0D","W0"]' || contains(github.event.head_commit.message, '[feedback-focus]') && '["Q0A","Q0B","Q0C","W1"]' || '["A","B","C","D","Z0","L1","L3","L5","P3"]') }}
+        replica: ${{ fromJSON(contains(github.event.head_commit.message, '[feedback-reuse]') && '["Q0A","Q0B","Q0D","W0"]' || contains(github.event.head_commit.message, '[feedback-focus]') && '["Q0A","Q0B","Q0C","W1"]' || '["A","B","C","D","E","F","G","Z0","L1","L3A","L3B","L3C","L3D","L5A","L5B","L5C","L5D"]') }}
     runs-on: windows-2025
     timeout-minutes: 35
     env:
@@ -506,7 +506,7 @@ jobs:
               for name in groups:
                   rows=[x for x in summary["rows"] if x.get("group")==name]
                   seq="".join(x["arm"] for x in rows)
-                  if seq!="AB" or not all(x.get("pressure_valid") for x in rows):continue
+                  if seq not in ("AB","BA") or not all(x.get("pressure_valid") for x in rows):continue
                   if name in ("normal-down250","normal-zero-server-service") and not all(x.get("cpu_s_per_gib") is not None for x in rows):continue
                   if not all(x.get("binary_identity",{}).get("source_sha")== (expected if focus or x["arm"]=="B" else "569b51abe62c499e1ea7e2f4e232f205756a891f") for x in rows):continue
                   if not all((x.get("server_storage") or {}).get("native") for x in rows):continue
@@ -522,6 +522,14 @@ jobs:
                   valid[name].append({"runner":root.name,"sequence":seq,"pair":r})
           print("W1_ZERO_DIAGNOSTIC "+json.dumps(diagnostic))
           print("WINDOWS_NATIVE_TCP_NORMAL_COVERAGE "+json.dumps(valid))
+          for name,pairs in valid.items():
+              if "jitter20" in name:
+                  import statistics
+                  p=[x["pair"] for x in pairs]
+                  print("W1_REPLICATED_WEAK "+json.dumps({"group":name,"valid_pairs":len(p),"expected_pairs":4,
+                    "A_median":statistics.median(x["A_rx_mbps"] for x in p) if p else None,
+                    "B_median":statistics.median(x["B_rx_mbps"] for x in p) if p else None,
+                    "ratios":[x["B_rx_mbps"]/x["A_rx_mbps"] for x in p if x["A_rx_mbps"]]}))
           if focus:
               # Failed real delivery remains red; diagnostic logs are useful
               # without inventing a successful weak pair or product parity.
@@ -530,4 +538,4 @@ jobs:
               linux=weak.get("linux") or {}
               weak_ok=len(win)==1 and win[0].get("pressure_valid") and linux.get("status")=="MEASURED_EXACT"
               sys.exit(0 if all(valid.values()) and weak_ok else 2)
-          sys.exit(0 if all(rows for rows in valid.values()) else 2)
+          sys.exit(0 if all(rows for rows in valid.values()) and all(len(rows)==4 for name,rows in valid.items() if "jitter20" in name) else 2)

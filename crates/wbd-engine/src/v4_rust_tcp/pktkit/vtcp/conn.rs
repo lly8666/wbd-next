@@ -1336,26 +1336,24 @@ impl Conn {
     }
 
     /// Low-frequency snapshot from the existing owner, not an independent timer.
-    pub(crate) fn m0_probe(&self,leg:&str,id:u64,wall_ns:u128) {
+    pub(crate) fn m0_probe(&self,leg:&'static str,id:u64,wall_ns:u128) {
         let now=wall_clock();
         let delay=|d:Option<Instant>|d.map(|t|if t>=now{t.duration_since(now).as_micros() as i64}else{-(now.duration_since(t).as_micros() as i64)});
-        eprintln!("WBD_M0_TCP_INFO wall_ns={} leg={} id={} ack3={} ack_ratio={} sack_compress={} sack_rotate={} sack_sample={} sack_linux={} sack_no_reregister={} sack_deferred={} bounded_pacing={} linux_parity={} nodelay={} send_max={} recv_max={} pace_quantum_mss={} rack_keep_reo_window={} native_ack_grant_deferred={} native_pace_ceiling_bytes_s={} relay_pending_limit={} relay_pending_bytes={} relay_available={} native_feedback_mode={} native_reserved_bytes={} info={:?}",
-            wall_ns,leg,id,self.cfg.middle_ack_three,self.middle_ack_ratio(),self.cfg.middle_sack_compress,self.cfg.middle_sack_rotate,self.cfg.middle_sack_sample,self.cfg.middle_sack_linux,self.cfg.middle_sack_no_reregister,self.sack_ack_deferred,self.cfg.native_bounded_pacing,self.cfg.linux_parity,self.cfg.nodelay,self.cfg.send_max(),self.cfg.recv_max(),self.cfg.native_pace_quantum_mss,self.cfg.rack_keep_reo_window,self.native_ack_grant_deferred,self.cfg.native_pace_ceiling.unwrap_or(0),self.cfg.relay_pending_limit.unwrap_or(0),self.send_buf.as_ref().map_or(0,|s|s.pending()),self.relay_send_available(),self.cfg.native_feedback_mode,self.score.native_pending(),self.info());
-        eprintln!("WBD_M0_TCP_DETAIL wall_ns={} leg={} id={} send_available={} recv_ooo={:?} ack_causes={:?} quick_acks={} pace_credit={} pace_late_us={} pace_due_us={:?} reo_due_us={:?} pto_due_us={:?} rto_due_us={:?} delack_due_us={:?} persist_due_us={:?} rate_epoch_preserved={} native_source_dry={}",
-            wall_ns,leg,id,self.send_available(),self.recv_buf.as_ref().map(|r|r.m0_ooo()),self.m0_ack_causes,self.quick_acks,self.pace_credit,self.pace_late.as_micros(),delay(self.pace_deadline),delay(self.reo_deadline),delay(self.pto_deadline),delay(self.rto_deadline),delay(self.delack_deadline),delay(self.persist_deadline),self.score.rate().epoch_preserved(),self.native_source_dry);
+        crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_INFO wall_ns={} leg={} id={} ack3={} ack_ratio={} sack_compress={} sack_rotate={} sack_sample={} sack_linux={} sack_no_reregister={} sack_deferred={} bounded_pacing={} linux_parity={} nodelay={} send_max={} recv_max={} pace_quantum_mss={} rack_keep_reo_window={} native_ack_grant_deferred={} native_pace_ceiling_bytes_s={} relay_pending_limit={} relay_pending_bytes={} relay_available={} native_feedback_mode={} native_reserved_bytes={} info={:?}",v0=wall_ns,v1=leg,v2=id,v3=self.cfg.middle_ack_three,v4=self.middle_ack_ratio(),v5=self.cfg.middle_sack_compress,v6=self.cfg.middle_sack_rotate,v7=self.cfg.middle_sack_sample,v8=self.cfg.middle_sack_linux,v9=self.cfg.middle_sack_no_reregister,v10=self.sack_ack_deferred,v11=self.cfg.native_bounded_pacing,v12=self.cfg.linux_parity,v13=self.cfg.nodelay,v14=self.cfg.send_max(),v15=self.cfg.recv_max(),v16=self.cfg.native_pace_quantum_mss,v17=self.cfg.rack_keep_reo_window,v18=self.native_ack_grant_deferred,v19=self.cfg.native_pace_ceiling.unwrap_or(0),v20=self.cfg.relay_pending_limit.unwrap_or(0),v21=self.send_buf.as_ref().map_or(0,|s|s.pending()),v22=self.relay_send_available(),v23=self.cfg.native_feedback_mode,v24=self.score.native_pending(),v25=self.info());
+        crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_DETAIL wall_ns={} leg={} id={} send_available={} recv_ooo={:?} ack_causes={:?} quick_acks={} pace_credit={} pace_late_us={} pace_due_us={:?} reo_due_us={:?} pto_due_us={:?} rto_due_us={:?} delack_due_us={:?} persist_due_us={:?} rate_epoch_preserved={} native_source_dry={}",v0=wall_ns,v1=leg,v2=id,v3=self.send_available(),v4=self.recv_buf.as_ref().map(|r|r.m0_ooo()),v5=self.m0_ack_causes,v6=self.quick_acks,v7=self.pace_credit,v8=self.pace_late.as_micros(),v9=delay(self.pace_deadline),v10=delay(self.reo_deadline),v11=delay(self.pto_deadline),v12=delay(self.rto_deadline),v13=delay(self.delack_deadline),v14=delay(self.persist_deadline),v15=self.score.rate().epoch_preserved(),v16=self.native_source_dry);
         #[cfg(feature="m0_v4_probe")]
-        if self.cfg.middle_sack_sample { eprintln!("WBD_M0_SACK_SAMPLE event=live leg={} id={} pending={} skipped={} pruned_bytes={}",leg,id,self.m0_sack_samples.len(),self.m0_sack_sample_skipped,self.recv_buf.as_ref().map_or(0,|r|r.m0_pruned())); }
+        if self.cfg.middle_sack_sample { crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=live leg={} id={} pending={} skipped={} pruned_bytes={}",v0=leg,v1=id,v2=self.m0_sack_samples.len(),v3=self.m0_sack_sample_skipped,v4=self.recv_buf.as_ref().map_or(0,|r|r.m0_pruned())); }
         #[cfg(feature="m0_v4_probe")]
-        eprintln!("WBD_M0_SACK_MERGE wall_ns={} leg={} id={} linux={} deferred={} saved_equivalent={} flush_new={} flush_promote={} flush_timer={} max_pending={} pending={} no_reregister={} suppressed={} tail_timer={} tail_due={} ack_ratio={} limit=44 delay_cap_us=1000 expected_blocks=2",wall_ns,leg,id,self.cfg.middle_sack_linux,self.sack_ack_deferred,self.m0_sack_merge[0],self.m0_sack_merge[1],self.m0_sack_merge[2],self.m0_sack_merge[3],self.m0_sack_merge[4],self.sack_ack_pending,self.cfg.middle_sack_no_reregister,self.m0_sack_merge[5],self.m0_sack_merge[6],self.sack_tail_due,self.middle_ack_ratio());
+        crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_MERGE wall_ns={} leg={} id={} linux={} deferred={} saved_equivalent={} flush_new={} flush_promote={} flush_timer={} max_pending={} pending={} no_reregister={} suppressed={} tail_timer={} tail_due={} ack_ratio={} limit=44 delay_cap_us=1000 expected_blocks=2",v0=wall_ns,v1=leg,v2=id,v3=self.cfg.middle_sack_linux,v4=self.sack_ack_deferred,v5=self.m0_sack_merge[0],v6=self.m0_sack_merge[1],v7=self.m0_sack_merge[2],v8=self.m0_sack_merge[3],v9=self.m0_sack_merge[4],v10=self.sack_ack_pending,v11=self.cfg.middle_sack_no_reregister,v12=self.m0_sack_merge[5],v13=self.m0_sack_merge[6],v14=self.sack_tail_due,v15=self.middle_ack_ratio());
         #[cfg(feature="m0_v4_probe")]
-        eprintln!("WBD_M0_PAWS wall_ns={} leg={} id={} pure_seen={} pure_rejected={} other_rejected={} pure_valid_ack={} pure_with_sack={} pure_new_sack_record={} pure_cumulative_advance={} pure_new_sack_or_cumulative={} max_old_ms={} exception_enabled={} eligible={} admitted={} admitted_delivery_events={} admitted_delivery_bytes={} admitted_delivery_packets={} eligible_rejected_new_record={}",wall_ns,leg,id,self.m0_paws[0],self.m0_paws[1],self.m0_paws[2],self.m0_paws[3],self.m0_paws[4],self.m0_paws[5],self.m0_paws[6],self.m0_paws[7],self.m0_paws[8],self.cfg.middle_paws_disordered_ack,self.m0_paws[9],self.m0_paws[10],self.m0_paws[11],self.m0_paws[12],self.m0_paws[13],self.m0_paws[14]);
+        crate::v4_rust_tcp::probe_record!("WBD_M0_PAWS wall_ns={} leg={} id={} pure_seen={} pure_rejected={} other_rejected={} pure_valid_ack={} pure_with_sack={} pure_new_sack_record={} pure_cumulative_advance={} pure_new_sack_or_cumulative={} max_old_ms={} exception_enabled={} eligible={} admitted={} admitted_delivery_events={} admitted_delivery_bytes={} admitted_delivery_packets={} eligible_rejected_new_record={}",v0=wall_ns,v1=leg,v2=id,v3=self.m0_paws[0],v4=self.m0_paws[1],v5=self.m0_paws[2],v6=self.m0_paws[3],v7=self.m0_paws[4],v8=self.m0_paws[5],v9=self.m0_paws[6],v10=self.m0_paws[7],v11=self.m0_paws[8],v12=self.cfg.middle_paws_disordered_ack,v13=self.m0_paws[9],v14=self.m0_paws[10],v15=self.m0_paws[11],v16=self.m0_paws[12],v17=self.m0_paws[13],v18=self.m0_paws[14]);
         #[cfg(feature="m0_v4_probe")]
         {
             let r=self.score.rate().m0_samples();
-            eprintln!("WBD_M0_RATE_SAMPLE wall_ns={} leg={} id={} calls={} no_sample={} zero_interval={} short_interval={} app_limited={} send_dominant={} ack_dominant={} equal_interval={} valid={} valid_nonapp={} max_rate_Bps={} sum_interval_ns={} delivered_bytes={} lost_bytes={}",wall_ns,leg,id,r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[9],r[10],r[11],self.score.rate().delivered(),self.score.rate().lost());
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RATE_SAMPLE wall_ns={} leg={} id={} calls={} no_sample={} zero_interval={} short_interval={} app_limited={} send_dominant={} ack_dominant={} equal_interval={} valid={} valid_nonapp={} max_rate_Bps={} sum_interval_ns={} delivered_bytes={} lost_bytes={}",v0=wall_ns,v1=leg,v2=id,v3=r[0],v4=r[1],v5=r[2],v6=r[3],v7=r[4],v8=r[5],v9=r[6],v10=r[7],v11=r[8],v12=r[9],v13=r[10],v14=r[11],v15=self.score.rate().delivered(),v16=self.score.rate().lost());
         }
         #[cfg(feature="m0_v4_probe")]
-        eprintln!("WBD_M0_ACK2 wall_ns={} leg={} id={} enabled={} quick_consumed={} near_deadline_ack={} timer_arms={} max_ato_us={} pure_ack={} data={} psh_data={} piggyback_ack={} rcv_mss={} ato_us={} quick={} pushed={} pushed2={} last_wnd={}",wall_ns,leg,id,self.cfg.middle_ack2_linux,self.m0_ack2[0],self.m0_ack2[1],self.m0_ack2[2],self.m0_ack2[3],self.m0_ack2[4],self.m0_ack2[5],self.m0_ack2[6],self.m0_ack2[7],self.rcv_mss,self.ack_timeout.as_micros(),self.quick_acks,self.ack_pushed,self.ack_pushed2,self.ack_last_wnd);
+        crate::v4_rust_tcp::probe_record!("WBD_M0_ACK2 wall_ns={} leg={} id={} enabled={} quick_consumed={} near_deadline_ack={} timer_arms={} max_ato_us={} pure_ack={} data={} psh_data={} piggyback_ack={} rcv_mss={} ato_us={} quick={} pushed={} pushed2={} last_wnd={}",v0=wall_ns,v1=leg,v2=id,v3=self.cfg.middle_ack2_linux,v4=self.m0_ack2[0],v5=self.m0_ack2[1],v6=self.m0_ack2[2],v7=self.m0_ack2[3],v8=self.m0_ack2[4],v9=self.m0_ack2[5],v10=self.m0_ack2[6],v11=self.m0_ack2[7],v12=self.rcv_mss,v13=self.ack_timeout.as_micros(),v14=self.quick_acks,v15=self.ack_pushed,v16=self.ack_pushed2,v17=self.ack_last_wnd);
         if let Some(bbr)=self.cc.as_bbr(){bbr.m0_probe(leg,id,wall_ns);}
         if let Some(bbr)=self.cc.as_bbr1(){bbr.probe(leg,id,wall_ns);}
     }
@@ -2292,7 +2290,7 @@ impl Conn {
                 self.m0_sack_samples.retain(|&(seq,len,at,ts)|{
                     let end=seq.wrapping_add(len);
                     let covered=seq_before_eq(end,seg.ack)||blocks[skip..].iter().any(|b|seq_before_eq(b.left,seq)&&seq_after_eq(b.right,end));
-                    if covered { eprintln!("WBD_M0_SACK_SAMPLE event=covered seq={} len={} tsval={} at={:?} delay_us={} ack={} sacks={:?} src={} dst={}",seq,len,ts,now,now.saturating_duration_since(at).as_micros(),seg.ack,blocks,seg.src_port,seg.dst_port); }
+                    if covered { crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=covered seq={} len={} tsval={} at={:?} delay_us={} ack={} sacks={:?} src={} dst={}",v0=seq,v1=len,v2=ts,v3=now,v4=now.saturating_duration_since(at).as_micros(),v5=seg.ack,v6=blocks.clone(),v7=seg.src_port,v8=seg.dst_port); }
                     !covered
                 });
             }
@@ -2369,7 +2367,7 @@ impl Conn {
         self.add_options(&mut seg);
         #[cfg(feature="m0_v4_probe")]
         if self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_enabled(){
-            eprintln!("WBD_M0_RETRANS_TRACE event=ack_emit seq={} ack={} src={} dst={} at={:?} timestamps={:?} sacks={:?} window={}",seg.seq,seg.ack,seg.src_port,seg.dst_port,self.now,get_timestamp(&seg.options),get_sack_blocks(&seg.options),seg.window);
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RETRANS_TRACE event=ack_emit seq={} ack={} src={} dst={} at={:?} timestamps={:?} sacks={:?} window={}",v0=seg.seq,v1=seg.ack,v2=seg.src_port,v3=seg.dst_port,v4=self.now,v5=get_timestamp(&seg.options),v6=get_sack_blocks(&seg.options),v7=seg.window);
         }
         self.queue_seg(seg);
     }
@@ -2711,7 +2709,7 @@ impl Conn {
             if !accept {
                 return self.take_outgoing();
             }
-            if self.cfg.native_owner_turn{eprintln!("WBD_M0_TCP_RESET_ACCEPT state={:?} local={:?} remote={:?} seq={} ack={} native_pending={}",self.state,self.cfg.local_addr,self.cfg.remote_addr,seg.seq,seg.ack,self.score.native_pending());}
+            if self.cfg.native_owner_turn{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_ACCEPT state={:?} local={:?} remote={:?} seq={} ack={} native_pending={}",v0=self.state,v1=self.cfg.local_addr,v2=self.cfg.remote_addr,v3=seg.seq,v4=seg.ack,v5=self.score.native_pending());}
             self.tear_down(State::Closed);
             return self.take_outgoing();
         }
@@ -3036,7 +3034,7 @@ impl Conn {
         self.note_alive();
         #[cfg(feature="m0_v4_probe")]
         if self.cfg.native_owner_turn&&!seg.payload.is_empty()&&crate::v4_rust_tcp::m0_trace_seq(seg.seq){
-            eprintln!("WBD_M0_RETRANS_TRACE event=peer_receive seq={} len={} src={} dst={} at={:?} timestamps={:?} rcv_nxt={}",seg.seq,seg.payload.len(),seg.src_port,seg.dst_port,self.now,get_timestamp(&seg.options),self.recv_buf.as_ref().map(|r|r.nxt()).unwrap_or(0));
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RETRANS_TRACE event=peer_receive seq={} len={} src={} dst={} at={:?} timestamps={:?} rcv_nxt={}",v0=seg.seq,v1=seg.payload.len(),v2=seg.src_port,v3=seg.dst_port,v4=self.now,v5=get_timestamp(&seg.options),v6=self.recv_buf.as_ref().map(|r|r.nxt()).unwrap_or(0));
         }
 
         if self.cfg.autotune && self.cfg.linux_parity && self.ts_ok {
@@ -3455,7 +3453,7 @@ impl Conn {
             if rb.m0_pruned()!=pruned {
                 self.m0_sack_samples.retain(|&(seq,len,at,ts)|{
                     let retained=rb.m0_retained(seq,len);
-                    if retained!=len { eprintln!("WBD_M0_SACK_SAMPLE event=evicted seq={} len={} tsval={} at={:?} retained={} age_us={}",seq,len,ts,now,retained,now.saturating_duration_since(at).as_micros()); }
+                    if retained!=len { crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=evicted seq={} len={} tsval={} at={:?} retained={} age_us={}",v0=seq,v1=len,v2=ts,v3=now,v4=retained,v5=now.saturating_duration_since(at).as_micros()); }
                     retained==len
                 });
             }
@@ -3466,7 +3464,7 @@ impl Conn {
                     let ts=get_timestamp(&seg.options).map_or(0,|(t,_)|t);
                     let trim=if seq_after(seq.wrapping_add(len),edge){seq.wrapping_add(len).wrapping_sub(edge).min(len)}else{0};
                     let track=retained==len && self.m0_sack_samples.len()<8;
-                    eprintln!("WBD_M0_SACK_SAMPLE event=insert seq={} len={} tsval={} at={:?} before={} retained={} right_trim={} pruned_bytes={} tracked={} src={} dst={}",seq,len,ts,now,before,retained,trim,rb.m0_pruned()-pruned,track,seg.src_port,seg.dst_port);
+                    crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=insert seq={} len={} tsval={} at={:?} before={} retained={} right_trim={} pruned_bytes={} tracked={} src={} dst={}",v0=seq,v1=len,v2=ts,v3=now,v4=before,v5=retained,v6=trim,v7=rb.m0_pruned()-pruned,v8=track,v9=seg.src_port,v10=seg.dst_port);
                     if track { self.m0_sack_samples.push((seq,len,now,ts)); }
                     else if retained==len { self.m0_sack_sample_skipped+=1; }
                 }
@@ -3758,7 +3756,7 @@ impl Conn {
         let advanced = seq_after(ack, una);
         #[cfg(feature="m0_v4_probe")]
         if self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_enabled(){
-            eprintln!("WBD_M0_RETRANS_TRACE event=ack_input seq={} ack={} src={} dst={} at={:?} timestamps={:?} sacks={:?} window={} una={} flight={}",seg.seq,ack,seg.src_port,seg.dst_port,now,get_timestamp(opts),get_sack_blocks(opts),seg.window,una,flight);
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RETRANS_TRACE event=ack_input seq={} ack={} src={} dst={} at={:?} timestamps={:?} sacks={:?} window={} una={} flight={}",v0=seg.seq,v1=ack,v2=seg.src_port,v3=seg.dst_port,v4=now,v5=get_timestamp(opts),v6=get_sack_blocks(opts),v7=seg.window,v8=una,v9=flight);
         }
 
         // The scoreboard: what this ACK says reached the receiver.
@@ -4790,7 +4788,7 @@ impl Conn {
         let tsval = self.ts_now();
         #[cfg(feature="m0_v4_probe")]
         if !fin&&self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_seq(seq){
-            eprintln!("WBD_M0_RETRANS_TRACE event=generate seq={} len={} src={} dst={} at={:?} book_at={:?} tsval={}",seq,len,self.cfg.local_port,self.cfg.remote_port,Instant::now(),self.now,tsval);
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RETRANS_TRACE event=generate seq={} len={} src={} dst={} at={:?} book_at={:?} tsval={}",v0=seq,v1=len,v2=self.cfg.local_port,v3=self.cfg.remote_port,v4=Instant::now(),v5=self.now,v6=tsval);
         }
         self.score.on_retransmit(seq, len, self.now, tsval);
         self.note_sent(len);
