@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "fd281b47a559b637ab759a36008e629961b632b3",
+  "run": 46451203060,
+  "result": "7_OF_8_EXACT_NORMAL3_WIN_PEER_RECEIPT_MISSING",
+  "artifact_verified": true,
+  "scope": "Four exact ZIP SHA256 matched Actions metadata and CRC verified. Seven arms complete crossed real application bytes/hash/EOF and product Stop; A Normal3 incomplete (independent peer receipt absent). All actual Middle TCP_INFO complete samples have cap62500000, native_feedback_mode0, sack_linux/no_reregister true. Same hosted machine per pair, distinct WinXDP/WSL native namespace topologies. 120s duplex, 15s warmup excluded throughput; CPU product processes not whole host; last available cumulative sender TCP_INFO ratios not universal final.",
+  "columns": [
+    "scene",
+    "artifact",
+    "A_up_mbps",
+    "A_down_mbps",
+    "B_up_mbps",
+    "B_down_mbps",
+    "A_cpu_s_per_business_gib",
+    "B_cpu_s_per_business_gib",
+    "A_cpu_s_per_outer_gib",
+    "B_cpu_s_per_outer_gib",
+    "A_outer_mbps",
+    "B_outer_mbps",
+    "A_up_retrans_pct",
+    "A_down_retrans_pct",
+    "B_up_retrans_pct",
+    "B_down_retrans_pct"
+  ],
+  "rows": [
+    [
+      "normal",
+      15393999937,
+      355.5,
+      240.6,
+      137.61,
+      138.41,
+      29.64,
+      52.08,
+      25.06,
+      40.41,
+      674.68,
+      363.94,
+      7.13,
+      0,
+      10.3,
+      13.81
+    ],
+    [
+      "normal-l3",
+      15396175097,
+      null,
+      42.91,
+      69.38,
+      59.78,
+      null,
+      128.62,
+      null,
+      97.46,
+      165.67,
+      157.8,
+      12.5,
+      12.47,
+      7.9,
+      7.85
+    ],
+    [
+      "game4off",
+      15394643975,
+      96.63,
+      52.12,
+      61.26,
+      63.72,
+      135.13,
+      152.04,
+      29.07,
+      35.34,
+      663.75,
+      523.01,
+      10.61,
+      0.01,
+      1.34,
+      4.58
+    ],
+    [
+      "game4off-l3",
+      15395140837,
+      61.97,
+      33.86,
+      41.34,
+      35.95,
+      190.92,
+      224.39,
+      38.63,
+      53.33,
+      458.91,
+      322.09,
+      11.29,
+      4.78,
+      10.38,
+      7.92
+    ]
+  ],
+  "normal_ingress": {
+    "clean_A": {
+      "win": 0,
+      "server": 376738,
+      "server_dwell_max_us": 160870
+    },
+    "clean_B": {
+      "client": 273645,
+      "server": 189936,
+      "server_dwell_max_us": 779087
+    },
+    "weak_A": {
+      "win": 72323,
+      "server": 88702,
+      "server_dwell_max_us": 262542
+    },
+    "weak_B": {
+      "client": 24725,
+      "server": 13682,
+      "server_dwell_max_us": 250925
+    }
+  },
+  "game_ingress_attempts": {
+    "clean_A_server": 889080,
+    "clean_B_client": 318260,
+    "clean_B_server": 106538,
+    "weak_A_server": 659064,
+    "weak_B_client": 244743,
+    "weak_B_server": 224721,
+    "scope": "Per-lane rejected attempts; duplicate physical copies may retry same logical ID; not unique business losses."
+  },
+  "normal3_win": {
+    "client_sent": 1310916608,
+    "client_received": 647757824,
+    "client_eof": true,
+    "both_product_stop": true,
+    "server_peer_log": "BATCH_READY only",
+    "client_hash_not_cross_verified": true,
+    "observed_loss_pct": [
+      2.9633427233,
+      2.955682964
+    ],
+    "diagnosis": "guest close stops all peer listeners before collecting receipts; TCP handler daemon threads may be terminated after client EOF while origin drains opposite leg. Missing receipt is established; exact cause of handler noncompletion remains hypothesis; preserve incomplete. Wait existing origin receipt before Stop, up to existing exchange drain budget plus5s, no fabricated receipt."
+  },
+  "decision": "No product change until isolated full-duplex ingress mechanism identified; retain H2651 500M symmetric profile. Repeat only Normal3 same host A/B frozen binaries; three complete pairs retained. No canceled matrix restart."
+}

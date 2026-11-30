@@ -244,7 +244,14 @@ def guest():
             boundary=tun_udp_receipt(folder/"tun-udp.pcap")
             boundary["capture_exit"]=cap.returncode
             boundary["capture_log"]=(folder/"batch-tun-capture.log").read_text(errors="replace")
-        # Stop listeners after clients have closed, preserving each origin receipt.
+        # Full-duplex client EOF proves only its receive leg. The origin may
+        # still be draining the other leg. Its existing exchange has a 65s
+        # drain budget; retain the actual independent result before Stop.
+        if SATURATE:
+            for key in list(b.procs):
+                if key.startswith("batch-peer-"):
+                    try:b.waitmark(key,'"host":',70)
+                    except RuntimeError:pass # missing receipt remains INCOMPLETE in evaluate()
         for key in list(b.procs):
             if key.startswith("batch-"):b.stop(key)
         peers=[]
