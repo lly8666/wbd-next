@@ -1528,7 +1528,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "c997034aaeeb0d6408fe70828d490abd07df3269"
+      "result_blob": "4411fba6fbffdc7d3432e3a5cf1ae58dfe46084e"
     },
     {
       "kind": "create",
@@ -1540,7 +1540,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "70d265710c9b2c369ee5152c71f298f342525f90"
+      "result_blob": "800a64aa2dce1ab4b64ae80d1d50e163914663fd"
     },
     {
       "kind": "create",
@@ -1618,7 +1618,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "dc3f27cd334f6a90f7fac4fe21443474c7e70a75"
+      "result_blob": "c4cae48616b8bdc21e7e22859a96d08c4ed7a324"
     },
     {
       "kind": "create",
@@ -1750,7 +1750,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_cold_handoff_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_cold_handoff_windows_test.go",
-      "result_blob": "c812b4187548d120a6c620e261bcb00fb5606f04"
+      "result_blob": "68a290d31394f3108e797ae4eef21ad40bc70a3e"
     },
     {
       "kind": "create",
@@ -2067,13 +2067,13 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cold_split_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows.go",
-      "result_blob": "669490fc161b866dafb02a44f64494673f23f346"
+      "result_blob": "1276f788a886351b1c165112eee3c8b65338f6d6"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cold_split_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows_test.go",
-      "result_blob": "fc9f0f578610c2cd03bff8936f0ab3ab2e428a01"
+      "result_blob": "86177f0dc0680f08092b45afd403b613ffed5aa9"
     },
     {
       "kind": "create",

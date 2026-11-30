@@ -1126,9 +1126,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   nativePeer.disableOuterRepair=o.DisableOuterRepair
   // PLAN029 cold source: explicit saved opt-in OR source-locked CI trial.
   // Actual signed driver/OS/owner receipt below determines Applied/Ready.
-  coldSource:=m0Plan029TrialCold
-  if o.Mode==m0WinModeNormal{coldSource=m0Plan029NormalCold}
-  trial,e:=coldSource(o,underlay.Source4,
+  trial,e:=m0Plan029RealIPCold(o,underlay.Source4,
    physicalPath.InterfaceIndex,o.Lease4.Addr(),o.TunnelMTU,session.Epoch)
   if e!=nil{return fmt.Errorf("PLAN029 original Go cold V3 rejected: %w",e)}
   if trial!=nil{

@@ -8,7 +8,6 @@ import (
  "errors"
  "net/netip"
  "os"
- "path/filepath"
  "github.com/lly8666/wobuzhidao/internal/realityfront"
  "github.com/lly8666/wobuzhidao/internal/splitroute"
 )
@@ -25,7 +24,7 @@ func m0Plan029Rows(pp []netip.Prefix)([]realityfront.V4WindowsColdCIDR,error){
  return out,nil
 }
 func m0Plan029ColdSource(o m0NativeV4Options,physical netip.Addr,
- physicalIndex uint32,lease netip.Addr,innerMTU uint32,domainRules []byte,
+ physicalIndex uint32,lease netip.Addr,innerMTU uint32,_ []byte,
 )(realityfront.V4WindowsColdSplitConfig,error){
  var empty realityfront.V4WindowsColdSplitConfig
  if !physical.Is4()||physical.IsUnspecified()||physical.IsLoopback()||
@@ -74,28 +73,14 @@ func m0Plan029ColdSource(o m0NativeV4Options,physical netip.Addr,
  if mode!=0 {
   directRows,e=m0Plan029Rows(o.Direct4);if e!=nil{return empty,e}
  } // All/split-off has no business Direct table, even the custom list.
- var domains []byte
- var journalPath []byte
- if mode==2&&o.CNDomainDirect&&o.StatePath!=""{
-  if !filepath.IsAbs(o.StatePath){return empty,errM0Plan029Cold}
-  journalPath=[]byte(o.StatePath+".n4-fakeip-journal")
-  if len(journalPath)>4096{return empty,errM0Plan029Cold}
- }
- if mode==2{
-  domains,e=m0Plan029CanonicalDomains(domainRules)
-  if e!=nil{return empty,e}
- }
- var policyFlags uint32
- if mode==2&&o.CNDomainDirect{policyFlags=1}
  return realityfront.V4WindowsColdSplitConfig{
-  RouteMode:mode,PolicyFlags:policyFlags,PhysicalIfIndex:physicalIndex,
+  RouteMode:mode,PhysicalIfIndex:physicalIndex,
   PhysicalSource:physical.As4(),Lease4:lease.As4(),
   DirectDNS:o.DirectDNS4.As4(),TunnelDNS:o.DNSServers4[0].As4(),
   FakeStart:[4]byte{198,18,0,1},FakeEnd:[4]byte{198,18,255,254},
   InnerMTU:innerMTU,DirectHard:directHard,
   StartupPaddingMode:o.StartupPaddingMode,
-  CN:cnRows,LAN:lanRows,Direct:directRows,Domains:domains,
-  FakeJournalPath:journalPath,
+  CN:cnRows,LAN:lanRows,Direct:directRows,
  },nil
 }
 
@@ -112,70 +97,14 @@ func m0Plan029SyntheticForGeneration(install,epoch [16]byte)([4]byte,error){
  return [4]byte{198,19,h[0],1+h[1]%254},nil
 }
 
-// 029B: original Rust V3 owns public DNS/IPv6/padding even with business
-// split disabled. Only Direct/FakeIP resources are optional per generation.
-// The old source-locked signed advanced-CN CI trial remains a separate
-// explicit test input. No V2/Go packet-loop fallback is permitted.
-func m0Plan029TrialCold(o m0NativeV4Options,physical netip.Addr,
- ifindex uint32,lease netip.Addr,innerMTU uint32,epoch [16]byte,
-)(*realityfront.V4WindowsColdSplitConfig,error){
- trial:=os.Getenv("GITHUB_ACTIONS")=="true"&&
-  os.Getenv("WBD_PLAN029_NATIVE_V3_TRIAL")=="1"
- effective:=o
- if !o.SplitEnable&&!trial{
-  effective.RouteMode="all" // never even parse disabled CN/Direct rules
-  effective.CNDomainDirect=false
- }
- if trial&&!o.SplitEnable{
-  // The original source-locked 029 test is an explicit old-CN semantic
-  // opt-in; new user profiles without a saved advanced key remain false.
-  effective.CNDomainDirect=true
- }
- var domains []byte
- if effective.RouteMode=="bypass-lan-cn"{
-  file:=effective.CNRulesFile
-  if !o.SplitEnable{file=os.Getenv("WBD_PLAN029_CN_RULES_FILE")}
-  if file==""&&o.SplitEnable{
-   var e error
-   domains,e=m0Plan029BuiltinDomains();if e!=nil{return nil,e}
-  }else{
-   if file==""||!filepath.IsAbs(file){return nil,errM0Plan029Cold}
-   info,e:=os.Lstat(file)
-   if e!=nil||info.Mode()&os.ModeSymlink!=0||
-    !info.Mode().IsRegular()||info.Size()==0||info.Size()>m0CNMaxRuleBytes{
-    return nil,errM0Plan029Cold
-   }
-   domains,e=os.ReadFile(file);if e!=nil{return nil,e}
-  }
- }
- c,e:=m0Plan029ColdSource(effective,physical,ifindex,lease,innerMTU,domains)
- if e!=nil{return nil,e}
- if effective.RouteMode=="bypass-lan-cn"&&
-  (len(c.Domains)==0||
-   (effective.CNDomainDirect&&len(c.FakeJournalPath)==0)){
-  return nil,errM0Plan029Cold
- }
- // All/off still needs ONE post-OS DNS-only TCP53 listener; the distinct
- // Rust business Direct TCP NAT table is NOT created in route-mode All.
- // This generation-owned synthetic /32 exists solely for its DNS TCP
- // return/Defender lease, with the original bounded Rust TX/Stop owner.
- synth,e:=m0Plan029SyntheticForGeneration(o.Installation,epoch)
- if e!=nil{return nil,e}
- c.TCPSynthetic4=synth
- return &c,nil
-}
-
-// Normal W2: the DNS resolver path is independent of business geography.
-// No CN domain snapshot, synthesized A, or FakeIP journal is opened.
-// Retain the old DNS/TCP-only listener for this increment.
-func m0Plan029NormalCold(o m0NativeV4Options,physical netip.Addr,
+// All Windows modes use one real-IP cold policy. No domain synthesis or journal.
+func m0Plan029RealIPCold(o m0NativeV4Options,physical netip.Addr,
  ifindex uint32,lease netip.Addr,innerMTU uint32,epoch [16]byte,
 )(*realityfront.V4WindowsColdSplitConfig,error){
  effective:=o
  if !o.SplitEnable && !(os.Getenv("GITHUB_ACTIONS")=="true"&&os.Getenv("WBD_PLAN029_NATIVE_V3_TRIAL")=="1"){
   effective.RouteMode="all"
  }
- effective.CNDomainDirect=false
  c,e:=m0Plan029ColdSource(effective,physical,ifindex,lease,innerMTU,nil)
  if e!=nil{return nil,e}
  c.TCPSynthetic4,e=m0Plan029SyntheticForGeneration(o.Installation,epoch)

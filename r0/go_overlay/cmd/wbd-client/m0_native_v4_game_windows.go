@@ -255,7 +255,7 @@ func runM0NativeV4WindowsGame(
  // No Go packet hot pump, separate Wintun, DNS fallback or Game FEC rewrite.
  // Game2/Game4 padding now uses the V5 authenticated cold selector and
  // original per-lane M1 AEAD, with the same bounded source flow policy.
- gameSplit,err:=m0Plan029TrialCold(o,netip.AddrFrom4(localIP),
+ gameSplit,err:=m0Plan029RealIPCold(o,netip.AddrFrom4(localIP),
    physicalIfIndex,o.Lease4.Addr(),o.TunnelMTU,group.Epoch())
  if err!=nil||gameSplit==nil{
   return fmt.Errorf("PLAN029B original Game%d V3 cold split: %w",
@@ -277,10 +277,6 @@ func runM0NativeV4WindowsGame(
   count,o.RouteMode,gameSplit.RouteMode,o.SplitEnable,gameSplit.RouteMode!=0,
   gameSplit.PolicyFlags&1!=0,gameSplit.DirectDNS,gameSplit.TunnelDNS,
   len(gameSplit.CN),len(gameSplit.Domains))
- if count==4&&gameSplit.RouteMode==2&&gameSplit.PolicyFlags&1!=0{
-  fmt.Printf("WBD_PLAN029_GAME4_CN_COLD_EFFECTIVE direct_dns=%v tunnel_dns=%v cn_rows=%d domains_bytes=%d fakeip=owned single_wintun=1\n",
-   o.DirectDNS4,o.DNSServers4[0],len(gameSplit.CN),len(gameSplit.Domains))
- }
  fmt.Println("M0_GAME_COLD_STAGE WINTUN_OPEN_ENTER")
  tun,err:=windowsclient.OpenTUN(o.AdapterAlias)
  if err!=nil{return err}
@@ -366,9 +362,6 @@ func runM0NativeV4WindowsGame(
    return errors.Join(fmt.Errorf("Game%d DNS/Direct TCP ENABLE: %w",count,tcpErr),stop())
   }
   fmt.Printf("WBD_PLAN029B_GAME_NATIVE_DNS_TCP_ENABLED lanes=%d business_split=%t port=%d synthetic=%s owned_allow=1\n",count,gameSplit.RouteMode!=0,port,synthetic)
-  if gameSplit.RouteMode==2&&gameSplit.PolicyFlags&1!=0{
-   fmt.Printf("WBD_PLAN029_GAME4_CN_NATIVE_TCP_ENABLED port=%d synthetic=%s owned_allow=1\n",port,synthetic)
-  }
  }
  fmt.Printf("WBD_WINDOWS_GAME_NATIVE_APPLIED lanes=%d fec=%d tls=1 rust=1 native_os_wal=1\n",count,fecMode)
  fmt.Println("WBD_WINDOWS_OS_APPLIED")

@@ -2,8 +2,6 @@
 package main
 import (
  "net/netip"
- "path/filepath"
- "os"
  "testing"
  "errors"
  "github.com/lly8666/wobuzhidao/internal/realityfront"
@@ -71,37 +69,28 @@ func TestM0PLAN029BGame2Game4ThreeRouteModesColdV4(t *testing.T){
  physical:=netip.MustParseAddr("10.1.0.7")
  lease:=netip.MustParseAddr("10.234.12.34")
  for _,mode:=range []m0WindowsV4Mode{m0WinModeGame2,m0WinModeGame4}{
-  for _,tc:=range []struct{route string;split,advanced bool;wantRoute,policy uint32}{
-   {"all",false,false,0,0},{"all",true,true,0,0},
-   {"bypass-lan-cn",false,true,0,0},
-   {"bypass-lan",true,false,1,0},
-   {"bypass-lan-cn",true,false,2,0},
-   {"bypass-lan-cn",true,true,2,1},
+  for _,tc:=range []struct{route string;split bool;wantRoute uint32}{
+   {"all",false,0},{"all",true,0},
+   {"bypass-lan-cn",false,0},
+   {"bypass-lan",true,1},
+   {"bypass-lan-cn",true,2},
   }{
    o:=plan029Options(tc.route);o.Mode=mode
-   o.SplitEnable=tc.split;o.CNDomainDirect=tc.advanced
-   o.StatePath=filepath.Join(t.TempDir(),"owned-wal")
-   rules:=filepath.Join(t.TempDir(),"rules.txt")
-   if err:=os.WriteFile(rules,[]byte("www.cn.example\n"),0600);err!=nil{t.Fatal(err)}
-   o.CNRulesFile=rules
+   o.SplitEnable=tc.split
    t.Setenv("GITHUB_ACTIONS","false")
    t.Setenv("WBD_PLAN029_NATIVE_V3_TRIAL","")
-   cold,err:=m0Plan029TrialCold(o,physical,14,lease,1389,[16]byte{2})
+   cold,err:=m0Plan029RealIPCold(o,physical,14,lease,1389,[16]byte{2})
    if err!=nil||cold==nil||cold.RouteMode!=tc.wantRoute||
-     cold.PolicyFlags!=tc.policy||cold.TCPSynthetic4==[4]byte{}{
-    t.Fatalf("Game %s route=%s split=%t advanced=%t got=%+v err=%v",
-     mode,tc.route,tc.split,tc.advanced,cold,err)
+     cold.PolicyFlags!=0||cold.TCPSynthetic4==[4]byte{}{
+    t.Fatalf("Game %s route=%s split=%t got=%+v err=%v",
+     mode,tc.route,tc.split,cold,err)
    }
    if tc.wantRoute==0&&(len(cold.Direct)>0||len(cold.CN)>0||
       len(cold.Domains)>0||len(cold.FakeJournalPath)>0){
     t.Fatalf("Game %s all/off allocated business resources",mode)
    }
-   if tc.wantRoute==2&&len(cold.Domains)==0{
-    t.Fatalf("Game %s CN missing exact DNS source",mode)
-   }
-   if (len(cold.FakeJournalPath)>0)!=(tc.policy==1){
-    t.Fatalf("Game %s fake journal only for advanced CN",mode)
-   }
+   if len(cold.Domains)!=0||len(cold.FakeJournalPath)!=0{t.Fatal("retired FakeIP/domain state allocated")}
+
   }
  }
 }
