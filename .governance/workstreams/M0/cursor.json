@@ -4,27 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2646,
-  "checkpoint_sha": "7f1a12af0ce45b8be73d777001024b7fe1808bdc",
+  "sequence": 2647,
+  "checkpoint_sha": "2ced6be8a6b0e86a8e8c59c904d375ace9298cda",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收 run46430166958：离线依赖生成、WSL安装、原九组双端B/C业务；冻结H2644候选SOURCE 15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8（artifact15378833891/15378454357），fixture 7f1a12af0ce45b8be73d777001024b7fe1808bdc。核实真实500M/PAWS、bytes/hash/EOF/Stop、入口拒绝、Middle重传及CPU，继续上下行根因。若环境仍失败读取具体输出修fixture，禁止盲重跑或改产品。main不合并。",
+  "next_action": "验收 run46433742746：原九组双端B/C，冻结H2644候选及H2646离线依赖，真实WSL本地安装和产品源/字节校验；核实500M/PAWS、真实业务bytes/hash/EOF/Stop、入口拒绝、Middle重传及双端CPU与外层效率。未完成不merge main，不盲重跑，不改外层。",
   "unverified": true,
   "last_tested_source": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
   "evidence_refs": [
     "docs/evidence/M0/20261130-H2644-DUPLEX-PROFILE-ATTEMPT1.json",
-    "docs/evidence/M0/20261130-H2644-DUPLEX-PROFILE-ATTEMPT2.json"
+    "docs/evidence/M0/20261130-H2644-DUPLEX-PROFILE-ATTEMPT2.json",
+    "docs/evidence/M0/20261130-H2646-FROZEN-ARTIFACT-LOOKUP.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md",
+    "docs/devlog/M0/20261130-M0-H2647-ARTIFACT-PAGINATION.md",
     "docs/devlog/M0/20261130-M0-H2646-OFFLINE-WSL-PREREQUISITES.md",
-    "docs/devlog/M0/20261130-M0-H2645-DUPLEX-VALIDATION-RETRY.md",
-    "docs/devlog/M0/20261130-M0-H2642-ALL-MODE-WEAK-SATURATION-MATRIX.md"
+    "docs/devlog/M0/20261130-M0-H2645-DUPLEX-VALIDATION-RETRY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2644两轮业务各9 job均在WSL工具准备210s超时，0业务；已证实官方镜像校验/导入/eth0启动成功，具体apt内部阻塞未知。H2646 fixture-only离线依赖：原生Ubuntu从同一官方镜像根FS解依赖下载.deb，WSL本地安装，保留真实netem/WinXDP/业务门槛，超时保留原始输出；精确H2644双端构件不重编。run46430166958已启动，未验收。"
+  "partial_summary": "H2646 offline prerequisite bundle PASS artifact15383982502，9个业务job在冻结候选构件查找失败。已证实H2644 run有41个artifact，默认30条漏掉Linux15378454357、Win15378833891，均实际存在。H2647 workflow修复分页并直接复用H2646离线包，不重编/不重下载依赖；保持原H2644 product source，未验收。"
 }
