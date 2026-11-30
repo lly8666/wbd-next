@@ -27,7 +27,8 @@
     "crates/wbd-platform/src/linux_raw_carrier.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS.md"
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ADMISSION-TEST-FIX.md"
   ],
   "verification": [
     {
@@ -36,6 +37,13 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Initial candidate old Admission V2 fixed-length/version assertions; application tests skipped",
+      "status": "FAIL",
+      "source_sha": "4475b09604dfc57fb5009ccb1c9c5fc107b62ed9",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/46430372892"
     }
   ],
   "limitations": [

@@ -35,7 +35,7 @@ const (
     v4FeatureFEC2 = uint16(4) // reserved: no production FEC2 yet
     v4RequiredFeatures = v4FeatureReceipt | v4FeatureSharedGame
     v4FeedbackPages = byte(8)
-    // V2 is only TLS application data; no private pre-ClientHello bytes.
+    // V3 is only TLS application data; no private pre-ClientHello bytes.
     // Single mandatory TLS-protected Admission extension wire grammar.
     v4ControlVersion uint16 = 3
     v4AdmissionPadMin = 32
@@ -718,7 +718,7 @@ func v4DeriveRecordKeys(exporter keyingMaterialExporter,result AdmissionResult,e
     if err!=nil{return empty,err}
     policy,err:=result.Policy.Encode()
     if err!=nil{return empty,err}
-    contextBytes:=make([]byte,0,2+16+2+16+2+2+10+24)
+    contextBytes:=make([]byte,0,2+16+2+16+2+2+10+len(block))
     var short [2]byte
     binary.BigEndian.PutUint16(short[:],V4RecordVersion)
     contextBytes=append(contextBytes,short[:]...)
@@ -1105,7 +1105,7 @@ func EstablishServerV4(ctx context.Context,assoc *faketcp.ServerAssociation,cfg 
         ClientLimit:req.ClientLimit,ServerLimit:cfg.ServerLimit,
     }
     // Credentials and policy have already been verified. This owner
-    // inherits only the client's mandatory V2 startup-pad selector;
+    // inherits the client's protected startup-pad and QoS selectors;
     // the server process default cannot override it.
     ext:=V4Extension{Features:serverFeatures,Epoch:epoch,
         GameFec:selectedGameFec,NormalFec:selectedNormalFec,

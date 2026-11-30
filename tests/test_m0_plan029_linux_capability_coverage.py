@@ -67,13 +67,18 @@ class LinuxNonWindowsCapabilities(unittest.TestCase):
         for mode in ("normal","fec-fixed","fec-auto","game2","game4"):
             self.assertIn('"'+mode+'",',cases)
 
-    def test_control_sync_v2_is_tls_encrypted_and_server_is_not_cli_authority(self):
+    def test_control_sync_v3_is_tls_encrypted_and_server_is_not_cli_authority(self):
         admission=read("r0/go_overlay/internal/realityfront/admission_v4.go")
         normal=read("r0/go_overlay/internal/realityfront/bridge_v4_linux_server_product.go")
         game=read("r0/go_overlay/internal/realityfront/bridge_v4_linux_game_product.go")
         coverage=read("tools/m0_plan029_linux_crossplatform_coverage.py")
         netns=read("tools/arm64_linux_netns_smoke.sh")
-        self.assertIn("v4ControlVersion uint16 = 2",admission)
+        self.assertIn("v4ControlVersion uint16 = 3",admission)
+        self.assertIn("v4ReadExtension(r,",admission)
+        self.assertIn("extension.QoS!=opt.QoS",admission)
+        self.assertIn("QoS:offered.QoS",admission)
+        self.assertIn("bridge.configureClientQoS(verified.QoS())",normal)
+        self.assertIn("p.native.configureClientQoS(selectedQoS)",game)
         self.assertIn("v4AdmissionPadMax = 500",admission)
         self.assertIn("v4ConsumeEncryptedAdmissionPad(r)",admission)
         self.assertIn("extension.StartupPadding!=opt.StartupPadding",admission)

@@ -4,6 +4,10 @@ on:
     branches: [experiment/m0-linux-client-qos]
     paths:
       - 'crates/wbd-engine/src/v4_rust_tcp/**'
+      - 'crates/wbd-engine/src/v4_ingress_fair.rs'
+      - 'r0/go_overlay/internal/realityfront/**'
+      - 'tools/m0_plan029_linux_dual_native_build.sh'
+      - 'tests/test_m0_plan029_linux_capability_coverage.py'
       - 'crates/wbd-codec/src/path_budget.rs'
       - 'crates/wbd-engine/src/v4_embedded_go.rs'
       - 'crates/wbd-engine/src/v4_owner_crypto.rs'
