@@ -365,16 +365,16 @@ pub(super) fn offer_records_native(
 }
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_offer_batch(
-    group:&mut WinGameGroup,h:u64,frames:&[&[u8]],credit:usize,
+    group:&mut WinGameGroup,h:u64,frames:&[&[u8]],credit:usize,ids:&mut [Option<u64>],
 )->Result<(Vec<WbdWindowsGameRecordV4>,usize),i32>{
     let cap=game_effective_payload_mtu(group,h)?;
     if !group.staged.is_empty(){return Err(BAD_STAGE)}
     let mut accepted=0usize;
-    for &payload in frames{
+    for (&payload,id_slot) in frames.iter().zip(ids.iter_mut()){
         if payload.len()<20||payload.len()>cap||payload[0]>>4!=4||payload[0]&15<5{continue}
         group.tick=group.tick.checked_add(1).ok_or(FULL)?;
         let now=game_monotonic_now(group);
-        if group.adapter.offer(payload,now).is_ok(){accepted+=1;}
+        if let Ok(id)=group.adapter.offer(payload,now){accepted+=1;*id_slot=Some(id.0);}
     }
     let now=game_monotonic_now(group);
     let mut out=Vec::with_capacity(32);
@@ -443,7 +443,7 @@ fn game_record(lane:LaneKey,id:wbd_types::LogicalPacketId,
 // Protected original TLS MSS + actual owned Wintun's effective MTU are
 // the only source of the public Game packet budget, not an arbitrary 1200B
 // temporary test fixture. Both native output and TCP MSS remain capped.
-fn game_effective_payload_mtu(game:&WinGameGroup,h:u64)->Result<usize,i32>{
+pub(super) fn game_effective_payload_mtu(game:&WinGameGroup,h:u64)->Result<usize,i32>{
     // Real NPF egress wraps a sealed M3 record with IPv4+TCP (40B).
     // For FEC there is also a 1B typed symbol plus 14B FEC2 prefix
     // BEFORE the 16B Game envelope and 31B sealed record overhead.

@@ -11,7 +11,7 @@
  };
  use crate::v4_windows_native_dns_tunnel::TunnelDnsMap;
  #[path="v4_windows_rust_tcp.rs"]
- mod rust_tcp;
+ pub(super) mod rust_tcp;
  use self::rust_tcp::{NormalTcp,TcpRx};
  use crate::v4_windows_native_tcp_direct::{reply_qpc_now,reply_qpc_frequency};
  use crate::v4_client_startup_padding::StartupMode;
@@ -2042,7 +2042,7 @@ fn stage_sources(
  )->i32{
      if let Some(owner)=split.as_mut(){
          if owner.set_wintun_ifindex(config.ifindex).is_err(){return INVALID}
-         if !fixed{owner.select_rust_direct();}
+         owner.select_rust_direct();
      }
      if config.version!=1||config.size as usize!=std::mem::size_of::<WbdWinNativeAttachV1>()
          ||config.owner==0||config.local_port==0||config.peer_port==0
@@ -2113,17 +2113,21 @@ fn stage_sources(
          let (tx,rx)=sync_channel::<TcpColdCommand>(1);
          (Some(tx),Some(rx))
      }else{(None,None)};
-     // Normal is the first paired Rust TCP carrier. A physical lane
-     // promotion never reconstructs this logical client owner.
-     let (tcp,tcp_rx)=if !fixed{
+     // Same logical owner for Normal, Fixed and Auto. Use the existing
+     // FEC source cap, not the larger Normal-only record envelope.
+     let (tcp,tcp_rx)={
          let mtu=match lane.lock().map_err(|_|BAD_STAGE)
-             .and_then(|e|normal_off_windows_budget(&e).map(|b|b.single_business_payload_mtu as u16)){
+             .and_then(|e|normal_off_windows_budget(&e).map(|b|{
+                 if fixed{b.record_payload_mtu.saturating_sub(14) as u16}
+                 else{b.single_business_payload_mtu as u16}
+             })){
              Ok(v)=>v,Err(e)=>return e
          };
-         match NormalTcp::new(mtu,config.owner){
+         let carrier=if auto_policy.is_some(){"windows-auto"}else if fixed{"windows-fixed"}else{"windows-normal"};
+         match NormalTcp::with_carrier(mtu,config.owner,carrier){
              Ok((t,r))=>(Some(t),r),Err(e)=>return e
          }
-     }else{(None,TcpRx::default())};
+     };
      let (direct_sender,direct_receiver)=if split.is_some()||tcp.is_some(){
          let (tx,rx)=sync_channel::<Vec<u8>>(256);
          (Some(tx),Some(rx))

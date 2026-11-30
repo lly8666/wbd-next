@@ -25,7 +25,7 @@ use wbd_platform::ipv4_tcp::{
 use wbd_platform::rx_ipv4_tcp::{parse_data_packet_fast,TrustedRx};
 #[cfg(test)]
 use wbd_platform::rx_ipv4_tcp::parse_data_packet;
-use super::native_runtime::{WbdWinNativeAttachV1,WbdWinNativeStatsV1};
+use super::native_runtime::{WbdWinNativeAttachV1,WbdWinNativeStatsV1,rust_tcp::{NormalTcp,TcpRx}};
 const FRAME_CAP:usize=2304;
 #[cfg(feature="winxdp_native_trial")]
 use wbd_platform::{windows_xdp_tx::XdpTx,windows_xdp_rx::{XdpRx,RxTurn}};
@@ -392,6 +392,7 @@ fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
     lanes:&[LaneConfig],npf:&mut GameTx,c:&GameCounters,
     records:Vec<game::WbdWindowsGameRecordV4>,ip_id:&mut u16,
     active:&mut [bool],origin:&str,_lab_batch:bool,
+    clocks:&mut [(u64,Option<(Instant,bool)>)],
 )->Result<usize,i32>{
     let total=records.len();
     if origin=="due" && !records.is_empty() &&
@@ -423,6 +424,7 @@ fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
             let mut seq=c.tx_seq[idx].load(Ordering::Acquire);
             let mut seqs=[0u32;BATCH];
             let mut lengths=[0usize;BATCH];
+            let attempt_at=Instant::now();
             #[cfg(not(feature="winxdp_native_trial"))]
             let outcome={
                 let mut frames=[[0u8;FRAME_CAP];BATCH];
@@ -455,6 +457,17 @@ fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
                 Some(result)
             }else{None};
             let copied_prefix=outcome.as_ref().map_or(0,|x|x.accepted_prefix);
+            if outcome.is_some(){
+                for (i,r) in selected[..count].iter().enumerate(){
+                    let id=r.unwrap().logical_id;
+                    if let Some((_,stamp))=clocks.iter_mut().find(|(key,_)|*key==id){
+                        let copied=i<copied_prefix;
+                        if stamp.is_none()||copied&&!stamp.is_some_and(|(_,ok)|ok){
+                            *stamp=Some((attempt_at,copied));
+                        }
+                    }
+                }
+            }
             // Experimental same-publish batch: reduce lock acquisitions
             // and repeated lane validation, without changing order, PN,
             // shadow admission, or the original driver's definite prefix.
@@ -582,7 +595,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     direct_return:Option<SyncSender<Vec<u8>>>,
     direct_wake:Arc<WakeEvent>,
     tcp_control:Option<Receiver<GameTcpColdCommand>>,
-    split_clock:Instant,
+    split_clock:Instant,mut tcp:NormalTcp,
     #[cfg(feature="winxdp_native_trial")] cold_candidate:Option<Arc<GameColdCandidate>>,
 )->i32{
     let mut id=1u16;
@@ -660,6 +673,10 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             }
         }
         let mut did_work=direct_progress;
+        let Some(return_queue)=direct_return.as_ref()else{return BAD_STAGE};
+        match tcp.pump(return_queue,&direct_wake){
+            Ok(v)=>did_work|=v,Err(e)=>return e,
+        }
         // Credit caps the existing 32-ready dispatch BEFORE dequeue.
         // With a single available descriptor fresh DATA can still proceed.
         #[cfg(feature="winxdp_native_trial")]
@@ -670,12 +687,24 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let mut sources=[[0u8;MAX_IPV4];BATCH];
         let mut lengths=[0usize;BATCH];
         let mut count=0usize;
-        for _ in 0..source_limit{
+        let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
+        let mut captured=0usize;
+        while count<source_limit{
             if c.stop.load(Ordering::Acquire){return OK}
+            if let Some(p)=tcp.pop_tunnel(){
+                lengths[count]=p.len();generated[count]=Some(p);count+=1;continue
+            }
+            if captured==BATCH||!tcp.can_accept(){break}
             let bytes=&mut sources[count];
             match tun.read(bytes){
                 Ok(ReadResult::Frame(n))=>{
+                    captured+=1;
                     if let Some(actor)=split.as_mut(){
+                        if actor.real_direct_tcp(&bytes[..n]){
+                            let (source,ifindex,hard)=actor.direct_underlay();
+                            if let Err(e)=tcp.local_direct(&bytes[..n],source,ifindex,hard){return e}
+                            did_work=true;continue
+                        }
                         match actor.on_packet(&bytes[..n],now_ms){
                             NativeDecision::Tunnel=>{},
                             NativeDecision::TunnelDns=>{
@@ -691,12 +720,13 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                             },
                         }
                     }
+                    if tcp.local(&bytes[..n]){did_work=true;continue}
                     lengths[count]=n;count+=1;
                     if count==BATCH{break}
                 },
                 Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>break,
                 Ok(ReadResult::Skipped|ReadResult::SkippedIpv6)=>{
-                    c.rejected.fetch_add(1,Ordering::Relaxed);
+                    captured+=1;c.rejected.fetch_add(1,Ordering::Relaxed);
                 },
                 Err(err)=>{
                     eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=wintun_read reason={err:?}");
@@ -705,22 +735,36 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             }
         }
         if count>0{
+            let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..lengths[i]]);
             let order:[usize;BATCH]=if count==BATCH{
                 crate::v4_ingress_fair::ready_order(std::array::from_fn(|i|
-                    crate::v4_ingress_fair::flow_key(&sources[i][..lengths[i]])),count)
+                    crate::v4_ingress_fair::flow_key(source(i))),count)
             }else{std::array::from_fn(|i|i)};
             let ready:[&[u8];BATCH]=std::array::from_fn(|i|{
-                let j=order[i];&sources[j][..lengths[j]]
+                source(order[i])
             });
+            let mut ids=[None;BATCH];
+            let offered_at=Instant::now();
             let (rows,accepted)=match group.lock(){
-                Ok(mut g)=>match game::native_game_offer_batch(&mut g,cfg.group,&ready[..count],source_credit){
+                Ok(mut g)=>match game::native_game_offer_batch(&mut g,cfg.group,&ready[..count],source_credit,&mut ids[..count]){
                     Ok(v)=>v,Err(e)=>return e
                 },
                 Err(_)=>return BAD_STAGE,
             };
             if accepted<count{c.rejected.fetch_add((count-accepted) as u64,Ordering::Relaxed);}
+            let mut clocks:Vec<(u64,Option<(Instant,bool)>)>=ids[..count].iter().enumerate()
+                .filter_map(|(i,id)|if generated[order[i]].is_some(){id.map(|id|(id,None))}else{None}).collect();
+            tcp.note_batch(generated.iter().filter(|p|p.is_some()).count());
             if let Err(rc)=send_records(cfg.group,&cfg.first,&group,&outer,&lanes,&mut npf,
-                &c,rows,&mut id,&mut active,"offer",lab_batch){return rc}
+                &c,rows,&mut id,&mut active,"offer",lab_batch,&mut clocks){return rc}
+            // Same Linux logical-attempt convention: actual M4 copy if
+            // staged now; an unstaged/rejected offer is NOT claimed copied.
+            for i in 0..count{
+                if let Some(p)=generated[order[i]].as_ref(){
+                    let (at,copied)=ids[i].and_then(|id|clocks.iter().find(|(key,_)|*key==id).and_then(|(_,stamp)|*stamp)).unwrap_or((offered_at,false));
+                    if let Err(e)=tcp.note_middle(p,at,copied){return e}
+                }
+            }
             if accepted>0{health.on_local_business(health_origin.elapsed().as_nanos()
                 .min(u128::from(u64::MAX)) as u64);}
             did_work=true;
@@ -738,7 +782,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         match due{
             Ok(rows) if !rows.is_empty()=>{
                 if let Err(rc)=send_records(cfg.group,&cfg.first,&group,&outer,&lanes,
-                    &mut npf,&c,rows,&mut id,&mut active,"due",lab_batch){eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_send_records rc={rc}");return rc}
+                    &mut npf,&c,rows,&mut id,&mut active,"due",lab_batch,&mut []){eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_send_records rc={rc}");return rc}
                 did_work=true;
             },
             Err(rc)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=game_native_due rc={rc}");return rc},
@@ -887,7 +931,10 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }else{timeout};
         // Stop remains absolute first. 3 existing events + <=16 TCP shards
         // + <=16 Direct UDP socket FD_READ handles (<64 WAIT_ANY).
-        let mut handles=vec![stop.handle(),completion.unwrap_or(tun.event()),wake.handle()];
+        let mut handles=vec![stop.handle(),wake.handle()];
+        if let Some(event)=completion{handles.push(event);}
+        else if tcp.can_accept(){handles.push(tun.event());}
+        let base=handles.len();
         let mut tcp_count=0usize;
         let mut udp_count=0usize;
         if let Some(actor)=split.as_ref(){
@@ -899,19 +946,29 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             if events.len()>16{return BAD_STAGE}
             udp_count=events.len();handles.extend_from_slice(events);
         }
+        let direct_begin=handles.len();
+        handles.extend_from_slice(tcp.direct_wait_handles());
+        let direct_end=handles.len();
+        match tcp.wait_event(){
+            Ok(Some(timer))=>handles.push(timer),Ok(None)=>{},Err(e)=>return e,
+        }
         match io::wait_ready(&handles,timeout){
             Ok(WaitResult::Ready(0))=>return OK,
-            Ok(WaitResult::Ready(index)) if index<3=>{},
-            Ok(WaitResult::Ready(index)) if index<3+tcp_count=>{
+            Ok(WaitResult::Ready(index)) if index<base=>{},
+            Ok(WaitResult::Ready(index)) if index<base+tcp_count=>{
                 if let Some(actor)=split.as_mut(){
-                    actor.note_tcp_socket_wake(index-3);
+                    actor.note_tcp_socket_wake(index-base);
                 }
             },
-            Ok(WaitResult::Ready(index)) if index<3+tcp_count+udp_count=>{
+            Ok(WaitResult::Ready(index)) if index<base+tcp_count+udp_count=>{
                 if let Some(actor)=split.as_mut(){
-                    actor.note_udp_socket_wake(index-3-tcp_count);
+                    actor.note_udp_socket_wake(index-base-tcp_count);
                 }
             },
+            Ok(WaitResult::Ready(index)) if index<direct_end=>{
+                if let Err(e)=tcp.direct_wake(index-direct_begin){return e}
+            },
+            Ok(WaitResult::Ready(index)) if index==direct_end=>{},
             Ok(WaitResult::Timeout)=>{},
             Ok(other)=>{
                 eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=event_wait unexpected={other:?} timeout_ms={timeout}");
@@ -962,7 +1019,7 @@ fn receive_one(cfg:&WbdWinGameNativeAttachV3,
     group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,
     c:&GameCounters,ledgers:&mut [AckLedger],
     deferred:&mut [Option<DeferredFec>],lane:usize,seq:u32,wire:&[u8],
-    tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,
+    tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,tcp_rx:&mut TcpRx,
 )->Result<(),i32>{
     // Original Go TLS-derived GameAdapter M3+PN open and stage happens
     // under ONE group lock; the actual Wintun kernel writes MUST happen
@@ -996,12 +1053,12 @@ fn receive_one(cfg:&WbdWinGameNativeAttachV3,
             (u64::from(s.start)<<32)|u64::from(s.end)),Ordering::Release);
     }
     c.ack[lane].store(latest_ack,Ordering::Release);
-    deliver_game_frames(group,tun,c,deferred,lane,frames,pending,tunnel_dns,now_ms)
+    deliver_game_frames(group,tun,c,deferred,lane,frames,pending,tunnel_dns,now_ms,tcp_rx)
 }
 fn deliver_game_frames(group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,
     c:&GameCounters,deferred:&mut [Option<DeferredFec>],lane:usize,
     mut frames:Vec<Vec<u8>>,pending:bool,
-    tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,
+    tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,tcp_rx:&mut TcpRx,
 )->Result<(),i32>{
     // Rewrite all DNS frames before any kernel Wintun write or deferred
     // copy: a full ring cannot trigger a second DNS transaction rewrite.
@@ -1029,6 +1086,7 @@ fn deliver_game_frames(group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,
     let mut failed=false;
     let mut backpressure=false;
     for frame in &frames{
+        if tcp_rx.capture_middle(frame){copied+=1;c.rx.fetch_add(1,Ordering::Release);continue}
         match tun.deliver_authenticated(frame){
             Ok(())=>{copied+=1;c.rx.fetch_add(1,Ordering::Release);},
             Err(NativeIoError::BufferTooSmall)=>{
@@ -1090,12 +1148,15 @@ fn retire_game_rx_lane(active:&mut [bool],lane:usize)->bool{
 fn flush_deferred_fec(
     group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,
     c:&GameCounters,ledgers:&mut [AckLedger],
-    deferred:&mut [Option<DeferredFec>],
+    deferred:&mut [Option<DeferredFec>],tcp_rx:&mut TcpRx,
 )->Result<bool,i32>{
     let mut finished_any=false;
     for (i,slot) in deferred.iter_mut().enumerate(){
         let Some(row)=slot.as_mut()else{continue};
         while (row.copied as usize)<row.frames.len(){
+            if tcp_rx.capture_middle(&row.frames[row.copied as usize]){
+                row.copied+=1;c.rx.fetch_add(1,Ordering::Release);continue
+            }
             match tun.deliver_authenticated(&row.frames[row.copied as usize]){
                 Ok(())=>{
                     row.copied+=1;
@@ -1148,7 +1209,7 @@ fn receive_game_carrier_frame(cfg:&WbdWinGameNativeAttachV3,lanes:&[LaneConfig],
     group:&Arc<Mutex<game::WinGameGroup>>,outer:&Arc<Mutex<outer::GameOuter>>,
     tun:&mut WintunTx,c:&GameCounters,ledgers:&mut [AckLedger],deferred:&mut [Option<DeferredFec>],
     early:&Arc<Mutex<VecDeque<(usize,u32,Vec<u8>)>>>,tx_wake:&WakeEvent,
-    tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,
+    tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,tcp_rx:&mut TcpRx,
 )->Result<bool,i32>{
                 let l=&lanes[i];
                 let trusted=trusted_windows_game_rx(
@@ -1192,7 +1253,7 @@ fn receive_game_carrier_frame(cfg:&WbdWinGameNativeAttachV3,lanes:&[LaneConfig],
                     return Ok(false)
                 }
                 match receive_one(cfg,group,tun,c,ledgers,
-                    deferred,i,p.seq32,p.ciphertext,tunnel_dns,now_ms){
+                    deferred,i,p.seq32,p.ciphertext,tunnel_dns,now_ms,tcp_rx){
                     Ok(())=>{
                         let changed=match outer.lock(){
                             Ok(mut m)=>m.on_hint(i,p.presentation_ack32,&[]),
@@ -1210,25 +1271,25 @@ fn receive_game_carrier_frame(cfg:&WbdWinGameNativeAttachV3,lanes:&[LaneConfig],
 fn deliver_opened_game(cfg:&WbdWinGameNativeAttachV3,group:&Arc<Mutex<game::WinGameGroup>>,
     tun:&mut WintunTx,c:&GameCounters,deferred:&mut [Option<DeferredFec>],
     slot:usize,logical:wbd_types::LogicalPacketId,payload:&[u8],
-    dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64)->Result<(),i32>{
+    dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,tcp_rx:&mut TcpRx)->Result<(),i32>{
     let result={let mut g=group.lock().map_err(|_|BAD_STAGE)?;
         game::prepare_opened_native_lane(&mut g,cfg.group,slot,logical,payload)};
     match result{
-        Ok((frames,pending))=>deliver_game_frames(group,tun,c,deferred,slot,frames,pending,dns,now_ms),
+        Ok((frames,pending))=>deliver_game_frames(group,tun,c,deferred,slot,frames,pending,dns,now_ms,tcp_rx),
         Err(INVALID)=>Ok(()),Err(e)=>Err(e),
     }
 }
 #[cfg(feature="winxdp_native_trial")]
 fn receive_retiring_game(cfg:&WbdWinGameNativeAttachV3,h:&mut GameLaneHandoff,ipv4:&[u8],
     group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,c:&GameCounters,
-    deferred:&mut [Option<DeferredFec>],dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64)->Result<(),i32>{
+    deferred:&mut [Option<DeferredFec>],dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,tcp_rx:&mut TcpRx)->Result<(),i32>{
     let trusted=trusted_windows_game_rx(&cfg.first.peer_ip,&cfg.first.local_ip,
         h.old.peer_port,h.old.local_port,cfg.first.path_mtu as usize);
     let Ok(data)=parse_data_packet_fast(ipv4,trusted)else{return Ok(())};
     let mut wire=[0u8;FRAME_CAP];let n=data.ciphertext.len();
     wire[..n].copy_from_slice(data.ciphertext);
     if let Ok(Some((id,payload)))=h.retired.opener.open(&mut wire[..n]){
-        deliver_opened_game(cfg,group,tun,c,deferred,h.slot,id,payload,dns,now_ms)?;
+        deliver_opened_game(cfg,group,tun,c,deferred,h.slot,id,payload,dns,now_ms,tcp_rx)?;
     }
     Ok(())
 }
@@ -1238,7 +1299,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     mut npf:GameRx,stop:Arc<WakeEvent>,wake:Arc<WakeEvent>,
     tx_wake:Arc<WakeEvent>,early:Arc<Mutex<VecDeque<(usize,u32,Vec<u8>)>>>,
     c:Arc<GameCounters>,direct_returns:Option<Receiver<Vec<u8>>>,
-    tunnel_dns:Option<Arc<Mutex<TunnelDnsMap>>>,split_clock:Instant,
+    tunnel_dns:Option<Arc<Mutex<TunnelDnsMap>>>,split_clock:Instant,mut tcp_rx:TcpRx,
     #[cfg(feature="winxdp_native_trial")] cold_candidate:Option<Arc<GameColdCandidate>>,
 )->i32{
     let mut ledgers:Vec<AckLedger>=lanes.iter().map(|x|AckLedger::new(x.rx_seq)).collect();
@@ -1291,8 +1352,9 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     }
                 };
                 let tcp=packet.len()>=20&&packet[0]>>4==4&&packet[9]==6;
+                let at=Instant::now();
                 match tun.deliver_native_direct_response(&packet){
-                    Ok(())=>{},
+                    Ok(())=>{tcp_rx.local_attempt(&packet,at);},
                     Err(NativeIoError::BufferTooSmall) if tcp=>{
                         deferred_direct_tcp=Some(packet);break
                     },
@@ -1305,7 +1367,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             }
             if released{let _=tx_wake.wake();}
         }
-        match flush_deferred_fec(&group,&mut tun,&c,&mut ledgers,&mut deferred){
+        match flush_deferred_fec(&group,&mut tun,&c,&mut ledgers,&mut deferred,&mut tcp_rx){
             Ok(true)=>{let _=tx_wake.wake();},
             Ok(false)=>{},
             Err(e)=>return e,
@@ -1339,7 +1401,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     if let Some(ipv4)=io::ethernet_ipv4(&frame){
                         match receive_game_carrier_frame(&cfg,&lanes,slot,ipv4,&group,&outer,&mut tun,&c,
                             &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
-                            split_clock.elapsed().as_millis() as u64){
+                            split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
                             Ok(_)=>{},Err(e)=>return e,
                         }
                     }
@@ -1353,7 +1415,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     let Some(frame)=old_frames.pop_front()else{break};
                     if let Some(ipv4)=io::ethernet_ipv4(&frame){
                         if let Err(e)=receive_retiring_game(&cfg,h,ipv4,&group,&mut tun,&c,&mut deferred,
-                            tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64){return e}
+                            tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return e}
                     }
                 }
                 if Instant::now()>=h.deadline{
@@ -1395,7 +1457,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     if candidate.probe_needed.load(Ordering::Acquire){let _=tx_wake.wake();}
                     if let Some((logical,payload))=opened{
                         if let Err(e)=deliver_opened_game(&cfg,&group,&mut tun,&c,&mut deferred,
-                            slot,logical,payload,tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64){return e}
+                            slot,logical,payload,tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return e}
                     }
                 }
             }
@@ -1413,7 +1475,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             }
             match receive_one(&cfg,&group,&mut tun,&c,&mut ledgers,
                 &mut deferred,i,seq,&wire,tunnel_dns.as_ref(),
-                split_clock.elapsed().as_millis() as u64){
+                split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
                 Ok(())=>{let _=tx_wake.wake();},
                 Err(INVALID)=>{c.rejected.fetch_add(1,Ordering::Relaxed);},
                 Err(e)=>return e,
@@ -1455,6 +1517,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }else{timeout};
         #[cfg(feature="winxdp_native_trial")]
         let timeout=if next_slot.is_some(){timeout.min(5)}else{timeout};
+        if let Err(e)=tcp_rx.publish(&tx_wake){return e}
         let mut verified=false;
         #[cfg(not(feature="winxdp_native_trial"))]
         {
@@ -1495,7 +1558,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 let Some(ipv4)=io::ethernet_ipv4(&frame[..n])else{continue};
                 match receive_game_carrier_frame(&cfg,&lanes,i,ipv4,&group,&outer,&mut tun,&c,
                     &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
-                    split_clock.elapsed().as_millis() as u64){
+                    split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
                     Ok(v)=>verified|=v,Err(e)=>return e,
                 }
             }
@@ -1526,20 +1589,21 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                             if let Some(h)=retiring.as_mut().filter(|h|h.old.local_port==port){
                                 if deferred[h.slot].is_some(){if old_frames.len()<EARLY_CAP{old_frames.push_back(batch.frame(j).to_vec());}}
                                 else if let Err(e)=receive_retiring_game(&cfg,h,ipv4,&group,&mut tun,&c,&mut deferred,
-                                    tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64){return e}
+                                    tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return e}
                             }else if let Some(candidate)=cold_candidate.as_ref(){candidate.offer_rx(port,batch.frame(j));}
                             continue
                         };
                         if parked==Some(i){if old_frames.len()<EARLY_CAP{old_frames.push_back(batch.frame(j).to_vec());}continue}
                         match receive_game_carrier_frame(&cfg,&lanes,i,ipv4,&group,&outer,&mut tun,&c,
                     &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
-                    split_clock.elapsed().as_millis() as u64){
+                    split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
                     Ok(v)=>verified|=v,Err(e)=>return e,
                 }
                     }
                 },
             }
         }
+        if let Err(e)=tcp_rx.publish(&tx_wake){return e}
         if verified{let _=tx_wake.wake();}
         #[cfg(not(feature="winxdp_native_trial"))]
         {
@@ -1604,7 +1668,7 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v5_start(
     start_game_native(v5.game,Some(split),mode)
 }
 fn start_game_native(cfg:WbdWinGameNativeAttachV3,
-    split:Option<NativeSplitWorker>,padding_mode:StartupMode)->i32{
+    mut split:Option<NativeSplitWorker>,padding_mode:StartupMode)->i32{
     let lanes=match configs(&cfg){Ok(v)=>v,Err(e)=>return e};
     let group=match game::native_game_group(cfg.group,cfg.first.epoch,
         cfg.first.luid,cfg.first.ifindex,lanes.len(),&lanes.iter().map(|x|x.owner).collect::<Vec<_>>()){
@@ -1650,15 +1714,22 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     let split_clock=Instant::now();
     let counters=Arc::new(GameCounters::new(&lanes,split_clock));
     let early=Arc::new(Mutex::new(VecDeque::with_capacity(EARLY_CAP)));
+    if let Some(s)=split.as_mut(){s.select_rust_direct();}
+    let mtu=match group.lock().map_err(|_|BAD_STAGE).and_then(|g|game::game_effective_payload_mtu(&g,cfg.group)){
+        Ok(v)=>v as u16,Err(e)=>return e,
+    };
+    let (tcp,tcp_rx)=match NormalTcp::with_carrier(mtu,cfg.group,"windows-game"){
+        Ok(v)=>v,Err(e)=>return e,
+    };
     let tunnel_dns=split.as_ref().map(|s|s.tunnel_map());
     let (tcp_sender,tcp_receiver)=if split.as_ref().is_some_and(|s|s.has_deferred_tcp()){
         let (tx,rx)=sync_channel::<GameTcpColdCommand>(1);
         (Some(tx),Some(rx))
     }else{(None,None)};
-    let (direct_sender,direct_receiver)=if split.is_some(){
+    let (direct_sender,direct_receiver)={
         let (tx,rx)=sync_channel::<Vec<u8>>(256);
         (Some(tx),Some(rx))
-    }else{(None,None)};
+    };
     let mut sessions=match sessions().lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
     if sessions.contains_key(&cfg.group){return BAD_STAGE}
     // The protected native_game_group lookup above already verified every
@@ -1700,7 +1771,7 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     let rx=match thread::Builder::new().name("wbd-game-native-rx".into()).spawn(move||{
         let rc=rx_loop(cfg,lanes,rx_group,rx_outer,tun_tx,captures,
             Arc::clone(&rx_stop),rx_notify,wake_tx,rx_early,
-            Arc::clone(&rx_counter),direct_receiver,tunnel_dns,rx_clock,
+            Arc::clone(&rx_counter),direct_receiver,tunnel_dns,rx_clock,tcp_rx,
             #[cfg(feature="winxdp_native_trial")] rx_candidate);
         if rc!=OK{
             eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=RX stage=worker_exit rc={rc}");
@@ -1710,10 +1781,12 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
         rc
     }){Ok(t)=>t,Err(_)=>return BAD_STAGE};
     let tx=match thread::Builder::new().name("wbd-game-native-tx".into()).spawn(move||{
+        crate::v4_rust_tcp::monitor::begin();
         let rc=tx_loop(cfg,tx_lanes,tx_group,tx_outer,tun_rx,senders,
             Arc::clone(&tx_stop),tx_notify,Arc::clone(&tx_counters),
-            split,direct_sender,direct_wake,tcp_receiver,tx_clock,
+            split,direct_sender,direct_wake,tcp_receiver,tx_clock,tcp,
             #[cfg(feature="winxdp_native_trial")] tx_candidate);
+        crate::v4_rust_tcp::monitor::finish();
         if rc!=OK{
             eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=worker_exit rc={rc}");
             tx_counters.err.store(rc,Ordering::Release);
