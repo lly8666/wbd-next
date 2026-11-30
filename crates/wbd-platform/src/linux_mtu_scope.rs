@@ -29,6 +29,7 @@ struct Snapshot{
     dest:Option<Ipv4Addr>,
     route_mtu:u32,
     permanently_invalid:bool,
+    reobserve_after:Option<Instant>,
 }
 /// Per-owner cache, not global mutable route state. All kernel reads are on
 /// owner install, revision change, destination change or bounded TTL expiry.
@@ -64,7 +65,7 @@ impl ScopedRouteBudget{
             initial_link_mtu,generation,
             state:Mutex::new(Snapshot{revision:after.revision,
                 checked_at:Instant::now(),dest:None,
-                route_mtu:initial_link_mtu,permanently_invalid:false})})
+                route_mtu:initial_link_mtu,permanently_invalid:false,reobserve_after:None})})
     }
     pub fn generation(&self)->u32{self.generation}
     /// Called ONLY after an observed kernel device/MTU/route loss or an
@@ -73,6 +74,12 @@ impl ScopedRouteBudget{
     pub fn invalidate(&self){
         let mut v=self.state.lock().unwrap_or_else(|e|e.into_inner());
         v.permanently_invalid=true;
+    }
+    /// Never reuse a stale budget after a Game submission failure.
+    /// Permanently invalid device/MTU/ambiguous scopes cannot be revived.
+    pub(crate) fn require_same_scope_reobservation(&self){
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        if !state.permanently_invalid{state.reobserve_after=Some(Instant::now());}
     }
     pub fn is_invalid(&self)->bool{
         self.state.lock().unwrap_or_else(|e|e.into_inner()).permanently_invalid
@@ -83,6 +90,9 @@ impl ScopedRouteBudget{
         if current_rev!=state.revision &&
             now.duration_since(state.checked_at)<COALESCE{
             return Err(BudgetError::Deferred)
+        }
+        if let Some(at)=state.reobserve_after{
+            return if now<at{Err(BudgetError::Deferred)}else{Ok(true)}
         }
         Ok(current_rev!=state.revision||
             now.duration_since(state.checked_at)>=MAX_CACHE_AGE||
@@ -102,6 +112,9 @@ impl ScopedRouteBudget{
             }
             return Ok(state.route_mtu as usize)
         }
+        // Use the existing coalescing interval only after an exceptional
+        // failed reobservation. No per-packet probe on an unavailable path.
+        if state.reobserve_after.is_some(){state.reobserve_after=Some(now+COALESCE);}
         let new_budget=if let Some(ip)=dest{
             let observation=observe_ipv4_route_mtu(&self.ifname,self.ifindex,ip)
                 .map_err(|_:PreflightError|BudgetError::Unavailable)?;
@@ -129,6 +142,7 @@ impl ScopedRouteBudget{
         state.revision=after.revision;
         state.checked_at=Instant::now();
         state.dest=dest;
+        state.reobserve_after=None;
         Ok(state.route_mtu as usize)
     }
     /// TX route lookup is to the configured IPv4 packet destination.
@@ -148,7 +162,7 @@ mod tests{
         let now=Instant::now();
         let initial=Snapshot{revision:9,checked_at:now,
             dest:Some(Ipv4Addr::LOCALHOST),route_mtu:1500,
-            permanently_invalid:false};
+            permanently_invalid:false,reobserve_after:None};
         assert_eq!(ScopedRouteBudget::needs_refresh(initial,9,now,
             Some(Ipv4Addr::LOCALHOST)),Ok(false));
         assert_eq!(ScopedRouteBudget::needs_refresh(initial,10,now,
@@ -169,7 +183,7 @@ mod tests{
         let now=Instant::now();
         let baseline=Snapshot{revision:41,checked_at:now,
             dest:Some(Ipv4Addr::new(127,0,0,1)),route_mtu:1500,
-            permanently_invalid:false};
+            permanently_invalid:false,reobserve_after:None};
         // Before debounce no cached MTU is emitted during a storm.
         for revision in 42..202{
             assert_eq!(ScopedRouteBudget::needs_refresh(baseline,revision,
@@ -199,6 +213,16 @@ mod tests{
         assert!(observe_interface_mtu("lo",lo.saturating_add(1)).is_err());
         assert!(ScopedRouteBudget::open("lo",lo,0,original.kernel_mtu).is_err());
         assert!(ScopedRouteBudget::open("lo",lo,17,original.kernel_mtu+1).is_err());
+    }
+    #[test]
+    fn game_same_scope_reobservation_requires_fresh_route_never_revives_invalid(){
+        let now=Instant::now();
+        let dest=Some(Ipv4Addr::LOCALHOST);
+        let s=Snapshot{revision:9,checked_at:now,dest,route_mtu:1500,
+            permanently_invalid:false,reobserve_after:Some(now)};
+        assert_eq!(ScopedRouteBudget::needs_refresh(s,9,now,dest),Ok(true));
+        assert_eq!(ScopedRouteBudget::needs_refresh(Snapshot{reobserve_after:Some(now+COALESCE),..s},9,now,dest),Err(BudgetError::Deferred));
+        assert_eq!(ScopedRouteBudget::needs_refresh(Snapshot{permanently_invalid:true,..s},9,now+COALESCE,dest),Err(BudgetError::ChangedOrInvalid));
     }
     #[test]
     fn r1_m4_pack_actual_linux_interface_preflight_no_socket_or_raw(){

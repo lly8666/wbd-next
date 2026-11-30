@@ -192,6 +192,7 @@ pub struct ScopedRawIpv4Tx {
     borrow:BorrowFence,
     serialize:Mutex<()>,
     txtime_submitted:AtomicBool,
+    game_fault_reported:AtomicBool,
 }
 impl ScopedRawIpv4Tx {
     /// Open only after authenticated Go V4 Detach/Commit in the SAME
@@ -229,7 +230,7 @@ impl ScopedRawIpv4Tx {
         Ok(Self{
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
-            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false)
+            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false)
         })
     }
     /// Cold explicit EDT candidate on the original owned RAW socket.
@@ -291,6 +292,14 @@ impl ScopedRawIpv4Tx {
     pub fn send_one<H:FrozenRecordHandle>(&self,
         generation:u32,record:&H,tuple:Ipv4Tuple<'_>,presentation:Presentation,
     )->Result<usize,RawTxError>{
+        self.send_one_scoped(generation,record,tuple,presentation,false)
+    }
+    pub fn send_game_one<H:FrozenRecordHandle>(&self,generation:u32,record:&H,
+        tuple:Ipv4Tuple<'_>,presentation:Presentation)->Result<usize,RawTxError>{
+        self.send_one_scoped(generation,record,tuple,presentation,true)
+    }
+    fn send_one_scoped<H:FrozenRecordHandle>(&self,generation:u32,record:&H,
+        tuple:Ipv4Tuple<'_>,presentation:Presentation,game:bool)->Result<usize,RawTxError>{
         if generation!=self.generation{return Err(RawTxError::InvalidScope)}
         if self.is_stopping(){return Err(RawTxError::Stopped)}
         let _guard=self.borrow.try_enter_ready().map_err(|e|match e {
@@ -328,7 +337,13 @@ impl ScopedRawIpv4Tx {
             std::mem::size_of::<SockAddrIn>() as u32)};
         if n<0 {
             let e=errno();
-            if matches!(e,90|19|100|101|113){self.budget.invalidate()}
+            if matches!(e,90|19|100|101|113){
+                let recover=game&&matches!(e,100|101|113);
+                if game&&!self.game_fault_reported.swap(true,Ordering::Relaxed){
+                    eprintln!("WBD_GAME_RAW_FIRST_KERNEL_FAULT generation={} port={} kind=send_one errno={} reobserve={}",generation,tuple.src_port,e,recover);
+                }
+                if recover{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
+            }
             return Err(RawTxError::Kernel(e))
         }
         if n as usize!=packet.len(){self.budget.invalidate();return Err(RawTxError::ShortSend)}
@@ -941,6 +956,17 @@ impl ScopedRawIpv4Tx {
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,
     )->KernelSendReport {
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false)
+    }
+    pub fn send_game_multimsg<H:FrozenRecordHandle>(
+        &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
+    )->KernelSendReport{
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true)
+    }
+    fn send_kernel_multimsg_scoped<H:FrozenRecordHandle>(
+        &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
+        presentations:&[Presentation],txtimes:Option<&[u64]>,game:bool,
+    )->KernelSendReport {
         if generation!=self.generation {
             return raw_batch_failure(0,RawTxError::InvalidScope)
         }
@@ -991,7 +1017,15 @@ impl ScopedRawIpv4Tx {
             self.fd.as_raw_fd(),std::net::SocketAddrV4::new(dest,0),
             &headers,&sizes,records,txtimes);
         if txtimes.is_some()&&result.outcome.accepted_prefix>0{self.txtime_submitted.store(true,Ordering::Release);}
-        if result.signal.invalidates_path(){self.budget.invalidate()}
+        if result.signal.invalidates_path(){
+            // A definite copied prefix earns exactly its existing credit.
+            // No suffix replay: only a later fresh submission may reobserve.
+            let recover=game&&matches!(result.signal,KernelSendSignal::RouteUnavailable|KernelSendSignal::PartialErrnoUnavailable);
+            if game&&!self.game_fault_reported.swap(true,Ordering::Relaxed){
+                eprintln!("WBD_GAME_RAW_FIRST_KERNEL_FAULT generation={} port={} kind=batch signal={:?} submitted={} copied={} uncertain={:?} reobserve={}",generation,tuple.src_port,result.signal,limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,recover);
+            }
+            if recover{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
+        }
         result
     }
 }

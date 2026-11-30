@@ -630,7 +630,7 @@ impl GameKernelOwner{
                             // One actual RAW sendmmsg per ready lane, no fill wait.
                             // Only its definite copied prefix earns any credit.
                             let submit_at=Instant::now();
-                            let report=item.raw.send_kernel_multimsg(generation,
+                            let report=item.raw.send_game_multimsg(generation,
                                 records.as_slice(),tuple,presentations.as_slice());
                             let copied=report.outcome.accepted_prefix.min(records.len());
                             // Same-turn receipts for the existing ready TCP source quantum.
@@ -783,7 +783,7 @@ impl GameKernelOwner{
                                                     ip_id:(pn as u16).wrapping_add(75),
                                                     persona:peer_persona,
                                                 };
-                                                accepted=lane.raw.send_one(generation,&frozen,
+                                                accepted=lane.raw.send_game_one(generation,&frozen,
                                                     tuple,presentation).is_ok();
                                                 if accepted{
                                                     if outer_repair_enabled &&
@@ -862,7 +862,7 @@ impl GameKernelOwner{
                                     src_ip:&src,dst_ip:&dst,src_port:sp,dst_port:dp
                                 };
                                 let view=copy.frozen(item.key);
-                                item.raw.send_one(generation,&view,tuple,Presentation{
+                                item.raw.send_game_one(generation,&view,tuple,Presentation{
                                     ack32:tx_ack[copy.lane].load(Ordering::Acquire),advertised_window:65_535,
                                     ip_id:(copy.pn as u16).wrapping_add(76),
                                     persona:peer_persona
