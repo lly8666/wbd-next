@@ -226,7 +226,7 @@ impl Owner{
             if id==0{self.wake.clear();continue}
             let Some(e)=self.flows.get_mut(&id)else{continue};
             let f=&mut e.flow;
-            out.tunnel.extend(f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,&mut self.scratch)?);
+            out.tunnel.extend(f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?);
             self.refresh(id)?;
             if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
         }

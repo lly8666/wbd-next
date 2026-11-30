@@ -166,7 +166,7 @@ impl DirectOwner{
                 Phase::Active(mut f)=>{
                     let interest=f.interest();let credit=f.direct_io_credit();
                     let packets=if e.socket_error!=0{f.direct_socket_error()?}
-                        else{f.on_socket_ready(interest.read,interest.write,&mut self.scratch)?};
+                        else{f.on_socket_ready(interest.read,interest.write,true,&mut self.scratch)?};
                     e.socket_error=0;
                     again=!packets.is_empty()||credit!=f.direct_io_credit()||interest!=f.interest();
                     out.extend(packets);e.phase=Phase::Active(f);
@@ -214,7 +214,7 @@ mod tests{
             }
         }
         let mut scratch=[0u8;65536];
-        let data=flow.on_socket_ready(true,false,&mut scratch).unwrap();
+        let data=flow.on_socket_ready(true,false,true,&mut scratch).unwrap();
         assert!(data.iter().any(|p|Packet::parse(p).unwrap().unwrap().segment.payload==b"direct origin payload"));
         assert!(flow.interest().read);
         // App-facing endpoint has no Middle handshake or synthetic peer.

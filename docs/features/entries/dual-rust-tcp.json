@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2651 candidate removes service-epoch default both endpoints after H2649 clean upload regressions; SACK/PAWS/500M symmetry retained. Four platform A/B cases only.",
+  "summary": "H2651 shared symmetric SACK/PAWS/500M profile four hosted platform pairs functionally exact after H2652 Normal3 retry; H2653 Linux normal-ready SO_ERROR syscall removal candidate; W3 performance open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -41,14 +41,14 @@
     "crates/wbd-engine/src/v4_rust_tcp/windows_direct_owner.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261130-H2643-dual-rust-tcp-catalog-archive.json",
-    "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md",
     "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json",
     "docs/devlog/M0/20261130-M0-H2648-DUPLEX-ACCEPTANCE-AND-SCREENS.md",
     "docs/evidence/M0/20261130-H2648-PROFILE-SCREEN-RESULT.json",
     "docs/devlog/M0/20261130-M0-H2649-SYMMETRIC-BACKPRESSURE.md",
     "docs/evidence/M0/20261130-H2650-SCOPED-RESULT.json",
-    "docs/devlog/M0/20261130-M0-H2651-PLATFORM-AB.md"
+    "docs/devlog/M0/20261130-M0-H2651-PLATFORM-AB.md",
+    "docs/evidence/M0/20261130-H2652-NORMAL3-RECEIPT-RESULT.json",
+    "docs/devlog/M0/20261130-M0-H2653-ORIGIN-READY-SYSCALL.md"
   ],
   "verification": [
     {
@@ -106,13 +106,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
       "evidence": "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json"
+    },
+    {
+      "platform": "Windows x86_64 WinXDP + WSL2 native Linux x86_64",
+      "scope": "H2651 four platform scenarios complete crossed real bytes/hash/EOF/Stop after single frozen Normal3 retry; distinct path topologies, performance open",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "fd281b47a559b637ab759a36008e629961b632b3",
+      "evidence": "docs/evidence/M0/20261130-H2652-NORMAL3-RECEIPT-RESULT.json"
     }
   ],
   "limitations": [
-    "H2643 ready notification candidate rejected on Windows CPU/GiB; H2644 restores exact H2640 Windows adapter. H2642 all 42 exact; Normal OFF upload collapse without local loss, Fixed/Auto upload large local ingress loss, Game4 Maximum download poor efficiency. H2644 not yet tested; CPU, weak loss, physical and L2/W3 performance remain open. Prior limitations preserved in archive.",
     "H2647 exact H2644 functional 18/18, clean Normal upload 461–467M with zero ingress/retrans but CPU/GiB increases; weak Normal improves, Fixed upload remains severe, Fixed down regresses throughput, Game4 Max down 15.32M at outer174.65M; full W3/L2/physical unverified.",
     "H2649 unverified; same-host WinXDP/WSL and Linux native namespace matrices planned, not physical path qualification. H2648 quantum8 and ACK4 not promoted; H2637 mode2 negative at uncapped load retained. Actual Windows and Linux driver timing is not identical.",
-    "H2649 sampled clean uploads regress on Win and Linux despite zero ingress/retrans; mode2 default removed as candidate, causality not isolated. Platform A/B uses Windows WinXDP vs actual Linux x86_64 WSL2 native namespace carrier, same physical hosted machine and same server binary but distinct carrier topology, not pure OS-only causal test or native physical Internet."
+    "H2649 sampled clean uploads regress on Win and Linux despite zero ingress/retrans; mode2 default removed as candidate, causality not isolated. Platform A/B uses Windows WinXDP vs actual Linux x86_64 WSL2 native namespace carrier, same physical hosted machine and same server binary but distinct carrier topology, not pure OS-only causal test or native physical Internet.",
+    "H2652 Normal3 exact Win70.47/58.83 vs WSL Linux56.13/52.66; ingress and retrans remain high. H2653 only removes redundant connected-origin SO_ERROR check on ordinary epoll readiness, candidate performance unverified; not a proven full ingress fix."
   ],
   "promotion": null
 }

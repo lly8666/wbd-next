@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "fd281b47a559b637ab759a36008e629961b632b3",
+  "fixture_sha": "1bc4ffbd128fa53f3d620322d76055eb79f6d3e8",
+  "run": 46454695173,
+  "artifact": 15397166382,
+  "artifact_sha256": "7b03e2f0b5725cf10dbfdd93eb234c321d44415b099c39e82d2562113a5eb200",
+  "artifact_verified": true,
+  "result": "EXACT_NORMAL3_PLATFORM_PAIR_PASS_PERFORMANCE_OPEN",
+  "scope": "120s saturated duplex, Normal OFF,400ms added RTT, nominal 3% correlated burst loss/jitter, same hosted machine distinct WinXDP versus WSL2 native RAW/TUN topologies. Crossed app/origin bytes/hash/EOF/Stop exact for both. Actual product source fd281b47 both client and server. Ratios from largest available sender bytes_sent cumulative TCP_INFO, not a universally final sample.",
+  "A": {
+    "up_mbps": 70.47432365714286,
+    "down_mbps": 58.82716693333333,
+    "client_sent": 1018101760,
+    "client_received": 880345088,
+    "combined_cpu_s_per_business_gib": 119.77385252692626,
+    "combined_cpu_s_per_outer_gib": 90.7150913996715,
+    "outer_up_mbps": 83.40757565690848,
+    "outer_down_mbps": 75.73085029155379,
+    "netem_observed_pct": [
+      3.010733088422557,
+      3.020607034122725
+    ],
+    "ingress_full_client": 45540,
+    "ingress_full_server": 76608,
+    "server_ingress_offered": 1084864,
+    "server_dwell_max_us": 293521,
+    "sender_up": {
+      "bytes_sent": 1168829362,
+      "bytes_retrans": 150727600,
+      "rto": 11
+    },
+    "sender_down": {
+      "bytes_sent": 974726082,
+      "bytes_retrans": 94380993,
+      "rto": 12
+    }
+  },
+  "B": {
+    "up_mbps": 56.126653942857146,
+    "down_mbps": 52.663805028571424,
+    "client_sent": 833748992,
+    "client_received": 800915456,
+    "combined_cpu_s_per_business_gib": 137.04677705167782,
+    "combined_cpu_s_per_outer_gib": 103.9381557025974,
+    "netem_observed_pct": [
+      3.0469226081657528,
+      2.9858403346919156
+    ],
+    "ingress_full_client": 19920,
+    "ingress_full_server": 12203,
+    "server_ingress_offered": 910006,
+    "server_dwell_max_us": 264653,
+    "sender_up": {
+      "bytes_sent": 905668877,
+      "bytes_retrans": 71919884,
+      "rto": 2
+    },
+    "sender_down": {
+      "bytes_sent": 868876228,
+      "bytes_retrans": 67960771,
+      "rto": 5
+    }
+  },
+  "acceptance": "H2651 all four scenes now have complete platform pair evidence across two runs; retain original incomplete attempt; repeat is not same-host before/after product change.",
+  "next": "Linux server readiness path currently issues SO_ERROR on every epoll normal ready event. Use existing EPOLLERR/HUP and connecting state to query only when needed. Preserve Windows direct existing check; actual read/write errors and half-close remain. This removes a syscall on normal ready, not isolated proven cause of ingress. Four user-defined platform pairs only."
+}

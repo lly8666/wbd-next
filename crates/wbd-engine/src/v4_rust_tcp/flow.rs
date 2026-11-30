@@ -368,14 +368,19 @@ impl ServerFlow {
         Ok(())
     }
     pub(crate) fn on_socket_ready(
-        &mut self, readable: bool, writable: bool, scratch: &mut [u8],
+        &mut self, readable: bool, writable: bool, error_ready: bool, scratch: &mut [u8],
     ) -> io::Result<Packets> {
         self.middle.conn.begin_native_turn();let mut out = Vec::new();
         if self.middle.conn.is_closed() { return Ok(out) }
-        if let Some(e)=self.stream.take_error()? {
-            eprintln!("WBD_M0_TCP_ORIGIN_ERROR tuple={:?} op=socket_error error={:?}",self.tuple(),e);
-            self.middle.abort(&mut out)?;
-            return Ok(out)
+        // Linux epoll reports EPOLLERR independently of its interest mask.
+        // Ordinary connected read/write readiness needs no extra SO_ERROR
+        // syscall; the actual I/O still reports its own errors.
+        if !self.connected || error_ready {
+            if let Some(e)=self.stream.take_error()? {
+                eprintln!("WBD_M0_TCP_ORIGIN_ERROR tuple={:?} op=socket_error error={:?}",self.tuple(),e);
+                self.middle.abort(&mut out)?;
+                return Ok(out)
+            }
         }
         if !self.connected {
             if !writable { return Ok(out) }
@@ -497,7 +502,7 @@ mod tests {
         let (mut origin, _) = listener.accept().unwrap();
         origin.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut scratch = [0; 65536];
-        let ready=server.on_socket_ready(false, true, &mut scratch).unwrap();
+        let ready=server.on_socket_ready(false, true, true, &mut scratch).unwrap();
         let mut q=std::collections::VecDeque::new();
         q.extend(out.local.into_iter().map(|p|(Leg::Local,p)));
         q.extend(reverse_syn.into_iter().chain(ready).map(|p|(Leg::Down,p)));
@@ -511,7 +516,7 @@ mod tests {
         app.emit(data, &mut wire).unwrap();
         pump(&mut app,&mut client,&mut server,wire.into_iter().map(|p|(Leg::App,p)).collect());
         assert!(server.interest().write);
-        let response = server.on_socket_ready(false, true, &mut scratch).unwrap();
+        let response = server.on_socket_ready(false, true, false, &mut scratch).unwrap();
         pump(&mut app,&mut client,&mut server,response.into_iter().map(|p|(Leg::Down,p)).collect());
         let mut got = vec![0; request.len()];
         origin.read_exact(&mut got).unwrap();
@@ -520,7 +525,7 @@ mod tests {
         let reply = b"actual kernel origin response";
         origin.write_all(reply).unwrap();
         origin.shutdown(Shutdown::Write).unwrap();
-        let response = server.on_socket_ready(true, false, &mut scratch).unwrap();
+        let response = server.on_socket_ready(true, false, false, &mut scratch).unwrap();
         pump(&mut app,&mut client,&mut server,response.into_iter().map(|p|(Leg::Down,p)).collect());
         let mut got = vec![0; reply.len()];
         assert_eq!(app.conn.read(&mut got), reply.len());
