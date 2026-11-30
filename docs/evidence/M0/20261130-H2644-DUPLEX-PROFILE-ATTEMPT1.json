@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
+  "run": 46422137503,
+  "attempt": 1,
+  "result": "NATIVE_PASS_BUSINESS_NOT_RUN_WSL_PREREQUISITES",
+  "artifact_verified": false,
+  "native": [
+    {
+      "platform": "windows/x86_64",
+      "job": 141859724528,
+      "core_tests": 385,
+      "failed": 0,
+      "build": "PASS",
+      "artifact": 15378833891
+    },
+    {
+      "platform": "linux/x86_64",
+      "job": 141859724990,
+      "core_tests": 377,
+      "additional_tests": 12,
+      "failed": 0,
+      "build": "PASS",
+      "artifact": 15378454357
+    },
+    {
+      "platform": "linux/aarch64",
+      "job": 141859725048,
+      "core_tests": 377,
+      "additional_tests": 12,
+      "failed": 0,
+      "build": "PASS",
+      "artifact": 15380141454
+    }
+  ],
+  "business_jobs": [
+    141863420672,
+    141863420698,
+    141863420720,
+    141863420730,
+    141863420745,
+    141863420746,
+    141863420760,
+    141863420791,
+    141863420793
+  ],
+  "business_completed": 0,
+  "first_failure": "All nine job logs: WL_WSL2_COMMAND_TIMEOUT seconds=210 binary=wsl.exe; WSL prerequisites unavailable. No business receipt. Exact reason within WSL/apt command unknown.",
+  "governance": {
+    "source_run": 46422137604,
+    "maintenance_run": 46422137531,
+    "checkpoint_run": 46422295261,
+    "source_result": "FAIL historical cursor mixed-source evidence; maintenance 828/833",
+    "checkpoint_result": "PASS governance structure/catalog, no maintenance run on checkpoint"
+  },
+  "retry": {
+    "run": 46422137503,
+    "attempt": 2,
+    "kind": "failed jobs only",
+    "status_at_dispatch": "queued"
+  },
+  "limits": "Log verification only; artifacts listed but not independently unpacked or digest-verified. Runtime 500M ceiling, PAWS useful feedback, throughput, ingress losses, CPU, FEC and physical qualification remain unverified."
+}
