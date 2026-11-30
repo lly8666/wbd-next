@@ -8,6 +8,7 @@ import (
  "errors"
  "net/netip"
  "os"
+ "path/filepath"
  "github.com/lly8666/wobuzhidao/internal/realityfront"
  "github.com/lly8666/wobuzhidao/internal/splitroute"
 )
@@ -24,7 +25,7 @@ func m0Plan029Rows(pp []netip.Prefix)([]realityfront.V4WindowsColdCIDR,error){
  return out,nil
 }
 func m0Plan029ColdSource(o m0NativeV4Options,physical netip.Addr,
- physicalIndex uint32,lease netip.Addr,innerMTU uint32,_ []byte,
+ physicalIndex uint32,lease netip.Addr,innerMTU uint32,domainRules []byte,
 )(realityfront.V4WindowsColdSplitConfig,error){
  var empty realityfront.V4WindowsColdSplitConfig
  if !physical.Is4()||physical.IsUnspecified()||physical.IsLoopback()||
@@ -73,6 +74,10 @@ func m0Plan029ColdSource(o m0NativeV4Options,physical netip.Addr,
  if mode!=0 {
   directRows,e=m0Plan029Rows(o.Direct4);if e!=nil{return empty,e}
  } // All/split-off has no business Direct table, even the custom list.
+ var domains []byte
+ if mode==2&&o.CNDomainDirect{
+  domains,e=m0Plan029CanonicalDomains(domainRules);if e!=nil{return empty,e}
+ }
  return realityfront.V4WindowsColdSplitConfig{
   RouteMode:mode,PhysicalIfIndex:physicalIndex,
   PhysicalSource:physical.As4(),Lease4:lease.As4(),
@@ -80,7 +85,7 @@ func m0Plan029ColdSource(o m0NativeV4Options,physical netip.Addr,
   FakeStart:[4]byte{198,18,0,1},FakeEnd:[4]byte{198,18,255,254},
   InnerMTU:innerMTU,DirectHard:directHard,
   StartupPaddingMode:o.StartupPaddingMode,
-  CN:cnRows,LAN:lanRows,Direct:directRows,
+  CN:cnRows,LAN:lanRows,Direct:directRows,Domains:domains,
  },nil
 }
 
@@ -97,15 +102,32 @@ func m0Plan029SyntheticForGeneration(install,epoch [16]byte)([4]byte,error){
  return [4]byte{198,19,h[0],1+h[1]%254},nil
 }
 
-// All Windows modes use one real-IP cold policy. No domain synthesis or journal.
+// All Windows modes use one real-IP cold policy. Domain selection is DNS-only; no synthesis or journal.
 func m0Plan029RealIPCold(o m0NativeV4Options,physical netip.Addr,
  ifindex uint32,lease netip.Addr,innerMTU uint32,epoch [16]byte,
 )(*realityfront.V4WindowsColdSplitConfig,error){
  effective:=o
- if !o.SplitEnable && !(os.Getenv("GITHUB_ACTIONS")=="true"&&os.Getenv("WBD_PLAN029_NATIVE_V3_TRIAL")=="1"){
+ if effective.CNDomainDirect{effective.SplitEnable=true;effective.RouteMode="bypass-lan-cn"}
+ if !effective.SplitEnable && !(os.Getenv("GITHUB_ACTIONS")=="true"&&os.Getenv("WBD_PLAN029_NATIVE_V3_TRIAL")=="1"){
   effective.RouteMode="all"
  }
- c,e:=m0Plan029ColdSource(effective,physical,ifindex,lease,innerMTU,nil)
+ var domains []byte
+ if effective.CNDomainDirect{
+  file:=effective.CNRulesFile
+  if file==""{
+   var e error
+   domains,e=m0Plan029BuiltinDomains();if e!=nil{return nil,e}
+  }else{
+   if file==""||!filepath.IsAbs(file){return nil,errM0Plan029Cold}
+   info,e:=os.Lstat(file)
+   if e!=nil||info.Mode()&os.ModeSymlink!=0||
+    !info.Mode().IsRegular()||info.Size()==0||info.Size()>m0CNMaxRuleBytes{
+    return nil,errM0Plan029Cold
+   }
+   domains,e=os.ReadFile(file);if e!=nil{return nil,e}
+  }
+ }
+ c,e:=m0Plan029ColdSource(effective,physical,ifindex,lease,innerMTU,domains)
  if e!=nil{return nil,e}
  c.TCPSynthetic4,e=m0Plan029SyntheticForGeneration(o.Installation,epoch)
  if e!=nil{return nil,e}

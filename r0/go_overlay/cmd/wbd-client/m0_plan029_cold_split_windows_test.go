@@ -192,3 +192,25 @@ func TestM0WindowsRustTCPRealIPColdNoDomainOrFakeJournal(t *testing.T){
   t.Fatalf("Normal real IP cold snapshot: %+v %v",c,e)
  }
 }
+
+func TestPlan029BThreeGenerationsAdvancedOrdinaryAllNoStaleWriter(t *testing.T){
+ physical:=netip.MustParseAddr("10.1.0.7");lease:=netip.MustParseAddr("10.234.12.34")
+ t.Setenv("GITHUB_ACTIONS","false")
+ o:=plan029Options("all");o.CNDomainDirect=true
+ o.StatePath=filepath.Join(t.TempDir(),"network-state")
+ previousJournal:=o.StatePath+".n4-fakeip-journal"
+ sentinel:=[]byte("TEST_ONLY_PREVIOUS_GENERATION_DO_NOT_REBIND")
+ if err:=os.WriteFile(previousJournal,sentinel,0600);err!=nil{t.Fatal(err)}
+ o.CNRulesFile=filepath.Join(t.TempDir(),"cn.txt")
+ if err:=os.WriteFile(o.CNRulesFile,[]byte("cn.example\n"),0600);err!=nil{t.Fatal(err)}
+ first,err:=m0Plan029RealIPCold(o,physical,14,lease,1389,[16]byte{2})
+ if err!=nil||first.RouteMode!=2||first.PolicyFlags!=0||len(first.CN)==0||string(first.Domains)!="cn.example\n"||len(first.FakeJournalPath)!=0{t.Fatal("domain DNS must imply IP without FakeIP",first,err)}
+ o.CNDomainDirect=false;o.SplitEnable=true;o.RouteMode="bypass-lan-cn"
+ o.CNRulesFile="deliberately-missing"
+ second,err:=m0Plan029RealIPCold(o,physical,14,lease,1389,[16]byte{3})
+ if err!=nil||second.RouteMode!=2||len(second.Domains)!=0||len(second.FakeJournalPath)!=0||second.PolicyFlags!=0{t.Fatal("IP only must not load domain rules",second,err)}
+ o.SplitEnable=false
+ third,err:=m0Plan029RealIPCold(o,physical,14,lease,1389,[16]byte{4})
+ if err!=nil||third.RouteMode!=0||len(third.CN)!=0||len(third.Domains)!=0||len(third.FakeJournalPath)!=0||third.PolicyFlags!=0{t.Fatal("all tunnel",third,err)}
+ got,err:=os.ReadFile(previousJournal);if err!=nil||string(got)!=string(sentinel){t.Fatal("old journal touched",err)}
+}

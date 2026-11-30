@@ -47,7 +47,7 @@ class GameModesScope(unittest.TestCase):
         self.assertIn('Bypass4:businessBypass,',go)
         self.assertIn('func m0GameBusinessSplit(o m0NativeV4Options) bool {',game)
         self.assertIn('return o.SplitEnable && o.RouteMode!="all"',game)
-        self.assertIn('gameSplit,err:=m0Plan029TrialCold(o,',game)
+        self.assertIn('gameSplit,err:=m0Plan029RealIPCold(o,',game)
         self.assertIn('plan029Cold:gameSplit,',game)
         self.assertIn('synthetic:=netip.AddrFrom4(gameSplit.TCPSynthetic4)',game)
         self.assertIn('StartNativeGameIOWithColdSplit(',bridge)
