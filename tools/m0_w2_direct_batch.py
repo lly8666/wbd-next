@@ -6,6 +6,7 @@ import concurrent.futures as cf
 import hashlib, json, os, pathlib, re, shutil, signal, socket, socketserver, struct, subprocess, sys, threading, time
 from m0_winxdp_pressure_tcp import exchange, active, summarize
 SCENE=os.environ["WBD_DIRECT_BATCH"]
+SATURATE=SCENE=="saturate"
 MODE=os.environ.get("WBD_W3_MODE","")
 FOLLOW=os.environ.get("WBD_W3_FOLLOWUP")=="1"
 STATIC=os.environ.get("WBD_W3_STATIC")=="1"
@@ -16,13 +17,13 @@ TURN_PAIR=os.environ.get("WBD_W3_TURN_PAIR")=="1"
 TURN_REPEAT=os.environ.get("WBD_W3_TURN_REPEAT")=="1"
 TCP50=os.environ.get("WBD_W3_TCP50")=="1"
 BASELINE_INDEX=0 if TURN_REPEAT else (1 if BOUNDARY else 0)
-PAIR=TURN_PAIR or (TARGET and not DIAG and MODE in ("fixed","auto"))
+PAIR=not SATURATE and (TURN_PAIR or (TARGET and not DIAG and MODE in ("fixed","auto")))
 GAME_TARGET=TARGET and MODE=="game4fixed"
 MIX_TCP_RATE=1 if GAME_TARGET else 125
 TUNNEL_TCP_RATE=50 if TCP50 else MIX_TCP_RATE
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
-PORT=5402; UPORT=5403; SECONDS=180
+PORT=5402; UPORT=5403; SECONDS=120 if SATURATE else 180
 def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf-8")
 def seq_ranges(values):
     runs=[]
@@ -97,6 +98,10 @@ class Peer(socketserver.BaseRequestHandler):
             if op==b"L":
                 i=recv(s,1)[0]; s.sendall(b"R")
                 rate,direction,n=LONG.get(SCENE,(TUNNEL_TCP_RATE if host==TUNNEL else MIX_TCP_RATE,"down",1))
+                if SATURATE:
+                    rate,direction,n=0,os.environ["WBD_W3_SAT_DIRECTION"],1
+                    s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
+                    s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
                 row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),False))
             elif op==b"E":
                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
@@ -174,7 +179,10 @@ def guest():
     if TARGET:
         for i,c in enumerate(b.CASES):
             c["server_variant"]="frozen" if PAIR and i==BASELINE_INDEX else "candidate"
-    if DIAG and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
+    if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
+    if SATURATE and MODE.startswith("game"):
+        os.environ["WBD_GAME_TX_SAMPLE"]="1"
+        os.environ["WBD_GAME_RX_LOCK_SAMPLE"]="1"
     if TURN_PAIR:os.environ["WBD_GAME_TX_SAMPLE"]="1"
     original_start,original_close=b.start,b.close
     def route_snapshot(path):
@@ -199,12 +207,12 @@ def guest():
         if BOUNDARY:
             b.spawn("batch-tun-capture",b.NODE,["tcpdump","-n","-p","-i","wbds0","-s","96","-B","4096","-w",b.folder/"tun-udp.pcap","udp and port 5403 and host 192.0.2.2"],b.folder)
             b.waitmark("batch-tun-capture","listening on")
-        hosts=[DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
+        hosts=[TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+("up" if i==0 else "down"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
-        if SCENE=="dns" or os.environ.get("WBD_W3_MODE"):
+        if not SATURATE and (SCENE=="dns" or os.environ.get("WBD_W3_MODE")):
             b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_CN_DNS_SMOKE="+os.environ.get("WBD_CN_DNS_SMOKE","0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
             b.waitmark("batch-dns","BATCH_READY")
             if os.environ.get("WBD_CN_DNS_SMOKE")=="1":
@@ -378,6 +386,12 @@ def evaluate(row,peers,physical):
             direct_dns=x["name"].endswith(".cn")
             return p["protocol"]==x["protocol"] and p["query"][4:]==x["query"][4:] and p["answer"][4:]==x["answer"][4:] and (not cn_smoke or (p.get("resolver")== (DIRECT if direct_dns else DNS) and (p.get("peer")==physical)==direct_dns))
         return len(data["dns"])==2*len(NAMES) and all(x["exact"] and any(matches(x,p) for p in dns) for x in data["dns"]) and len(data["echoes"])==2*sum(len(ips) for ips in NAMES.values()) and echoes(data["echoes"])
+    if SATURATE:
+        return (exact_long(data["long"],[p for p in tunnel if p.get("kind")=="long"]) and bool(tunnel)
+                and all(p.get("peer")!=physical for p in tunnel) and not direct
+                and row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0
+                and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
+                and all(q["packets"]>0 for q in row["netem_delta"].values()))
     if SCENE in LONG:ok=exact_long(data["long"],[p for p in direct if p.get("kind")=="long"])
     elif SCENE.startswith("short"):ok=all(g["complete"]==512 and echoes(g["rows"]) for g in data["short"])
     elif SCENE=="mixed":
@@ -403,7 +417,9 @@ def windows():
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
-    if TURN_REPEAT and not TCP50:
+    if SATURATE:
+        order=["B","B"];rotations=[False,False]
+    elif TURN_REPEAT and not TCP50:
         order=["B","B","B"];rotations=[False,False,True]
     elif TURN_PAIR:
         order=["B","B"];rotations=[False,False]
@@ -429,7 +445,8 @@ def windows():
             time.sleep(.2)
         for i,arm in enumerate(order):
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
-            p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False
+            p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
+            if SATURATE:row.update(dns_required=False,direction="up" if i==0 else "down",seconds=SECONDS,streams=1,rate_mbps=0,added_rtt_ms=400,loss_pct=0,jitter_ms=0)
             try:
                 h.control("server","/start",{"case":i});started=True
                 idx=h.pin_underlay(d,owned)
@@ -446,6 +463,7 @@ def windows():
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     env.pop("WBD_M0_ACK_PROBE",None);env.pop("WBD_M0_TRACE_RETRANS",None)
+                    if SATURATE:env["WBD_M0_ACK_PROBE"]="2"
                     args=[str(h.BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port",str(41031+(32 if FOLLOW else 2)*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(h.SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4",LEASE+"/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1460","--lanes","1","--fec-mode","off","--fec-parity","0","--fec.mode","off","--fec.profile","light","--route-mode","bypass-lan-cn","--china-ip-file",str(cn),"--dns4",DNS,"--outer-repair","on"]
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         if SCENE=="dns" or MODE:
@@ -479,8 +497,15 @@ def windows():
                     local=physical;assert h.route_for(DIRECT)["InterfaceIndex"]==idx
                 row["route"]=h.route_for(DIRECT);row["app_source"]=local
                 row["interface"]=h.ps("Get-NetIPInterface -AddressFamily IPv4 -InterfaceIndex "+str(row["route"]["InterfaceIndex"])+" | Select-Object InterfaceAlias,NlMtu,InterfaceMetric | ConvertTo-Json -Compress")
+                if SATURATE:
+                    assert h.route_for(TUNNEL)["InterfaceAlias"]=="WBDH2442"
+                    shape_attempted=True
+                    row["shape"]=h.guest_shape(d/"netem",200)
+                    row["netem_before"]=h.snapshot()
                 row["start"]=time.monotonic();appcpu=time.process_time()
-                if SCENE in LONG:
+                if SATURATE:
+                    row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1)}
+                elif SCENE in LONG:
                     row["business"]={"long":long_flow(DIRECT,local,*LONG[SCENE])}
                 elif SCENE.startswith("short"):row["business"]=short(local,int(SCENE[5:]))
                 elif SCENE=="mixed":
@@ -501,6 +526,18 @@ def windows():
                 row["end"]=time.monotonic();row["app_cpu_s"]=time.process_time()-appcpu
             except Exception as e:row["error"]=repr(e)
             finally:
+                if shape_attempted:
+                    try:
+                        if "netem_before" in row:
+                            before=row["netem_before"];after=h.snapshot();row["netem_after"]=after
+                            delta={}
+                            for dev in ("eth0","ifbwlm0"):
+                                key=next(k for k,v in after["qdiscs"].items() if v.get("dev")==dev and v.get("kind")=="netem")
+                                delta[dev]={k:int(after["qdiscs"][key][k])-int(before["qdiscs"][key][k]) for k in ("bytes","packets","drops")}
+                            row["netem_delta"]=delta
+                    except Exception as e:row["netem_snapshot_error"]=repr(e)
+                    try:h.guest_shape(d/"netem",0)
+                    except Exception as e:row["shape_clear_error"]=repr(e)
                 # In the lifecycle arm leave the owned app route in place until
                 # the held connection experiences actual product Stop.
                 # The app routes remain until actual product Stop; the
@@ -528,7 +565,7 @@ def windows():
                     if arm=="B":
                         counts=[{k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",l)} for l in row["direct_stop"]]
                         row["direct_counts"]=counts
-                        row["new_rust"]=row["new_rust"] and sum(x.get("connected",0) for x in counts)>0 and all(x.get("failed")==0 and x.get("opened")==x.get("retired",0)+x.get("live",0) for x in counts)
+                        row["new_rust"]=row["new_rust"] and (SATURATE or sum(x.get("connected",0) for x in counts)>0) and all(x.get("failed")==0 and x.get("opened")==x.get("retired",0)+x.get("live",0) for x in counts)
                     row["rotation_promoted"]=s.count("WBD_WINDOWS_GAME_SINGLE_LANE_READY" if game_mode else "WBD_WINDOWS_NORMAL_MBB_GENERATION_READY")
                     row["rotation_retired"]=s.count("WBD_WINDOWS_GAME_SINGLE_LANE_OLD_STOP" if game_mode else "WBD_WINDOWS_NORMAL_MBB_OLD_EXACT_STOP")
                     (d/"route-key.hex").unlink(missing_ok=True)
@@ -575,8 +612,8 @@ def windows():
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
-                        if SCENE in LONG:
-                            l=row["business"]["long"];pr=[x for x in row["server"]["peers"] if x.get("kind")=="long" and x["host"]==DIRECT]
+                        if SCENE in LONG or SATURATE:
+                            l=row["business"]["long"];pr=[x for x in row["server"]["peers"] if x.get("kind")=="long" and x["host"]==(TUNNEL if SATURATE else DIRECT)]
                             row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6
                             row["aggregate_mbps"]=row["down_mbps"]+row["up_mbps"]
                             if row.get("product_cpu_s") is not None and l["bytes"]:row["product_cpu_s_per_gib"]=row["product_cpu_s"]/(l["bytes"]/2**30)

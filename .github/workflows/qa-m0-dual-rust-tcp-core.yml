@@ -148,7 +148,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        scenario: ${{ contains(github.event.head_commit.message, '[w3-turn-repeat]') && fromJSON('["game4fixed","game4fixed50"]') || contains(github.event.head_commit.message, '[w3-turn]') && fromJSON('["game4fixed"]') || contains(github.event.head_commit.message, '[w3-diag]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
+        scenario: ${{ contains(github.event.head_commit.message, '[w3-saturate]') && fromJSON('["normal","fixed","auto","game2off","game2fixed","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-turn-repeat]') && fromJSON('["game4fixed","game4fixed50"]') || contains(github.event.head_commit.message, '[w3-turn]') && fromJSON('["game4fixed"]') || contains(github.event.head_commit.message, '[w3-diag]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
     runs-on: windows-2025
     timeout-minutes: 55
     env:
@@ -159,7 +159,7 @@ jobs:
       WBD_XDP_CARRIER_CURRENT: '1'
       WBD_XDP_PRESSURE_PATH: bbr
       H2478_REPLICA: DIP
-      WBD_DIRECT_BATCH: mixed
+      WBD_DIRECT_BATCH: ${{ contains(github.event.head_commit.message, '[w3-saturate]') && 'saturate' || 'mixed' }}
       WBD_W3_MODE: ${{ matrix.scenario == 'game4fixed50' && 'game4fixed' || matrix.scenario }}
       WBD_W3_TCP50: ${{ matrix.scenario == 'game4fixed50' && '1' || '0' }}
       WBD_W3_FOLLOWUP: '1'
@@ -170,7 +170,7 @@ jobs:
       WBD_W3_TURN_PAIR: ${{ contains(github.event.head_commit.message, '[w3-turn]') && '1' || '0' }}
       WBD_W3_TURN_REPEAT: ${{ contains(github.event.head_commit.message, '[w3-turn-repeat]') && '1' || '0' }}
       EXPECTED_BASELINE_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-turn]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || contains(github.event.head_commit.message, '[w3-boundary]') && 'a484b82f352bc098baf9bf846bad826ed6d09daf' || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
-      EXPECTED_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-turn-repeat]') && '00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54' || contains(github.event.head_commit.message, '[w3-turn]') && github.sha || contains(github.event.head_commit.message, '[w3-target]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
+      EXPECTED_LINUX_SHA: ${{ (contains(github.event.head_commit.message, '[w3-saturate]') || contains(github.event.head_commit.message, '[w3-turn-repeat]')) && '00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54' || contains(github.event.head_commit.message, '[w3-turn]') && github.sha || contains(github.event.head_commit.message, '[w3-target]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
       EXPECTED_PRODUCT_SHA: 6c2aff0c14be467146de78e39b5719a5f2097542
       WBD_W2_REAL_IP_SMOKE: '1'
     steps:
@@ -203,7 +203,7 @@ jobs:
           python tools/test_m0_winxdp_pressure_tcp_drain.py
           if($LASTEXITCODE -ne 0){throw 'TCP fixture drain regression'}
       - name: Fetch exact frozen Linux product
-        if: ${{ contains(github.event.head_commit.message, '[w3-turn]') || (contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-diag]') && matrix.scenario != 'game4fixed') || (!contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-quality]') && !startsWith(matrix.scenario, 'game')) }}
+        if: ${{ contains(github.event.head_commit.message, '[w3-turn]') || (contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-diag]') && !contains(github.event.head_commit.message, '[w3-saturate]') && matrix.scenario != 'game4fixed') || (!contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-quality]') && !startsWith(matrix.scenario, 'game')) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -239,15 +239,15 @@ jobs:
         if: ${{ contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]') }}
         with: {name: dual-tcp-native-build-x86_64, path: linux-quality-candidate}
       - name: Reuse exact H2626 native candidate
-        if: ${{ contains(github.event.head_commit.message, '[w3-turn-repeat]') }}
+        if: ${{ contains(github.event.head_commit.message, '[w3-turn-repeat]') || contains(github.event.head_commit.message, '[w3-saturate]') }}
         shell: bash
         run: |
           set -euo pipefail
           test "$(gh run view 46372410128 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$EXPECTED_LINUX_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46372410128/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = 15355645248
           gh run download 46372410128 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-quality-candidate
-      - name: Stage exact H2626 candidate for same-host Game4
-        if: ${{ contains(github.event.head_commit.message, '[w3-turn]') }}
+      - name: Stage exact H2626 candidate for same-host Game4 or saturation
+        if: ${{ contains(github.event.head_commit.message, '[w3-turn]') || contains(github.event.head_commit.message, '[w3-saturate]') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -257,7 +257,7 @@ jobs:
           python -c 'import json,os; m=json.load(open("linux-dual-tcp-candidate/manifest.json")); assert m["source_sha"]==os.environ["EXPECTED_LINUX_SHA"] and m["architecture"]=="x86_64"'
           cp linux-dual-tcp-candidate/manifest.json h2439-out/dual-server-candidate-manifest.json
       - name: Fetch exact previously built H2622 candidate for paired and target-rate tests
-        if: ${{ contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-turn]') }}
+        if: ${{ contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-saturate]') }}
         shell: bash
         run: |
           set -euo pipefail
