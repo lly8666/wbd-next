@@ -1,0 +1,389 @@
+"""H2615 real Direct batch. Frozen product arms, no new product code.
+Windows application sockets -> real Wintun or bare interface -> one WSL origin.
+Per job sequential arms, independent workload jobs, explicit partial receipts.
+"""
+import concurrent.futures as cf
+import hashlib, json, os, pathlib, re, shutil, signal, socket, socketserver, struct, subprocess, sys, threading, time
+from m0_winxdp_pressure_tcp import exchange, active, summarize
+SCENE=os.environ["WBD_DIRECT_BATCH"]
+LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
+DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
+PORT=5402; UPORT=5403; SECONDS=180
+def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf-8")
+def recv(s,n):
+    out=bytearray()
+    while len(out)<n:
+        b=s.recv(n-len(out))
+        if not b:raise EOFError("short read")
+        out.extend(b)
+    return bytes(out)
+def digest(data):return hashlib.sha256(data).hexdigest()
+def receipt(row):print(json.dumps(row,separators=(",",":")),flush=True)
+def namewire(name):return b"".join(bytes([len(x)])+x.encode("ascii") for x in name.split("."))+b"\0"
+NAMES={"real-a.cn":[DIRECT],"foreign.cn":[TUNNEL],"alias.cn":[DIRECT],"multi.cn":[DIRECT,TUNNEL]}
+def dnswire(q):
+    end=q.index(b"\0",12)+1; name=".".join(x.decode() for x in re.findall(rb"[\w-]+",q[12:end]))
+    # Decode labels without regex interpreting length bytes as characters.
+    labels=[];i=12
+    while q[i]:
+        n=q[i];labels.append(q[i+1:i+1+n].decode("ascii"));i+=n+1
+    name=".".join(labels);qt=struct.unpack("!H",q[end:end+2])[0]
+    rr=[]
+    if qt==1 and name in NAMES:
+        owner=b"\xc0\x0c"
+        if name=="alias.cn":
+            owner=namewire("target.example")
+            rr.append(b"\xc0\x0c"+struct.pack("!HHIH",5,1,60,len(owner))+owner)
+        for ip in NAMES[name]:rr.append(owner+struct.pack("!HHIH",1,1,60,4)+socket.inet_aton(ip))
+    return q[:2]+struct.pack("!HHHHH",0x8180,1,len(rr),0,0)+q[12:end+4]+b"".join(rr)
+class TCP(socketserver.ThreadingTCPServer):
+    allow_reuse_address=True
+    daemon_threads=True
+class UDP(socketserver.ThreadingUDPServer):
+    allow_reuse_address=True
+    daemon_threads=True
+class Peer(socketserver.BaseRequestHandler):
+    def handle(self):
+        s=self.request; s.settimeout(50)
+        host=s.getsockname()[0];peer=self.client_address[0]; row={"host":host,"peer":peer}
+        try:
+            op=recv(s,1)
+            if op==b"L":
+                i=recv(s,1)[0]; s.sendall(b"R")
+                rate,direction,n=LONG.get(SCENE,(125,"down",1))
+                row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),False))
+            elif op==b"E":
+                n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
+                s.sendall(data); eof=s.recv(1)==b"";s.shutdown(socket.SHUT_WR)
+                row.update(kind="echo",bytes=n,sha256=digest(data),eof=eof,token=data[:16].hex())
+            elif op==b"R":
+                row.update(kind="remote_reset");s.setsockopt(socket.SOL_SOCKET,socket.SO_LINGER,struct.pack("ii",1,0))
+            elif op==b"A":
+                row.update(kind="local_abort");s.sendall(b"R")
+                try:row["eof"]=s.recv(1)==b""
+                except ConnectionResetError:row["reset"]=True
+            elif op==b"H":
+                row.update(kind="hold",count=0)
+                try:
+                    while True:
+                        b=s.recv(1)
+                        if not b:row["eof"]=True;break
+                        s.sendall(b);row["count"]+=1
+                except (ConnectionResetError,BrokenPipeError):row["reset"]=True
+            else:raise ValueError("unknown op")
+        except Exception as e:row["error"]=repr(e)
+        receipt(row)
+class EchoUDP(socketserver.BaseRequestHandler):
+    def handle(self):
+        data,s=self.request;s.sendto(data,self.client_address)
+        # aggregate in owner of the listener; do not emit per packet
+        with self.server.lock:
+            self.server.count+=1;self.server.peers.add(self.client_address[0])
+class DnsTCP(socketserver.BaseRequestHandler):
+    def handle(self):
+        self.request.settimeout(10);q=recv(self.request,struct.unpack("!H",recv(self.request,2))[0]);ans=dnswire(q)
+        self.request.sendall(struct.pack("!H",len(ans))+ans)
+        receipt({"kind":"dns","protocol":"tcp","peer":self.client_address[0],"query":q.hex(),"answer":ans.hex()})
+class DnsUDP(socketserver.BaseRequestHandler):
+    def handle(self):
+        q,s=self.request;ans=dnswire(q);s.sendto(ans,self.client_address)
+        receipt({"kind":"dns","protocol":"udp","peer":self.client_address[0],"query":q.hex(),"answer":ans.hex()})
+def service(host,kind):
+    servers=[]
+    if kind=="dns":
+        servers=[TCP((host,53),DnsTCP),UDP((host,53),DnsUDP)]
+    else:
+        servers=[TCP((host,PORT),Peer)]
+        if SCENE=="mixed":
+            u=UDP((host,UPORT),EchoUDP);u.count=0;u.peers=set();u.lock=threading.Lock();servers.append(u)
+    end=threading.Event()
+    signal.signal(signal.SIGTERM,lambda *_:end.set())
+    for s in servers:threading.Thread(target=s.serve_forever,daemon=True).start()
+    print("BATCH_READY",flush=True);end.wait()
+    for s in servers:
+        s.shutdown();s.server_close()
+        if hasattr(s,"count"):receipt({"kind":"udp","host":host,"count":s.count,"peers":sorted(s.peers)})
+def guest():
+    import http.server
+    import m0_winxdp_pressure_server as b
+    b.CASES=[dict(b.CASES[0]) for _ in range(3)]
+    original_start,original_close=b.start,b.close
+    def start(i):
+        # Reuse the exact product server, certificate, origin namespace,
+        # native-FS staging, Stop and receipt implementation. Discard only
+        # unconsumed historical fixture listeners before measurement.
+        b.CASES[i]["real_ip_direct"]=False
+        result=original_start(i)
+        b.stop("probe");b.stop("source")
+        hosts=[DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
+        for j,host in enumerate(hosts):
+            key="batch-peer-"+str(j)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.waitmark(key,"BATCH_READY")
+        if SCENE=="dns":
+            b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
+            b.waitmark("batch-dns","BATCH_READY")
+        return result
+    def close():
+        folder=b.folder
+        # Stop listeners after clients have closed, preserving each origin receipt.
+        for key in list(b.procs):
+            if key.startswith("batch-"):b.stop(key)
+        peers=[]
+        for p in folder.glob("batch-*.log"):
+            for l in p.read_text(errors="replace").splitlines():
+                if l.startswith("{"):peers.append(json.loads(l))
+        result=original_close()
+        result["peers"]=peers
+        save(b.EXPORT/folder.name/"batch-peer-result.json",result)
+        return result
+    b.start=start;b.close=close
+    b.peer={"tail_ip":"127.0.0.1"};b.relay={"control_token":os.environ["GITHUB_RUN_ID"]+"-local"}
+    try:
+        b.setup()
+        with http.server.ThreadingHTTPServer(("127.0.0.1",18727),b.Handler) as srv:
+            b.export_receipts();print("H2442_SERVER_CONTROL_READY",flush=True);srv.serve_forever()
+    finally:
+        if b.folder is not None and (b.folder/"fixture-forward-owner").exists():
+            b.h.ns(b.NODE,"iptables","-D","FORWARD","-i","wbds0","!","-d","192.0.2.2/32","-j","DROP",allow_fail=True)
+        for k in list(b.procs):b.stop(k)
+        b.h.root("ip","netns","del",b.ORIGIN,allow_fail=True);b.h.root("ip","link","del","h2442exit",allow_fail=True)
+        b.export_receipts();shutil.rmtree(b.TMP,ignore_errors=True)
+def dial(host,local):
+    s=socket.socket();s.settimeout(35);s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864);s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
+    s.bind((local,0));s.connect((host,PORT));return s
+def long_flow(host,local,rate,direction,n):
+    sockets=[dial(host,local) for _ in range(n)]
+    try:
+        def run(i):
+            with sockets[i] as s:
+                s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
+                return exchange(s,SECONDS,rate/n,*active(direction,True),True)
+        with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
+        return summarize(rows,SECONDS)
+    finally:
+        for s in sockets:s.close()
+def echo(host,local,n,i):
+    token=hashlib.sha256(struct.pack("!II",n,i)+socket.inet_aton(host)).digest()[:16]
+    data=(token+bytes(range(256))*64)[:n]
+    t=time.perf_counter()
+    with dial(host,local) as s:
+        conn=time.perf_counter();s.sendall(b"E"+struct.pack("!I",n)+data);s.shutdown(socket.SHUT_WR)
+        first=recv(s,1);at=time.perf_counter();reply=first+recv(s,n-1);eof=s.recv(1)==b""
+    return {"host":host,"token":token.hex(),"bytes":n,"sha256":digest(reply),"exact":reply==data and eof,"connect_ms":(conn-t)*1000,"first_ms":(at-t)*1000,"reply_ms":(at-conn)*1000,"total_ms":(time.perf_counter()-t)*1000}
+def pct(values,p):
+    a=sorted(values);return a[max(0,min(len(a)-1,int(__import__("math").ceil(p*len(a)))-1))]
+def short(local,workers):
+    all_rows=[]
+    for n in (64,1024,16384):
+        gate=threading.Barrier(workers)
+        def work(k):
+            gate.wait()
+            rows=[]
+            for i in range(k,512,workers):
+                try:rows.append(echo(DIRECT,local,n,i))
+                except Exception as e:rows.append({"bytes":n,"exact":False,"error":repr(e)})
+            return rows
+        t=time.monotonic()
+        with cf.ThreadPoolExecutor(workers) as p:rows=[r for batch in p.map(work,range(workers)) for r in batch]
+        good=[r for r in rows if r["exact"]]
+        all_rows.append({"size":n,"workers":workers,"attempts":len(rows),"complete":len(good),"elapsed":time.monotonic()-t,
+            "latency_ms":{key:{str(q):pct([r[key] for r in good],q) for q in (.5,.95,.99)} for key in ("connect_ms","first_ms","reply_ms","total_ms")} if good else {},"rows":rows})
+    return {"short":all_rows}
+def udp_flow(host,local):
+    # 5 Mbps offered application payload, echoed in both directions.
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.bind((local,0));s.connect((host,UPORT));s.settimeout(.15)
+        seen=set();bad=0;sent=0;end=threading.Event()
+        def rx():
+            nonlocal bad
+            while not end.is_set():
+                try:b=s.recv(2048)
+                except socket.timeout:continue
+                if len(b)!=1000 or b[8:]!=b"x"*992:bad+=1;continue
+                seen.add(struct.unpack("!Q",b[:8])[0])
+        t=threading.Thread(target=rx);t.start();start=time.monotonic()
+        try:
+            while time.monotonic()-start<SECONDS:
+                due=start+sent/625
+                if due>time.monotonic():time.sleep(min(.002,due-time.monotonic()));continue
+                s.send(struct.pack("!Q",sent)+b"x"*992);sent+=1
+            time.sleep(1)
+        finally:end.set();t.join(2)
+    return {"host":host,"sent":sent,"received":len(seen),"bad":bad,"outside":sum(i>=sent for i in seen)}
+def dns_test(local):
+    rows=[]; echoes=[]
+    for proto in ("udp","tcp"):
+        for i,(name,ips) in enumerate(NAMES.items()):
+            q=struct.pack("!HHHHHH",100+i,0x100,1,0,0,0)+namewire(name)+struct.pack("!HH",1,1)
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM if proto=="udp" else socket.SOCK_STREAM) as s:
+                s.settimeout(15);s.bind((local,0));s.connect((DNS,53))
+                if proto=="udp":s.send(q);a=s.recv(2048)
+                else:s.sendall(struct.pack("!H",len(q))+q);a=recv(s,struct.unpack("!H",recv(s,2))[0])
+            expected=dnswire(q);ok=a==expected
+            rows.append({"protocol":proto,"name":name,"ips":ips,"exact":ok,"query":q.hex(),"answer":a.hex(),"expected":expected.hex()})
+            if ok:
+                for j,ip in enumerate(ips):echoes.append(echo(ip,local,64,1000+100*(proto=="tcp")+10*i+j))
+    return {"dns":rows,"echoes":echoes}
+def life(local):
+    out={"echoes":[echo(DIRECT,local,16384,9000)],"remote_reset":False,"local_abort":False}
+    with dial(DIRECT,local) as s:
+        s.sendall(b"R")
+        try:s.recv(1)
+        except ConnectionResetError:out["remote_reset"]=True
+    with dial(DIRECT,local) as s:
+        s.sendall(b"A");assert recv(s,1)==b"R"
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_LINGER,struct.pack("HH",1,0));out["local_abort"]=True
+    s=dial(DIRECT,local);s.sendall(b"H")
+    points=[];start=time.monotonic()
+    for i in range(75):
+        due=start+i;time.sleep(max(0,due-time.monotonic()));s.sendall(b"H");points.append(recv(s,1)==b"H")
+    out["rotation_same_socket"]=all(points);out["rotation_exchanges"]=len(points)
+    # Existing connected app remains open while Stop is issued.
+    return out,s
+def exact_long(row,peer):
+    return row["end"]=="eof" and len(peer)==len(row["flows"]) and all(
+        a["sent"]==b["received"] and a["received"]==b["sent"] and a["tx_sha256"]==b["rx_sha256"] and a["rx_sha256"]==b["tx_sha256"] and b["rx_end"]=="eof" and not b["errors"]
+        for a,b in zip(row["flows"],sorted(peer,key=lambda x:x["index"])))
+def evaluate(row,peers,physical):
+    arm=row["arm"];data=row.get("business",{})
+    direct=[p for p in peers if p.get("host")==DIRECT and p.get("kind")!="udp"]
+    tunnel=[p for p in peers if p.get("host")==TUNNEL and p.get("kind")!="udp"]
+    def echoes(rows):
+        return bool(rows) and all(x.get("exact") and any(p.get("kind")=="echo" and p.get("host")==x["host"] and p.get("token")==x["token"] and p.get("sha256")==x["sha256"] and p.get("eof") for p in peers) for x in rows)
+    if SCENE in LONG:ok=exact_long(data["long"],[p for p in direct if p.get("kind")=="long"])
+    elif SCENE.startswith("short"):ok=all(g["complete"]==512 and echoes(g["rows"]) for g in data["short"])
+    elif SCENE=="mixed":
+        ok=all(exact_long(data[k],[p for p in v if p.get("kind")=="long"]) for k,v in (("direct",direct),("tunnel",tunnel)))
+        for k,host in (("direct_udp",DIRECT),("tunnel_udp",TUNNEL)):
+            u=data[k];p=next((p for p in peers if p.get("kind")=="udp" and p["host"]==host),{})
+            u["origin_count"]=p.get("count");u["origin_peers"]=p.get("peers")
+            # Actual UDP loss is reported, never silently reclassified as exact.
+            ok=ok and u["sent"]==u["received"]==p.get("count") and not u["bad"] and not u["outside"] and (p.get("peers")==[physical] if host==DIRECT else bool(p.get("peers")) and physical not in p["peers"])
+    elif SCENE=="dns":
+        dns=[p for p in peers if p.get("kind")=="dns"]
+        ok=len(data["dns"])==8 and all(x["exact"] and any(p["protocol"]==x["protocol"] and p["query"][4:]==x["query"][4:] and p["answer"][4:]==x["answer"][4:] for p in dns) for x in data["dns"]) and echoes(data["echoes"])
+    else:
+        ok=echoes(data["echoes"]) and data["remote_reset"] and data["local_abort"] and data["rotation_same_socket"] and data.get("stop_socket_closed") and row.get("rotation_promoted",0)>0 and row.get("rotation_retired",0)>0 and any(p.get("kind")=="local_abort" and (p.get("eof") or p.get("reset")) for p in direct)
+    # Proof comes from independent real peer socket identity, not the app's selected IP alone.
+    return bool(ok and direct and all(p.get("peer")==physical for p in direct) and all(p.get("peer")!=physical for p in tunnel))
+def windows():
+    import m0_winxdp_pressure_client as h
+    root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
+    order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
+    if SCENE in ("mixed","dns","lifecycle"):order=["B"]
+    log=(out/"server-control.log").open("w")
+    guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
+        "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
+        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,
+        "python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+    rows=[]
+    try:
+        until=time.monotonic()+75
+        while "H2442_SERVER_CONTROL_READY" not in (out/"server-control.log").read_text(errors="replace"):
+            if guest.poll() is not None or time.monotonic()>until:raise RuntimeError("guest setup failed")
+            time.sleep(.2)
+        for i,arm in enumerate(order):
+            d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"status":"INCOMPLETE"}
+            p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False
+            try:
+                h.control("server","/start",{"case":i});started=True
+                idx=h.pin_underlay(d,owned)
+                h.ps(f"New-NetRoute -DestinationPrefix '{DIRECT}/32' -InterfaceIndex {idx} -NextHop '{peer}' -RouteMetric 500 -PolicyStore ActiveStore | Out-Null")
+                owned.append((DIRECT+"/32",idx,peer))
+                if arm!="P":
+                    base=root/"carrier-ab"/arm;identity=h.read(base/"identity.json");row["identity"]=identity
+                    for file,key in (("wbd-client-embedded.exe","exe"),("wbd_engine.dll","dll")):
+                        assert hashlib.sha256((base/file).read_bytes()).hexdigest()==identity[key]
+                        shutil.copyfile(base/file,h.BIN/file)
+                    route=d/"route-key.hex";route.write_text(hashlib.sha256(("H2442-TEST-ONLY/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_SHA"]).encode()).hexdigest()+"\n")
+                    cn=d/"cn.txt";cn.write_text(DIRECT+"/32\n");domains=d/"cn-domains.txt";domains.write_text("cn\n")
+                    env=os.environ.copy();env["WBD_PLAN029_NATIVE_V3_TRIAL"]="1";env["WBD_PLAN029_CN_RULES_FILE"]=str(domains)
+                    env.pop("WBD_M0_ACK_PROBE",None);env.pop("WBD_M0_TRACE_RETRANS",None)
+                    args=[str(h.BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port",str(41031+2*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(h.SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4",LEASE+"/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1460","--lanes","1","--fec-mode","off","--fec-parity","0","--fec.mode","off","--fec.profile","light","--route-mode","bypass-lan-cn","--china-ip-file",str(cn),"--dns4",DNS,"--outer-repair","on"]
+                    if SCENE=="lifecycle":args+=["--rotate-min","30s","--rotate-max","30s"]
+                    oldphysical=h.route_for(TUNNEL)
+                    f=(d/"client.log").open("w");p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=h.BIN,env=env)
+                    sampler=threading.Thread(target=h.sample_windows_original_process,args=(p,d/"windows-cpu.jsonl",event),daemon=True);sampler.start()
+                    limit=time.monotonic()+55
+                    while "WBD_WINDOWS_CLIENT_READY" not in (d/"client.log").read_text(errors="replace"):
+                        if p.poll() is not None or time.monotonic()>limit:raise RuntimeError("product READY absent")
+                        time.sleep(.2)
+                    h.check_underlay(d,idx);h.isolate_background(d,oldphysical,isolated)
+                    tun=h.route_for(TUNNEL)
+                    h.add_fixture_route(DIRECT+"/32",int(tun["InterfaceIndex"]),tun["NextHop"],isolated)
+                    local=LEASE;assert h.route_for(DIRECT)["InterfaceAlias"]=="WBDH2442"
+                else:
+                    local=physical;assert h.route_for(DIRECT)["InterfaceIndex"]==idx
+                row["route"]=h.route_for(DIRECT);row["app_source"]=local
+                row["start"]=time.monotonic();appcpu=time.process_time()
+                if SCENE in LONG:
+                    row["business"]={"long":long_flow(DIRECT,local,*LONG[SCENE])}
+                elif SCENE.startswith("short"):row["business"]=short(local,int(SCENE[5:]))
+                elif SCENE=="mixed":
+                    with cf.ThreadPoolExecutor(4) as pool:
+                        tasks={"direct":pool.submit(long_flow,DIRECT,local,125,"down",1),"tunnel":pool.submit(long_flow,TUNNEL,local,125,"down",1),"direct_udp":pool.submit(udp_flow,DIRECT,local),"tunnel_udp":pool.submit(udp_flow,TUNNEL,local)}
+                        row["business"]={k:v.result() for k,v in tasks.items()}
+                elif SCENE=="dns":row["business"]=dns_test(local)
+                else:row["business"],held=life(local)
+                row["end"]=time.monotonic();row["app_cpu_s"]=time.process_time()-appcpu
+            except Exception as e:row["error"]=repr(e)
+            finally:
+                try:h.unpin_underlay([x for x in isolated if x[0].endswith("/32")])
+                except Exception as e:row["route_cleanup_error"]=repr(e)
+                if p:
+                    try:
+                        p.stdin.write("stop\n");p.stdin.flush();p.wait(25)
+                    except Exception as e:
+                        row["stop_error"]=repr(e);p.terminate();p.wait(8)
+                    event.set();sampler.join(5);f.close()
+                    s=(d/"client.log").read_text(errors="replace")
+                    row["stop"]=p.returncode==0 and "WBD_WINDOWS_NATIVE_DISCONNECTED_V1" in s
+                    row["old_nat"]="WBD_PLAN029_NATIVE_DIRECT_TCP_ENABLED_COLD" in s
+                    row["new_rust"]="WBD_PLAN029B_PUBLIC_DNS_TCP_ONLY_ENABLED_COLD" in s and "WBD_WIN_RUST_DIRECT_STOP " in s
+                    row["direct_stop"]=[x for x in s.splitlines() if "WBD_WIN_RUST_DIRECT_STOP " in x]
+                    row["rotation_promoted"]=s.count("WBD_WINDOWS_NORMAL_MBB_GENERATION_READY")
+                    row["rotation_retired"]=s.count("WBD_WINDOWS_NORMAL_MBB_OLD_EXACT_STOP")
+                    (d/"route-key.hex").unlink(missing_ok=True)
+                    if held:
+                        held.settimeout(5)
+                        try:row["business"]["stop_socket_closed"]=held.recv(1)==b""
+                        except ConnectionResetError:row["business"]["stop_socket_closed"]=True
+                        except OSError:row["business"]["stop_socket_closed"]=False
+                        finally:held.close()
+                    if row.get("start") and row.get("end") and (d/"windows-cpu.jsonl").exists():
+                        samples=[json.loads(x) for x in (d/"windows-cpu.jsonl").read_text().splitlines() if x.strip()]
+                        samples=[x for x in samples if row["start"]<=x["monotonic_s"]<=row["end"]]
+                        if len(samples)>1:
+                            row["product_cpu_s"]=samples[-1]["cpu_total_s"]-samples[0]["cpu_total_s"]
+                            row["product_cpu_sample_seconds"]=samples[-1]["monotonic_s"]-samples[0]["monotonic_s"]
+                            row["peak_rss"]=max(x["working_set_bytes"] for x in samples)
+                try:h.unpin_underlay([x for x in isolated if x[0].endswith("/2")]);h.unpin_underlay(owned)
+                except Exception as e:row["route_cleanup_error"]=repr(e)
+                if started:
+                    try:row["server"]=h.control("server","/stop")
+                    except Exception as e:row["server_error"]=repr(e)
+                if "business" in row and "server" in row:
+                    try:
+                        good=evaluate(row,row["server"]["peers"],physical)
+                        path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
+                        if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
+                        if SCENE in LONG:
+                            l=row["business"]["long"];pr=[x for x in row["server"]["peers"] if x.get("kind")=="long" and x["host"]==DIRECT]
+                            row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6
+                            row["aggregate_mbps"]=row["down_mbps"]+row["up_mbps"]
+                            if row.get("product_cpu_s") is not None and l["bytes"]:row["product_cpu_s_per_gib"]=row["product_cpu_s"]/(l["bytes"]/2**30)
+                    except Exception as e:row["validation_error"]=repr(e)
+                save(d/"result.json",row);rows.append(row)
+                save(out/"direct-batch-summary.json",{"scene":SCENE,"order":order,"rows":rows})
+                print("H2615_DIRECT_CASE "+json.dumps({k:row.get(k) for k in ("arm","status","aggregate_mbps","product_cpu_s_per_gib","error","validation_error","server_error")}),flush=True)
+        h.control("server","/finish")
+    finally:
+        try:guest.wait(25)
+        except subprocess.TimeoutExpired:guest.terminate();guest.wait(8)
+        log.close()
+    return 0 if len(rows)==len(order) and all(x["status"]=="MEASURED_EXACT" for x in rows) else 2
+if __name__=="__main__":
+    if sys.argv[1]=="peer":service(sys.argv[2],sys.argv[3])
+    elif sys.argv[1]=="guest":guest()
+    else:sys.exit(windows())
