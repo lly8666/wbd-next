@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54",
+  "harness_sha": "2aedb2ef08a7fa43ae9edc697c7f3a280de2505b",
+  "windows_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "run_id": 46376097915,
+  "result": "PARTIAL_14_EXACT_TCP_FIXTURE_NOT_QUALIFIED",
+  "artifact_verified": true,
+  "artifact_id": 15356473991,
+  "sha256": "0368e960be34223806b7e03eedc5d1777cbb24a365b9da7316f3f9048813c43d",
+  "up_mbps": 92.4229724952381,
+  "down_mbps": 47.54757226666666,
+  "up_bytes": 1342570496,
+  "down_bytes": 735182848,
+  "up_retrans": 39696,
+  "down_retrans": 3,
+  "up_timeouts": 2,
+  "down_timeouts": 0,
+  "up_ifb_drop": 1880306,
+  "down_netem_drop": 0,
+  "down_m4_copied": 562967,
+  "down_m4_not_proven": 0,
+  "down_m4_no_same_turn": 2,
+  "up_server_total_rejected": 79791,
+  "down_server_total_rejected": 60,
+  "down_copy_capacity_evicted": [
+    0,
+    0,
+    0,
+    8918
+  ],
+  "down_copy_deadline_expired": [
+    4,
+    29587,
+    46654,
+    48987
+  ],
+  "all_tcp_bytes_sha_eof_exact": true,
+  "all_stop": true,
+  "limits": "Completes six-mode partial receipt; 14 actual TCP exact, zero injected loss does not qualify uplink, wrong Direct STOP gate red in pure tunnel test. Candidate Game4 quality tradeoff not accepted."
+}
