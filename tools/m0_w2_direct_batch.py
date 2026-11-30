@@ -22,7 +22,7 @@ def receipt(row):print(json.dumps(row,separators=(",",":")),flush=True)
 def namewire(name):return b"".join(bytes([len(x)])+x.encode("ascii") for x in name.split("."))+b"\0"
 NAMES={"real-a.cn":[DIRECT],"foreign.cn":[TUNNEL],"alias.cn":[DIRECT],"multi.cn":[DIRECT,TUNNEL]}
 def dnswire(q):
-    end=q.index(b"\0",12)+1; name=".".join(x.decode() for x in re.findall(rb"[\w-]+",q[12:end]))
+    end=q.index(b"\0",12)+1
     # Decode labels without regex interpreting length bytes as characters.
     labels=[];i=12
     while q[i]:
@@ -39,9 +39,9 @@ def dnswire(q):
 class TCP(socketserver.ThreadingTCPServer):
     allow_reuse_address=True
     daemon_threads=True
-class UDP(socketserver.ThreadingUDPServer):
+    request_queue_size=256
+class UDP(socketserver.UDPServer):
     allow_reuse_address=True
-    daemon_threads=True
 class Peer(socketserver.BaseRequestHandler):
     def handle(self):
         s=self.request; s.settimeout(50)
@@ -316,6 +316,7 @@ def windows():
                 else:
                     local=physical;assert h.route_for(DIRECT)["InterfaceIndex"]==idx
                 row["route"]=h.route_for(DIRECT);row["app_source"]=local
+                row["interface"]=h.ps("Get-NetIPInterface -AddressFamily IPv4 -InterfaceIndex "+str(row["route"]["InterfaceIndex"])+" | Select-Object InterfaceAlias,NlMtu,InterfaceMetric | ConvertTo-Json -Compress")
                 row["start"]=time.monotonic();appcpu=time.process_time()
                 if SCENE in LONG:
                     row["business"]={"long":long_flow(DIRECT,local,*LONG[SCENE])}
@@ -329,7 +330,10 @@ def windows():
                 row["end"]=time.monotonic();row["app_cpu_s"]=time.process_time()-appcpu
             except Exception as e:row["error"]=repr(e)
             finally:
-                try:h.unpin_underlay([x for x in isolated if x[0].endswith("/32")])
+                # In the lifecycle arm leave the owned app route in place until
+                # the held connection experiences actual product Stop.
+                try:
+                    if held is None:h.unpin_underlay([x for x in isolated if x[0].endswith("/32")])
                 except Exception as e:row["route_cleanup_error"]=repr(e)
                 if p:
                     try:
@@ -342,6 +346,10 @@ def windows():
                     row["old_nat"]="WBD_PLAN029_NATIVE_DIRECT_TCP_ENABLED_COLD" in s
                     row["new_rust"]="WBD_PLAN029B_PUBLIC_DNS_TCP_ONLY_ENABLED_COLD" in s and "WBD_WIN_RUST_DIRECT_STOP " in s
                     row["direct_stop"]=[x for x in s.splitlines() if "WBD_WIN_RUST_DIRECT_STOP " in x]
+                    if arm=="B":
+                        counts=[{k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",l)} for l in row["direct_stop"]]
+                        row["direct_counts"]=counts
+                        row["new_rust"]=row["new_rust"] and sum(x.get("connected",0) for x in counts)>0 and (SCENE=="lifecycle" or all(x.get("live")==0 and x.get("failed")==0 for x in counts))
                     row["rotation_promoted"]=s.count("WBD_WINDOWS_NORMAL_MBB_GENERATION_READY")
                     row["rotation_retired"]=s.count("WBD_WINDOWS_NORMAL_MBB_OLD_EXACT_STOP")
                     (d/"route-key.hex").unlink(missing_ok=True)
@@ -358,7 +366,9 @@ def windows():
                             row["product_cpu_s"]=samples[-1]["cpu_total_s"]-samples[0]["cpu_total_s"]
                             row["product_cpu_sample_seconds"]=samples[-1]["monotonic_s"]-samples[0]["monotonic_s"]
                             row["peak_rss"]=max(x["working_set_bytes"] for x in samples)
-                try:h.unpin_underlay([x for x in isolated if x[0].endswith("/2")]);h.unpin_underlay(owned)
+                try:
+                    if held is not None:h.unpin_underlay([x for x in isolated if x[0].endswith("/32")])
+                    h.unpin_underlay([x for x in isolated if x[0].endswith("/2")]);h.unpin_underlay(owned)
                 except Exception as e:row["route_cleanup_error"]=repr(e)
                 if started:
                     try:row["server"]=h.control("server","/stop")
