@@ -423,7 +423,7 @@ def windows():
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
     if WIN_READY:
-        order=["C","B"];rotations=[False,False]
+        order=["B","C"] if os.environ.get("WBD_W3_PAIR_REVERSE")=="1" else ["C","B"];rotations=[False,False]
     elif SATURATE:
         order=["B","B"] if PAIR or not SAT_DIRECTION else ["B"];rotations=[False]*len(order)
     elif TURN_REPEAT and not TCP50:
@@ -473,6 +473,10 @@ def windows():
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     env.pop("WBD_M0_ACK_PROBE",None);env.pop("WBD_M0_TRACE_RETRANS",None)
+                    if os.environ.get("WBD_W3_PACE_CEILING"):
+                        env.pop("WBD_M0_NATIVE_PACE_MBPS",None);env.pop("WBD_M0_NATIVE_PACE80",None)
+                        if arm=="C":env["WBD_M0_NATIVE_PACE_MBPS"]=os.environ["WBD_W3_PACE_CEILING"]
+                        row["requested_native_pace_mbps"]=int(env.get("WBD_M0_NATIVE_PACE_MBPS","0"))
                     if SATURATE:
                         env["WBD_M0_ACK_PROBE"]="2"
                         if SAT_CLEAN:env["WBD_M0_ACK_PROBE_PORT"]=str(PORT)
@@ -542,6 +546,7 @@ def windows():
                     if SAT_CLEAN:
                         actual=[q for q in row["netem_before"]["qdiscs"].values() if q.get("kind")=="netem" and q.get("dev") in ("eth0","ifbwlm0")]
                         assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-.2)<.000001 and q["options"]["delay"].get("jitter",0)==0 for q in actual),actual
+                if SATURATE:row["server_cpu_before"]=h.control("server","/cpu")
                 row["start"]=time.monotonic();appcpu=time.process_time()
                 if SATURATE:
                     row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1)}
@@ -564,6 +569,11 @@ def windows():
                 elif SCENE=="dns":row["business"]=dns_test(local)
                 else:row["business"],held=life(local)
                 row["end"]=time.monotonic();row["app_cpu_s"]=time.process_time()-appcpu
+                if SATURATE:
+                    a=row["server_cpu_before"];z=h.control("server","/cpu");row["server_cpu_after"]=z
+                    assert (a["pid"],a["start_ticks"],a["hz"],a["exe"])==(z["pid"],z["start_ticks"],z["hz"],z["exe"]), (a,z)
+                    row["server_product_cpu_s"]=(z["cpu_ticks"]-a["cpu_ticks"])/a["hz"]
+                    row["server_cpu_sample_seconds"]=(z["monotonic_ns"]-a["monotonic_ns"])/1e9
             except Exception as e:row["error"]=repr(e)
             finally:
                 if shape_attempted:
@@ -657,6 +667,9 @@ def windows():
                             row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6
                             row["aggregate_mbps"]=row["down_mbps"]+row["up_mbps"]
                             if row.get("product_cpu_s") is not None and l["bytes"]:row["product_cpu_s_per_gib"]=row["product_cpu_s"]/(l["bytes"]/2**30)
+                            if SATURATE and l["bytes"] and row.get("server_product_cpu_s") is not None:
+                                row["server_cpu_s_per_gib"]=row["server_product_cpu_s"]/(l["bytes"]/2**30)
+                                if row.get("product_cpu_s") is not None:row["combined_cpu_s_per_gib"]=(row["server_product_cpu_s"]+row["product_cpu_s"])/(l["bytes"]/2**30)
                             if SATURATE and row.get("netem_delta"):
                                 delta=row["netem_delta"]
                                 row["outer_bytes"]=sum(delta[d]["bytes"] for d in ("eth0","ifbwlm0"))
@@ -667,6 +680,9 @@ def windows():
                                     row["outer_up_mbps"]=delta["ifbwlm0"]["bytes"]*8/row["outer_sample_seconds"]/1e6
                                 if row.get("product_cpu_s") is not None and row["outer_bytes"]:
                                     row["product_cpu_s_per_outer_gib"]=row["product_cpu_s"]/(row["outer_bytes"]/2**30)
+                                if row.get("server_product_cpu_s") is not None and row["outer_bytes"]:
+                                    row["server_cpu_s_per_outer_gib"]=row["server_product_cpu_s"]/(row["outer_bytes"]/2**30)
+                                    if row.get("product_cpu_s") is not None:row["combined_cpu_s_per_outer_gib"]=(row["server_product_cpu_s"]+row["product_cpu_s"])/(row["outer_bytes"]/2**30)
                     except Exception as e:row["validation_error"]=repr(e)
                 save(d/"result.json",row);rows.append(row)
                 save(out/"direct-batch-summary.json",{"scene":SCENE,"order":order,"rows":rows})

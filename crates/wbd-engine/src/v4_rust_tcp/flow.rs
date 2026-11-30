@@ -82,6 +82,8 @@ impl Endpoint {
             relay_pending_limit:if parity&&std::env::var_os("WBD_M0_RELAY_PENDING_CREDIT").as_deref()!=Some(std::ffi::OsStr::new("0")){Some(2*TURN_BYTES)}else{None},
             native_pace_ceiling:if middle&&parity{
                 match std::env::var_os("WBD_M0_NATIVE_PACE_MBPS").as_deref().and_then(|s|s.to_str()){
+                    Some("500")=>Some(62_500_000),
+                    Some("400")=>Some(50_000_000),
                     Some("160")=>Some(20_000_000),
                     Some("80")=>Some(10_000_000),
                     _ if std::env::var_os("WBD_M0_NATIVE_PACE80").as_deref()==Some(std::ffi::OsStr::new("1"))=>Some(10_000_000),

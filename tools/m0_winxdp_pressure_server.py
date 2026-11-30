@@ -177,6 +177,12 @@ def close():
     h.save(folder/"result.json",result)
     if NATIVE:shutil.copytree(folder,EXPORT/folder.name,dirs_exist_ok=True)
     current=None;return result
+def product_cpu():
+    pid=procs["server"].pid
+    exe=os.readlink("/proc/"+str(pid)+"/exe")
+    assert pathlib.Path(exe).name=="wbd-v4-server",exe
+    fields=pathlib.Path("/proc/"+str(pid)+"/stat").read_text().rsplit(")",1)[1].split()
+    return {"pid":pid,"exe":exe,"start_ticks":int(fields[19]),"cpu_ticks":int(fields[11])+int(fields[12]),"hz":os.sysconf("SC_CLK_TCK"),"monotonic_ns":time.monotonic_ns()}
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def do_POST(self):
@@ -185,6 +191,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.path=="/start":
                 body=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 result=start(int(body["case"]))
+            elif self.path=="/cpu":result=product_cpu()
             elif self.path=="/sample":
                 result=sample()
             elif self.path=="/stop":result=close()
