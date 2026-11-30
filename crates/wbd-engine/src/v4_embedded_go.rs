@@ -8557,24 +8557,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // authenticated inputs, no production clock call per packet.
             let middle_diag=rx_server_side&&std::env::var_os("WBD_M0_ACK_PROBE").is_some();
             let mut middle_diag_last=Instant::now();
-            let mut native_tcp_input=|bytes:&[u8]|->bool{
-                let Some((sender,wake))=&native_tcp_rx else{return false};
-                middle_offered+=1;
-                let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
-                let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes.to_vec(),at)){
-                    Ok(())=>{wake.signal();true},
-                    Err(TrySendError::Full(_))=>{middle_full+=1;false},
-                    Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
-                };
-                if let Some(now)=at{
-                    if now.duration_since(middle_diag_last)>=Duration::from_secs(1){
-                        middle_diag_last=now;
-                        eprintln!("WBD_M0_TCP_INGRESS_LIVE generation={} at={:?} offered={} full={} disconnected={}",
-                            generation,now,middle_offered,middle_full,middle_closed);
-                    }
-                }
-                admitted
-            };
             #[cfg(feature="fec2_product_record")]
             let mut rx_presentation_ack=OriginalPresentationAck::new(rx_anchor);
             #[cfg(feature="fec2_product_record")]
@@ -8642,6 +8624,33 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 #[cfg(feature="fec2_product_record")]
                 let processing_started=if egress_diag{Some(Instant::now())}else{None};
                 let mut raw_batch_receipt=(0usize,false);
+                // The first admitted record wakes immediately. Re-arm at the
+                // end of this already-ready batch if more records arrived;
+                // the consumer may have cleared the eventfd meanwhile.
+                // No batching delay, no extra queue or change to admission.
+                let mut admitted_this_batch=0usize;
+                let mut native_tcp_input=|bytes:&[u8]|->bool{
+                    let Some((sender,wake))=&native_tcp_rx else{return false};
+                    middle_offered+=1;
+                    let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
+                    let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes.to_vec(),at)){
+                        Ok(())=>{
+                            if admitted_this_batch==0{wake.signal();}
+                            admitted_this_batch+=1;
+                            true
+                        },
+                        Err(TrySendError::Full(_))=>{middle_full+=1;false},
+                        Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
+                    };
+                    if let Some(now)=at{
+                        if now.duration_since(middle_diag_last)>=Duration::from_secs(1){
+                            middle_diag_last=now;
+                            eprintln!("WBD_M0_TCP_INGRESS_LIVE generation={} at={:?} offered={} full={} disconnected={}",
+                                generation,now,middle_offered,middle_full,middle_closed);
+                        }
+                    }
+                    admitted
+                };
                 let result=background_raw_once(
                     &mut original_rx,&mut rx_arena,&mut rx_anchor,
                     rx_flow,generation,rx_server_side,rx_peer_persona,
@@ -8669,6 +8678,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     #[cfg(feature="fec2_product_record")]
                     rx_health_evidence.as_ref()
                 );
+                if admitted_this_batch>1{
+                    if let Some((_,wake))=&native_tcp_rx{wake.signal();}
+                }
                 #[cfg(feature="fec2_product_record")]
                 if let Some(t)=processing_started{
                     rx_processing_max_ns=rx_processing_max_ns.max(
@@ -8852,6 +8864,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // Actual local TCP replies use the existing generation TUN writer;
             // middle segments use the original M1 slab / M3 / RAW sender.
             let mut publish_tcp=|owner:&mut NativeTcpOwner,mut out:NativeTcpOutput,pending:&mut VecDeque<Vec<u8>>,held:&mut Vec<Vec<u8>>,group:Option<[u8;12]>|{
+                if out.local.is_empty()&&out.tunnel.is_empty()&&held.is_empty(){return}
                 publish_calls+=1;
                 local_batch_max=local_batch_max.max(out.local.len());
                 middle_batch_max=middle_batch_max.max(out.tunnel.len());

@@ -148,7 +148,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        scenario: ${{ contains(github.event.head_commit.message, '[w3-sat-clean]') && fromJSON('["normal","auto","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-saturate]') && fromJSON('["normal","fixed","auto","game2off","game2fixed","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-turn-repeat]') && fromJSON('["game4fixed","game4fixed50"]') || contains(github.event.head_commit.message, '[w3-turn]') && fromJSON('["game4fixed"]') || contains(github.event.head_commit.message, '[w3-diag]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
+        scenario: ${{ contains(github.event.head_commit.message, '[w3-repair]') && fromJSON('["normalup","normaldown","game4fixed50"]') || contains(github.event.head_commit.message, '[w3-sat-clean]') && fromJSON('["normal","auto","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-saturate]') && fromJSON('["normal","fixed","auto","game2off","game2fixed","game4off","game4fixed"]') || contains(github.event.head_commit.message, '[w3-turn-repeat]') && fromJSON('["game4fixed","game4fixed50"]') || contains(github.event.head_commit.message, '[w3-turn]') && fromJSON('["game4fixed"]') || contains(github.event.head_commit.message, '[w3-diag]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
     runs-on: windows-2025
     timeout-minutes: 55
     env:
@@ -159,14 +159,16 @@ jobs:
       WBD_XDP_CARRIER_CURRENT: '1'
       WBD_XDP_PRESSURE_PATH: bbr
       H2478_REPLICA: DIP
-      WBD_DIRECT_BATCH: ${{ contains(github.event.head_commit.message, '[w3-saturate]') && 'saturate' || 'mixed' }}
-      WBD_W3_SAT_CLEAN: ${{ contains(github.event.head_commit.message, '[w3-sat-clean]') && '1' || '0' }}
-      WBD_W3_MODE: ${{ matrix.scenario == 'game4fixed50' && 'game4fixed' || matrix.scenario }}
+      WBD_DIRECT_BATCH: ${{ (contains(github.event.head_commit.message, '[w3-repair]') && startsWith(matrix.scenario, 'normal')) && 'saturate' || contains(github.event.head_commit.message, '[w3-saturate]') && 'saturate' || 'mixed' }}
+      WBD_W3_REPAIR_PAIR: ${{ contains(github.event.head_commit.message, '[w3-repair]') && '1' || '0' }}
+      WBD_W3_SAT_DIRECTION: ${{ matrix.scenario == 'normalup' && 'up' || matrix.scenario == 'normaldown' && 'down' || '' }}
+      WBD_W3_SAT_CLEAN: ${{ (contains(github.event.head_commit.message, '[w3-repair]') && startsWith(matrix.scenario, 'normal')) && '1' || contains(github.event.head_commit.message, '[w3-sat-clean]') && '1' || '0' }}
+      WBD_W3_MODE: ${{ matrix.scenario == 'game4fixed50' && 'game4fixed' || startsWith(matrix.scenario, 'normal') && 'normal' || matrix.scenario }}
       WBD_W3_TCP50: ${{ matrix.scenario == 'game4fixed50' && '1' || '0' }}
       WBD_W3_FOLLOWUP: '1'
       WBD_W3_STATIC: '1'
       WBD_W3_TARGET: ${{ contains(github.event.head_commit.message, '[w3-target]') && '1' || '0' }}
-      WBD_W3_BOUNDARY: ${{ contains(github.event.head_commit.message, '[w3-boundary]') && '1' || '0' }}
+      WBD_W3_BOUNDARY: ${{ (contains(github.event.head_commit.message, '[w3-repair]') && matrix.scenario == 'game4fixed50') && '1' || contains(github.event.head_commit.message, '[w3-boundary]') && '1' || '0' }}
       WBD_W3_DIAG: ${{ contains(github.event.head_commit.message, '[w3-diag]') && '1' || '0' }}
       WBD_W3_TURN_PAIR: ${{ contains(github.event.head_commit.message, '[w3-turn]') && '1' || '0' }}
       WBD_W3_TURN_REPEAT: ${{ contains(github.event.head_commit.message, '[w3-turn-repeat]') && '1' || '0' }}

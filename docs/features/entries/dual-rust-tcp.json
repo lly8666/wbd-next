@@ -62,7 +62,8 @@
     "docs/evidence/M0/20261130-H2621-W3-STATIC-REVIEW.json",
     "docs/devlog/M0/20261130-M0-H2621-STATIC-LANES-FIRST.md",
     "docs/devlog/M0/20261130-M0-H2622-FEC-SOURCE-TURN-QUALITY.md",
-    "docs/devlog/M0/20261130-M0-H2626-GAME4-READY-SERVICE.md"
+    "docs/devlog/M0/20261130-M0-H2626-GAME4-READY-SERVICE.md",
+    "docs/devlog/M0/20261130-M0-H2631-READY-HANDOFF-AND-GAME-M4.md"
   ],
   "verification": [
     {
@@ -131,7 +132,8 @@
     "H2619 Normal DNS/GUI/RST business accepted on bb42f59; W3 Fixed/Auto/Game shared TCP and Direct wiring awaiting exact new build/business; physical NIC and formal qualification pending.",
     "H2621 static Game failures verified independent of lane rotation; Game-only candidate reobserves exact same scope after known transient route or partial kernel submission, static-only qualification pending.",
     "H2622 restores existing Linux FEC source-turn budget for prefilled shared/native TCP ingress; Windows fixed/auto mixed quality candidate pending. Game2 Fixed UDP and Game4 Fixed throughput remain open.",
-    "H2626 Game4 Fixed Linux server ready input 8→16 candidate, same-host target-rate validation pending. H2625 confirmed 14947 local Shared-TUN queue drops, not FEC recovery or WinXDP RX loss in that run."
+    "H2626 Game4 Fixed Linux server ready input 8→16 candidate, same-host target-rate validation pending. H2625 confirmed 14947 local Shared-TUN queue drops, not FEC recovery or WinXDP RX loss in that run.",
+    "H2631 withdraws unqualified Game4 server input16, restores8; existing Linux Normal RX first/last wake and nonempty publication, Game M4 copied-prefix counter amortization candidates awaiting frozen same-host proof."
   ],
   "promotion": null
 }

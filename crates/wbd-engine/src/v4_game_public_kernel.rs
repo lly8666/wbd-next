@@ -14,11 +14,6 @@ use std::sync::mpsc::{self,Receiver,SyncSender};
 // overflowed despite bounded 4-source drain while FEC parity was polled.
 // The native TUN reader already reads up to eight packets per batch.
 const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
-// H2626 candidate: amortize the actual saturated server's ready ingress
-// over the existing M4/FEC turn, without changing generated TCP quantum.
-fn game_shared_input_turn(server:bool,lanes:usize,fec:bool)->usize{
-    if server&&lanes==4&&fec{16}else{GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN}
-}
 use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,SharedTunSession};
 use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
 use wbd_platform::linux_packet_preflight::observe_ipv4_route_mtu;
@@ -126,7 +121,7 @@ pub(crate) struct GameKernelOwner{
     physical_generation:u32,server:bool,
     diagnostic_adapter:Arc<Mutex<GameAdapter>>,
     tx_work_sample:Arc<TxDurationSample>,
-    tx_shared_burst_extra:Arc<AtomicU64>,shared_input_turn:usize,
+    tx_shared_burst_extra:Arc<AtomicU64>,
     // One-shot protected cold M4 acknowledgment on each side, armed only
     // after that side's complete Game group RAW RX/TX workers start.
     cold_group_committed:Arc<AtomicBool>,
@@ -318,7 +313,6 @@ impl GameKernelOwner{
             let (origin,evidence)=game.health_context();
             (game.business_mtu(carrier_wire_mtu).map_err(|_|())?,game.receiver_handle(),game.has_game_fec(),origin,evidence)
         };
-        let shared_input_turn=game_shared_input_turn(server,n,fec_enabled);
         // Take the ORIGINAL per-lane replay state exactly once, before
         // either TX or RX worker starts. Failed admission cannot create an
         // unauthenticated receive window or a parallel duplicate PN acceptor.
@@ -468,7 +462,7 @@ impl GameKernelOwner{
                     let out=std::mem::take(&mut native_pending);
                     publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
                     let mut extra_accepted=0u64;
-                    for turn in 0..shared_input_turn{
+                    for turn in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
                         let next=if let Some(packet)=wakeup_shared.take(){Ok(packet)}else{shared_ingress.as_ref().unwrap().try_recv()};
                         let packet=match next{
                             Ok(p)=>p,
@@ -648,25 +642,31 @@ impl GameKernelOwner{
                                     }
                                 }
                             }
+                            // This TX worker exclusively writes these counters.
+                            // Publish totals once per actual copied lane prefix,
+                            // not once per physical duplicate or parity record.
+                            let (mut first_bytes,mut pad_records,mut pad_bytes,mut repeated)=(0u64,0u64,0u64,0u64);
                             for (frozen,&(id,pad)) in records.iter().zip(ids.iter()).take(copied){
                                 let meta=frozen.metadata();
                                 let wire=frozen.bytes();
-                                tx_outer_first_bytes.fetch_add(wire.len() as u64+40,Ordering::Relaxed);
-                                if pad>0{
-                                    tx_pad_records.fetch_add(1,Ordering::Relaxed);
-                                    tx_pad_bytes.fetch_add(pad as u64,Ordering::Relaxed);
-                                }
+                                first_bytes+=wire.len() as u64+40;
+                                if pad>0{pad_records+=1;pad_bytes+=pad as u64;}
                                 if outer_repair_enabled&&cosmetic.on_firstsend(index,meta.pn.0,
                                     meta.seq.0,wire,due_now.0).is_err(){
                                     eprintln!("WBD_GAME_NORMAL_OUTER_HINT_DROP lane={} reason=sparse_index",index+1);
                                 }
                                 item.seq=item.seq.saturating_add(wire.len() as u64);
                                 if !game_first_lane_copy(item.last_initial_id,id.0){
-                                    outer_repeated.fetch_add(1,Ordering::Relaxed);
+                                    repeated+=1;
                                 }
                                 item.last_initial_id=Some(id.0);
-                                tx_copy.fetch_add(1,Ordering::Relaxed);
                                 game.note_windows_native_m4_copy(id);
+                            }
+                            if copied!=0{
+                                tx_copy.fetch_add(copied as u64,Ordering::Relaxed);
+                                tx_outer_first_bytes.fetch_add(first_bytes,Ordering::Relaxed);
+                                if pad_records!=0{tx_pad_records.fetch_add(pad_records,Ordering::Relaxed);tx_pad_bytes.fetch_add(pad_bytes,Ordering::Relaxed);}
+                                if repeated!=0{outer_repeated.fetch_add(repeated,Ordering::Relaxed);}
                             }
                             let missed=(records.len()-copied) as u64;
                             if missed>0{
@@ -1294,7 +1294,7 @@ impl GameKernelOwner{
             outer_repair_wire_bytes,tx_lane_switch,rx_lane_switch,
             physical_ifname:ifname.to_string(),physical_ifindex:ifindex,
             physical_generation:generation,server,
-            diagnostic_adapter:adapter,tx_work_sample,tx_shared_burst_extra,shared_input_turn,
+            diagnostic_adapter:adapter,tx_work_sample,tx_shared_burst_extra,
             cold_group_committed,peer_health_evidence:health_rx,lane_activity})
     }
     /// A NEW real original-Go TLS+Rust M1 lane has just committed while
@@ -1391,8 +1391,8 @@ impl GameKernelOwner{
         // Give in-flight M4 kernel borrows a bounded opportunity to finish
         // before owner release, without tearing down Go-owned TUN early.
         for w in self.threads.drain(..){if w.join().is_err(){return Err(())}}
-        eprintln!("M0_GAME_M4_SHARED_TUN_BURST_READBACK extra_accepted={} max_new_sources_per_turn={} game4_fec_only=1",
-            self.tx_shared_burst_extra.load(Ordering::Relaxed),self.shared_input_turn);
+        eprintln!("M0_GAME_M4_SHARED_TUN_BURST_READBACK extra_accepted={} max_new_sources_per_turn=8 game4_fec_only=1",
+            self.tx_shared_burst_extra.load(Ordering::Relaxed));
         // Why Game4 delayed copies were abandoned is disjoint by source:
         // bounded oldest-job eviction, missed owner deadline, or a native
         // dispatch callback failing. Pre-admission MSS/queue skips are shown
@@ -1495,10 +1495,6 @@ fn lanes_key(generation:u32,i:usize)->LaneKey{
 #[cfg(test)]
 #[test]
 fn m0_plan028_game4_fec_shared_tun_eight_source_turn_fifo_and_cap(){
-    assert_eq!(game_shared_input_turn(true,4,true),16);
-    assert_eq!(game_shared_input_turn(false,4,true),8);
-    assert_eq!(game_shared_input_turn(true,4,false),8);
-    assert_eq!(game_shared_input_turn(true,2,true),8);
     let (send,recv)=mpsc::sync_channel::<usize>(
         GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN+2);
     for n in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN+2{
