@@ -1,4 +1,5 @@
 {
+  "schema_version": 1,
   "source_sha": "405081635392e7dff3e33b409a7a673ac04cfe7d",
   "run_id": 46343688127,
   "status": "PARTIAL_FUNCTIONAL_PASS_PERFORMANCE_NOT_QUALIFIED",
