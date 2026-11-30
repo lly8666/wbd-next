@@ -10,7 +10,8 @@ LOSS=int(os.environ.get("WBD_W1_LOSS","1"))
 EDT=os.environ.get("WBD_W1_EDT","default")
 SECONDS=int(os.environ.get("WBD_W1_SECONDS","40"))
 JITTER=int(os.environ.get("WBD_W1_JITTER","0"))
-assert LOSS in (0,1,3,5) and EDT in ("default","off") and SECONDS in (40,180) and JITTER in (0,20)
+MTU=int(os.environ.get("WBD_W1_MTU","1460"))
+assert LOSS in (0,1,3,5) and EDT in ("default","off") and SECONDS in (40,180) and JITTER in (0,20) and MTU in (1160,1460)
 ROOT=pathlib.Path(os.environ.get("WBD_W1_BUNDLE","linux-dual-tcp-bundle")).resolve()
 CAPTURE=os.environ.get("WBD_W1_CAPTURE")=="1"
 SOURCE="f3cbdccc9b66d3df109d0374fa2be85946b873ea"
@@ -19,7 +20,7 @@ assert m["source_sha"]==SOURCE and m["architecture"]=="x86_64"
 for name in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
     assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==m["sha256"][name]
 row={"status":"INCOMPLETE","source_sha":SOURCE,"fixture_sha":os.environ["GITHUB_SHA"],"duration":SECONDS,
-     "loss_pct":LOSS,"edt":EDT,"delay_ms_each":200,"jitter_ms":JITTER,"offer_mbps":250,"scope":"native Linux TUN/RAW and independent veth/netem topology", "kernel":os.uname().release,"trace_enabled":TRACE,"capture_enabled":CAPTURE,"bundle_path":str(ROOT),"output_path":str(O)}
+     "loss_pct":LOSS,"edt":EDT,"delay_ms_each":200,"jitter_ms":JITTER,"outer_mtu":MTU,"offer_mbps":250,"scope":"native Linux TUN/RAW and independent veth/netem topology", "kernel":os.uname().release,"trace_enabled":TRACE,"capture_enabled":CAPTURE,"bundle_path":str(ROOT),"output_path":str(O)}
 server=client=origin=None
 captures=[]
 def clock_anchor():
@@ -49,7 +50,7 @@ try:
     (secrets/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
     h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(secrets/"key.pem"),"-out",str(secrets/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
     for name in ("route-key.hex","users.json","key.pem"):(secrets/name).chmod(0o600)
-    common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",secrets/"route-key.hex","--mode","normal","--outer-repair","on","--outer-mtu","1460"]
+    common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",secrets/"route-key.hex","--mode","normal","--outer-repair","on","--outer-mtu",str(MTU)]
     env=["env","WBD_M0_ACK_PROBE=2","WBD_M0_TRACE_RETRANS="+str(int(TRACE)),"LD_LIBRARY_PATH="+str(ROOT)]
     if EDT=="off":env.append("WBD_M0_NATIVE_EDT=0")
     server=h.spawn(h.S,O/"server.log",*env,ROOT/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",secrets/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",secrets/"cert.pem","--tls-key",secrets/"key.pem",*common)

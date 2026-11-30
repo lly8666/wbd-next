@@ -1,0 +1,367 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "2029c51ad2bf911e980dba22c3c092080925c00d",
+  "fixture_sha": "bee31e54c63b69f259ed3adcde2e9ed59d6e587e",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "runs": {
+    "old_ab": 46333660256,
+    "cross": 46334815320,
+    "linux": 46333660332
+  },
+  "windows_tests": 382,
+  "linux_jobs_pass": 11,
+  "governance": "source catalog failure corrected by documentation-only 291c079; subsequent governance green",
+  "linux_frozen_source": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "conditions": {
+    "duration": 180,
+    "rate": 250,
+    "mtu": 1460,
+    "delay_ms_each": 200,
+    "jitter_ms_each_for_3_5": 20
+  },
+  "cross": [
+    {
+      "case": "X0",
+      "artifact": {
+        "id": 15340115420,
+        "sha256": "f473188a07c927380d7bb6f814451daed8a09f13186bba25a8ba79b5dc209be7",
+        "crc_ok": true
+      },
+      "loss": 0,
+      "win": 238.06379553939394,
+      "linux": 239.89088576969698,
+      "win_bytes": 5255251072,
+      "linux_bytes": 5301049152,
+      "win_cpu": 11.301700807446615,
+      "monitor_us": 2326,
+      "monitor_max_us": 159,
+      "monitor_records": 3121,
+      "monitor_skipped": 0,
+      "win_ingress_full": 0,
+      "server_ingress_full": 0,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "main_server": {
+        "win_retrans": 4011,
+        "win_sent": 5255255084,
+        "linux_retrans": 0,
+        "linux_sent": 5301049153,
+        "win_rto": 0,
+        "linux_rto": 0,
+        "win_rwnd_limited_s": 0,
+        "linux_rwnd_limited_s": 0
+      }
+    },
+    {
+      "case": "X1",
+      "artifact": {
+        "id": 15339797879,
+        "sha256": "3e1682b13407903346898a4dd1acaef7896da2782dc3303a6342b782d7c1e135",
+        "crc_ok": true
+      },
+      "loss": 1,
+      "win": 112.28894627878788,
+      "linux": 117.21671583030303,
+      "win_bytes": 2535179392,
+      "linux_bytes": 2526448624,
+      "win_cpu": 16.187828949820073,
+      "monitor_us": 1995,
+      "monitor_max_us": 82,
+      "monitor_records": 3133,
+      "monitor_skipped": 0,
+      "win_ingress_full": 0,
+      "server_ingress_full": 0,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "main_server": {
+        "win_retrans": 25755968,
+        "win_sent": 2560935361,
+        "linux_retrans": 26018021,
+        "linux_sent": 2552466646,
+        "win_rto": 1,
+        "linux_rto": 5,
+        "win_rwnd_limited_s": 1.05471228,
+        "linux_rwnd_limited_s": 9.828023884
+      }
+    },
+    {
+      "case": "X3",
+      "artifact": {
+        "id": 15339648169,
+        "sha256": "11dabd72a5d2ee15b61c6056df4c5f2603064a27418dbb0b6d89a21ee712c1b8",
+        "crc_ok": true
+      },
+      "loss": 3,
+      "win": 22.731691345454543,
+      "linux": 28.245418618181816,
+      "win_bytes": 497206400,
+      "linux_bytes": 633048048,
+      "win_cpu": 61.570512281260754,
+      "monitor_us": 1610,
+      "monitor_max_us": 52,
+      "monitor_records": 3195,
+      "monitor_skipped": 0,
+      "win_ingress_full": 0,
+      "server_ingress_full": 0,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "main_server": {
+        "win_retrans": 65228220,
+        "win_sent": 562434621,
+        "linux_retrans": 86517271,
+        "linux_sent": 719565320,
+        "win_rto": 14,
+        "linux_rto": 9,
+        "win_rwnd_limited_s": 7.581179457,
+        "linux_rwnd_limited_s": 0.899828955
+      }
+    },
+    {
+      "case": "X5",
+      "artifact": {
+        "id": 15339344201,
+        "sha256": "4fc1e753beb14e870e9f6b5b665b5213140722a89de9a2072c9f52c0bb12c6d8",
+        "crc_ok": true
+      },
+      "loss": 5,
+      "win": 20.184851636363636,
+      "linux": 37.52832591515151,
+      "win_bytes": 436782208,
+      "linux_bytes": 828935152,
+      "win_cpu": 85.32256070606213,
+      "monitor_us": 1896,
+      "monitor_max_us": 80,
+      "monitor_records": 3215,
+      "monitor_skipped": 0,
+      "win_ingress_full": 0,
+      "server_ingress_full": 0,
+      "exact": [
+        true,
+        true
+      ],
+      "stop": [
+        true,
+        true
+      ],
+      "main_server": {
+        "win_retrans": 79230620,
+        "win_sent": 516012829,
+        "linux_retrans": 130023237,
+        "linux_sent": 958958390,
+        "win_rto": 12,
+        "linux_rto": 7,
+        "win_rwnd_limited_s": 5.457517978,
+        "linux_rwnd_limited_s": 3.910258331
+      }
+    }
+  ],
+  "old_ab": [
+    {
+      "case": "L3A",
+      "artifact": {
+        "id": 15340015812,
+        "sha256": "53329352656f3576096ead88ccbb30c93b8fca8e6ae7983eb80b3edd508661d9",
+        "crc_ok": true
+      },
+      "A": 6.9463852606060605,
+      "B": 22.576468557575758,
+      "A_exact": true,
+      "B_exact": true,
+      "monitor_us": 2006,
+      "monitor_max_us": 71,
+      "B_full": 0,
+      "B_monitor_skipped": 0
+    },
+    {
+      "case": "L3B",
+      "artifact": {
+        "id": 15339687337,
+        "sha256": "ae0bcf4d349464e8b42b40dc1466124b65e79d1fd4fd37b7357d7ec02b303f26",
+        "crc_ok": true
+      },
+      "A": 6.115924509090909,
+      "B": 24.005140606060607,
+      "A_exact": false,
+      "B_exact": true,
+      "monitor_us": 2108,
+      "monitor_max_us": 110,
+      "B_full": 0,
+      "B_monitor_skipped": 0
+    },
+    {
+      "case": "L3C",
+      "artifact": {
+        "id": 15339237883,
+        "sha256": "5c9e7009880cdfff34056085c4708262e684ec3d1d7d1e556de7def6b873e0df",
+        "crc_ok": true
+      },
+      "A": 7.309061866666666,
+      "B": 14.4379568,
+      "A_exact": false,
+      "B_exact": true,
+      "monitor_us": 1688,
+      "monitor_max_us": 55,
+      "B_full": 0,
+      "B_monitor_skipped": 0
+    },
+    {
+      "case": "L3D",
+      "artifact": {
+        "id": 15339063748,
+        "sha256": "05f6038c3c3fc00fdd86361e0e40aef209e37760e4a6b4dd7bc5e9ce52d14c80",
+        "crc_ok": true
+      },
+      "A": 7.475585696969698,
+      "B": 35.16781638787879,
+      "A_exact": false,
+      "B_exact": true,
+      "monitor_us": 2081,
+      "monitor_max_us": 74,
+      "B_full": 0,
+      "B_monitor_skipped": 0
+    },
+    {
+      "case": "L5A",
+      "artifact": {
+        "id": 15339916481,
+        "sha256": "cd92da94220165371416b8fdc88a428dc1b88f9b8686512e543deb1deb2b062c",
+        "crc_ok": true
+      },
+      "A": 5.394364848484849,
+      "B": 8.13355296969697,
+      "A_exact": true,
+      "B_exact": true,
+      "monitor_us": 10572,
+      "monitor_max_us": 7483,
+      "B_full": 0,
+      "B_monitor_skipped": 0
+    },
+    {
+      "case": "L5B",
+      "artifact": {
+        "id": 15339792208,
+        "sha256": "8141d46ca405dc524e0311e0559fe544b7f5d03e4b136c99c5899b83e06881a8",
+        "crc_ok": true
+      },
+      "A": 4.733436606060606,
+      "B": 15.65814526060606,
+      "A_exact": false,
+      "B_exact": true,
+      "monitor_us": 1548,
+      "monitor_max_us": 145,
+      "B_full": 0,
+      "B_monitor_skipped": 0
+    },
+    {
+      "case": "L5C",
+      "artifact": {
+        "id": 15339149319,
+        "sha256": "f46fcdf480f36417ee1c611afc2ef9bcd8a3a0ae79c8a4e00e21b3925c16a562",
+        "crc_ok": true
+      },
+      "A": 5.196642327272727,
+      "B": 7.772750787878788,
+      "A_exact": true,
+      "B_exact": true,
+      "monitor_us": 2249,
+      "monitor_max_us": 65,
+      "B_full": 0,
+      "B_monitor_skipped": 0
+    },
+    {
+      "case": "L5D",
+      "artifact": {
+        "id": 15339398150,
+        "sha256": "379966e77d114f7fa1b4bacfe46a68184b8d0fb196842e1a5a542288abbf9b3a",
+        "crc_ok": true
+      },
+      "A": 5.340666472727273,
+      "B": 14.363610521212122,
+      "A_exact": true,
+      "B_exact": true,
+      "monitor_us": 1858,
+      "monitor_max_us": 46,
+      "B_full": 0,
+      "B_monitor_skipped": 0
+    },
+    {
+      "case": "L1",
+      "artifact": {
+        "id": 15339751642,
+        "sha256": "b78f07a448d2c2577202f56a834e181d4291f3f1ba1bcba43117cb8c6d103da6",
+        "crc_ok": true
+      },
+      "A": 20.804752193939397,
+      "B": null,
+      "A_exact": false,
+      "B_exact": null,
+      "monitor_us": null,
+      "monitor_max_us": null,
+      "B_full": null,
+      "B_monitor_skipped": null
+    },
+    {
+      "case": "B",
+      "artifact": {
+        "id": 15339746000,
+        "sha256": "78df36ba017429007c5499c7362decc3148fa2bea91dd72d1a33833c42708126",
+        "crc_ok": true
+      },
+      "A": 65.35729333333333,
+      "B": null,
+      "A_exact": false,
+      "B_exact": null,
+      "monitor_us": null,
+      "monitor_max_us": null,
+      "B_full": null,
+      "B_monitor_skipped": null
+    },
+    {
+      "case": "Z0",
+      "artifact": {
+        "id": 15339666185,
+        "sha256": "9b09882fb2a91c52a90937c2776e67d1b6142b9bed18246196ba1274773c88de",
+        "crc_ok": true
+      },
+      "A": 46.25503374545454,
+      "B": null,
+      "A_exact": false,
+      "B_exact": null,
+      "monitor_us": null,
+      "monitor_max_us": null,
+      "B_full": null,
+      "B_monitor_skipped": null
+    }
+  ],
+  "old_ab_zero": "six formal CPU skips, one eligible A incomplete before B, extra Z0 A incomplete before B",
+  "old_ab_coverage": "1 of 4 complete 3% pairs; 3 of 4 complete 5% pairs; all eight B legs exact, all incomplete/absent B belong to failed old A or no execution; no formal zero pair",
+  "limitations": [
+    "one direct pair per loss; random loss draw, distinct veth vs XDP eth0/IFB topology; frozen Linux server same binary but differing flow mix and probe workload",
+    "old A incomplete throughput not valid paired performance",
+    "no Linux CPU/GiB comparison measured in cross fixture",
+    "monitor still finite allocation/snapshot cost, one 7.483ms outlier; only Windows TCP covered monitor sink, other repository and Linux hot-path probes not migrated",
+    "no physical NIC, Direct, FakeIP, all modes qualification"
+  ],
+  "decision": "Accept 12/12 executed Windows Rust legs exact, monitor skipped/full0; reject overall performance parity. Repeat 3/5 cross in reverse order and 1160 same-jitter matched variant; do not alter CC without causal evidence."
+}

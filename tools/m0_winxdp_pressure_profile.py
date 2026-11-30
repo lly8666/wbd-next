@@ -213,9 +213,10 @@ if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal":
         CASES=[dict(base,**work,arm=arm,group=name,budget=work["rate"],
                     path_mode="rust",server_variant="frozen" if arm=="A" else "candidate")
                for arm in "AB"]
-    elif replica in ("X0","X1","X3","X5"):
+    elif replica in ("X0","X1","X3","X5","X3R","X5R","X3M","X5M"):
         # Cross-platform same-host experiment: only the Windows Rust leg
         # belongs to this harness. Linux Rust runs sequentially in WSL.
+        if replica.endswith("M"):base=dict(base,mtu=1160)
         CASES=[dict(base,**work,arm="B",group="cross-rust-"+replica,budget=work["rate"],
                     path_mode="rust",server_variant="frozen")]
     elif replica=="P3":
