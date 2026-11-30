@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2640,
-  "checkpoint_sha": "7dd067fd48b0849b1aef4579d91b3c44b70405a8",
+  "sequence": 2641,
+  "checkpoint_sha": "c90b2c0db2cb7064794537f3c5be5656b23dca9c",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2640 run46406270705：Normal 400/500 Mbps既有native pacing ceiling各自正反序同机配对，Linux冻结H2638 e5a714c，Windows H2634 vs 7dd067f。用户允许降低上行吞吐解决内部损失，但CPU开销不能升；核双方实际进程CPU总量、业务GiB和双向外层GiB单位成本、组合CPU、采样时长、实际pacing ceiling readback、业务吞吐、双端入口及dwell、重传/RTO、exact bytes/hash/EOF/Stop、实际netem零。没有充分证据不晋级任何cap，不新增控制器/队列/算法，不动外层TCP-like/TLS-like、冷TLS和无HOL。H2639统一fresh write撤回，H2638仍为provisional comparator，Game入口仍需独立后续验证；不merge main。",
+  "next_action": "验收H2641 run46409556694 Windows原生build/单测及六组同机A/B：Normal500上行AB/BA（候选500+refresh vs基线不限速）、Normal上行不限速两臂（独立refresh）、Fixed最高档下行AB/BA及Auto下行（均不限速）。Linux冻结H2638 e5a714c，Windows H2640 7dd067f vs c90b2c0。核双方真实bytes/hash/EOF/Stop、实际netem零、pacing readback、双端入口/重传/RTO、双端CPU总量及业务/实际双向外层GiB成本。用户允许降上行吞吐但CPU成本不增。H2640两cap不晋级，Fixed下行历史三次短时入口满仍未修好；若AB均不复现不得宣称修好。不得扩队列、加控制器、防御机制或改变TCP状态机、外层TCP-like/TLS-like、冷TLS、无HOL红线；不merge main。",
   "unverified": true,
-  "last_tested_source": "180ee23177bf66691abb5136afb5fc539e2abd28",
+  "last_tested_source": "7dd067fd48b0849b1aef4579d91b3c44b70405a8",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2639-FRESH-ORIGIN-WRITE-RESULT.json"
+    "docs/evidence/M0/20261130-H2640-UPLOAD-PACE-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261130-M0-H2638-LINUX-FULL-INGRESS-SERVICE.md",
-    "docs/devlog/M0/20261130-M0-H2639-FRESH-ORIGIN-WRITE.md",
     "docs/devlog/M0/20261130-M0-H2640-UPLOAD-EXISTING-PACE-CEILING.md",
-    "docs/evidence/M0/20261130-H2638-LINUX-INGRESS-RESULT.json"
+    "docs/devlog/M0/20261130-M0-H2641-CLIENT-READY-REFRESH.md",
+    "docs/evidence/M0/20261130-H2638-LINUX-INGRESS-RESULT.json",
+    "docs/evidence/M0/20261130-H2639-FRESH-ORIGIN-WRITE-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2639六ZIP CRC/SHA独立核、12臂真实业务完整、netem0、Linux双ISA通过。Normal AB429.94→475.17M Linux full110068→70483/retrans146667→78562；BA544.94→553.01/full145791→128305/retrans167223→196694；Fixed up full1014→0但CPU单位成本增加；Game2上行吞吐及单位CPU退化；Normal down出现5018入口损失。H2639未统一晋级并恢复H2638 owner。用户新授权可合理降低上行吞吐但CPU成本不得提高。H2640 7dd067f仅增加旧显式native pace ceiling 400/500研究值，无默认改变，增加双端真实进程CPU边界取样。四组测试待验。"
+  "partial_summary": "H2640四ZIP独立SHA/CRC、8臂真实bytes/hash/EOF/Stop及netem零，实际50/62.5MB/s cap，Linux入口full146776→992、97865→0、125728→0、178448→1246；但双端合计CPU/app及CPU/outer GiB四对全部升，400/500均不晋级。Fixed下行H2635 111、H2638 1025/839、H2637与H2639均0，未修好。H2641 c90b2c0复用Linux同流ready turn deadline合并，Win共享ClientOwner输入在实际flow/turn边界刷新，不改状态机、包服务及发送准入，6对上下行并行待验。"
 }
