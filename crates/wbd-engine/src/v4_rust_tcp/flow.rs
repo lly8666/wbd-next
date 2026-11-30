@@ -74,7 +74,10 @@ impl Endpoint {
             native_feedback_mode:if middle&&parity&&matches!(cc,CongestionKind::Bbr1|CongestionKind::Bbr){
                 match std::env::var_os("WBD_M0_NATIVE_FEEDBACK").as_deref().and_then(|s|s.to_str()){
                     Some("service")=>2,
-                    None if server=>2,
+                    // Reuse the download sender's actual M4 service epoch on
+                    // Windows Middle uploads; the same native admission path
+                    // already settles actual WinXDP attempts.
+                    None if server||cfg!(target_os="windows")=>2,
                     _=>0,
                 }
             }else{0},

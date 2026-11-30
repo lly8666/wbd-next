@@ -657,10 +657,20 @@ def windows():
                             row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6
                             row["aggregate_mbps"]=row["down_mbps"]+row["up_mbps"]
                             if row.get("product_cpu_s") is not None and l["bytes"]:row["product_cpu_s_per_gib"]=row["product_cpu_s"]/(l["bytes"]/2**30)
+                            if SATURATE and row.get("netem_delta"):
+                                delta=row["netem_delta"]
+                                row["outer_bytes"]=sum(delta[d]["bytes"] for d in ("eth0","ifbwlm0"))
+                                row["outer_packets"]=sum(delta[d]["packets"] for d in ("eth0","ifbwlm0"))
+                                row["outer_sample_seconds"]=row["netem_after"]["wall_unix"]-row["netem_before"]["wall_unix"]
+                                if row["outer_sample_seconds"]>0:
+                                    row["outer_down_mbps"]=delta["eth0"]["bytes"]*8/row["outer_sample_seconds"]/1e6
+                                    row["outer_up_mbps"]=delta["ifbwlm0"]["bytes"]*8/row["outer_sample_seconds"]/1e6
+                                if row.get("product_cpu_s") is not None and row["outer_bytes"]:
+                                    row["product_cpu_s_per_outer_gib"]=row["product_cpu_s"]/(row["outer_bytes"]/2**30)
                     except Exception as e:row["validation_error"]=repr(e)
                 save(d/"result.json",row);rows.append(row)
                 save(out/"direct-batch-summary.json",{"scene":SCENE,"order":order,"rows":rows})
-                print("H2615_DIRECT_CASE "+json.dumps({k:row.get(k) for k in ("arm","mode","rotation_required","status","aggregate_mbps","product_cpu_s_per_gib","error","task_error","validation_error","server_error","route_cleanup_error")}),flush=True)
+                print("H2615_DIRECT_CASE "+json.dumps({k:row.get(k) for k in ("arm","mode","rotation_required","status","aggregate_mbps","product_cpu_s_per_gib","product_cpu_s_per_outer_gib","outer_down_mbps","outer_up_mbps","error","task_error","validation_error","server_error","route_cleanup_error")}),flush=True)
                 if FOLLOW and row.get("route_cleanup_error"):break
         h.control("server","/finish")
     finally:

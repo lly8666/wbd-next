@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "dbedadbc67b64b3662770f5b655f3792ea787058",
+  "run": 46393243590,
+  "result": "REJECT_FULL_STAGE_YIELD",
+  "artifact_verified": true,
+  "all_6_exact": true,
+  "all_netem_drops_zero": true,
+  "metric_order": [
+    "mbps",
+    "windows_cpu_s_per_app_gib",
+    "windows_ingress_full",
+    "linux_ingress_full"
+  ],
+  "pairs": [
+    {
+      "mode": "normal",
+      "artifact": 15365589506,
+      "sha256": "1089b79e21a429109eba2a02197b9206ffd19e05e123023d55a6563d7e77ec91",
+      "baseline": [
+        569.991662247619,
+        11.862554448664962,
+        13995,
+        125279
+      ],
+      "candidate": [
+        457.51866224761903,
+        12.54757034499633,
+        6401,
+        175643
+      ]
+    },
+    {
+      "mode": "fixed",
+      "artifact": 15364664876,
+      "sha256": "d5b44eb5b526833535d17a0c65631bdf914084948b2ac4d1e261991a120b148e",
+      "baseline": [
+        357.44417119999997,
+        19.305435644436614,
+        0,
+        161
+      ],
+      "candidate": [
+        337.67649180952384,
+        19.659074600685678,
+        0,
+        45
+      ]
+    },
+    {
+      "mode": "auto",
+      "artifact": 15364438938,
+      "sha256": "ca795a334c774037be3586c5c214f39d05791e818b575c8c26168c11e375e1a9",
+      "baseline": [
+        425.38234514285716,
+        17.011029022629607,
+        0,
+        1
+      ],
+      "candidate": [
+        414.80017363809526,
+        17.244669020395385,
+        0,
+        585
+      ]
+    }
+  ],
+  "h2635_outer_cost": {
+    "source_sha": "606365eb4e1132cc0088d05f36bbc18e85bb2034",
+    "run": 46391734906,
+    "metric_order": [
+      "windows_product_cpu_s",
+      "outer_down_bytes",
+      "outer_up_bytes",
+      "windows_cpu_s_per_bidirectional_outer_gib"
+    ],
+    "fixed": [
+      60.4375,
+      7471182405,
+      393693162,
+      8.251150439084881
+    ],
+    "auto": [
+      55.765625,
+      7231258023,
+      387220366,
+      7.8595594614346025
+    ],
+    "game2fixed": [
+      57.296875,
+      8440323843,
+      475337652,
+      6.900447163287013
+    ],
+    "game4fixed": [
+      53.953125,
+      7381188780,
+      435464457,
+      7.411321072013418
+    ]
+  },
+  "fixed_download_ingress": {
+    "artifact": 15365431178,
+    "prior_wall_ns": 1796031419164634400,
+    "next_wall_ns": 1796031420165101300,
+    "prior_peak": 163,
+    "next_peak": 1024,
+    "prior_full": 0,
+    "next_full": 111,
+    "next_ingress_len": 0,
+    "next_middle_ready": 0,
+    "next_local_pending": 0,
+    "final_full": 111,
+    "server_middle_retrans_segments": 111,
+    "winxdp_rx_drops": 0,
+    "winxdp_tx_credit_limited": 0,
+    "winxdp_tx_completion_waits": 0,
+    "limits": "One one-second sample interval, not exact duration or proof of VM scheduling stall; no repeated rejects for rest of run. Count equality not individual sequence matching."
+  }
+}
