@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
+  "fixture_sha": "7f1a12af0ce45b8be73d777001024b7fe1808bdc",
+  "run": 46430166958,
+  "result": "OFFLINE_BUNDLE_PASS_BUSINESS_NOT_RUN_ARTIFACT_PAGINATION",
+  "artifact_verified": false,
+  "offline_bundle": {
+    "job": 141887488961,
+    "id": 15383982502,
+    "bytes": 6208389,
+    "sha256": "cb112c97bdc677dc019626671c9418471852b66f2f1331189867b44001152964",
+    "status": "AVAILABLE_INSTALL_NOT_RUN"
+  },
+  "failed_jobs": [
+    141888263707,
+    141888263767,
+    141888263768,
+    141888263831,
+    141888263860,
+    141888263878,
+    141888263886,
+    141888263903,
+    141888263972
+  ],
+  "root_cause": {
+    "artifact_count": 41,
+    "default_page": 30,
+    "first_page_native_candidates": [
+      15380141454
+    ],
+    "complete_page_native_candidates": [
+      15380141454,
+      15378454357,
+      15378833891
+    ],
+    "product_run": 46422137503
+  },
+  "business_completed": 0,
+  "limits": "API metadata and job logs checked; no independent ZIP/hash verification or runtime/business test."
+}

@@ -228,7 +228,7 @@ jobs:
         with: {name: winxdp-current-ab-build, path: 'xdp-build/', if-no-files-found: error, retention-days: 30}
 
   wsl-prereq-bundle:
-    if: ${{ contains(github.event.head_commit.message, '[w3-frozen-duplex]') }}
+    if: ${{ contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-frozen-wsl]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -257,7 +257,7 @@ jobs:
 
   w3-static:
     needs: [native, windows-ready-build, wsl-prereq-bundle]
-    if: ${{ always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && needs.wsl-prereq-bundle.result == 'success' && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || (!contains(github.event.head_commit.message, '[w3-win-ready]') && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped')) }}
+    if: ${{ always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || (!contains(github.event.head_commit.message, '[w3-win-ready]') && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped')) }}
     strategy:
       fail-fast: false
       max-parallel: 6
@@ -349,7 +349,7 @@ jobs:
             run=46265376707; artifact=15312585131; source=f3cbdccc9b66d3df109d0374fa2be85946b873ea
           fi
           test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$source"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = "$artifact"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = "$artifact"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-dual-download
           mkdir -p linux-dual-tcp-bundle h2439-out
           tar -xf linux-dual-download/bundle.tar -C linux-dual-tcp-bundle
@@ -378,7 +378,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh run view 46422137503 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$EXPECTED_LINUX_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46422137503/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = 15378454357
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46422137503/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = 15378454357
           gh run download 46422137503 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-quality-candidate
       - name: Reuse exact frozen native candidate
         if: ${{ contains(github.event.head_commit.message, '[w3-upload-settle]') || contains(github.event.head_commit.message, '[w3-turn-repeat]') || contains(github.event.head_commit.message, '[w3-saturate]') }}
@@ -393,7 +393,7 @@ jobs:
             run=46372410128; artifact=15355645248
           fi
           test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$EXPECTED_LINUX_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = "$artifact"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = "$artifact"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-quality-candidate
       - name: Stage exact native candidate for same-host Game4 or saturation
         if: ${{ contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-turn]') || contains(github.event.head_commit.message, '[w3-saturate]') }}
@@ -411,7 +411,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh run view 46363447724 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$EXPECTED_LINUX_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46363447724/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = 15350799401
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46363447724/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = 15350799401
           gh run download 46363447724 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-quality-candidate
           mkdir -p linux-dual-tcp-candidate h2439-out
           tar -xf linux-quality-candidate/bundle.tar -C linux-dual-tcp-candidate
@@ -470,8 +470,16 @@ jobs:
           $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
           Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: ${{ contains(github.event.head_commit.message, '[w3-frozen-duplex]') }}
+        if: ${{ contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-frozen-wsl]') }}
         with: {name: wsl-prereqs, path: wsl-prereqs}
+      - name: Reuse exact H2646 offline WSL dependencies
+        if: ${{ contains(github.event.head_commit.message, '[w3-frozen-wsl]') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh run view 46430166958 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = 7f1a12af0ce45b8be73d777001024b7fe1808bdc
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46430166958/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="wsl-prereqs" and .expired==false) | .id')" = 15383982502
+          gh run download 46430166958 -R "$GITHUB_REPOSITORY" -n wsl-prereqs -D wsl-prereqs
       - name: Install native Linux tools from the prepared offline bundle
         if: ${{ contains(github.event.head_commit.message, '[w3-frozen-duplex]') }}
         shell: pwsh
@@ -528,7 +536,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh run view "$FROZEN_WIN_RUN" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$EXPECTED_PRODUCT_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FROZEN_WIN_RUN/artifacts" --jq '.artifacts[] | select(.name=="winxdp-current-ab-build" and .expired==false) | .id')" = "$FROZEN_WIN_ARTIFACT"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$FROZEN_WIN_RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="winxdp-current-ab-build" and .expired==false) | .id')" = "$FROZEN_WIN_ARTIFACT"
           gh run download "$FROZEN_WIN_RUN" -R "$GITHUB_REPOSITORY" -n winxdp-current-ab-build -D current-ab
       - name: Verify and stage exact new product only
         shell: pwsh
@@ -552,7 +560,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh run view 46422137503 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$EXPECTED_CANDIDATE_WIN_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46422137503/artifacts" --jq '.artifacts[] | select(.name=="winxdp-current-ab-build" and .expired==false) | .id')" = 15378833891
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46422137503/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="winxdp-current-ab-build" and .expired==false) | .id')" = 15378833891
           gh run download 46422137503 -R "$GITHUB_REPOSITORY" -n winxdp-current-ab-build -D current-ready
       - name: Verify and stage exact Windows ready candidate
         if: ${{ contains(github.event.head_commit.message, '[w3-win-ready]') }}
