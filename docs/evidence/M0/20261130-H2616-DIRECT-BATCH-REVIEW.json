@@ -1,0 +1,294 @@
+{
+  "schema_version": 1,
+  "source_sha": "405081635392e7dff3e33b409a7a673ac04cfe7d",
+  "fixture_sha": "8baf479344a5e5350ac1eec4f32db37d0b676003",
+  "old_sha": "569b51abe62c499e1ea7e2f4e232f205756a891f",
+  "linux_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run_id": 46347634266,
+  "action_conclusion": "failure",
+  "artifacts": [
+    {
+      "scene": "down500",
+      "id": 15345586171,
+      "sha256": "62dfe375cd19be94873dc30eef8a08be69bd7d4fc3120a35d1686df4fb43be8f",
+      "crc_ok": true
+    },
+    {
+      "scene": "down250",
+      "id": 15345555701,
+      "sha256": "d5712cfe3ac8872d4314c910e5a3c48dab2f5aaf1c0e262c7a282863fab96a3b",
+      "crc_ok": true
+    },
+    {
+      "scene": "duplex700",
+      "id": 15345496629,
+      "sha256": "c5d563c349cb695103a627f917a988a7ceb68881846ba82978eb4513a02798d5",
+      "crc_ok": true
+    },
+    {
+      "scene": "dns",
+      "id": 15345440063,
+      "sha256": "3d329fa023fd70807b241f3a7182dac2c523bcfc157ea0bce71e4d31510b6449",
+      "crc_ok": true
+    },
+    {
+      "scene": "lifecycle",
+      "id": 15345380501,
+      "sha256": "40177ee10804c572a790654aa08d2962e8f35602a752097e6d267c65b1747bc5",
+      "crc_ok": true
+    },
+    {
+      "scene": "short32",
+      "id": 15345330529,
+      "sha256": "08588848424b85b33c1ba09a1f125eeeb48df76cf205a8fab72ec411572d6153",
+      "crc_ok": true
+    },
+    {
+      "scene": "up500",
+      "id": 15345198425,
+      "sha256": "5c0b54d8961da59c2dde1c4abe53a0d0fcec25af5c920ec6c45fe3069d28616a",
+      "crc_ok": true
+    },
+    {
+      "scene": "mixed",
+      "id": 15345151719,
+      "sha256": "5bbe4164df2593fbc52c76c4eec9154fb45f7c9a37b0a7c9f4cca59f354b4f4b",
+      "crc_ok": true
+    },
+    {
+      "scene": "short128",
+      "id": 15344991734,
+      "sha256": "e8da6cccfd0b4014c46abe5ca59029a1ca5068e3409e176a1be5350364b46157",
+      "crc_ok": true
+    },
+    {
+      "scene": "up250",
+      "id": 15344849349,
+      "sha256": "2d312557d89601ebbf65e776c62fe8d6922218c1098a702ef532d58d7b2f434b",
+      "crc_ok": true
+    },
+    {
+      "scene": "short4",
+      "id": 15344822181,
+      "sha256": "dba9b6270ac141ca9dbd1a8358cf1875073f43ea0daeaaec22f67cda92c102e7",
+      "crc_ok": true
+    },
+    {
+      "scene": "short1",
+      "id": 15344359536,
+      "sha256": "e377a1adce9632ad6e60aa185826ef5f5cda02f7898e8d91c48b6e694b453f92",
+      "crc_ok": true
+    }
+  ],
+  "long": [
+    {
+      "scene": "down250",
+      "bare_mbps": 250.0298667,
+      "old_mbps": 249.9635212,
+      "new_mbps": 249.9749198,
+      "old_exact": true,
+      "new_exact": true,
+      "new_stop": true,
+      "old_cpu_s_per_gib": 6.17124984,
+      "new_cpu_s_per_gib": 5.71473844,
+      "new_bytes": 5624954880,
+      "new_live_before_drop": 1
+    },
+    {
+      "scene": "down500",
+      "bare_mbps": 499.99744,
+      "old_mbps": 499.9768723,
+      "new_mbps": 499.7174282,
+      "old_exact": true,
+      "new_exact": true,
+      "new_stop": true,
+      "old_cpu_s_per_gib": 5.69638015,
+      "new_cpu_s_per_gib": 4.62832153,
+      "new_bytes": 11244448700,
+      "new_live_before_drop": 1
+    },
+    {
+      "scene": "up250",
+      "bare_mbps": 249.9995834,
+      "old_mbps": 249.9995834,
+      "new_mbps": 249.9995834,
+      "old_exact": true,
+      "new_exact": true,
+      "new_stop": true,
+      "old_cpu_s_per_gib": 0.853094705,
+      "new_cpu_s_per_gib": 0.486204325,
+      "new_bytes": 5624561664,
+      "new_live_before_drop": 0
+    },
+    {
+      "scene": "up500",
+      "bare_mbps": 500.0023443,
+      "old_mbps": 9.6697304,
+      "new_mbps": 500.0023443,
+      "old_exact": false,
+      "new_exact": true,
+      "new_stop": true,
+      "old_cpu_s_per_gib": null,
+      "new_cpu_s_per_gib": 0.167039523,
+      "new_bytes": 11249123328,
+      "new_live_before_drop": 0
+    },
+    {
+      "scene": "duplex700",
+      "bare_mbps": 700.0011658,
+      "old_mbps": 175.0009702,
+      "new_mbps": 700.006105,
+      "old_exact": false,
+      "new_exact": true,
+      "new_stop": true,
+      "old_cpu_s_per_gib": null,
+      "new_cpu_s_per_gib": 3.41337689,
+      "new_bytes": 15757930120,
+      "new_live_before_drop": 0
+    }
+  ],
+  "short": {
+    "sizes": [
+      64,
+      1024,
+      16384
+    ],
+    "exact_per_arm_per_concurrency": 1536,
+    "new_total": 6144,
+    "all_total": 18432,
+    "first_ms_p99": {
+      "1": {
+        "P": [
+          16.27,
+          16.32,
+          22.9
+        ],
+        "A": [
+          25.73,
+          25.95,
+          26.91
+        ],
+        "B": [
+          37.15,
+          40.09,
+          38.56
+        ]
+      },
+      "4": {
+        "P": [
+          14.2,
+          14.54,
+          15.46
+        ],
+        "A": [
+          41.85,
+          43.94,
+          43.89
+        ],
+        "B": [
+          38.94,
+          36.23,
+          43.05
+        ]
+      },
+      "32": {
+        "P": [
+          36.11,
+          36.36,
+          41.46
+        ],
+        "A": [
+          86.17,
+          57.6,
+          70.6
+        ],
+        "B": [
+          101.28,
+          84.92,
+          125.44
+        ]
+      },
+      "128": {
+        "P": [
+          230.86,
+          207.35,
+          251.09
+        ],
+        "A": [
+          271.72,
+          229.88,
+          273.8
+        ],
+        "B": [
+          253.86,
+          244.47,
+          319.8
+        ]
+      }
+    },
+    "new_retired": 6144
+  },
+  "mixed": {
+    "direct_mbps": 124.9729765,
+    "tunnel_mbps": 124.9966255,
+    "direct_bytes": 2812674048,
+    "tunnel_bytes": 2813445248,
+    "tcp_exact": true,
+    "each_udp_sent": 112491,
+    "each_udp_received": 112491,
+    "each_udp_origin_count": 112491,
+    "udp_bad": 0,
+    "actual_sources_correct": true,
+    "stop": true,
+    "live_before_drop": 1
+  },
+  "dns": {
+    "answers_exact": 8,
+    "protocols": [
+      "UDP",
+      "TCP"
+    ],
+    "real_destination_connections": 10,
+    "direct": 6,
+    "tunnel": 4,
+    "exact": true,
+    "stop": true
+  },
+  "lifecycle": {
+    "half_close_exact": true,
+    "remote_reset_observed_by_app": false,
+    "local_abort_origin_eof": true,
+    "rotation_promoted": 2,
+    "rotation_retired": 2,
+    "same_socket_exchanges": 75,
+    "stop_socket_closed": true,
+    "wal_restored": true,
+    "fixture_route_cleanup_error": "Wintun /32 already absent after product Stop; subsequent fixture physical cleanup not verified",
+    "origin_error": "shutdown_write OS10054",
+    "scope": "Normal MBB, not actual NIC switching"
+  },
+  "adjudication": {
+    "down250": "BUSINESS_PASS; natural retirement not independently verified",
+    "down500": "BUSINESS_PASS; natural retirement not independently verified",
+    "mixed": "BUSINESS_PASS; natural retirement not independently verified",
+    "up500": "NEW_PASS_OLD_FAIL",
+    "duplex700": "NEW_PASS_OLD_FAIL",
+    "lifecycle": "PARTIAL; RST propagation failure, app local abort yields origin EOF; abnormal semantics unresolved",
+    "reason": "DirectOwner Drop logs flows.len before clearing. ServerFlow.finished requires conn.is_closed; active close TIME_WAIT 60s, released buffers but retained state. No final per-flow state in artifact; TIME_WAIT explanation consistent not directly observed. Do not rerun business to turn red green."
+  },
+  "limits": [
+    "No physical NIC or route change qualification",
+    "No full system CPU attribution; product CPU excludes app/driver",
+    "Short P99 real regressions in 1/32 and mixed at 128; no causal attribution or optimized-tail qualification",
+    "Old failures not valid CPU comparison",
+    "No AAAA or GUI/other modes/FakeIP full retirement claim"
+  ],
+  "governance": {
+    "prior_maintenance": 46347634077,
+    "reason": "H2614 missing schema_version, four test errors/failures; corrected 908be420; later scope/cursor 46347746591 and 46347785273 green",
+    "old_normal_run": 46343688127,
+    "old_normal_status": "cancelled L3D infrastructure; L3C/L5D and coverage failure retained"
+  }
+}
