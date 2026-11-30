@@ -4,24 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2610,
-  "checkpoint_sha": "bee31e54c63b69f259ed3adcde2e9ed59d6e587e",
+  "sequence": 2611,
+  "checkpoint_sha": "61483c569b36e379a7e832a09ecc4e2f4258b35c",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "先验收 H2609 exact2029c51 run46333660256 与 H2610 46334815240:governance-maintenance|bee31e54c63b69f259ed3adcde2e9ed59d6e587e; 46334815320:M0 H2610 Windows Rust vs Linux Rust same-host four conditions; 46334815215:experiment/m0-dual-rust-tcp|bee31e54c63b69f259ed3adcde2e9ed59d6e587e|governance；H2610同机独立两腿完整业务、实际损伤、监控、原始产物；不重复dispatch，保留路径差异与CPU非正式资格。",
+  "next_action": "验收 exact fixture61483c5 runs 46336685640:experiment/m0-dual-rust-tcp|61483c569b36e379a7e832a09ecc4e2f4258b35c|governance; 46336685656:governance-maintenance|61483c569b36e379a7e832a09ecc4e2f4258b35c; 46336685735:M0 H2611 Windows Linux Rust weak order and MTU discriminator，核验两端实际MTU/MSS、损伤、bytes/hash/EOF/Stop、RTO/retx/PAWS/SACK/ACK/rwnd/BBR前期增长，区分反序与MTU；若仍弱网差距，再匹配历史40/30ms correlated paretonormal/240s，或定点反馈路径研究。Windows deferred监控通过，Linux monitor logical lifetime待独立施工；不把未验收H2599调度候选作为基线，不改外层、不重复dispatch。",
   "unverified": true,
-  "last_tested_source": "55727dca6c524ff327603c3e17640fd9ed251ec5",
+  "last_tested_source": "2029c51ad2bf911e980dba22c3c092080925c00d",
   "evidence_refs": [
+    "docs/evidence/M0/20261130-H2611-WINDOWS-LINUX-CROSS-AND-MONITOR.json",
     "docs/evidence/M0/20261130-H2609-WINDOWS-PROBE-COST-AB.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261130-M0-H2611-CROSS-ACCEPTANCE-AND-WEAK-MTU.md",
     "docs/devlog/M0/20261130-M0-H2610-WIN-LINUX-RUST-CROSS-AB.md",
-    "docs/devlog/M0/20261130-M0-H2609-DEFER-WINDOWS-TCP-MONITOR.md",
-    "docs/devlog/M0/20261130-M0-H2608-WINDOWS-INGRESS-PROBE-SCOPE.md"
+    "docs/devlog/M0/20261130-M0-H2609-DEFER-WINDOWS-TCP-MONITOR.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2609 exact55727dc Windows381/381、Linux11/11、治理绿；5ZIP CRC/SHA verified；Z0 9V74 A/B250.711/236.861 exact CPU8.334/13.656 Bfull0；1%20.026/77.522 exact、3%6.304 incomplete/30.831 exact、5%5.356/11.424 exact Bfull0。P3全量/主流17.582/1.099s累计probe、456.208/45.895ms max、full3212/0，35.968/28.665 exact，监控是已证实干扰但不能解释全部吞吐。bc61f15 deferred owned observation Windows owner only; 2029c51补标量计数Copy。Linux原sink与冻结server不改。7 CPU candidates+Z0，1%1 pair，3/5%各4独立无CPU gate180s AB/BA，完整4pair覆盖。 H2610 用户澄清直比Win Rust vs Linux Rust；独立四同宿主runner 0/1/3/5，3/5双向20ms normal jitter，每腿180s、250M、MTU1460，WL/LW交错，不筛CPU，复用2029c51 Win与f3cbdcc Linux双端；路径不同非纯核心对比。"
+  "partial_summary": "H2611 15 raw ZIP CRC/SHA verified, exact2029c51 Windows382/382 Release, Linux11/11, catalog doc corrected. H2610 direct all4 jobs 8legs exact, Win/Linux Mbps 0%238.064/239.891,1%112.289/117.217,3%22.732/28.245,5%20.185/37.528; all Win full0/monitor skipped0, monitor capture1.61–2.326ms cumulative. 5% RTO12/7 retrans ratio15.35/13.56%; no root proof. Old A matrix six CPU skips, sole eligible and Z0,L1 A incomplete before B; 3%1/4 and5%3/4 valid pairs; all8 executed B exact, 12/12 overall. 61483c5 only fixture, 4 same-host pairs reverse order1460 and historical MTU1160 at unchanged20ms jitter."
 }
