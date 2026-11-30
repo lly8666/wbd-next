@@ -66,6 +66,9 @@ def main():
             if proc.poll() is None:proc.kill()
             try:proc.wait(timeout=5)
             except subprocess.TimeoutExpired:pass
+            output.seek(0)
+            sys.stdout.buffer.write(output.read(128*1024))
+            sys.stdout.buffer.flush()
             return 124
         output.seek(0)
         # Limit all OS-command stderr/stdout output; preserve binary WSL list

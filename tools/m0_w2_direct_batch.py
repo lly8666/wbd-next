@@ -467,7 +467,7 @@ def windows():
                 if arm!="P":
                     base=root/"carrier-ab"/arm;identity=h.read(base/"identity.json");row["identity"]=identity
                     if WIN_READY:
-                        assert identity["source_sha"]==(os.environ["GITHUB_SHA"] if arm=="C" else os.environ["EXPECTED_PRODUCT_SHA"])
+                        assert identity["source_sha"]==(os.environ.get("EXPECTED_CANDIDATE_WIN_SHA",os.environ["GITHUB_SHA"]) if arm=="C" else os.environ["EXPECTED_PRODUCT_SHA"])
                         row["windows_variant"]="candidate" if arm=="C" else "baseline"
                     for file,key in (("wbd-client-embedded.exe","exe"),("wbd_engine.dll","dll")):
                         assert hashlib.sha256((base/file).read_bytes()).hexdigest()==identity[key]

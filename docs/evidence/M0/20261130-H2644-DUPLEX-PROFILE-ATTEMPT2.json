@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
+  "run": 46422137503,
+  "attempt": 2,
+  "result": "BUSINESS_NOT_RUN_REPEAT_WSL_PREREQUISITES",
+  "artifact_verified": false,
+  "business_completed": 0,
+  "failed_jobs": [
+    141875070089,
+    141875070737,
+    141875070791,
+    141875070848,
+    141875070858,
+    141875070934,
+    141875070956,
+    141875070969,
+    141875071006
+  ],
+  "failure_step": "Prepare real WSL kernel tools",
+  "example_job": 141875070089,
+  "example_detail": "Pinned image download/hash, WSL import and real eth0 IPv4 succeeded, then combined prerequisite command 210s timeout. Helper discarded partial output. No proof which command within prerequisite block hung.",
+  "native_artifacts": [
+    15378454357,
+    15380141454,
+    15378833891
+  ],
+  "limitations": "No business/performance/runtime configuration qualification; unchanged H2644 product source."
+}
