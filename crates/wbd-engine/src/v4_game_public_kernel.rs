@@ -642,31 +642,25 @@ impl GameKernelOwner{
                                     }
                                 }
                             }
-                            // This TX worker exclusively writes these counters.
-                            // Publish totals once per actual copied lane prefix,
-                            // not once per physical duplicate or parity record.
-                            let (mut first_bytes,mut pad_records,mut pad_bytes,mut repeated)=(0u64,0u64,0u64,0u64);
                             for (frozen,&(id,pad)) in records.iter().zip(ids.iter()).take(copied){
                                 let meta=frozen.metadata();
                                 let wire=frozen.bytes();
-                                first_bytes+=wire.len() as u64+40;
-                                if pad>0{pad_records+=1;pad_bytes+=pad as u64;}
+                                tx_outer_first_bytes.fetch_add(wire.len() as u64+40,Ordering::Relaxed);
+                                if pad>0{
+                                    tx_pad_records.fetch_add(1,Ordering::Relaxed);
+                                    tx_pad_bytes.fetch_add(pad as u64,Ordering::Relaxed);
+                                }
                                 if outer_repair_enabled&&cosmetic.on_firstsend(index,meta.pn.0,
                                     meta.seq.0,wire,due_now.0).is_err(){
                                     eprintln!("WBD_GAME_NORMAL_OUTER_HINT_DROP lane={} reason=sparse_index",index+1);
                                 }
                                 item.seq=item.seq.saturating_add(wire.len() as u64);
                                 if !game_first_lane_copy(item.last_initial_id,id.0){
-                                    repeated+=1;
+                                    outer_repeated.fetch_add(1,Ordering::Relaxed);
                                 }
                                 item.last_initial_id=Some(id.0);
+                                tx_copy.fetch_add(1,Ordering::Relaxed);
                                 game.note_windows_native_m4_copy(id);
-                            }
-                            if copied!=0{
-                                tx_copy.fetch_add(copied as u64,Ordering::Relaxed);
-                                tx_outer_first_bytes.fetch_add(first_bytes,Ordering::Relaxed);
-                                if pad_records!=0{tx_pad_records.fetch_add(pad_records,Ordering::Relaxed);tx_pad_bytes.fetch_add(pad_bytes,Ordering::Relaxed);}
-                                if repeated!=0{outer_repeated.fetch_add(repeated,Ordering::Relaxed);}
                             }
                             let missed=(records.len()-copied) as u64;
                             if missed>0{

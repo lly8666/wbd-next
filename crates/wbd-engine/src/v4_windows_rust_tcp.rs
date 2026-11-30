@@ -155,10 +155,10 @@ impl NormalTcp{
         // One batch ownership transfer, not one lock/notification per packet.
         let (receipts,ingress_len,ingress_peak,ingress_full)={
             let mut inq=self.inbox.lock().map_err(|_|BAD_STAGE)?;
-            if self.middle_ready.is_empty(){
-                let n=inq.middle.len().min(INPUT_TURN);
-                self.middle_ready.extend(inq.middle.drain(..n));
-            }
+            // Reuse all existing ready seats after a partial output-limited
+            // turn. FIFO order and the same 32-entry capacity are preserved.
+            let n=inq.middle.len().min(INPUT_TURN-self.middle_ready.len());
+            self.middle_ready.extend(inq.middle.drain(..n));
             (std::mem::take(&mut inq.local),inq.middle.len(),inq.peak,inq.dropped)
         };
         for a in receipts{
@@ -276,6 +276,24 @@ mod tests{
         assert!(!owner.can_accept());
         assert!(owner.pop_tunnel().is_some());
         assert!(owner.can_accept());
+    }
+    #[test]
+    fn partial_ready_turn_refills_existing_seats(){
+        let ip=vec![69,0,0,40,0,0,64,0,64,6,110,138,192,0,2,2,10,66,0,2,21,24,156,65,0,0,0,10,0,0,0,20,80,16,255,255,50,23,0,0];
+        let (mut owner,mut rx)=NormalTcp::new(1389,1).unwrap();
+        let wake=WakeEvent::new_auto().unwrap();
+        let (send,_recv)=sync_channel(256);
+        for _ in 0..INPUT_TURN+8{rx.middle.push(ip.clone());}
+        rx.publish(&wake).unwrap();
+        assert!(owner.pump(&send,&wake).unwrap());
+        assert_eq!(owner.middle_ready.len(),INPUT_TURN-BATCH);
+        assert_eq!(owner.inbox.lock().unwrap().middle.len(),8);
+        for _ in 0..BATCH{assert!(owner.pop_tunnel().is_some());}
+        assert!(owner.pump(&send,&wake).unwrap());
+        assert_eq!(owner.inbox.lock().unwrap().middle.len(),0);
+        assert_eq!(owner.middle_ready.len(),8);
+        assert_eq!(owner.tunnel_ready.len(),BATCH);
+        assert_eq!(owner.parse_errors,0);
     }
     #[test]
     fn native_one_shot_timer_signals_real_deadline(){

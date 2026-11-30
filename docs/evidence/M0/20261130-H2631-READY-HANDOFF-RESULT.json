@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "4e2949e70848f895e17dd5e26231de75c188ed1d",
+  "run_id": 46381233477,
+  "result": "PARTIAL_NORMAL_FUNCTIONAL_PASS_GAME_FAIL",
+  "artifact_verified": true,
+  "native_dual_isa": "PASS",
+  "governance_maintenance": "FAIL old pad counter literal",
+  "all_tcp_bytes_sha_eof_exact": true,
+  "all_stop_route_cleanup": true,
+  "normal_up": {
+    "artifact": 15358839252,
+    "sha256": "f7d1b1cff7adb8ccb9586390d42b0872bb84538558d6e7285d5286c1c5f827fe",
+    "baseline": {
+      "mbps": 421.47377958,
+      "retrans": 166455,
+      "linux_full": 132902,
+      "win_full": 12511
+    },
+    "candidate": {
+      "mbps": 560.69521912,
+      "retrans": 174010,
+      "linux_full": 155345,
+      "win_full": 6687
+    },
+    "netem_drops": 0
+  },
+  "normal_down": {
+    "artifact": 15358818199,
+    "sha256": "4e5740b206e4f7593c0c2d8078cfe8e396ed6e259c0a654e806ef839ccb3f592",
+    "baseline": {
+      "mbps": 450.94899086,
+      "retrans": 1309,
+      "win_full": 1309
+    },
+    "candidate": {
+      "mbps": 445.86460777,
+      "retrans": 0,
+      "win_full": 0
+    },
+    "netem_drops": 0
+  },
+  "game4_mixed": {
+    "artifact": 15359367462,
+    "sha256": "6fbf5aa44f4944064c711f6873385c9d9b13396c5fde04150ab4690fe619dc9c",
+    "baseline": {
+      "tcp_mbps": 50.00067646,
+      "missing": 4,
+      "p99_ms": 12.5083,
+      "retrans": 1031,
+      "shared_full": 0,
+      "target_flow_id": 1
+    },
+    "candidate": {
+      "tcp_mbps": 49.785648,
+      "missing": 35933,
+      "p99_ms": 122.9304,
+      "retrans": 5574,
+      "shared_full": 33909,
+      "target_flow_id": 402
+    }
+  },
+  "limits": "Single AB Windows unchanged; no causal proof. Game extra background flows contaminate. Reject candidate statistics change."
+}

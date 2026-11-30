@@ -9,6 +9,7 @@ SCENE=os.environ["WBD_DIRECT_BATCH"]
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
 REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
+WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
 SAT_DIRECTION=os.environ.get("WBD_W3_SAT_DIRECTION","")
 SAT_NETEM_LIMIT=262144
 MODE=os.environ.get("WBD_W3_MODE","")
@@ -21,7 +22,7 @@ TURN_PAIR=os.environ.get("WBD_W3_TURN_PAIR")=="1"
 TURN_REPEAT=os.environ.get("WBD_W3_TURN_REPEAT")=="1"
 TCP50=os.environ.get("WBD_W3_TCP50")=="1"
 BASELINE_INDEX=0 if REPAIR_PAIR or TURN_REPEAT else (1 if BOUNDARY else 0)
-PAIR=REPAIR_PAIR or (not SATURATE and (TURN_PAIR or (TARGET and not DIAG and MODE in ("fixed","auto"))))
+PAIR=not WIN_READY and (REPAIR_PAIR or (not SATURATE and (TURN_PAIR or (TARGET and not DIAG and MODE in ("fixed","auto")))))
 GAME_TARGET=TARGET and MODE=="game4fixed"
 MIX_TCP_RATE=1 if GAME_TARGET else 125
 TUNNEL_TCP_RATE=50 if TCP50 else MIX_TCP_RATE
@@ -214,7 +215,7 @@ def guest():
         hosts=[TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+(SAT_DIRECTION if REPAIR_PAIR and SATURATE else ("up" if i==0 else "down")),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+(SAT_DIRECTION if (REPAIR_PAIR or WIN_READY) and SATURATE else ("up" if i==0 else "down")),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if not SATURATE and (SCENE=="dns" or os.environ.get("WBD_W3_MODE")):
             b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_CN_DNS_SMOKE="+os.environ.get("WBD_CN_DNS_SMOKE","0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
@@ -421,7 +422,9 @@ def windows():
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
-    if SATURATE:
+    if WIN_READY:
+        order=["C","B"];rotations=[False,False]
+    elif SATURATE:
         order=["B","B"];rotations=[False,False]
     elif TURN_REPEAT and not TCP50:
         order=["B","B","B"];rotations=[False,False,True]
@@ -440,7 +443,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -450,7 +453,7 @@ def windows():
         for i,arm in enumerate(order):
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
-            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION if REPAIR_PAIR else ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=0,added_rtt_ms=400,loss_pct=0,jitter_ms=0)
+            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION if REPAIR_PAIR or WIN_READY else ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=0,added_rtt_ms=400,loss_pct=0,jitter_ms=0)
             try:
                 h.control("server","/start",{"case":i});started=True
                 idx=h.pin_underlay(d,owned)
@@ -458,6 +461,9 @@ def windows():
                 owned.append((DIRECT+"/32",idx,peer))
                 if arm!="P":
                     base=root/"carrier-ab"/arm;identity=h.read(base/"identity.json");row["identity"]=identity
+                    if WIN_READY:
+                        assert identity["source_sha"]==(os.environ["GITHUB_SHA"] if arm=="C" else os.environ["EXPECTED_PRODUCT_SHA"])
+                        row["windows_variant"]="candidate" if arm=="C" else "baseline"
                     for file,key in (("wbd-client-embedded.exe","exe"),("wbd_engine.dll","dll")):
                         assert hashlib.sha256((base/file).read_bytes()).hexdigest()==identity[key]
                         shutil.copyfile(base/file,h.BIN/file)
@@ -596,7 +602,7 @@ def windows():
                     dns_only=("WBD_PLAN029B_GAME_NATIVE_DNS_TCP_ENABLED" in s and "direct_business_nat=0" in s) if game_mode else "WBD_PLAN029B_PUBLIC_DNS_TCP_ONLY_ENABLED_COLD" in s
                     row["new_rust"]=dns_only and (SATURATE or "WBD_WIN_RUST_DIRECT_STOP " in s) and any("WBD_DUAL_RUST_TCP_OWNER_START " in l and ("carrier="+marker) in l for l in s.splitlines())
                     row["direct_stop"]=[x for x in s.splitlines() if "WBD_WIN_RUST_DIRECT_STOP " in x]
-                    if arm=="B":
+                    if arm=="B" or (WIN_READY and arm=="C"):
                         counts=[{k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",l)} for l in row["direct_stop"]]
                         row["direct_counts"]=counts
                         row["new_rust"]=row["new_rust"] and (SATURATE or sum(x.get("connected",0) for x in counts)>0) and all(x.get("failed")==0 and x.get("opened")==x.get("retired",0)+x.get("live",0) for x in counts)
