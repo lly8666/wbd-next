@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2633,
-  "checkpoint_sha": "0a6a903ca4ef70caf70871ab7eb81c210a36788d",
+  "sequence": 2635,
+  "checkpoint_sha": "399552e3c3e913f87a5ba3e1f32be8acb38c4365",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "先验收H2632 46384661952五下载十臂，再H2633 46385774820五上传十臂实际manifest/hash/EOF、netem实际0 drop/唯一目标流、Middle/local retrans/DSACK/RTO、窗口/relay、Win M4 attempts/copied、inbox full、Linux offered/full/dwell、CPU/吞吐/Stop和治理46385774771/46385774761/cursor。检查实际满批后第二stage是否仍读新Wintun而推迟已有反馈，按数据决定是否修；不要宣称Win候选解决Linux接收瓶颈。若无稳定收益/吞吐退化撤回，继续冻结shared core，Game mixed质量未资格，main不merge。",
+  "next_action": "验收H2634 run46389627624 Linux owner A/B及独立Game4 OFF physical credit实际上传/Normal下行，核目标流、真实hash/EOF/Stop、netem drop0、各lane入口offered/full/断开、Middle重传/DSACK/RTO、M4、CPU与吞吐，勿以降低吞吐冒充修复；按实际剩余瓶颈继续上行原生接线。独立验收H2635 run46391734906 四档单TCP不限速120s/400ms/1460/0丢包下载，冻结H2634双方二进制、每档独立VM，核manifest、实际FEC profile/Auto选择、真实交付、CPU/窗口/入口/M4/XDP/RAW及所有失败。公共TCP核心、外层和冷TLS不动，禁止新控制器/产品队列扩容，main不merge。",
   "unverified": true,
-  "last_tested_source": "4e2949e70848f895e17dd5e26231de75c188ed1d",
+  "last_tested_source": "0a6a903ca4ef70caf70871ab7eb81c210a36788d",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2631-READY-HANDOFF-RESULT.json"
+    "docs/evidence/M0/20261130-H2632-H2633-DUAL-DIRECTION-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261130-M0-H2630-NORMAL-INGRESS-LOSS-AUDIT.md",
-    "docs/devlog/M0/20261130-M0-H2632-DOWNLOAD-READY-FREEZE.md",
-    "docs/devlog/M0/20261130-M0-H2633-WINDOWS-UPLOAD-READY-BACKPRESSURE.md"
+    "docs/devlog/M0/20261130-M0-H2633-WINDOWS-UPLOAD-READY-BACKPRESSURE.md",
+    "docs/devlog/M0/20261130-M0-H2634-LINUX-READY-REFRESH-GAME-CREDIT.md",
+    "docs/devlog/M0/20261130-M0-H2635-FEC-DOWN-SATURATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2632 run46384661952双ISA、Windows原生build/test和治理维护均PASS，五下载job进行中。H2633 user要求Win上传配合冻结TCP背压：已核ClientFlow.drive只transfer到对端relay_send_available，未释放的字节留原接收环，不改core。Win共用NormalTcp增加settle_before_local谓词，已staged非空且上一轮middle_ready未消耗完时结束当前实际source capture，先提交并结算M4后再继续，Normal/Fixed/Auto及Game接线共用；加实际pump单测断言，无新queue/limit/CC/ACK变更。当前候选只针对部分ready批次，Normal满批后现有第二stage尚需看实证。run46385774820五同机C/B 400ms120s不限速纯上传（Normal OFF, Game2/4 OFF/Maximum），相同Linux、冻结旧Windows6c2aff0对比H2632+H2633新Windows；不是独立增量因果。"
+  "partial_summary": "用户2026-11-30授权读写并继续上行修复、最高档FEC及Auto下载饱和测量。H2632/33二十臂真实交付通过；上行仍有入口损失。H2634 source606365eb4e1132cc0088d05f36bbc18e85bb2034双ISA和Windows build及治理PASS，七个实际业务job未结算；H2635 fixture-only S399552e已推送并触发46391734906，使用H2634 Linux artifact15363810029/Windows15362647888，不重复构建或更改产品。下行结果尚未取得。"
 }
