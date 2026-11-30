@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2638,
-  "checkpoint_sha": "e5a714cdff14f122b5341286cd106210e4cb8b28",
+  "sequence": 2639,
+  "checkpoint_sha": "180ee23177bf66691abb5136afb5fc539e2abd28",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2638 run46399812596 Linux双ISA及四组Normal/Fixed Max上下行同机A/B；Windows H2634固定，Linux H2634 vs e5a714c。核真正两臂、source/bytes/hash/EOF/Stop、netem零、入口拒绝及dwell、Middle重传/RTO、真实吞吐、CPU按业务与外层GiB；不以少吞吐换少重传。若无收益撤回，仅基于下一明确native服务证据继续。Game独立入口/物理路径不在本候选，H2634 Game4 credit未晋级，H2637 mode2已撤回。Fixed下行本次0/0，不扩队列。公共TCP算法、外层和TLS冻结，不merge main。",
+  "next_action": "验收H2639 run46403367036 双ISA真实socket单测及六组同机A/B: Normal up AB/BA、Normal down、Fixed Max up/down、Game2 Max up；Windows H2634固定，Linux H2638 e5a714c vs 180ee23。核真实两臂source/bytes/hash/EOF/Stop、netem零、入口拒绝率/dwell、Middle重传/RTO、吞吐、CPU按业务与外层GiB。H2638 Normal单对显著改善但Fixed下行退化，未普遍晋级；H2639复用已有非阻塞写入服务，若无收益撤回。不得增加队列、限速、控制器或防御机制；公共TCP算法、外层TCP-like/TLS-like和冷TLS冻结，不merge main。",
   "unverified": true,
-  "last_tested_source": "584bfc92f13c34bd7ed6b848593069ea78e6c0c8",
+  "last_tested_source": "e5a714cdff14f122b5341286cd106210e4cb8b28",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2637-SHARED-SERVICE-RESULT.json"
+    "docs/evidence/M0/20261130-H2638-LINUX-INGRESS-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261130-M0-H2637-REUSE-DOWNLOAD-SERVICE-EPOCH.md",
     "docs/devlog/M0/20261130-M0-H2638-LINUX-FULL-INGRESS-SERVICE.md",
-    "docs/evidence/M0/20261130-H2634-H2635-SATURATION-RESULT.json",
-    "docs/evidence/M0/20261130-H2636-H2637-SERVICE-AND-OUTER-COST.json"
+    "docs/devlog/M0/20261130-M0-H2639-FRESH-ORIGIN-WRITE.md",
+    "docs/evidence/M0/20261130-H2637-SHARED-SERVICE-RESULT.json",
+    "docs/evidence/M0/20261130-H2634-H2635-SATURATION-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2637六ZIP SHA/CRC独立核，12臂client/peer bytes/hash/EOF、双端Stop、netem零和双方source均核对；Normal605.92→637.61但双端入口损失及重传增加，Fixed上传353.24→405.35，Auto410.86→421.56，Game2重传69661→19367吞吐相当，Game4 96.92→75.37，Fixed下行双臂零重传/拒绝。统一Windows service mode2不晋级，恢复H2634 flow.rs。H2638 e5a714c补Linux server原有满32输入turn可在M1满时跳过origin ready service的路径，沿用既有服务与64 watermark，四组实际对照待验；修夹具单方向pair遗漏。"
+  "partial_summary": "H2638四ZIP CRC/SHA独立核，8臂真实业务完整，netem0，Linux双ISA通过。Normal up462.34→677.66M、Linux full144873→99280、Windows9076→384、Middle重传170629→104451、RTO4→0、dwell83.8→41.9ms；Normal down456.69→459.80，Win635→0；Fixed up345.01→344.39，Linux155→896；Fixed down231.51→215.66，Win1025→839，非全模式验收。H2639 180ee23 Linux共享owner现有零等待grant内先尝试新鲜ring业务的原生非阻塞写，实际剩余才注册OUT，仍32事件预算，无独立线程/队列/协议算法。六对测试运行中，尚未取得新证据。"
 }
