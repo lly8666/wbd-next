@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54",
+  "harness_sha": "4fe9e18abb42a9258313e6bc7ea0c33722917623",
+  "baseline_linux_source": "38ae99228380fcbb7d7ce31efb3a255d0e1907b8",
+  "windows_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "run_id": 46374991989,
+  "result": "PARTIAL_FAIL_QUALITY_TRADEOFF",
+  "artifact_verified": true,
+  "all_capture_kernel_drops_zero": true,
+  "all_tcp_eof_bytes_hash_match": true,
+  "all_stop": true,
+  "groups": [
+    {
+      "workload": "20M UDP + 1M TCP",
+      "artifact": 15355879788,
+      "sha256": "c76b51c6f29ee85835ac1c98d2c91b0c0f21118e282d4104db718cd1ce7b63a7",
+      "arms": [
+        {
+          "variant": "baseline",
+          "sent": 449963,
+          "tun_up": 449783,
+          "origin": 449783,
+          "tun_down": 449783,
+          "received": 449681,
+          "queue_full": 67,
+          "raw_reject": 1504,
+          "echo_p99_ms": 19.8823,
+          "tcp_mbps": 1.0014894545454547,
+          "tcp_retrans": 20
+        },
+        {
+          "variant": "candidate",
+          "sent": 449960,
+          "tun_up": 449880,
+          "origin": 449880,
+          "tun_down": 449880,
+          "received": 449874,
+          "queue_full": 6,
+          "raw_reject": 3737,
+          "echo_p99_ms": 20.782,
+          "tcp_mbps": 1.0014894545454547,
+          "tcp_retrans": 66
+        },
+        {
+          "variant": "candidate_rotation",
+          "sent": 449961,
+          "tun_up": 449920,
+          "origin": 449920,
+          "tun_down": 449920,
+          "received": 449823,
+          "queue_full": 97,
+          "raw_reject": 877,
+          "echo_p99_ms": 13.4628,
+          "promotions": 6,
+          "tcp_mbps": 1.0014894545454547,
+          "tcp_retrans": 30
+        }
+      ]
+    },
+    {
+      "workload": "20M UDP + 50M TCP",
+      "artifact": 15356088415,
+      "sha256": "5f670d1f30edd0e9e5ad0950676cee855fc5e4245d6ab2374ed39e8f4344aa24",
+      "arms": [
+        {
+          "variant": "baseline",
+          "sent": 449963,
+          "tun_up": 449962,
+          "origin": 449962,
+          "tun_down": 449962,
+          "received": 449639,
+          "queue_full": 176,
+          "raw_reject": 34007,
+          "raw_backpressure": 26877,
+          "echo_p99_ms": 30.764,
+          "tcp_mbps": 35.80295447272728,
+          "tcp_retrans": 2521,
+          "m4_copied": 543996,
+          "m4_not_proven": 5081,
+          "m4_no_same_turn": 74008
+        },
+        {
+          "variant": "candidate",
+          "sent": 449961,
+          "tun_up": 449723,
+          "origin": 449723,
+          "tun_down": 449723,
+          "received": 448769,
+          "queue_full": 298,
+          "raw_reject": 86631,
+          "raw_backpressure": 71587,
+          "echo_p99_ms": 58.1298,
+          "tcp_mbps": 48.251794909090904,
+          "tcp_retrans": 10898,
+          "m4_copied": 475377,
+          "m4_not_proven": 17092,
+          "m4_no_same_turn": 357975
+        }
+      ]
+    }
+  ],
+  "limits": "Light-load improvement but loaded first delivery, missing UDP and retrans worse. Not a production qualification; do not raise quantum further. Candidate retained only as frozen diagnostic source until next mechanism decision."
+}

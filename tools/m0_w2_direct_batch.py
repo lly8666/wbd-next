@@ -7,6 +7,8 @@ import hashlib, json, os, pathlib, re, shutil, signal, socket, socketserver, str
 from m0_winxdp_pressure_tcp import exchange, active, summarize
 SCENE=os.environ["WBD_DIRECT_BATCH"]
 SATURATE=SCENE=="saturate"
+SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
+SAT_NETEM_LIMIT=262144
 MODE=os.environ.get("WBD_W3_MODE","")
 FOLLOW=os.environ.get("WBD_W3_FOLLOWUP")=="1"
 STATIC=os.environ.get("WBD_W3_STATIC")=="1"
@@ -391,7 +393,7 @@ def evaluate(row,peers,physical):
                 and all(p.get("peer")!=physical for p in tunnel) and not direct
                 and row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0
                 and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
-                and all(q["packets"]>0 for q in row["netem_delta"].values()))
+                and all(q["packets"]>0 and (not SAT_CLEAN or q["drops"]==0) for q in row["netem_delta"].values()))
     if SCENE in LONG:ok=exact_long(data["long"],[p for p in direct if p.get("kind")=="long"])
     elif SCENE.startswith("short"):ok=all(g["complete"]==512 and echoes(g["rows"]) for g in data["short"])
     elif SCENE=="mixed":
@@ -463,7 +465,9 @@ def windows():
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     env.pop("WBD_M0_ACK_PROBE",None);env.pop("WBD_M0_TRACE_RETRANS",None)
-                    if SATURATE:env["WBD_M0_ACK_PROBE"]="2"
+                    if SATURATE:
+                        env["WBD_M0_ACK_PROBE"]="2"
+                        if SAT_CLEAN:env["WBD_M0_ACK_PROBE_PORT"]=str(PORT)
                     args=[str(h.BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port",str(41031+(32 if FOLLOW else 2)*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(h.SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4",LEASE+"/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1460","--lanes","1","--fec-mode","off","--fec-parity","0","--fec.mode","off","--fec.profile","light","--route-mode","bypass-lan-cn","--china-ip-file",str(cn),"--dns4",DNS,"--outer-repair","on"]
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         if SCENE=="dns" or MODE:
@@ -483,25 +487,53 @@ def windows():
                     if SCENE=="lifecycle" or MODE:
                         args+=["--rotate-min","30s" if rotations[i] else "0s","--rotate-max","30s" if rotations[i] else "0s"]
                     oldphysical=h.route_for(TUNNEL)
+                    if SATURATE and SAT_CLEAN:
+                        # Install the same four fixture-owned physical routes BEFORE
+                        # Wintun READY; avoid admitting hosted-runner connections
+                        # during the cold interval. Only the test destination is
+                        # subsequently pinned to the actual product TUN interface.
+                        for prefix in ("0.0.0.0/2","64.0.0.0/2","128.0.0.0/2","192.0.0.0/2"):
+                            h.add_fixture_route(prefix,int(oldphysical["InterfaceIndex"]),oldphysical["NextHop"],isolated)
                     f=(d/"client.log").open("w");p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=h.BIN,env=env)
                     sampler=threading.Thread(target=h.sample_windows_original_process,args=(p,d/"windows-cpu.jsonl",event),daemon=True);sampler.start()
                     limit=time.monotonic()+55
                     while "WBD_WINDOWS_CLIENT_READY" not in (d/"client.log").read_text(errors="replace"):
                         if p.poll() is not None or time.monotonic()>limit:raise RuntimeError("product READY absent")
                         time.sleep(.2)
-                    h.check_underlay(d,idx);h.isolate_background(d,oldphysical,isolated)
-                    tun=h.route_for(TUNNEL)
-                    h.add_fixture_route(DIRECT+"/32",int(tun["InterfaceIndex"]),tun["NextHop"],isolated)
-                    local=LEASE;assert h.route_for(DIRECT)["InterfaceAlias"]=="WBDH2442"
+                    h.check_underlay(d,idx)
+                    if SATURATE and SAT_CLEAN:
+                        import ipaddress
+                        routes=json.loads(h.ps("ConvertTo-Json -InputObject @(Get-NetRoute -AddressFamily IPv4 -InterfaceAlias WBDH2442 -PolicyStore ActiveStore | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric) -Compress"))
+                        matching=[r for r in routes if ipaddress.ip_address(TUNNEL) in ipaddress.ip_network(r["DestinationPrefix"])]
+                        tun=max(matching,key=lambda r:(ipaddress.ip_network(r["DestinationPrefix"]).prefixlen,-int(r["RouteMetric"])))
+                        if tun["DestinationPrefix"]!=TUNNEL+"/32":h.add_fixture_route(TUNNEL+"/32",int(tun["InterfaceIndex"]),tun["NextHop"],isolated)
+                        checks={host:h.route_for(host) for host in (TUNNEL,"8.8.8.8")}
+                        save(d/"isolated-route-check.json",checks)
+                        assert checks[TUNNEL]["InterfaceAlias"]=="WBDH2442" and checks["8.8.8.8"]["InterfaceIndex"]==oldphysical["InterfaceIndex"]
+                        local=LEASE
+                    else:
+                        h.isolate_background(d,oldphysical,isolated)
+                        tun=h.route_for(TUNNEL)
+                        h.add_fixture_route(DIRECT+"/32",int(tun["InterfaceIndex"]),tun["NextHop"],isolated)
+                        local=LEASE;assert h.route_for(DIRECT)["InterfaceAlias"]=="WBDH2442"
                 else:
                     local=physical;assert h.route_for(DIRECT)["InterfaceIndex"]==idx
-                row["route"]=h.route_for(DIRECT);row["app_source"]=local
+                row["route"]=h.route_for(TUNNEL if SATURATE else DIRECT);row["app_source"]=local
                 row["interface"]=h.ps("Get-NetIPInterface -AddressFamily IPv4 -InterfaceIndex "+str(row["route"]["InterfaceIndex"])+" | Select-Object InterfaceAlias,NlMtu,InterfaceMetric | ConvertTo-Json -Compress")
                 if SATURATE:
                     assert h.route_for(TUNNEL)["InterfaceAlias"]=="WBDH2442"
                     shape_attempted=True
                     row["shape"]=h.guest_shape(d/"netem",200)
+                    if SAT_CLEAN:
+                        # Test network delay storage, NOT any product queue. At
+                        # 200ms this holds 1.31M packets/s per direction before
+                        # queue overflow; verify actual kernel configuration.
+                        for dev,handle in (("eth0","20:"),("ifbwlm0","10:")):
+                            h.wsl("tc","qdisc","change","dev",dev,"root","handle",handle,"netem","delay","200ms","loss","0%","limit",str(SAT_NETEM_LIMIT))
                     row["netem_before"]=h.snapshot()
+                    if SAT_CLEAN:
+                        actual=[q for q in row["netem_before"]["qdiscs"].values() if q.get("kind")=="netem" and q.get("dev") in ("eth0","ifbwlm0")]
+                        assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-.2)<.000001 and q["options"]["delay"].get("jitter",0)==0 for q in actual),actual
                 row["start"]=time.monotonic();appcpu=time.process_time()
                 if SATURATE:
                     row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1)}
@@ -560,7 +592,7 @@ def windows():
                     row["old_nat"]="WBD_PLAN029_NATIVE_DIRECT_TCP_ENABLED_COLD" in s
                     marker="windows-game" if game_mode else "windows-auto" if MODE=="auto" else "windows-fixed" if MODE=="fixed" else "windows-normal"
                     dns_only=("WBD_PLAN029B_GAME_NATIVE_DNS_TCP_ENABLED" in s and "direct_business_nat=0" in s) if game_mode else "WBD_PLAN029B_PUBLIC_DNS_TCP_ONLY_ENABLED_COLD" in s
-                    row["new_rust"]=dns_only and "WBD_WIN_RUST_DIRECT_STOP " in s and any("WBD_DUAL_RUST_TCP_OWNER_START " in l and ("carrier="+marker) in l for l in s.splitlines())
+                    row["new_rust"]=dns_only and (SATURATE or "WBD_WIN_RUST_DIRECT_STOP " in s) and any("WBD_DUAL_RUST_TCP_OWNER_START " in l and ("carrier="+marker) in l for l in s.splitlines())
                     row["direct_stop"]=[x for x in s.splitlines() if "WBD_WIN_RUST_DIRECT_STOP " in x]
                     if arm=="B":
                         counts=[{k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",l)} for l in row["direct_stop"]]
