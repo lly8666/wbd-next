@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "38ae99228380fcbb7d7ce31efb3a255d0e1907b8",
+  "harness_sha": "2b4bcb4dc8c132bdbaafbbcbde549739f05ea198",
+  "windows_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "baseline_linux_source": "a484b82f352bc098baf9bf846bad826ed6d09daf",
+  "run_id": 46368290585,
+  "result": "PARTIAL_FAIL_UDP_BOUNDARY_LOCALIZED",
+  "artifact_verified": true,
+  "scope": "static hosted WSL/Windows, zero injected loss, adjacent source BA with packet capture; no physical or performance causality PASS",
+  "cases": [
+    {
+      "mode": "fixed",
+      "artifact": 15353208979,
+      "sha256": "4ee3178ae3dad2bae11acd13c93f37d4dcf576ad362278e22eb0dbce7ce5dd59",
+      "arms": [
+        {
+          "variant": "candidate",
+          "sent": 112490,
+          "tun_up": 112490,
+          "origin": 112490,
+          "tun_down": 112490,
+          "received": 112404,
+          "missing_down": 86,
+          "tcp_bytes": 2810118144,
+          "tcp_mbps": 124.78504077575758,
+          "middle_m4_not_proven_copied": 15074
+        },
+        {
+          "variant": "baseline",
+          "sent": 112500,
+          "tun_up": 112500,
+          "origin": 112500,
+          "tun_down": 112500,
+          "received": 112405,
+          "missing_down": 95,
+          "tcp_bytes": 2813263872,
+          "tcp_mbps": 124.96744843636364,
+          "middle_m4_not_proven_copied": 17136
+        }
+      ]
+    },
+    {
+      "mode": "auto",
+      "artifact": 15354355114,
+      "sha256": "8bff747396d76b9724321c52b2f70606febb25aed4879544f0d72e30ee58b61c",
+      "arms": [
+        {
+          "variant": "candidate",
+          "sent": 112491,
+          "tun_up": 112491,
+          "origin": 112491,
+          "tun_down": 112491,
+          "received": 112352,
+          "missing_down": 139,
+          "tcp_bytes": 2804809728,
+          "tcp_mbps": 124.51257056969696
+        },
+        {
+          "variant": "baseline",
+          "sent": 112491,
+          "tun_up": 112491,
+          "origin": 112491,
+          "tun_down": 112491,
+          "received": 112469,
+          "missing_down": 22,
+          "tcp_bytes": 2808283136,
+          "tcp_mbps": 124.66324751515151,
+          "middle_m4_not_proven_copied": 8465
+        }
+      ]
+    },
+    {
+      "mode": "game4fixed",
+      "artifact": 15353517002,
+      "sha256": "491267a99973fffe64145acacb9f719b621ab872e22fb820dc5058f94e3c0f42",
+      "arms": [
+        {
+          "variant": "candidate",
+          "sent": 450001,
+          "tun_up": 449838,
+          "origin": 449430,
+          "tun_down": 449430,
+          "received": 449430,
+          "missing_before_tun": 163,
+          "missing_after_tun_before_origin": 408,
+          "missing_down": 0,
+          "udp_mbps": 19.974666666666668,
+          "echo_p99_ms": 19.2064,
+          "server_rx_fec_expired": 257,
+          "server_raw_reject": 1412,
+          "server_raw_backpressure_records": 1097,
+          "windows_firstsend_all_lanes": 4051836,
+          "server_authenticated_some": 1012959,
+          "server_duplicate_none": 3038897
+        }
+      ]
+    }
+  ],
+  "all_pcap_independently_reparsed": true,
+  "all_capture_kernel_drops_zero": true,
+  "all_tcp_hash_bytes_eof_match": true,
+  "all_stop_route_cleanup": true,
+  "limits": "Exact sequence sets localize intervals, not root causes within interval. Capture changes load. Game4 aggregate physical firstsend/receiver records match, not per-PN proof. H2622 remains unqualified."
+}

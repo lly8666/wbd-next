@@ -11,7 +11,8 @@ FOLLOW=os.environ.get("WBD_W3_FOLLOWUP")=="1"
 STATIC=os.environ.get("WBD_W3_STATIC")=="1"
 TARGET=os.environ.get("WBD_W3_TARGET")=="1"
 BOUNDARY=os.environ.get("WBD_W3_BOUNDARY")=="1"
-PAIR=TARGET and MODE in ("fixed","auto")
+DIAG=os.environ.get("WBD_W3_DIAG")=="1"
+PAIR=TARGET and not DIAG and MODE in ("fixed","auto")
 GAME_TARGET=TARGET and MODE=="game4fixed"
 MIX_TCP_RATE=1 if GAME_TARGET else 125
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
@@ -132,6 +133,17 @@ class DnsUDP(socketserver.BaseRequestHandler):
     def handle(self):
         q,s=self.request;ans=dnswire(q);s.sendto(ans,self.client_address)
         receipt({"kind":"dns","protocol":"udp","resolver":self.server.server_address[0],"peer":self.client_address[0],"query":q.hex(),"answer":ans.hex()})
+def udp_socket_receipt(sock):
+    # Linux origin test socket, not WBD product state. Sample once before close.
+    inode=str(os.fstat(sock.fileno()).st_ino)
+    for line in pathlib.Path("/proc/net/udp").read_text().splitlines()[1:]:
+        fields=line.split()
+        if fields[9]==inode:
+            return {"rcvbuf":sock.getsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF),
+                    "rx_queue_bytes":int(fields[4].split(":")[1],16),
+                    "socket_drops":int(fields[-1]),"inode":inode}
+    raise RuntimeError("origin UDP socket missing from /proc/net/udp")
+
 def service(host,kind):
     servers=[]
     if kind=="dns":
@@ -140,13 +152,16 @@ def service(host,kind):
         servers=[TCP((host,PORT),Peer)]
         if SCENE=="mixed":
             u=UDP((host,UPORT),EchoUDP);u.count=0;u.peers=set();u.lock=threading.Lock();u.seen=set();servers.append(u)
+            if DIAG and GAME_TARGET:u.socket.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,1024*1024)
     end=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:end.set())
     for s in servers:threading.Thread(target=s.serve_forever,daemon=True).start()
     print("BATCH_READY",flush=True);end.wait()
     for s in servers:
-        s.shutdown();s.server_close()
-        if hasattr(s,"count"):receipt({"kind":"udp","host":host,"count":s.count,"peers":sorted(s.peers),**({"unique":len(s.seen),"seq_ranges":seq_ranges(s.seen)} if BOUNDARY else {})})
+        s.shutdown()
+        sock_receipt=udp_socket_receipt(s.socket) if DIAG and hasattr(s,"count") else {}
+        s.server_close()
+        if hasattr(s,"count"):receipt({"kind":"udp","host":host,"count":s.count,"peers":sorted(s.peers),**({"unique":len(s.seen),"seq_ranges":seq_ranges(s.seen)} if BOUNDARY else {}),**sock_receipt})
 def guest():
     import http.server
     import m0_winxdp_pressure_server as b
@@ -154,6 +169,7 @@ def guest():
     if TARGET:
         for i,c in enumerate(b.CASES):
             c["server_variant"]="frozen" if PAIR and i==(1 if BOUNDARY else 0) else "candidate"
+    if DIAG and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
     original_start,original_close=b.start,b.close
     def route_snapshot(path):
         host=os.environ["WBD_W3_HOST"]
@@ -180,7 +196,7 @@ def guest():
         hosts=[DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if SCENE=="dns" or os.environ.get("WBD_W3_MODE"):
             b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_CN_DNS_SMOKE="+os.environ.get("WBD_CN_DNS_SMOKE","0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
@@ -381,7 +397,7 @@ def windows():
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
-    if BOUNDARY and GAME_TARGET:
+    if DIAG or (BOUNDARY and GAME_TARGET):
         order=["B"];rotations=[False]
     elif TARGET:
         order=["B","B"];rotations=[False,GAME_TARGET]
@@ -394,7 +410,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75

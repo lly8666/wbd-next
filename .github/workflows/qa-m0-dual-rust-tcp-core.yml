@@ -147,7 +147,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        scenario: ${{ contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
+        scenario: ${{ contains(github.event.head_commit.message, '[w3-diag]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
     runs-on: windows-2025
     timeout-minutes: 55
     env:
@@ -164,6 +164,7 @@ jobs:
       WBD_W3_STATIC: '1'
       WBD_W3_TARGET: ${{ contains(github.event.head_commit.message, '[w3-target]') && '1' || '0' }}
       WBD_W3_BOUNDARY: ${{ contains(github.event.head_commit.message, '[w3-boundary]') && '1' || '0' }}
+      WBD_W3_DIAG: ${{ contains(github.event.head_commit.message, '[w3-diag]') && '1' || '0' }}
       EXPECTED_BASELINE_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-boundary]') && 'a484b82f352bc098baf9bf846bad826ed6d09daf' || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
       EXPECTED_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-target]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
       EXPECTED_PRODUCT_SHA: 6c2aff0c14be467146de78e39b5719a5f2097542
@@ -198,7 +199,7 @@ jobs:
           python tools/test_m0_winxdp_pressure_tcp_drain.py
           if($LASTEXITCODE -ne 0){throw 'TCP fixture drain regression'}
       - name: Fetch exact frozen Linux product
-        if: ${{ (contains(github.event.head_commit.message, '[w3-target]') && matrix.scenario != 'game4fixed') || (!contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-quality]') && !startsWith(matrix.scenario, 'game')) }}
+        if: ${{ (contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-diag]') && matrix.scenario != 'game4fixed') || (!contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-quality]') && !startsWith(matrix.scenario, 'game')) }}
         shell: bash
         run: |
           set -euo pipefail
