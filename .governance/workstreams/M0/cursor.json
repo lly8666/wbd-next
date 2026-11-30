@@ -4,28 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2631,
-  "checkpoint_sha": "4e2949e70848f895e17dd5e26231de75c188ed1d",
+  "sequence": 2632,
+  "checkpoint_sha": "7a3034783a4776583fe77c9f47110cfcde823272",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收46381233477双ISA构建与三job六臂同机A/B、治理46381233345/46381233440/cursor。Normal核实际netem零drop、unique目标flow、ingress full/dwell、M4、Middle重传/CPU与吞吐；Game高负载核UDP序号/P99/实际TCP/RAW/FEC/expiry/Stop。候选小优化不假定根治，若无可复现改善或首次交付退化撤回对应改动。Windows入口修复未实施，Game2/Fixed干净复测待；Game4 125M、物理NIC/跨平台同环境能力未资格。无main merge。",
+  "next_action": "验收46384661952 native双ISA与Windows真实构建/单测，五job十臂manifest、实际netem drop0/单业务流、实际bytes/hash/EOF、Middle retrans/bytes/DSACK/RTO、Win ingress_full、M4/RAW、FEC/lane、CPU、goodput和Stop；治理46384661905/46384661954/cursor。零或个位重传且吞吐不退化才候选通过，反序复测；Normal上轮零重传一次不证明因果，上传未修完；Game高负载混合未资格，Game统计撤回，纯TCP若仍有重传先分清DSACK重复与实际缺包、只修有证据的接口。冻结v4_rust_tcp及冷TLS/外层/FEC策略，不扩queue，不引入防御开发，无main merge。",
   "unverified": true,
-  "last_tested_source": "00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54",
+  "last_tested_source": "4e2949e70848f895e17dd5e26231de75c188ed1d",
   "evidence_refs": [
-    "docs/evidence/M0/20261130-H2629-CLEAN-TCP-SATURATION-RESULT.json",
-    "docs/evidence/M0/20261130-H2627-GAME4-READY-REPEAT-RESULT.json",
-    "docs/evidence/M0/20261130-H2628-ALL-MODE-TCP-SATURATION-PARTIAL.json",
-    "docs/evidence/M0/20261130-H2628-GAME4-MAXIMUM-FINAL-RECEIPT.json"
+    "docs/evidence/M0/20261130-H2631-READY-HANDOFF-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261130-M0-H2626-GAME4-READY-SERVICE.md",
     "docs/devlog/M0/20261130-M0-H2630-NORMAL-INGRESS-LOSS-AUDIT.md",
-    "docs/devlog/M0/20261130-M0-H2631-READY-HANDOFF-AND-GAME-M4.md"
+    "docs/devlog/M0/20261130-M0-H2631-READY-HANDOFF-AND-GAME-M4.md",
+    "docs/devlog/M0/20261130-M0-H2632-DOWNLOAD-READY-FREEZE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2630治理PASS。H2631实际产品候选：Linux Normal 原ready RX batch 首条成功立即wake、多条批末再wake（无等待凑批/额外队列，所有返回含Err均补），无持有输出时跳过空publish；Game4撤回未资格16恢复8，实际M4 copied prefix按lane批次累计已存在统计原子更新，逐record真实PN/cosmetic/seq/receipt不动。Normal up/down 400ms120s零netem drop和Game4 Maximum 20M UDP+50M TCP180s静态各同机A/B，旧Linux38ae992与候选4e2949e，固定Windows6c2aff0；run46381233477双ISA在途。无产品queue扩展、协议、FEC策略、CC修改。"
+  "partial_summary": "H2631 run46381233477 native双ISA绿；三ZIP CRC/SHA及8 TCP双端实际bytes/hash/EOF、Stop/route exact；Normal up421.47→560.70M重传166455→174010、Linux full132902→155345；down450.95→445.86M、Win full1309→0、Middle重传1309→0，Win未变，单AB不证明因果。Game mixed 50M TCP+20M UDP两臂缺4→35933、p99 12.51→122.93ms、候选额外后台flow id402，撤回统计批次优化为38ae992 Game文件，治理维护旧pad literal断言失败不改测试。用户明确冻结公共TCP核心、CC/恢复/ACK/窗口，修双端接口。H2632 Windows existing ready32 partial refill FIFO，容量/处理量不变，加真实pump单测。初次workflow插入字面替换错误run46384417322未执行，修正7a303478，run46384661952实际在途；同一Linux候选，Win新C→旧B，Normal OFF与Game2/4 OFF/Maximum五组同机120s下载400ms无损A/B。"
 }
