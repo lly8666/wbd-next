@@ -12,6 +12,7 @@ on:
       - 'crates/wbd-engine/src/v4_windows_*.rs'
       - 'crates/wbd-platform/src/windows_*.rs'
       - 'r0/go_overlay/cmd/wbd-client/**'
+      - 'r0/go_overlay/assembly/manifest-plan020-m0.json'
       - 'r0/go_overlay/internal/realityfront/**'
   workflow_dispatch:
 permissions: {contents: read, actions: read}

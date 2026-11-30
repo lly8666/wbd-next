@@ -11,3 +11,5 @@ No new worker or outer changes. Cold source Go unit and real connected socket Ru
 ```
 
 First exact-source Actions 46343206029 and maintenance 46343206080 failed before Windows compilation: three changed Go overlay files retained old assembly pins (maintenance 831/832). Governance scope passed 46343205994. Refresh only the three actual blob pins, retain strict original assembly verification, no product code changes in the pin repair. No Windows business result from the failed attempt.
+
+Pin-only push 0e09a66 did not select Windows W1 or maintenance because of path filters; include the assembly manifest in the Windows source trigger and push the test correction. DIP cold probe uses the actual non-CN origin 192.0.2.2 rather than the LAN-classified server TUN IP 10.66.0.1; ordinary W1 probe unchanged. The fixture correction does not introduce a product LAN exception or a synthetic business address.

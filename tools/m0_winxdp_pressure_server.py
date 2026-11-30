@@ -130,7 +130,7 @@ def start(i):
             (folder/"fixture-forward-owner").write_text("1")
         h.ns(NODE,"tc","qdisc","replace","dev","wbds0","root","fq","flow_limit","256")
         h.save(folder/"origin-route.json",{"route":h.ns(NODE,"ip","route","get","192.0.2.2").stdout})
-        spawn("probe",NODE,[sys.executable,APP,"probe","10.66.0.1",45901],folder);waitmark("probe","PROBE_READY")
+        spawn("probe",ORIGIN if c.get("real_ip_direct") else NODE,[sys.executable,APP,"probe","192.0.2.2" if c.get("real_ip_direct") else "10.66.0.1",45901],folder);waitmark("probe","PROBE_READY")
         spawn("source",ORIGIN,[sys.executable,ROOT/"tools/m0_winxdp_pressure_tcp.py","192.0.2.2",5400,SECONDS,c["rate"],c["direction"],c["streams"]],folder);waitmark("source","SOURCE_READY")
         if c.get("real_ip_direct"):
             spawn("direct-echo",ORIGIN,[sys.executable,ROOT/"tools/m0_w2_direct_echo.py","192.0.2.3","5401"],folder)

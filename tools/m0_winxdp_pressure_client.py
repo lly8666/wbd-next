@@ -118,10 +118,10 @@ def sample_connected(d,workers):
                 print("H2450_ACTIVE_SS "+json.dumps({"delay":delay,"ss":data.get("ss","")}),flush=True)
             except Exception as e:save(d/("active-server-"+str(delay)+".json"),{"error":repr(e)})
     worker=threading.Thread(target=sample_worker,daemon=True);workers.append(worker);worker.start()
-def probe():
+def probe(host="10.66.0.1"):
     t=time.monotonic()+55
     while time.monotonic()<t:
-        try:c=socket.create_connection(("10.66.0.1",45901),timeout=2,source_address=("10.66.0.2",0));break
+        try:c=socket.create_connection((host,45901),timeout=2,source_address=("10.66.0.2",0));break
         except OSError:time.sleep(.2)
     else:raise RuntimeError("Windows TCP cold probe not connected")
     with c:
@@ -177,7 +177,7 @@ def case(i):
                 real_route=route_for("192.0.2.3")
                 save(d/"real-direct-route.json",real_route)
                 if real_route["InterfaceAlias"]!="WBDH2442":raise RuntimeError("real Direct app did not enter original Wintun")
-            probe()
+            probe("192.0.2.2" if c.get("real_ip_direct") else "10.66.0.1")
             print("H2448_NATIVE_COLD_PROBE_PASS case="+str(i),flush=True)
             shaped=shape(c["loss"],c["delay"])
             save(d/"shape.json",shaped)
