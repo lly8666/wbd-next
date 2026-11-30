@@ -17,7 +17,7 @@ on:
 permissions: {contents: read, actions: read}
 jobs:
   build:
-    if: ${{ !contains(github.event.head_commit.message, '[feedback-reuse]') }}
+    if: ${{ !(contains(github.event.head_commit.message, '[feedback-reuse]') || contains(github.event.head_commit.message, '[native-fs-reuse]')) }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -101,7 +101,7 @@ jobs:
         with: {name: winxdp-current-ab-build, path: 'xdp-build/', if-no-files-found: error, retention-days: 30}
   pressure:
     needs: build
-    if: ${{ always() && (needs.build.result == 'success' || contains(github.event.head_commit.message, '[feedback-reuse]')) }}
+    if: ${{ always() && (needs.build.result == 'success' || (contains(github.event.head_commit.message, '[feedback-reuse]') || contains(github.event.head_commit.message, '[native-fs-reuse]'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -116,8 +116,8 @@ jobs:
       WBD_XDP_CARRIER_CURRENT: '1'
       WBD_XDP_PRESSURE_PATH: bbr
       H2478_REPLICA: ${{ matrix.replica }}
-      REUSE_FEEDBACK: ${{ contains(github.event.head_commit.message, '[feedback-reuse]') }}
-      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[feedback-reuse]') && 'a95a958fc6924875e405007a51b7b67348c7514b' || github.sha }}
+      REUSE_FEEDBACK: ${{ (contains(github.event.head_commit.message, '[feedback-reuse]') || contains(github.event.head_commit.message, '[native-fs-reuse]')) }}
+      EXPECTED_PRODUCT_SHA: ${{ (contains(github.event.head_commit.message, '[feedback-reuse]') || contains(github.event.head_commit.message, '[native-fs-reuse]')) && 'a95a958fc6924875e405007a51b7b67348c7514b' || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -296,7 +296,7 @@ jobs:
         if: ${{ env.REUSE_FEEDBACK != 'true' && (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'W1') }}
         with: {name: winxdp-current-ab-build, path: current-ab}
       - name: Consume already-tested Windows release without rebuilding
-        if: ${{ env.REUSE_FEEDBACK == 'true' && (steps.cpu_gate.outputs.eligible == 'true' || matrix.replica == 'Q0D' || matrix.replica == 'W0') }}
+        if: ${{ env.REUSE_FEEDBACK == 'true' && (steps.cpu_gate.outputs.eligible == 'true' || startsWith(matrix.replica, 'L') || matrix.replica == 'Q0D' || matrix.replica == 'W0') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -476,7 +476,7 @@ jobs:
       - name: Exact-source receipts, focused experiment or normal matrix
         env:
           FEEDBACK_FOCUS: ${{ contains(github.event.head_commit.message, '[feedback-focus]') || contains(github.event.head_commit.message, '[feedback-reuse]') }}
-          EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[feedback-reuse]') && 'a95a958fc6924875e405007a51b7b67348c7514b' || github.sha }}
+          EXPECTED_PRODUCT_SHA: ${{ (contains(github.event.head_commit.message, '[feedback-reuse]') || contains(github.event.head_commit.message, '[native-fs-reuse]')) && 'a95a958fc6924875e405007a51b7b67348c7514b' || github.sha }}
         shell: python
         run: |
           import json,os,pathlib,sys
@@ -505,7 +505,9 @@ jobs:
                   if seq!="AB" or not all(x.get("pressure_valid") for x in rows):continue
                   if name in ("normal-down250","normal-zero-server-service") and not all(x.get("cpu_s_per_gib") is not None for x in rows):continue
                   if not all(x.get("binary_identity",{}).get("source_sha")== (expected if focus or x["arm"]=="B" else "569b51abe62c499e1ea7e2f4e232f205756a891f") for x in rows):continue
+                  if not all((x.get("server_storage") or {}).get("native") for x in rows):continue
                   if focus and not all((x.get("server_identity") or {}).get("source_sha")==("f3cbdccc9b66d3df109d0374fa2be85946b873ea" if x["arm"]=="A" else expected) for x in rows):continue
+                  if not focus and not all((x.get("server_identity") or {}).get("source_sha")==("5e1b68331a4b666287ee28219f30a6b7c70df0dd" if x["arm"]=="A" else "f3cbdccc9b66d3df109d0374fa2be85946b873ea") for x in rows):continue
                   pair=next(iter(root.rglob("pair-"+name+".json")),None)
                   if pair is None:continue
                   r=json.loads(pair.read_text())

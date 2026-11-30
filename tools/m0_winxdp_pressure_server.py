@@ -1,8 +1,8 @@
 """ARM server: source-locked preset case control, no arbitrary command endpoint."""
-import os,sys,json,pathlib,subprocess,time,signal,http.server,threading,hashlib
+import os,sys,json,pathlib,subprocess,time,signal,http.server,threading,hashlib,shutil
 import m0_h2228_three_runner_relay as h
 from m0_h2455_segments import linux_snapshot
-ROOT=pathlib.Path.cwd();OUT=ROOT/"h2476-out/server";OUT.mkdir(parents=True,exist_ok=True)
+ROOT=pathlib.Path.cwd();EXPORT=ROOT/"h2476-out/server";EXPORT.mkdir(parents=True,exist_ok=True)
 PEER=os.environ["WBD_H2476_PEER"]
 original_ns=h.ns
 def local_ns(name,*args,**kw):
@@ -10,7 +10,29 @@ def local_ns(name,*args,**kw):
     return original_ns(name,*args,**kw)
 h.ns=local_ns
 TMP=pathlib.Path(os.environ["RUNNER_TEMP"])/("h2442-"+os.environ["GITHUB_RUN_ID"]);TMP.mkdir(exist_ok=True)
-BUNDLE=ROOT/"linux-plan029-public-bundle";APP=ROOT/"tools/m0_h2442_tcp.py"
+# W1: DrvFS-backed binaries and active logs distorted product timing.
+# All live server work uses Linux-native files; publish only after Stop.
+NATIVE=os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal"
+OUT=TMP/"out" if NATIVE else EXPORT
+OUT.mkdir(exist_ok=True)
+BUNDLE_ROOT=TMP if NATIVE else ROOT
+BUNDLE=BUNDLE_ROOT/"linux-plan029-public-bundle";APP=ROOT/"tools/m0_h2442_tcp.py"
+def export_receipts():
+    if NATIVE:shutil.copytree(OUT,EXPORT,dirs_exist_ok=True)
+def stage_bundles():
+    if not NATIVE:return
+    for name in ("linux-plan029-public-bundle","linux-dual-tcp-bundle","linux-dual-tcp-candidate"):
+        src=ROOT/name
+        if not src.is_dir():continue
+        dst=BUNDLE_ROOT/name
+        shutil.copytree(src,dst)
+        subprocess.run(["sha256sum","-c","SHA256SUMS"],cwd=dst,check=True,stdout=subprocess.DEVNULL)
+    # The actual executable, live logs and cwd must not reside on DrvFS.
+    fs={k:subprocess.check_output(["stat","-f","-c","%T",str(v)],text=True).strip() for k,v in
+        (("bundle_root",BUNDLE_ROOT),("output",OUT),("export",EXPORT))}
+    if fs["bundle_root"] in ("9p","drvfs","fuseblk") or fs["output"]!=fs["bundle_root"] or fs["output"]==fs["export"]:
+        raise RuntimeError("W1 native server filesystem not established: "+repr(fs))
+    h.save(OUT/"storage.json",{"native":True,"filesystems":fs,"bundle_root":str(BUNDLE_ROOT),"output":str(OUT),"export":str(EXPORT),"fixture_sha":os.environ["GITHUB_SHA"]})
 CASES=json.loads((ROOT/"tools/m0_h2442_matrix.json").read_text())
 DIAG=os.environ.get("WBD_H2450_RX_DIAG")=="1"
 if DIAG:
@@ -43,7 +65,7 @@ NODE=h.NODE;ORIGIN="h2442origin";procs={};logs={};current=None;folder=None
 def spawn(key,ns,args,folder):
     f=(folder/(key+".log")).open("w");logs[key]=f
     prefix=[] if ns==NODE else ["ip","netns","exec",ns]
-    p=subprocess.Popen([*prefix,*map(str,args)],stdout=f,stderr=subprocess.STDOUT,start_new_session=True);procs[key]=p;return p
+    p=subprocess.Popen([*prefix,*map(str,args)],cwd=TMP if NATIVE else ROOT,stdout=f,stderr=subprocess.STDOUT,start_new_session=True);procs[key]=p;return p
 def waitmark(key,marker,sec=35):
     p=procs[key];path=pathlib.Path(logs[key].name);t=time.monotonic()+sec
     while marker not in path.read_text(errors="replace"):
@@ -58,6 +80,7 @@ def stop(key):
     if key in logs:logs.pop(key).close()
     return p.returncode if p else None
 def setup():
+    stage_bundles()
     h.root("ip","netns","add",ORIGIN)
     h.root("ip","link","add","h2442exit","type","veth","peer","name","h2442app")
     h.root("ip","link","set","h2442app","netns",ORIGIN)
@@ -93,7 +116,7 @@ def start(i):
         path=CASES[i].get("path_mode",PATH_MODE)
         proxy=["--tcp-proxy-cc","bbr","--tcp-proxy-port","46180"] if path=="bbr" else []
         dual=os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal"
-        bundle=ROOT/("linux-dual-tcp-candidate" if c.get("server_variant")=="candidate" else "linux-dual-tcp-bundle") if path=="rust" else BUNDLE
+        bundle=BUNDLE_ROOT/("linux-dual-tcp-candidate" if c.get("server_variant")=="candidate" else "linux-dual-tcp-bundle") if path=="rust" else BUNDLE
         pacing=(["WBD_M0_ACK_PROBE=2"] if path=="rust" else []) if dual or os.environ.get("WBD_XDP_SINGLE_WIDE")=="bbr-path" else ["WBD_M0_SPLICE_PACING_AB="+str(cap)]
         if c.get("trace"):pacing.append("WBD_M0_TRACE_RETRANS=1")
         spawn("server",NODE,["env","LD_LIBRARY_PATH="+str(bundle),"WBD_SHARED_TUN_ROUTE_DIAG=1",*pacing,bundle/"wbd-v4-server","--raw-interface","eth0","--local-ip",PEER,"--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--server-name","wbd-h2228.example.test","--route-key-hex-file",TMP/"route-key.hex","--users-file",TMP/"users.json","--lease-pool","10.66.0.128/25","--manual-client-leases-file",TMP/"leases.json","--tls-cert",OUT/"cert.pem","--tls-key",TMP/"key.pem","--mode","shared","--peer-persona","legacy" if os.environ.get("WBD_H2455_SEGMENTS")=="linux" else "windows11","--outer-repair","on","--outer-mtu",str(c["mtu"]),"--tun-fq-maxrate-mbps","0",*proxy],folder)
@@ -128,10 +151,11 @@ def close():
         path=CASES[current].get("path_mode",PATH_MODE)
         accepts=s.count("WBD_TCP_SPLICE_ACCEPT target=192.0.2.2:5400 cc=bbr")
         proxy_stop="WBD_TCP_SPLICE_STOP error=<nil>" in s
-        if CASES[current].get("server_variant"):
+        if CASES[current].get("server_variant") or NATIVE:
             import re
-            bundle=ROOT/("linux-dual-tcp-candidate" if CASES[current]["server_variant"]=="candidate" else "linux-dual-tcp-bundle")
+            bundle=BUNDLE_ROOT/("linux-dual-tcp-candidate" if CASES[current].get("server_variant")=="candidate" else "linux-dual-tcp-bundle") if path=="rust" else BUNDLE
             result["server_identity"]=json.loads((bundle/"manifest.json").read_text())
+            if NATIVE:result["server_storage"]=json.loads((OUT/"storage.json").read_text())
             def receipt(marker):
                 lines=[x for x in s.splitlines() if marker in x]
                 return {k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",lines[-1])} if lines else {}
@@ -142,7 +166,9 @@ def close():
             pacing_ok=(path in ("nat","rust") or ("WBD_TCP_SPLICE_PACING " not in s if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal" or os.environ.get("WBD_XDP_SINGLE_WIDE")=="bbr-path" else "bytes_per_s="+str(CASES[current]["rate"]*125000) in s)),
             stop="V4_PUBLIC_NATIVE_STOP_DRAINED" in s or "V4_PUBLIC_SHARED_TUN_STOP" in s,
             panic="panicked at" in s,inbox1024="slots=1024 " in s)
-    h.save(folder/"result.json",result);current=None;return result
+    h.save(folder/"result.json",result)
+    if NATIVE:shutil.copytree(folder,EXPORT/folder.name,dirs_exist_ok=True)
+    current=None;return result
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def do_POST(self):
@@ -166,6 +192,9 @@ if __name__=="__main__":
         setup()
         with http.server.ThreadingHTTPServer(("127.0.0.1",18727),Handler) as s:
             h.save(OUT/"server-ready.json",{"source_sha":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"real_wbd_server_ready":True,"scope":"control_bound_before_native_case"})
+            # Windows needs the public certificate and ready receipt before dialing.
+            # No live process log is copied while a measured case runs.
+            export_receipts()
             print("H2442_SERVER_CONTROL_READY",flush=True);s.serve_forever()
     finally:
         if folder is not None and (folder/"fixture-forward-owner").exists():
@@ -173,5 +202,5 @@ if __name__=="__main__":
         for k in list(procs):stop(k)
         h.root("ip","netns","del",ORIGIN,allow_fail=True)
         h.root("ip","link","del","h2442exit",allow_fail=True)
-        import shutil
-        shutil.rmtree(TMP,ignore_errors=True)
+        try:export_receipts()
+        finally:shutil.rmtree(TMP,ignore_errors=True)
