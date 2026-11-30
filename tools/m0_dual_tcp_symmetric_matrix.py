@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Real native Linux paired upload/download. Existing namespace and app exchange fixtures."""
+import hashlib,json,os,pathlib,socket,subprocess,sys,time
+from m0_winxdp_pressure_tcp import active,exchange
+
+HOST="198.18.77.2"
+PORT=5402
+def peer(role,direction,seconds):
+    def work(s):
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
+        s.settimeout(40)
+        if role=="origin":
+            assert s.recv(1)==b"L"
+            s.sendall(b"R")
+        else:
+            s.sendall(b"L")
+            assert s.recv(1)==b"R"
+        os.environ["WBD_W3_WEAK_MATRIX"]="1"
+        result=exchange(s,seconds,0,*active(direction,role=="client"),False)
+        print(json.dumps(result),flush=True)
+        assert result["rx_end"]=="eof" and not result["errors"]
+    if role=="origin":
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+            listener.bind((HOST,PORT));listener.listen(1);listener.settimeout(90)
+            print("SOURCE_READY",flush=True)
+            s,_=listener.accept()
+            with s:work(s)
+    else:
+        with socket.create_connection((HOST,PORT),timeout=40) as s:work(s)
+
+def main():
+    import m0_dual_rust_tcp_local as h
+    mode=os.environ["DUAL_MATRIX_MODE"];direction=os.environ["DUAL_MATRIX_DIRECTION"]
+    loss=int(os.environ["DUAL_MATRIX_LOSS"]);seconds=180 if loss else 120
+    game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
+    flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile","6"] if mode=="fixed" else [])
+    o=h.O;rows=[]
+    def qdisc():
+        return {dev:next(q for q in json.loads(h.ns(h.R,"tc","-s","-j","qdisc","show","dev",dev)) if q["kind"]=="netem") for dev in ("rc0","rs0")}
+    def shape(on):
+        for dev in ("rc0","rs0"):
+            args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
+            if on and loss:args+=["20ms","distribution","normal"]
+            args+=["loss",str(loss if on else 0)+"%","limit","262144"]
+            h.ns(h.R,*args)
+    def cpu(p):
+        stat=pathlib.Path(f"/proc/{p.pid}/stat").read_text().split(") ",1)[1].split()
+        return {"start_ticks":int(stat[19]),"ticks":int(stat[11])+int(stat[12]),"hz":os.sysconf("SC_CLK_TCK"),"exe":os.readlink(f"/proc/{p.pid}/exe")}
+    try:
+        h.make()
+        for space in (h.C,h.S):h.ns(space,"tc","qdisc","replace","dev","wan0","root","fq")
+        (o/"route-key.hex").write_text(hashlib.sha256(("H2649-"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
+        (o/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
+        h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(o/"key.pem"),"-out",str(o/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
+        # Independent cases have opposite order across direction/loss; no cross-runner rate comparison.
+        order=["B","C"] if (direction=="up")!=(loss==3) else ["C","B"]
+        for i,arm in enumerate(order):
+            d=o/("case-"+str(i));d.mkdir();root=pathlib.Path("linux-matrix-baseline" if arm=="B" else "linux-matrix-candidate").resolve()
+            identity=json.loads((root/"manifest.json").read_text())
+            assert identity["source_sha"]==(os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ["GITHUB_SHA"])
+            row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
+            client=server=origin=app=None
+            try:
+                shape(False)
+                env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
+                common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460",*flags]
+                server=h.spawn(h.S,d/"server.log","env",*env,root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",o/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",o/"cert.pem","--tls-key",o/"key.pem",*common)
+                ready="V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443"
+                h.until(server,lambda:ready in (d/"server.log").read_text())
+                client=h.spawn(h.C,d/"client.log","env",*env,root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+i*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install",*common)
+                ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
+                h.until(client,lambda:ready in (d/"client.log").read_text())
+                h.until(server,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in (d/"server.log").read_text())
+                h.ns(h.C,"ip","route","replace",HOST+"/32","dev","wbdc0")
+                row["route"]=h.ns(h.C,"ip","route","get",HOST);assert "dev wbdc0" in row["route"]
+                script=pathlib.Path(__file__).resolve()
+                origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds)
+                h.until(origin,lambda:"SOURCE_READY" in (d/"origin.log").read_text())
+                shape(True);row["qdisc_before"]=qdisc()
+                before={r:cpu(p) for r,p in (("client",client),("server",server))}
+                start=time.monotonic()
+                app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds)
+                app.wait(timeout=seconds+100);origin.wait(timeout=20)
+                assert app.returncode==origin.returncode==0
+                row["seconds_wall"]=time.monotonic()-start
+                after={r:cpu(p) for r,p in (("client",client),("server",server))}
+                row["cpu_before"]=before;row["cpu_after"]=after
+                for r in before:assert before[r]["start_ticks"]==after[r]["start_ticks"] and before[r]["exe"]==after[r]["exe"]
+                row["product_cpu_s"]={r:(after[r]["ticks"]-before[r]["ticks"])/before[r]["hz"] for r in before}
+                row["qdisc_after"]=qdisc()
+                row["netem_delta"]={dev:{k:row["qdisc_after"][dev][k]-row["qdisc_before"][dev][k] for k in ("bytes","packets","drops")} for dev in row["qdisc_after"]}
+                c=json.loads((d/"app.log").read_text().splitlines()[-1]);s=json.loads((d/"origin.log").read_text().splitlines()[-1])
+                row["client"]=c;row["origin"]=s
+                assert c["sent"]==s["received"] and s["sent"]==c["received"] and c["tx_sha256"]==s["rx_sha256"] and s["tx_sha256"]==c["rx_sha256"] and c["rx_end"]==s["rx_end"]=="eof" and not c["errors"] and not s["errors"]
+                rx=s if direction=="up" else c
+                row["business_mbps"]=rx["steady_rx_bytes"]*8/(seconds-15)/1e6
+                assert rx["received"]>0
+                row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(rx["received"]/2**30)
+                row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
+                shape(False);h.stop(client);h.stop(server);assert client.returncode==server.returncode==0
+                for role in ("client","server"):
+                    log=(d/(role+".log")).read_text()
+                    assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
+                    middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
+                    assert middle
+                    expected_sack=arm=="C" or role=="client"
+                    expected_feedback=2 if arm=="C" or role=="server" else 0
+                    assert all("native_pace_ceiling_bytes_s=62500000 " in x and "sack_linux="+str(expected_sack).lower()+" " in x and "sack_no_reregister="+str(expected_sack).lower()+" " in x and "native_feedback_mode="+str(expected_feedback)+" " in x for x in middle)
+                    assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true " in x for x in log.splitlines())
+                    if not game:
+                        pub=next(x for x in log.splitlines() if "WBD_M0_TCP_PUBLISH " in x)
+                        assert "ingress_first="+str(arm=="C" or role=="server").lower()+" " in pub
+                row["status"]="MEASURED_EXACT"
+            except Exception as ex:row["error"]=repr(ex)
+            finally:
+                for p in (app,origin,client,server):
+                    if p and p.poll() is None:h.stop(p)
+                (d/"install").unlink(missing_ok=True)
+                h.save(d/"result.json",row);rows.append(row)
+                print("H2649_LINUX_MATRIX "+json.dumps(row),flush=True)
+        h.save(o/"summary.json",{"source_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence"})
+        assert len(rows)==2 and all(r["status"]=="MEASURED_EXACT" for r in rows)
+    finally:
+        for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)
+        for n in reversed(h.N):subprocess.run(["ip","netns","del",n],check=False)
+
+if __name__=="__main__":
+    if len(sys.argv)>1:peer(sys.argv[2],sys.argv[3],int(sys.argv[4]))
+    else:main()

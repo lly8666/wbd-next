@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2644 symmetric Middle PAWS and 500Mbps pacing; H2647 18/18 exact hosted WinXDP/WSL business; clean Normal upload zero ingress/retrans in two paired groups; W3 performance remains OPEN.",
+  "summary": "H2649 candidate: role-independent selected Middle TCP SACK preflush/no-reregister, PAWS and service epoch, Linux client same bounded ingress-first as server; 500M ceiling, no outer change. H2644 qualified scoped functional baseline, new full matrix pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -13,15 +13,15 @@
     "--dual-rust-tcp": "true; mandatory Game; existing false only explicit non-Game comparison",
     "middle-cc": "BBR1; initial 600Mbps model seed; 500Mbps native pacing ceiling per Middle flow",
     "local-cc": "CUBIC",
-    "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit",
-    "middle-ack": "Linux ACK2, SACK compression and narrow disordered pure ACK PAWS exception both ends; existing role-specific SACK preflush/no-reregister and native service feedback unchanged",
+    "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit; both Middle senders native feedback service mode2; both Linux endpoints bounded ingress-first",
+    "middle-ack": "Linux ACK2, SACK compression, SACK preflush/no-reregister, narrow PAWS pure ACK exception both endpoints",
     "native-M4": "Normal/Fixed/Auto actual attempt and train8 EDT; Game same-turn logical-ID first copied attempt, no credit for stagger/parity copies",
     "local-ready-GSO": "client on, no join required",
     "--tun-fq-maxrate-mbps": "0"
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Default Rust TCP in Normal/fec-fixed/fec-auto/game2/game4 and shared server; no --dual-rust-tcp flag needed. Existing false only explicit historical non-Game comparisons.",
-    "config": "H2644 shared Middle pacing and PAWS defaults; existing historical explicit lab overrides, including 0 for uncapped. Original configured outer MTU 1460; no outer change. Game has no old TCP path.",
+    "config": "H2649 candidate common Middle profile and 500M ceiling; historical explicit lab overrides retained; no new product flags. Original MTU1460, no outer change.",
     "gui": "Not exposed"
   },
   "code_refs": [
@@ -41,15 +41,14 @@
     "crates/wbd-engine/src/v4_rust_tcp/windows_direct_owner.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261130-M0-H2638-LINUX-FULL-INGRESS-SERVICE.md",
-    "docs/devlog/M0/20261130-M0-H2639-FRESH-ORIGIN-WRITE.md",
-    "docs/devlog/M0/20261130-M0-H2640-UPLOAD-EXISTING-PACE-CEILING.md",
     "docs/devlog/M0/20261130-M0-H2641-CLIENT-READY-REFRESH.md",
     "docs/devlog/M0/20261130-M0-H2643-INBOX-READY-NOTIFICATION.md",
     "docs/devlog/M0/20261130-H2643-dual-rust-tcp-catalog-archive.json",
     "docs/devlog/M0/20261130-M0-H2644-DUPLEX-FEEDBACK-PACE.md",
     "docs/evidence/M0/20261130-H2647-DUPLEX-PROFILE-RESULT.json",
-    "docs/devlog/M0/20261130-M0-H2648-DUPLEX-ACCEPTANCE-AND-SCREENS.md"
+    "docs/devlog/M0/20261130-M0-H2648-DUPLEX-ACCEPTANCE-AND-SCREENS.md",
+    "docs/evidence/M0/20261130-H2648-PROFILE-SCREEN-RESULT.json",
+    "docs/devlog/M0/20261130-M0-H2649-SYMMETRIC-BACKPRESSURE.md"
   ],
   "verification": [
     {
@@ -110,11 +109,10 @@
     }
   ],
   "limitations": [
-    "H2639 fresh write not selected uniformly; H2640 restores H2638 Linux owner, screens 400/500 Mbps on existing opt-in native pace ceiling; no default cap or new controller; Linux process CPU fixture receipts added.",
-    "H2640 400/500 ceiling lowers entrance loss but both CPU/GiB denominators worsen in all pairs; no cap selected. H2641 client existing ready turn reconciles same-flow deadline once; Normal upload and Fixed/Auto download paired validation pending.",
     "H2641 rejected CPU/throughput, restores original client deadline servicing. H2643 existing Windows inbox auto-reset notification on empty→nonempty, ready-only; paired validation pending.",
     "H2643 ready notification candidate rejected on Windows CPU/GiB; H2644 restores exact H2640 Windows adapter. H2642 all 42 exact; Normal OFF upload collapse without local loss, Fixed/Auto upload large local ingress loss, Game4 Maximum download poor efficiency. H2644 not yet tested; CPU, weak loss, physical and L2/W3 performance remain open. Prior limitations preserved in archive.",
-    "H2647 exact H2644 functional 18/18, clean Normal upload 461–467M with zero ingress/retrans but CPU/GiB increases; weak Normal improves, Fixed upload remains severe, Fixed down regresses throughput, Game4 Max down 15.32M at outer174.65M; full W3/L2/physical unverified."
+    "H2647 exact H2644 functional 18/18, clean Normal upload 461–467M with zero ingress/retrans but CPU/GiB increases; weak Normal improves, Fixed upload remains severe, Fixed down regresses throughput, Game4 Max down 15.32M at outer174.65M; full W3/L2/physical unverified.",
+    "H2649 unverified; same-host WinXDP/WSL and Linux native namespace matrices planned, not physical path qualification. H2648 quantum8 and ACK4 not promoted; H2637 mode2 negative at uncapped load retained. Actual Windows and Linux driver timing is not identical."
   ],
   "promotion": null
 }

@@ -8835,10 +8835,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let fair_native_turn=native_round_robin&&if tx_server_side{
                 std::env::var_os("WBD_M0_NATIVE_INGRESS_FIRST").as_deref()!=Some(std::ffi::OsStr::new("0"))
             }else{
-                std::env::var_os("WBD_M0_CLIENT_INGRESS_FIRST").as_deref()==Some(std::ffi::OsStr::new("1"))
+                std::env::var_os("WBD_M0_CLIENT_INGRESS_FIRST").as_deref()!=Some(std::ffi::OsStr::new("0"))
             };
             let native_m4_clock=native_round_robin&&std::env::var_os("WBD_M0_NATIVE_M4_CLOCK").as_deref()!=Some(std::ffi::OsStr::new("0"));
-            // Selected server policy; client use is a separate lab comparison.
+            // Same selected bounded ingress-first policy on both Linux endpoints.
             // Finish already-generated output, then give authenticated ingress
             // its existing bounded turn before servicing due TCP/origin work.
             let native_ingress_first=native_round_robin&&fair_native_turn;
@@ -8992,11 +8992,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // Above the soft watermark, drain output first; one
                         // normal owner event may exceed it, never drop frames.
                         // A failed try_recv immediately falls through to output.
-                        let output_first = if native_round_robin&&!(tx_server_side&&native_ingress_first) {
-                            // Preserve the selected client round-robin order.
+                        let output_first = if native_round_robin&&!native_ingress_first {
+                            // Explicit historical output-first comparison.
                             true
                         }else{
-                            // Server: consume already-ready feedback before
+                            // Both endpoints: consume already-ready feedback before
                             // another send grant, bounded by the EXISTING input
                             // turn and generated-output watermark. No ACK
                             // filtering, queue enlargement or wait-to-fill.
@@ -9148,7 +9148,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     // Same single service grant and existing output watermark.
                     if input_turns==32 {
                         tcp_input_exhausted=native_tcp_owner.is_some();
-                        if tx_server_side&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
+                        if native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
                             ingress_first_service_turns+=1;
                             let owner=native_tcp_owner.as_mut().expect("native ingress owner");
                             match owner.service(Duration::ZERO){

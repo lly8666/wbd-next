@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8",
+  "fixture_sha": "998042085265dac4fe16b3d07b30bfc218aeb1c0",
+  "run": 46439739557,
+  "result": "EXACT_BUSINESS_SCREEN_MIXED_NO_DEFAULT_PROMOTION",
+  "artifact_verified": true,
+  "verification": "6 ZIP CRC clean; 12 crossed app bytes/hash/EOF, both Stop and H2644 identities independently checked; SHA256 calculated locally, API digest comparison not yet done. Actual knob readback still requires log audit; row requested flags are not proof.",
+  "metrics": [
+    "Mbps",
+    "combined_product_cpu_s_per_business_gib",
+    "combined_product_cpu_s_per_outer_gib",
+    "linux_ingress_full"
+  ],
+  "pairs": [
+    [
+      "normalup",
+      15388579667,
+      [
+        466.07,
+        24.08,
+        21.7,
+        1217
+      ],
+      [
+        410.85,
+        30.2,
+        27.2,
+        0
+      ]
+    ],
+    [
+      "fixedup-l3",
+      15390180317,
+      [
+        434.74,
+        41.79,
+        16.78,
+        10231
+      ],
+      [
+        419.75,
+        44.87,
+        18.11,
+        4044
+      ]
+    ],
+    [
+      "fixeddown-l3",
+      15387734469,
+      [
+        90.25,
+        121.31,
+        44.54,
+        0
+      ],
+      [
+        95.19,
+        119.6,
+        44.19,
+        0
+      ]
+    ],
+    [
+      "autoup-l3",
+      15388904938,
+      [
+        311.73,
+        56.63,
+        23.58,
+        114027
+      ],
+      [
+        364.71,
+        51.59,
+        22.95,
+        22127
+      ]
+    ],
+    [
+      "game4fixeddown-l3",
+      15389941482,
+      [
+        24.56,
+        485.76,
+        42.96,
+        null
+      ],
+      [
+        24.39,
+        495.77,
+        43.95,
+        null
+      ]
+    ],
+    [
+      "game4fixeddownrev-l3",
+      15389298707,
+      [
+        19.28,
+        648.07,
+        56.83,
+        null
+      ],
+      [
+        17.53,
+        686.55,
+        59.91,
+        null
+      ]
+    ]
+  ],
+  "decision": "Keep quantum32/ACK2; no general gain from8 or4. User requests complete selected download profile symmetry independently, not these unselected knobs."
+}

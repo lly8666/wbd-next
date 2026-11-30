@@ -16,7 +16,7 @@ struct Endpoint {
     conn: Conn,
 }
 impl Endpoint {
-    fn new(tuple: Tuple, mtu: u16, cc: CongestionKind, middle: bool, server: bool) -> io::Result<Self> {
+    fn new(tuple: Tuple, mtu: u16, cc: CongestionKind, middle: bool) -> io::Result<Self> {
         // IPv4/TCP options are subtracted from the MSS by pktkit itself.
         let mss = mtu.checked_sub(40).filter(|&v| v >= 64)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "inner TCP MTU"))?;
@@ -65,8 +65,8 @@ impl Endpoint {
             } else { parity },
             middle_sack_rotate: middle && std::env::var_os("WBD_M0_SACK_ROTATE").as_deref()==Some(std::ffi::OsStr::new("1")),
             middle_sack_sample: middle && std::env::var_os("WBD_M0_SACK_SAMPLE").as_deref()==Some(std::ffi::OsStr::new("1")),
-            middle_sack_linux: middle && selected("WBD_M0_SACK_LINUX",parity&&!server),
-            middle_sack_no_reregister: middle && selected("WBD_M0_SACK_NO_REREGISTER",parity&&!server),
+            middle_sack_linux: middle && selected("WBD_M0_SACK_LINUX",parity),
+            middle_sack_no_reregister: middle && selected("WBD_M0_SACK_NO_REREGISTER",parity),
             middle_paws_disordered_ack: middle && parity && selected("WBD_M0_PAWS_DISORDERED_ACK",true),
             native_owner_turn: parity,
             rack_keep_reo_window:middle&&parity&&std::env::var_os("WBD_M0_RACK_KEEP_WINDOW").as_deref()==Some(std::ffi::OsStr::new("1")),
@@ -74,7 +74,7 @@ impl Endpoint {
             native_feedback_mode:if middle&&parity&&matches!(cc,CongestionKind::Bbr1|CongestionKind::Bbr){
                 match std::env::var_os("WBD_M0_NATIVE_FEEDBACK").as_deref().and_then(|s|s.to_str()){
                     Some("service")=>2,
-                    None if server=>2,
+                    None=>2,
                     _=>0,
                 }
             }else{0},
@@ -167,8 +167,8 @@ impl ClientFlow {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "TCP open requires SYN"));
         }
         let mut flow = Self {
-            local: Endpoint::new(syn.tuple.reverse(), local_mtu, CongestionKind::Cubic, false, false)?,
-            middle: Endpoint::new(syn.tuple, middle_mtu, CongestionKind::Bbr, true, false)?,
+            local: Endpoint::new(syn.tuple.reverse(), local_mtu, CongestionKind::Cubic, false)?,
+            middle: Endpoint::new(syn.tuple, middle_mtu, CongestionKind::Bbr, true)?,
             local_fin_forwarded: false,
             middle_fin_forwarded: false,
             drive_due:None,
@@ -304,7 +304,7 @@ impl ServerFlow {
         ->io::Result<(Self,Packets)>
     {
         let mut middle = Endpoint::new(syn.tuple.reverse(), mtu,
-            if middle_leg{CongestionKind::Bbr}else{CongestionKind::Cubic}, middle_leg, middle_leg)?;
+            if middle_leg{CongestionKind::Bbr}else{CongestionKind::Cubic}, middle_leg)?;
         let mut out = Vec::new();
         middle.accept(syn, &mut out)?;
         let ack_drain=middle_leg&&middle.conn.native_turn_enabled()&&std::env::var_os("WBD_M0_SERVER_ACK_DRAIN").as_deref()==Some(std::ffi::OsStr::new("1"));
@@ -490,7 +490,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let SocketAddr::V4(dst) = listener.local_addr().unwrap() else { panic!() };
         let tuple = Tuple { src:"10.66.0.2:40201".parse().unwrap(), dst };
-        let mut app = Endpoint::new(tuple, 1280, CongestionKind::Cubic, false, false).unwrap();
+        let mut app = Endpoint::new(tuple, 1280, CongestionKind::Cubic, false).unwrap();
         let mut syn = Vec::new();
         app.open(&mut syn).unwrap();
         let (mut client, out) = ClientFlow::open(&parse(&syn[0]), 1280, 1100).unwrap();
