@@ -1,0 +1,255 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "0a6a903ca4ef70caf70871ab7eb81c210a36788d",
+  "download_source": "7a3034783a4776583fe77c9f47110cfcde823272",
+  "download_run": 46384661952,
+  "upload_run": 46385774820,
+  "baseline_windows": "6c2aff0c14be467146de78e39b5719a5f2097542",
+  "result": "PARTIAL_DOWNLOAD_LOW_RETRANS_UPLOAD_INTERNAL_LOSS",
+  "artifact_verified": true,
+  "all_20_tcp_bytes_sha_eof_exact": true,
+  "all_stop_route_cleanup": true,
+  "all_netem_drops_zero": true,
+  "all_native_builds_and_governance_pass": true,
+  "metric_order": [
+    "mbps",
+    "middle_retrans_segments",
+    "win_ingress_full",
+    "linux_ingress_full",
+    "win_middle_attempts",
+    "win_middle_same_turn_copied"
+  ],
+  "download": [
+    {
+      "mode": "normal",
+      "artifact": 15361695177,
+      "sha256": "22068c3f41fb63f5f3cc00ec4b80e83db3e70945248b819c1836ec798dab5049",
+      "baseline": [
+        361.69,
+        0,
+        0,
+        0,
+        2,
+        2
+      ],
+      "candidate": [
+        333.21,
+        0,
+        0,
+        0,
+        2,
+        2
+      ]
+    },
+    {
+      "mode": "game2off",
+      "artifact": 15360926465,
+      "sha256": "6786a484450cfaf97feaad459b55fce968810f58ccaa5b34c026d17787631fa8",
+      "baseline": [
+        182.42,
+        3,
+        0,
+        null,
+        2,
+        2
+      ],
+      "candidate": [
+        181.47,
+        0,
+        0,
+        null,
+        2,
+        2
+      ]
+    },
+    {
+      "mode": "game2fixed",
+      "artifact": 15361320511,
+      "sha256": "b59e33304dbb2fd7f5a4656931e7c8a66f5f05d3977bdbc793cfdcf708d40ce0",
+      "baseline": [
+        64.04,
+        0,
+        0,
+        null,
+        2,
+        2
+      ],
+      "candidate": [
+        66.93,
+        0,
+        0,
+        null,
+        2,
+        2
+      ]
+    },
+    {
+      "mode": "game4off",
+      "artifact": 15359974640,
+      "sha256": "f4412fd1b7a49eb0b52bd7a04c7ee2719709410993106a0879c9cee14e37b786",
+      "baseline": [
+        117.71,
+        335,
+        324,
+        null,
+        2,
+        2
+      ],
+      "candidate": [
+        118.92,
+        9,
+        0,
+        null,
+        2,
+        2
+      ]
+    },
+    {
+      "mode": "game4fixed",
+      "artifact": 15360712750,
+      "sha256": "6533c1de8ac22e94351df0d2e0bab97c748329cb639f61e50795c3a049439709",
+      "baseline": [
+        33.63,
+        3,
+        0,
+        null,
+        2,
+        2
+      ],
+      "candidate": [
+        34.93,
+        0,
+        0,
+        null,
+        2,
+        2
+      ]
+    }
+  ],
+  "upload": [
+    {
+      "mode": "normal",
+      "artifact": 15360968449,
+      "sha256": "d7cde35e69a747d425960452ef9601fb7d90d9346bc2a77e41be23c16554d73f",
+      "baseline": [
+        459,
+        109468,
+        6422,
+        104262,
+        5116929,
+        5116929
+      ],
+      "candidate": [
+        646.78,
+        146894,
+        4414,
+        133688,
+        7180767,
+        7180767
+      ]
+    },
+    {
+      "mode": "game2off",
+      "artifact": 15361851182,
+      "sha256": "3faca3ad4aef838e4fd2f13575d47a76f53a2c0bc0f1f354282d70bc57400b44",
+      "baseline": [
+        213.3,
+        143021,
+        0,
+        null,
+        2550380,
+        2550380
+      ],
+      "candidate": [
+        202.82,
+        142084,
+        0,
+        null,
+        2424864,
+        2424864
+      ]
+    },
+    {
+      "mode": "game2fixed",
+      "artifact": 15361607190,
+      "sha256": "06438cda0fd4cc58b2168e902193142eec0056fe3fd731fa5a6ecdf8378831e7",
+      "baseline": [
+        187.81,
+        138382,
+        0,
+        null,
+        2158945,
+        2135155
+      ],
+      "candidate": [
+        170.54,
+        77367,
+        0,
+        null,
+        1952124,
+        1935973
+      ]
+    },
+    {
+      "mode": "game4off",
+      "artifact": 15361995220,
+      "sha256": "70189bf56006c0a50b1412c4295ad87aef6246032fb72b52c8720b0c22fafa17",
+      "baseline": [
+        187.06,
+        106198,
+        192,
+        null,
+        2240940,
+        1131075
+      ],
+      "candidate": [
+        184.92,
+        82333,
+        190,
+        null,
+        2141923,
+        1078756
+      ]
+    },
+    {
+      "mode": "game4fixed",
+      "artifact": 15360614963,
+      "sha256": "7c63023563780e95846502c500b04057576960c7f3e49d1e0f68d9f4c8f6a652",
+      "baseline": [
+        93.67,
+        9277,
+        0,
+        null,
+        1035226,
+        735938
+      ],
+      "candidate": [
+        87.09,
+        3531,
+        0,
+        null,
+        954962,
+        709274
+      ]
+    }
+  ],
+  "normal_upload_candidate": {
+    "offered": 7180476,
+    "dequeued": 7046788,
+    "dwell_max_us": 78245,
+    "retrans_bytes": 196397278,
+    "rto": 0,
+    "xdp_tx_published": 7244339,
+    "xdp_tx_completed": 7244339,
+    "xdp_rx_drop": 0
+  },
+  "game_upload_candidate_reject_aggregate": {
+    "game2off": 316356,
+    "game2fixed": 60836,
+    "game4off": 560562,
+    "game4fixed": 2590
+  },
+  "limits": "Rounded Mbps; exact original ZIP receipts authoritative. Game aggregate rejection not unique loss; same-turn copied not eventual loss. Single pair per mode, Normal down -7.9% needs repeat, upload remains unqualified."
+}

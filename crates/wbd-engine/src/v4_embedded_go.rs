@@ -9143,6 +9143,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         publish_tcp(owner,NativeTcpOutput::default(),&mut tcp_out,&mut local_ready,None);
                     }
                 }
+                if let Some(owner)=native_tcp_owner.as_mut(){
+                    if owner.finish_middle_turn().is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
+                }
                 if last_cpu_sample.elapsed()>=Duration::from_millis(100){
                     stats.tx_thread_cpu_ns.store(
                         owner_thread_cpu_ns().saturating_sub(cpu_origin),Ordering::Relaxed);

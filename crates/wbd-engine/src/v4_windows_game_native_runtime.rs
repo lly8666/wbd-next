@@ -45,6 +45,11 @@ const NPF_CAP:usize=65535+64;
 const MAX_IPV4:usize=2048;
 const EARLY_CAP:usize=256;
 const BATCH:usize=io::NPF_QUEUE_PACKETS;
+// Game4 OFF offers four physical copies per source. Use current physical
+// staging seats; one positive seat still permits first delivery progress.
+fn game_source_limit(credit:usize,lanes:usize,fec:bool)->usize{
+    if lanes==4&&!fec&&credit!=0{(credit/4).max(1).min(BATCH)}else{credit.min(BATCH)}
+}
 // Same cold-control status as the original Normal native owner.
 const AUTHENTICATED_PEER_DEAD:i32=6;
 // An idle Game2/4 tunnel has no periodic TX timer. Only real Game4/FEC
@@ -683,7 +688,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let source_credit=match npf.credit(32){Ok(n)=>n,Err(_)=>return BAD_STAGE};
         #[cfg(not(feature="winxdp_native_trial"))]
         let source_credit=32;
-        let source_limit=source_credit.min(BATCH);
+        let source_limit=game_source_limit(source_credit,lanes.len(),cfg.fec==1);
         let mut sources=[[0u8;MAX_IPV4];BATCH];
         let mut lengths=[0usize;BATCH];
         let mut count=0usize;
@@ -2078,6 +2083,15 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn rust_tcp_game4_off_physical_source_credit(){
+        assert_eq!(game_source_limit(0,4,false),0);
+        assert_eq!(game_source_limit(1,4,false),1);
+        assert_eq!(game_source_limit(7,4,false),1);
+        assert_eq!(game_source_limit(32,4,false),8);
+        assert_eq!(game_source_limit(32,2,false),BATCH);
+        assert_eq!(game_source_limit(32,4,true),BATCH);
+    }
     #[test]
     fn game_native_client_cold_health_uses_existing_ready_before_server_gate(){
         let at=10_000_000_000;

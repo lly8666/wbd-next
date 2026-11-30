@@ -168,10 +168,14 @@ fn publish_game_tcp(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generation:u32,
     }
     pending.extend(out.tunnel);
 }
-fn game_tcp_ingress(input:&(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>),frame:&[u8])->Option<bool>{
+fn game_tcp_ingress(input:&(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>),frame:&[u8],counts:&mut [u64;3])->Option<bool>{
     if frame.get(9)!=Some(&6){return None}
-    let accepted=input.0.try_send(OriginalTunIngress::MiddleTcp(frame.to_vec(),None)).is_ok();
-    if accepted{input.1.signal();}
+    counts[0]+=1;
+    let accepted=match input.0.try_send(OriginalTunIngress::MiddleTcp(frame.to_vec(),None)){
+        Ok(())=>{input.1.signal();true},
+        Err(mpsc::TrySendError::Full(_))=>{counts[1]+=1;false},
+        Err(mpsc::TrySendError::Disconnected(_))=>{counts[2]+=1;false},
+    };
     Some(accepted)
 }
 impl GameKernelOwner{
@@ -526,6 +530,7 @@ impl GameKernelOwner{
                             _=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
                         }
                     }
+                    if native_tcp.finish_middle_turn().is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);break}
                     tx_shared_burst_worker.fetch_add(extra_accepted,Ordering::Relaxed);
                     // Generated TCP can release an entire window from one ACK. Admit
                     // only an existing source quantum before Game M4/FEC service.
@@ -988,6 +993,7 @@ impl GameKernelOwner{
                 let sample_lock=std::env::var("WBD_GAME_RX_LOCK_SAMPLE")
                     .as_deref()==Ok("1");
                 let mut sampled_sequence=0u64;
+                let mut tcp_ingress_counts=[0u64;3];
                 let mut ack_ledger=NativePresentationAck::new(rx_initial);
                 while !rx_stop.load(Ordering::Acquire){
                     // The very same lane worker receives the replacement
@@ -1142,7 +1148,7 @@ impl GameKernelOwner{
                                 for frame in batch.frames(){
                                     // Independently admitted TCP can be lost at the bounded inbox.
                                     // Retire the decoded logical symbol, not the entire TCP/Game owner.
-                                    if let Some(accepted)=game_tcp_ingress(&native_input,frame){
+                                    if let Some(accepted)=game_tcp_ingress(&native_input,frame,&mut tcp_ingress_counts){
                                         if !accepted{recv_rejected.fetch_add(1,Ordering::Relaxed);}
                                         continue
                                     }
@@ -1219,7 +1225,7 @@ impl GameKernelOwner{
                             if !source_allowed{
                                 classified.scope.fetch_add(1,Ordering::Relaxed);
                             }
-                            let native=if source_allowed{game_tcp_ingress(&native_input,prepared.payload())}else{None};
+                            let native=if source_allowed{game_tcp_ingress(&native_input,prepared.payload(),&mut tcp_ingress_counts)}else{None};
                             let written=source_allowed && native.unwrap_or_else(||rx_tun.write_authenticated_ipv4(generation,prepared.payload()).is_ok());
                             let finished=match receiver_owner.lock(){
                                 Ok(mut rx)=>rx.finish_receive(prepared,written),
@@ -1268,6 +1274,7 @@ impl GameKernelOwner{
                         }
                     }
                 }
+                eprintln!("WBD_M0_GAME_TCP_INGRESS lane={} offered={} full={} disconnected={}",i+1,tcp_ingress_counts[0],tcp_ingress_counts[1],tcp_ingress_counts[2]);
             });
             match worker{
                 Ok(w)=>threads.push(w),

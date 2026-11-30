@@ -73,6 +73,8 @@ pub(crate) struct Owner{
     local_in:TcpWireCount,local_out:TcpWireCount,middle_in:TcpWireCount,middle_out:TcpWireCount,
     probe_next:Option<Instant>,
     parity:bool,parse_scratch:Segment,
+    // One current ready flow; reconcile before M4/service, not per input.
+    pending_refresh:Option<u64>,
 }
 impl Owner{
     pub(crate) fn new(server:bool,local_mtu:u16,middle_mtu:u16,wake:Arc<Wake>)->io::Result<Self>{
@@ -82,7 +84,7 @@ impl Owner{
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
-            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default()})
+            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None})
     }
     fn insert(&mut self,tuple:Tuple,flow:ServerFlow)->io::Result<()>{
         let id=self.next_id;self.next_id+=1;
@@ -91,6 +93,7 @@ impl Owner{
         self.refresh(id)
     }
     fn refresh(&mut self,id:u64)->io::Result<()>{
+        if self.pending_refresh==Some(id){self.pending_refresh=None;}
         let e=self.flows.get_mut(&id).unwrap();
         if e.finished(){
             if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}
@@ -132,9 +135,14 @@ impl Owner{
         self.middle_in.add(p.segment.flags,p.segment.payload.len());
         let mut out=ClientOutput::default();
         let tuple=p.tuple;
-        if let Some(&id)=self.keys.get(&tuple){
-            out.tunnel=self.flows.get_mut(&id).unwrap().flow.on_packet(&p)?;
-            self.refresh(id)?;
+        let current=self.keys.get(&tuple).copied();
+        if self.pending_refresh!=current{self.finish_middle_turn()?;}
+        if let Some(id)=current{
+            let e=self.flows.get_mut(&id).unwrap();
+            out.tunnel=e.flow.on_packet(&p)?;
+            // Retire closed flows immediately; ordinary same-flow inputs
+            // need only one OS readiness/deadline reconciliation per turn.
+            if e.finished(){self.refresh(id)?;}else{self.pending_refresh=Some(id);}
         }else if p.initial_syn(){
             match ServerFlow::open(&p,self.middle_mtu){
                 Ok((f,packets))=>{self.insert(tuple,f)?;out.tunnel=packets;}
@@ -190,9 +198,13 @@ impl Owner{
             entry.flow.probe(id,wall_ns);
         }
     }
+    pub(crate) fn finish_middle_turn(&mut self)->io::Result<()>{
+        if let Some(id)=self.pending_refresh{self.refresh(id)?;}Ok(())
+    }
     /// Real readiness or earliest TCP/outer deadline. No per-flow scan.
     /// A zero duration services only already-ready work.
     pub(crate) fn service(&mut self,wait:Duration)->io::Result<ClientOutput>{
+        self.finish_middle_turn()?;
         let now=Instant::now();
         let deadline=self.client.as_ref().and_then(ClientOwner::next_deadline).or_else(||self.deadlines.first().map(|(d,_)|*d));
         if self.parity&&self.client.is_some()&&wait.is_zero()&&deadline.is_none_or(|d|d>now){return Ok(ClientOutput::default());}
@@ -248,5 +260,27 @@ impl Drop for Owner{
         }
         eprintln!("WBD_DUAL_TCP_WIRE role={} local_in={:?} local_out={:?} middle_in={:?} middle_out={:?}",
             "server",self.local_in,self.local_out,self.middle_in,self.middle_out);
+    }
+}
+
+#[cfg(test)]
+mod ready_refresh_tests{
+    use super::*;
+    use super::super::pktkit::vtcp::ecn::IpEcn;
+    #[test]
+    fn rust_tcp_owner_ready_refresh_before_service(){
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
+        let tuple=Tuple{src:"10.66.0.2:5402".parse().unwrap(),dst};
+        let mut owner=Owner::new(true,1389,1389,Wake::new().unwrap()).unwrap();
+        let syn=ipv4::encode(tuple,Segment{src_port:tuple.src.port(),dst_port:tuple.dst.port(),seq:100,flags:flags::SYN,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+        owner.middle(&syn).unwrap();
+        assert_eq!(owner.pending_refresh,None);
+        owner.middle(&syn).unwrap();
+        assert_eq!(owner.pending_refresh,Some(1));
+        owner.finish_middle_turn().unwrap();
+        assert_eq!(owner.pending_refresh,None);
+        assert_eq!(owner.flows[&1].deadline,owner.flows[&1].flow.next_deadline());
+        let _=owner.service(Duration::ZERO).unwrap();
     }
 }
