@@ -6,4 +6,8 @@ The H2633 stage already yields when generated tunnel output has been staged and 
 
 Validation: native Windows build/test, then same-host C/B upload pairs Normal, Fixed Maximum, Auto, 120s single TCP, 400ms RTT, 0 injected and actual netem drops, MTU1460. Both arms use exact H2634 Linux artifact 15363810029; Windows baseline 15362647888, candidate current SHA. No Linux rebuild. Assess useful throughput, ingress losses, retransmission and CPU, not just reduced load. No qualification until actual results.
 
-feature-impact: dual-rust-tcp; experimental Windows scheduling only.
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Windows full source stage returns to existing held Middle feedback service; experimental upload candidate only."}
+```
+
+Original source governance run46393243568 failed due to missing fenced feature-impact declaration; this documentation correction does not change the tested product source.

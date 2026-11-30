@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "606365eb4e1132cc0088d05f36bbc18e85bb2034",
+  "upload_run": 46389627624,
+  "download_run": 46391734906,
+  "download_harness_sha": "399552e3c3e913f87a5ba3e1f32be8acb38c4365",
+  "result": "PARTIAL_UPLOAD_INTERNAL_LOSS_DOWNLOAD_EXACT",
+  "artifact_verified": true,
+  "all_18_tcp_bytes_sha_eof_exact": true,
+  "all_netem_drops_zero": true,
+  "scope": "WinXDP hosted Windows plus WSL Linux, single TCP, 120s, 400ms added RTT, no loss/jitter injection, MTU1460, no rotation. Separate VM per scenario; only within H2634 pairs compare performance. H2635 both endpoints frozen H2634.",
+  "upload_metric_order": [
+    "mbps",
+    "windows_cpu_s_per_gib",
+    "middle_sent_bytes",
+    "middle_retrans_bytes",
+    "middle_retrans_segments",
+    "middle_rto",
+    "win_ingress_full",
+    "linux_ingress_full"
+  ],
+  "h2634_pairs": [
+    {
+      "mode": "normalup",
+      "artifact": 15365705290,
+      "sha256": "e0a141b7000754fa4c0d33ddce6173736eeb5f85fbf80cbbf14a6e7483f68150",
+      "baseline": [
+        431.16,
+        13.09,
+        6567332720,
+        309627758,
+        231585,
+        2,
+        12413,
+        184241
+      ],
+      "candidate": [
+        597.01,
+        11.83,
+        8816216847,
+        217041677,
+        162336,
+        0,
+        5018,
+        151594
+      ]
+    },
+    {
+      "mode": "normaldown",
+      "artifact": 15365205493,
+      "sha256": "9f7b0bf4409ff02be6be96427d89562dc1ac9c2ec958281c4c45cde6cab9e917",
+      "baseline": [
+        269.45,
+        16.72,
+        4000579585,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "candidate": [
+        262.56,
+        16.89,
+        3907021081,
+        3369240,
+        2520,
+        0,
+        2520,
+        0
+      ]
+    },
+    {
+      "mode": "game2off",
+      "artifact": 15365525970,
+      "sha256": "0ed259da75bc6511fc962e119d3293e57d21a5c17870285c61e5d33ce48a8fa1",
+      "baseline": [
+        208.43,
+        17.98,
+        3420114464,
+        369415528,
+        279651,
+        2,
+        122,
+        null
+      ],
+      "candidate": [
+        198.54,
+        18.67,
+        3316255248,
+        382142990,
+        289288,
+        10,
+        933,
+        715396
+      ]
+    },
+    {
+      "mode": "game2fixed",
+      "artifact": 15364336021,
+      "sha256": "339f017a2945e4de2db0dd1b3893731f4f1b7d3e5213afeb3b2050fb2ce9fcf0",
+      "baseline": [
+        142.77,
+        37.16,
+        2112936772,
+        77650754,
+        59459,
+        5,
+        0,
+        null
+      ],
+      "candidate": [
+        127.03,
+        39.36,
+        1924594062,
+        96532876,
+        73916,
+        6,
+        0,
+        64218
+      ]
+    },
+    {
+      "mode": "game4off",
+      "artifact": 15363956334,
+      "sha256": "6224b0ef5f34e98b2b8f581e0a74060f746c667f58e2d9eaf2b6815e215efad5",
+      "baseline": [
+        208.75,
+        18.13,
+        3079547284,
+        49949074,
+        37812,
+        1,
+        0,
+        null
+      ],
+      "candidate": [
+        211.39,
+        19.15,
+        3102275008,
+        38401470,
+        29070,
+        1,
+        0,
+        145203
+      ]
+    },
+    {
+      "mode": "game4fixed",
+      "artifact": 15365090784,
+      "sha256": "6d6f958098c5e3676dd223c8f1facb37cc52f008a646d145c590eb752165f8ba",
+      "baseline": [
+        105.33,
+        55.65,
+        1569386074,
+        62713432,
+        48020,
+        6,
+        0,
+        null
+      ],
+      "candidate": [
+        81.19,
+        59.93,
+        1267768786,
+        65707472,
+        50313,
+        6,
+        0,
+        45749
+      ]
+    },
+    {
+      "mode": "game4credit",
+      "artifact": 15364311854,
+      "sha256": "07163873021d6c2f917febf028114210f20c8be6cf39ba98010439308de49078",
+      "baseline": [
+        220.65,
+        17.65,
+        3287987942,
+        51492580,
+        38980,
+        3,
+        0,
+        190150
+      ],
+      "candidate": [
+        205.41,
+        17.78,
+        3108389975,
+        75514965,
+        57165,
+        8,
+        0,
+        263546
+      ]
+    }
+  ],
+  "download_metric_order": [
+    "mbps",
+    "app_bytes",
+    "windows_cpu_s_per_gib",
+    "middle_sent_bytes",
+    "middle_retrans_bytes",
+    "middle_retrans_segments",
+    "middle_rto",
+    "win_ingress_full",
+    "linux_ingress_full",
+    "eth0_netem_bytes",
+    "eth0_netem_packets",
+    "winxdp_rx_drops"
+  ],
+  "h2635_download": [
+    {
+      "mode": "fixed",
+      "artifact": 15365431178,
+      "sha256": "32b8525271942fe80f8741b6e75a9074c5bc73ded1207fc7a78e082fc582b0a8",
+      "metrics": [
+        203.17957485714285,
+        3040804864,
+        21.341149593741246,
+        3040951718,
+        146853,
+        111,
+        0,
+        111,
+        0,
+        7471182405,
+        5085498,
+        0
+      ]
+    },
+    {
+      "mode": "auto",
+      "artifact": 15365221251,
+      "sha256": "762a6867585cbdb9c9ca7865db813a94bedfed2755f233f8ba1bb3ad589042a4",
+      "metrics": [
+        256.0273664,
+        3825008640,
+        15.654313372740512,
+        3825008641,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7231258023,
+        4924436,
+        0
+      ]
+    },
+    {
+      "mode": "game2fixed",
+      "artifact": 15364126760,
+      "sha256": "1efe01067cfeb2f864b93f9ddd998b259a363c91575508e53c43c432220aa3be",
+      "metrics": [
+        110.29630826666667,
+        1663762432,
+        36.97766573443101,
+        1663783329,
+        20896,
+        16,
+        0,
+        0,
+        349,
+        8440323843,
+        5754074,
+        0
+      ]
+    },
+    {
+      "mode": "game4fixed",
+      "artifact": 15364666989,
+      "sha256": "c1e9331e5b84a7baa02f5f3bc0e48e881d1fe0512037146812c44699262721cc",
+      "metrics": [
+        48.74180403809524,
+        755171328,
+        76.71335589690185,
+        755171329,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7381188780,
+        5055231,
+        0
+      ]
+    }
+  ],
+  "auto_requested_applied_profiles": [
+    5,
+    4,
+    3
+  ],
+  "limits": "Game lane ingress counts are attempts, not unique loss; missing prior counters null. Game4credit candidate first C then baseline B. Normal upload improved but still internal loss; Game4credit regression, do not qualify. H2635 zero/low forward TCP loss does not establish sole throughput bottleneck. No physical NIC qualification. No TCP core, FEC or TLS contract changes.",
+  "pending": {
+    "source": "dbedadbc67b64b3662770f5b655f3792ea787058",
+    "run": 46393243590,
+    "scope": "Windows full-stage yield; three upload pairs pending; source feature-impact formatting failed, documentation corrected separately."
+  }
+}
