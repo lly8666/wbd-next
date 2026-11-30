@@ -27,7 +27,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "b01855bafc7650bf52fd4859ae191dd4a7d8aa72",
+      "result_blob": "d00f494d141b960e47d7a42c05da7256842c73a1",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -328,6 +328,34 @@
         {
           "find": "\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),",
           "replace": "\t\t\tRotateMin:*rotateMin,RotateMax:*rotateMax,\n\t\t\tHealthIntervalSeconds:uint32(*fec2Selection.HealthKeepaliveSeconds),"
+        },
+        {
+          "find": "\t\tsplitEnable = flag.Bool(\"split-enable\", false, \"PLAN029 Rust Wintun CN IP+domain Direct/Tunnel split; next Connect only\")",
+          "replace": "\t\tsplitEnable = flag.Bool(\"split-enable\", false, \"IPv4 Direct/Tunnel split by real destination IP; next Connect only\")"
+        },
+        {
+          "find": "\t\tcnRulesFile = flag.String(\"cn-rules-file\", \"\", \"optional absolute CN domain snapshot; empty uses built-in geolocation-cn\")\n\t\tcnDomainDirect = flag.Bool(\"cn-domain-direct\", false, \"advanced CN domain FakeIP (fresh default false; legacy JSON without this key keeps old advanced behavior)\")\n",
+          "replace": ""
+        },
+        {
+          "find": "\t// 029B old saved JSON missing the new selector keeps its previous CN\n\t// FakeIP behavior. Fresh no-config CLI and new GUI profiles default false.\n\t// configfile.ApplyFile has already strictly validated the bounded JSON;\n\t// CLI explicit --cn-domain-direct=false always takes precedence.\n\tif *configPath!=\"\" {\n\t\traw,e:=os.ReadFile(*configPath);if e!=nil{return errors.New(\"config: cannot read selector migration\")}\n\t\tvar keys map[string]json.RawMessage\n\t\tif e=json.Unmarshal(raw,&keys);e!=nil{return errors.New(\"config: invalid selector migration\")}\n\t\t_,present:=keys[\"cn-domain-direct\"]\n\t\tif !present{\n\t\t\texplicit:=false\n\t\t\tflag.CommandLine.Visit(func(f *flag.Flag){if f.Name==\"cn-domain-direct\"{explicit=true}})\n\t\t\tif !explicit{*cnDomainDirect=true}\n\t\t}\n\t}\n",
+          "replace": ""
+        },
+        {
+          "find": "\tif *splitEnable && *routeMode==\"bypass-lan-cn\" && *cnRulesFile!=\"\" && !filepath.IsAbs(*cnRulesFile) {return errors.New(\"CN rule override requires an absolute --cn-rules-file; empty uses built-in snapshot\")}\n",
+          "replace": ""
+        },
+        {
+          "find": "\t\tout[\"cn-domain-direct\"]=fmt.Sprint(*cnDomainDirect) // requested next cold generation, not OS Applied\n",
+          "replace": ""
+        },
+        {
+          "find": "\t\tout[\"cn-rules-file\"]=*cnRulesFile // single source path; not per-DATA\n",
+          "replace": ""
+        },
+        {
+          "find": "SplitEnable:*splitEnable,CNDomainDirect:*cnDomainDirect,CNRulesFile:*cnRulesFile,",
+          "replace": "SplitEnable:*splitEnable,"
         }
       ]
     },
@@ -363,7 +391,7 @@
       "kind": "replace",
       "path": "windows/gui/fields.json",
       "original_blob": "eab96b7a72a2ee46175c27e0b846b9f787768a38",
-      "result_blob": "e20b93072b007fd65372bc49d461c49d4ed8c9cb",
+      "result_blob": "e30e502a49d13d93d8b69b4f501ce21dce233cae",
       "patches": [
         {
           "find": "  \"fec-mode\": [",
@@ -504,6 +532,30 @@
         {
           "find": "CN模式启用时必填本文件夹内的相对规则路径，例如 data/cn-rules.txt；不识别加密DNS/SNI，不可用旧CI环境变量代替",
           "replace": "留空使用内置 geolocation-cn；可手动更新或导入本地规则文件，重连生效；不识别加密DNS/SNI"
+        },
+        {
+          "find": "  \"cn-domain-direct\": [\n    \"网络\",\n    \"高级CN域名分流（FakeIP）\",\n    \"默认关闭：CN域名真实A不造FakeIP，业务只按目的中国IPv4走Direct；开启后CN域名FakeIP可直连海外CDN。旧配置缺键保留开启，重连生效\"\n  ],\n  \"cn-rules-file\": [\n    \"网络\",\n    \"CN 域名规则（便携相对文件）\",\n    \"留空使用内置 geolocation-cn；可手动更新或导入本地规则文件，重连生效；不识别加密DNS/SNI\"\n  ],\n",
+          "replace": ""
+        },
+        {
+          "find": "默认局域网与中国 IPv4 直连；DNS 劫持优先于分流",
+          "replace": "启用分流后按真实目的 IPv4 判断；国内域名解析到境外 IP 仍走隧道"
+        },
+        {
+          "find": "直连 DNS（服务器地址/中国域名）",
+          "replace": "直连 DNS（服务器地址解析）"
+        },
+        {
+          "find": "隧道 DNS（其他域名）",
+          "replace": "隧道 DNS（业务域名）"
+        },
+        {
+          "find": "启用 Rust CN 双出口分流",
+          "replace": "启用真实 IP 分流"
+        },
+        {
+          "find": "关闭仍保留原Rust隧道和公共DNS及startup-padding，不分配Direct/FakeIP资源；开启后按route-mode作IP分流。CN域名默认仅选择直连DNS，高级FakeIP需另开；Game2/4在FEC关闭或固定档已验CN分流。重连生效",
+          "replace": "关闭：全部业务走隧道。开启：按下方 IPv4 分流策略和中国 IP 表判断；DNS 返回真实地址，不按域名决定业务出口。重连生效"
         }
       ]
     },
@@ -511,7 +563,7 @@
       "kind": "replace",
       "path": "windows/gui/MainForm.cs",
       "original_blob": "6cbb0d782122afe1a0bcb0bb3855fff7fcf7d182",
-      "result_blob": "f3321c616dee926e2f941dfd79538a1c316b1bae",
+      "result_blob": "ba9240616279b3b836a285d9398d043140711310",
       "patches": [
         {
           "find": "f.Key == \"fec-mode\" ||",
@@ -768,6 +820,14 @@
         {
           "find": "\t\t\tstring config=store.InRoot(\"data/active.json\");\n\t\t\tawait session.StopAsync();\n\t\t\tif (File.Exists(store.InRoot(\"data/network-state.json\")) || File.Exists(store.InRoot(\"data/network-state.json.n4-owned-wal\"))) await RecoverAsync();\n\t\t\tawait session.ValidateAsync(config);\n\t\t\tShowState(\"服务端地址已更新 · 正在重新连接\"); connectedId=id;",
           "replace": "\t\t\tstring config=store.InRoot(\"data/active.json\");\n\t\t\tawait session.StopAsync();\n\t\t\tif (ClientSession.HasNetworkResidue(store)) await RecoverAsync();\n\t\t\tawait session.ValidateAsync(config);\n\t\t\tShowState(\"服务端地址已更新 · 正在重新连接\"); connectedId=id;"
+        },
+        {
+          "find": "                    bar.Controls.Add(Button(\"导入中国域名表\", () => Try(ImportCNDomainDialog)));\n                    bar.Controls.Add(Button(\"手动更新域名表\", async () => await RunAsync(UpdateCNDomainAsync)));\n                    bar.Controls.Add(Button(\"使用内置域名表\", () => Try(() => { editors[\"cn-rules-file\"].Text = \"\"; SaveEditor(); Enqueue(\"已选择内置中国域名表，重连后生效。\"); })));\n",
+          "replace": ""
+        },
+        {
+          "find": "        void ImportCNDomainDialog() {\n            using (var d = new OpenFileDialog { Filter = \"中国域名规则 (*.txt)|*.txt|所有文件 (*.*)|*.*\", RestoreDirectory = true }) if (d.ShowDialog(this) == DialogResult.OK) {\n                string rel = \"data/cn-rules-\" + editing.Id + \".txt\";\n                store.WriteAtomic(rel, PortableStore.ReadBounded(d.FileName));\n                editors[\"cn-rules-file\"].Text = rel; SaveEditor(); Enqueue(\"域名表已导入，重连后生效。\");\n            }\n        }\n        public async Task UpdateCNDomainAsync() {\n            string target = store.InRoot(\"data/cn-domains-updated.txt\");\n            var info = new ProcessStartInfo(store.InRoot(\"wbd-client.exe\"), \"--update-cn-domains \" + ClientSession.Quote(target)) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = store.Root, RedirectStandardOutput = true, RedirectStandardError = true };\n            using (var p = Process.Start(info)) {\n                Task<string> err = p.StandardError.ReadToEndAsync(), output = p.StandardOutput.ReadToEndAsync();\n                await Task.Run(() => { if (!p.WaitForExit(60000)) { p.Kill(); throw new IOException(\"更新超时，保留原域名表。\"); } });\n                if (p.ExitCode != 0) throw new IOException(\"更新失败，保留原域名表。\" + await err);\n                Enqueue(await output);\n            }\n            editors[\"cn-rules-file\"].Text = \"data/cn-domains-updated.txt\"; SaveEditor(); Enqueue(\"中国域名表已更新，重连后生效。\");\n        }\n",
+          "replace": ""
         }
       ]
     },
@@ -775,7 +835,7 @@
       "kind": "replace",
       "path": "windows/gui/GuiTests.cs",
       "original_blob": "d0e4f6d003a9381738d959fff6b7aa1e00517957",
-      "result_blob": "581e11067dd341cce6db07c895cfcd3112322baa",
+      "result_blob": "d53d7ab2dcac1409445b3e3fab36cec1207a3b43",
       "patches": [
         {
           "find": "{\"fec-mode\",\"legacy\"}",
@@ -960,6 +1020,10 @@
         {
           "find": "                    try { Wait(form.DisconnectAsync()); } catch (IOException) { uiDenied = true; }\n                    Assert(uiDenied && File.Exists(sidecar),\n                        \"GUI never paints disconnected while orphan owned route intent remains\");\n                    File.Delete(sidecar);\n                    Wait(form.DisconnectAsync()); Assert(!fake.Active, \"GUI disconnect completes\");",
           "replace": "                    try { Wait(form.DisconnectAsync()); } catch (IOException) { uiDenied = true; }\n                    Assert(uiDenied && File.Exists(sidecar),\n                        \"GUI reports unresolved network recovery separately from stopped client\");\n                    File.Delete(sidecar);\n                    Wait(form.DisconnectAsync()); Assert(!fake.Active, \"GUI disconnect completes\");"
+        },
+        {
+          "find": "                    // Every 028 native supported GUI mode is checked by the",
+          "replace": "                    var retiredImport = new Dictionary<string, object>(p.Values);\n                    retiredImport[\"cn-domain-direct\"]=true; retiredImport[\"cn-rules-file\"]=\"data/old-cn.txt\";\n                    var oldValues = new Dictionary<string, object>(p.Values);\n                    store.ImportValues(p, retiredImport);\n                    Assert(!p.Values.ContainsKey(\"cn-domain-direct\") && !p.Values.ContainsKey(\"cn-rules-file\"), \"retired FakeIP fields removed on import\");\n                    var realIPConfig=store.Effective(p);\n                    Assert(!realIPConfig.ContainsKey(\"cn-domain-direct\") && !realIPConfig.ContainsKey(\"cn-rules-file\"), \"retired fields absent from actual CLI config\");\n                    p.Values=oldValues;\n                    // Every 028 native supported GUI mode is checked by the"
         }
       ]
     },
@@ -967,7 +1031,7 @@
       "kind": "replace",
       "path": "docs/PARAMETERS.json",
       "original_blob": "49bac68aaa1b5bbce001d009db2ded16b7f09192",
-      "result_blob": "cc8f13126c25451e6c8106dd8545c40beb120052",
+      "result_blob": "f25ad3afce375a382272799e1fd03086343bc4a1",
       "patches": [
         {
           "find": "      \"fec-parity\": {",
@@ -1038,6 +1102,14 @@
         {
           "find": "        \"help\": \"absolute owned CN domain rule snapshot for cold split startup; no hot update\",",
           "replace": "        \"help\": \"optional absolute CN domain snapshot; empty uses built-in geolocation-cn; reconnect after manual update\","
+        },
+        {
+          "find": "      \"cn-domain-direct\": {\n        \"type\": \"Bool\",\n        \"default_expression\": \"false\",\n        \"help\": \"advanced CN FakeIP; fresh profile false, existing saved JSON missing key migrates to true; reconnect to apply\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },\n      \"cn-rules-file\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"\\\"\",\n        \"help\": \"optional absolute CN domain snapshot; empty uses built-in geolocation-cn; reconnect after manual update\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },\n",
+          "replace": ""
+        },
+        {
+          "find": "explicit PLAN029 native Rust CN IP+domain split; default off; next connect; Game2/4 CN split scoped native PASS with FEC off/fixed; Game startup padding off/tls/flows uses authenticated Rust V5 cold attach",
+          "replace": "real destination IPv4 split; default off; next connect; DNS returns actual addresses"
         }
       ]
     },
@@ -1311,9 +1383,29 @@
         {
           "find": "                }\n                process.WaitForExit();\n                if (process.ExitCode != 0)\n                    throw new IOException(\"原始客户端异常退出；不能宣称驱动或 owned 网络已经清理。\");\n                if (nativeApplied && !nativeStopped)\n                    throw new IOException(\"已 Applied 的原生 Windows 网络缺少真实 WAL CAS/Rust Stop 回执，拒绝显示已断开。\");\n                string owned = store.InRoot(\"data/network-state.json\");\n                if (File.Exists(owned) || File.Exists(owned+\".n4-owned-wal\") || File.Exists(owned+\".n4-owned-wal.routes\") || File.Exists(owned+\".routes\"))\n                    throw new IOException(\"客户端已退出但 owned 网络 WAL 仍存在；请执行原生恢复，不允许假报断开。\");\n                process.Dispose(); process = null;\n            } finally { gate.Release(); }\n        }",
           "replace": "                }\n                process.WaitForExit();\n                int exitCode=process.ExitCode;\n                bool missingStop=nativeApplied && !nativeStopped;\n                process.Dispose(); process=null;\n                nativeApplied=nativeStopped=false;\n                if (exitCode!=0 || missingStop) {\n                    if (Line!=null) Line(\"客户端进程已退出（退出码 \"+exitCode+\"）；将检查并恢复残留网络状态。\");\n                }\n            } finally { gate.Release(); }\n        }"
+        },
+        {
+          "find": "MigrateCNDomainDirect(prev.Values);",
+          "replace": "RemoveRetiredDomainSettings(prev.Values);"
+        },
+        {
+          "find": "MigrateCNDomainDirect(values);",
+          "replace": "RemoveRetiredDomainSettings(values);"
+        },
+        {
+          "find": "        // Only pre-029B saved profiles and imported JSON without this key\n        // migrate to advanced CN. NewProfile populates canonical false.\n        // Never silently turn an explicit false into FakeIP.\n        static void MigrateCNDomainDirect(Dictionary<string, object> values) {\n            if (!values.ContainsKey(\"cn-domain-direct\")) values[\"cn-domain-direct\"]=true;\n        }\n",
+          "replace": "        // Strip retired selectors on profile load/import; never forward them to the client.\n        static void RemoveRetiredDomainSettings(Dictionary<string, object> values) {\n            values.Remove(\"cn-domain-direct\");\n            values.Remove(\"cn-rules-file\");\n        }\n"
+        },
+        {
+          "find": "            string cnRules = Convert.ToString(values[\"cn-rules-file\"]);\n            if (cnRules.Length > 0) values[\"cn-rules-file\"] = InRoot(cnRules);\n",
+          "replace": ""
+        },
+        {
+          "find": "            // Import external CN snapshots into an owned portable source;\n            // active readers use the original generation snapshot and\n            // will not hot-migrate existing flows on a later profile edit.\n            object cnRulesField;\n            string cnRules = p.Values.TryGetValue(\"cn-rules-file\", out cnRulesField)\n                ? Convert.ToString(cnRulesField) : \"\";\n            if (cnRules.Length > 0 && Path.IsPathRooted(cnRules)) {\n                CheckPath(cnRules);\n                string text = ReadBounded(cnRules);\n                string rel = \"data/cn-rules-\" + p.Id + \".txt\";\n                WriteAtomic(rel, text); p.Values[\"cn-rules-file\"] = rel;\n            }\n",
+          "replace": ""
         }
       ],
-      "result_blob": "fa53081c43baaa0ed271beb1c676a0302d3259e5"
+      "result_blob": "a1219162920f1a25add0b41fba543cf974c563b0"
     },
     {
       "kind": "create",
