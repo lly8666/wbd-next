@@ -48,7 +48,13 @@ def case(k):
     try:
         h.shape(False)
         # No origin cap, and identical fq discipline on the two endpoint WANs.
-        ns(h.T,"tc","qdisc","replace","dev","app0","root","fq")
+        # h.make() installed fq maxrate 50mbit. Replacing the same kind
+        # can preserve unspecified attributes; destroy and create a fresh fq.
+        row["origin_qdisc_before_reset"]=ns(h.T,"tc","-s","qdisc","show","dev","app0")
+        ns(h.T,"tc","qdisc","del","dev","app0","root")
+        ns(h.T,"tc","qdisc","add","dev","app0","root","fq")
+        row["origin_qdisc_after_reset"]=ns(h.T,"tc","-s","qdisc","show","dev","app0")
+        assert "qdisc fq " in row["origin_qdisc_after_reset"] and not re.search(r"\bmaxrate\b",row["origin_qdisc_after_reset"]),row["origin_qdisc_after_reset"]
         for endpoint in (h.C,h.S):ns(endpoint,"tc","qdisc","replace","dev","wan0","root","fq")
         common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",O/"route-key.hex","--mode","normal","--outer-mtu","1460"]
         env=["env","LD_LIBRARY_PATH="+str(bundle)]

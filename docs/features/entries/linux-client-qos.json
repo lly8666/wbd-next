@@ -31,7 +31,8 @@
     "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ADMISSION-TEST-FIX.md",
     "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-RUNTIME-REVIEW.md",
     "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ABBA-CLOSEOUT.md",
-    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-SCOPED-ACCEPTANCE.md"
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-SCOPED-ACCEPTANCE.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-WEAK-CAP-CORRECTION.md"
   ],
   "verification": [
     {
@@ -96,6 +97,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
       "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-WEAK-AND-BASELINE-ACCEPTANCE.json"
+    },
+    {
+      "platform": "linux/aarch64",
+      "scope": "Prior weak exact delivery valid, uncapped capacity inference not qualified because same-kind origin fq replace may retain 50M maxrate; targeted frozen rerun pending",
+      "status": "NOT_RUN",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-WEAK-CAP-CORRECTION.md"
     }
   ],
   "limitations": [
