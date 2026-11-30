@@ -1,0 +1,273 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "129bd68cbec92b436f4bc0378e658db664dbdf2b",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "runs": {
+    "native": 46325391218,
+    "wsl": 46325391228
+  },
+  "scope": "Six native ARM product receipts and four WSL frozen x86 diagnostic receipts; raw CRC/SHA verified; historical H2604 one order included for comparison; no production acceptance",
+  "native_sources": {
+    "PRE": "1c207414ad859dc05c4d481e1570171f34861176",
+    "MERGED": "61347383504b1b4d1e6d868dabbce166f01980c0",
+    "POST": "f3cbdccc9b66d3df109d0374fa2be85946b873ea"
+  },
+  "artifacts": [
+    {
+      "id": 15336162487,
+      "sha256": "e698f295198aa1ae721fae01fa6176fec6311fe856945407c9f2a8899150fce1",
+      "crc_ok": true
+    },
+    {
+      "id": 15336446398,
+      "sha256": "25b5ded762c9871385e2347202662a8abe344900da66e3fe13f6d2ab11bb90cb",
+      "crc_ok": true
+    },
+    {
+      "id": 15335542738,
+      "sha256": "e1ea86551d2fc44d90a0967092bcbe2d4fb6d475c3319cc970a0ebd44505dda2",
+      "crc_ok": true
+    },
+    {
+      "id": 15336590185,
+      "sha256": "f5b8ff3627e168b9ffe771e084c6642ab4b1910225daaf3fcaf42710d5acea19",
+      "crc_ok": true
+    },
+    {
+      "id": 15335892051,
+      "sha256": "611bbffda965107cf4436dccea296314c350e1cbfd5a9e9a399f4ce93797b703",
+      "crc_ok": true
+    },
+    {
+      "id": 15335577644,
+      "sha256": "4417b2d77c95ffbab376f6cc76196f0d1f79c95bbb1835c05cd2832daa88a4a5",
+      "crc_ok": true
+    },
+    {
+      "id": 15336165697,
+      "sha256": "7caf892ad649b471277aa4e1caa6a0eb87f1b01d9933c929b4b541ab57343c56",
+      "crc_ok": true
+    },
+    {
+      "id": 15335821226,
+      "sha256": "33fc6139a56e3a8bd2f534985e48a11f76eadcd6633215ae4c26d1af30e9c4a0",
+      "crc_ok": true
+    }
+  ],
+  "native_rows": [
+    {
+      "group": "m2",
+      "arm": "MERGED",
+      "mbps": 139.38799279939565,
+      "bytes": 3170238464,
+      "cpu": 40.558647207177415,
+      "window30_mbps": [
+        110.83,
+        139.33,
+        140.96,
+        158.77,
+        177.35,
+        111.48
+      ],
+      "client_full": 96,
+      "server_full": 0,
+      "hash_match": true,
+      "eof": true,
+      "stop": true,
+      "retired": true,
+      "independent_server_result_match": true,
+      "path_valid": true
+    },
+    {
+      "group": "m2",
+      "arm": "POST",
+      "mbps": 175.76648642911223,
+      "bytes": 4015652864,
+      "cpu": 36.771349675229295,
+      "window30_mbps": [
+        120.39,
+        188.65,
+        208.8,
+        172.94,
+        191.64,
+        182.43
+      ],
+      "client_full": 216,
+      "server_full": 0,
+      "hash_match": true,
+      "eof": true,
+      "stop": true,
+      "retired": true,
+      "independent_server_result_match": true,
+      "path_valid": true
+    },
+    {
+      "group": "m2",
+      "arm": "PRE",
+      "mbps": 167.97057367212292,
+      "bytes": 3840278528,
+      "cpu": 38.17937813577255,
+      "window30_mbps": [
+        144.64,
+        212.84,
+        145.05,
+        149.32,
+        182.83,
+        176.67
+      ],
+      "client_full": 0,
+      "server_full": 0,
+      "hash_match": true,
+      "eof": true,
+      "stop": true,
+      "retired": true,
+      "independent_server_result_match": true,
+      "path_valid": true
+    },
+    {
+      "group": "m3",
+      "arm": "POST",
+      "mbps": 169.3455706419343,
+      "bytes": 3871014912,
+      "cpu": 40.064756293700384,
+      "window30_mbps": [
+        112.64,
+        152.63,
+        189.82,
+        193.14,
+        187.43,
+        181.86
+      ],
+      "client_full": 210,
+      "server_full": 0,
+      "hash_match": true,
+      "eof": true,
+      "stop": true,
+      "retired": true,
+      "independent_server_result_match": true,
+      "path_valid": true
+    },
+    {
+      "group": "m3",
+      "arm": "PRE",
+      "mbps": 92.88597353303157,
+      "bytes": 2114322432,
+      "cpu": 47.41213315975451,
+      "window30_mbps": [
+        46.97,
+        63.7,
+        107.55,
+        120.22,
+        101.93,
+        118.12
+      ],
+      "client_full": 0,
+      "server_full": 0,
+      "hash_match": true,
+      "eof": true,
+      "stop": true,
+      "retired": true,
+      "independent_server_result_match": true,
+      "path_valid": true
+    },
+    {
+      "group": "m3",
+      "arm": "MERGED",
+      "mbps": 123.9179173190967,
+      "bytes": 2823225344,
+      "cpu": 44.34964228510411,
+      "window30_mbps": [
+        64.07,
+        125.83,
+        137.52,
+        140.26,
+        129.82,
+        150.52
+      ],
+      "client_full": 0,
+      "server_full": 0,
+      "hash_match": true,
+      "eof": true,
+      "stop": true,
+      "retired": true,
+      "independent_server_result_match": true,
+      "path_valid": true
+    }
+  ],
+  "wsl": [
+    {
+      "loss": 0,
+      "edt": "default",
+      "mbps": 7.29111488,
+      "bare_ping_ms": 400.169,
+      "srtt_sample4_ms": 1016.405,
+      "client_full": 2001,
+      "server_full": 0,
+      "netem_drops": 0,
+      "exact": true
+    },
+    {
+      "loss": 0,
+      "edt": "off",
+      "mbps": 8.1661968,
+      "bare_ping_ms": 400.186,
+      "srtt_sample4_ms": 1003.419,
+      "client_full": 2231,
+      "server_full": 0,
+      "netem_drops": 0,
+      "exact": true
+    },
+    {
+      "loss": 1,
+      "edt": "off",
+      "mbps": 8.86869536,
+      "bare_ping_ms": 400.099,
+      "srtt_sample4_ms": 445.251,
+      "client_full": 0,
+      "server_full": 0,
+      "exact": true
+    },
+    {
+      "loss": 1,
+      "edt": "default",
+      "mbps": 5.2132304,
+      "bare_ping_ms": 400.119,
+      "srtt_sample4_ms": 538.482,
+      "client_full": 0,
+      "server_full": 0,
+      "exact": true
+    }
+  ],
+  "earlier_trace": {
+    "artifact": 15320369098,
+    "sha256": "a1c988c70a75582b4eca7f9add47f155284a75ac05a8dfa0768e93eb6725d6f4",
+    "scope": "H2602 WSL Linux namespaces same monotonic kernel clock; matched main flow port39109→5400",
+    "data_m4_to_peer_seconds": [
+      1.292223,
+      3.200115,
+      8.197972,
+      3.941047,
+      6.516832,
+      3.095697,
+      5.481963,
+      9.108519,
+      2.182878,
+      5.471338,
+      8.04629,
+      2.917612
+    ],
+    "ack_emit_to_input_pairs": 596,
+    "ack_seconds": {
+      "min": 0.327369,
+      "p50": 1.070159,
+      "p95": 1.768413,
+      "p99": 2.258223,
+      "max": 2.706166
+    },
+    "limits": "Matched sampled inner seq and ACK tuple/seq/ack/TS FIFO; may include outer opportunity repair, queue residence, trace perturbation; not physical one-way propagation."
+  },
+  "decision": "H2604 apparent persistent merge regression not reproduced; POST matches PRE aggregate across three rotated groups, does not establish equivalence. WSL bare latency correct; EDT-off does not eliminate zero-loss inflated business SRTT; client ingress loss actual; identify physical/owner latency and mounted storage separately. No change of production algorithms."
+}

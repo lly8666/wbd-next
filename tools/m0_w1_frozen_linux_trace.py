@@ -9,15 +9,28 @@ TRACE=os.environ.get("WBD_W1_TRACE","1")=="1"
 LOSS=int(os.environ.get("WBD_W1_LOSS","1"))
 EDT=os.environ.get("WBD_W1_EDT","default")
 assert LOSS in (0,1) and EDT in ("default","off")
-ROOT=pathlib.Path("linux-dual-tcp-bundle").resolve()
+ROOT=pathlib.Path(os.environ.get("WBD_W1_BUNDLE","linux-dual-tcp-bundle")).resolve()
+CAPTURE=os.environ.get("WBD_W1_CAPTURE")=="1"
 SOURCE="f3cbdccc9b66d3df109d0374fa2be85946b873ea"
 m=json.loads((ROOT/"manifest.json").read_text())
 assert m["source_sha"]==SOURCE and m["architecture"]=="x86_64"
 for name in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
     assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==m["sha256"][name]
 row={"status":"INCOMPLETE","source_sha":SOURCE,"fixture_sha":os.environ["GITHUB_SHA"],"duration":40,
-     "loss_pct":LOSS,"edt":EDT,"delay_ms_each":200,"jitter_ms":0,"offer_mbps":250,"scope":"native Linux TUN/RAW and independent veth/netem topology", "kernel":os.uname().release,"trace_enabled":TRACE}
+     "loss_pct":LOSS,"edt":EDT,"delay_ms_each":200,"jitter_ms":0,"offer_mbps":250,"scope":"native Linux TUN/RAW and independent veth/netem topology", "kernel":os.uname().release,"trace_enabled":TRACE,"capture_enabled":CAPTURE,"bundle_path":str(ROOT),"output_path":str(O)}
 server=client=origin=None
+captures=[]
+def clock_anchor():
+    before=time.monotonic_ns();real=time.time_ns();after=time.monotonic_ns()
+    return {"mono_before_ns":before,"real_ns":real,"mono_after_ns":after}
+def finish_captures():
+    for proc,path in captures:
+        if proc.poll() is None:
+            proc.send_signal(__import__("signal").SIGINT)
+            proc.wait(timeout=10)
+        if proc.returncode!=0:raise RuntimeError(f"tcpdump exit {proc.returncode}: {path}")
+        (path.with_suffix(".txt")).write_text(h.run("tcpdump","-nn","-tt","-S","-r",path))
+    captures.clear()
 target="198.18.77.2"
 port=5400
 # Real Linux inode permissions, not DrvFS chmod emulation.
@@ -53,6 +66,13 @@ try:
         (O/"ping-shaped.txt").write_text(h.ns(h.C,"ping","-n","-c","12","-i","0.2","-W","3","10.248.82.2"))
         h.save(O/"endpoint-fq.json",{ns:json.loads(h.ns(ns,"tc","-s","-j","qdisc","show","dev","wan0")) for ns in (h.C,h.S)})
     h.save(O/"qdisc-before.json",{dev:json.loads(h.ns(h.R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")})
+    if CAPTURE:
+        h.save(O/"clock-start.json",clock_anchor())
+        for ns,role in ((h.S,"server"),(h.C,"client")):
+            path=O/(role+"-outer.pcap")
+            proc=h.spawn(ns,O/(role+"-capture.log"),"tcpdump","-p","-n","-i","wan0","-s","54","-B","4096","-c","20000","-w",path,"tcp and port 443")
+            captures.append((proc,path))
+            h.until(proc,lambda role=role:"listening on" in (O/(role+"-capture.log")).read_text())
     # Invoke the exact same benchmark client function on native Linux.
     code="import json,sys;sys.path.insert(0,sys.argv[1]);from m0_winxdp_pressure_tcp import client;print(json.dumps(client(sys.argv[2],5400,sys.argv[3],40,dict(streams=1,rcvbuf=67108864,sndbuf=16777216,rate=250,direction='down'),None)))"
     raw=h.ns(h.C,sys.executable,"-c",code,str(app.parent),target,local)
@@ -60,15 +80,21 @@ try:
     origin.wait(timeout=25)
     sent=json.loads((O/"origin.log").read_text().splitlines()[-1])
     h.save(O/"qdisc-after.json",{dev:json.loads(h.ns(h.R,"tc","-s","-j","qdisc","show","dev",dev)) for dev in ("rc0","rs0")})
+    if CAPTURE:
+        h.save(O/"clock-end.json",clock_anchor())
+        finish_captures()
     h.stop(client);h.stop(server)
     cl=(O/"client.log").read_text(errors="replace");sl=(O/"server.log").read_text(errors="replace")
     stop=client.returncode==server.returncode==0 and all("WBD_DUAL_RUST_TCP_OWNER_STOP" in x and "V4_PUBLIC_SHARED_TUN_STOP" in x for x in (cl,sl))
-    exact=received["end"]=="eof" and sent["end"]=="deadline" and received["received"]==sent["sent"]>0 and received["flows"][0]["rx_sha256"]==sent["flows"][0]["tx_sha256"]
+    exact=received["end"]=="eof" and sent["end"]=="deadline" and received["received"]==sent["sent"]>0 and received["flows"][0]["rx_sha256"]==sent["flows"][0]["tx_sha256"] and received["flows"][0]["rx_end"]==sent["flows"][0]["rx_end"]=="eof"
     row.update(edt_receipts={"client":[x for x in cl.splitlines() if x.startswith("WBD_M0_TCP_EDT ")],"server":[x for x in sl.splitlines() if x.startswith("WBD_M0_TCP_EDT ")]},received=received,sent=sent,exact=exact,stop=stop,trace={"client":sum("event=ack_emit" in x for x in cl.splitlines()),"server":sum("event=ack_input" in x for x in sl.splitlines()),"rate_samples":sum("WBD_M0_RATE_SAMPLE " in x for x in sl.splitlines())})
     if exact and stop:row["status"]="MEASURED_EXACT"
 except Exception as e:
     row["error"]=repr(e)
 finally:
+    if captures:
+        try:finish_captures()
+        except Exception as e:row["capture_error"]=repr(e)
     for proc in (origin,client,server):
         if proc and proc.poll() is None:
             try:h.stop(proc)
