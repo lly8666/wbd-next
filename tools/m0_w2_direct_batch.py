@@ -12,7 +12,8 @@ STATIC=os.environ.get("WBD_W3_STATIC")=="1"
 TARGET=os.environ.get("WBD_W3_TARGET")=="1"
 BOUNDARY=os.environ.get("WBD_W3_BOUNDARY")=="1"
 DIAG=os.environ.get("WBD_W3_DIAG")=="1"
-PAIR=TARGET and not DIAG and MODE in ("fixed","auto")
+TURN_PAIR=os.environ.get("WBD_W3_TURN_PAIR")=="1"
+PAIR=TURN_PAIR or (TARGET and not DIAG and MODE in ("fixed","auto"))
 GAME_TARGET=TARGET and MODE=="game4fixed"
 MIX_TCP_RATE=1 if GAME_TARGET else 125
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
@@ -170,6 +171,7 @@ def guest():
         for i,c in enumerate(b.CASES):
             c["server_variant"]="frozen" if PAIR and i==(1 if BOUNDARY else 0) else "candidate"
     if DIAG and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
+    if TURN_PAIR:os.environ["WBD_GAME_TX_SAMPLE"]="1"
     original_start,original_close=b.start,b.close
     def route_snapshot(path):
         host=os.environ["WBD_W3_HOST"]
@@ -397,7 +399,9 @@ def windows():
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
-    if DIAG or (BOUNDARY and GAME_TARGET):
+    if TURN_PAIR:
+        order=["B","B"];rotations=[False,False]
+    elif DIAG or (BOUNDARY and GAME_TARGET):
         order=["B"];rotations=[False]
     elif TARGET:
         order=["B","B"];rotations=[False,GAME_TARGET]
@@ -410,7 +414,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75

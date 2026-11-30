@@ -27,7 +27,7 @@ permissions:
   actions: read
 jobs:
   native:
-    if: ${{ !contains(github.event.head_commit.message, '[w3-target]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[w3-target]') || contains(github.event.head_commit.message, '[w3-turn]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +62,7 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-platform --lib game_same_scope_reobservation_requires_fresh_route_never_revives_invalid
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib game_native_m4_clock_first_copied_wins
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_fec_native_m4_quanta_control_and_source_fairness_budget
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_plan028_game4_fec_shared_tun_eight_source_turn_fifo_and_cap
       - name: Retain exact native binary for performance jobs
         run: |
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
@@ -147,7 +148,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        scenario: ${{ contains(github.event.head_commit.message, '[w3-diag]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
+        scenario: ${{ contains(github.event.head_commit.message, '[w3-turn]') && fromJSON('["game4fixed"]') || contains(github.event.head_commit.message, '[w3-diag]') && fromJSON('["fixed","auto","game2fixed","game4fixed"]') || contains(github.event.head_commit.message, '[w3-target]') && fromJSON('["fixed","auto","game4fixed"]') || contains(github.event.head_commit.message, '[w3-quality]') && fromJSON('["fixed","auto"]') || fromJSON('["fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
     runs-on: windows-2025
     timeout-minutes: 55
     env:
@@ -165,8 +166,9 @@ jobs:
       WBD_W3_TARGET: ${{ contains(github.event.head_commit.message, '[w3-target]') && '1' || '0' }}
       WBD_W3_BOUNDARY: ${{ contains(github.event.head_commit.message, '[w3-boundary]') && '1' || '0' }}
       WBD_W3_DIAG: ${{ contains(github.event.head_commit.message, '[w3-diag]') && '1' || '0' }}
-      EXPECTED_BASELINE_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-boundary]') && 'a484b82f352bc098baf9bf846bad826ed6d09daf' || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
-      EXPECTED_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-target]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
+      WBD_W3_TURN_PAIR: ${{ contains(github.event.head_commit.message, '[w3-turn]') && '1' || '0' }}
+      EXPECTED_BASELINE_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-turn]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || contains(github.event.head_commit.message, '[w3-boundary]') && 'a484b82f352bc098baf9bf846bad826ed6d09daf' || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
+      EXPECTED_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-turn]') && github.sha || contains(github.event.head_commit.message, '[w3-target]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
       EXPECTED_PRODUCT_SHA: 6c2aff0c14be467146de78e39b5719a5f2097542
       WBD_W2_REAL_IP_SMOKE: '1'
     steps:
@@ -199,11 +201,13 @@ jobs:
           python tools/test_m0_winxdp_pressure_tcp_drain.py
           if($LASTEXITCODE -ne 0){throw 'TCP fixture drain regression'}
       - name: Fetch exact frozen Linux product
-        if: ${{ (contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-diag]') && matrix.scenario != 'game4fixed') || (!contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-quality]') && !startsWith(matrix.scenario, 'game')) }}
+        if: ${{ contains(github.event.head_commit.message, '[w3-turn]') || (contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-diag]') && matrix.scenario != 'game4fixed') || (!contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-quality]') && !startsWith(matrix.scenario, 'game')) }}
         shell: bash
         run: |
           set -euo pipefail
-          if test "$WBD_W3_BOUNDARY" = 1;then
+          if test "$WBD_W3_TURN_PAIR" = 1;then
+            run=46363447724; artifact=15350799401; source="$EXPECTED_BASELINE_LINUX_SHA"
+          elif test "$WBD_W3_BOUNDARY" = 1;then
             run=46360186672; artifact=15350148405; source="$EXPECTED_BASELINE_LINUX_SHA"
           else
             run=46265376707; artifact=15312585131; source=f3cbdccc9b66d3df109d0374fa2be85946b873ea
@@ -229,8 +233,21 @@ jobs:
           (cd linux-dual-tcp-bundle && sha256sum -c SHA256SUMS)
           python -c 'import json,os; m=json.load(open("linux-dual-tcp-bundle/manifest.json")); assert m["source_sha"]==os.environ["EXPECTED_LINUX_SHA"] and m["architecture"]=="x86_64"'
           cp linux-dual-tcp-bundle/manifest.json h2439-out/dual-server-manifest.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ contains(github.event.head_commit.message, '[w3-turn]') }}
+        with: {name: dual-tcp-native-build-x86_64, path: linux-quality-candidate}
+      - name: Stage exact H2626 candidate for same-host Game4
+        if: ${{ contains(github.event.head_commit.message, '[w3-turn]') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p linux-dual-tcp-candidate h2439-out
+          tar -xf linux-quality-candidate/bundle.tar -C linux-dual-tcp-candidate
+          (cd linux-dual-tcp-candidate && sha256sum -c SHA256SUMS)
+          python -c 'import json,os; m=json.load(open("linux-dual-tcp-candidate/manifest.json")); assert m["source_sha"]==os.environ["EXPECTED_LINUX_SHA"] and m["architecture"]=="x86_64"'
+          cp linux-dual-tcp-candidate/manifest.json h2439-out/dual-server-candidate-manifest.json
       - name: Fetch exact previously built H2622 candidate for paired and target-rate tests
-        if: ${{ contains(github.event.head_commit.message, '[w3-target]') }}
+        if: ${{ contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-turn]') }}
         shell: bash
         run: |
           set -euo pipefail
