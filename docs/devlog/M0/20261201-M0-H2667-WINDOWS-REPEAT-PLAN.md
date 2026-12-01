@@ -25,3 +25,9 @@ For every arm, retain exact business bytes/hash/EOF, Windows and WSL product CPU
 - If Normal download reproduces a large C regression in both C positions, isolate/fix the BBR state/window behavior before adoption.
 - If Fixed upload reproduces high ingress-full and retransmission, classify the full events by DATA vs ACK before changing service scheduling.
 - Do not enlarge queues, change FEC redundancy, add wait timers, or merge the BBR/owned-FEC changes based on this run alone.
+
+## Harness note
+
+The first trigger, run `46581227711`, did not reach product measurement: the WSL offline install step expected `wsl-prereqs`, but the run had neither downloaded nor reused that directory. This is a test-workflow prerequisite error, not a product failure. The two CPU-gate receipts both reported EPYC 7763; `SKIPPED_CPU` applies only to the separate H2476 CPU eligibility gate and does not itself skip W3 static measurement.
+
+The corrected trigger adds `[w3-frozen-wsl]` and reuses the pinned H2646 prerequisite bundle. Corrected run: `46582307446`. Wait for both W3 jobs to finish before drawing a product conclusion.
