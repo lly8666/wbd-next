@@ -1,4 +1,4 @@
-name: M0 H2592 merged native TCP lane continuity
+name: M0 Rust TCP Windows qualification and lane continuity
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -20,6 +20,7 @@ on:
       - 'tools/m0_w2_direct_batch.py'
       - 'tools/m0_dual_tcp_lane_*.py'
       - '.github/workflows/qa-m0-dual-rust-tcp-core.yml'
+      - 'tools/m0_dual_tcp_symmetric_matrix.py'
       - '.github/workflows/qa-m0-dual-tcp-arm-linux-parity.yml'
       - '.github/workflows/qa-m0-dual-tcp-arm-ajja.yml'
       - '.github/workflows/qa-m0-dual-tcp-arm-jaaj.yml'
@@ -29,11 +30,11 @@ permissions:
   actions: read
 jobs:
   native:
-    if: ${{ !contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]'))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ contains(github.event.head_commit.message, '[w3-platform-ab]') && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"}]') || fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') }}
+        include: ${{ (contains(github.event.head_commit.message, '[w3-platform-ab]') || contains(github.event.head_commit.message, '[w3-symmetric-matrix]')) && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"}]') || fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
@@ -142,7 +143,7 @@ jobs:
           if-no-files-found: error
 
   windows-ready-build:
-    if: ${{ !contains(github.event.head_commit.message, '[w3-frozen-duplex]') && contains(github.event.head_commit.message, '[w3-win-ready]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && contains(github.event.head_commit.message, '[w3-win-ready]')) }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -225,68 +226,8 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: winxdp-current-ab-build, path: 'xdp-build/', if-no-files-found: error, retention-days: 30}
 
-  linux-symmetric-matrix:
-    needs: native
-    if: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && needs.native.result == 'success' }}
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        include: ${{ fromJSON('[{"scene":"normalup","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"up","loss":0},{"scene":"normalup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"up","loss":5},{"scene":"normaldown","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"down","loss":0},{"scene":"normaldown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"down","loss":5},{"scene":"fixedup","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"up","loss":0},{"scene":"fixedup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"up","loss":5},{"scene":"fixeddown","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"down","loss":0},{"scene":"fixeddown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"down","loss":5}]') }}
-    runs-on: ${{ matrix.runner }}
-    name: Linux ${{ matrix.arch }} ${{ matrix.scene }}
-    timeout-minutes: 25
-    env:
-      GH_TOKEN: ${{ github.token }}
-      BASELINE_SOURCE: 0c405022ad4ecec9b32b5bce16949b1fbf49b068
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: dual-tcp-native-build-${{ matrix.arch }}
-          path: candidate
-      - name: Verify frozen baseline and candidate native product
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = "${{ matrix.arch }}"
-          arch="$(uname -m)"
-          artifact=15439153185
-          if test "$arch" = aarch64; then artifact=15438763830; fi
-          test "$(gh run view 46546917414 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$BASELINE_SOURCE"
-          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46546917414/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-'"$arch"'" and .expired==false) | .id')" = "$artifact"
-          gh run download 46546917414 -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-$arch" -D baseline
-          mkdir -p linux-matrix-baseline linux-matrix-candidate dual-tcp-out
-          tar -xf baseline/bundle.tar -C linux-matrix-baseline
-          tar -xf candidate/bundle.tar -C linux-matrix-candidate
-          for pair in "linux-matrix-baseline:$BASELINE_SOURCE" "linux-matrix-candidate:$GITHUB_SHA"; do
-            dir="${pair%%:*}"; sha="${pair#*:}"
-            (cd "$dir" && sha256sum -c SHA256SUMS)
-            python3 -c 'import json,sys,platform; m=json.load(open(sys.argv[1]+"/manifest.json")); assert m["source_sha"]==sys.argv[2] and m["architecture"]==platform.machine()' "$dir" "$sha"
-            cp "$dir/manifest.json" "dual-tcp-out/$dir-manifest.json"
-          done
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
-          python3 -m py_compile tools/m0_dual_tcp_symmetric_matrix.py
-      - name: Actual paired application upload or download over native Linux
-        run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$BASELINE_SOURCE" DUAL_TCP_OUT=dual-tcp-out DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_LOSS="${{ matrix.loss }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
-      - name: Retain receipts
-        if: always()
-        run: |
-          if test -d dual-tcp-out;then
-            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
-            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
-          fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: h2649-linux-${{ matrix.arch }}-${{ matrix.scene }}
-          path: dual-tcp-out/
-          if-no-files-found: error
-
   wsl-prereq-bundle:
-    if: ${{ contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-frozen-wsl]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[w3-arm-only]') && (contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-frozen-wsl]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -315,7 +256,7 @@ jobs:
 
   w3-static:
     needs: [native, windows-ready-build, wsl-prereq-bundle]
-    if: ${{ always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || (!contains(github.event.head_commit.message, '[w3-win-ready]') && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped')) }}
+    if: ${{ always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || (!contains(github.event.head_commit.message, '[w3-win-ready]') && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
     strategy:
       fail-fast: false
       max-parallel: 6
@@ -353,13 +294,13 @@ jobs:
       WBD_W3_DIAG: ${{ contains(github.event.head_commit.message, '[w3-diag]') && '1' || '0' }}
       WBD_W3_TURN_PAIR: ${{ contains(github.event.head_commit.message, '[w3-turn]') && '1' || '0' }}
       WBD_W3_TURN_REPEAT: ${{ contains(github.event.head_commit.message, '[w3-turn-repeat]') && '1' || '0' }}
-      EXPECTED_BASELINE_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && '0c405022ad4ecec9b32b5bce16949b1fbf49b068' || contains(github.event.head_commit.message, '[w3-profile-screen]') && '15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8' || contains(github.event.head_commit.message, '[w3-duplex-profile]') && 'e5a714cdff14f122b5341286cd106210e4cb8b28' || contains(github.event.head_commit.message, '[w3-origin-write]') && 'e5a714cdff14f122b5341286cd106210e4cb8b28' || contains(github.event.head_commit.message, '[w3-linux-service]') && '606365eb4e1132cc0088d05f36bbc18e85bb2034' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '0a6a903ca4ef70caf70871ab7eb81c210a36788d' || contains(github.event.head_commit.message, '[w3-turn]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || contains(github.event.head_commit.message, '[w3-boundary]') && 'a484b82f352bc098baf9bf846bad826ed6d09daf' || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
+      EXPECTED_BASELINE_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && 'aaee223c6497bbade636988305a0ca8d79775317' || contains(github.event.head_commit.message, '[w3-profile-screen]') && '15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8' || contains(github.event.head_commit.message, '[w3-duplex-profile]') && 'e5a714cdff14f122b5341286cd106210e4cb8b28' || contains(github.event.head_commit.message, '[w3-origin-write]') && 'e5a714cdff14f122b5341286cd106210e4cb8b28' || contains(github.event.head_commit.message, '[w3-linux-service]') && '606365eb4e1132cc0088d05f36bbc18e85bb2034' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '0a6a903ca4ef70caf70871ab7eb81c210a36788d' || contains(github.event.head_commit.message, '[w3-turn]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || contains(github.event.head_commit.message, '[w3-boundary]') && 'a484b82f352bc098baf9bf846bad826ed6d09daf' || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
       EXPECTED_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[w3-platform-receipt]') && 'fd281b47a559b637ab759a36008e629961b632b3' || contains(github.event.head_commit.message, '[w3-frozen-duplex]') && '15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8' || contains(github.event.head_commit.message, '[w3-duplex-profile]') && github.sha || contains(github.event.head_commit.message, '[w3-weak-matrix]') && 'e5a714cdff14f122b5341286cd106210e4cb8b28' || contains(github.event.head_commit.message, '[w3-pace-ceiling]') && 'e5a714cdff14f122b5341286cd106210e4cb8b28' || contains(github.event.head_commit.message, '[w3-linux-service]') && github.sha || (contains(github.event.head_commit.message, '[w3-fec-down]') || contains(github.event.head_commit.message, '[w3-upload-settle]')) && '606365eb4e1132cc0088d05f36bbc18e85bb2034' || contains(github.event.head_commit.message, '[w3-win-ready]') && github.sha || (contains(github.event.head_commit.message, '[w3-saturate]') || contains(github.event.head_commit.message, '[w3-turn-repeat]')) && '00bd8fcf1d7a1c6ea461f5b9494116725b9c6d54' || contains(github.event.head_commit.message, '[w3-turn]') && github.sha || contains(github.event.head_commit.message, '[w3-target]') && '38ae99228380fcbb7d7ce31efb3a255d0e1907b8' || (contains(github.event.head_commit.message, '[w3-quality]') || startsWith(matrix.scenario, 'game')) && github.sha || 'f3cbdccc9b66d3df109d0374fa2be85946b873ea' }}
       EXPECTED_CANDIDATE_WIN_SHA: ${{ contains(github.event.head_commit.message, '[w3-platform-receipt]') && 'fd281b47a559b637ab759a36008e629961b632b3' || contains(github.event.head_commit.message, '[w3-frozen-duplex]') && '15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8' || github.sha }}
       CANDIDATE_WIN_RUN: ${{ contains(github.event.head_commit.message, '[w3-platform-receipt]') && '46451203060' || contains(github.event.head_commit.message, '[w3-frozen-duplex]') && '46422137503' || github.run_id }}
-      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && '0c405022ad4ecec9b32b5bce16949b1fbf49b068' || contains(github.event.head_commit.message, '[w3-profile-screen]') && '15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8' || contains(github.event.head_commit.message, '[w3-duplex-profile]') && '7dd067fd48b0849b1aef4579d91b3c44b70405a8' || (contains(github.event.head_commit.message, '[w3-inbox-ready]') || contains(github.event.head_commit.message, '[w3-weak-matrix]') || contains(github.event.head_commit.message, '[w3-ready-refresh]')) && '7dd067fd48b0849b1aef4579d91b3c44b70405a8' || (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-fec-down]') || contains(github.event.head_commit.message, '[w3-upload-settle]')) && '606365eb4e1132cc0088d05f36bbc18e85bb2034' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '0a6a903ca4ef70caf70871ab7eb81c210a36788d' || '6c2aff0c14be467146de78e39b5719a5f2097542' }}
-      FROZEN_WIN_RUN: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && '46546917414' || contains(github.event.head_commit.message, '[w3-profile-screen]') && '46422137503' || contains(github.event.head_commit.message, '[w3-duplex-profile]') && '46406270705' || (contains(github.event.head_commit.message, '[w3-inbox-ready]') || contains(github.event.head_commit.message, '[w3-weak-matrix]') || contains(github.event.head_commit.message, '[w3-ready-refresh]')) && '46406270705' || (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-fec-down]') || contains(github.event.head_commit.message, '[w3-upload-settle]')) && '46389627624' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '46385774820' || '46355422426' }}
-      FROZEN_WIN_ARTIFACT: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && '15439501408' || contains(github.event.head_commit.message, '[w3-profile-screen]') && '15378833891' || contains(github.event.head_commit.message, '[w3-duplex-profile]') && '15372201824' || (contains(github.event.head_commit.message, '[w3-inbox-ready]') || contains(github.event.head_commit.message, '[w3-weak-matrix]') || contains(github.event.head_commit.message, '[w3-ready-refresh]')) && '15372201824' || (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-fec-down]') || contains(github.event.head_commit.message, '[w3-upload-settle]')) && '15362647888' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '15360528442' || '15348770356' }}
+      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && 'aaee223c6497bbade636988305a0ca8d79775317' || contains(github.event.head_commit.message, '[w3-profile-screen]') && '15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8' || contains(github.event.head_commit.message, '[w3-duplex-profile]') && '7dd067fd48b0849b1aef4579d91b3c44b70405a8' || (contains(github.event.head_commit.message, '[w3-inbox-ready]') || contains(github.event.head_commit.message, '[w3-weak-matrix]') || contains(github.event.head_commit.message, '[w3-ready-refresh]')) && '7dd067fd48b0849b1aef4579d91b3c44b70405a8' || (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-fec-down]') || contains(github.event.head_commit.message, '[w3-upload-settle]')) && '606365eb4e1132cc0088d05f36bbc18e85bb2034' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '0a6a903ca4ef70caf70871ab7eb81c210a36788d' || '6c2aff0c14be467146de78e39b5719a5f2097542' }}
+      FROZEN_WIN_RUN: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && '46555893422' || contains(github.event.head_commit.message, '[w3-profile-screen]') && '46422137503' || contains(github.event.head_commit.message, '[w3-duplex-profile]') && '46406270705' || (contains(github.event.head_commit.message, '[w3-inbox-ready]') || contains(github.event.head_commit.message, '[w3-weak-matrix]') || contains(github.event.head_commit.message, '[w3-ready-refresh]')) && '46406270705' || (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-fec-down]') || contains(github.event.head_commit.message, '[w3-upload-settle]')) && '46389627624' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '46385774820' || '46355422426' }}
+      FROZEN_WIN_ARTIFACT: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && '15443662558' || contains(github.event.head_commit.message, '[w3-profile-screen]') && '15378833891' || contains(github.event.head_commit.message, '[w3-duplex-profile]') && '15372201824' || (contains(github.event.head_commit.message, '[w3-inbox-ready]') || contains(github.event.head_commit.message, '[w3-weak-matrix]') || contains(github.event.head_commit.message, '[w3-ready-refresh]')) && '15372201824' || (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-fec-down]') || contains(github.event.head_commit.message, '[w3-upload-settle]')) && '15362647888' || contains(github.event.head_commit.message, '[w3-owner-ready]') && '15360528442' || '15348770356' }}
       WBD_W2_REAL_IP_SMOKE: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -395,8 +336,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if test "$EXPECTED_BASELINE_LINUX_SHA" = 0c405022ad4ecec9b32b5bce16949b1fbf49b068;then
-            run=46546917414; artifact=15439153185; source="$EXPECTED_BASELINE_LINUX_SHA"
+          if test "$EXPECTED_BASELINE_LINUX_SHA" = aaee223c6497bbade636988305a0ca8d79775317;then
+            run=46555893422; artifact=15443831869; source="$EXPECTED_BASELINE_LINUX_SHA"
           elif test "$EXPECTED_BASELINE_LINUX_SHA" = 15dd9603e7851d7f7a7c765dd9a00ce89c6b40a8;then
             run=46422137503; artifact=15378454357; source="$EXPECTED_BASELINE_LINUX_SHA"
           elif test "$EXPECTED_BASELINE_LINUX_SHA" = e5a714cdff14f122b5341286cd106210e4cb8b28;then

@@ -3455,7 +3455,7 @@ impl Conn {
         let sample = if self.cfg.middle_sack_sample {
             let rb=self.recv_buf.as_ref().unwrap();
             let len=seg.payload.len() as u32;
-            let choose=seq_after(seg.seq,rb.nxt()) && crate::v4_rust_tcp::m0_sack_sample_seq(seg.seq);
+            let choose=crate::v4_rust_tcp::m0_sack_sample_seq(seg.seq);
             Some((rb.m0_pruned(),choose.then(||(rb.m0_retained(seg.seq,len),rb.m0_right_edge()))))
         } else { None };
         let (n,ofo) = self
@@ -4806,6 +4806,11 @@ impl Conn {
         #[cfg(feature="m0_v4_probe")]
         if !fin&&self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_seq(seq){
             crate::v4_rust_tcp::probe_record!("WBD_M0_RETRANS_TRACE event=generate seq={} len={} src={} dst={} at={:?} book_at={:?} tsval={}",v0=seq,v1=len,v2=self.cfg.local_port,v3=self.cfg.remote_port,v4=Instant::now(),v5=self.now,v6=tsval);
+        }
+        #[cfg(feature="m0_v4_probe")]
+        if !fin&&self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_sack_sample_enabled()
+            &&crate::v4_rust_tcp::m0_sack_sample_seq(seq){
+            crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=resend seq={} len={} src={} dst={} at={:?} tsval={}",v0=seq,v1=len,v2=self.cfg.local_port,v3=self.cfg.remote_port,v4=self.now,v5=tsval);
         }
         self.score.on_retransmit(seq, len, self.now, tsval);
         self.note_sent(len);

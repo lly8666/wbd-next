@@ -34,6 +34,7 @@ def main():
     import m0_dual_rust_tcp_local as h
     mode=os.environ["DUAL_MATRIX_MODE"];direction=os.environ["DUAL_MATRIX_DIRECTION"]
     loss=int(os.environ["DUAL_MATRIX_LOSS"]);platform=os.environ.get("DUAL_PLATFORM_AB")=="1";seconds=120 if platform or not loss else 180
+    trace=os.environ.get("DUAL_FEC_TRACE")=="1"
     game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
     flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile","6"] if mode=="fixed" else [])
     o=h.O;rows=[]
@@ -69,11 +70,13 @@ def main():
             identity=json.loads((root/"manifest.json").read_text())
             assert identity["source_sha"]==(os.environ["CANDIDATE_SOURCE"] if platform else (os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"])))
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
+            row["fec_trace"]=trace and arm=="C"
             if platform:row["platform_arm"]="B";row["client_platform"]="Linux x86_64 in WSL2 native namespaces"
             client=server=origin=app=None
             try:
                 shape(False)
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
+                if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
                 base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460"]
                 common=[*base_common,*flags]
                 server_common=[*base_common,"--mode","shared","--peer-persona","windows11"] if platform else common
@@ -90,6 +93,7 @@ def main():
                 origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds)
                 h.until(origin,lambda:"SOURCE_READY" in (d/"origin.log").read_text())
                 shape(True);row["qdisc_before"]=qdisc()
+                row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 before={r:cpu(p) for r,p in (("client",client),("server",server))}
                 start=time.monotonic()
                 app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds)
@@ -97,6 +101,7 @@ def main():
                 assert app.returncode==origin.returncode==0
                 row["seconds_wall"]=time.monotonic()-start
                 after={r:cpu(p) for r,p in (("client",client),("server",server))}
+                row["runner_stat_after"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 row["cpu_before"]=before;row["cpu_after"]=after
                 for r in before:assert before[r]["start_ticks"]==after[r]["start_ticks"] and before[r]["exe"]==after[r]["exe"]
                 row["product_cpu_s"]={r:(after[r]["ticks"]-before[r]["ticks"])/before[r]["hz"] for r in before}

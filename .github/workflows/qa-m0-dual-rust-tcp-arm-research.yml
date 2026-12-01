@@ -1,0 +1,155 @@
+name: M0 Rust TCP ARM64 native research
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths:
+      - 'crates/wbd-engine/src/v4_rust_tcp/**'
+      - 'crates/wbd-codec/src/path_budget.rs'
+      - 'crates/wbd-engine/src/v4_embedded_go.rs'
+      - 'crates/wbd-engine/src/v4_owner_crypto.rs'
+      - 'crates/wbd-engine/src/v4_game_public_kernel.rs'
+      - 'crates/wbd-engine/src/v4_game_lane.rs'
+      - 'r0/go_overlay/internal/v4productcli/game_linux.go'
+      - 'crates/wbd-platform/src/linux_tun_sink.rs'
+      - 'crates/wbd-platform/src/linux_raw_carrier.rs'
+      - 'crates/wbd-platform/src/linux_batch.rs'
+      - 'r0/go_overlay/assembly/manifest-plan020-m0.json'
+      - 'r0/go_overlay/internal/v4productcli/linux.go'
+      - 'tools/m0_dual_rust_tcp_*.py'
+      - 'tools/m0_winxdp_pressure_tcp.py'
+      - 'tools/m0_w2_direct_batch.py'
+      - 'tools/m0_dual_tcp_lane_*.py'
+      - '.github/workflows/qa-m0-dual-rust-tcp-arm-research.yml'
+      - 'tools/m0_dual_tcp_symmetric_matrix.py'
+      - '.github/workflows/qa-m0-dual-tcp-arm-linux-parity.yml'
+      - '.github/workflows/qa-m0-dual-tcp-arm-ajja.yml'
+      - '.github/workflows/qa-m0-dual-tcp-arm-jaaj.yml'
+      - 'tools/m0_dual_tcp_arm_linux_parity.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    if: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && !contains(github.event.head_commit.message, '[w3-win-only]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build original product on exact native ISA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dual-tcp-out
+          git rev-parse HEAD | tee dual-tcp-out/source.txt
+          uname -m | tee dual-tcp-out/arch.txt
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          python3 -m py_compile tools/m0_dual_rust_tcp_local.py tools/m0_dual_rust_tcp_app.py tools/m0_dual_tcp_weak_history_60_app.py tools/m0_dual_tcp_lane_smoke.py tools/m0_dual_tcp_lane_udp.py
+          bash tools/m0_plan029_linux_dual_native_build.sh >dual-tcp-build.log 2>&1 || { tail -n 180 dual-tcp-build.log; exit 2; }
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} dual-tcp-out/
+      - name: Native complete Rust TCP core (unchanged complexity limit)
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp
+          cargo +1.85.1 test --locked -p wbd-codec --lib path_budget
+          cargo +1.85.1 test --locked -p wbd-platform --lib game_same_scope_reobservation_requires_fresh_route_never_revives_invalid
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib game_native_m4_clock_first_copied_wins
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_fec_native_m4_quanta_control_and_source_fairness_budget
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_plan028_game4_fec_shared_tun_eight_source_turn_fifo_and_cap
+      - name: Retain exact native binary for performance jobs
+        run: |
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dual-tcp-native-build-${{ matrix.arch }}
+          path: bundle.tar
+          if-no-files-found: error
+      - name: Preserve owned evidence
+        if: always()
+        run: |
+          if test -d dual-tcp-out;then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dual-rust-tcp-normal-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dual-tcp-out/
+            dual-tcp-build.log
+          if-no-files-found: error
+
+
+  linux-symmetric-matrix:
+    needs: native
+    if: ${{ contains(github.event.head_commit.message, '[w3-symmetric-matrix]') && !contains(github.event.head_commit.message, '[w3-win-only]') && needs.native.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include: ${{ contains(github.event.head_commit.message, '[w3-fec-trace]') && fromJSON('[{"scene":"fixeddown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"down","loss":5}]') || fromJSON('[{"scene":"normalup","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"up","loss":0},{"scene":"normalup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"up","loss":5},{"scene":"normaldown","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"down","loss":0},{"scene":"normaldown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"normal","direction":"down","loss":5},{"scene":"fixedup","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"up","loss":0},{"scene":"fixedup-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"up","loss":5},{"scene":"fixeddown","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"down","loss":0},{"scene":"fixeddown-l5","runner":"ubuntu-24.04-arm","arch":"aarch64","mode":"fixed","direction":"down","loss":5}]') }}
+    runs-on: ${{ matrix.runner }}
+    name: Linux ${{ matrix.arch }} ${{ matrix.scene }}
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASELINE_SOURCE: aaee223c6497bbade636988305a0ca8d79775317
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dual-tcp-native-build-${{ matrix.arch }}
+          path: candidate
+      - name: Verify frozen baseline and candidate native product
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          arch="$(uname -m)"
+          artifact=15443831869
+          if test "$arch" = aarch64; then artifact=15443622195; fi
+          test "$(gh run view 46555893422 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$BASELINE_SOURCE"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/46555893422/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-'"$arch"'" and .expired==false) | .id')" = "$artifact"
+          gh run download 46555893422 -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-$arch" -D baseline
+          mkdir -p linux-matrix-baseline linux-matrix-candidate dual-tcp-out
+          tar -xf baseline/bundle.tar -C linux-matrix-baseline
+          tar -xf candidate/bundle.tar -C linux-matrix-candidate
+          for pair in "linux-matrix-baseline:$BASELINE_SOURCE" "linux-matrix-candidate:$GITHUB_SHA"; do
+            dir="${pair%%:*}"; sha="${pair#*:}"
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            python3 -c 'import json,sys,platform; m=json.load(open(sys.argv[1]+"/manifest.json")); assert m["source_sha"]==sys.argv[2] and m["architecture"]==platform.machine()' "$dir" "$sha"
+            cp "$dir/manifest.json" "dual-tcp-out/$dir-manifest.json"
+          done
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          python3 -m py_compile tools/m0_dual_tcp_symmetric_matrix.py
+          lscpu -J > dual-tcp-out/runner-lscpu.json
+          uname -a > dual-tcp-out/runner-kernel.txt
+          cat /proc/cpuinfo > dual-tcp-out/runner-cpuinfo.txt
+      - name: Actual paired application upload or download over native Linux
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$BASELINE_SOURCE" DUAL_TCP_OUT=dual-tcp-out DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_LOSS="${{ matrix.loss }}" DUAL_FEC_TRACE="${{ contains(github.event.head_commit.message, '[w3-fec-trace]') && '1' || '0' }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+      - name: Retain receipts
+        if: always()
+        run: |
+          if test -d dual-tcp-out;then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2649-linux-${{ matrix.arch }}-${{ matrix.scene }}
+          path: dual-tcp-out/
+          if-no-files-found: error
+

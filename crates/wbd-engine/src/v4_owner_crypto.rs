@@ -488,7 +488,26 @@ impl ProtectedBackgroundRx{
                         // Ingress admission is not OS TUN or application delivery.
                         if first.frame.get(9)==Some(&6){
                             if let Some(consume)=native_tcp.as_deref_mut(){
-                                if consume(&first.frame){receipt.native_tcp_admitted+=1;}
+                                // Reuse the existing test-only sparse sequence sample.
+                                // No new packet metadata, queue or product scheduling.
+                                #[cfg(feature="m0_v4_probe")]
+                                let sample=if crate::v4_rust_tcp::m0_sack_sample_enabled(){
+                                    let h=usize::from(first.frame[0]&15)*4;
+                                    first.frame.get(h..h+20).and_then(|tcp|{
+                                        let seq=u32::from_be_bytes(tcp[4..8].try_into().unwrap());
+                                        let len=first.frame.len().saturating_sub(h+usize::from(tcp[12]>>4)*4);
+                                        (len!=0&&crate::v4_rust_tcp::m0_sack_sample_seq(seq)).then(||(
+                                            seq,len,u16::from_be_bytes([tcp[0],tcp[1]]),
+                                            u16::from_be_bytes([tcp[2],tcp[3]]),std::time::Instant::now()))
+                                    })
+                                }else{None};
+                                let admitted=consume(&first.frame);
+                                #[cfg(feature="m0_v4_probe")]
+                                if let Some((seq,len,src,dst,at))=sample{
+                                    eprintln!("WBD_M0_FEC_SAMPLE event=handoff seq={} len={} src={} dst={} at={:?} block={} index={} recovered={} admitted={}",
+                                        seq,len,src,dst,at,first.block_id,first.index,first.recovered,admitted);
+                                }
+                                if admitted{receipt.native_tcp_admitted+=1;}
                                 else{receipt.failed+=1;}
                                 continue
                             }
