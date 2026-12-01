@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2683,
-  "checkpoint_sha": "2edfe80d4c703d81fe119e96f17c0110191a0c98",
+  "sequence": 2684,
+  "checkpoint_sha": "4253e051ff0d65f8eb56ccb94102bcf35b369356",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2683 Game2/Game4 OFF/Maximum Windows/Linux paired platform grid",
+  "current_task": "H2684 Game reserved delivery retirement race; small representative repair",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact SOURCE 2edfe80d4c703d81fe119e96f17c0110191a0c98 run 46714674659; 64 jobs, 128 planned legs, two replicas for Game2/Game4 OFF/Maximum single up/down at 0/5/10/20% GE. Check actual lane/mode, source/hash, qdisc, CPU, app bytes/hash/EOF/Stop and game owner stage receipts per runner. Fixed platform comparable scope, Normal GE20 both incomplete and GE10 Linux failure remain open. Next actual UDP first arrival/latency and mixed game compare; do not claim UDP from TCP. No generic FEC or outer protocol changes, no main merge.",
+  "next_action": "Collect exact SOURCE 4253e051ff0d65f8eb56ccb94102bcf35b369356 run 46773804693; native x86 two deterministic pending delivery tests; 6 same-host jobs, Game2 Maximum GE5 upload, Game2 OFF GE5 upload, Game4 Maximum GE10 download, two independent replicas BCCB/CBBC, frozen H2683 Win both and Linux baseline, candidate current Linux. Verify actual source/GE/bytes/hash/EOF/Stop, commit failure and native owner Stop, CPU and ingress within runner. Preserve baseline failures. H2683 61/64 job success, 16 complete ZIP samples + one failed reviewed, rest not independently unpacked. Actual commit error enum unknown. After repair stable, actual Game UDP first-arrival comparison then full matrix. No outer/FEC/health timer changes or main merge.",
   "unverified": true,
-  "last_tested_source": "ccefe9aaf050055440713d1c37af9a44cc7cf7f4",
+  "last_tested_source": "2edfe80d4c703d81fe119e96f17c0110191a0c98",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2682-CLIENT-PLATFORM-GRID-RESULT.json"
+    "docs/evidence/M0/20261202-H2683-GAME-PLATFORM-REVIEW.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261202-M0-H2682-WINDOWS-UPLOAD-NORMAL-DOWN.md",
-    "docs/devlog/M0/20261202-M0-H2683-GAME-PLATFORM-GRID.md"
+    "docs/devlog/M0/20261202-M0-H2683-GAME-PLATFORM-GRID.md",
+    "docs/devlog/M0/20261202-M0-H2684-GAME-RESERVED-DELIVERY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2682 24 ZIP CRC/API SHA256 checked; 21/24 exact pairs, 43/48 exact legs; same server binary per pair. Fixed up10/10 Win faster and lower client/combined product CPU/GiB, Fixed down4/4 exact, 3/4 Win faster all lower CPU/GiB. Normal down 3/5/10 variable, GE20 both platforms incomplete; GE10 Linux R2 incomplete. User requests Game parity after comparable scope. H2683 64 jobs Game2/4 OFF/Maximum up/down GE0/5/10/20 two replicas, same host pair; no product edits. UDP/rotation separate."
+  "partial_summary": "H2683 native builds pass, 61/64 jobs success, 62 ZIPs; independently reviewed 16 complete pairs plus actual Game2 Max GE5 failure, two no ZIP log404. Selected Win faster14/16, lower product CPU/GiB16/16; Game4 Max down low both. Failure real RST10054, server tun_commit_fail=1/tun_fail=0, early native owner stop, generic Go health90 label; exact commit error unknown. H2684 fixes deterministic pending delivery stale-after-sibling-retirement race, no window or FEC/health changes; native tests and 6 focused old/new same-host jobs pending. Archived oversized card, retained all historical content."
 }
