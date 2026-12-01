@@ -4,16 +4,16 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2662,
-  "checkpoint_sha": "cc8b8f6b2a57f900b3e5800adb983eddec25e8eb",
+  "sequence": 2663,
+  "checkpoint_sha": "22180086758e8629e826b4876a3f7f4e4e9d828b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "收取H2662 ARM run46565442096，先核核心回归，随后原6组20腿同机ABBA/BAAB及零损下载对照，核PAWS/重传/真实吞吐/CPU/入口/完整性。ARM有效才独立Win同产品SOURCE。治理检查另验，不伪造历史PASS。",
+  "next_action": "收取H2663 Windows run46568711192，原始ZIP与CPU分组核验Normal/Fixed 0/5%上下行，H2658 B与H2662同产品代码C。ARM继续研究Normal5 sender BBR rate模型/实际M4和反馈时效，H2662无入口拒绝/重传约真实5%但下载低速；不把速率模型相关当因果。Fixed残余重传及Win入口独立。保留外层和TLS/FEC红线。",
   "unverified": true,
-  "last_tested_source": "381c5c81c4b5f01372a0c5cb595ec7ab992450c3",
+  "last_tested_source": "cc8b8f6b2a57f900b3e5800adb983eddec25e8eb",
   "evidence_refs": [
     "docs/evidence/M0/20261130-H2653-NATIVE-BUILD-RESULT.json"
   ],
@@ -33,8 +33,10 @@
     "docs/devlog/M0/20261201-M0-H2660-DATA-PAWS-CAUSE.md",
     "docs/evidence/M0/20261201-H2660-DATA-PAWS-RESULT.json",
     "docs/devlog/M0/20261201-M0-H2661-MIDDLE-DATA-PAWS.md",
-    "docs/devlog/M0/20261201-M0-H2662-PAWS-TEST-FIXTURE.md"
+    "docs/devlog/M0/20261201-M0-H2662-PAWS-TEST-FIXTURE.md",
+    "docs/evidence/M0/20261201-H2662-ARM-PAWS-RESULT.json",
+    "docs/devlog/M0/20261201-M0-H2663-WINDOWS-PAWS-QUALIFICATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2661 run46564282032 原生产品构建完成，核心382通过1失败：三段回归沿用4KiB收发缓存，5000B未发出三段；另一旧DATA边界回归通过，六业务job全部未运行。H2662仅测试双端握手前16KiB缓冲并断言实际写5000B，产品算法不变；同SOURCE更新feature card和feature-impact。历史SOURCE治理红灯保留，maintenance 7 failures/2 errors单列不豁免。"
+  "partial_summary": "H2662 ARM383核心+12 focused通过，6 ZIP API SHA256/CRC、20腿真实业务完整。6组各4核CPU part0xd49。5% ABBA均值Normal up20.43→54.77/down67.31→33.91M，重传9.13→5.08/8.95→5.03%；Fixed up178.74→196.07/down196.71→207.61M，重传3.49→0.27/3.34→0.47%；8条弱网C receiver nonpure PAWS拒绝=0。Fixed双重复正向CPU/吞吐，Normal down仍负例；不整体晋级。H2663仅工作流CPU留存及文档，产品代码同H2662，独立Win 8组B/C in flight，ARM不重复。治理origin/main错误未豁免。"
 }
