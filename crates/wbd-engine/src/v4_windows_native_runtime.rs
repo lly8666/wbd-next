@@ -800,30 +800,37 @@ fn stage_sources(
  fn send_fixed_parity(
      cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
- )->Result<bool,i32>{
-     // The original FixedStream consumes a whole <=4-row quantum when
-     // polled. Do not consume its PN/row if carrier admission is unavailable.
+     rows:&mut [fec2::WindowsFixedParityRow;BATCH],remaining_quanta:usize,
+ )->Result<usize,i32>{
+     // XDP already has a 16-frame descriptor batch. Use available credit
+     // for ready quanta of the SAME closed block; do not wait to fill it.
+     // Npcap keeps its original single quantum and external ABI is unchanged.
      #[cfg(feature="winxdp_tx_trial")]
-     if npf.credit(4).map_err(|_|BAD_STAGE)?<4{return Ok(false)}
-     let batch={
+     let quanta={
+         let wanted=remaining_quanta.min(BATCH/4)*4;
+         npf.credit(wanted).map_err(|_|BAD_STAGE)?/4
+     };
+     #[cfg(not(feature="winxdp_tx_trial"))]
+     let quanta=remaining_quanta.min(1);
+     if quanta==0{return Ok(0)}
+     let count={
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
-         fec2::stage_fixed_parity_entry(
-             &mut e,cfg.epoch,cfg.luid,cfg.ifindex
+         fec2::stage_fixed_parity_rows_entry(
+             &mut e,cfg.epoch,cfg.luid,cfg.ifindex,&mut rows[..quanta*4]
          )?
      };
-     let count=batch.count as usize;
-     if count==0{return Ok(false)}
-     let mut lengths=[0usize;4];
+     if count==0{return Ok(0)}
+     let mut lengths=[0usize;BATCH];
      let ack=counters.ack.load(Ordering::Acquire);
      #[cfg(not(feature="winxdp_tx_trial"))]
      let outcome={
          let mut frames=[[0u8;MAX_LINK];4];
-         for (i,row) in batch.rows[..count].iter().enumerate(){
+         for (i,row) in rows[..count].iter().enumerate(){
              lengths[i]=packet_frame(cfg,row.seq,ack,&row.wire[..row.used as usize],
                  *ip_id,&mut frames[i])?.len();
              *ip_id=ip_id.wrapping_add(1);
          }
-         let last=&batch.rows[count-1];
+         let last=&rows[count-1];
          counters.tx_seq.store(last.seq.wrapping_add(last.used),Ordering::Release);
          let packets:[&[u8];4]=std::array::from_fn(|i|&frames[i][..lengths[i]]);
          npf.send_batch(&packets[..count])
@@ -831,12 +838,12 @@ fn stage_sources(
      #[cfg(feature="winxdp_tx_trial")]
      let outcome=match npf.reserve(count){
          Ok(mut loan)=>{
-             for (i,row) in batch.rows[..count].iter().enumerate(){
+             for (i,row) in rows[..count].iter().enumerate(){
                  lengths[i]=packet_frame(cfg,row.seq,ack,&row.wire[..row.used as usize],
                      *ip_id,loan.frame(i))?.len();
                  *ip_id=ip_id.wrapping_add(1);
              }
-             let last=&batch.rows[count-1];
+             let last=&rows[count-1];
              counters.tx_seq.store(last.seq.wrapping_add(last.used),Ordering::Release);
              loan.submit(&lengths[..count])
          },
@@ -868,7 +875,7 @@ fn stage_sources(
          }
      }
      if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
-     Ok(true)
+     Ok(count.div_ceil(4))
  }
  fn send_control(
      cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
@@ -1130,6 +1137,8 @@ fn stage_sources(
      // Reuse ready-only source and final frame slabs for the TX owner.
      // Only the written prefix reaches the driver.
      let mut sources=[[0u8;MAX_IPV4];BATCH];
+     #[cfg(feature="fec2_product_record")]
+     let mut parity_rows=[fec2::empty_parity_row();BATCH];
      #[cfg(not(feature="winxdp_tx_trial"))]
      let mut frames=[[0u8;MAX_LINK];BATCH];
      #[cfg(feature="winxdp_tx_trial")]
@@ -1303,7 +1312,7 @@ fn stage_sources(
                          }
                          early_control=send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?;
                          #[cfg(feature="fec2_product_record")]
-                         if fixed{early_parity=send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id)?;}
+                         if fixed{early_parity=send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id,&mut parity_rows,1)?>0;}
                      }
                  }
              }
@@ -1382,8 +1391,11 @@ fn stage_sources(
              #[cfg(feature="fec2_product_record")]
              let parity=if fixed{
                  let mut sent=early_parity;
-                 for _ in 0..(10-usize::from(early_parity)){
-                     if !send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id)?{break}
+                 let mut remaining=10-usize::from(early_parity);
+                 while remaining!=0{
+                     let used=send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id,&mut parity_rows,remaining)?;
+                     if used==0{break}
+                     remaining-=used;
                      sent=true;
                  }
                  sent

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2677 restores H2668 Windows mailbox and Linux Maximum sender paths after H2675/H2676 mixed results; corrected saturation fixture peer EOF ordering pending exact SOURCE verification. Fixed downlink repair service and Windows ingress/sender supply remain open.",
+  "summary": "H2677 restored product exact Windows GE10 4/4 bilateral EOF; H2678 Windows-only ready same-block parity coalescing candidate, original source-first/40-row turn and outer contracts unchanged, pending native A/B.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -70,7 +70,9 @@
     "docs/evidence/M0/20261201-H2674-FEC-DOWNLINK-PARITY-REVIEW.json",
     "docs/devlog/M0/20261201-M0-H2676-FEC-MAXIMUM-DOWNLINK-CREDIT.md",
     "docs/evidence/M0/20261201-H2675-H2676-REVIEW.json",
-    "docs/devlog/M0/20261201-M0-H2677-WINDOWS-RECEIPT-AND-RESTORE.md"
+    "docs/devlog/M0/20261201-M0-H2677-WINDOWS-RECEIPT-AND-RESTORE.md",
+    "docs/evidence/M0/20261201-H2677-WINDOWS-RESTORE-RESULT.json",
+    "docs/devlog/M0/20261201-M0-H2678-WINXDP-PARITY-BATCH.md"
   ],
   "verification": [
     {
@@ -156,6 +158,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "22180086758e8629e826b4876a3f7f4e4e9d828b",
       "evidence": "docs/evidence/M0/20261201-H2663-WINDOWS-PAWS-RESULT.json"
+    },
+    {
+      "platform": "Windows x86_64 hosted WinXDP + WSL2 Linux peer",
+      "scope": "H2677 exact BCCB Fixed GE10 four exact bytes/hash/EOF/Stop; corrected peer drain; CPU gate SKIPPED_CPU; functional only",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "96f2281038f6bc72196c3da63030c767248ead40",
+      "evidence": "docs/evidence/M0/20261201-H2677-WINDOWS-RESTORE-RESULT.json"
     }
   ],
   "limitations": [
@@ -173,7 +182,8 @@
     "H2672 candidate does not count existing packet-conservation rounds as Startup plateau; Linux/Windows native tests pending. No claim causal explanation or performance promotion; H2670/H2671 product paths restored.",
     "H2675 Windows mailbox candidate not yet qualified; shared BBR1 restored to H2668. Fixed upload ingress and Normal weak supply remain open, GE10 Fixed download ~90–97M, not physical qualification.",
     "H2676 not qualified; old Maximum 23+8+1 M4 credit mismatch addressed experimentally. FEC RX horizon and low BBR sender supply unresolved; no physical qualification.",
-    "H2677 H2675/H2676 independent ZIP review: 39/40 bilateral EOF, one H2676 C GE10 reverse origin timeout while fixture stopped Win before peer receipt; no product FIN root cause established. Both candidates withdrawn. Corrected fixture/restore unverified; no physical qualification."
+    "H2677 H2675/H2676 independent ZIP review: 39/40 bilateral EOF, one H2676 C GE10 reverse origin timeout while fixture stopped Win before peer receipt; no product FIN root cause established. Both candidates withdrawn. Corrected fixture/restore unverified; no physical qualification.",
+    "H2678 Windows native parity batch candidate not verified; H2677 restoration functional only, Xeon6973P-C CPU gate ineligible for high-performance qualification. Original FEC download supply/ingress issue remains open."
   ],
   "promotion": null
 }
