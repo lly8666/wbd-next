@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "ac3899cf471c91ebea5ef001e5d7dab7c732c0f9",
+  "result": "PASS",
+  "scope": "Two same hosted Windows/WSL platform pairs, four exact payload/hash/EOF and owner Stop. CPU gate SKIPPED_CPU, both EPYC9V74; product CPU only, not total host CPU; topology differs, single pair each diagnostic only.",
+  "run_id": 46633445021,
+  "artifact_verified": true,
+  "artifacts": [
+    {
+      "id": 15480723532,
+      "sha256": "90a4fc228c25bb47d270fc21158b957b3adbc4d7d8fd4a99870ba7eeb99b3e15"
+    },
+    {
+      "id": 15480798546,
+      "sha256": "0829aa5f1f48abe92590e5486debbca2ac491e14c0f8dd72c736a4abbe3ca472"
+    }
+  ],
+  "columns": [
+    "loss_pct",
+    "win_mbps",
+    "linux_mbps",
+    "win_client_cpu_gib",
+    "linux_client_cpu_gib",
+    "win_combined_cpu_gib",
+    "linux_combined_cpu_gib",
+    "win_bytes",
+    "linux_bytes",
+    "win_ingress_full",
+    "linux_ingress_full",
+    "win_server_middle_bytes_sent",
+    "win_server_middle_bytes_retrans",
+    "linux_server_middle_bytes_sent",
+    "linux_server_middle_bytes_retrans"
+  ],
+  "rows": [
+    [
+      0,
+      230.52,
+      234.25,
+      21.92,
+      34.32,
+      66.07,
+      73.45,
+      3414032384,
+      3475046400,
+      0,
+      527,
+      3414032385,
+      0,
+      3475743622,
+      697221
+    ],
+    [
+      3,
+      124.85,
+      119.6,
+      37.95,
+      52.84,
+      109.58,
+      126.59,
+      1850015744,
+      1768292352,
+      0,
+      0,
+      1858436830,
+      8421085,
+      1783927663,
+      15635310
+    ]
+  ],
+  "all_crossed_hashes_equal": true,
+  "all_bilateral_eof": true,
+  "all_owner_stop": true,
+  "limitations": "Windows first Linux second in each job, different kernel/socket/fixture topology. No causal OS-only inference or performance promotion. Need repeated tiers 0/3/5/10/20."
+}

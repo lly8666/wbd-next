@@ -13,7 +13,7 @@ WEAK_MATRIX=os.environ.get("WBD_W3_WEAK_MATRIX")=="1"
 WEAK_LOSS=int(os.environ.get("WBD_W3_WEAK_LOSS","0"))
 INTERNET_DAMAGE=os.environ.get("WBD_W3_DAMAGE")=="internet"
 WEAK_JITTER=(50 if INTERNET_DAMAGE else 20) if WEAK_MATRIX else 0
-if WEAK_MATRIX:assert SATURATE and WEAK_LOSS in ((10,20) if INTERNET_DAMAGE else (1,3,5))
+if WEAK_MATRIX:assert SATURATE and WEAK_LOSS in ((1,3,5,10,20) if PLATFORM_AB else ((10,20) if INTERNET_DAMAGE else (1,3,5)))
 REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
 WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
 PAIR_REPEAT=os.environ.get("WBD_W3_PAIR_REPEAT","0")=="1"
@@ -602,7 +602,8 @@ def windows():
                                 row["shape_requested"]={"delay":delay,"loss":loss_terms,"limit":SAT_NETEM_LIMIT}
                             elif PLATFORM_AB and WEAK_MATRIX:
                                 delay=["200ms","20ms","50%","distribution","paretonormal"]
-                                loss_terms=["gemodel","0.833333%","25%","90%","0.1%"]
+                                prob=25*(WEAK_LOSS-0.1)/(90-WEAK_LOSS)
+                                loss_terms=["gemodel",f"{prob:.8f}%","25%","90%","0.1%"]
                             h.wsl("tc","qdisc","change","dev",dev,"root","handle",handle,"netem","delay",*delay,"loss",*loss_terms,"limit",str(SAT_NETEM_LIMIT))
                         if WEAK_MATRIX:
                             row["shape_readback"]={dev:h.wsl("tc","-s","qdisc","show","dev",dev) for dev in ("eth0","ifbwlm0")}

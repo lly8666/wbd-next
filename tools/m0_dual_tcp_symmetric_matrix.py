@@ -52,7 +52,9 @@ def main():
                 # r=25%; average bad-state run is four packets.
                 p=25*(loss-0.1)/(90-loss)
                 args+=["50ms","50%","distribution","paretonormal","loss","gemodel",f"{p:.8f}%","25%","90%","0.1%"]
-            elif on and loss and platform:args+=["20ms","50%","distribution","paretonormal","loss","gemodel","0.833333%","25%","90%","0.1%"]
+            elif on and loss and platform:
+                p=25*(loss-0.1)/(90-loss)
+                args+=["20ms","50%","distribution","paretonormal","loss","gemodel",f"{p:.8f}%","25%","90%","0.1%"]
             else:
                 if on and loss:args+=["20ms","distribution","normal"]
                 args+=["loss",str(loss if on else 0)+"%"]
