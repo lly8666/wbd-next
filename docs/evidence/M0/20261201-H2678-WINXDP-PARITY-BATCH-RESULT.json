@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "3888131fe7e859dac642833d4cff625cd9d25070",
+  "result": "FAIL",
+  "artifact_verified": false,
+  "run_id": 46631216634,
+  "job_id": 142585944162,
+  "scope": "Actual native Windows job log: added m0_windows_fixed6_frozen_linux_stream_same_block_parity_npf_maturity_fence fails at v4_windows_fec2_owner.rs:1233, left 0 right 20. Build/test step failure; paired business jobs skipped. No performance inference. H2678 candidate withdrawn on user direction and insufficient causal basis, not performance rejection. Raw artifact not independently verified."
+}

@@ -350,7 +350,7 @@ pub struct WindowsFixedParityRow {
 pub struct WindowsFixedParityBatch {
     pub count:u32,pub reserved:u32,pub rows:[WindowsFixedParityRow;4],
 }
-pub(super) fn empty_parity_row()->WindowsFixedParityRow{
+fn empty_parity_row()->WindowsFixedParityRow{
     WindowsFixedParityRow{used:0,seq:0,pn:0,wire:[0;2048]}
 }
 pub(super) fn stage_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
@@ -406,18 +406,6 @@ pub(super) fn stage_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
 pub(super) fn stage_fixed_parity_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     ifindex:u32
 )->Result<WindowsFixedParityBatch,i32>{
-    // Preserve the existing C ABI's single four-row quantum.
-    let mut out=WindowsFixedParityBatch{
-        count:0,reserved:0,rows:[empty_parity_row();4],
-    };
-    out.count=stage_fixed_parity_rows_entry(e,epoch,luid,ifindex,&mut out.rows)? as u32;
-    Ok(out)
-}
-/// The native M4 owner passes only complete quanta covered by its current
-/// carrier credit. Same FixedStream job/PN/revision and prefix settlement.
-pub(super) fn stage_fixed_parity_rows_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
-    ifindex:u32,rows:&mut [WindowsFixedParityRow]
-)->Result<usize,i32>{
     use crate::v4_fixed_stream::DriverProof;
     if !v3_ready(e,epoch,luid,ifindex)||!e.feature7||e.m2.is_none(){
         return Err(BAD_STAGE)
@@ -425,18 +413,20 @@ pub(super) fn stage_fixed_parity_rows_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     let mut stream=e.fec2_tx.take().ok_or(BAD_STAGE)?;
     let active_revision=stream.revision();
     let previous_revision=stream.prior_parity_revision();
-    let mut count=0usize;
+    let mut out=WindowsFixedParityBatch{
+        count:0,reserved:0,rows:[empty_parity_row();4],
+    };
     let mut err=None;
-    let result=stream.poll_parity_quanta(m2_clock(),rows.len()/4,|parity,_block,_row,revision|{
+    let result=stream.poll_parity(m2_clock(),|parity,_block,_row,revision|{
         if (revision!=active_revision&&Some(revision)!=previous_revision)
-            || count>=rows.len(){
+            || out.count>=4{
             err=Some(BAD_STAGE);return DriverProof::NotSent
         }
-        let item=&mut rows[count];
+        let item=&mut out.rows[out.count as usize];
         match seal_symbol_entry(e,epoch,luid,ifindex,3,parity,&mut item.wire){
             Ok((used,seq,pn))=>{
                 item.used=used as u32;item.seq=seq;item.pn=pn;
-                count+=1;DriverProof::Staged
+                out.count+=1;DriverProof::Staged
             }
             Err(code)=>{err=Some(code);DriverProof::NotSent}
         }
@@ -444,7 +434,7 @@ pub(super) fn stage_fixed_parity_rows_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     e.fec2_tx=Some(stream);
     if let Some(code)=err{return Err(code)}
     result.map_err(|_|BAD_STAGE)?;
-    Ok(count)
+    Ok(out)
 }
 // Original-Go TLS-bound initial Fixed/Auto profile. Linux's exact
 // FixedStream starts at revision1 with an explicitly selected profile.
@@ -1215,22 +1205,6 @@ mod tests{
             assert_eq!(m.fec_copied_source,16);
             assert_eq!(m.fec_reverse_reports,0);
             assert_eq!(m.fec_positive_2s,0,"no invented APPLIED on local copy");
-            // The same full Maximum block has 16 rows remaining. Stage
-            // four existing quanta in one native 16-row buffer, without
-            // changing the four-row C ABI or inventing M4 settlement.
-            let mut rows=[empty_parity_row();16];
-            let count=stage_fixed_parity_rows_entry(&mut e,ep,731,73,&mut rows).unwrap();
-            assert_eq!(count,16);
-            let mut next_pn=parity.rows[3].pn+1;
-            for row in &rows[..count]{
-                assert_eq!(row.seq,prev);
-                assert_eq!(row.pn,next_pn);
-                prev=prev.wrapping_add(row.used);
-                next_pn+=1;
-            }
-            assert_eq!(stage_fixed_parity_rows_entry(&mut e,ep,731,73,&mut rows).unwrap(),0);
-            e.fec2_tx.as_mut().unwrap().settle_staged(16,0,0).unwrap();
-            assert_eq!(e.fec2_tx.as_ref().unwrap().report().classes[2].r_sent,20);
         }
         assert_eq!(quiesce_wintun(&mut r,tx,ep,731,73),OK);
         assert_eq!(quiesce_wintun(&mut r,rx,ep,732,74),OK);
