@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2679 Fixed download same-host platform pairs exact; Windows gap not reproduced in clean/GE3 on EPYC9V74. H2680 two independent replicas at 0/3/5/10/20% GE pending; product unchanged.",
+  "summary": "H2681 Fixed download 8/10 paired jobs, 16 exact legs, no persistent Win-specific gap; H2682 prioritizes Fixed upload and Normal download paired replica grid, current product unchanged.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -76,7 +76,9 @@
     "docs/evidence/M0/20261201-H2678-WINXDP-PARITY-BATCH-RESULT.json",
     "docs/devlog/M0/20261201-M0-H2679-FIXED-CLIENT-PLATFORM.md",
     "docs/evidence/M0/20261201-H2679-FIXED-CLIENT-PLATFORM-RESULT.json",
-    "docs/devlog/M0/20261201-M0-H2680-FIXED-PLATFORM-REPLICAS.md"
+    "docs/devlog/M0/20261201-M0-H2680-FIXED-PLATFORM-REPLICAS.md",
+    "docs/evidence/M0/20261202-H2681-FIXED-PLATFORM-GRID-RESULT.json",
+    "docs/devlog/M0/20261202-M0-H2682-WINDOWS-UPLOAD-NORMAL-DOWN.md"
   ],
   "verification": [
     {
@@ -176,6 +178,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "ac3899cf471c91ebea5ef001e5d7dab7c732c0f9",
       "evidence": "docs/evidence/M0/20261201-H2679-FIXED-CLIENT-PLATFORM-RESULT.json"
+    },
+    {
+      "platform": "Hosted Windows WinXDP / WSL native x86_64",
+      "scope": "H2681 8/10 available Fixed Maximum platform pairs, 16 exact bytes/hash/EOF/Stop; two missing job receipts, all CPU gate SKIPPED_CPU",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "cb7d35ffb4f062ab32cd6a746626b04edf37768b",
+      "evidence": "docs/evidence/M0/20261202-H2681-FIXED-PLATFORM-GRID-RESULT.json"
     }
   ],
   "limitations": [
@@ -196,7 +205,8 @@
     "H2677 H2675/H2676 independent ZIP review: 39/40 bilateral EOF, one H2676 C GE10 reverse origin timeout while fixture stopped Win before peer receipt; no product FIN root cause established. Both candidates withdrawn. Corrected fixture/restore unverified; no physical qualification.",
     "H2678 Windows native parity batch candidate not verified; H2677 restoration functional only, Xeon6973P-C CPU gate ineligible for high-performance qualification. Original FEC download supply/ingress issue remains open.",
     "H2678 native statistic test FAIL, real workload NOT_RUN; candidate withdrawn. H2679 same-host Fixed download comparison diagnostic only, no physical qualification.",
-    "H2680 broader user-authorized paired loss matrix pending; H2679 one pair per tier on EPYC9V74, differing client topology, not physical or general performance qualification."
+    "H2680 broader user-authorized paired loss matrix pending; H2679 one pair per tier on EPYC9V74, differing client topology, not physical or general performance qualification.",
+    "H2681 partial grid, clean and GE10 replica2 job logs unavailable/ZIP absent; no full grid or physical qualification. H2682 pending."
   ],
   "promotion": null
 }

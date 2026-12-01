@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "cb7d35ffb4f062ab32cd6a746626b04edf37768b",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run_id": 46636733586,
+  "scope": "8 of 10 same-host Windows/Linux Fixed download pairs, all16 actual legs exact crossed bytes/hash and both owner Stops and bilateral EOF. Eight ZIP CRC and API digest match; identical Linux server binary SHA256 within each pair. Native builds PASS, all CPU gates SKIPPED_CPU. Two missing jobs fail without step failure detail; API job logs 404 BlobNotFound and no business ZIP; cause UNKNOWN, not qualified. No cross-host absolute averaging, topology/CPU accounting differ, Win first Linux second.",
+  "columns": [
+    "artifact_id",
+    "sha256",
+    "GE_loss_pct",
+    "replica",
+    "CPU",
+    "win_mbps",
+    "linux_mbps",
+    "win_client_cpu_s_per_gib",
+    "linux_client_cpu_s_per_gib",
+    "win_combined_cpu_s_per_gib",
+    "linux_combined_cpu_s_per_gib",
+    "win_middle_retrans_pct",
+    "linux_middle_retrans_pct",
+    "ingress_full_win_client_win_server_linux_client_linux_server",
+    "business_bytes_win_linux",
+    "qdisc_loss_pct_win_eth0_win_ifb_linux_rc0_linux_rs0"
+  ],
+  "rows": [
+    [
+      15481953379,
+      "6acd4de272bfc028cee493d0e8662fe7fb8385c725683cd4787e0f3d7f7d45cf",
+      0,
+      1,
+      "EPYC 7763",
+      162.974,
+      169.778,
+      31.05,
+      48.446,
+      93.173,
+      102.092,
+      0.057,
+      0,
+      [
+        1047,
+        0,
+        0,
+        0
+      ],
+      [
+        2418540544,
+        2512715776
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      15481698414,
+      "f78487617fce4f934c9b0ba99b9ed6e42c5d54550c56fb3dc7f2b6e51eb7acf9",
+      3,
+      1,
+      "EPYC 9V74",
+      127.162,
+      118.091,
+      37.497,
+      52.509,
+      109.083,
+      126.307,
+      0.53,
+      0.82,
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1869807616,
+        1755119616
+      ],
+      [
+        3.003,
+        2.94,
+        2.993,
+        2.958
+      ]
+    ],
+    [
+      15483091837,
+      "fbff70a6cdc43b2481174d1b837e7e9919495f51e0c31e92ab34fc3731131002",
+      3,
+      2,
+      "EPYC 7763",
+      97.369,
+      91.25,
+      50.147,
+      73.584,
+      148.099,
+      170.415,
+      0.829,
+      0.997,
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1446969344,
+        1347289088
+      ],
+      [
+        3.007,
+        3.038,
+        2.968,
+        3.02
+      ]
+    ],
+    [
+      15483076828,
+      "8c3315c98a86760e1a9f98e8724e0925607c6a19fb651b1c591c8c4ea56db6fc",
+      5,
+      1,
+      "EPYC 9V74",
+      127.184,
+      120.121,
+      36.831,
+      52.086,
+      105.829,
+      125.487,
+      0.807,
+      1.45,
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1876754432,
+        1770192896
+      ],
+      [
+        5.064,
+        4.981,
+        5.041,
+        4.984
+      ]
+    ],
+    [
+      15483981101,
+      "961bf9459c4b095262e87a5cc49cca71d7e259f1ff64b869d13bf68551d8224d",
+      5,
+      2,
+      "Xeon 8573C",
+      115.996,
+      106.904,
+      44.189,
+      61.45,
+      123.136,
+      143.657,
+      0.733,
+      1.709,
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1724448768,
+        1572601856
+      ],
+      [
+        4.979,
+        5.016,
+        5.03,
+        5.034
+      ]
+    ],
+    [
+      15482232441,
+      "3e94807db9daf4e09441350c478642123f51d8aa43007549e4213c452d7524d4",
+      10,
+      1,
+      "EPYC 7763",
+      90.519,
+      79.238,
+      52.029,
+      77.094,
+      153.021,
+      183.375,
+      2.697,
+      3.451,
+      [
+        107,
+        0,
+        0,
+        0
+      ],
+      [
+        1351745536,
+        1209204736
+      ],
+      [
+        9.989,
+        10.015,
+        10.015,
+        10.025
+      ]
+    ],
+    [
+      15482871981,
+      "90b616ced01a949bb78d3d009c369b578adc15fb413c83c4c9a87b93f4fe969f",
+      20,
+      1,
+      "Xeon 8370C",
+      105.033,
+      93.856,
+      47.128,
+      63.31,
+      128.832,
+      152.153,
+      3.599,
+      6.42,
+      [
+        1111,
+        0,
+        0,
+        0
+      ],
+      [
+        1543241728,
+        1388183552
+      ],
+      [
+        19.914,
+        19.937,
+        19.98,
+        19.95
+      ]
+    ],
+    [
+      15484076061,
+      "7bbd107ddd584b2d896bb9a40a743879cb3cba1bd161c144c96035d6f8fafa89",
+      20,
+      2,
+      "EPYC 7763",
+      67.888,
+      81.147,
+      55.364,
+      68.427,
+      144.755,
+      169.876,
+      3.101,
+      5.548,
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        983040000,
+        1193672704
+      ],
+      [
+        20.007,
+        19.974,
+        20.091,
+        20.198
+      ]
+    ]
+  ],
+  "missing": [
+    {
+      "job_id": 142608022044,
+      "scene": "fixeddown",
+      "replica": 2,
+      "result": "UNKNOWN_FAILURE_NO_BUSINESS_RECEIPT"
+    },
+    {
+      "job_id": 142608022183,
+      "scene": "fixeddown-l10",
+      "replica": 2,
+      "result": "UNKNOWN_FAILURE_NO_BUSINESS_RECEIPT"
+    }
+  ],
+  "all_16_crossed_hashes_equal": true,
+  "all_16_bilateral_eof": true,
+  "all_16_owner_stop": true,
+  "all_8_server_binary_identity_equal": true,
+  "win_xdp_rx_drop_all_zero": true,
+  "win_xdp_tx_credit_limited_all_zero": true,
+  "decision": "No repeatable Windows-specific Fixed download deficit: 6/8 Windows faster, 2/8 slower, Win product CPU/GiB lower in all 8, weak Middle retrans lower in all 7. Preserve product; fill clean/10 gaps and prioritize Fixed upload and Normal download."
+}
