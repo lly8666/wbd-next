@@ -4,26 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2672,
-  "checkpoint_sha": "a0c9956be041d1b4849424058ba4980a49162572",
+  "sequence": 2673,
+  "checkpoint_sha": "45cb4e6e4e0b14e159432d00b42e5083970b8d35",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2672 shared Middle BBR Startup conservation plateau isolated candidate; Windows primary performance line, Linux baseline retained",
+  "current_task": "H2673 frozen native BBR weak-line repeat; H2672 partial acceptance and stuck runner",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect Windows 46598668634 (8 same-runner pairs) and ARM 46598668661 (4 same-runner pairs); actual native tests and exact bytes/hash/EOF/Stop; compare initial BBR model, startup exit, CPU/outer+business GiB, actual offered traffic, ingress full ratio and retrans. Separate legacy W1 run46598668647 from candidate matrix. Continue Windows high-load ingress service diagnosis after candidate acceptance/rejection; do not repeat withdrawn H2670/H2671.",
+  "next_action": "Collect Windows 46603796172 six same-runner counterbalanced quartets and ARM 46603796102 three quartets using exact H2672 and prior frozen native artifacts. Compare actual useful throughput, ingress offered/full, retrans, BBR model, both CPU/outer/business; do not promote on single positive pair. Old job142476616854 blocked in WSL import, no cancel connector, no business receipt; retain and record any later actual outcome. After repeat select or withdraw Startup criterion; continue Windows native high-load service and Linux Game optimization on accepted product.",
   "unverified": true,
-  "last_tested_source": "f1aa1b92d398bc872aec84ebd7487de9d49a75c1",
+  "last_tested_source": "a0c9956be041d1b4849424058ba4980a49162572",
   "evidence_refs": [
-    "docs/evidence/M0/20261201-H2671-WINDOWS-NORMAL-RX-RESULT.json"
+    "docs/evidence/M0/20261201-H2672-BBR-STARTUP-PARTIAL-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261201-M0-H2666-FEC-OWNED-ISOLATION.md",
     "docs/devlog/M0/20261201-M0-H2669-ARM-GAME-OUTER-COST.md",
-    "docs/devlog/M0/20261201-M0-H2671-WINDOWS-NORMAL-RX-READY.md",
-    "docs/devlog/M0/20261201-M0-H2672-BBR-STARTUP-CONSERVATION.md"
+    "docs/devlog/M0/20261201-M0-H2672-BBR-STARTUP-CONSERVATION.md",
+    "docs/devlog/M0/20261201-M0-H2673-BBR-STARTUP-FROZEN-REPEAT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2671 8 ZIP CRC/API SHA256 verified, 16 crossed payload receipts exact; native Windows and governance/maintenance passed. Clean up joint improvement, download mixed; no general performance promotion. H2670 Game mixed. Restore both exact prior product paths. H2672 tests only shared Startup plateau criterion in existing conservation interval, no new state or outer changes. Win+ARM native candidate workflows started, no new performance claim. Legacy W1 H2670 failures retained. Linux accepted tuning baseline; Win ingress high-load remaining."
+  "partial_summary": "H2672 native x86/ARM/Windows and governance PASS; 11 completed ZIPs exact SHA/CRC and 22 crossed business receipts, 7 Windows pairs +4 ARM. Win Fixed5 upload joint gain 168.88→224.45M, ingress loss Win161916→34256 Linux264890→46545, retx11.993→1.286%, combined CPU/business93.34→78.75. Normal5 upload both platforms improved; downloads mixed; ARM Fixed slightly worse. Win missing job WSL import stuck beyond timeout, logs 404, cannot cancel via connector. H2673 harness-only frozen repeat 6 Win+3 ARM jobs started; no new product source change or final performance selection."
 }
