@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "43790404f5e39305d4dc9e9f288dd0dc9f9972ab",
+  "result": "PARTIAL",
+  "artifact_verified": false,
+  "scope": "Actual completed job JSON log summaries, not independently extracted ZIPs; separate Windows harness source and same frozen ARM product. Cross-mode Linux actual cost attribution, not equal offered load or version AB.",
+  "linux": {
+    "run_id": 46589727742,
+    "product_source": "965d8b33be8327932a141c68d40994a87e3b4299",
+    "business_legs_exact": 16,
+    "columns": [
+      "case",
+      "job",
+      "reference_business_mbps",
+      "game_business_mbps",
+      "reference_outer_tx_mbps",
+      "game_outer_tx_mbps",
+      "reference_cpu_s_per_outer_tx_gib",
+      "game_cpu_s_per_outer_tx_gib",
+      "game_client_ingress_full_attempts",
+      "game_client_shared_tun_full"
+    ],
+    "rows": [
+      [
+        "game2offdown",
+        142444306543,
+        450.011,
+        377.434,
+        500.264,
+        816.375,
+        27.73,
+        16.342,
+        61687,
+        10
+      ],
+      [
+        "game2fixeddown",
+        142444306662,
+        352.379,
+        171.731,
+        733.556,
+        889.836,
+        23.265,
+        19.626,
+        81,
+        0
+      ],
+      [
+        "game4offup",
+        142444306633,
+        424.113,
+        204.629,
+        450.057,
+        863.655,
+        28.718,
+        19.371,
+        41697,
+        200027
+      ],
+      [
+        "game4offdown",
+        142444306602,
+        456.117,
+        202.536,
+        506.612,
+        921.695,
+        27.774,
+        19.619,
+        311,
+        0
+      ],
+      [
+        "game4fixedup",
+        142444306481,
+        282.31,
+        88.14,
+        684.659,
+        891.998,
+        21.288,
+        17.453,
+        3115,
+        7878
+      ],
+      [
+        "game4fixeddown",
+        142444306795,
+        355.14,
+        89.237,
+        756.641,
+        927.925,
+        22.757,
+        18.192,
+        0,
+        0
+      ],
+      [
+        "game4fixedup-l5",
+        142444306241,
+        203.557,
+        63.008,
+        517.575,
+        697.485,
+        30.224,
+        28.865,
+        20697,
+        13171
+      ],
+      [
+        "game4fixeddown-l5",
+        142444306510,
+        202.263,
+        64.9,
+        500.721,
+        720.937,
+        30.259,
+        28.723,
+        95,
+        0
+      ]
+    ]
+  },
+  "windows": {
+    "run_id": 46587931578,
+    "attempt": 2,
+    "source_sha": "75604a483642b096cc7d817b6cda136ce7b98749",
+    "business_legs_exact": 15,
+    "columns": [
+      "case",
+      "job",
+      "CPU",
+      "order",
+      "business_mbps",
+      "win_cpu_s_per_business_gib",
+      "statuses"
+    ],
+    "rows": [
+      [
+        "fixedup-l5",
+        142444960674,
+        "EPYC 7763",
+        "CBBC",
+        [
+          140.437,
+          132.513,
+          132.181,
+          145.69
+        ],
+        [
+          56.885,
+          59.89,
+          56.817,
+          55.516
+        ],
+        [
+          "EXACT",
+          "EXACT",
+          "EXACT",
+          "EXACT"
+        ]
+      ],
+      [
+        "fixeduprev-l5",
+        142444960679,
+        "EPYC 7763",
+        "BCCB",
+        [
+          138.28,
+          134.008,
+          138.515,
+          131.199
+        ],
+        [
+          58.304,
+          57.596,
+          56.364,
+          46.592
+        ],
+        [
+          "EXACT",
+          "EXACT",
+          "EXACT",
+          "EXACT"
+        ]
+      ],
+      [
+        "normaldownrev-l5",
+        142444960685,
+        "Xeon 8573C",
+        "BCCB",
+        [
+          32.946,
+          11.217,
+          44.441,
+          43.064
+        ],
+        [
+          51.982,
+          71.576,
+          46.072,
+          47.61
+        ],
+        [
+          "EXACT",
+          "EXACT",
+          "EXACT",
+          "EXACT"
+        ]
+      ],
+      [
+        "normaldown-l5",
+        142444960711,
+        "EPYC 9V74",
+        "CBBC",
+        [
+          63.307,
+          8.362,
+          34.787,
+          65.276
+        ],
+        [
+          38.489,
+          60.152,
+          46.936,
+          38.253
+        ],
+        [
+          "EXACT",
+          "INCOMPLETE",
+          "EXACT",
+          "EXACT"
+        ]
+      ]
+    ]
+  },
+  "decision": "Linux Game outer CPU cost lower than corresponding Normal/Fixed at different actual load, no CPU inefficiency conclusion from business denominator. Game4 OFF upload local queue loss and Game2 OFF download ingress full remain concrete. Windows mixed performance, no general promotion of H2665. No product qualification inferred from log summaries or incomplete leg."
+}
