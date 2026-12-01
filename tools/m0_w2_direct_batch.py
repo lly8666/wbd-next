@@ -16,6 +16,7 @@ if WEAK_MATRIX:assert SATURATE and WEAK_LOSS in (1,3,5)
 REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
 WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
 PAIR_REPEAT=os.environ.get("WBD_W3_PAIR_REPEAT","0")=="1"
+PAIR_REVERSE=os.environ.get("WBD_W3_PAIR_REVERSE","0")=="1"
 DUPLEX_PROFILE=os.environ.get("WBD_W3_DUPLEX_PROFILE")=="1"
 PROFILE_SCREEN=os.environ.get("WBD_W3_PROFILE_SCREEN","")
 SAT_DIRECTION=os.environ.get("WBD_W3_SAT_DIRECTION","")
