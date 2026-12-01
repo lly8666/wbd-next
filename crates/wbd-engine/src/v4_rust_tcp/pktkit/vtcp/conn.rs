@@ -2987,8 +2987,31 @@ impl Conn {
         self.score.m0_sack_new_record(rest,seg.ack)
     }
 
-    /// PAWS and TS.Recent for the echo. None rejects; Some(true) is the
-    /// narrow old-ACK exception. It must not update the send window.
+    /// Authenticated Middle DATA may arrive after a newer retransmission
+    /// filled an earlier hole and advanced TS.Recent. Do not turn that
+    /// genuine first delivery into a loss merely because its timestamp
+    /// predates the hole repair. Reuse the receive-window and old-feedback
+    /// age semantics; the short age ceiling keeps PAWS's sequence-wrap
+    /// distinction (at the current 500M Middle ceiling, a wrap takes >68s).
+    /// The ordinary receive buffer still owns trimming/dedup/retention.
+    fn paws_disordered_data_eligible(&self,seg:&Segment)->bool {
+        if !self.cfg.middle_paws_disordered_ack || self.state!=State::Established
+            || seg.payload.is_empty() || !seg.has_flag(flags::ACK)
+            || seg.flags & !(flags::ACK|flags::PSH)!=0 {return false;}
+        let (Some((nxt,wnd)),Some(sb),Some((ts,_)))=
+            (self.rcv_space(),self.send_buf.as_ref(),get_timestamp(&seg.options))
+            else{return false;};
+        let len=seg.payload.len() as u32;
+        if len>wnd || seg.seq.wrapping_sub(nxt)>wnd-len{return false;}
+        // Keep cumulative ACK semantics unchanged on the old-timestamp
+        // exception; advancing feedback takes the normal timestamp path.
+        if seq_after(seg.ack,sb.una()){return false;}
+        let age=self.ts_recent.wrapping_sub(ts) as i32;
+        age>0 && (age as u128)<=(self.rto.rto().as_millis()*6/5).min(1000)
+    }
+
+    /// PAWS and TS.Recent for the echo. None rejects; Some(true) is an
+    /// old Middle ACK or DATA exception. Do not update the send window.
     fn check_paws(&mut self, seg: &Segment) -> Option<bool> {
         #[cfg(feature="m0_v4_probe")]
         let pure=seg.payload.is_empty()&&seg.flags==flags::ACK;
@@ -2996,6 +3019,9 @@ impl Conn {
         if pure { self.m0_paws[0]+=1; }
         if self.update_timestamp(seg, self.now) {
             return Some(false);
+        }
+        if self.paws_disordered_data_eligible(seg){
+            return Some(true);
         }
         let eligible=(self.cfg.middle_paws_disordered_ack || cfg!(feature="m0_v4_probe"))
             && self.paws_disordered_ack_eligible(seg);
@@ -3820,7 +3846,7 @@ impl Conn {
             }
         }
         #[cfg(feature="m0_v4_probe")]
-        if old_ack {
+        if old_ack && seg.payload.is_empty() {
             self.m0_paws[11]+=(d.delivered>0) as u64;
             self.m0_paws[12]+=u64::from(d.delivered);
             self.m0_paws[13]+=u64::from(d.packets);
@@ -9646,6 +9672,74 @@ mod tests {
         assert!(!client.paws_disordered_ack_eligible(&ack));
         let mut future=ack.clone();future.ack=una.wrapping_add(1);
         assert!(!client.paws_disordered_ack_eligible(&future));
+    }
+
+    #[test]
+    fn middle_old_data_after_newer_hole_fill_is_retained_without_ts_or_window_change() {
+        let (mut client,mut server)=ts_pair(40320);
+        server.cfg.middle_paws_disordered_ack=true;
+        let (_,wire)=client.write(&[0x5a;5000]);
+        assert!(wire.len()>=3);
+        let mut first=parse(&wire[0]);
+        let mut second=parse(&wire[1]);
+        let mut third=parse(&wire[2]);
+        let recent=server.ts_recent.wrapping_add(30);
+        first.options=vec![timestamp_option(recent,0)];
+        second.options=vec![timestamp_option(recent.wrapping_sub(20),0)];
+        third.options=vec![timestamp_option(recent.wrapping_sub(10),0)];
+        server.handle_segment(&first);
+        assert_eq!(server.ts_recent,recent);
+        let stamp=server.ts_recent_stamp;
+        let wnd=server.snd_wnd;
+        let wl=server.snd_wl;
+        let una=server.send_buf.as_ref().unwrap().una();
+        let before=server.readable();
+        // First delivery beyond the next gap, then the gap itself.
+        assert!(server.paws_disordered_data_eligible(&third));
+        server.handle_segment(&third);
+        assert_eq!(server.readable(),before);
+        assert!(server.paws_disordered_data_eligible(&second));
+        server.handle_segment(&second);
+        let expected=before+second.payload.len()+third.payload.len();
+        assert_eq!(server.readable(),expected);
+        assert_eq!(server.ts_recent,recent);
+        assert_eq!(server.ts_recent_stamp,stamp);
+        assert_eq!(server.snd_wnd,wnd);
+        assert_eq!(server.snd_wl,wl);
+        assert_eq!(server.send_buf.as_ref().unwrap().una(),una);
+        server.handle_segment(&third);
+        assert_eq!(server.readable(),expected);
+        let mut data=vec![0;expected];
+        assert_eq!(server.read(&mut data),expected);
+        assert!(data.iter().all(|&b|b==0x5a));
+    }
+
+    #[test]
+    fn middle_old_data_retains_local_paws_and_sequence_age_bounds() {
+        let (mut client,mut server)=ts_pair(40321);
+        let (_,wire)=client.write(&[7;4000]);
+        let mut seg=parse(&wire[0]);
+        let recent=server.ts_recent;
+        seg.options=vec![timestamp_option(recent.wrapping_sub(20),0)];
+        assert!(!server.paws_disordered_data_eligible(&seg));
+        server.handle_segment(&seg);
+        assert_eq!(server.readable(),0);
+        server.cfg.middle_paws_disordered_ack=true;
+        assert!(server.paws_disordered_data_eligible(&seg));
+        let mut x=seg.clone();
+        x.options=vec![timestamp_option(recent.wrapping_sub(1001),0)];
+        assert!(!server.paws_disordered_data_eligible(&x));
+        let mut x=seg.clone();
+        x.seq=server.rcv_space().unwrap().0.wrapping_sub(1);
+        assert!(!server.paws_disordered_data_eligible(&x));
+        let mut x=seg.clone();
+        let (nxt,wnd)=server.rcv_space().unwrap();
+        x.seq=nxt.wrapping_add(wnd);
+        assert!(!server.paws_disordered_data_eligible(&x));
+        let mut x=seg.clone();x.flags|=flags::FIN;
+        assert!(!server.paws_disordered_data_eligible(&x));
+        let mut x=seg.clone();x.ack=server.send_buf.as_ref().unwrap().una().wrapping_add(1);
+        assert!(!server.paws_disordered_data_eligible(&x));
     }
 
     #[test]

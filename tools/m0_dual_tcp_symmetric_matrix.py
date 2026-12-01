@@ -65,6 +65,8 @@ def main():
         (o/"key.pem").chmod(0o600)
         # Independent cases have opposite order across direction/loss; no cross-runner rate comparison.
         order=["B"] if platform else (["B","C"] if (direction=="up")!=(loss==3) else ["C","B"])
+        if not platform and os.environ.get("DUAL_MATRIX_REPEAT")=="1":
+            order=order+order[::-1]
         for i,arm in enumerate(order):
             d=o/("case-"+str(i));d.mkdir();root=pathlib.Path(os.environ["DUAL_PLATFORM_BUNDLE"] if platform else ("linux-matrix-baseline" if arm=="B" else "linux-matrix-candidate")).resolve()
             identity=json.loads((root/"manifest.json").read_text())
@@ -142,7 +144,7 @@ def main():
                 h.save(d/"result.json",row);rows.append(row)
                 print("H2649_LINUX_MATRIX "+json.dumps(row),flush=True)
         h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence"})
-        assert len(rows)==(1 if platform else 2) and all(r["status"]=="MEASURED_EXACT" for r in rows)
+        assert len(rows)==len(order) and all(r["status"]=="MEASURED_EXACT" for r in rows)
     finally:
         for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)
         for n in reversed(h.N):subprocess.run(["ip","netns","del",n],check=False)

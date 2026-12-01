@@ -1,0 +1,69 @@
+{
+  "run": 46561702488,
+  "source": "984d7bf069eca1c7ffad059f9fd1717a3263b2d1",
+  "baseline": "aaee223c6497bbade636988305a0ca8d79775317",
+  "zip_crc_and_api_sha256_ok": 2,
+  "business_legs_exact": 4,
+  "scope": "ARM hosted native namespace, same time namespace within job; trace C vs untraced B not performance promotion; actual M4 submit not NIC wire",
+  "rows": [
+    {
+      "mode": "fixed",
+      "artifact": 15447645288,
+      "sha256": "f8709a91704189518320146d81f66760d0f5615c6fddf02f7e6729e07ef1af1c",
+      "B_mbps": 187.96747966060605,
+      "C_mbps": 185.16541575757574,
+      "B_cpu_per_gib": 82.37864359333248,
+      "C_cpu_per_gib": 83.24999374949915,
+      "B_retrans_bytes": 183272734,
+      "B_sent_bytes": 4303652127,
+      "C_retrans_bytes": 139746402,
+      "C_sent_bytes": 4228865123,
+      "C_client_full": 0,
+      "C_server_full": 99,
+      "C_receiver_nonpure_paws": 91363,
+      "matched_paws_reject": 36,
+      "retained_zero": 36,
+      "first_recovered": 23,
+      "first_systematic": 13,
+      "original_send_m4_matched": 36,
+      "later_resend_and_insert_matched": 36,
+      "old_ts_ms_min_median_max": [
+        1,
+        10,
+        54
+      ],
+      "seq_ahead_bytes_min_max": [
+        8104698,
+        26297271
+      ],
+      "m4_to_reject_ms_median": 206.495,
+      "reject_to_resend_ms_median": 328.96,
+      "reject_to_insert_ms_median": 514.43,
+      "reject_to_insert_ms_max": 575.28
+    },
+    {
+      "mode": "normal",
+      "artifact": 15447021225,
+      "sha256": "166d526fa5c43304dd512de6cda3d8cad5e6ff02e7cb975ee45d3f36051c7cea",
+      "B_mbps": 19.419432533333335,
+      "C_mbps": 5.6949764848484845,
+      "B_cpu_per_gib": 81.78552454857484,
+      "C_cpu_per_gib": 112.83858776727998,
+      "B_retrans_bytes": 43083925,
+      "B_sent_bytes": 482240662,
+      "C_retrans_bytes": 12127957,
+      "C_sent_bytes": 143920854,
+      "C_client_full": 0,
+      "C_server_full": 0,
+      "C_receiver_nonpure_paws": 4141,
+      "matched_paws_reject": 2,
+      "unique_seq_len": 1,
+      "retained_zero": 2,
+      "old_ts_ms": [
+        22,
+        212
+      ]
+    }
+  ],
+  "verdict": "actual DATA PAWS rejection of novel current window bytes confirmed in Fixed and Normal; sample not population estimate; no aggregate performance promotion"
+}
