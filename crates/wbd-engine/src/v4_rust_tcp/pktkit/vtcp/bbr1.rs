@@ -201,6 +201,14 @@ impl CongestionController for Bbr1{
             let rate=(self.model_bw() as f64*pg*0.99) as u64;
             if self.full||rate>self.rate||self.mode==Mode::ProbeRtt{self.rate=rate.max(1);}
         }
+        // Linux BBRv1 updates cwnd/recovery on new delivery, not an ACK
+        // which only marks loss. The scoreboard and the bandwidth/pacing
+        // model above still consume that feedback. Preserve the recovery
+        // entry grant until the first ACK/SACK that actually delivers DATA.
+        if a.newly_acked==0{
+            if self.mode==Mode::ProbeRtt{self.cwnd=self.cwnd.min(self.min_pipe());}
+            return;
+        }
         let mut cwnd=self.cwnd.saturating_sub(a.newly_lost).max(self.mss);
         if std::mem::take(&mut self.enter_recovery){
             cwnd=a.inflight.saturating_add(a.newly_acked.max(self.mss));
@@ -319,6 +327,44 @@ mod tests{
         assert_eq!(b.lt_bw,1_000_000);
         assert_eq!(b.gains().0,1.);
         b.round+=48;b.sample_lt(&a,true);assert_eq!(b.lt_bw,0);
+    }
+
+    #[test]
+    fn loss_only_feedback_keeps_cwnd_and_recovery_entry_until_delivery(){
+        let now=Instant::now();
+        let mut b=Bbr1::new(1000,now);
+        b.set_cwnd(200_000);
+        b.on_loss(180_000);
+        let mut a=Ack::of(now,0,180_000);
+        a.newly_lost=20_000;
+        a.inflight=160_000;
+        b.on_ack(&a);
+        assert_eq!(b.cwnd(),200_000);
+        assert!(b.enter_recovery);
+        assert!(b.conserve_until.is_none());
+        a.now=now+Duration::from_millis(1);
+        a.newly_acked=1000;
+        a.bytes_acked=1000;
+        a.newly_lost=0;
+        a.inflight=159_000;
+        b.on_ack(&a);
+        assert_eq!(b.cwnd(),160_000);
+        assert!(!b.enter_recovery);
+        assert!(b.conserve_until.is_some());
+        b.on_recovery_exit();
+        assert_eq!(b.cwnd(),200_000);
+    }
+
+    #[test]
+    fn loss_only_feedback_still_applies_probe_rtt_cap(){
+        let now=Instant::now();
+        let mut b=Bbr1::new(1000,now);
+        b.mode=Mode::ProbeRtt;
+        b.set_cwnd(200_000);
+        let mut a=Ack::of(now,0,180_000);
+        a.newly_lost=20_000;
+        b.on_ack(&a);
+        assert_eq!(b.cwnd(),4000);
     }
 
     #[test]
