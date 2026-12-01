@@ -639,12 +639,11 @@ impl Scoreboard {
         d
     }
 
-    /// Probe only: does an ordinary SACK report at least one complete,
+    /// Does an ordinary SACK report at least one complete,
     /// already admitted, not-yet-SACKed payload record above both UNA
     /// and the incoming cumulative ACK? No cache, rate, RACK or loss
     /// mutation. This is a conservative whole-record signal, not a
     /// simulation of all partial-MSS splitting or later ACK processing.
-    #[cfg(feature="m0_v4_probe")]
     pub(crate) fn m0_sack_new_record(&self,blocks:&[SackBlock],ack:u32)->bool {
         let end_seq=self.end_seq();
         let end_off=self.end_off();

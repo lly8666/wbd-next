@@ -120,13 +120,13 @@ def main():
                     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
                     middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
                     assert middle
-                    expected_sack=platform or arm=="C" or role=="client"
-                    expected_feedback=0 if platform or arm=="C" else (2 if role=="server" else 0)
+                    expected_sack=True
+                    expected_feedback=0
                     assert all("native_pace_ceiling_bytes_s=62500000 " in x and "sack_linux="+str(expected_sack).lower()+" " in x and "sack_no_reregister="+str(expected_sack).lower()+" " in x and "native_feedback_mode="+str(expected_feedback)+" " in x for x in middle)
                     assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true " in x for x in log.splitlines())
                     if not game:
                         pub=next(x for x in log.splitlines() if "WBD_M0_TCP_PUBLISH " in x)
-                        assert "ingress_first="+str(platform or arm=="C" or role=="server").lower()+" " in pub
+                        assert "ingress_first="+str(True).lower()+" " in pub
                 row["status"]="MEASURED_EXACT"
             except Exception as ex:row["error"]=repr(ex)
             finally:

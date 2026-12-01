@@ -1,0 +1,9 @@
+# H2656 — recover useful reordered Middle SACK on both platforms
+
+User requests Normal/FEC uplink/downlink repair, particularly 5% weak path, Windows and native Linux. H2655 run46471370288 52/52 jobs, no performance promotion. Raw ZIP15405885349 candidate Normal5 upload had 50,272 pure PAWS rejects, 32,086 carrying previously unrecorded complete SACK records, zero cumulative advancement, 68,996 retrans, no Win ingress drops; ARM ZIP15404826659 also has rejected useful SACKs. Existing old ACK exception requires ACK==UNA and no window growth; current old pure ACKs can carry new ordinary SACK despite obsolete ACK/window. Shared core accepts those only at current RCV.NXT with existing RTO age and ACK range, only new admitted unsacked payload records; no old cumulative advance, window/TS update, data/FIN acceptance, or change to ordinary PAWS. Reuse existing scoreboard evidence check on rejection path, no extra worker/queue/controller/knob. Add regression for older cumulative ACK and larger window with new SACK, no duplicate delivery. Hypothesis: fewer avoidable retransmits and ACK processing loss, not proof of all retrans or Fixed ingress root. Fixed upstream admission saturation separately outstanding; do not enlarge queues or lower 500M to hide it.
+
+Compare frozen H2655 68df02b1572507c007907760c83e9cf26a29e6fa (run46471370288) vs current C on same job sequential arms: Win Normal OFF and Fixed Maximum 0/5% both directions, native ARM same 8 scenes, 400ms RTT,1460,500M,120/180s, IID/20ms normal jitter. Verify actual SACK/PAWS, retrans, ingress, CPU/GiB and true application bytes/hash/EOF/Stop. No main merge, no outer TCP-like/TLS-like/handshake/FEC/HOL changes. All unverified until native run receipts.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Recover new SACK information on bounded old authenticated Middle feedback without advancing old cumulative ACK or window."}
+```

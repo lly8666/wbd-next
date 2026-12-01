@@ -2945,21 +2945,38 @@ impl Conn {
         self.handle_data_state(seg)
     }
 
-    /// Linux tcp_disordered_ack_check: only old, pure duplicate ACKs at
-    /// RCV.NXT, with no Linux window update and within the RTO replay
-    /// bound. Called only after normal timestamp validation rejected.
+    /// Linux disordered ACK fast path plus new SACK evidence from old
+    /// authenticated Middle feedback. Only pure ACK at RCV.NXT, within
+    /// the existing RTO replay bound; no old window or cumulative advance.
+    /// Called only after normal timestamp validation rejected.
     fn paws_disordered_ack_eligible(&self, seg:&Segment)->bool {
         if !seg.payload.is_empty() || seg.flags!=flags::ACK {return false;}
         let (Some(rb),Some(sb),Some((wl1,_)),Some((ts,_)))=
             (self.recv_buf.as_ref(),self.send_buf.as_ref(),self.snd_wl,get_timestamp(&seg.options))
             else{return false;};
-        if seg.seq!=rb.nxt() || seg.ack!=sb.una(){return false;}
-        let wnd=(seg.window as u32)<<self.snd_wnd_shift;
-        if seq_after(seg.seq,wl1) || (seg.seq==wl1 && (wnd>self.snd_wnd || wnd==0)){return false;}
+        if seg.seq!=rb.nxt(){return false;}
+        let una=sb.una();
         let age=self.ts_recent.wrapping_sub(ts) as i32;
-        // Linux's millisecond timestamp branch allows 1200 ticks per
-        // second of current RTO (the Rust peer uses 1000 ticks/s).
-        age>0 && (age as u128)<=self.rto.rto().as_millis()*6/5
+        // Keep the existing RTO replay bound for old feedback.
+        if age<=0 || (age as u128)>self.rto.rto().as_millis()*6/5{return false;}
+        let wnd=(seg.window as u32)<<self.snd_wnd_shift;
+        if seg.ack==una && !seq_after(seg.seq,wl1)
+            && !(seg.seq==wl1 && (wnd>self.snd_wnd || wnd==0)){
+            return true;
+        }
+        // Authenticated Middle TCP reorders independently emitted ACKs.
+        // An older cumulative ACK or an obsolete window advertisement
+        // can still carry first delivery evidence for outstanding DATA.
+        // Use only new ordinary SACK records; never advance UNA or accept
+        // the old window/TS.Recent, data, FIN or a different receive seq.
+        if !self.cfg.middle_paws_disordered_ack || !self.sack_ok
+            || seq_after(seg.ack,una)
+            || seq_before(seg.ack,una.wrapping_sub(self.max_snd_wnd.min(1<<30))){
+            return false;
+        }
+        let blocks=get_sack_blocks(&seg.options);
+        let rest=&blocks[dsack_block(&blocks,seg.ack).is_some() as usize..];
+        self.score.m0_sack_new_record(rest,seg.ack)
     }
 
     /// PAWS and TS.Recent for the echo. None rejects; Some(true) is the
@@ -9570,6 +9587,37 @@ mod tests {
         assert_eq!(client.score.sacked_bytes()-before,second.payload.len() as u32);
         #[cfg(feature="m0_v4_probe")]
         assert_eq!(client.m0_paws[12],second.payload.len() as u64);
+    }
+
+    #[test]
+    fn paws_old_middle_sack_preserves_window_and_cumulative_state() {
+        let (mut client,server)=ts_pair(40319);
+        client.cfg.middle_paws_disordered_ack=true;
+        let (_,segs)=client.write(&[4;5000]);
+        assert!(segs.len()>=2);
+        let second=parse(&segs[1]);
+        let una=client.send_buf.as_ref().unwrap().una();
+        let recent=client.ts_recent;
+        let stamp=client.ts_recent_stamp;
+        let mut ack=bare_ack(&client,&server,una.wrapping_sub(1),4097);
+        client.snd_wl=Some((ack.seq,una));
+        client.snd_wnd=4096u32<<client.snd_wnd_shift;
+        let wnd=client.snd_wnd;
+        let wl=client.snd_wl;
+        let block=SackBlock{left:second.seq,right:second.seq.wrapping_add(second.payload.len() as u32)};
+        ack.options=vec![timestamp_option(recent.wrapping_sub(5),0),sack_option(&[block])];
+        assert!(client.paws_disordered_ack_eligible(&ack));
+        let before=client.score.sacked_bytes();
+        client.handle_segment(&ack);
+        assert_eq!(client.score.sacked_bytes()-before,second.payload.len() as u32);
+        assert_eq!(client.send_buf.as_ref().unwrap().una(),una);
+        assert_eq!(client.snd_wnd,wnd);
+        assert_eq!(client.snd_wl,wl);
+        assert_eq!(client.ts_recent,recent);
+        assert_eq!(client.ts_recent_stamp,stamp);
+        assert!(!client.paws_disordered_ack_eligible(&ack));
+        let mut future=ack.clone();future.ack=una.wrapping_add(1);
+        assert!(!client.paws_disordered_ack_eligible(&future));
     }
 
     #[test]
