@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2656–H2658 shared Middle feedback/recovery experiments mixed; H2660 sampled DATA PAWS first-delivery loss confirmed; H2661 Middle-only reordered DATA candidate in ARM repeat qualification. W3 performance open.",
+  "summary": "H2660 confirmed novel reordered DATA PAWS loss; H2661 core build succeeded, 382/383 tests passed, new three-segment test fixture insufficient buffer; H2662 fixes test fixture only and repeats original ARM qualification, W3 open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -51,7 +51,8 @@
     "docs/devlog/M0/20261130-M0-H2653-ORIGIN-READY-SYSCALL.md",
     "docs/evidence/M0/20261201-H2658-H2659-DELIVERY-RESULT.json",
     "docs/evidence/M0/20261201-H2660-DATA-PAWS-RESULT.json",
-    "docs/devlog/M0/20261201-M0-H2661-MIDDLE-DATA-PAWS.md"
+    "docs/devlog/M0/20261201-M0-H2661-MIDDLE-DATA-PAWS.md",
+    "docs/devlog/M0/20261201-M0-H2662-PAWS-TEST-FIXTURE.md"
   ],
   "verification": [
     {
@@ -130,7 +131,8 @@
     "H2649 unverified; same-host WinXDP/WSL and Linux native namespace matrices planned, not physical path qualification. H2648 quantum8 and ACK4 not promoted; H2637 mode2 negative at uncapped load retained. Actual Windows and Linux driver timing is not identical.",
     "H2649 sampled clean uploads regress on Win and Linux despite zero ingress/retrans; mode2 default removed as candidate, causality not isolated. Platform A/B uses Windows WinXDP vs actual Linux x86_64 WSL2 native namespace carrier, same physical hosted machine and same server binary but distinct carrier topology, not pure OS-only causal test or native physical Internet.",
     "H2652 Normal3 exact Win70.47/58.83 vs WSL Linux56.13/52.66; ingress and retrans remain high. H2653 only removes redundant connected-origin SO_ERROR check on ordinary epoll readiness, candidate performance unverified; not a proven full ingress fix.",
-    "H2661 candidate 381c5c8 unverified; ARM 5% repeat and clean controls in flight, Windows independent validation pending. SOURCE governance failed because declared feature card was not updated in SOURCE; this subsequent documentation-only commit corrects catalog, does not rewrite SOURCE or duplicate in-flight business jobs."
+    "H2661 candidate 381c5c8 unverified; ARM 5% repeat and clean controls in flight, Windows independent validation pending. SOURCE governance failed because declared feature card was not updated in SOURCE; this subsequent documentation-only commit corrects catalog, does not rewrite SOURCE or duplicate in-flight business jobs.",
+    "H2661 ARM run46564282032 failed regression wire.len()>=3 before any business case. Other new boundary/local PAWS test passed. H2662 fixes only test buffers and feature catalog in same SOURCE; product candidate unchanged, no performance result yet."
   ],
   "promotion": null
 }

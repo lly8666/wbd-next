@@ -9676,9 +9676,22 @@ mod tests {
 
     #[test]
     fn middle_old_data_after_newer_hole_fill_is_retained_without_ts_or_window_change() {
-        let (mut client,mut server)=ts_pair(40320);
+        freeze();
+        // The default test fixture has only 4096 bytes of send/receive
+        // space. Give this three-segment scenario real room at handshake.
+        let conf=|l,r|{
+            let mut c=cfg(l,r);
+            c.enable_timestamps=true;
+            c.send_buf_size=16384;
+            c.recv_buf_size=16384;
+            c
+        };
+        let mut client=Conn::new(conf(40320,80));
+        let mut server=Conn::new(conf(80,40320));
+        drive_handshake(&mut client,&mut server);
         server.cfg.middle_paws_disordered_ack=true;
-        let (_,wire)=client.write(&[0x5a;5000]);
+        let (written,wire)=client.write(&[0x5a;5000]);
+        assert_eq!(written,5000);
         assert!(wire.len()>=3);
         let mut first=parse(&wire[0]);
         let mut second=parse(&wire[1]);

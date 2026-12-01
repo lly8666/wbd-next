@@ -1,0 +1,7 @@
+# H2662 — repair the H2661 regression fixture, not the product algorithm
+
+H2661 SOURCE 381c5c81c4b5f01372a0c5cb595ec7ab992450c3, run46564282032. ARM native product build completed; native core tests 382 passed, one failed at middle_old_data_after_newer_hole_fill_is_retained_without_ts_or_window_change, assertion wire.len()>=3. Existing cfg() uses 4096 byte send and receive buffers; test requests 5000 bytes. The other new Middle old DATA age/window/local PAWS regression passed. Business jobs skipped by dependency, no actual throughput receipt. Do not mark functional/performance PASS. Fix test by configuring 16KiB send/receive on both test endpoints before actual handshake, assert write accepted all 5000 bytes, retain three-segment OFO/gap fill/duplicate/exact payload and TS.Recent/old window/UNA assertions. No product algorithm modifications. Retain H2658 exact baseline and six ARM scenes (four 5% ABBA/BAAB, two zero-loss download pairs), no trace. H2661 feature catalog failed declared card not updated; later card-only commit also lacked same-change feature-impact. Include actual card and declaration in this SOURCE. Other governance maintenance failures (7 failures, 2 errors) remain separately reported, not waived or modified. No duplicate valid business run, no Windows yet, no main merge or outer changes.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Correct the H2661 test-only three-segment fixture and record the failed native regression; unchanged Middle DATA product candidate."}
+```
