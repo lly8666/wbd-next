@@ -93,6 +93,7 @@ def main():
                 origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds)
                 h.until(origin,lambda:"SOURCE_READY" in (d/"origin.log").read_text())
                 shape(True);row["qdisc_before"]=qdisc()
+                row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin))}
                 row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 before={r:cpu(p) for r,p in (("client",client),("server",server))}
                 start=time.monotonic()

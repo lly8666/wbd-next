@@ -2662,6 +2662,14 @@ impl Conn {
         // 1) Sequence number check. The SYN-ACK completing a simultaneous
         // open repeats the peer's SYN, before RCV.NXT.
         if !self.segment_acceptable(seg) && !simopen_synack {
+            #[cfg(feature="m0_v4_probe")]
+            if self.cfg.middle_sack_sample&&!seg.payload.is_empty()
+                &&crate::v4_rust_tcp::m0_sack_sample_seq(seg.seq){
+                if let Some(rb)=self.recv_buf.as_ref(){
+                    let len=seg.payload.len() as u32;
+                    crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=seq_reject seq={} len={} src={} dst={} at={:?} rcv_nxt={} retained={} edge={}",v0=seg.seq,v1=len,v2=seg.src_port,v3=seg.dst_port,v4=self.now,v5=rb.nxt(),v6=rb.m0_retained(seg.seq,len),v7=rb.m0_right_edge());
+                }
+            }
             if self.acks_past_closed_window(seg) {
                 return self.handle_ack_past_closed_window(seg);
             }
@@ -3025,7 +3033,18 @@ impl Conn {
                         self.m0_paws[7]+=(new_sack||cumulative) as u64;
                     }
                 }
-            }else{self.m0_paws[2]+=1;}
+            }else{
+                self.m0_paws[2]+=1;
+                // Existing experiment-only sample: distinguish a DATA
+                // first delivery rejected before insertion from duplicate
+                // or already retained bytes, and record TS.Recent's age.
+                if self.cfg.middle_sack_sample&&!seg.payload.is_empty()
+                    &&crate::v4_rust_tcp::m0_sack_sample_seq(seg.seq){
+                    let rb=self.recv_buf.as_ref().unwrap();
+                    let len=seg.payload.len() as u32;
+                    crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=paws_reject seq={} len={} src={} dst={} at={:?} tsval={:?} recent={} recent_stamp={:?} rcv_nxt={} last_ack_sent={:?} retained={} ack={} flags={}",v0=seg.seq,v1=len,v2=seg.src_port,v3=seg.dst_port,v4=self.now,v5=get_timestamp(&seg.options),v6=self.ts_recent,v7=self.ts_recent_stamp,v8=rb.nxt(),v9=self.last_ack_sent,v10=rb.m0_retained(seg.seq,len),v11=seg.ack,v12=seg.flags);
+                }
+            }
         }
         // RFC 7323 §5.3 answers with an ACK, but through the invalid-
         // segment throttle as Linux does: replayed old segments must not
@@ -4891,6 +4910,10 @@ impl Conn {
         self.outgoing.push(wire);
         self.send_buf.as_mut().unwrap().advance_sent(len);
         let tsval = self.ts_now();
+        #[cfg(feature="m0_v4_probe")]
+        if self.cfg.middle_sack_sample&&crate::v4_rust_tcp::m0_sack_sample_seq(snd_nxt){
+            crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=send_new seq={} len={} src={} dst={} at={:?} tsval={}",v0=snd_nxt,v1=len,v2=self.cfg.local_port,v3=self.cfg.remote_port,v4=self.now,v5=tsval);
+        }
         if self.cfg.native_owner_turn {self.score.reserve_native(snd_nxt,len as u32,self.now,tsval);}
         else {self.score.on_send(snd_nxt,len as u32,false,self.now,tsval);}
         self.note_sent(len as u32);

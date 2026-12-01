@@ -9353,6 +9353,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         #[cfg(feature="m0_v4_probe")]
                         {
                             let seq=u32::from_be_bytes(receipt.header[24..28].try_into().unwrap());
+                            if crate::v4_rust_tcp::m0_sack_sample_enabled()&&crate::v4_rust_tcp::m0_sack_sample_seq(seq){
+                                let src=u16::from_be_bytes(receipt.header[20..22].try_into().unwrap());
+                                let dst=u16::from_be_bytes(receipt.header[22..24].try_into().unwrap());
+                                let len=receipt.len-20-usize::from(receipt.header[32]>>4)*4;
+                                eprintln!("WBD_M0_SACK_SAMPLE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,receipt.edt,receipt.pn);
+                            }
                             if crate::v4_rust_tcp::m0_trace_seq(seq){
                                 let src=u16::from_be_bytes(receipt.header[20..22].try_into().unwrap());
                                 let dst=u16::from_be_bytes(receipt.header[22..24].try_into().unwrap());
