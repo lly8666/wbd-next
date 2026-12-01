@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2680,
-  "checkpoint_sha": "152a976f83e54253c4469e8b6a04f673e175d402",
+  "sequence": 2681,
+  "checkpoint_sha": "cb7d35ffb4f062ab32cd6a746626b04edf37768b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2680 Fixed download client platform GE loss grid two runner replicas",
+  "current_task": "H2681 Fixed download GE platform grid two independent runner replicas",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact SOURCE 152a976f83e54253c4469e8b6a04f673e175d402 Windows qualification workflow; 10 jobs, 0/3/5/10/20% GE, two independent runner replicas each, Windows and Linux same-host pair within each job. Verify raw ZIP, both source/binaries, actual qdisc and crossed payload/hash/EOF/Stop, CPU identity, per-endpoint CPU and Middle delivery/retrans/ingress. No cross-host absolute performance pooling or product change before repeated platform deficit evidence. H2679 functional PASS, no large Win gap reproduced. No main merge.",
+  "next_action": "Collect exact SOURCE cb7d35ffb4f062ab32cd6a746626b04edf37768b run46636733586; 10 jobs, 0/3/5/10/20% GE, two independent runner replicas each. Verify exact source, qdisc, bytes/hash/EOF/Stop, per-host CPU and delivery. H2680 YAML parse failed before business; corrected quoting only. H2679 latest tested source, no product change. No duplicate dispatch or main merge.",
   "unverified": true,
   "last_tested_source": "ac3899cf471c91ebea5ef001e5d7dab7c732c0f9",
   "evidence_refs": [
@@ -20,8 +20,9 @@
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261201-M0-H2679-FIXED-CLIENT-PLATFORM.md",
-    "docs/devlog/M0/20261201-M0-H2680-FIXED-PLATFORM-REPLICAS.md"
+    "docs/devlog/M0/20261201-M0-H2680-FIXED-PLATFORM-REPLICAS.md",
+    "docs/devlog/M0/20261201-M0-H2681-REPLICA-YAML.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2679 two verified ZIPs, four exact arms, EPYC9V74 both gate SKIPPED_CPU, Win/Lin clean230.52/234.25 and GE3 124.85/119.60 Mbps, Win product CPU/GiB lower; no large Win deficit on these hosts. User authorizes 2 independent replicas per scene and 10/20 loss tiers. H2680 10 same-host platform pairs, 0/3/5/10/20% GE, 20ms correlated jitter for weak, existing fixture 120s, product unchanged. Separate replica artifacts, no generic FEC changes."
+  "partial_summary": "H2679 two verified ZIPs, four exact arms, EPYC9V74 both gate SKIPPED_CPU, Win/Lin clean230.52/234.25 and GE3 124.85/119.60 Mbps, Win product CPU/GiB lower; no large Win deficit on these hosts. User authorizes 2 independent replicas per scene and 10/20 loss tiers. H2680 10 same-host platform pairs, 0/3/5/10/20% GE, 20ms correlated jitter for weak, existing fixture 120s, product unchanged. Separate replica artifacts, no generic FEC changes. H2680 workflow parse failed before job creation (46636518079, PyYAML line327); H2681 corrected CPU artifact YAML quotes; same 10-job scope."
 }
