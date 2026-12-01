@@ -11,8 +11,9 @@ SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
 PLATFORM_AB=os.environ.get("WBD_W3_PLATFORM_AB")=="1"
 WEAK_MATRIX=os.environ.get("WBD_W3_WEAK_MATRIX")=="1"
 WEAK_LOSS=int(os.environ.get("WBD_W3_WEAK_LOSS","0"))
-WEAK_JITTER=20 if WEAK_MATRIX else 0
-if WEAK_MATRIX:assert SATURATE and WEAK_LOSS in (1,3,5)
+INTERNET_DAMAGE=os.environ.get("WBD_W3_DAMAGE")=="internet"
+WEAK_JITTER=(50 if INTERNET_DAMAGE else 20) if WEAK_MATRIX else 0
+if WEAK_MATRIX:assert SATURATE and WEAK_LOSS in ((10,20) if INTERNET_DAMAGE else (1,3,5))
 REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
 WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
 PAIR_REPEAT=os.environ.get("WBD_W3_PAIR_REPEAT","0")=="1"
@@ -474,7 +475,7 @@ def windows():
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
-        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),
+        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
@@ -486,7 +487,7 @@ def windows():
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
-            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER)
+            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=("GE-paretonormal-50ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             try:
                 h.control("server","/start",{"case":i});started=True
                 idx=h.pin_underlay(d,owned)
@@ -586,13 +587,20 @@ def windows():
                         for dev,handle in (("eth0","20:"),("ifbwlm0","10:")):
                             delay=["200ms",str(WEAK_JITTER)+"ms","distribution","normal"] if WEAK_MATRIX else ["200ms"]
                             loss_terms=[str(WEAK_LOSS)+"%"]
-                            if PLATFORM_AB and WEAK_MATRIX:
+                            if INTERNET_DAMAGE and WEAK_MATRIX:
+                                # Same H2664 ARM stationary GE loss and delay law.
+                                # r=25%, mean bad-state run four packets.
+                                prob=25*(WEAK_LOSS-0.1)/(90-WEAK_LOSS)
+                                delay=["200ms","50ms","50%","distribution","paretonormal"]
+                                loss_terms=["gemodel",f"{prob:.8f}%","25%","90%","0.1%"]
+                                row["shape_requested"]={"delay":delay,"loss":loss_terms,"limit":SAT_NETEM_LIMIT}
+                            elif PLATFORM_AB and WEAK_MATRIX:
                                 delay=["200ms","20ms","50%","distribution","paretonormal"]
                                 loss_terms=["gemodel","0.833333%","25%","90%","0.1%"]
                             h.wsl("tc","qdisc","change","dev",dev,"root","handle",handle,"netem","delay",*delay,"loss",*loss_terms,"limit",str(SAT_NETEM_LIMIT))
                         if WEAK_MATRIX:
                             row["shape_readback"]={dev:h.wsl("tc","-s","qdisc","show","dev",dev) for dev in ("eth0","ifbwlm0")}
-                            assert all("200ms" in v and "20ms" in v and ("gemodel" in v if PLATFORM_AB else f"loss {WEAK_LOSS}%" in v) and "limit "+str(SAT_NETEM_LIMIT) in v for v in row["shape_readback"].values()),row["shape_readback"]
+                            assert all("200ms" in v and f"{WEAK_JITTER}ms" in v and ("gemodel" in v if (PLATFORM_AB or INTERNET_DAMAGE) else f"loss {WEAK_LOSS}%" in v) and "limit "+str(SAT_NETEM_LIMIT) in v for v in row["shape_readback"].values()),row["shape_readback"]
                     row["netem_before"]=h.snapshot()
                     if SAT_CLEAN:
                         actual=[q for q in row["netem_before"]["qdiscs"].values() if q.get("kind")=="netem" and q.get("dev") in ("eth0","ifbwlm0")]
