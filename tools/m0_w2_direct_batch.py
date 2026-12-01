@@ -15,6 +15,7 @@ WEAK_JITTER=20 if WEAK_MATRIX else 0
 if WEAK_MATRIX:assert SATURATE and WEAK_LOSS in (1,3,5)
 REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
 WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
+PAIR_REPEAT=os.environ.get("WBD_W3_PAIR_REPEAT","0")=="1"
 DUPLEX_PROFILE=os.environ.get("WBD_W3_DUPLEX_PROFILE")=="1"
 PROFILE_SCREEN=os.environ.get("WBD_W3_PROFILE_SCREEN","")
 SAT_DIRECTION=os.environ.get("WBD_W3_SAT_DIRECTION","")
@@ -187,10 +188,16 @@ def service(host,kind):
 def guest():
     import http.server
     import m0_winxdp_pressure_server as b
-    b.CASES=[dict(b.CASES[0]) for _ in range(3)]
+    b.CASES=[dict(b.CASES[0]) for _ in range(4 if PAIR_REPEAT else 3)]
     if TARGET:
-        for i,c in enumerate(b.CASES):
-            c["server_variant"]="frozen" if PAIR and i==BASELINE_INDEX else "candidate"
+        if PAIR and PAIR_REPEAT:
+            arm_order=["B","C"] if PAIR_REVERSE else ["C","B"]
+            arm_order=arm_order+arm_order[::-1]
+            for i,c in enumerate(b.CASES):
+                c["server_variant"]="frozen" if arm_order[i]=="B" else "candidate"
+        else:
+            for i,c in enumerate(b.CASES):
+                c["server_variant"]="frozen" if PAIR and i==BASELINE_INDEX else "candidate"
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
     if SATURATE and MODE.startswith("game"):
         os.environ["WBD_GAME_TX_SAMPLE"]="1"
@@ -444,7 +451,10 @@ def windows():
     if PLATFORM_AB:
         order=["C"];rotations=[False]
     elif WIN_READY:
-        order=["B","C"] if os.environ.get("WBD_W3_PAIR_REVERSE")=="1" else ["C","B"];rotations=[False,False]
+        order=["B","C"] if PAIR_REVERSE else ["C","B"]
+        if PAIR_REPEAT:
+            order=order+order[::-1]
+        rotations=[False]*len(order)
     elif SATURATE:
         order=["B","B"] if PAIR or not SAT_DIRECTION else ["B"];rotations=[False]*len(order)
     elif TURN_REPEAT and not TCP50:
@@ -464,7 +474,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
