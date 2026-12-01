@@ -4,16 +4,16 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2665,
+  "sequence": 2666,
   "checkpoint_sha": "4572cd0b10c6b8a977c4c2ead2945fa041190051",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
+  "current_task": "H2667 Windows C/B/B/C repeat of Normal download 5% and Fixed upload 5%, using the pinned H2663 baseline",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "收取H2664 ARM run46572825710，继续Normal5和Fixed10/20 GE分析；H2665 Win run46574920306 六组12腿同机H2663对照，包含H2664 BBR继承变化与owned FEC handoff；核原生测试、实际CPU、入口、吞吐、FEC、反向ACK/批次、业务完整性，未达标继续定位服务瓶颈，不动外层。",
+  "next_action": "Wait for corrected H2667 Windows run 46582307446. The first H2667 attempt 46581227711 failed before product measurement because the pinned WSL offline prerequisite was not reused; the corrected run adds [w3-frozen-wsl]. If Normal download repeats a large BBR regression, instrument prior_cwnd/ProbeRTT/Recovery and peer receive-window evolution. If Fixed upload repeats ingress-full/retransmission, classify full admissions as DATA vs ACK before changing service scheduling. Do not promote H2664 BBR or H2665 owned-delivery changes yet.",
   "unverified": true,
-  "last_tested_source": "22180086758e8629e826b4876a3f7f4e4e9d828b",
+  "last_tested_source": "f3e466659f9afe57f1bea85c37692c740fcebe9a",
   "evidence_refs": [],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
@@ -21,8 +21,12 @@
     "docs/evidence/M0/20261201-H2663-WINDOWS-PAWS-RESULT.json",
     "docs/devlog/M0/20261201-M0-H2664-BBR1-SAVED-WINDOW-INTERNET.md",
     "docs/evidence/M0/20261201-H2665-FEC-OWNED-BASELINE.json",
-    "docs/devlog/M0/20261201-M0-H2665-FEC-OWNED-DELIVERY.md"
+    "docs/devlog/M0/20261201-M0-H2665-FEC-OWNED-DELIVERY.md",
+    "docs/devlog/M0/20261201-M0-H2666-FEC-OWNED-ISOLATION.md",
+    "docs/devlog/M0/20261201-M0-H2667-WINDOWS-REPEAT-PLAN.md",
+    "https://github.com/lly8666/wbd-next/actions/runs/46578784178",
+    "https://github.com/lly8666/wbd-next/actions/runs/46582307446"
   ],
   "open_requests": [],
-  "partial_summary": "H2664 ARM frozen run46572825710 native PASS, remaining two jobs running at review; preserve. H2665 user prioritizes Win Fixed down and ingress. H2663 candidate clean/5 Fixed down270.11/107.58M, XDP and owner full0, combined CPU/GiB54.82/118.83, reverse batch mean5.89/1.37; Fixed5 up270.30M client/server full101840/72786. Native Windows FEC no old 2048B ABI copy, decoder owned Vec transferred to existing TCP inbox; Linux existing callback owns same frame instead of extra copy. No FEC wire, state, queue/schedule, pacing or TLS changes. Compare H2663 B vs H2665 C includes H2664 BBR candidate; no isolated ownership effect. Governance structure H2664 unknown schema custom evidence_refs, move custom evidence to bounded context refs, no validation rule change."
+  "partial_summary": "H2666 native ARM64 isolated H2665 owned-Vec delivery against H2664 with four arms per case (C/B/B/C or B/C/C/B); all 12 legs were MEASURED_EXACT. Fixed upload goodput 197.70→190.73 Mbps, retrans 0.276→0.270%, CPU 81.89→84.96 s/GiB. Fixed download 201.68→187.37 Mbps, retrans 0.543→0.499%, CPU 75.88→76.22 s/GiB. No repeatable CPU benefit; hold H2665. H2664 BBR results are mixed: strong Fixed GE20 download result, but Normal upload and GE10 upload regressions. H2665 Windows single-pass results showed Normal download 14.89 vs 56.20 Mbps and Fixed upload retrans 9.061% vs 2.432%, but were C-then-B once. H2667 corrected Windows ABBA repeat is running."
 }
