@@ -36,11 +36,13 @@ def main():
     loss=int(os.environ["DUAL_MATRIX_LOSS"]);platform=os.environ.get("DUAL_PLATFORM_AB")=="1";seconds=120 if platform or not loss else 180
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
     internet=os.environ.get("DUAL_MATRIX_DAMAGE")=="internet"
-    game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
-    flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile","6"] if mode=="fixed" else [])
+    candidate_mode=mode
+    reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
     o=h.O;rows=[]
     def qdisc():
         return {dev:next(q for q in json.loads(h.ns(h.R,"tc","-s","-j","qdisc","show","dev",dev)) if q["kind"]=="netem") for dev in ("rc0","rs0")}
+    def outer_link():
+        return {role:json.loads(h.ns(space,"ip","-s","-j","link","show","dev","wan0"))[0]["stats64"] for role,space in (("client",h.C),("server",h.S))}
     def shape(on):
         for dev in ("rc0","rs0"):
             args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
@@ -74,6 +76,9 @@ def main():
         if not platform and os.environ.get("DUAL_MATRIX_REPEAT")=="1":
             order=order+order[::-1]
         for i,arm in enumerate(order):
+            mode=reference_mode if arm=="B" else candidate_mode
+            game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
+            flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile","6"] if mode=="fixed" else [])
             d=o/("case-"+str(i));d.mkdir();root=pathlib.Path(os.environ["DUAL_PLATFORM_BUNDLE"] if platform else ("linux-matrix-baseline" if arm=="B" else "linux-matrix-candidate")).resolve()
             identity=json.loads((root/"manifest.json").read_text())
             assert identity["source_sha"]==(os.environ["CANDIDATE_SOURCE"] if platform else (os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"])))
@@ -104,6 +109,7 @@ def main():
                 shape(True);row["qdisc_before"]=qdisc()
                 row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin))}
                 row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
+                if reference_mode!=candidate_mode:row["outer_link_before"]=outer_link()
                 before={r:cpu(p) for r,p in (("client",client),("server",server))}
                 start=time.monotonic()
                 app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds)
@@ -115,6 +121,7 @@ def main():
                 row["cpu_before"]=before;row["cpu_after"]=after
                 for r in before:assert before[r]["start_ticks"]==after[r]["start_ticks"] and before[r]["exe"]==after[r]["exe"]
                 row["product_cpu_s"]={r:(after[r]["ticks"]-before[r]["ticks"])/before[r]["hz"] for r in before}
+                if reference_mode!=candidate_mode:row["outer_link_after"]=outer_link()
                 row["qdisc_after"]=qdisc()
                 row["netem_delta"]={dev:{k:row["qdisc_after"][dev][k]-row["qdisc_before"][dev][k] for k in ("bytes","packets","drops")} for dev in row["qdisc_after"]}
                 c=json.loads((d/"app.log").read_text().splitlines()[-1]);s=json.loads((d/"origin.log").read_text().splitlines()[-1])
@@ -129,6 +136,13 @@ def main():
                 business_bytes=c["received"]+s["received"] if platform else rx["received"]
                 row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(business_bytes/2**30)
                 row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
+                if reference_mode!=candidate_mode:
+                    row["outer_link_delta"]={r:{d:{k:row["outer_link_after"][r][d][k]-row["outer_link_before"][r][d][k] for k in ("bytes","packets")} for d in ("tx","rx")} for r in ("client","server")}
+                    total_tx=sum(x["tx"]["bytes"] for x in row["outer_link_delta"].values())
+                    total_packets=sum(x["tx"]["packets"] for x in row["outer_link_delta"].values())
+                    row["outer_tx_mbps"]=total_tx*8/row["seconds_wall"]/1e6
+                    row["cpu_s_per_outer_tx_gib"]=sum(row["product_cpu_s"].values())/(total_tx/2**30)
+                    row["cpu_s_per_million_outer_tx_packets"]=sum(row["product_cpu_s"].values())/(total_packets/1e6)
                 shape(False);h.stop(client);h.stop(server);assert client.returncode==server.returncode==0
                 for role in ("client","server"):
                     log=(d/(role+".log")).read_text()
@@ -142,6 +156,8 @@ def main():
                     if not game:
                         pub=next(x for x in log.splitlines() if "WBD_M0_TCP_PUBLISH " in x)
                         assert "ingress_first="+str(True).lower()+" " in pub
+                if reference_mode!=candidate_mode:
+                    row["stage_receipts"]={role:[line for line in (d/(role+".log")).read_text().splitlines() if line.startswith(("WBD_M0_GAME_TCP_INGRESS ","M0_GAME_M4_RX_STAGE_BOUNDARY ","M0_GAME_M4_COPY_ABANDON_REASONS ","WBD_M0_TCP_INGRESS ","WBD_M0_TCP_M4_CLOCK ","V4_PUBLIC_SHARED_TUN_STOP "))] for role in ("client","server")}
                 row["status"]="MEASURED_EXACT"
             except Exception as ex:row["error"]=repr(ex)
             finally:
