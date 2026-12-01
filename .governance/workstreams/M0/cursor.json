@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2677,
-  "checkpoint_sha": "96f2281038f6bc72196c3da63030c767248ead40",
+  "sequence": 2678,
+  "checkpoint_sha": "3888131fe7e859dac642833d4cff625cd9d25070",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2677 Windows baseline restore and actual origin EOF fixture correction",
+  "current_task": "H2678 Windows WinXDP ready same-block FEC parity coalescing",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact S96f2281038f6bc72196c3da63030c767248ead40 run46621238965 (one GE10 reverse quartet; frozen identical Win75604a48, B frozen Linux75604a48, C restored native x86 source). Verify source/hash/EOF/Stop, actual peer_drain and original measurement windows; preserve failures, no duplicate dispatch. H2675/H2676 withdrawn; then prioritize Fixed receive first delivery/retirement and actual reverse work versus sender delivery-rate; quantify shared owner service conflict before new candidate. Normal weak low BBR supply without ingress loss and Fixed upload both ingress remain open. No main merge.",
+  "next_action": "Collect exact SOURCE3888131fe7e859dac642833d4cff625cd9d25070 run46631216634; native Win build/core/FEC test, same-runner four scoped Fixed quartets, identical frozen Linux75604a48 and baseline Win75604a48. Verify original ZIP/hash/EOF/Stop/drain, goodput, both CPU/GiB, actual line loss, XDP publication/reclaim and Middle ingress/retrans. No performance promotion until evidence. H2677 scoped GE10 functional PASS; no claim historic EOF root cause. Continue Windows Fixed download, Normal weak sender supply, Fixed upload ingress. No main merge.",
   "unverified": true,
-  "last_tested_source": "2a1d7a9bac89b2520a9a4767812832181c6e9cb4",
+  "last_tested_source": "96f2281038f6bc72196c3da63030c767248ead40",
   "evidence_refs": [
-    "docs/evidence/M0/20261201-H2675-H2676-REVIEW.json"
+    "docs/evidence/M0/20261201-H2677-WINDOWS-RESTORE-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261201-M0-H2675-WINDOWS-MAILBOX-ALLOCATION.md",
     "docs/devlog/M0/20261201-M0-H2676-FEC-MAXIMUM-DOWNLINK-CREDIT.md",
-    "docs/devlog/M0/20261201-M0-H2677-WINDOWS-RECEIPT-AND-RESTORE.md"
+    "docs/devlog/M0/20261201-M0-H2677-WINDOWS-RECEIPT-AND-RESTORE.md",
+    "docs/devlog/M0/20261201-M0-H2678-WINXDP-PARITY-BATCH.md"
   ],
   "open_requests": [],
-  "partial_summary": "11 ZIP verified CRC/API digest; 40/40 crossed payload/hash and both Stop; 39/40 bilateral EOF. H2675 Normal5 down -76.7%, mixed other results; H2676 parity coverage improves but Fixed5 up and clean down regress. Restored four exact Rust blobs matching frozen H2668; shared BBR restore retained. GE10 case2 origin EOF timeout can be caused by fixture Windows Stop before peer drain. Move actual receipt wait before impairment clear and either Stop, unchanged exact evaluation and measured interval. H2676 governance source mismatch corrected using exact reviewed SOURCE. New run46621238965 in progress; no new source PASS."
+  "partial_summary": "H2677 exact 4/4 crossed hashes, bilateral EOF/Stop, real peer receipt before Stop 125–141ms. Xeon6973P-C CPU gate SKIPPED_CPU, functional scope only. H2678 changes Windows native Fixed TX only: use existing WinXDP16 credit and FixedStream same-block ready quanta up to4 per submission, source first, total10 quanta unchanged, ABI4/Npcap4 unchanged, reusable rows, genuine prefix settlement. Extended native Maximum test first4+remaining16. No wire, controller, queue, timer or pacing change. New Windows build and focused same-runner A/B running."
 }
