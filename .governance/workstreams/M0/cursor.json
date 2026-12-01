@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2674,
-  "checkpoint_sha": "4c57a6dfe5631b1820b2938ee39a5af60bfbc762",
+  "sequence": 2675,
+  "checkpoint_sha": "3b5699d5c31edc49113f16c2e5b1c23ccbf88074",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2673 frozen BBR repeat plus H2674 Win Fixed Maximum download GE10 high jitter",
+  "current_task": "H2675 Windows mailbox allocation reuse; H2672 BBR withdrawn after frozen repeat",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect H2673 Windows 46603796172 six quartets and ARM 46603796102 three quartets; H2674 Windows 46605013084 two opposite-order Fixed Maximum download GE10 quartets. Check exact native artifacts and per-direction tc readback/observed loss; actual outer and business throughput, CPU, FEC recovery, Middle retrans and both ingress. Keep prior stuck WSL job142476616854 separate. No product changes; select BBR criterion only on joint evidence. Continue Windows high-load service and Linux Game on accepted baseline.",
+  "next_action": "Collect H2675 Windows run46610157163 native build and six quartets, identical frozen Linux75604a48 both arms. Evaluate actual useful+outer rate, per-endpoint CPU, offered/full and retrans, GE10 fixed down retained. H2673/H2674 44 exact, no H2672 promotion; old WSL job failed before business. If mailbox candidate mixed do not retain. Linux Game next actual platform-specific source diagnosis; no duplicate ARM on restored shared core. Normal weak BBR supply and both-endpoint fixed upload local pressure remain open.",
   "unverified": true,
   "last_tested_source": "a0c9956be041d1b4849424058ba4980a49162572",
   "evidence_refs": [
-    "docs/evidence/M0/20261201-H2672-BBR-STARTUP-PARTIAL-RESULT.json"
+    "docs/evidence/M0/20261201-H2673-H2674-FROZEN-BBR-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261201-M0-H2669-ARM-GAME-OUTER-COST.md",
-    "docs/devlog/M0/20261201-M0-H2672-BBR-STARTUP-CONSERVATION.md",
     "docs/devlog/M0/20261201-M0-H2673-BBR-STARTUP-FROZEN-REPEAT.md",
-    "docs/devlog/M0/20261201-M0-H2674-WINDOWS-FEC-GE10-DOWNLOAD.md"
+    "docs/devlog/M0/20261201-M0-H2674-WINDOWS-FEC-GE10-DOWNLOAD.md",
+    "docs/devlog/M0/20261201-M0-H2675-WINDOWS-MAILBOX-ALLOCATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2673 nine jobs already in business stage on refresh. User requested missing high-jitter Internet10% Windows FEC download. H2674 adds two frozen Win Fixed Maximum opposite-order quartets, H2664 same bidirectional GE10/400ms RTT/50ms jitter/50% correlation paretonormal. No rebuild or product changes. H2672 partial receipt retained; old blocked job separate. New run started, no performance result yet."
+  "partial_summary": "H2673/H2674 all 11 jobs success, 44 crossed exact, ZIP CRC/API SHA checked. H2672 repeat not joint gain (Win Normal5 up both lower, ARM Normal up/down lower, Fixed neutral/worse, GE10 fixed down ~90–97M). BBR file restored exactly. H2675 Windows same mailbox allocation reuse and release rejected frames outside lock, same original capacity, semantics, source and fixture; 6 quartets incl GE10 with frozen identical Linux. Native qualification pending; no claim this resolves server pressure or BBR supply. Linux Game still open. No main merge."
 }
