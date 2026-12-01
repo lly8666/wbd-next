@@ -709,9 +709,10 @@ def windows():
                 if "business" in row and "server" in row:
                     try:
                         row["server_source_sha"]=(row["server"].get("server_identity") or {}).get("source_sha")
-                        expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if PAIR and i==BASELINE_INDEX else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
+                        baseline_arm=PAIR and (arm=="B" if PAIR_REPEAT else i==BASELINE_INDEX)
+                        expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if baseline_arm else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
                         if (STATIC or TARGET) and row["server_source_sha"]!=expected:raise RuntimeError("actual server source mismatch")
-                        if TARGET:row["server_variant"]="baseline" if PAIR and i==BASELINE_INDEX else "candidate"
+                        if TARGET:row["server_variant"]="baseline" if baseline_arm else "candidate"
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
