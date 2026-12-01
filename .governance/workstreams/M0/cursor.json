@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2678,
-  "checkpoint_sha": "3888131fe7e859dac642833d4cff625cd9d25070",
+  "sequence": 2679,
+  "checkpoint_sha": "ac3899cf471c91ebea5ef001e5d7dab7c732c0f9",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2678 Windows WinXDP ready same-block FEC parity coalescing",
+  "current_task": "H2679 Fixed download Windows versus Linux same-host client diagnosis",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact SOURCE3888131fe7e859dac642833d4cff625cd9d25070 run46631216634; native Win build/core/FEC test, same-runner four scoped Fixed quartets, identical frozen Linux75604a48 and baseline Win75604a48. Verify original ZIP/hash/EOF/Stop/drain, goodput, both CPU/GiB, actual line loss, XDP publication/reclaim and Middle ingress/retrans. No performance promotion until evidence. H2677 scoped GE10 functional PASS; no claim historic EOF root cause. Continue Windows Fixed download, Normal weak sender supply, Fixed upload ingress. No main merge.",
+  "next_action": "Collect exact source ac3899cf471c91ebea5ef001e5d7dab7c732c0f9 run46633445021; two current native products on same Windows/WSL runner, Fixed Maximum clean and GE3 download, identical Linux server source. Verify crossed bytes/hash/EOF/Stop, actual mode/loss/CPU and source, compare per-job client receive/owner/local Wintun/ACK path vs Linux. No generic FEC or Linux product edits; next isolate evidenced Windows-specific cost. H2678 withdrawn, no performance result.",
   "unverified": true,
-  "last_tested_source": "96f2281038f6bc72196c3da63030c767248ead40",
+  "last_tested_source": "3888131fe7e859dac642833d4cff625cd9d25070",
   "evidence_refs": [
-    "docs/evidence/M0/20261201-H2677-WINDOWS-RESTORE-RESULT.json"
+    "docs/evidence/M0/20261201-H2678-WINXDP-PARITY-BATCH-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261201-M0-H2676-FEC-MAXIMUM-DOWNLINK-CREDIT.md",
-    "docs/devlog/M0/20261201-M0-H2677-WINDOWS-RECEIPT-AND-RESTORE.md",
-    "docs/devlog/M0/20261201-M0-H2678-WINXDP-PARITY-BATCH.md"
+    "docs/devlog/M0/20261130-M0-H2654-ONEWAY-PLATFORM-AB.md",
+    "docs/devlog/M0/20261201-M0-H2666-FEC-OWNED-ISOLATION.md",
+    "docs/devlog/M0/20261201-M0-H2679-FIXED-CLIENT-PLATFORM.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2677 exact 4/4 crossed hashes, bilateral EOF/Stop, real peer receipt before Stop 125–141ms. Xeon6973P-C CPU gate SKIPPED_CPU, functional scope only. H2678 changes Windows native Fixed TX only: use existing WinXDP16 credit and FixedStream same-block ready quanta up to4 per submission, source first, total10 quanta unchanged, ABI4/Npcap4 unchanged, reusable rows, genuine prefix settlement. Extended native Maximum test first4+remaining16. No wire, controller, queue, timer or pacing change. New Windows build and focused same-runner A/B running."
+  "partial_summary": "H2678 Windows native added unit statistic assertion FAIL 0 vs20, no business run. User correctly redirects to Win client platform gap; restore exact H2677 two Rust files and remove candidate-specific test/intent. Historical ARM Fixed5 download ~187–210M with near-zero full, historical Windows lower but not matched runner. Two focused Fixed platform pairs reuse H2654 fixture, no product protocol/algorithm changes. H2677 restored exact functional scope retained."
 }
