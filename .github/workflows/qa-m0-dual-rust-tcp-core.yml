@@ -310,8 +310,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force h2442-out | Out-Null
-          $names=@()
-          try { $names=@(Get-CimInstance Win32_Processor -ErrorAction Stop | ForEach-Object { $_.Name } | Where-Object { $_ }) } catch { Write-Output 'CPU CIM unavailable' }
+          $names=@(); $processors=@()
+          try { $processors=@(Get-CimInstance Win32_Processor -ErrorAction Stop); $names=@($processors | ForEach-Object { $_.Name } | Where-Object { $_ }) } catch { Write-Output 'CPU CIM unavailable' }
+          [ordered]@{processors=@($processors | Select-Object Name,Manufacturer,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed); visible_logical_processors=[Environment]::ProcessorCount} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 h2442-out/cpu-details.json
           if($names.Count -eq 0){
             try { $n=(Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction Stop).ProcessorNameString; if($n){$names=@($n)} } catch { Write-Output 'CPU name unavailable' }
           }
@@ -672,6 +673,7 @@ jobs:
           name: h2621-static-mode-${{ matrix.scenario }}
           path: |
             h2442-out/cpu-gate.json
+            h2442-out/cpu-details.json
             h2439-out/dual-server*-manifest.json
             h2476-out/
             h2651-linux-B/

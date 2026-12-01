@@ -1,0 +1,330 @@
+{
+  "run": 46565442096,
+  "baseline": "aaee223c6497bbade636988305a0ca8d79775317",
+  "candidate": "cc8b8f6b2a57f900b3e5800adb983eddec25e8eb",
+  "scope": "hosted ARM64 native namespaces, untraced same-job repeats. Each job four visible CPUs, part 0xd49; not physical qualification or identical physical capacity guarantee",
+  "native_core_tests": {
+    "passed": 383,
+    "failed": 0,
+    "other_focused_passed": 12
+  },
+  "zip_crc_and_api_sha256_ok": 6,
+  "business_legs_exact": 20,
+  "method": "independent ZIP result/source/cross bytes/hash/EOF/Stop validation, maximum cumulative sender bytes_sent TCP_INFO, bytes_retrans/bytes_sent, receiver max other_rejected and ingress max full; rounded reported goodput/CPU/retrans ratio. ABBA/BAAB weak pairs, clean C/B.",
+  "columns": [
+    "arm",
+    "goodput_mbps",
+    "combined_cpu_s_per_gib",
+    "middle_retrans_pct",
+    "middle_retrans_segments",
+    "receiver_other_paws_rejected",
+    "client_ingress_full",
+    "server_ingress_full"
+  ],
+  "scenes": [
+    {
+      "mode": "fixed",
+      "direction": "up",
+      "loss": 5,
+      "artifact": 15449301047,
+      "digest": "7cd157ba74f0bbef8ee41e2e2933ce95638234ae42db99dc8e09ad38b2affe00",
+      "rows": [
+        [
+          "B",
+          180.47,
+          85.98,
+          3.452,
+          107917,
+          98370,
+          1485,
+          0
+        ],
+        [
+          "C",
+          195.59,
+          82.94,
+          0.283,
+          9263,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          196.54,
+          83.13,
+          0.259,
+          8492,
+          0,
+          0,
+          0
+        ],
+        [
+          "B",
+          177.01,
+          88.49,
+          3.534,
+          108070,
+          99719,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "mode": "normal",
+      "direction": "up",
+      "loss": 5,
+      "artifact": 15449256399,
+      "digest": "fcea3c4352e6b849e830ff4e3e08a0c6a6f847c37491d2eb608fe6cac61018e5",
+      "rows": [
+        [
+          "B",
+          22.71,
+          97.15,
+          9.08,
+          38872,
+          18489,
+          0,
+          0
+        ],
+        [
+          "C",
+          27.01,
+          95.67,
+          5.066,
+          24505,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          82.53,
+          81.47,
+          5.1,
+          74474,
+          0,
+          0,
+          0
+        ],
+        [
+          "B",
+          18.15,
+          101.19,
+          9.177,
+          31582,
+          15229,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "mode": "normal",
+      "direction": "down",
+      "loss": 0,
+      "artifact": 15448535770,
+      "digest": "8a7ac6ee96e86ce28d320145eddbef053f68f6735dcfb50ea2532741e9d434ee",
+      "rows": [
+        [
+          "C",
+          447.18,
+          32.69,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "B",
+          458.63,
+          32.15,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "mode": "normal",
+      "direction": "down",
+      "loss": 5,
+      "artifact": 15448467663,
+      "digest": "02b9148f66409463c811950588341f44121cf8408ad47a0b43c8f096b2446fd2",
+      "rows": [
+        [
+          "C",
+          42.79,
+          81.46,
+          5.066,
+          37772,
+          0,
+          0,
+          0
+        ],
+        [
+          "B",
+          76.85,
+          83.84,
+          8.737,
+          120829,
+          53495,
+          0,
+          0
+        ],
+        [
+          "B",
+          57.76,
+          81.68,
+          9.157,
+          96631,
+          45325,
+          0,
+          0
+        ],
+        [
+          "C",
+          25.02,
+          81.94,
+          5,
+          21528,
+          0,
+          0,
+          0
+        ]
+      ],
+      "sender_steady_sample_medians": {
+        "columns": [
+          "arm",
+          "cwnd_bytes",
+          "pacing_bytes_s",
+          "delivery_bytes_s",
+          "snd_wnd_bytes",
+          "send_queued_bytes",
+          "inflight_bytes"
+        ],
+        "rows": [
+          [
+            "C",
+            3478298,
+            7728648,
+            5229532,
+            18340864,
+            131072,
+            2269557
+          ],
+          [
+            "B",
+            7764844,
+            15010429,
+            9888344,
+            43560960,
+            131072,
+            4581899
+          ],
+          [
+            "B",
+            4300612,
+            9291838,
+            6331155,
+            36243456,
+            131072,
+            3014935
+          ],
+          [
+            "C",
+            2494589,
+            5248847,
+            3602179,
+            8738816,
+            131072,
+            1563621
+          ]
+        ]
+      }
+    },
+    {
+      "mode": "fixed",
+      "direction": "down",
+      "loss": 0,
+      "artifact": 15448111912,
+      "digest": "aa112b2b82c809d369a13e6ff146a8ad75c8e85c7909f15d17da57f72781fc21",
+      "rows": [
+        [
+          "C",
+          364.09,
+          48.96,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "B",
+          363.96,
+          49,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "mode": "fixed",
+      "direction": "down",
+      "loss": 5,
+      "artifact": 15448038195,
+      "digest": "161058facd317fc9d730f9ede2a7e090b727fcfcd150444aaaf13fbb105c3175",
+      "rows": [
+        [
+          "C",
+          209.44,
+          73,
+          0.453,
+          15904,
+          0,
+          0,
+          953
+        ],
+        [
+          "B",
+          194.95,
+          76.59,
+          3.521,
+          119187,
+          105000,
+          264,
+          330
+        ],
+        [
+          "B",
+          198.47,
+          76.18,
+          3.15,
+          107225,
+          91981,
+          29,
+          0
+        ],
+        [
+          "C",
+          205.78,
+          75.19,
+          0.481,
+          16646,
+          0,
+          0,
+          49
+        ]
+      ]
+    }
+  ],
+  "verdict": "Scoped actual PAWS first-delivery defect repair successful on ARM, all eight weak candidate legs receiver nonpure PAWS rejection zero, retrans ratio down. Fixed both directions repeat goodput and CPU improve; Normal down goodput regresses in both repeats despite lower retrans, Normal up mixed dispersion with higher C average; no overall performance promotion. Retain experimental product candidate for independent Windows qualification and further Normal sender model research."
+}
