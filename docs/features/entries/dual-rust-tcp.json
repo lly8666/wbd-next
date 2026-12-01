@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2681 Fixed download 8/10 paired jobs, 16 exact legs, no persistent Win-specific gap; H2682 prioritizes Fixed upload and Normal download paired replica grid, current product unchanged.",
+  "summary": "H2682 Fixed up/down scoped hosted platform comparable; Normal OFF extreme-loss incomplete remains open. H2683 Game2/Game4 OFF/Maximum single TCP up/down paired platform grid pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -78,7 +78,9 @@
     "docs/evidence/M0/20261201-H2679-FIXED-CLIENT-PLATFORM-RESULT.json",
     "docs/devlog/M0/20261201-M0-H2680-FIXED-PLATFORM-REPLICAS.md",
     "docs/evidence/M0/20261202-H2681-FIXED-PLATFORM-GRID-RESULT.json",
-    "docs/devlog/M0/20261202-M0-H2682-WINDOWS-UPLOAD-NORMAL-DOWN.md"
+    "docs/devlog/M0/20261202-M0-H2682-WINDOWS-UPLOAD-NORMAL-DOWN.md",
+    "docs/evidence/M0/20261202-H2682-CLIENT-PLATFORM-GRID-RESULT.json",
+    "docs/devlog/M0/20261202-M0-H2683-GAME-PLATFORM-GRID.md"
   ],
   "verification": [
     {
@@ -185,6 +187,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "cb7d35ffb4f062ab32cd6a746626b04edf37768b",
       "evidence": "docs/evidence/M0/20261202-H2681-FIXED-PLATFORM-GRID-RESULT.json"
+    },
+    {
+      "platform": "Hosted Windows WinXDP / WSL native x86_64",
+      "scope": "H2682 Fixed upload 10/10 and Fixed download 4/4 exact paired platform cases; Normal partial, 43/48 exact overall; no physical qualification",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "ccefe9aaf050055440713d1c37af9a44cc7cf7f4",
+      "evidence": "docs/evidence/M0/20261202-H2682-CLIENT-PLATFORM-GRID-RESULT.json"
     }
   ],
   "limitations": [
@@ -206,7 +215,8 @@
     "H2678 Windows native parity batch candidate not verified; H2677 restoration functional only, Xeon6973P-C CPU gate ineligible for high-performance qualification. Original FEC download supply/ingress issue remains open.",
     "H2678 native statistic test FAIL, real workload NOT_RUN; candidate withdrawn. H2679 same-host Fixed download comparison diagnostic only, no physical qualification.",
     "H2680 broader user-authorized paired loss matrix pending; H2679 one pair per tier on EPYC9V74, differing client topology, not physical or general performance qualification.",
-    "H2681 partial grid, clean and GE10 replica2 job logs unavailable/ZIP absent; no full grid or physical qualification. H2682 pending."
+    "H2681 partial grid, clean and GE10 replica2 job logs unavailable/ZIP absent; no full grid or physical qualification. H2682 pending.",
+    "H2682 Normal high-loss open: both 20% pairs incomplete, Linux 10% replica2 incomplete; no general Normal performance promotion. H2683 Game static TCP platform matrix pending; UDP/rotation not qualified."
   ],
   "promotion": null
 }
