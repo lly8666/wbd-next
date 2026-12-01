@@ -231,9 +231,15 @@ impl GameReceiveOwner{
             else{return Err(Error::Invalid)};
         self.pending.swap_remove(at);
         if !tun_written{return Ok(())}
-        self.rx.first_delivery(self.rx_scope,prepared.lane,
-            prepared.id,prepared.slab).map(|_|())
-            .map_err(|(e,_)|Error::Game(e))
+        match self.rx.first_delivery(self.rx_scope,prepared.lane,
+            prepared.id,prepared.slab){
+            // This exact pending reservation was admitted before releasing
+            // the owner lock. If a sibling advanced the dedup window while
+            // delivery completed, the ID is already permanently retired.
+            // No stale arrival is newly admitted and no bit is reinserted.
+            Ok(_)|Err((GameError::Stale,_))=>Ok(()),
+            Err((e,_))=>Err(Error::Game(e)),
+        }
     }
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn fec_active(&self)->bool{self.fec.is_some()}
@@ -302,9 +308,13 @@ impl GameReceiveOwner{
         if !all_tun_writes_succeeded{return Ok(())}
         // Empty parity candidate also retires the authenticated Game symbol
         // after successful native decoder acceptance; no TUN write required.
-        self.rx.first_delivery(self.rx_scope,batch.lane,
-            batch.id,batch.slab).map(|_|())
-            .map_err(|(e,_)|Error::Game(e))
+        match self.rx.first_delivery(self.rx_scope,batch.lane,
+            batch.id,batch.slab){
+            // Same reserved-delivery rule as Game OFF. A sibling may
+            // retire the logical ID while this accepted batch is delivered.
+            Ok(_)|Err((GameError::Stale,_))=>Ok(()),
+            Err((e,_))=>Err(Error::Game(e)),
+        }
     }
     /// Native/test stage of shared FEC RX after original lane AEAD/replay.
     /// Production TUN routing is added only with a bounded multi-delivery
@@ -1598,6 +1608,66 @@ mod tests{
         assert!(!batch.frames().is_empty());
         owner.lock().unwrap().finish_fec_batch(batch,true).unwrap();
         tx.stop();rx.stop();
+    }
+    #[test]
+    fn game_pending_delivery_survives_sibling_window_retirement(){
+        let mut game=build(2);
+        game.offer(b"first",MonoNs(1)).unwrap();
+        let mut copies=Vec::new();
+        game.drain(MonoNs(2),|lane,_,_,wire|{
+            copies.push((lane,wire.to_vec()));true
+        });
+        let rx=game.receiver_handle();
+        let mut owner=rx.lock().unwrap();
+        let (lane0,mut wire0)=copies.remove(0);
+        let (lane1,_)=copies.remove(0);
+        let first=owner.prepare_receive(lane0,&mut wire0).unwrap().unwrap();
+        let id=first.id;
+        // Simulate the first writer descheduled after admission, with
+        // a sibling committing an authenticated later logical packet.
+        let later=owner.prepare_opened_receive(lane1,
+            LogicalPacketId(id.0+4096),b"later").unwrap().unwrap();
+        owner.finish_receive(later,true).unwrap();
+        assert!(matches!(owner.rx.first_delivery_candidate(
+            owner.rx_scope,lane0,id),Err(GameError::Stale)));
+        owner.finish_receive(first,true).unwrap();
+        assert!(matches!(owner.prepare_opened_receive(lane1,id,b"first"),
+            Err(Error::Game(GameError::Stale))));
+        assert!(owner.pending.is_empty());
+        drop(owner);game.stop();
+    }
+    #[cfg(feature="fec2_product_record")]
+    #[test]
+    fn game_pending_delivery_fec_survives_sibling_window_retirement(){
+        let mut tx=build(2);
+        let mut rx=build(2);
+        tx.enable_game_fec(6,false).unwrap();
+        rx.enable_game_fec(6,true).unwrap();
+        tx.offer(&[0x65;128],MonoNs(10)).unwrap();
+        let mut copies=Vec::new();
+        tx.drain(MonoNs(11),|lane,_,_,wire|{
+            copies.push((lane,wire.to_vec()));true
+        });
+        let (lane0,mut wire0)=copies.remove(0);
+        let (lane1,_)=copies.remove(0);
+        let handle=rx.receiver_handle();
+        let mut owner=handle.lock().unwrap();
+        let first=owner.prepare_fec_batch(lane0,&mut wire0,MonoNs(11))
+            .unwrap().unwrap();
+        assert!(!first.frames().is_empty());
+        let id=first.id;
+        // Model a sibling's already committed authenticated symbol.
+        let scope=owner.rx_scope;
+        let slab=owner.arena.allocate().unwrap();
+        owner.rx.first_delivery(scope,lane1,LogicalPacketId(id.0+4096),slab)
+            .map_err(|(e,_)|e).unwrap();
+        assert!(matches!(owner.rx.first_delivery_candidate(scope,lane0,id),
+            Err(GameError::Stale)));
+        owner.finish_fec_batch(first,true).unwrap();
+        assert!(matches!(owner.rx.first_delivery_candidate(scope,lane1,id),
+            Err(GameError::Stale)));
+        assert!(owner.pending.is_empty());
+        drop(owner);tx.stop();rx.stop();
     }
     #[test]
     fn game_pending_tun_write_suppresses_concurrent_duplicate_without_early_commit(){
