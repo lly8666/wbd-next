@@ -4,16 +4,16 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2660,
-  "checkpoint_sha": "984d7bf069eca1c7ffad059f9fd1717a3263b2d1",
+  "sequence": 2661,
+  "checkpoint_sha": "381c5c81c4b5f01372a0c5cb595ec7ab992450c3",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "收取H2660 run46561702488。精确匹配首次交付却未保留的DATA PAWS/seq reject，核TS.Recent、retained、实际发送/重传、时钟域；确认当前新字节被拒绝后最小修共享Middle路径，不改变local TCP或外层。ARM同机无trace验收后独立Win验证。若因FEC修复晚到，改既有真实服务调度。",
+  "next_action": "收取H2661 run46564282032，先看新增两回归，6组20腿同机CPU/实际业务/hash/EOF/Stop/PAWS/重传/入口/CPU对照。无采样性能验收，不整体晋级；如有效再独立Win同SOURCE验证，继续Fixed上行入口和FEC真正残余损失研究。",
   "unverified": true,
-  "last_tested_source": "efce3436b1faa96895aded705f98aa4bfd0c3a8f",
+  "last_tested_source": "984d7bf069eca1c7ffad059f9fd1717a3263b2d1",
   "evidence_refs": [
     "docs/evidence/M0/20261130-H2653-NATIVE-BUILD-RESULT.json"
   ],
@@ -30,8 +30,10 @@
     "docs/evidence/M0/20261201-H2657-NORMAL-FIXED-RESULT.json",
     "docs/devlog/M0/20261201-M0-H2659-ARM-FEC-DELIVERY-TIMING.md",
     "docs/evidence/M0/20261201-H2658-H2659-DELIVERY-RESULT.json",
-    "docs/devlog/M0/20261201-M0-H2660-DATA-PAWS-CAUSE.md"
+    "docs/devlog/M0/20261201-M0-H2660-DATA-PAWS-CAUSE.md",
+    "docs/evidence/M0/20261201-H2660-DATA-PAWS-RESULT.json",
+    "docs/devlog/M0/20261201-M0-H2661-MIDDLE-DATA-PAWS.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2658/H2659结束，17 ZIP CRC/34腿真实bytes/hash/EOF/Stop通过，H2658无整体性能晋级；Win实际7763/9V74/8573C分组，ARM旧fixture无CPU型号。H2659 ARM 4核0xd49，1561 handoff全admitted；唯一642 recovered从handoff到cover P99 2.167ms；50重复key首次未保留、33首次FEC恢复，首次handoff到insert中位525ms；client nonpure PAWS拒绝101714，sender retrans118224。PAWS原因待直接样本关联，不能把全部拒绝当新数据。H2660仅补既有probe的DATA PAWS/seq拒绝、original send/M4及time namespace，ARM Normal/Fixed 5%下载两组。"
+  "partial_summary": "H2660两组ZIP API SHA256/CRC、4腿真实业务完整。Fixed36个DATA PAWS拒绝均retained=0，23 recovered/13 systematic，原始send+copied M4及后续resend/insert全部匹配；时间戳旧1–54ms，中位10ms，拒绝至保留中位514.43ms。Normal同一seq两次新字节拒绝，旧22/212ms。H2661共享Middle旧DATA接纳候选，Established ACK/PSH、整段当前窗口、ACK不推进、既有RTO年龄且1s上限，不更新TS.Recent/旧窗口，原有recvbuf语义不变；新增两回归。ARM 5%上下行ABBA、零损下载对照；未验收。"
 }
