@@ -89,6 +89,15 @@ impl FixedStream {
     }
     pub fn revision(&self)->ConfigRevision{self.revision}
     pub fn report(&self)->OwnerReport{self.owner.report()}
+    pub(crate) fn ready_parity_rows(&self,now:MonoNs)->usize{
+        if let Some(j)=self.in_flight.as_ref(){
+            if j.staged==0&&now.0<=j.job.expire_at.0{
+                return j.prepared.remaining_rows()
+            }
+            return 0
+        }
+        self.owner.ready_parity_rows(now)
+    }
     pub fn next_deadline(&self)->Option<MonoNs>{
         if self.in_flight.as_ref().is_some_and(|j|
             j.staged==0&&j.prepared.remaining_rows()>0){
@@ -351,6 +360,25 @@ mod tests{
             Err(StreamError::Stopped)));
         arena.stop();arena.drain_returns();
         assert_eq!(arena.report().loaned,0);
+    }
+    #[test]
+    fn maximum_ready_rows_follow_actual_original_m4_settlement(){
+        let mut arena=Arena::new(606,32,2048,32,1_000_000).unwrap();
+        let mut stream=FixedStream::new(6,11,1400).unwrap();
+        let mut sends=Vec::new();
+        for i in 0..16{
+            push(&mut stream,&mut arena,&[1u8;1000],i+1,&mut sends);
+        }
+        assert_eq!(stream.ready_parity_rows(MonoNs(16)),20);
+        assert_eq!(stream.poll_parity_quanta(MonoNs(17),2,|_,_,_,_|DriverProof::Staged).unwrap(),(8,0));
+        assert_eq!(stream.ready_parity_rows(MonoNs(17)),0);
+        stream.settle_staged(8,0,0).unwrap();
+        assert_eq!(stream.ready_parity_rows(MonoNs(18)),12);
+        assert_eq!(stream.poll_parity_quanta(MonoNs(18),3,|_,_,_,_|DriverProof::Staged).unwrap(),(12,0));
+        stream.settle_staged(12,0,0).unwrap();
+        assert_eq!(stream.ready_parity_rows(MonoNs(19)),0);
+        assert_eq!(stream.report().classes[2].r_sent,20);
+        stream.stop();arena.stop();arena.drain_returns();
     }
     #[test]
     fn m0_fixed_stream_staged_parity_requires_genuine_m4_prefix_ack(){

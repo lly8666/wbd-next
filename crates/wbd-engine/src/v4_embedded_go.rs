@@ -7108,10 +7108,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 cache.observed_at.elapsed()
             )==wbd_platform::linux_route_events::EventRefresh::Defer
         );
-        // Keep one genuine authenticated M2 feedback slot at all times
-        // in Fixed/Auto, and reserve two <=4-row M3 quanta ONLY while
-        // queued Parity or a native FEC deadline is imminent. New DATA
-        // retains at least 23/32 M4 slots; no packet/flow is reordered.
+        // Keep one genuine authenticated M2 feedback slot at all times.
+        // Maximum's ready full block requires 20 repair rows, not eight.
+        // Reserve whole existing M3 quanta for that actual oldest job;
+        // fresh DATA is still first and keeps at least 11/32 M4 slots.
+        // Other profiles and not-yet-closed blocks keep the old budget.
         #[cfg(feature="fec2_product_record")]
         let read_cap=if fec_ingress_on &&
             (e.fixed_pending.is_some()||e.fixed_applied.is_some()){
@@ -7119,7 +7120,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             let stream=e.fec2_live_tx.as_ref();
             original_fec_tx_data_cap(true,
                 stream.is_some_and(|st|st.report().queued_jobs>0),
-                stream.and_then(|st|st.next_deadline()),now)
+                stream.and_then(|st|st.next_deadline()),now,
+                stream.filter(|st|st.profile_index()==6)
+                    .map_or(0,|st|st.ready_parity_rows(now)))
         }else{32};
         #[cfg(not(feature="fec2_product_record"))]
         let read_cap:usize=32;
@@ -7965,8 +7968,11 @@ fn original_fec_tun_wait_ns(queued:bool,next_due:Option<MonoNs>,
 // qualify for its reservation on the very next original M4 turn.
 #[cfg(feature="fec2_product_record")]
 fn original_fec_tx_data_cap(fec_active:bool,queued:bool,
-    deadline:Option<MonoNs>,now:MonoNs)->usize {
+    deadline:Option<MonoNs>,now:MonoNs,maximum_ready_rows:usize)->usize {
     if !fec_active{return 32}
+    if maximum_ready_rows!=0{
+        return 31-4*maximum_ready_rows.div_ceil(4).clamp(2,5)
+    }
     if queued || deadline.is_some_and(|d|
         d.0<=now.0.saturating_add(1_000_000)) {23}
     else{31}
@@ -7996,18 +8002,24 @@ fn m0_fec_native_deadline_wait_no_submillisecond_spin(){
 #[test]
 fn m0_fec_native_m4_quanta_control_and_source_fairness_budget(){
     let now=MonoNs(2_000_000_000);
-    assert_eq!(original_fec_tx_data_cap(false,true,Some(now),now),32);
-    assert_eq!(original_fec_tx_data_cap(true,false,None,now),31);
+    assert_eq!(original_fec_tx_data_cap(false,true,Some(now),now,0),32);
+    assert_eq!(original_fec_tx_data_cap(true,false,None,now,0),31);
     assert_eq!(original_fec_tx_data_cap(true,false,
-        Some(MonoNs(now.0+1_000_001)),now),31);
+        Some(MonoNs(now.0+1_000_001)),now,0),31);
     assert_eq!(original_fec_tx_data_cap(true,false,
-        Some(MonoNs(now.0+1_000_000)),now),23);
-    assert_eq!(original_fec_tx_data_cap(true,true,None,now),23);
-    assert_eq!(original_fec_tx_data_cap(true,false,Some(now),now),23);
+        Some(MonoNs(now.0+1_000_000)),now,0),23);
+    assert_eq!(original_fec_tx_data_cap(true,true,None,now,0),23);
+    assert_eq!(original_fec_tx_data_cap(true,false,Some(now),now,0),23);
     // Source FIRST, two whole <=4-row quanta and one M2 reply LAST:
-    let remaining=32-original_fec_tx_data_cap(true,true,None,now);
+    let remaining=32-original_fec_tx_data_cap(true,true,None,now,0);
     assert_eq!((remaining.saturating_sub(1)/4).min(5),2);
     assert_eq!(remaining-8,1);
+    // A real Maximum job must fit its ready 20, 12 or 8 rows in
+    // the same 32-slot M4 turn with at least one feedback slot.
+    for (rows,data) in [(20,11),(12,19),(8,23)]{
+        assert_eq!(original_fec_tx_data_cap(true,true,None,now,rows),data);
+        assert_eq!(32-data-rows,1);
+    }
 }
 #[cfg(feature="fec2_product_record")]
 fn loop_readiness_ns(fd:i32,stop:&AtomicBool,timeout_ns:u64)->bool{
@@ -8952,7 +8964,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // Logging only after the owner mutex has been dropped.
                         let chain:Vec<u64>=stats.tx_chain.iter().map(|x|
                             x.load(Ordering::Relaxed)).collect();
-                        eprintln!("V4_PUBLIC_FEC2_EGRESS_DIAG role={} side=tx client_port={} generation={} ns={} tun_read={} source_queued={} m4_copied={} m4_errors={} m4_uncertain={} backpressure={} route_refresh={} fec_first={} fec_parity_planned={} fec_parity_sent={} queued={} open_bytes={} staged={} reasons={:?} next_due={:?} turn_err={:?} chain={:?}",
+                        eprintln!("V4_PUBLIC_FEC2_EGRESS_DIAG role={} side=tx client_port={} generation={} ns={} tun_read={} source_queued={} m4_copied={} m4_errors={} m4_uncertain={} backpressure={} route_refresh={} fec_first={} fec_parity_planned={} fec_parity_sent={} expired_jobs={} pressure_jobs={} pressure_sources={} unknown_capacity={} queued={} open_bytes={} staged={} reasons={:?} next_due={:?} turn_err={:?} chain={:?}",
                             if server_side{"server"}else{"client"},
                             client_port,owner_generation,loop_now().0,
                             stats.fec_m1_ingress[0].load(Ordering::Relaxed),
@@ -8962,7 +8974,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             stats.tx_uncertain.load(Ordering::Relaxed),
                             stats.tx_backpressure.load(Ordering::Relaxed),
                             stats.route_refresh.load(Ordering::Relaxed),
-                            fec[0],fec[8],fec[9],queued,open,staged,
+                            fec[0],fec[8],fec[9],fec[10],fec[11],fec[12],fec[13],queued,open,staged,
                             reasons,next_due,diag_turn_err,chain);
                     }
                 }
