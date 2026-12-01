@@ -4,27 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2676,
-  "checkpoint_sha": "2a1d7a9bac89b2520a9a4767812832181c6e9cb4",
+  "sequence": 2677,
+  "checkpoint_sha": "96f2281038f6bc72196c3da63030c767248ead40",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2676 priority Win Fixed FEC downlink actual Maximum parity credit; H2675 Windows mailbox independent",
+  "current_task": "H2677 Windows baseline restore and actual origin EOF fixture correction",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect H2676 Windows run46611746387 five quartets with identical frozen Win75604a48 and changed native Linux server; planned/copied repair gap, expired/pressure jobs, residual Middle retrans, BBR delivery and both endpoint ingress/CPU/goodput. H2675 46610157163 Win native build passed, six business jobs active, independent same frozen Linux. Do not promote credit candidate solely on repair ratio; if no business gain, investigate RX first delivery/retirement and BBR actual supply before further candidate. ARM qualification if H2676 warrants; Linux Game remaining. Old H2672 WSL failure retained. No main merge.",
+  "next_action": "Collect exact S96f2281038f6bc72196c3da63030c767248ead40 run46621238965 (one GE10 reverse quartet; frozen identical Win75604a48, B frozen Linux75604a48, C restored native x86 source). Verify source/hash/EOF/Stop, actual peer_drain and original measurement windows; preserve failures, no duplicate dispatch. H2675/H2676 withdrawn; then prioritize Fixed receive first delivery/retirement and actual reverse work versus sender delivery-rate; quantify shared owner service conflict before new candidate. Normal weak low BBR supply without ingress loss and Fixed upload both ingress remain open. No main merge.",
   "unverified": true,
-  "last_tested_source": "a0c9956be041d1b4849424058ba4980a49162572",
+  "last_tested_source": "2a1d7a9bac89b2520a9a4767812832181c6e9cb4",
   "evidence_refs": [
-    "docs/evidence/M0/20261201-H2673-H2674-FROZEN-BBR-RESULT.json",
-    "docs/evidence/M0/20261201-H2674-FEC-DOWNLINK-PARITY-REVIEW.json"
+    "docs/evidence/M0/20261201-H2675-H2676-REVIEW.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261201-M0-H2673-BBR-STARTUP-FROZEN-REPEAT.md",
-    "docs/devlog/M0/20261201-M0-H2674-WINDOWS-FEC-GE10-DOWNLOAD.md",
     "docs/devlog/M0/20261201-M0-H2675-WINDOWS-MAILBOX-ALLOCATION.md",
-    "docs/devlog/M0/20261201-M0-H2676-FEC-MAXIMUM-DOWNLINK-CREDIT.md"
+    "docs/devlog/M0/20261201-M0-H2676-FEC-MAXIMUM-DOWNLINK-CREDIT.md",
+    "docs/devlog/M0/20261201-M0-H2677-WINDOWS-RECEIPT-AND-RESTORE.md"
   ],
   "open_requests": [],
-  "partial_summary": "User prioritizes slow FEC downlink. Re-read eight GE10 raw arms, actual repair shortfall14.83–21.41%, all M4 error/backpressure0, median sender pacing123–133M and flight below cwnd. Linux old source cap23/32 leaves8 parity vs Maximum k16/r20. H2676 exact ready job row count/whole quanta M4 credit candidate; original source-first, total32, profile/expiry/wire unchanged; existing diagnostic exposes expiry/pressure. No causal proof yet. H2676 native x86 and five Win quartets starting; same frozen Win old both arms. H2675 independent six jobs active, Windows build passed. No ARM promotion or physical qualification."
+  "partial_summary": "11 ZIP verified CRC/API digest; 40/40 crossed payload/hash and both Stop; 39/40 bilateral EOF. H2675 Normal5 down -76.7%, mixed other results; H2676 parity coverage improves but Fixed5 up and clean down regress. Restored four exact Rust blobs matching frozen H2668; shared BBR restore retained. GE10 case2 origin EOF timeout can be caused by fixture Windows Stop before peer drain. Move actual receipt wait before impairment clear and either Stop, unchanged exact evaluation and measured interval. H2676 governance source mismatch corrected using exact reviewed SOURCE. New run46621238965 in progress; no new source PASS."
 }
