@@ -4,16 +4,16 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2656,
-  "checkpoint_sha": "5595a6715796af5e874b4ab2014dc535fc20636b",
+  "sequence": 2657,
+  "checkpoint_sha": "0c405022ad4ecec9b32b5bce16949b1fbf49b068",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "收取run46543274033，Win/ARM Normal OFF与Fixed Max 0/5%单向上下行各8组同机B/C；核实实际SACK/PAWS、重传、入口、CPU及bytes/hash/EOF/Stop，随后按真实结果定位Fixed上传服务饱和，不扩大队列或降低500M，不改外层。",
+  "next_action": "收取run46546917414：Win/ARM Normal OFF及Fixed Max 0/5%单向上/下各8组，同机H2656 B/C；验BBR1无新交付loss-only cwnd修复、原始业务hash/EOF/Stop、吞吐重传及CPU；重点Win Normal5上传反例。之后独立定位Win Fixed上传两端入口饱和，不扩队列、不降500M、不动外层。",
   "unverified": true,
-  "last_tested_source": "68df02b1572507c007907760c83e9cf26a29e6fa",
+  "last_tested_source": "5595a6715796af5e874b4ab2014dc535fc20636b",
   "evidence_refs": [
     "docs/evidence/M0/20261130-H2653-NATIVE-BUILD-RESULT.json"
   ],
@@ -23,8 +23,10 @@
     "docs/devlog/M0/20261130-M0-H2649-SYMMETRIC-BACKPRESSURE.md",
     "docs/devlog/M0/20261130-M0-H2654-ONEWAY-PLATFORM-AB.md",
     "docs/devlog/M0/20261201-M0-H2655-WIN-MATRIX-ARM-NORMAL.md",
-    "docs/devlog/M0/20261201-M0-H2656-MIDDLE-OLD-SACK.md"
+    "docs/devlog/M0/20261201-M0-H2656-MIDDLE-OLD-SACK.md",
+    "docs/devlog/M0/20261201-M0-H2657-BBR1-LOSS-ONLY.md",
+    "docs/evidence/M0/20261201-H2656-NORMAL-FIXED-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2655 52/52 job，104/104 exact，性能未晋级：Win Normal5上传24.91M、下载12.55M，Fixed5上传122.30M（服务端582383/2867714入口拒绝）、下载74.40M；ARM Normal5上传29.13M、下载13.43M。H2656用户授权共同修Normal/FEC双向。原始PAWS拒绝有新SACK，候选仅消费旧ACK的有效新SACK，保留年龄/序列/累计/窗口和数据PAWS。已加回归并触发构建/配对，尚未验；Fixed入口服务根因未解决。"
+  "partial_summary": "H2656 16组/32腿真实业务exact，8组弱网重传下降且被拒绝新SACK归零；Win Normal5 up76.99→21.61M，Fixed5 up118.74→129.63M、server ingress429838→360392，ARM Fixed上传零服务端入口拒绝。综合不晋级。H2657只修共享BBR1 loss-only feedback不扣cwnd/不提前消耗恢复入口，保留ProbeRTT cap，2回归待验。"
 }
