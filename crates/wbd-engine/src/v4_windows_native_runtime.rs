@@ -1649,6 +1649,11 @@ fn stage_sources(
              cfg.ifindex,seq,wire,plain);
          opened
      };
+     finish_normal_open(opened,seq,wire.len(),plain,tun,counters,ack,tunnel_dns,tcp_rx)
+ }
+ fn finish_normal_open(opened:Result<(usize,u32,u64),i32>,seq:u32,wire_len:usize,
+     plain:&mut [u8],tun:&mut WintunTx,counters:&Counters,ack:&mut PresentationAck,
+     tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
      match opened {
          Ok((used,1,_))=>{
              if owned_tunnel_dns_reply(&mut plain[..used],tunnel_dns)?{
@@ -1657,11 +1662,11 @@ fn stage_sources(
              }else{
                  counters.rejected.fetch_add(1,Ordering::Relaxed);
              }
-             counters.ack.store(ack.verified(seq,wire.len()),Ordering::Release);
+             counters.ack.store(ack.verified(seq,wire_len),Ordering::Release);
              Ok(true)
          },
          Ok((_,2,_))=>{
-             counters.ack.store(ack.verified(seq,wire.len()),Ordering::Release);
+             counters.ack.store(ack.verified(seq,wire_len),Ordering::Release);
              Ok(true)
          },
          Err(INVALID)=>{
@@ -1671,6 +1676,45 @@ fn stage_sources(
          Err(code)=>Err(code),
          _=>Err(BAD_STAGE),
      }
+ }
+ #[cfg(feature="winxdp_native_trial")]
+ const NORMAL_RX_OPEN_BATCH:usize=4;
+ // The existing XDP loan already contains these ready records. Open a
+ // small consecutive active-tuple prefix under the original Entry lock,
+ // then release it before any local delivery, mailbox or wake. No fill
+ // wait, new packet queue, reordering, or changed M3/PN/ACK contract.
+ #[cfg(feature="winxdp_native_trial")]
+ fn open_normal_ready(cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
+     counters:&Counters,ready:&[Option<wbd_platform::rx_ipv4_tcp::UnauthenticatedData<'_>>],
+     plain:&mut [[u8;MAX_IPV4];NORMAL_RX_OPEN_BATCH],tun:&mut WintunTx,
+     ack:&mut PresentationAck,tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,
+     tcp_rx:&mut TcpRx,wakes:&mut TxWakeBatch,notify:&WakeEvent,
+     verified_batch:&mut bool,last_outer_ack:&mut Option<(u32,[WireSack;4],usize)>)->Result<(),i32>{
+     let mut opened=[Err(INVALID);NORMAL_RX_OPEN_BATCH];
+     let mut done=0;
+     {
+         let mut e=lock_owner(lane,counters,LockDirection::Rx)?;
+         for (i,row) in ready.iter().enumerate(){
+             let row=row.as_ref().expect("existing ready XDP prefix");
+             let result=v5_open_record_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
+                 row.seq32,row.ciphertext,&mut plain[i]);
+             opened[i]=result;
+             done=i+1;
+             if result.is_err_and(|code|code!=INVALID){break}
+         }
+     }
+     for i in 0..done{
+         let row=ready[i].as_ref().expect("existing ready XDP prefix");
+         if finish_normal_open(opened[i],row.seq32,row.ciphertext.len(),&mut plain[i],
+             tun,counters,ack,tunnel_dns,tcp_rx)?{
+             *verified_batch=true;
+             if !last_outer_ack.as_ref().is_some_and(|x|x.2>0){
+                 *last_outer_ack=Some((row.presentation_ack32,[WireSack{start:0,end:0};4],0));
+             }
+             if wakes.note_verified(){flush_tx_wake(notify,counters);}
+         }
+     }
+     Ok(())
  }
  #[inline]
  fn flush_tx_wake(tx_notify:&WakeEvent,counters:&Counters) {
@@ -1694,6 +1738,8 @@ fn stage_sources(
      #[cfg(not(feature="winxdp_native_trial"))]
      let mut frame=[0u8;MAX_NPF];
      let mut plain=[0u8;MAX_IPV4];
+     #[cfg(feature="winxdp_native_trial")]
+     let mut ready_plain=[[0u8;MAX_IPV4];NORMAL_RX_OPEN_BATCH];
      let mut ack=PresentationAck::new(cfg.initial_rx_seq);
      let mut last_sack_publish=Instant::now();
      // At most ONE failed TCP return is held outside the 256-item mailbox.
@@ -1820,6 +1866,20 @@ fn stage_sources(
          let mut verified_batch=false;
          let mut last_outer_ack=None::<(u32,[WireSack;4],usize)>;
          #[cfg(feature="winxdp_native_trial")]
+         let mut normal_ready=[None;NORMAL_RX_OPEN_BATCH];
+         #[cfg(feature="winxdp_native_trial")]
+         let mut normal_count=0usize;
+         #[cfg(feature="winxdp_native_trial")]
+         macro_rules! flush_normal_ready { () => {
+             if normal_count!=0{
+                 if let Err(code)=open_normal_ready(&cfg,&lane,&counters,
+                     &normal_ready[..normal_count],&mut ready_plain,&mut tun,&mut ack,
+                     tunnel_dns.as_ref(),&mut tcp_rx,&mut npf_wakes,&tx_notify,
+                     &mut verified_batch,&mut last_outer_ack){return code}
+                 normal_count=0;
+             }
+         } }
+         #[cfg(feature="winxdp_native_trial")]
          let ready=batch.len();
          #[cfg(not(feature="winxdp_native_trial"))]
          let ready=RX_WAKE_BATCH;
@@ -1839,6 +1899,21 @@ fn stage_sources(
              #[cfg(feature="winxdp_native_trial")]
              let frame_bytes=batch.frame(_i);
              let Some(packet)=io::ethernet_ipv4(frame_bytes)else{continue};
+             #[cfg(feature="winxdp_native_trial")]
+             {
+                 // The same exact active tuple parser excludes presentation
+                 // ACK-only, cold and retiring ports. Flush before their
+                 // original handling; active Normal DATA/CONTROL order stays FIFO.
+                 if !fixed{
+                     if let Ok(sealed)=parse_data_packet_fast(packet,trusted){
+                         normal_ready[normal_count]=Some(sealed);
+                         normal_count+=1;
+                         if normal_count==NORMAL_RX_OPEN_BATCH{flush_normal_ready!();}
+                         continue
+                     }
+                 }
+                 flush_normal_ready!();
+             }
              #[cfg(feature="winxdp_native_trial")]
              if let Some(r)=rotation.as_ref(){
                  match rotation_rx.other(r,cfg.local_port,packet,frame_bytes,&mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref(),&mut tcp_rx){
@@ -1877,6 +1952,8 @@ fn stage_sources(
                   }
               }
           }
+          #[cfg(feature="winxdp_native_trial")]
+          flush_normal_ready!();
           #[cfg(feature="winxdp_native_trial")]
           drop(batch); // recycle all driver chunks before taking the next Entry lock
           if let Err(e)=tcp_rx.publish(&tx_notify){return e}

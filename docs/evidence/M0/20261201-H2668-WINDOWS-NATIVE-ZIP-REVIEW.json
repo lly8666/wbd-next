@@ -1,0 +1,265 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "75604a483642b096cc7d817b6cda136ce7b98749",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "scope": "Six ZIP CRC and exact API SHA256 verified locally; parsed all case result and actual client/server logs. H2663 clean source differs; no physical qualification. H2668 15/16 fixture exact status, incomplete retained; raw crossed per-flow hashes not independently recomputed from payload.",
+  "artifacts": [
+    {
+      "id": 15460165578,
+      "sha256": "d2f5ce460f93d584c40ff37d3f32c57053dad1503d71cef41ca69f0b821cd23c"
+    },
+    {
+      "id": 15459786282,
+      "sha256": "80a3eb6b3c75ff54928c0dd36c4b393acf90531da815c9a1d33712508ed552e5"
+    },
+    {
+      "id": 15459214057,
+      "sha256": "6b49b54135c449a92ff80cbee642dfbfa5ac865f7656c8e63049817f13875731"
+    },
+    {
+      "id": 15458968819,
+      "sha256": "baf71f74a445ef7afcd1c9a66e23c91d3b92ad0dd53779a8045e06f23e5e9926"
+    },
+    {
+      "id": 15448539922,
+      "sha256": "7cc666b693aa38e1a8295bb397c86afb2e70ad75a85d3e5b564485b96271dd25"
+    },
+    {
+      "id": 15450096788,
+      "sha256": "60013c8da3b26bbbf9d3081a9f38506a0c0b7a9a6734077e3c315e740c77536a"
+    }
+  ],
+  "columns": [
+    "artifact_id",
+    "arm",
+    "case",
+    "business_mbps",
+    "middle_retrans_pct",
+    "win_full",
+    "server_full",
+    "sender_timeouts",
+    "win_middle_ack_attempts",
+    "win_middle_batches"
+  ],
+  "rows": [
+    [
+      15458968819,
+      "C",
+      0,
+      140.437,
+      14.62,
+      101015,
+      298621,
+      12,
+      225,
+      186273
+    ],
+    [
+      15458968819,
+      "B",
+      1,
+      132.513,
+      16.73,
+      108749,
+      332680,
+      18,
+      223,
+      180680
+    ],
+    [
+      15458968819,
+      "B",
+      2,
+      132.181,
+      14.43,
+      82522,
+      286884,
+      13,
+      217,
+      174388
+    ],
+    [
+      15458968819,
+      "C",
+      3,
+      145.69,
+      13.2,
+      105583,
+      262967,
+      12,
+      229,
+      188787
+    ],
+    [
+      15459786282,
+      "B",
+      0,
+      138.28,
+      16.69,
+      125930,
+      328948,
+      16,
+      218,
+      192545
+    ],
+    [
+      15459786282,
+      "C",
+      1,
+      134.008,
+      14.91,
+      86653,
+      293431,
+      9,
+      212,
+      177251
+    ],
+    [
+      15459786282,
+      "C",
+      2,
+      138.515,
+      14.39,
+      102438,
+      286776,
+      14,
+      226,
+      184425
+    ],
+    [
+      15459786282,
+      "B",
+      3,
+      131.199,
+      4.29,
+      16235,
+      87970,
+      2,
+      283,
+      196293
+    ],
+    [
+      15459214057,
+      "B",
+      0,
+      32.946,
+      5.09,
+      0,
+      0,
+      15,
+      294769,
+      265089
+    ],
+    [
+      15459214057,
+      "C",
+      1,
+      11.217,
+      4.98,
+      0,
+      0,
+      13,
+      126452,
+      124369
+    ],
+    [
+      15459214057,
+      "C",
+      2,
+      44.441,
+      5.07,
+      0,
+      0,
+      21,
+      383824,
+      324277
+    ],
+    [
+      15459214057,
+      "B",
+      3,
+      43.064,
+      5.08,
+      0,
+      0,
+      17,
+      373230,
+      313119
+    ],
+    [
+      15460165578,
+      "C",
+      0,
+      63.307,
+      5.14,
+      0,
+      0,
+      14,
+      542368,
+      454171
+    ],
+    [
+      15460165578,
+      "B_INCOMPLETE",
+      1,
+      8.362,
+      5.02,
+      0,
+      0,
+      11,
+      102805,
+      101757
+    ],
+    [
+      15460165578,
+      "B",
+      2,
+      34.787,
+      5.04,
+      0,
+      0,
+      16,
+      306797,
+      287515
+    ],
+    [
+      15460165578,
+      "C",
+      3,
+      65.276,
+      5.11,
+      0,
+      0,
+      13,
+      565251,
+      474429
+    ]
+  ],
+  "clean_normal_down": {
+    "artifact_id": 15448539922,
+    "source_sha": "22180086758e8629e826b4876a3f7f4e4e9d828b",
+    "business_mbps": 283.323,
+    "win_full": 0,
+    "server_full": 0,
+    "middle_retrans": 0,
+    "win_middle_ack_attempts": 1546544,
+    "win_middle_batches": 175680,
+    "server_median_cwnd": 33708812,
+    "server_median_inflight": 15102752,
+    "server_median_pacing_Bps": 50745558,
+    "server_median_snd_wnd": 67108864,
+    "method": "middle 20%-90% TCP_INFO samples, including actual pacing rate; no causal proof of ACK cost."
+  },
+  "clean_normal_up": {
+    "artifact_id": 15450096788,
+    "business_mbps": 463.489,
+    "win_full": 0,
+    "server_full": 3757,
+    "win_middle_copied": 5065422,
+    "local_out_ack_only": 2671639
+  },
+  "decision": "Windows normal download remains open even with zero loss/full, weak normal retrans consistent with injected loss but delivery-rate/pacing low; Fixed upload severe internal loss. No overall Win promotion."
+}
