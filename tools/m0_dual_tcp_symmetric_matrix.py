@@ -35,6 +35,7 @@ def main():
     mode=os.environ["DUAL_MATRIX_MODE"];direction=os.environ["DUAL_MATRIX_DIRECTION"]
     loss=int(os.environ["DUAL_MATRIX_LOSS"]);platform=os.environ.get("DUAL_PLATFORM_AB")=="1";seconds=120 if platform or not loss else 180
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
+    internet=os.environ.get("DUAL_MATRIX_DAMAGE")=="internet"
     game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
     flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile","6"] if mode=="fixed" else [])
     o=h.O;rows=[]
@@ -43,7 +44,12 @@ def main():
     def shape(on):
         for dev in ("rc0","rs0"):
             args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
-            if on and loss and platform:args+=["20ms","50%","distribution","paretonormal","loss","gemodel","0.833333%","25%","90%","0.1%"]
+            if on and loss and internet:
+                # GE stationary loss = (p*90% + r*0.1%)/(p+r).
+                # r=25%; average bad-state run is four packets.
+                p=25*(loss-0.1)/(90-loss)
+                args+=["50ms","50%","distribution","paretonormal","loss","gemodel",f"{p:.8f}%","25%","90%","0.1%"]
+            elif on and loss and platform:args+=["20ms","50%","distribution","paretonormal","loss","gemodel","0.833333%","25%","90%","0.1%"]
             else:
                 if on and loss:args+=["20ms","distribution","normal"]
                 args+=["loss",str(loss if on else 0)+"%"]
@@ -73,6 +79,7 @@ def main():
             assert identity["source_sha"]==(os.environ["CANDIDATE_SOURCE"] if platform else (os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"])))
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
+            row["damage_profile"]="GE-paretonormal-50ms-correlated" if internet and loss else ("platform-GE" if platform and loss else ("IID-normal-20ms" if loss else "zero-loss"))
             if platform:row["platform_arm"]="B";row["client_platform"]="Linux x86_64 in WSL2 native namespaces"
             client=server=origin=app=None
             try:

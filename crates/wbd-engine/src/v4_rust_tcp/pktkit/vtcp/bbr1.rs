@@ -21,7 +21,7 @@ pub struct Bbr1 {
     round:u64, next_round:u64, bw_samples:VecDeque<(u64,u64)>, bw:u64,
     full_bw:u64, full_rounds:u8, full:bool,
     min_rtt:Option<Duration>, min_stamp:Instant, seen_rtt:bool,
-    probe_until:Option<Instant>, probe_round:u64, probe_saved:u32,
+    probe_until:Option<Instant>, probe_round:u64,
     recovery:bool, conserve_until:Option<u64>, enter_recovery:bool, prior_cwnd:u32,
     idle_restart:bool, mark_app:bool,
     ack_epoch:Instant, ack_bytes:u64, extra:[u64;2], extra_slot:usize, extra_round:u64,
@@ -34,7 +34,7 @@ impl Bbr1 {
         Self{mss,init,cwnd:init,rate:(HIGH*f64::from(init)*1000.) as u64,startup_pacing_gain:HIGH,initial_pacing_rate:None,
             mode:Mode::Startup,cycle:0,cycle_at:now,round:0,next_round:0,
             bw_samples:VecDeque::with_capacity(10),bw:0,full_bw:0,full_rounds:0,full:false,
-            min_rtt:None,min_stamp:now,seen_rtt:false,probe_until:None,probe_round:0,probe_saved:0,
+            min_rtt:None,min_stamp:now,seen_rtt:false,probe_until:None,probe_round:0,
             recovery:false,conserve_until:None,enter_recovery:false,prior_cwnd:0,
             idle_restart:false,mark_app:false,ack_epoch:now,ack_bytes:0,
             extra:[0;2],extra_slot:0,extra_round:0,
@@ -55,6 +55,12 @@ impl Bbr1 {
         self.initial_pacing_rate=rate;
         if let Some(rate)=rate{self.rate=rate;}
         self
+    }
+    // Recovery and ProbeRTT can overlap. A temporary reduction is not
+    // a new good window to save over the earlier one.
+    fn save_cwnd(&mut self){
+        if !self.recovery&&self.mode!=Mode::ProbeRtt{self.prior_cwnd=self.cwnd;}
+        else{self.prior_cwnd=self.prior_cwnd.max(self.cwnd);}
     }
     fn min_pipe(&self)->u32{4*self.mss}
     fn rtt(&self)->Duration{self.min_rtt.unwrap_or(Duration::from_millis(1))}
@@ -171,7 +177,7 @@ impl Bbr1 {
             if expired||self.min_rtt.is_none_or(|old|r<=old){self.min_rtt=Some(r);self.min_stamp=a.now;}
         }
         if expired&&!self.idle_restart&&self.mode!=Mode::ProbeRtt{
-            self.probe_saved=self.cwnd;self.mode=Mode::ProbeRtt;self.probe_until=None;
+            self.save_cwnd();self.mode=Mode::ProbeRtt;self.probe_until=None;
         }
         if self.mode==Mode::ProbeRtt{
             self.mark_app=true;
@@ -179,7 +185,7 @@ impl Bbr1 {
                 self.probe_until=Some(a.now+Duration::from_millis(200));self.probe_round=self.round+1;
             }
             if self.probe_until.is_some_and(|d|a.now>=d)&&self.round>=self.probe_round{
-                self.min_stamp=a.now;self.cwnd=self.cwnd.max(self.probe_saved);
+                self.min_stamp=a.now;self.cwnd=self.cwnd.max(self.prior_cwnd);
                 if self.full{self.probe_bw(a.now)}else{self.mode=Mode::Startup}
             }
         }
@@ -228,16 +234,16 @@ impl CongestionController for Bbr1{
     }
     fn on_lost(&mut self,lost:&Lost){self.total_lost=lost.total_lost;}
     fn on_loss(&mut self,_flight:u32){
-        self.prior_cwnd=self.cwnd.max(self.prior_cwnd);self.recovery=true;self.enter_recovery=true;
+        self.save_cwnd();self.recovery=true;self.enter_recovery=true;
     }
     fn on_retransmit_timeout(&mut self,_flight:u32,_repeated:bool){
-        self.prior_cwnd=self.cwnd.max(self.prior_cwnd);self.recovery=true;
+        self.save_cwnd();self.recovery=true;
         self.enter_recovery=false;self.conserve_until=None;self.cwnd=self.mss;self.full_bw=0;self.full_rounds=0;self.reset_lt();
     }
     fn on_handshake_loss(&mut self){self.cwnd=self.mss;}
     fn on_recovery_exit(&mut self){
         self.recovery=false;self.enter_recovery=false;self.conserve_until=None;
-        self.cwnd=self.cwnd.max(self.prior_cwnd);self.prior_cwnd=0;
+        self.cwnd=self.cwnd.max(self.prior_cwnd);
     }
     fn on_transmit(&mut self,now:Instant,idle:bool){
         if idle{self.idle_restart=true;self.ack_epoch=now;self.ack_bytes=0;
@@ -365,6 +371,44 @@ mod tests{
         a.newly_lost=20_000;
         b.on_ack(&a);
         assert_eq!(b.cwnd(),4000);
+    }
+
+    #[test]
+    fn probe_rtt_overlapping_recovery_restores_last_good_window(){
+        let now=Instant::now();
+        let mut b=Bbr1::new(1000,now);
+        b.mode=Mode::ProbeBw;b.full=true;
+        b.min_rtt=Some(Duration::from_millis(100));
+        b.set_cwnd(200_000);
+        b.on_loss(180_000);
+        b.set_cwnd(20_000);
+        let mut a=Ack::of(now+Duration::from_secs(11),0,180_000);
+        a.inflight=180_000;
+        b.update_mode(&a);
+        assert_eq!(b.mode,Mode::ProbeRtt);
+        assert_eq!(b.prior_cwnd,200_000);
+        b.on_recovery_exit();
+        a.inflight=0;
+        a.now=a.now+Duration::from_millis(1);
+        b.on_ack(&a);
+        assert_eq!(b.cwnd(),4000);
+        // Another recovery while ProbeRTT has capped cwnd must not
+        // replace the saved window with the four-segment probe window.
+        b.on_loss(4000);
+        b.on_recovery_exit();
+        b.on_ack(&a);
+        assert_eq!(b.cwnd(),4000);
+        assert_eq!(b.prior_cwnd,200_000);
+        a.now=a.now+Duration::from_millis(201);
+        b.round=b.probe_round;
+        b.update_mode(&a);
+        assert_eq!(b.mode,Mode::ProbeBw);
+        assert_eq!(b.cwnd(),200_000);
+        // A new episode outside either temporary reduction saves the
+        // current model's window, not a stale historical maximum.
+        b.set_cwnd(100_000);
+        b.on_loss(90_000);
+        assert_eq!(b.prior_cwnd,100_000);
     }
 
     #[test]
