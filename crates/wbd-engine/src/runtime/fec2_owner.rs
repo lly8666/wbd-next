@@ -275,11 +275,6 @@ impl Fec2Owner {
     pub fn has_ready_parity(&self)->bool{
         !self.pending.is_empty()
     }
-    /// Existing oldest closed job, not a new reservation or ownership transfer.
-    pub(crate) fn ready_parity_rows(&self,now:MonoNs)->usize{
-        self.pending.front().filter(|j|now.0<=j.expire_at.0)
-            .map_or(0,|j|usize::from(j.r))
-    }
     pub fn next_deadline(&self) -> Option<MonoNs> {
         self.open.iter().filter_map(|o| o.as_ref().map(|b|b.deadline))
             .chain(self.pending.front().map(|b|MonoNs(b.expire_at.0.saturating_add(1))))

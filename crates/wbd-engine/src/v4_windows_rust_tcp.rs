@@ -54,7 +54,6 @@ impl Drop for DeadlineTimer{fn drop(&mut self){unsafe{CloseHandle(self.0)};}}
 pub(crate) struct NormalTcp{
     owner:ClientOwner,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
-    local_receipts:Vec<Attempt>,
     timer:DeadlineTimer,generation:u64,carrier:&'static str,
     local_attempts:u64,middle_attempts:u64,middle_copied:u64,parse_errors:u64,
     local_peak:usize,tunnel_peak:usize,
@@ -72,7 +71,6 @@ impl NormalTcp{
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier={}",generation,mtu,carrier);
         Ok((Self{owner:ClientOwner::new(mtu,mtu),direct:None,mtu,inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
-            local_receipts:Vec::new(),
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now())},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new()}))
@@ -162,18 +160,15 @@ impl NormalTcp{
     pub(crate) fn pump(&mut self,send:&SyncSender<Vec<u8>>,wake:&WakeEvent)->Result<bool,i32>{
         let mut progressed=self.flush_local(send,wake)?;
         // One batch ownership transfer, not one lock/notification per packet.
-        let (ingress_len,ingress_peak,ingress_full)={
+        let (receipts,ingress_len,ingress_peak,ingress_full)={
             let mut inq=self.inbox.lock().map_err(|_|BAD_STAGE)?;
             // Reuse all existing ready seats after a partial output-limited
             // turn. FIFO order and the same 32-entry capacity are preserved.
             let n=inq.middle.len().min(INPUT_TURN-self.middle_ready.len());
             self.middle_ready.extend(inq.middle.drain(..n));
-            // Both existing receipt vectors retain their allocations across
-            // turns. Ownership still crosses the same original mutex.
-            std::mem::swap(&mut self.local_receipts,&mut inq.local);
-            (inq.middle.len(),inq.peak,inq.dropped)
+            (std::mem::take(&mut inq.local),inq.middle.len(),inq.peak,inq.dropped)
         };
-        for a in self.local_receipts.drain(..){
+        for a in receipts{
             self.local_attempts+=1;
             let direct=if let Some(d)=self.direct.as_mut(){d.admit(&a.header,a.len,a.at).map_err(|_|BAD_STAGE)?}else{false};
             if !direct{self.owner.admit_header(true,&a.header,a.len,a.at).map_err(|_|BAD_STAGE)?;}
@@ -262,14 +257,10 @@ impl TcpRx{
         let mut q=self.inbox.as_ref().unwrap().lock().map_err(|_|BAD_STAGE)?;
         let n=self.middle.len().min(INGRESS_CAP.saturating_sub(q.middle.len()));
         let lost=self.middle.len()-n;
-        q.dropped+=lost as u64;q.middle.extend(self.middle.drain(..n));
+        q.dropped+=lost as u64;q.middle.extend(self.middle.drain(..n));self.middle.clear();
         q.peak=q.peak.max(q.middle.len());
         q.local.append(&mut self.local);drop(q);
-        // Rejected frames already have their original loss receipt. Release
-        // their owned allocations outside the shared mailbox critical section.
-        let result=wake.wake().map_err(|_|BAD_STAGE);
-        self.middle.clear();
-        result
+        wake.wake().map_err(|_|BAD_STAGE)
     }
 }
 #[cfg(test)]
@@ -324,35 +315,6 @@ mod tests{
         owner.middle_ready.clear();
         assert!(!owner.settle_before_local(BATCH));
         assert_eq!(owner.parse_errors,0);
-    }
-    #[test]
-    fn mailbox_receipts_reuse_existing_allocations_and_preserve_full_prefix(){
-        let (mut owner,mut rx)=NormalTcp::new(1389,1).unwrap();
-        let wake=WakeEvent::new_auto().unwrap();
-        let (send,_recv)=sync_channel(256);
-        let mut ip=vec![0u8;41];ip[0]=0x45;ip[9]=6;ip[32]=0x50;ip[33]=0x10;
-        for _ in 0..64{rx.local_attempt(&ip,Instant::now());}
-        rx.publish(&wake).unwrap();
-        assert!(owner.pump(&send,&wake).unwrap());
-        let cap=owner.local_receipts.capacity();
-        assert!(cap>=64);assert!(owner.local_receipts.is_empty());
-        rx.local_attempt(&ip,Instant::now());
-        rx.publish(&wake).unwrap();
-        assert!(owner.pump(&send,&wake).unwrap());
-        assert!(owner.local_receipts.is_empty());
-        assert!(owner.inbox.lock().unwrap().local.capacity()>=cap);
-        assert_eq!(owner.local_attempts,65);
-        {
-            let mut q=owner.inbox.lock().unwrap();
-            for _ in 0..INGRESS_CAP-1{q.middle.push_back(vec![1]);}
-        }
-        rx.middle.extend([vec![2],vec![3],vec![4]]);
-        rx.publish(&wake).unwrap();
-        let q=owner.inbox.lock().unwrap();
-        assert_eq!(q.middle.len(),INGRESS_CAP);
-        assert_eq!(q.middle.back(),Some(&vec![2]));
-        assert_eq!(q.dropped,2);
-        assert!(rx.middle.is_empty());
     }
     #[test]
     fn native_one_shot_timer_signals_real_deadline(){

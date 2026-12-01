@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2675 Windows mailbox candidate pending separately; H2676 Linux Maximum actual ready parity credit candidate isolates FEC download with frozen identical Windows arms. GE10 observed 14.83–21.41% planned repair unsent.",
+  "summary": "H2677 restores H2668 Windows mailbox and Linux Maximum sender paths after H2675/H2676 mixed results; corrected saturation fixture peer EOF ordering pending exact SOURCE verification. Fixed downlink repair service and Windows ingress/sender supply remain open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -68,7 +68,9 @@
     "docs/evidence/M0/20261201-H2673-H2674-FROZEN-BBR-RESULT.json",
     "docs/devlog/M0/20261201-M0-H2675-WINDOWS-MAILBOX-ALLOCATION.md",
     "docs/evidence/M0/20261201-H2674-FEC-DOWNLINK-PARITY-REVIEW.json",
-    "docs/devlog/M0/20261201-M0-H2676-FEC-MAXIMUM-DOWNLINK-CREDIT.md"
+    "docs/devlog/M0/20261201-M0-H2676-FEC-MAXIMUM-DOWNLINK-CREDIT.md",
+    "docs/evidence/M0/20261201-H2675-H2676-REVIEW.json",
+    "docs/devlog/M0/20261201-M0-H2677-WINDOWS-RECEIPT-AND-RESTORE.md"
   ],
   "verification": [
     {
@@ -170,7 +172,8 @@
     "H2671 Windows-only candidate native A/B pending; download BBR actual supply still open; no claim RX grouping fixes weak throughput or severe Fixed upload. H2670 ARM independent run retained.",
     "H2672 candidate does not count existing packet-conservation rounds as Startup plateau; Linux/Windows native tests pending. No claim causal explanation or performance promotion; H2670/H2671 product paths restored.",
     "H2675 Windows mailbox candidate not yet qualified; shared BBR1 restored to H2668. Fixed upload ingress and Normal weak supply remain open, GE10 Fixed download ~90–97M, not physical qualification.",
-    "H2676 not qualified; old Maximum 23+8+1 M4 credit mismatch addressed experimentally. FEC RX horizon and low BBR sender supply unresolved; no physical qualification."
+    "H2676 not qualified; old Maximum 23+8+1 M4 credit mismatch addressed experimentally. FEC RX horizon and low BBR sender supply unresolved; no physical qualification.",
+    "H2677 H2675/H2676 independent ZIP review: 39/40 bilateral EOF, one H2676 C GE10 reverse origin timeout while fixture stopped Win before peer receipt; no product FIN root cause established. Both candidates withdrawn. Corrected fixture/restore unverified; no physical qualification."
   ],
   "promotion": null
 }

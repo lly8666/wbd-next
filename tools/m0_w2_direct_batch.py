@@ -253,14 +253,6 @@ def guest():
             boundary=tun_udp_receipt(folder/"tun-udp.pcap")
             boundary["capture_exit"]=cap.returncode
             boundary["capture_log"]=(folder/"batch-tun-capture.log").read_text(errors="replace")
-        # Full-duplex client EOF proves only its receive leg. The origin may
-        # still be draining the other leg. Its existing exchange has a 65s
-        # drain budget; retain the actual independent result before Stop.
-        if SATURATE:
-            for key in list(b.procs):
-                if key.startswith("batch-peer-"):
-                    try:b.waitmark(key,'"host":',70)
-                    except RuntimeError:pass # missing receipt remains INCOMPLETE in evaluate()
         for key in list(b.procs):
             if key.startswith("batch-"):b.stop(key)
         peers=[]
@@ -272,11 +264,25 @@ def guest():
         if boundary is not None:result["tun_udp_boundary"]=boundary
         save(b.EXPORT/folder.name/"batch-peer-result.json",result)
         return result
+    class BatchHandler(b.Handler):
+        def do_POST(self):
+            if self.path!="/drain":
+                return super().do_POST()
+            if self.client_address[0]!=b.peer["tail_ip"] or self.headers.get("X-H2228-Token")!=b.relay["control_token"]:
+                self.send_error(403);return
+            # Await the actual origin exchange receipt while both product
+            # owners and the measured network impairment are still alive.
+            # Missing or non-EOF receipts remain INCOMPLETE in evaluate().
+            complete=True
+            try:b.waitmark("batch-peer-0",'"host":',70)
+            except RuntimeError:complete=False
+            raw=json.dumps({"receipt_present":complete}).encode()
+            self.send_response(200);self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
     b.start=start;b.close=close
     b.peer={"tail_ip":"127.0.0.1"};b.relay={"control_token":os.environ["GITHUB_RUN_ID"]+"-local"}
     try:
         b.setup()
-        with http.server.ThreadingHTTPServer(("127.0.0.1",18727),b.Handler) as srv:
+        with http.server.ThreadingHTTPServer(("127.0.0.1",18727),BatchHandler) as srv:
             b.export_receipts();print("H2442_SERVER_CONTROL_READY",flush=True);srv.serve_forever()
     finally:
         if b.folder is not None and (b.folder/"fixture-forward-owner").exists():
@@ -647,6 +653,18 @@ def windows():
                             if WEAK_MATRIX:
                                 row["netem_observed_drop_pct"]={dev:100*q["drops"]/(q["packets"]+q["drops"]) for dev,q in delta.items() if q["packets"]+q["drops"]>0}
                     except Exception as e:row["netem_snapshot_error"]=repr(e)
+                # The local app's receive EOF does not prove the opposite
+                # FIN reached origin. Preserve the original measurement
+                # window above, then await the real peer receipt BEFORE
+                # clearing impairment or stopping either product owner.
+                if SATURATE and started and "business" in row:
+                    t=time.monotonic()
+                    try:
+                        row["peer_drain"]=h.control("server","/drain")
+                        if not row["peer_drain"]["receipt_present"]:row["peer_drain_error"]="origin exchange receipt missing"
+                    except Exception as e:row["peer_drain_error"]=repr(e)
+                    row["peer_drain_seconds"]=time.monotonic()-t
+                if shape_attempted:
                     try:h.guest_shape(d/"netem",0)
                     except Exception as e:row["shape_clear_error"]=repr(e)
                 # In the lifecycle arm leave the owned app route in place until
