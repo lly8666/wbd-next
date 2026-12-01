@@ -4,16 +4,16 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2655,
-  "checkpoint_sha": "68df02b1572507c007907760c83e9cf26a29e6fa",
+  "sequence": 2656,
+  "checkpoint_sha": "5595a6715796af5e874b4ab2014dc535fc20636b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "收取run46471370288：Win七模式44个单向B/C场景、ARM64原生Normal 8个单向B/C场景；先验真实方向/bytes/hash/EOF/Stop/netem及配置，再核吞吐、CPU、入口拒绝、Middle重传、PAWS，定位真实缺陷后修复，不改外层或merge main。",
+  "next_action": "收取run46543274033，Win/ARM Normal OFF与Fixed Max 0/5%单向上下行各8组同机B/C；核实实际SACK/PAWS、重传、入口、CPU及bytes/hash/EOF/Stop，随后按真实结果定位Fixed上传服务饱和，不扩大队列或降低500M，不改外层。",
   "unverified": true,
-  "last_tested_source": "eca0a46ffd31337e3f7855347b83ab26bcdb442a",
+  "last_tested_source": "68df02b1572507c007907760c83e9cf26a29e6fa",
   "evidence_refs": [
     "docs/evidence/M0/20261130-H2653-NATIVE-BUILD-RESULT.json"
   ],
@@ -22,8 +22,9 @@
     "docs/devlog/M0/20261129-M0-NATIVE-TCP-DEFAULTS-H2590.md",
     "docs/devlog/M0/20261130-M0-H2649-SYMMETRIC-BACKPRESSURE.md",
     "docs/devlog/M0/20261130-M0-H2654-ONEWAY-PLATFORM-AB.md",
-    "docs/devlog/M0/20261201-M0-H2655-WIN-MATRIX-ARM-NORMAL.md"
+    "docs/devlog/M0/20261201-M0-H2655-WIN-MATRIX-ARM-NORMAL.md",
+    "docs/devlog/M0/20261201-M0-H2656-MIDDLE-OLD-SACK.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2654 run46459459528 四组单向平台对照业务job成功，Win/Lin零损上传455.07/235.57M，下载336.75/356.89M，3%上传83.66/73.76M、下载76.89/71.84M；尚无仓库独立结构化收据。用户新授权Win矩阵和ARM原生夹具。H2655仅修测试方向/损伤开关及撤回mode2后的候选夹具读回；H2644冻结B，当前C，IID损伤不与H2654 GE混同。run已在途，未验证，无产品算法修改。"
+  "partial_summary": "H2655 52/52 job，104/104 exact，性能未晋级：Win Normal5上传24.91M、下载12.55M，Fixed5上传122.30M（服务端582383/2867714入口拒绝）、下载74.40M；ARM Normal5上传29.13M、下载13.43M。H2656用户授权共同修Normal/FEC双向。原始PAWS拒绝有新SACK，候选仅消费旧ACK的有效新SACK，保留年龄/序列/累计/窗口和数据PAWS。已加回归并触发构建/配对，尚未验；Fixed入口服务根因未解决。"
 }
