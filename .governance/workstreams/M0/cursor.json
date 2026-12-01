@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2668,
-  "checkpoint_sha": "75604a483642b096cc7d817b6cda136ce7b98749",
+  "sequence": 2669,
+  "checkpoint_sha": "43790404f5e39305d4dc9e9f288dd0dc9f9972ab",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2668 Windows repeated-arm identity correction and four independent runner qualification; Linux accepted as continuing tuning baseline by user",
+  "current_task": "H2669 native Linux Game outer-cost attribution, H2668 independent Windows repeat; accepted Linux baseline continuous tuning",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect run 46587931578 four Windows C/B/B/C and B/C/C/B cases; verify exact SHA, bytes/hash, EOF/Stop, actual CPU SKU, goodput, ingress/outer rates, CPU/GiB and Middle retrans. Use existing ARM H2664/H2666 evidence for parallel performance diagnosis; no duplicate frozen ARM tests. Judge Normal OFF loss against actual line loss; isolate remaining Windows DATA/ACK service or BBR limits from same-runner receipts.",
+  "next_action": "Collect H2669 ARM run 46589727742 and H2668 Windows attempt 2 run 46587931578. For Game analyze actual outer TX bytes/pps, CPU per outer GiB/packet, ingress/RAW/FEC/M4 and Middle retrans with delivered goodput, then target actual platform service cost; use business metrics for same-mode source A/B. Preserve x86 BBR simulation failure if repeat; no bypass or threshold relaxation.",
   "unverified": true,
-  "last_tested_source": "7d7b12c4e19d7a268fae64c9af51d3bb75876b2b",
+  "last_tested_source": "75604a483642b096cc7d817b6cda136ce7b98749",
   "evidence_refs": [],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261201-M0-H2664-BBR1-SAVED-WINDOW-INTERNET.md",
     "docs/devlog/M0/20261201-M0-H2666-FEC-OWNED-ISOLATION.md",
-    "docs/evidence/M0/20261201-H2663-WINDOWS-PAWS-RESULT.json",
     "docs/devlog/M0/20261201-M0-H2668-WINDOWS-REPEAT-SOURCE-IDENTITY.md",
-    "https://github.com/lly8666/wbd-next/actions/runs/46582307446",
-    "https://github.com/lly8666/wbd-next/actions/runs/46587931578"
+    "docs/devlog/M0/20261201-M0-H2669-ARM-GAME-OUTER-COST.md",
+    "https://github.com/lly8666/wbd-next/actions/runs/46587931578",
+    "https://github.com/lly8666/wbd-next/actions/runs/46589727742"
   ],
   "open_requests": [],
-  "partial_summary": "User adopts latest Linux overall as tuning baseline, not a claim of every micro-optimization's benefit or main integration. H2666 ARM exact 12/12, owned-delivery CPU improvement not demonstrated. H2667 Windows both builds passed, 6/8 exact; second B falsely rejected in each quartet because guest arm order and host single baseline index diverged. H2668 fixes harness identity without relaxing checks; four independent Windows jobs scheduled, product unchanged. No main merge or outer contract change."
+  "partial_summary": "H2668 first Windows attempt x86 core 383/384 failed randomized BBR goodput test; Win build passed, no four-runner business measurements. Retry failed jobs once accepted, unchanged threshold. H2669 reuses exact previously ARM-qualified H2666 frozen product for both mode arms in 8 independent same-host Game vs Normal/Fixed cost diagnostics. No product code change. Linux accepted overall; shared BBR and high-load service issues remain. No main merge; governance prior failure retained."
 }
