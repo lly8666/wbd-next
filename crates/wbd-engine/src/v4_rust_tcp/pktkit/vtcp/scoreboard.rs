@@ -700,25 +700,21 @@ impl Scoreboard {
         let cache = std::mem::take(&mut self.sack_cache);
         for &(l, r) in &ranges {
             // What the previous ACK's blocks did not already cover.
-            let mut parts = vec![(l, r)];
+            // Both lists are sorted. Subtract the union of cached ranges
+            // with a monotone cursor; visit the same uncovered intervals
+            // in the same order, without a Vec per cache intersection.
+            let mut pos = l;
             for &(cl, cr) in &cache {
-                let mut next = Vec::with_capacity(parts.len() + 1);
-                for (pl, pr) in parts {
-                    if cr <= pl || pr <= cl {
-                        next.push((pl, pr));
-                        continue;
-                    }
-                    if pl < cl {
-                        next.push((pl, cl));
-                    }
-                    if cr < pr {
-                        next.push((cr, pr));
-                    }
+                if cr <= pos { continue; }
+                if cl >= r { break; }
+                if cl > pos {
+                    self.mark_sacked((l, r), pos, cl, now_ns, ecr, &mut d);
                 }
-                parts = next;
+                pos = pos.max(cr);
+                if pos >= r { break; }
             }
-            for (pl, pr) in parts {
-                self.mark_sacked((l, r), pl, pr, now_ns, ecr, &mut d);
+            if pos < r {
+                self.mark_sacked((l, r), pos, r, now_ns, ecr, &mut d);
             }
         }
         self.sack_cache = ranges;
@@ -1444,6 +1440,24 @@ mod tests {
         assert_eq!((b.sacked_bytes(),b.pipe(),b.lost_bytes()),before);
         assert_eq!(b.sack(&[blk(4,5)],now,None).delivered,MSS);
         assert!(!b.m0_sack_new_record(&[blk(4,5)],seq(0)));
+    }
+
+    #[test]
+    fn overlapping_cached_sacks_leave_only_new_intervals() {
+        let t0 = Instant::now();
+        let mut b = board(10, t0);
+        let now = t0 + Duration::from_millis(50);
+        b.begin_ack();
+        assert_eq!(b.sack(&[blk(7, 8), blk(3, 5), blk(2, 4)], now, None).delivered, 4 * MSS);
+        b.begin_ack();
+        let d = b.sack(&[blk(1, 9)], now, None);
+        assert_eq!(d.delivered, 4 * MSS);
+        assert_eq!(b.sacked_segs(), 8);
+        assert_eq!(b.pipe(), 2 * MSS);
+        b.check();
+        b.begin_ack();
+        assert_eq!(b.sack(&[blk(1, 9)], now, None).delivered, 0);
+        b.check();
     }
 
     #[test]
