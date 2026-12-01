@@ -231,6 +231,15 @@ impl TcpRx{
         if self.capture_middle(packet){return Ok(())}
         tun.deliver_authenticated(packet).map_err(|_|BAD_STAGE)
     }
+    // The FEC decoder already owns the delivered frame. Move it into the
+    // existing inbox batch instead of making another full payload copy.
+    pub(crate) fn deliver_owned(&mut self,tun:&mut WintunTx,packet:Vec<u8>)->Result<(),i32>{
+        if self.inbox.is_some()&&is_direct_tcp_ipv4(&packet){
+            self.middle.push(packet);
+            return Ok(())
+        }
+        tun.deliver_authenticated(&packet).map_err(|_|BAD_STAGE)
+    }
     // Game retains its existing deferred non-TCP Wintun write. Authenticated
     // TCP is handed to the same bounded logical ingress as Normal.
     pub(crate) fn capture_middle(&mut self,packet:&[u8])->bool{

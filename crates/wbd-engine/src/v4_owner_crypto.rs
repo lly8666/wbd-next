@@ -425,7 +425,7 @@ impl ProtectedBackgroundRx{
     pub(crate) fn consume_original(&mut self,mut slab:UniqueBuffer,
         len:usize,tun:&ScopedTunSink,now:MonoNs,
         authenticated_client_ip:Option<[u8;4]>,
-        mut native_tcp:Option<&mut dyn FnMut(&[u8])->bool>,
+        mut native_tcp:Option<&mut dyn FnMut(Vec<u8>)->bool>,
     )->BackgroundRxReceipt{
         let mut receipt=BackgroundRxReceipt::default();
         if tun.generation()!=self.generation||tun.is_stopping()
@@ -501,7 +501,7 @@ impl ProtectedBackgroundRx{
                                             u16::from_be_bytes([tcp[2],tcp[3]]),std::time::Instant::now()))
                                     })
                                 }else{None};
-                                let admitted=consume(&first.frame);
+                                let admitted=consume(first.frame);
                                 #[cfg(feature="m0_v4_probe")]
                                 if let Some((seq,len,src,dst,at))=sample{
                                     eprintln!("WBD_M0_FEC_SAMPLE event=handoff seq={} len={} src={} dst={} at={:?} block={} index={} recovered={} admitted={}",
@@ -576,7 +576,7 @@ impl ProtectedBackgroundRx{
                 }
                 if business.get(9)==Some(&6){
                     if let Some(consume)=native_tcp.as_deref_mut(){
-                        if consume(business){receipt.native_tcp_admitted+=1}
+                        if consume(business.to_vec()){receipt.native_tcp_admitted+=1}
                         else{receipt.failed+=1}
                         return
                     }

@@ -6157,7 +6157,7 @@ fn background_raw_once(
     rx_pending:&mut Vec<crate::memory::UniqueBuffer>,
     // Actual kernel receive count and would-block, not delivered IP count.
     raw_batch_receipt:&mut (usize,bool),
-    mut native_tcp:Option<&mut dyn FnMut(&[u8])->bool>,
+    mut native_tcp:Option<&mut dyn FnMut(Vec<u8>)->bool>,
     mature:&Arc<Mutex<NormalFirstSendM2>>,
     #[cfg(feature="fec2_product_record")]
     fec_stats:&LoopCounts,
@@ -6287,7 +6287,7 @@ fn background_raw_once(
         let when=loop_now();
         let receipt=owner.consume_original(
             slab,len,tun,when,authenticated_client_ip,
-            native_tcp.as_mut().map(|f| &mut **f as &mut dyn FnMut(&[u8])->bool));
+            native_tcp.as_mut().map(|f| &mut **f as &mut dyn FnMut(Vec<u8>)->bool));
         // Do not let a replay-unique, AEAD-valid but retired WBC4
         // Receipt share a frame with Health/Quality and then update
         // authenticated activity, window grades or outer ACK shadows.
@@ -8629,11 +8629,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // the consumer may have cleared the eventfd meanwhile.
                 // No batching delay, no extra queue or change to admission.
                 let mut admitted_this_batch=0usize;
-                let mut native_tcp_input=|bytes:&[u8]|->bool{
+                let mut native_tcp_input=|bytes:Vec<u8>|->bool{
                     let Some((sender,wake))=&native_tcp_rx else{return false};
                     middle_offered+=1;
                     let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
-                    let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes.to_vec(),at)){
+                    let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes,at)){
                         Ok(())=>{
                             if admitted_this_batch==0{wake.signal();}
                             admitted_this_batch+=1;

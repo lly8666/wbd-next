@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2662 ARM and H2663 Windows verified scoped Middle DATA PAWS correction; Fixed ARM weak repeat gains and Windows Normal weak gains, Win Fixed ingress and ARM Normal download remain open. H2664 shared BBR saved-window candidate and ARM GE 10/20% tests unverified.",
+  "summary": "H2663 Windows PAWS improvement accepted scoped; Fixed down low useful throughput and up inbox full open. H2665 native owned FEC delivery removes unnecessary ABI conversion and ingress copy, independent Win qualification pending; H2664 ARM BBR/GE experiments frozen and in progress.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -56,7 +56,9 @@
     "docs/evidence/M0/20261201-H2662-ARM-PAWS-RESULT.json",
     "docs/devlog/M0/20261201-M0-H2663-WINDOWS-PAWS-QUALIFICATION.md",
     "docs/evidence/M0/20261201-H2663-WINDOWS-PAWS-RESULT.json",
-    "docs/devlog/M0/20261201-M0-H2664-BBR1-SAVED-WINDOW-INTERNET.md"
+    "docs/devlog/M0/20261201-M0-H2664-BBR1-SAVED-WINDOW-INTERNET.md",
+    "docs/evidence/M0/20261201-H2665-FEC-OWNED-BASELINE.json",
+    "docs/devlog/M0/20261201-M0-H2665-FEC-OWNED-DELIVERY.md"
   ],
   "verification": [
     {
@@ -152,7 +154,8 @@
     "H2661 candidate 381c5c8 unverified; ARM 5% repeat and clean controls in flight, Windows independent validation pending. SOURCE governance failed because declared feature card was not updated in SOURCE; this subsequent documentation-only commit corrects catalog, does not rewrite SOURCE or duplicate in-flight business jobs.",
     "H2661 ARM run46564282032 failed regression wire.len()>=3 before any business case. Other new boundary/local PAWS test passed. H2662 fixes only test buffers and feature catalog in same SOURCE; product candidate unchanged, no performance result yet.",
     "H2662 no overall performance promotion: Normal5 down 67.31→33.91M despite retrans8.95→5.03%; all ARM same visible CPU part0xd49 4 cores, not physical qualification. H2663 Windows build/fixture/docs-only source qualification on frozen H2658 baseline; same product code as H2662, different build SOURCE. H2662 governance still fails feature catalog test origin/main not valid; do not waive.",
-    "H2663 Win Fixed5 upload234.05→270.30M, retrans2.477→1.796%, but client ingress50659→101840, server17163→72786; no general performance promotion. H2664 BBR1 shared save/restore window correction candidate, ARM Normal5 repeat and Fixed GE correlated 10/20% both directions pending."
+    "H2663 Win Fixed5 upload234.05→270.30M, retrans2.477→1.796%, but client ingress50659→101840, server17163→72786; no general performance promotion. H2664 BBR1 shared save/restore window correction candidate, ARM Normal5 repeat and Fixed GE correlated 10/20% both directions pending.",
+    "H2665 Windows comparison vs H2663 includes inherited H2664 BBR saved-window candidate (ARM result pending) plus owned FEC handoff; not isolated ownership performance proof. Win Fixed download low throughput with ingress0 and high server CPU; upload ingress remains open. No overall promotion."
   ],
   "promotion": null
 }

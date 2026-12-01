@@ -11,19 +11,18 @@
   "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "收取H2664 ARM run46572825710，Normal5下载ABBA、Normal5上传/零损下载、Fixed5上下行控制，以及Fixed10/20% GE+50ms相关抖动上下行9组20腿；先验原生回归与CPU/实际netem/bytes/hash/EOF/Stop，再核吞吐、重传、PAWS、入口、FEC实际收发修复、外层效率和应用接收间隙。Win Fixed上行入口问题另行证实服务根因后修复；不动外层。",
+  "next_action": "Collect H2664 ARM existing run independently; H2665 Windows Fixed 0/5 up/down and Normal down0/5 same-job pairs, native builds and focused FEC regression. Compare actual CPU, ingress, throughput, retrans, FEC/outer, ACK batch, exact bytes/hash/Stop; if no benefit separate factor. Continue Linux server service and Windows TX reverse ACK actual cost, no new queue or external protocol changes.",
   "unverified": true,
   "last_tested_source": "22180086758e8629e826b4876a3f7f4e4e9d828b",
-  "evidence_refs": [
-    "docs/evidence/M0/20261201-H2663-WINDOWS-PAWS-RESULT.json"
-  ],
+  "evidence_refs": [],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/evidence/M0/20261201-H2660-DATA-PAWS-RESULT.json",
     "docs/evidence/M0/20261201-H2662-ARM-PAWS-RESULT.json",
     "docs/evidence/M0/20261201-H2663-WINDOWS-PAWS-RESULT.json",
-    "docs/devlog/M0/20261201-M0-H2664-BBR1-SAVED-WINDOW-INTERNET.md"
+    "docs/devlog/M0/20261201-M0-H2664-BBR1-SAVED-WINDOW-INTERNET.md",
+    "docs/evidence/M0/20261201-H2665-FEC-OWNED-BASELINE.json",
+    "docs/devlog/M0/20261201-M0-H2665-FEC-OWNED-DELIVERY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2663 Win8组16腿原始ZIP API SHA256/CRC与业务完整性通过；弱网Normal上下行10.20→47.88/9.68→66.10M，Fixed234.05→270.30/107.58→107.58M，重传均下降且receiver nonpure PAWS=0；Fixed上行两端入口拒绝上升，整体不晋级。ARM Normal5下载低速的下一候选仅修BBR1 Recovery/ProbeRTT共享保存窗口，新增ARM GE10/20%强抖动测试。旧cursor context_refs过长已收束，evidence_refs更新为实际同SOURCE。"
+  "partial_summary": "H2664 ARM frozen run46572825710 native PASS, remaining two jobs running at review; preserve. H2665 user prioritizes Win Fixed down and ingress. H2663 candidate clean/5 Fixed down270.11/107.58M, XDP and owner full0, combined CPU/GiB54.82/118.83, reverse batch mean5.89/1.37; Fixed5 up270.30M client/server full101840/72786. Native Windows FEC no old 2048B ABI copy, decoder owned Vec transferred to existing TCP inbox; Linux existing callback owns same frame instead of extra copy. No FEC wire, state, queue/schedule, pacing or TLS changes. Compare H2663 B vs H2665 C includes H2664 BBR candidate; no isolated ownership effect. Governance structure H2664 unknown schema custom evidence_refs, move custom evidence to bounded context refs, no validation rule change."
 }

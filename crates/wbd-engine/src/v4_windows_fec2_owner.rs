@@ -4,7 +4,7 @@
 //! settings/ABI flag is an authenticated Go M2 Applied receipt, OS Apply,
 //! native kernel submission or complete Fixed/Auto product qualification.
 use super::*;
-use crate::v4_fec2_live_rx::{Fec2LiveRx,VerifiedReceiveEpoch};
+use crate::v4_fec2_live_rx::{Fec2LiveRx,FirstDelivery,VerifiedReceiveEpoch};
 use wbd_codec::fec_v2;
 
 #[repr(C)]
@@ -99,6 +99,19 @@ pub(super) fn open_symbol(
 pub(super) fn open_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
     seq:u32,wire:&[u8],
 )->Result<Vec<WbdWindowsFec2FirstDeliveryV4>,i32>{
+    // Only the legacy ABI needs fixed-size copied delivery records.
+    Ok(open_symbol_frames_entry(e,epoch,luid,ifindex,seq,wire)?.into_iter().map(|d|{
+        let mut out=WbdWindowsFec2FirstDeliveryV4{
+            block_id:d.block_id,index:u32::from(d.index),
+            length:d.frame.len() as u32,recovered:u32::from(d.recovered),frame:[0;2048],
+        };
+        out.frame[..d.frame.len()].copy_from_slice(&d.frame);
+        out
+    }).collect())
+}
+pub(super) fn open_symbol_frames_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
+    seq:u32,wire:&[u8],
+)->Result<Vec<FirstDelivery>,i32>{
     if !v3_ready(e,epoch,luid,ifindex)||
        wire.len()<=FIXED_WIRE_OVERHEAD||wire.len()>2048{
        return Err(INVALID)
@@ -142,18 +155,12 @@ pub(super) fn open_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
             if kind==2{unique_source_pn=Some(pn)}
             match decoder.accept_authenticated(scope,kind,plain,now){
                 Ok(deliveries)=>{
-                    for d in deliveries {
-                        if d.frame.len()>2048||result.len()>=16{
-                            failed=true;break
-                        }
-                        let mut out=WbdWindowsFec2FirstDeliveryV4{
-                            block_id:d.block_id,index:u32::from(d.index),
-                            length:d.frame.len() as u32,
-                            recovered:u32::from(d.recovered),
-                            frame:[0;2048],
-                        };
-                        out.frame[..d.frame.len()].copy_from_slice(&d.frame);
-                        result.push(out);
+                    if deliveries.len()>16||deliveries.iter().any(|d|d.frame.len()>2048){
+                        failed=true;
+                    }else{
+                        // drain admits one record; retain the decoder's
+                        // already-owned first delivery vector.
+                        result=deliveries;
                     }
                 },
                 Err(_)=>failed=true,

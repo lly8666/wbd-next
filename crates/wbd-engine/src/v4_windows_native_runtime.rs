@@ -1617,15 +1617,14 @@ fn stage_sources(
          {
              let delivered={
                  let mut e=lock_owner(lane,counters,LockDirection::Rx)?;
-                 fec2::open_symbol_entry(&mut e,cfg.epoch,cfg.luid,
+                 fec2::open_symbol_frames_entry(&mut e,cfg.epoch,cfg.luid,
                      cfg.ifindex,seq,wire)
              };
              match delivered{
                  Ok(frames)=>{
                      for mut frame in frames{
-                         let data=&mut frame.frame[..frame.length as usize];
-                         if owned_tunnel_dns_reply(data,tunnel_dns)?{
-                             tcp_rx.deliver(tun,data)?;
+                         if owned_tunnel_dns_reply(&mut frame.frame,tunnel_dns)?{
+                             tcp_rx.deliver_owned(tun,frame.frame)?;
                              counters.rx_delivered.fetch_add(1,Ordering::Release);
                          }else{
                              counters.rejected.fetch_add(1,Ordering::Relaxed);
