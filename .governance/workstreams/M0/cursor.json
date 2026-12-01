@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2671,
-  "checkpoint_sha": "f1aa1b92d398bc872aec84ebd7487de9d49a75c1",
+  "sequence": 2672,
+  "checkpoint_sha": "a0c9956be041d1b4849424058ba4980a49162572",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2671 Windows Normal independent XDP ready RX open optimization; H2670 ARM Game mixed",
+  "current_task": "H2672 shared Middle BBR Startup conservation plateau isolated candidate; Windows primary performance line, Linux baseline retained",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect Windows run46594624192 eight same-runner Normal cases: exact same frozen Linux 75604a48 both arms, actual Windows SKU, bytes/hash/EOF/Stop, goodput and CPU/outer/business, actual ingress/retx and ACK batches. H2670 ARM run46592815936 complete 8/8 exact but mixed; Game2 OFF down outer CPU/GiB +16.3%, do not promote, restore H2669 Game source in next substantive Linux candidate unless new independent evidence warrants. Windows weak Normal sender BBR supply and Fixed up dual ingress loss still open; do not duplicate H2641/H2643/H2636 candidates.",
+  "next_action": "Collect Windows 46598668634 (8 same-runner pairs) and ARM 46598668661 (4 same-runner pairs); actual native tests and exact bytes/hash/EOF/Stop; compare initial BBR model, startup exit, CPU/outer+business GiB, actual offered traffic, ingress full ratio and retrans. Separate legacy W1 run46598668647 from candidate matrix. Continue Windows high-load ingress service diagnosis after candidate acceptance/rejection; do not repeat withdrawn H2670/H2671.",
   "unverified": true,
-  "last_tested_source": "75604a483642b096cc7d817b6cda136ce7b98749",
+  "last_tested_source": "f1aa1b92d398bc872aec84ebd7487de9d49a75c1",
   "evidence_refs": [
-    "docs/evidence/M0/20261201-H2668-WINDOWS-NATIVE-ZIP-REVIEW.json"
+    "docs/evidence/M0/20261201-H2671-WINDOWS-NORMAL-RX-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261201-M0-H2666-FEC-OWNED-ISOLATION.md",
     "docs/devlog/M0/20261201-M0-H2669-ARM-GAME-OUTER-COST.md",
-    "docs/devlog/M0/20261201-M0-H2670-GAME-LOCAL-READY-ACCEPTANCE.md",
-    "docs/devlog/M0/20261201-M0-H2671-WINDOWS-NORMAL-RX-READY.md"
+    "docs/devlog/M0/20261201-M0-H2671-WINDOWS-NORMAL-RX-READY.md",
+    "docs/devlog/M0/20261201-M0-H2672-BBR-STARTUP-CONSERVATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "Six Windows ZIPs CRC/API SHA256 verified and actual receipts parsed, not independent payload rehash. H2668 Normal5 retrans ~5%, zero ingress full yet low variable throughput, Fixed5 up retx13–15% with both ingress pressure. H2671 product changes Windows active Normal XDP ready group opens, exact same frozen x86 server in both arms, eight isolated jobs pending. H2670 ARM build+4 AB jobs success, 8/8 exact; GSO formed but Game2 OFF down outer CPU/GiB17.36→20.18, other changes mixed; no promotion. H2670 code remains experimental in branch; Windows comparison uses frozen unaffected Linux. Prior cursor governance run46592890287 success. No main merge."
+  "partial_summary": "H2671 8 ZIP CRC/API SHA256 verified, 16 crossed payload receipts exact; native Windows and governance/maintenance passed. Clean up joint improvement, download mixed; no general performance promotion. H2670 Game mixed. Restore both exact prior product paths. H2672 tests only shared Startup plateau criterion in existing conservation interval, no new state or outer changes. Win+ARM native candidate workflows started, no new performance claim. Legacy W1 H2670 failures retained. Linux accepted tuning baseline; Win ingress high-load remaining."
 }
