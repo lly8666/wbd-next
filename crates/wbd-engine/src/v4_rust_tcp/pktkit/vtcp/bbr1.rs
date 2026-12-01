@@ -107,7 +107,10 @@ impl Bbr1 {
         if start&&!self.full&&!s.is_app_limited&&self.bw>0 {
             if self.bw as f64>=1.25*self.full_bw as f64{
                 self.full_bw=self.bw;self.full_rounds=0;
-            }else{
+            }else if !self.enter_recovery&&self.conserve_until.is_none(){
+                // A packet-conservation grant deliberately restricts the
+                // flight during recovery. Its plateau is not a completed
+                // Startup bandwidth probe. Keep measured bw growth above.
                 self.full_rounds+=1;
                 if self.full_rounds>=3{self.full=true;}
             }
@@ -315,6 +318,26 @@ mod tests{
         assert_eq!(b.bw,rate);
         assert!(b.cwnd()>=100_000);
         assert!(b.pacing_rate().unwrap()>=rate*3/4-10_000);
+    }
+    #[test]
+    fn startup_plateau_does_not_count_packet_conservation_rounds(){
+        let now=Instant::now();let mut b=Bbr1::new(1000,now);
+        let rate=1_000_000;
+        feed(&mut b,now+Duration::from_millis(100),0,rate,0,false);
+        feed(&mut b,now+Duration::from_millis(200),100_000,rate,0,false);
+        feed(&mut b,now+Duration::from_millis(300),200_000,rate,0,false);
+        assert_eq!(b.full_rounds,2);
+        b.on_loss(100_000);
+        feed(&mut b,now+Duration::from_millis(400),300_000,rate,5000,false);
+        assert!(!b.full);
+        assert_eq!(b.full_rounds,2);
+        assert!(b.conserve_until.is_some());
+        feed(&mut b,now+Duration::from_millis(500),400_000,rate,0,false);
+        assert!(!b.full);
+        assert_eq!(b.full_rounds,2);
+        b.on_recovery_exit();
+        feed(&mut b,now+Duration::from_millis(600),500_000,rate,0,false);
+        assert!(b.full);
     }
     #[test]
     fn v1_policer_uses_two_consistent_loss_intervals_then_expires(){

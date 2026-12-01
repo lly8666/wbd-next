@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux adopted continuing baseline; H2670 ARM Game local ready batching pending. H2668 Windows raw ZIP review confirms clean download low throughput and severe Fixed upload local losses. H2671 Windows Normal XDP ready RX open grouping candidate; no Windows overall promotion.",
+  "summary": "H2671 Windows native 16/16 exact, mixed performance; H2670 Game mixed; both candidates withdrawn from product source. H2672 shared BBR Startup conservation criterion candidate unverified.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -62,7 +62,9 @@
     "docs/evidence/M0/20261201-H2668-H2669-LOG-RECEIPT.json",
     "docs/devlog/M0/20261201-M0-H2670-GAME-LOCAL-READY-ACCEPTANCE.md",
     "docs/evidence/M0/20261201-H2668-WINDOWS-NATIVE-ZIP-REVIEW.json",
-    "docs/devlog/M0/20261201-M0-H2671-WINDOWS-NORMAL-RX-READY.md"
+    "docs/devlog/M0/20261201-M0-H2671-WINDOWS-NORMAL-RX-READY.md",
+    "docs/evidence/M0/20261201-H2671-WINDOWS-NORMAL-RX-RESULT.json",
+    "docs/devlog/M0/20261201-M0-H2672-BBR-STARTUP-CONSERVATION.md"
   ],
   "verification": [
     {
@@ -161,7 +163,8 @@
     "H2663 Win Fixed5 upload234.05→270.30M, retrans2.477→1.796%, but client ingress50659→101840, server17163→72786; no general performance promotion. H2664 BBR1 shared save/restore window correction candidate, ARM Normal5 repeat and Fixed GE correlated 10/20% both directions pending.",
     "H2665 Windows comparison vs H2663 includes inherited H2664 BBR saved-window candidate (ARM result pending) plus owned FEC handoff; not isolated ownership performance proof. Win Fixed download low throughput with ingress0 and high server CPU; upload ingress remains open. No overall promotion.",
     "H2668/H2669 log receipt only; frozen Linux Game outer CPU/GiB not worse than matching Normal/Fixed at actual differing outer rates. Game4 OFF upload Shared-TUN full, Game2 OFF download Middle ingress full remain. H2670 same-mode native comparison pending; not main or physical qualification.",
-    "H2671 Windows-only candidate native A/B pending; download BBR actual supply still open; no claim RX grouping fixes weak throughput or severe Fixed upload. H2670 ARM independent run retained."
+    "H2671 Windows-only candidate native A/B pending; download BBR actual supply still open; no claim RX grouping fixes weak throughput or severe Fixed upload. H2670 ARM independent run retained.",
+    "H2672 candidate does not count existing packet-conservation rounds as Startup plateau; Linux/Windows native tests pending. No claim causal explanation or performance promotion; H2670/H2671 product paths restored."
   ],
   "promotion": null
 }

@@ -146,9 +146,10 @@ fn w103_game_outer_off_blocks_reused_logical_ids_but_keeps_new_parity(){
 }
 // All Linux Game TCP uses the same per-flow owner. Local ready output
 // uses the existing TUN GSO contract; Middle DATA stays independently ready.
-fn publish_game_tcp_local(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generation:u32,
-    local:&[Vec<u8>],rejected:&AtomicU64,gso:&mut (u64,u64)){
-    for frames in local.chunks(32){
+fn publish_game_tcp(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generation:u32,
+    out:NativeTcpOutput,pending:&mut VecDeque<Vec<u8>>,rejected:&AtomicU64,
+    gso:&mut (u64,u64)){
+    for frames in out.local.chunks(32){
         match tun.write_native_ipv4_ready(generation,frames){
             Ok((attempts,failed,groups,segments))=>{
                 gso.0+=groups as u64;gso.1+=segments as u64;
@@ -165,11 +166,6 @@ fn publish_game_tcp_local(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generatio
             }
         }
     }
-}
-fn publish_game_tcp(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generation:u32,
-    out:NativeTcpOutput,pending:&mut VecDeque<Vec<u8>>,rejected:&AtomicU64,
-    gso:&mut (u64,u64)){
-    publish_game_tcp_local(owner,tun,generation,&out.local,rejected,gso);
     pending.extend(out.tunnel);
 }
 fn game_tcp_ingress(input:&(SyncSender<OriginalTunIngress>,Arc<NativeTcpWake>),frame:&[u8],counts:&mut [u64;3])->Option<bool>{
@@ -368,7 +364,6 @@ impl GameKernelOwner{
                 let mut native_pending=NativeTcpOutput::default();
                 let mut tcp_out=VecDeque::<Vec<u8>>::new();
                 let mut local_gso=(0u64,0u64);
-                let mut local_ready=Vec::<Vec<u8>>::new();
                 let mut native_admitted=0u64;
                 let mut source_admitted=0u64;
                 let mut source_rejected=0u64;
@@ -483,18 +478,11 @@ impl GameKernelOwner{
                             OriginalTunIngress::MiddleTcp(frame,_)=>{
                                 native_admitted+=1;
                                 match native_tcp.middle(&frame){
-                                    Ok(out)=>{
-                                        local_ready.extend(out.local);
-                                        tcp_out.extend(out.tunnel);
-                                    },
+                                    Ok(out)=>publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
                                     Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
                                 }
                             },
                             OriginalTunIngress::Shared(packet)=>{
-                                // Finish already-ready local writes before processing a
-                                // local input. No wait-to-fill or deferred cross-turn batch.
-                                publish_game_tcp_local(native_tcp,&tx_tun,generation,&local_ready,&tx_rejected,&mut local_gso);
-                                local_ready.clear();
                                 let bytes=packet.as_slice();
                                 if bytes.get(9)==Some(&6){
                                     // Server TCP exits through the actual origin socket, never old TUN TCP.
@@ -542,10 +530,6 @@ impl GameKernelOwner{
                             _=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
                         }
                     }
-                    // The original eight-input turn is unchanged. Only consecutive
-                    // Middle outputs share the existing native TUN GSO submission.
-                    publish_game_tcp_local(native_tcp,&tx_tun,generation,&local_ready,&tx_rejected,&mut local_gso);
-                    local_ready.clear();
                     if native_tcp.finish_middle_turn().is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);break}
                     tx_shared_burst_worker.fetch_add(extra_accepted,Ordering::Relaxed);
                     // Generated TCP can release an entire window from one ACK. Admit
