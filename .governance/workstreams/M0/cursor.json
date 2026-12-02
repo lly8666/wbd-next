@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2690,
-  "checkpoint_sha": "6569d294eeb38ac02123e50eaf6b7848eebe64de",
+  "sequence": 2691,
+  "checkpoint_sha": "b0c36bad11de9a2442fdee5f9ba73fec55eab5ec",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2690 remove unused Game FEC RX symbol slab/copy; paired native weak-net acceptance",
+  "current_task": "H2691 Linux Game FEC shared decoder owner clock; H2690 copy candidate withdrawn",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact SOURCE 6569d294eeb38ac02123e50eaf6b7848eebe64de run46830854027: native x86/ARM and four static jobs (Game2/4 Maximum two counterbalanced replicas each, GE20/400ms/50ms, 90s UDP5M + TCP25M per direction). Same frozen Win20d18e53 artifact15567664650 for both arms, baseline Linux61d7a761 artifact15564442799 vs current candidate native x86. Check true offer, exact app UDP sequence/hash TCP/EOF/Stop, CPU/business and outer GiB, FEC/queue/actual scheduler and native test zero FEC RX arena loan. No change FEC lifetime/conflict classification/outer/TLS. If results negative preserve and withdraw candidate; no duplicate dispatch, H2686 rotation failures and Normal high-loss still open.",
+  "next_action": "Collect exact SOURCE b0c36bad11de9a2442fdee5f9ba73fec55eab5ec run46833630001 (and auto-triggered W1 46833629883 status, no re-dispatch); native x86/ARM plus Game2/4 Maximum two 90s static GE20/400ms/50ms pairs, same frozen Win20d18e53, Linux B61d7a761 vs C clock-only. Inspect UDP offered/seen/echoed/received, exact TCP/hash/EOF/Stop, FEC invalid/conflict/retired as available, outer bytes/PPS, actual CPU. Keep clock correctness separate from magnitude of performance gain. Then Normal Fixed/Auto common FEC source/parity service and lifecycle investigation with actual matched offer; no rotation or main promotion until qualification.",
   "unverified": true,
-  "last_tested_source": "20d18e53b2e5583a865fb3a3fb9fd0cf43b88c80",
+  "last_tested_source": "6569d294eeb38ac02123e50eaf6b7848eebe64de",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2689-STATIC-UDP-RESULT.json"
+    "docs/evidence/M0/20261202-H2690-GAME-FEC-RX-SYMBOL-COPY-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261202-M0-H2689-WINDOWS-GAME4-DEFAULT-STAGGER.md",
-    "docs/devlog/M0/20261202-M0-H2690-GAME-FEC-RX-SYMBOL-COPY.md"
+    "docs/devlog/M0/20261202-M0-H2690-GAME-FEC-RX-SYMBOL-COPY.md",
+    "docs/devlog/M0/20261202-M0-H2691-GAME-FEC-RX-OWNER-CLOCK.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2689 four ZIP SHA/CRC exact 8 arms TCP/hash/EOF/Stop and UDP sequence sets; OFF upstream2411→141 /2424→113, Max roundtrip267→516 /188→210, CPU/GiB worse, no broad promotion. Max server invalid2733→65116 /2062→63594; conflict ~441–487k events not app loss. H2690 remove unused authenticated FEC symbol arena loan/copy before decoder, bitmap commit now payload-free, actual FEC output ownership/pending/commit unchanged, W98 no loan regression. Product S pushed; exact run active. H2689 governance feature gate failure retained; not yet scoped root."
+  "partial_summary": "H2690 x86/ARM PASS; 3 valid business pairs with exact UDP set accounting/MEASURED_EXACT and both Stops, 1 Game4 preflight 1147/1250 no traffic. Game2 mixed; Game4 only pair UDP1250→1750 missing and CPU/outerGiB58.22→61.52, no joint benefit. Product copy removal restored exact prior files; H2691 moves existing time sample inside Linux shared FEC owner mutex, no outer/codec change, candidate unverified. Normal H2688 matched 90s Fixed roundtrip 2.53/2.15% Win/Linux; Auto H2686 unmatched offer and Stop failure, no physical claim."
 }
