@@ -710,18 +710,7 @@ impl GameKernelOwner{
                                 tx_sample_worker.observe(t.elapsed(),false);
                             }
                             match poll_result{
-                                Ok(0)=>{
-                                    // No encoder quantum is ready, but its
-                                    // preceding physical copies can still be
-                                    // due behind the 32-copy dispatch cap.
-                                    // Reuse this existing service slot only
-                                    // for already-due server Game4 copies.
-                                    let flush_now=MonoNs(start.elapsed().as_nanos()
-                                        .min(u128::from(u64::MAX)) as u64);
-                                    if server&&game.game4_copy_ready(flush_now){
-                                        flush(&mut game,flush_now);
-                                    }else{break}
-                                },
+                                Ok(0)=>break,
                                 Ok(_)=>{
                                     parity_ready=true;
                                     let flush_now=MonoNs(start.elapsed().as_nanos()

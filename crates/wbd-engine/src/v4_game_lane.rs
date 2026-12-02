@@ -792,10 +792,6 @@ impl GameAdapter{
         self.tx.staggered().then_some(self.tx.counters())
     }
     pub fn game4_next_due_ns(&self)->Option<u64>{self.tx.next_due_ns()}
-    #[cfg(all(target_os="linux",feature="fec2_product_record"))]
-    pub(crate) fn game4_copy_ready(&self,now:MonoNs)->bool{
-        self.tx.staggered()&&self.tx.next_due_ns().is_some_and(|due|due<=now.0)
-    }
     pub(crate) fn game_fec_next_due_ns(&self,now:MonoNs)->Option<u64>{
         #[cfg(feature="fec2_product_record")]
         {self.fec.as_ref().and_then(|fec|fec.next_due_ns(now))}
@@ -1260,43 +1256,6 @@ mod tests{
             });
         }
         assert!(fresh_first);
-        game.stop();
-        assert_eq!(game.tx.in_use().0,0);
-    }
-    #[cfg(all(target_os="linux",feature="fec2_product_record"))]
-    #[test]
-    fn game4_empty_parity_turn_services_already_due_copies(){
-        let mut game=build(4);
-        game.enable_game_fec(6,false).unwrap();
-        game.configure_game4_stagger_mode(2).unwrap();
-        for i in 0..40u8{
-            game.offer(&[i;128],MonoNs(100+u64::from(i))).unwrap();
-        }
-        let now=MonoNs(1_000);
-        let parity=game.poll_game_fec(now).unwrap();
-        assert!(parity>0);
-        let mut copied=Vec::new();
-        // First 32 ready records are sources. Parity behind them has
-        // no copied credit yet, so another encoder poll returns zero.
-        assert_eq!(game.drain(now,|lane,id,_,_|{
-            copied.push((lane.slot,id.0));true
-        }),32);
-        assert_eq!(game.game_fec_counters().unwrap().0.parity_kernel_copied,0);
-        assert_eq!(game.poll_game_fec(now).unwrap(),0);
-        assert!(game.game4_copy_ready(now));
-        assert_eq!(game.drain(now,|lane,id,_,_|{
-            copied.push((lane.slot,id.0));true
-        }),8+parity);
-        assert_eq!(game.game_fec_counters().unwrap().0.parity_kernel_copied,parity as u64);
-        assert!(copied.iter().all(|(lane,_)|*lane==1));
-        assert_eq!(copied.iter().map(|(_,id)|*id).collect::<Vec<_>>(),
-                   (0..(40+parity) as u64).collect::<Vec<_>>());
-        // A future copy never earns early service. Real parity credit
-        // permits another original quantum, independently of that tail.
-        assert!(!game.game4_copy_ready(now));
-        assert!(!game.game4_copy_ready(MonoNs(4_000_099)));
-        assert!(game.game4_copy_ready(MonoNs(4_000_100)));
-        assert!(game.poll_game_fec(MonoNs(1_001)).unwrap()>0);
         game.stop();
         assert_eq!(game.tx.in_use().0,0);
     }

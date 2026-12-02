@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "e8537eb0b45f1c7081edca429785bae2ba5f7e3b",
+  "result": "REJECT_JOINT_PERFORMANCE",
+  "artifact_verified": true,
+  "run_id": 46893202524,
+  "scope": "Both native ISAs pass; both original application artifacts independently downloaded, ZIP CRC and API SHA256 matched. Four exact TCP crossed bytes/hash/EOF and bilateral Stop; UDP sent/seen/echoed/received sets reconstructed, no origin echo failure or unexpected sequence. Static GE20/400ms/50ms, UDP5M TCP25M per direction, frozen Win20d18e53 both arms, Linux B f67641de vs C e8537eb. No rotation or physical qualification.",
+  "columns": [
+    "arm",
+    "sent",
+    "up_missing",
+    "down_missing",
+    "roundtrip_missing",
+    "offer_mbps",
+    "tcp_up_mbps",
+    "tcp_down_mbps",
+    "tcp_aggregate_mbps",
+    "queue_full",
+    "combined_cpu_s_per_outer_gib",
+    "combined_cpu_s_per_business_gib",
+    "udp_p99_ms",
+    "copy_deadline_expired",
+    "parity_planned",
+    "parity_copied",
+    "outer_bytes",
+    "outer_packets"
+  ],
+  "artifacts": [
+    {
+      "id": 15610488522,
+      "sha256": "a5c0fa9981c407252758cce61fabf2157c9ba72cf888aee938a781cb165c438f",
+      "cpu_gate": "MATCHED_9V45",
+      "order": "CB",
+      "rows": [
+        [
+          "B",
+          56240,
+          6,
+          193,
+          199,
+          4.999111,
+          18.606,
+          20.754,
+          39.36,
+          154,
+          38.81,
+          421.8,
+          417.6196,
+          [
+            385,
+            68420,
+            119388,
+            134349
+          ],
+          413910,
+          380472,
+          5254340986,
+          4793399
+        ],
+        [
+          "C",
+          56038,
+          1,
+          185,
+          186,
+          4.981156,
+          26.705,
+          15.172,
+          41.877,
+          171,
+          36.9276,
+          414.1589,
+          413.8587,
+          [
+            168,
+            51065,
+            83169,
+            84692
+          ],
+          372651,
+          354061,
+          5446456082,
+          4993638
+        ]
+      ]
+    },
+    {
+      "id": 15611812216,
+      "sha256": "7030d03e693f1f9258e4a1492b49c88e54e97cef2f6d757be0e0e63aa1073359",
+      "cpu_gate": "SKIPPED_CPU",
+      "order": "BC",
+      "rows": [
+        [
+          "B",
+          56097,
+          0,
+          1179,
+          1179,
+          4.9864,
+          20.557,
+          10.004,
+          30.561,
+          1136,
+          62.995,
+          756.191,
+          462.2417,
+          [
+            323,
+            47587,
+            81467,
+            85987
+          ],
+          290214,
+          243435,
+          4585668886,
+          4045724
+        ],
+        [
+          "C",
+          55518,
+          0,
+          1232,
+          1232,
+          4.934933,
+          19.211,
+          8.055,
+          27.266,
+          1207,
+          65.825,
+          817.366,
+          461.6034,
+          [
+            281,
+            42869,
+            56183,
+            61341
+          ],
+          268690,
+          237086,
+          4266625582,
+          3842458
+        ]
+      ]
+    }
+  ],
+  "decision": "Withdraw H2698 ready-copy service: downstream TCP -26.9%/-19.5%, queue-full rises in both arms despite fewer copy expiries. R1 aggregate +6.39% and R2 -10.78%; UDP and CPU mixed. No joint benefit. Restore exact H2694 product blobs for the two affected Rust files; remove H2698-only test invocation. No repeat of this candidate. Preserve all history. Counts do not prove individual cause; H2695 exact sequence intersection remains distinct."
+}
