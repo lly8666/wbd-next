@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2695,
-  "checkpoint_sha": "d2d0b30c1b45c02c6ab832dea09027a0247cce51",
+  "sequence": 2696,
+  "checkpoint_sha": "04ecafad7b67f5f3f9311c220e1cfbfde01bf1a3",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2695 test-only actual Game4 UDP Shared-TUN drop identity attribution; H2694 retained experimental base",
+  "current_task": "H2696 Linux Game final RAW slab direct seal; H2695 exact UDP local drop attribution",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact H2695 SOURCE d2d0b30c1b45c02c6ab832dea09027a0247cce51 run46865667601 native x86/ARM parser test plus two counterbalanced Game4 Maximum static GE20/400ms/50ms/90s UDP5M TCP25M each direction. Frozen Win20d18e53 both arms, Linux B f67641de artifact15589910525, C same product logic plus temporary probe. Verify actual UDP/TCP/hash/EOF/Stop. For candidate receipt_present true, take union of incoming/evicted IDs, intersect with origin echoed minus client received; report overlap, unmatched IDs, remaining down missing, compare queue counts not equate them. Baseline receipt absence not zero. Probe run is diagnosis not performance acceptance. Remove temporary probe after attribution, then target actual outbound service bottleneck, no blind queue increase, no repeat of old experiment. Keep Normal Fixed GE20 theoretical comparator 0.817276%, no new redundancy. Auto/Windows/physical/rotation and Game4 performance remain unqualified.",
+  "next_action": "Collect exact H2696 SOURCE 04ecafad7b67f5f3f9311c220e1cfbfde01bf1a3 run46884512693 native x86/ARM incl game_native_direct_seal_matches_scratch_ciphertext and two counterbalanced Game4 Maximum static GE20/400ms/50ms/90s UDP5M TCP25M each direction. Frozen Win20d18e53 both arms, Linux B f67641de artifact15589910525, C direct seal. Inspect exact TCP bytes/hash/EOF, UDP sets, both Stop, CPU/outer and business, local queue full, actual FEC/first copies/outer bytes, latency. Retain only actual joint evidence; no claim removed ciphertext copy is root cause of H2695 overflow. H2695 probe and fixture restored to H2694 bytes. Do not repeat invalid R2 old diagnostic. Normal Fixed GE theoretical 0.817276%, no extra redundancy. Game2 runtime, Windows, rotation, physical and all-mode performance remain unqualified. No main merge.",
   "unverified": true,
-  "last_tested_source": "f67641de2b638cbbd098df19c6b76a9ce3c7a35c",
+  "last_tested_source": "d2d0b30c1b45c02c6ab832dea09027a0247cce51",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2694-FEC-RX-SLOTS-RESULT.json"
+    "docs/evidence/M0/20261202-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/architecture/FEC_V2_BALANCED.md",
-    "docs/devlog/M0/20261202-M0-H2694-FEC-RX-FIXED-SYMBOL-SLOTS.md",
-    "docs/devlog/M0/20261202-M0-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY.md"
+    "docs/devlog/M0/20261202-M0-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY.md",
+    "docs/devlog/M0/20261202-M0-H2696-GAME-NATIVE-DIRECT-SEAL.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2694 six ZIP SHA/CRC and 12 exact crossed TCP/hash/EOF/Stop + UDP set receipts; dual ISA/governance pass. 5/6 combined CPU/outer down but eligible Game4 R1 regressed, two CPU eligible only; retain experiment base not broad acceptance. Fixed C single-direction 0.76–0.98%, GE ideal full consecutive 0.817276%; no IID miscomparison. Game4 C down105/1302 vs local queue82/1261; B down81/1279 vs queue50/1208, exact attribution unknown. H2695 temporary existing probe feature records only fixture UDP actually discarded by Shared-TUN, no shipping behavior change. Product-source diagnosis unverified."
+  "partial_summary": "H2695 dual ISA/governance PASS; R1 two exact app arms, matched CPU, C downstream107 missing incl all85 actual Shared-TUN incoming overflow seqs, no evicted or unmatched, 22 unexplained. Baseline164 full/191 down without probe. R2 UDP fixture pacing preflight failed before business. No raw TX or source offer reject on valid arms. Remove probe exactly, H2696 directly seal each lane into existing final RAW slab, unchanged successful ciphertext/PN/order/pad/credit/outer, actual allocation failure no PN consumed. Byte equivalence and runtime not yet verified."
 }
