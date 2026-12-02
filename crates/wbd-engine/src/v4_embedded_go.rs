@@ -4721,34 +4721,6 @@ struct PendingSharedTunRoute{
 struct SharedTunDispatchDelta{
     delivered:u64,backpressure:u64,overflow:u64,byte_limit:u64,expired:u64,retired:u64,
     flow_evicted:u64,
-    #[cfg(feature="m0_v4_probe")]
-    evicted_fixture_udp:Option<u64>,
-}
-#[cfg(all(feature="m0_v4_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-fn m0_shared_tun_fixture_udp_seq(ip:&[u8])->Option<u64>{
-    // Dedicated numbered 1000-byte echo fixture, not general traffic telemetry.
-    if ip.len()<28||ip[0]>>4!=4||ip[9]!=17||
-        ip[12..16]!=[192,0,2,2]||ip[6]&0x3f!=0||ip[7]!=0{return None}
-    let h=usize::from(ip[0]&15)*4;
-    if h<20||ip.len()!=h+1008||ip[h..h+2]!=5403u16.to_be_bytes()||
-        ip[h+4..h+6]!=1008u16.to_be_bytes(){return None}
-    Some(u64::from_be_bytes(ip[h+8..h+16].try_into().ok()?))
-}
-#[cfg(all(test,feature="m0_v4_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-#[test]
-fn m0_shared_tun_fixture_udp_drop_seq(){
-    let mut ip=vec![b'x';1028];
-    ip[..28].fill(0);
-    ip[0]=0x45;ip[9]=17;
-    ip[12..16].copy_from_slice(&[192,0,2,2]);
-    ip[20..22].copy_from_slice(&5403u16.to_be_bytes());
-    ip[24..26].copy_from_slice(&1008u16.to_be_bytes());
-    ip[28..36].copy_from_slice(&12345u64.to_be_bytes());
-    assert_eq!(m0_shared_tun_fixture_udp_seq(&ip),Some(12345));
-    ip[6]=0x20;
-    assert_eq!(m0_shared_tun_fixture_udp_seq(&ip),None);
-    ip[6]=0;ip[9]=6;
-    assert_eq!(m0_shared_tun_fixture_udp_seq(&ip),None);
 }
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 fn same_shared_tun_route(a:&SharedTunRoute,b:&SharedTunRoute)->bool{
@@ -4875,10 +4847,6 @@ fn enqueue_shared_tun_flow<F:FnOnce()->OriginalTunIngress>(
                 d.overflow+=1;return d
             };
             let old=q.packets.remove(victim).expect("selected pending flow member");
-            #[cfg(feature="m0_v4_probe")]
-            if let OriginalTunIngress::Shared(v)=&old.packet{
-                d.evicted_fixture_udp=m0_shared_tun_fixture_udp_seq(v.as_slice());
-            }
             q.queued_bytes-=old.bytes;
             d.flow_evicted+=1;
         }
@@ -5670,11 +5638,6 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     let lease_diag_enabled=std::env::var("WBD_SHARED_TUN_ROUTE_DIAG")
         .ok().as_deref()==Some("1");
     let mut lease_diag=BTreeMap::<[u8;4],SharedTunLeaseQueueDiag>::new();
-    #[cfg(feature="m0_v4_probe")]
-    let fixture_drop_enabled=std::env::var("WBD_TEST_SHARED_TUN_UDP_DROP_SEQ")
-        .ok().as_deref()==Some("1");
-    #[cfg(feature="m0_v4_probe")]
-    let mut fixture_drop_ids=(Vec::<u64>::new(),Vec::<u64>::new());
     let fd=router.tun.readiness_fd();
     while !router.stop.load(Ordering::Acquire){
         if router.routes.lock().map_or(true,|routes|routes.is_empty()){
@@ -5724,17 +5687,6 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
                     bytes,recycle:router.recycle_send.clone(),
                 })
             });
-            #[cfg(feature="m0_v4_probe")]
-            if fixture_drop_enabled{
-                if delta.overflow!=0{
-                    if let Some(seq)=m0_shared_tun_fixture_udp_seq(&scratch[i][..len]){
-                        fixture_drop_ids.0.push(seq);
-                    }
-                }
-                if let Some(seq)=delta.evicted_fixture_udp{
-                    fixture_drop_ids.1.push(seq);
-                }
-            }
             if lease_diag_enabled{
                 let stats=lease_diag.entry(key).or_default();
                 stats.offered+=1;
@@ -5750,11 +5702,6 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
             }
             router.note_dispatch(delta);
         }
-    }
-    #[cfg(feature="m0_v4_probe")]
-    if fixture_drop_enabled{
-        eprintln!("M0_SHARED_TUN_TEST_UDP_DROP_IDS incoming={:?} evicted={:?}",
-            fixture_drop_ids.0,fixture_drop_ids.1);
     }
     if lease_diag_enabled{
         for (ip,st) in lease_diag{

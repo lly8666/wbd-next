@@ -841,6 +841,20 @@ impl GameAdapter{
         // failure after the original scheduler has popped an entry.
         self.drain_dispatch(now,credit,false,stage)
     }
+    /// Linux native RAW staging seals directly into the existing final M4
+    /// slab. Only the caller's real copied prefix earns credit.
+    #[cfg(all(target_os="linux",feature="fec2_product_record"))]
+    pub(crate) fn stage_for_linux_native<A,F>(&mut self,now:MonoNs,
+        mut allocate:A,mut stage:F)->usize
+    where A:FnMut()->Option<UniqueBuffer>,
+          F:FnMut(LaneKey,LogicalPacketId,u64,UniqueBuffer,usize,usize)->bool{
+        self.drain_dispatch_with(now,32,false,|lane,id,crypto,payload,pad,_scratch|{
+            let Some(mut slab)=allocate()else{return false};
+            let Some((pn,n))=Self::seal_game_copy(crypto,slab.writable(),payload,pad)
+                else{return false};
+            stage(lane,id,pn,slab,n,pad)
+        })
+    }
     // Game logical sources carry a 16B envelope. FEC wraps the original
     // IPv4 within a typed source symbol; parity has no business flow key.
     #[cfg(any(target_os="windows",target_os="linux",test))]
@@ -852,9 +866,26 @@ impl GameAdapter{
         wbd_codec::fec_v2::parse_source(&body[1..],inner_mtu-1)
             .ok().map(|source|source.frame)
     }
+    fn seal_game_copy(crypto:&mut LaneTxCrypto,wire:&mut [u8],
+        payload:&[u8],pad:usize)->Option<(u64,usize)>{
+        let len=payload.len();
+        let wire=wire.get_mut(..31+len+pad)?;
+        wire[14..14+len].copy_from_slice(payload);
+        crypto.seal_in_place(1,wire,len,pad).ok()
+    }
     fn drain_dispatch<F>(&mut self,now:MonoNs,budget:usize,
         copied_by_native_kernel:bool,mut kernel_copy:F)->usize
     where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8],usize)->bool{
+        self.drain_dispatch_with(now,budget,copied_by_native_kernel,
+            |lane,id,crypto,payload,pad,scratch|{
+                let Some((pn,n))=Self::seal_game_copy(crypto,scratch,payload,pad)
+                    else{return false};
+                kernel_copy(lane,id,pn,&scratch[..n],pad)
+            })
+    }
+    fn drain_dispatch_with<F>(&mut self,now:MonoNs,budget:usize,
+        copied_by_native_kernel:bool,mut stage:F)->usize
+    where F:FnMut(LaneKey,LogicalPacketId,&mut LaneTxCrypto,&[u8],usize,&mut [u8])->bool{
         if self.stopped{return 0}
         #[cfg(any(target_os="windows",target_os="linux",test))]
         if let Some(p)=self.startup_padding.as_mut(){
@@ -898,11 +929,7 @@ impl GameAdapter{
             }else{0};
             #[cfg(not(any(target_os="windows",target_os="linux",test)))]
             let pad=0usize;
-            let wire=&mut scratch[..end+pad];
-            wire[14..14+len].copy_from_slice(view.common_payload);
-            let Ok((pn,n))=lane.tx.seal_in_place(1,wire,len,pad)
-            else{return DispatchOutcome::PressureDrop};
-            if kernel_copy(view.lane,id,pn,&wire[..n],pad){
+            if stage(view.lane,id,&mut lane.tx,view.common_payload,pad,scratch){
                 #[cfg(feature="fec2_product_record")]
                 if copied_by_native_kernel {
                     if let Some(f)=fec.as_mut(){f.copied(id);}
@@ -964,6 +991,52 @@ mod tests{
                 generation:7},mss:1400},
             tx:keys((i+1) as u8),rx:keys((i+1) as u8)
         }).collect(),RecordSuite::ChaCha20Poly1305).unwrap()
+    }
+    #[cfg(all(target_os="linux",feature="fec2_product_record"))]
+    #[test]
+    fn game_native_direct_seal_matches_scratch_ciphertext(){
+        for lanes in [2,4]{
+            for fec in [false,true]{
+                let mut old=build(lanes);
+                let mut new=build(lanes);
+                if lanes==4{
+                    old.configure_game4_stagger_mode(2).unwrap();
+                    new.configure_game4_stagger_mode(2).unwrap();
+                }
+                if fec{
+                    old.enable_game_fec(6,false).unwrap();
+                    new.enable_game_fec(6,false).unwrap();
+                }
+                let mut arena=Arena::new(123,64,2048,64,1_000_000).unwrap();
+                let mut a=Vec::new();let mut b=Vec::new();
+                for i in 0..16{
+                    let data=vec![i as u8;128+i];
+                    let now=MonoNs(100+i as u64);
+                    assert_eq!(old.offer(&data,now).unwrap(),new.offer(&data,now).unwrap());
+                }
+                let repairs=if fec{
+                    let n=old.poll_game_fec(MonoNs(200)).unwrap();
+                    assert_eq!(n,new.poll_game_fec(MonoNs(200)).unwrap());
+                    assert!(n>0);n
+                }else{0};
+                for at in [1_000,4_001_000,50_001_000,140_001_000]{
+                    loop{
+                        let x=old.stage_for_windows_native(MonoNs(at),|lane,id,pn,wire,pad|{
+                            a.push((lane,id,pn,pad,wire.to_vec()));true
+                        });
+                        let y=new.stage_for_linux_native(MonoNs(at),||arena.allocate().ok(),
+                            |lane,id,pn,mut slab,n,pad|{
+                                b.push((lane,id,pn,pad,slab.writable()[..n].to_vec()));true
+                            });
+                        arena.drain_returns();
+                        assert_eq!(x,y);assert_eq!(a,b);
+                        if x==0{break}
+                    }
+                }
+                assert_eq!(a.len(),(16+repairs)*lanes);
+                old.stop();new.stop();arena.stop();
+            }
+        }
     }
     fn rotation_cold(server:bool,lane:u8)->UntrustedColdV4{
         let mut a=[0u8;crate::cold_v4::COLD_V4_LEN];
