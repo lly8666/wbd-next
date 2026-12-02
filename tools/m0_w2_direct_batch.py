@@ -21,6 +21,9 @@ REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
 WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
 PAIR_REPEAT=os.environ.get("WBD_W3_PAIR_REPEAT","0")=="1"
 PAIR_REVERSE=os.environ.get("WBD_W3_PAIR_REVERSE","0")=="1"
+QUEUE_RECOVERY=os.environ.get("WBD_W3_QUEUE_RECOVERY")=="1"
+def stress_rate(i):
+    return (5 if (i==0)!=PAIR_REVERSE else 25) if QUEUE_RECOVERY else 25
 DUPLEX_PROFILE=os.environ.get("WBD_W3_DUPLEX_PROFILE")=="1"
 PROFILE_SCREEN=os.environ.get("WBD_W3_PROFILE_SCREEN","")
 SAT_DIRECTION=os.environ.get("WBD_W3_SAT_DIRECTION","")
@@ -117,7 +120,7 @@ class Peer(socketserver.BaseRequestHandler):
                 i=recv(s,1)[0]; s.sendall(b"R")
                 rate,direction,n=LONG.get(SCENE,(TUNNEL_TCP_RATE if host==TUNNEL else MIX_TCP_RATE,"down",1))
                 if SATURATE:
-                    rate,direction,n=(25 if ROTATION_STRESS else 0),os.environ["WBD_W3_SAT_DIRECTION"],1
+                    rate,direction,n=(int(os.environ.get("WBD_W3_STRESS_RATE","25")) if ROTATION_STRESS else 0),os.environ["WBD_W3_SAT_DIRECTION"],1
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
                 row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS))
@@ -203,6 +206,8 @@ def guest():
         else:
             for i,c in enumerate(b.CASES):
                 c["server_variant"]="frozen" if PAIR and i==BASELINE_INDEX else "candidate"
+    if QUEUE_RECOVERY:
+        for c in b.CASES:c["server_variant"]="candidate"
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
     if SATURATE and MODE.startswith("game"):
         os.environ["WBD_GAME_TX_SAMPLE"]="1"
@@ -236,7 +241,7 @@ def guest():
         hosts=[TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+((SAT_DIRECTION or ("up" if i==0 else "down"))),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+((SAT_DIRECTION or ("up" if i==0 else "down"))),"WBD_W3_STRESS_RATE="+str(stress_rate(i)),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if ROTATION_STRESS:
             b.spawn("batch-stress-udp",b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_dual_tcp_lane_stress_udp.py","origin",TUNNEL,UPORT],b.folder)
@@ -502,7 +507,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_QUEUE_RECOVERY="+("1" if QUEUE_RECOVERY else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -513,7 +518,7 @@ def windows():
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
-            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=25 if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
+            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=stress_rate(i) if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             try:
                 h.control("server","/start",{"case":i});started=True
                 idx=h.pin_underlay(d,owned)
@@ -637,7 +642,7 @@ def windows():
                 if ROTATION_STRESS:
                     row["business"]={}
                     with cf.ThreadPoolExecutor(2) as pool:
-                        tasks={"long":pool.submit(long_flow,TUNNEL,local,25,"duplex",1),
+                        tasks={"long":pool.submit(long_flow,TUNNEL,local,stress_rate(i),"duplex",1),
                                "udp":pool.submit(stress_udp_client,TUNNEL,local,UPORT,SECONDS)}
                         for future in cf.as_completed(tasks.values()):
                             key=next(k for k,v in tasks.items() if v is future)
@@ -768,7 +773,7 @@ def windows():
                 if "business" in row and "server" in row:
                     try:
                         row["server_source_sha"]=(row["server"].get("server_identity") or {}).get("source_sha")
-                        baseline_arm=PAIR and (arm=="B" if PAIR_REPEAT else i==BASELINE_INDEX)
+                        baseline_arm=not QUEUE_RECOVERY and PAIR and (arm=="B" if PAIR_REPEAT else i==BASELINE_INDEX)
                         expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if baseline_arm else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
                         if (STATIC or TARGET) and row["server_source_sha"]!=expected:raise RuntimeError("actual server source mismatch")
                         if TARGET:row["server_variant"]="baseline" if baseline_arm else "candidate"
