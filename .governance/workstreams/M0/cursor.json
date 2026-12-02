@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2686,
-  "checkpoint_sha": "b5cc5ea3a126eeab84471791213478b364c8c380",
+  "sequence": 2687,
+  "checkpoint_sha": "61d7a761847e950b08a106c946e63decdba0606f",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2686 all-mode 360s Win/Linux TCP+UDP GE20 lane rotation stress",
+  "current_task": "H2687 full seven-mode GE20 matched-offer static/rotation acceptance",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect H2685 46786284454 independently (still running at dispatch, exact S4dc18a51) and H2686 exact SOURCE b5cc5ea3a126eeab84471791213478b364c8c380 run 46788569619. 14 hosted same-runner paired jobs, seven modes two independent replicas, 360s full TCP duplex25Mbps each and UDP echo625pps/1000B, actual 30s scheduled rotation, GE20 per direction RTT400 strong50ms correlated jitter. Verify both sources, qdisc actual drops, raw TCP byte/hash/EOF/error/Stop and per-second silence, UDP origin/echo/client sequence ranges, directional loss/gaps and actual rotations attempted/promoted/retired, timestamps and owner continuity. Note TCP exact tail-gap metric can undercount final in-window silence if last receipt occurred during drain; derive bounds from rx_bytes_per_second and don't claim exact full-window gap from that scalar alone. No zero UDP-loss expectation. Keep H2685 in-flight; no product edits or main merge.",
+  "next_action": "Collect exact SOURCE 61d7a761847e950b08a106c946e63decdba0606f run 46796156486; 28 jobs two independent replicas per mode and rotation30s/static, 56 real 360s sessions. Verify actual UDP offer 4.75–5.25Mbps each, exact directional loss and gaps, TCP crossed bytes/hash/EOF/Stop, source and qdisc, actual timestamps/promotion and retirement (Linux Game scheduled != exact retirement). Preserve all failures. H2685 all48 exact but Game2 OFF upload both regress. H2686 four Normal incomplete (two RST, two timeouts), Win Auto/Game4 Max client and Linux Game2 OFF server Stop failures, unequal UDP offer. Corrected fixture only, no product changes or timeout relaxation. Same-host Win/Linux comparisons; static vs rotation independent hosts, not isolated causal proof. Prioritize actual Stop/cancellation defect and Normal weak loss evidence, no main merge.",
   "unverified": true,
-  "last_tested_source": "4253e051ff0d65f8eb56ccb94102bcf35b369356",
+  "last_tested_source": "b5cc5ea3a126eeab84471791213478b364c8c380",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2684-GAME-RESERVED-DELIVERY-RESULT.json"
+    "docs/evidence/M0/20261202-H2685-H2686-OVERALL-REVIEW.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261202-M0-H2684-GAME-RESERVED-DELIVERY.md",
     "docs/devlog/M0/20261202-M0-H2685-GAME-WINDOWS-RESERVED-DELIVERY.md",
-    "docs/devlog/M0/20261202-M0-H2686-LANE-STRESS-20LOSS.md"
+    "docs/devlog/M0/20261202-M0-H2686-LANE-STRESS-20LOSS.md",
+    "docs/devlog/M0/20261202-M0-H2687-LANE-STRESS-MATCHED-OFFER.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2684 Linux scoped 24 exact, 2 native tests pass. H2685 Windows/Linux build pass, 12 jobs still in progress at H2686 dispatch; preserve and independently collect. User requests all 7 Win/Linux modes 360s TCP+UDP real 20% loss RTT400 strong jitter rotate30s. H2686 14 same-host paired jobs, 2 replicas, existing native products unchanged, fixture only; TCP duplex25Mbps offer each, UDP 625pps 1000B sequence echo, actual directional loss and continuous receipt counts. Cold candidate requested every30s not guaranteed promotion. TCP per-second data and exact crossed receipts retained; exact trailing-gap scalar caveat if drain receipt. No physical qualification."
+  "partial_summary": "H2685 12 ZIP and all48 crossed exact/Stop, Game2 OFF up both -18.8/-20.6% no performance promotion. H2686 14 ZIP, 24/28 TCP exact, 21/28 full status. Normal all four incomplete: raw Linux failure JSON before traceback recovered, RST or bilateral drain timeout. Win Auto/Game4 Max client and Linux Game2 OFF server Stop timeout despite exact payload. All28 UDP sequence receipts consistent, no gap>=1s, Win ~1Mbps vs Linux ~5Mbps actual offer invalid equal-load comparison. H2687 new fixture high-resolution timer, actual offer gate, trailing gap and raw failure parsing, 28 paired jobs with static/rotation controls, product unchanged. No timeout or product change."
 }
