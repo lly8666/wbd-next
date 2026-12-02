@@ -4,25 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2687,
-  "checkpoint_sha": "61d7a761847e950b08a106c946e63decdba0606f",
+  "sequence": 2688,
+  "checkpoint_sha": "bfad79f6090cb4f060120c643103f894be82f5c7",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2687 full seven-mode GE20 matched-offer static/rotation acceptance",
+  "current_task": "H2688 static UDP loss first, corrected clock, four 90s frozen cases",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact SOURCE 61d7a761847e950b08a106c946e63decdba0606f run 46796156486; 28 jobs two independent replicas per mode and rotation30s/static, 56 real 360s sessions. Verify actual UDP offer 4.75–5.25Mbps each, exact directional loss and gaps, TCP crossed bytes/hash/EOF/Stop, source and qdisc, actual timestamps/promotion and retirement (Linux Game scheduled != exact retirement). Preserve all failures. H2685 all48 exact but Game2 OFF upload both regress. H2686 four Normal incomplete (two RST, two timeouts), Win Auto/Game4 Max client and Linux Game2 OFF server Stop failures, unequal UDP offer. Corrected fixture only, no product changes or timeout relaxation. Same-host Win/Linux comparisons; static vs rotation independent hosts, not isolated causal proof. Prioritize actual Stop/cancellation defect and Normal weak loss evidence, no main merge.",
+  "next_action": "Collect H2687 remaining available receipts without new large matrix and H2688 exact fixture SOURCE bfad79f6090cb4f060120c643103f894be82f5c7 run 46800770012, frozen product SOURCE61d7a761 Windows artifact15563228575 Linux15564442799 from run46796156486. Four 90s static paired jobs Fixed Max, Game2 OFF, Game4 OFF/Max, same host Win/Linux, actual 625pps offer gate, directional losses and qdisc, TCP bytes/EOF/Stop; no rotation, Linux initial generation excluded. Check 2s Windows perf_counter pacer preflight before any expensive business; do not claim fix without exact receipts. Game2 OFF immediate same-physical correlated copies plausible loss mechanism; investigate product only with matched evidence; no latency/FEC/outer changes or main merge.",
   "unverified": true,
-  "last_tested_source": "b5cc5ea3a126eeab84471791213478b364c8c380",
+  "last_tested_source": "61d7a761847e950b08a106c946e63decdba0606f",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2685-H2686-OVERALL-REVIEW.json"
+    "docs/evidence/M0/20261202-H2687-PARTIAL-UDP-REVIEW.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261202-M0-H2685-GAME-WINDOWS-RESERVED-DELIVERY.md",
-    "docs/devlog/M0/20261202-M0-H2686-LANE-STRESS-20LOSS.md",
-    "docs/devlog/M0/20261202-M0-H2687-LANE-STRESS-MATCHED-OFFER.md"
+    "docs/devlog/M0/20261202-M0-H2687-LANE-STRESS-MATCHED-OFFER.md",
+    "docs/devlog/M0/20261202-M0-H2688-STATIC-UDP-LOSS.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2685 12 ZIP and all48 crossed exact/Stop, Game2 OFF up both -18.8/-20.6% no performance promotion. H2686 14 ZIP, 24/28 TCP exact, 21/28 full status. Normal all four incomplete: raw Linux failure JSON before traceback recovered, RST or bilateral drain timeout. Win Auto/Game4 Max client and Linux Game2 OFF server Stop timeout despite exact payload. All28 UDP sequence receipts consistent, no gap>=1s, Win ~1Mbps vs Linux ~5Mbps actual offer invalid equal-load comparison. H2687 new fixture high-resolution timer, actual offer gate, trailing gap and raw failure parsing, 28 paired jobs with static/rotation controls, product unchanged. No timeout or product change."
+  "partial_summary": "H2687 first 10 ZIP digest/CRC checked, all20 UDP accounting exact but Win still ~128pps despite high-res waitable timer; coarse monotonic clock suspected. Linux static initial generation1 incorrectly counted as rotation. Static Game2 OFF Win17.91% echo loss vs Linux19.01%, server TUN fail/commit0 both; same-path adjacent copies correlated GE plausible, not proven sole cause. Fixed Max2.71/1.86%, Game2 Max0.24/0.15%, unmatched load. Windows Fixed rotation36.469s gap retained, outside static focus. H2688 four short static frozen-product jobs, perf_counter timing+preflight, directional percentages, corrected initial generation. No product edits, no extra large matrix."
 }
