@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2688 equal UDP offer confirms Game4 OFF Win upload deficit; H2689 restores existing Game4 wide stagger default on native Windows cold attach; short B/C pending.",
+  "summary": "H2689 Game4 OFF matched GE20 upstream loss 4.31→0.20–0.25%, Maximum mixed; H2690 removes unused Game FEC RX symbol slab, new source NOT_RUN.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -61,7 +61,9 @@
     "docs/evidence/M0/20261202-H2687-PARTIAL-UDP-REVIEW.json",
     "docs/devlog/M0/20261202-M0-H2688-STATIC-UDP-LOSS.md",
     "docs/evidence/M0/20261202-H2688-STATIC-UDP-RESULT.json",
-    "docs/devlog/M0/20261202-M0-H2689-WINDOWS-GAME4-DEFAULT-STAGGER.md"
+    "docs/devlog/M0/20261202-M0-H2689-WINDOWS-GAME4-DEFAULT-STAGGER.md",
+    "docs/evidence/M0/20261202-H2689-STATIC-UDP-RESULT.json",
+    "docs/devlog/M0/20261202-M0-H2690-GAME-FEC-RX-SYMBOL-COPY.md"
   ],
   "verification": [
     {
@@ -165,7 +167,7 @@
     "H2686 rotation stress pending, 30s scheduled cold candidates (actual success not assumed), 360s TCP/UDP business, hosted topology only; do not infer UDP loss-free or physical performance.",
     "H2685 Game2 OFF upload regression both runners; H2686 Normal all four incomplete, 3 Stop timeouts; Windows UDP offer ~1Mbps vs Linux ~5Mbps. H2687 fixture-only repeat, not qualified.",
     "H2687 partial review ten completed pairs; Windows UDP offer invalid, Linux initial-generation counter false failures, no equal-load verdict. H2688 pending clock correction and four static cases.",
-    "H2688 two valid pairs only, two preflight failures; H2689 Windows Game4 schedule change unverified, CPU/latency tradeoff pending."
+    "H2688 two valid pairs; H2689 four exact static pairs, OFF upstream quality improved, Maximum CPU/down loss worse; rotation/physical and H2690 new source unverified."
   ],
   "promotion": null
 }

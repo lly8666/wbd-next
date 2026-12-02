@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "game4-copy-stagger",
   "name": "Game4 四副本错峰",
-  "summary": "可选即时/短/宽错峰，默认Game4宽错峰 stagger-4-50-140；H2186 Linux x86_64与ARM64真实Game4即时模式0和默认宽模式2各双端网络+Stop限域PASS。Game2不使用。 H2689 Windows native cold attach uses existing default mode2; live B/C pending.",
+  "summary": "可选即时/短/宽错峰，默认Game4宽错峰 stagger-4-50-140；H2186 Linux x86_64与ARM64真实Game4即时模式0和默认宽模式2各双端网络+Stop限域PASS。Game2不使用。 H2689 Windows native cold attach uses existing default mode2; H2689 OFF static GE20 upstream loss improved; Maximum mixed, rotation not qualified.",
   "owner": "M0/M1 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -27,7 +27,9 @@
   "doc_refs": [
     "docs/evidence/fec-network-work/20261026-W114-W120-Game4-FECOFF-stagger-single-candidate-AB.json",
     "docs/devlog/M0/20261202-M0-H2689-WINDOWS-GAME4-DEFAULT-STAGGER.md",
-    "docs/evidence/M0/20261202-H2688-STATIC-UDP-RESULT.json"
+    "docs/evidence/M0/20261202-H2688-STATIC-UDP-RESULT.json",
+    "docs/evidence/M0/20261202-H2689-STATIC-UDP-RESULT.json",
+    "docs/devlog/M0/20261202-M0-H2690-GAME-FEC-RX-SYMBOL-COPY.md"
   ],
   "verification": [
     {
@@ -63,7 +65,7 @@
     "曾发生部分实际netem轨迹差异与严格损失失败，不能宣称普遍增益。",
     "W85已撤销的双ready parity交错不是本功能。",
     "本卡审阅产品SOURCE为 fcf33b14489b46d37aa29d5d9304d1e5a3fe010b；verification已注明的旧Action/旧SHA不代表本次HEAD重测，未列PASS的平台和模式保持未验证。",
-    "H2689 Windows default schedule candidate pending native and actual static UDP pair; no Windows live qualification yet."
+    "H2689 four hosted static pairs exact TCP/UDP sequence accounting/Stop. OFF upstream 4.31→0.20–0.25%; Maximum down loss/CPU worse. No rotation/physical performance promotion."
   ],
   "promotion": null
 }

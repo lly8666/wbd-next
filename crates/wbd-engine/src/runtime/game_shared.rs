@@ -556,8 +556,17 @@ impl GameRx{
     pub fn first_delivery(&mut self,scope:GameScope,lane:LaneKey,
         id:LogicalPacketId,buffer:UniqueBuffer)
         ->Result<UniqueBuffer,(GameError,UniqueBuffer)>{
-        if let Err(e)=self.validate(scope,lane){return Err((e,buffer));}
-        if id.0<self.base{return Err((GameError::Stale,buffer));}
+        match self.commit_first_delivery(scope,lane,id){
+            Ok(())=>Ok(buffer),
+            Err(e)=>Err((e,buffer)),
+        }
+    }
+    // The commit owns only the logical ID, never the payload. FEC already
+    // owns its decoded output frames and need not carry a second symbol slab.
+    pub(crate) fn commit_first_delivery(&mut self,scope:GameScope,lane:LaneKey,
+        id:LogicalPacketId)->Result<(),GameError>{
+        self.validate(scope,lane)?;
+        if id.0<self.base{return Err(GameError::Stale)}
         let width=self.limit.delivered_window;
         let delta=id.0-self.base;
         if delta>=width as u64 {
@@ -571,10 +580,10 @@ impl GameRx{
         let word=position/64;
         let mask=1u64<<(position%64);
         if self.delivered[word]&mask!=0 {
-            return Err((GameError::Duplicate,buffer));
+            return Err(GameError::Duplicate);
         }
         self.delivered[word]|=mask;
-        Ok(buffer)
+        Ok(())
     }
     pub fn stop(&mut self)->usize{
         if self.stopped{return 0;}
