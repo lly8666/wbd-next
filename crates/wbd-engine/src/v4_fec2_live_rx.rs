@@ -54,16 +54,18 @@ pub(crate) struct Fec2RxCapacityReport {
 }
 struct LiveBlock {
     touched:MonoNs,
-    sources:Vec<Option<Vec<u8>>>,
-    repairs:BTreeMap<u8,Vec<u8>>,
+    sources:[Option<Vec<u8>>;fec_v2::MAX_K],
+    repairs:[Option<Vec<u8>>;fec_v2::MAX_R],
+    repair_count:usize,
     actual_k:Option<u8>,
     delivered:u16,
     bytes:usize,
 }
 impl LiveBlock {
     fn new(now:MonoNs)->Self{
-        Self{touched:now,sources:vec![None;fec_v2::MAX_K],
-            repairs:BTreeMap::new(),actual_k:None,delivered:0,bytes:0}
+        Self{touched:now,sources:std::array::from_fn(|_|None),
+            repairs:std::array::from_fn(|_|None),repair_count:0,
+            actual_k:None,delivered:0,bytes:0}
     }
 }
 pub(crate) struct Fec2LiveRx {
@@ -264,7 +266,7 @@ impl Fec2LiveRx{
                     previous.actual_k.is_some_and(|k|idx>=usize::from(k)){
                     return Err(ReceiveError::ConflictingBlock)
                 }
-            }else if previous.repairs.contains_key(&index){
+            }else if previous.repairs[index as usize].is_some(){
                 return Err(ReceiveError::ConflictingBlock)
             }
         }
@@ -296,27 +298,30 @@ impl Fec2LiveRx{
             let Some(actual_k)=k else{return Err(ReceiveError::Invalid)};
             if b.actual_k.is_some_and(|old|old!=actual_k)||
                 b.sources.iter().enumerate().any(|(i,s)|i>=actual_k as usize&&s.is_some())||
-                b.repairs.contains_key(&index){
+                b.repairs[index as usize].is_some(){
                 return Err(ReceiveError::ConflictingBlock)
             }
             b.actual_k=Some(actual_k);
-            b.repairs.insert(index,body);
+            b.repairs[index as usize]=Some(body);
+            b.repair_count+=1;
         }
         let charge=if kind==2{b.sources[index as usize].as_ref().map_or(0,Vec::len)}
-            else{b.repairs.get(&index).map_or(0,Vec::len)};
+            else{b.repairs[index as usize].as_ref().map_or(0,Vec::len)};
         self.stored=self.stored.saturating_add(charge);
         b.bytes=b.bytes.saturating_add(charge);
         if let Some(k)=b.actual_k {
-            let live=b.sources.iter().take(k as usize)
-                .map(Option::as_deref).collect::<Vec<_>>();
-            let missing=live.iter().filter(|v|v.is_none()).count();
-            if missing>0&&b.repairs.len()>=missing{
-                // Owned parity remains bound to this exact authenticated
-                // block+generation; reparsing keeps the M3 wire invariants.
-                let repairs=b.repairs.values().map(|bytes|
+            // Source presence and delivered bits are published together.
+            // No reference array or heap allocation until RS can run.
+            let mask=u16::MAX>>(fec_v2::MAX_K-k as usize);
+            let missing=(mask&!b.delivered).count_ones() as usize;
+            if missing>0&&b.repair_count>=missing{
+                let live:[Option<&[u8]>;fec_v2::MAX_K]=
+                    std::array::from_fn(|i|b.sources[i].as_deref());
+                // Row slots retain the old ascending row order and bytes.
+                let repairs=b.repairs.iter().filter_map(Option::as_ref).map(|bytes|
                     fec_v2::parse_repair(bytes,self.budget)
                 ).collect::<Result<Vec<_>,_>>().map_err(|_|ReceiveError::Codec)?;
-                let (recovered,used)=self.rs.recover_missing(id,&live,&repairs,
+                let (recovered,used)=self.rs.recover_missing(id,&live[..k as usize],&repairs,
                     self.budget,self.backend).map_err(|_|ReceiveError::Codec)?;
                 match used{
                     BackendUsed::NativeIsaL=>self.capacity_report.backend_native_decodes+=1,
@@ -465,6 +470,32 @@ mod tests {
             MonoNs(MAX_BLOCK_AGE_NS+4)).unwrap().len(),1);
         rx.stop();
         assert_eq!(rx.stored_bytes(),0);
+    }
+    #[test]
+    fn m0_fec2_live_rx_fixed_slots_noncontiguous_rows_recover_once(){
+        let mut rx=Fec2LiveRx::from_authenticated_scope(epoch(),1400).unwrap();
+        let frames=[vec![0x11u8;128],vec![0x22u8;125],
+                    vec![0x33u8;130],vec![0x44u8;127]];
+        let refs=frames.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        for i in [0usize,2]{
+            let src=fec_v2::source_owned(7,i as u8,&frames[i],1369).unwrap();
+            let got=rx.accept_authenticated(epoch(),2,&src,MonoNs(1)).unwrap();
+            assert_eq!(got[0].frame,frames[i]);
+        }
+        let row=|r|Rs16::new().encode_owned(7,&refs,fec_v2::Profile::Maximum,
+            r,1,1369,BackendChoice::Scalar).unwrap().0.remove(0);
+        let row3=row(3);
+        assert!(rx.accept_authenticated(epoch(),3,&row3,MonoNs(2)).unwrap().is_empty());
+        assert_eq!(rx.accept_authenticated(epoch(),3,&row3,MonoNs(3)),
+            Err(ReceiveError::ConflictingBlock));
+        let out=rx.accept_authenticated(epoch(),3,&row(1),MonoNs(4)).unwrap();
+        assert_eq!(out.len(),2);
+        assert!(out.iter().all(|v|v.recovered&&v.frame==frames[v.index as usize]));
+        assert_eq!(rx.blocks[&7].delivered,0b1111);
+        assert_eq!(rx.blocks[&7].repair_count,2);
+        assert_eq!(rx.capacity_report().backend_scalar_decodes+
+                   rx.capacity_report().backend_native_decodes,1);
+        rx.stop();
     }
     #[test]
     fn m0_fec2_live_rx_retired_unseen_systematic_delivers_without_reopening(){
