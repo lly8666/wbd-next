@@ -173,6 +173,11 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
     eprintln!("WBD_PLAN029_GAME_PADDING_NPF_RECEIPT mode={} lanes={} copied_records={} copied_bytes={} source=original_Game_M4_authenticated_NPF_accepted",
         game.adapter.native_startup_padding_mode(),game.lanes.len(),
         game.pad_npf_records,game.pad_npf_bytes);
+    if let Some(c)=game.adapter.game4_copy_schedule(){
+        eprintln!("WBD_WINDOWS_GAME4_COPY_SCHEDULE mode={} planned={:?} sent={:?} abandoned={:?} deadline_expired={:?} capacity_evicted={:?} dispatch_pressure={:?} late_max_ns={:?}",
+            game.adapter.game4_copy_schedule_mode(),c.scheduled,c.sent,c.abandoned,
+            c.deadline_expired,c.capacity_evicted,c.dispatch_pressure,c.late_max_ns);
+    }
     game.adapter.stop();
     for lane in &game.lanes{
         let Ok(mut e)=lane.lock()else{return STOP_INCOMPLETE};
@@ -409,6 +414,13 @@ pub(super) fn native_game_wait_deadline(group:&WinGameGroup)->(u64,Option<u64>){
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_has_fec(group:&WinGameGroup)->bool{
     group.adapter.has_game_fec()
+}
+// Same default as Linux; configure the original owner before workers start.
+pub(super) fn native_game_configure_copy_schedule(group:&mut WinGameGroup)->Result<(),i32>{
+    if group.lanes.len()==4 {
+        group.adapter.configure_game4_stagger_mode(2).map_err(|_|INVALID)?;
+    }
+    Ok(())
 }
 #[cfg(all(feature="fec2_product_record",target_os="windows"))]
 pub(super) fn native_game_set_padding(group:&mut WinGameGroup,
@@ -1237,7 +1249,8 @@ mod tests{
         let g=r.game_groups[&c].clone();
         {
             let mut game=g.lock().unwrap();
-            game.adapter.configure_game4_stagger_mode(2).unwrap();
+            native_game_configure_copy_schedule(&mut game).unwrap();
+            assert_eq!(game.adapter.game4_copy_schedule_mode(),2);
         }
         let mut frame=[0u8;40];
         frame[0]=0x45;frame[2..4].copy_from_slice(&40u16.to_be_bytes());

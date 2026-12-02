@@ -81,8 +81,10 @@ def client(host,local,port,seconds):
                     else:errors["short UDP send"]+=1
                 except OSError as e:errors["tx:"+repr(e)]+=1
                 seq+=1
-                # Pace real accepted offers; never catch up with a late burst.
-                due=max(due+1/PPS,time.perf_counter())
+                # Absolute grid, skip missed slots; no catch-up burst.
+                due+=1/PPS
+                now=time.perf_counter()
+                if due<=now:due+=(int((now-due)*PPS)+1)/PPS
             time.sleep(3)
         finally:end.set();worker.join()
     valid=set(sent)&set(received);rtt=sorted((received[i]-sent[i])*1000 for i in valid)
@@ -148,7 +150,9 @@ if __name__=="__main__":
             while time.perf_counter()-start<2:
                 now=time.perf_counter()
                 if now<due:wait(due-now);continue
-                n+=1;due=max(due+1/PPS,time.perf_counter())
+                n+=1;due+=1/PPS
+                now=time.perf_counter()
+                if due<=now:due+=(int((now-due)*PPS)+1)/PPS
         print(json.dumps({"clock":vars(time.get_clock_info("perf_counter")),"monotonic":vars(time.get_clock_info("monotonic")),"sent_slots":n,"expected":PPS*2}),flush=True)
         assert .95*PPS*2<=n<=1.05*PPS*2,"fixture pacing preflight outside 5%"
         raise SystemExit(0)

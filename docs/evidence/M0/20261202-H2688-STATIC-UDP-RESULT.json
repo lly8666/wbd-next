@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "bfad79f6090cb4f060120c643103f894be82f5c7",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run_id": 46800770012,
+  "product_source": "61d7a761847e950b08a106c946e63decdba0606f",
+  "scope": "All four H2688 ZIP CRC/API SHA256 checked, two actual business pairs exact TCP/hash/EOF/Stop, zero rotations, UDP offer qualified. Two no business due preflight. H2687 all 28 jobs completed failure, unmatched Win offer; nine remaining static ZIPs checked, remaining rotation ZIPs not independently reviewed. No overall promotion.",
+  "rows": [
+    {
+      "artifact_id": 15566172840,
+      "sha256": "11f78dc55a6c0bb8259f863a96510ebc026b2bb9be171ff21967f6f56692f0e6",
+      "mode": "fixed",
+      "win": [
+        56247,
+        722,
+        702,
+        4.999733
+      ],
+      "linux": [
+        56189,
+        583,
+        623,
+        4.994578
+      ]
+    },
+    {
+      "artifact_id": 15565179919,
+      "sha256": "556c5f68c48470949444024d66c956ae0bee2322b2b1148604b401e28a2f80af",
+      "mode": "game4off",
+      "win": [
+        56039,
+        2488,
+        187,
+        4.981244
+      ],
+      "linux": [
+        56022,
+        118,
+        189,
+        4.979733
+      ],
+      "win_xdp_rx_drop": 0,
+      "win_xdp_tx_credit_limited": 0,
+      "linux_client_copy_schedule_mode": 2,
+      "linux_client_planned": [
+        372458,
+        372458,
+        372458,
+        372458
+      ],
+      "linux_client_sent": [
+        372352,
+        367218,
+        360665,
+        360668
+      ],
+      "win_server_tun_delivered": 53587,
+      "win_server_tun_fail": 0,
+      "win_server_commit_fail": 0
+    }
+  ],
+  "row_fields": [
+    "udp_sent",
+    "up_missing",
+    "down_missing",
+    "actual_offer_mbps"
+  ],
+  "preflight": [
+    {
+      "job_id": 143186330037,
+      "artifact_id": 15565972536,
+      "sha256": "215af3b6c7e0afe640e554c43c5c666b92010c27390e88dafecdf4b99171f55b",
+      "mode": "game2off",
+      "slots": 1145,
+      "expected": 1250
+    },
+    {
+      "job_id": 143186330170,
+      "artifact_id": 15566427827,
+      "sha256": "beb9d84a5a5d2cec961cce17bb41a53146a78afa668796b9c9db2e457313c406",
+      "mode": "game4fixed",
+      "slots": 954,
+      "expected": 1250
+    }
+  ],
+  "root_cause": "Native Windows product start never invokes shared Game4 copy schedule config, Go Windows group only enables FEC and reads MTU, native Game4 unit test manually configured scheduler; Linux native product defaults mode2. Exact source defect, explains direction pattern plausibly, need actual B/C verification; not claim exclusive cause.",
+  "h2687_remaining_static": [
+    [
+      15567710273,
+      46043,
+      43,
+      67,
+      222343,
+      1536,
+      2806
+    ],
+    [
+      15567565033,
+      46074,
+      4428,
+      4016,
+      224108,
+      21140,
+      19823
+    ],
+    [
+      15567147769,
+      46071,
+      0,
+      31,
+      222472,
+      426,
+      89
+    ],
+    [
+      15566870277,
+      46077,
+      6352,
+      6234,
+      224986,
+      40529,
+      32856
+    ],
+    [
+      15566647011,
+      46071,
+      1012,
+      344,
+      222832,
+      4930,
+      5746
+    ],
+    [
+      15566462127,
+      46073,
+      1,
+      33,
+      221097,
+      535,
+      142
+    ],
+    [
+      15566093940,
+      46065,
+      970,
+      274,
+      221560,
+      1610,
+      821
+    ],
+    [
+      15565123907,
+      46076,
+      809,
+      479,
+      224796,
+      2451,
+      1630
+    ],
+    [
+      15564759818,
+      46075,
+      1262,
+      1112,
+      224706,
+      4519,
+      3846
+    ]
+  ],
+  "h2687_remaining_fields": [
+    "id",
+    "win_sent",
+    "win_up_missing",
+    "win_down_missing",
+    "linux_sent",
+    "linux_up_missing",
+    "linux_down_missing"
+  ]
+}
