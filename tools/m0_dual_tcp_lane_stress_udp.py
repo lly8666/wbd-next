@@ -15,11 +15,13 @@ def expand(r):
     return {i for a,b in r for i in range(a,b+1)}
 def timing(times,start,seconds):
     inside=sorted(t for t in times if start<=t<start+seconds)
-    gaps=[b-a for a,b in zip([start]+inside,inside+[start+seconds])]
+    gap_edges=list(zip([start]+inside,inside+[start+seconds]))
+    gaps=[b-a for a,b in gap_edges]
+    longest=max(gap_edges,key=lambda ab:ab[1]-ab[0])
     bins=[0]*seconds
     for t in inside:bins[int(t-start)]+=1
     return {"first_s":inside[0]-start if inside else None,"last_s":inside[-1]-start if inside else None,
-            "max_gap_s":max(gaps,default=float(seconds)),"gaps_ge_1s":sum(g>=1 for g in gaps),
+            "max_gap_s":max(gaps,default=float(seconds)),"max_gap_start_s":longest[0]-start,"max_gap_end_s":longest[1]-start,"gaps_ge_1s":sum(g>=1 for g in gaps),
             "gaps_ge_3s":sum(g>=3 for g in gaps),"gaps_ge_10s":sum(g>=10 for g in gaps),
             "rx_per_second":bins}
 @contextlib.contextmanager
@@ -102,7 +104,7 @@ def client(host,local,port,seconds):
             "offer_qualified":.95*PPS*seconds<=len(sent)<=1.05*PPS*seconds,
             "pacer":"high-resolution-waitable-timer" if sys.platform=="win32" else "high-resolution-perf-counter-sleep",
             "clock":vars(time.get_clock_info("perf_counter")),"rtt_ms":{str(q):quantile(q) for q in (.5,.95,.99)},
-            "windows":windows,**timing(list(received.values()),start,seconds)}
+            "windows":windows,"tx_per_second":timing(list(sent.values()),start,seconds)["rx_per_second"],**timing(list(received.values()),start,seconds)}
 def origin(host,port):
     stop=False
     def done(*_):
@@ -110,6 +112,7 @@ def origin(host,port):
         stop=True
     signal.signal(signal.SIGTERM,done)
     seen={};echoed=set();duplicates=0;bad=0;errors=collections.Counter();peers=set()
+    clock_start=time.perf_counter();wall_start=time.time()
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,1024*1024);s.bind((host,port));s.settimeout(.1)
         print("UDP_READY",flush=True)
@@ -126,10 +129,12 @@ def origin(host,port):
                 if s.sendto(packet,peer)==SIZE:echoed.add(seq)
                 else:errors["short UDP echo"]+=1
             except OSError as e:errors["tx:"+repr(e)]+=1
-    times=sorted(seen.values());gaps=[b-a for a,b in zip(times,times[1:])]
+    ordered=sorted(seen.items(),key=lambda row:row[1]);times=[v for _,v in ordered];gaps=[b-a for a,b in zip(times,times[1:])]
+    longest=max(range(len(gaps)),key=gaps.__getitem__) if gaps else None
+    gap_receipt=None if longest is None else {"before_seq":ordered[longest][0],"after_seq":ordered[longest+1][0],"before_unix":wall_start+times[longest]-clock_start,"after_unix":wall_start+times[longest+1]-clock_start}
     return {"kind":"udp","host":host,"count":len(seen),"echoed":len(echoed),"seen_ranges":ranges(seen),
             "echoed_ranges":ranges(echoed),"peers":sorted(peers),"duplicates":duplicates,"bad":bad,
-            "errors":dict(errors),"max_internal_gap_s":max(gaps,default=None),
+            "errors":dict(errors),"max_internal_gap_s":max(gaps,default=None),"max_internal_gap_receipt":gap_receipt,
             "gaps_ge_1s":sum(g>=1 for g in gaps),"gaps_ge_3s":sum(g>=3 for g in gaps),"gaps_ge_10s":sum(g>=10 for g in gaps),
             "receive_span_s":times[-1]-times[0] if times else 0}
 def pair(c,s):

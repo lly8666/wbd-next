@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real native Linux paired upload/download. Existing namespace and app exchange fixtures."""
-import hashlib,json,os,pathlib,socket,subprocess,sys,time
+import hashlib,json,os,pathlib,socket,subprocess,sys,time,threading
 from m0_winxdp_pressure_tcp import active,exchange
 
 HOST="198.18.77.2"
@@ -19,9 +19,6 @@ def peer(role,direction,seconds):
         os.environ["WBD_W3_WEAK_MATRIX"]="1"
         rotation=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
         result=exchange(s,seconds,25 if rotation else 0,*active(direction,role=="client"),rotation)
-        if os.environ.get("DUAL_MATRIX_BARE_REFERENCE")=="1":
-            result["kernel_cc"]=s.getsockopt(socket.IPPROTO_TCP,socket.TCP_CONGESTION,32).split(b"\0")[0].decode()
-            result["kernel_mss"]=s.getsockopt(socket.IPPROTO_TCP,socket.TCP_MAXSEG)
         print(json.dumps(result),flush=True)
         assert result["rx_end"]=="eof" and not result["errors"]
     if role=="origin":
@@ -44,7 +41,8 @@ def main():
     from m0_dual_tcp_lane_stress_udp import pair as stress_udp_pair
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
     internet=rotation or os.environ.get("DUAL_MATRIX_DAMAGE")=="internet"
-    bare_reference=os.environ.get("DUAL_MATRIX_BARE_REFERENCE")=="1"
+    auto_gap=os.environ.get("DUAL_MATRIX_AUTO_GAP")=="1"
+    shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
     outer_profile=os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
@@ -53,7 +51,6 @@ def main():
         return {dev:next(q for q in json.loads(h.ns(h.R,"tc","-s","-j","qdisc","show","dev",dev)) if q["kind"]=="netem") for dev in ("rc0","rs0")}
     def outer_link():
         return {role:json.loads(h.ns(space,"ip","-s","-j","link","show","dev","wan0"))[0]["stats64"] for role,space in (("client",h.C),("server",h.S))}
-    seed_receipts={}
     def shape(on):
         for dev in ("rc0","rs0"):
             args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
@@ -69,19 +66,14 @@ def main():
                 if on and loss:args+=["20ms","distribution","normal"]
                 args+=["loss",str(loss if on else 0)+"%"]
             args+=["limit","262144"]
-            if bare_reference and on:
-                seed=20261203+(dev=="rs0")
-                trial=subprocess.run(["ip","netns","exec",h.R,*args,"seed",str(seed)],capture_output=True,text=True)
-                seed_receipts[dev]={"seed":seed} if trial.returncode==0 else {"seed":None,"reason":trial.stderr[-300:]}
-                if trial.returncode:h.ns(h.R,*args)
-            else:h.ns(h.R,*args)
+            h.ns(h.R,*args)
     def cpu(p):
         stat=pathlib.Path(f"/proc/{p.pid}/stat").read_text().split(") ",1)[1].split()
         return {"start_ticks":int(stat[19]),"ticks":int(stat[11])+int(stat[12]),"hz":os.sysconf("SC_CLK_TCK"),"exe":os.readlink(f"/proc/{p.pid}/exe")}
     try:
         h.make()
         for space in (h.C,h.S):h.ns(space,"tc","qdisc","replace","dev","wan0","root","fq")
-        if platform:
+        if shared_fixture:
             h.ns(h.T,"tc","qdisc","replace","dev","app0","root","fq")
             for space in (h.C,h.T):h.ns(space,"sysctl","-qw","net.ipv4.tcp_congestion_control=cubic")
         (o/"route-key.hex").write_text(hashlib.sha256(("H2649-"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
@@ -93,13 +85,11 @@ def main():
         order=["B"] if platform else (["B","C"] if (direction=="up")!=(loss==3) else ["C","B"])
         if not platform and os.environ.get("DUAL_MATRIX_REPEAT")=="1":
             order=order+order[::-1]
-        if bare_reference:
-            assert mode==reference_mode=="normal" and rotation and not rotate and direction=="duplex" and loss==20 and not platform
-            order=["B","A"] if os.environ.get("DUAL_MATRIX_BARE_REVERSE")=="1" else ["A","B"]
-            h.ns(h.R,"ip","route","replace","198.18.77.0/24","via","10.248.82.2")
-            h.ns(h.T,"ip","route","replace","10.248.81.0/24","via","198.18.77.1","mtu","1460")
+        if auto_gap:
+            assert rotation and mode==reference_mode=="auto" and direction=="duplex" and loss==20 and not platform
+            order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
         for i,arm in enumerate(order):
-            bare=bare_reference and arm=="A"
+            if auto_gap:rotate=arm=="C"
             mode=reference_mode if arm=="B" else candidate_mode
             game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
             flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile","6"] if mode=="fixed" else [])
@@ -107,35 +97,31 @@ def main():
             identity=json.loads((root/"manifest.json").read_text())
             assert identity["source_sha"]==(os.environ["CANDIDATE_SOURCE"] if platform else (os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"])))
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
-            if bare_reference:
-                row["mode"]="bare-kernel-bbr" if bare else "normal"
-                row["identity"]=None if bare else identity
-                row["reference_scope"]="same host/relay/actual apps; bare kernel BBR vs Normal OFF Middle BBR1; not equal protocol or CPU denominator"
             row["fec_trace"]=trace and arm=="C"
             row["damage_profile"]="GE-paretonormal-50ms-correlated" if internet and loss else ("platform-GE" if platform and loss else ("IID-normal-20ms" if loss else "zero-loss"))
             if platform:row["platform_arm"]="B";row["client_platform"]="Linux x86_64 in WSL2 native namespaces"
             client=server=origin=app=udp_origin=udp_app=None
+            sampler=None;sample_stop=threading.Event()
             try:
                 shape(False)
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
                 if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
+                if auto_gap:
+                    env.append("WBD_FEC_EGRESS_DIAG=1")
+                    row["rotation_required"]=rotate
+                    row["scope"]="frozen identical shared-server Linux x86 native; static B vs rotate C; diagnostic only, not WSL or physical parity"
                 base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460"]
                 common=[*base_common,*flags]
-                server_common=[*base_common,"--mode","shared","--peer-persona","windows11"] if platform else common
-                if bare:
-                    h.ns(h.C,"ip","route","replace",HOST+"/32","via","10.248.81.1","dev","wan0","mtu","1460")
-                    row["route"]=h.ns(h.C,"ip","route","get",HOST)
-                    assert "dev wan0" in row["route"]
-                else:
-                    server=h.spawn(h.S,d/"server.log","env",*env,root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",o/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",o/"cert.pem","--tls-key",o/"key.pem",*server_common)
-                    ready="V4_PUBLIC_MIXED_MULTI_SERVER_READY" if platform else ("V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443")
-                    h.until(server,lambda:ready in (d/"server.log").read_text())
-                    client=h.spawn(h.C,d/"client.log","env",*env,root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+i*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install","--rotation-interval","30s" if rotate else "0s",*(["--rotation-jitter","0s"] if rotation else []),*common)
-                    ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
-                    h.until(client,lambda:ready in (d/"client.log").read_text())
-                    h.until(server,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in (d/"server.log").read_text())
-                    h.ns(h.C,"ip","route","replace",HOST+"/32","dev","wbdc0")
-                    row["route"]=h.ns(h.C,"ip","route","get",HOST);assert "dev wbdc0" in row["route"]
+                server_common=[*base_common,"--mode","shared","--peer-persona","windows11"] if shared_fixture else common
+                server=h.spawn(h.S,d/"server.log","env",*env,root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",o/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",o/"cert.pem","--tls-key",o/"key.pem",*server_common)
+                ready="V4_PUBLIC_MIXED_MULTI_SERVER_READY" if shared_fixture else ("V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443")
+                h.until(server,lambda:ready in (d/"server.log").read_text())
+                client=h.spawn(h.C,d/"client.log","env",*env,root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+i*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install","--rotation-interval","30s" if rotate else "0s",*(["--rotation-jitter","0s"] if rotation else []),*common)
+                ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
+                h.until(client,lambda:ready in (d/"client.log").read_text())
+                h.until(server,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in (d/"server.log").read_text())
+                h.ns(h.C,"ip","route","replace",HOST+"/32","dev","wbdc0")
+                row["route"]=h.ns(h.C,"ip","route","get",HOST);assert "dev wbdc0" in row["route"]
                 script=pathlib.Path(__file__).resolve()
                 origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds)
                 h.until(origin,lambda:"SOURCE_READY" in (d/"origin.log").read_text())
@@ -144,11 +130,26 @@ def main():
                     udp_origin=h.spawn(h.T,d/"udp-origin.log",sys.executable,udp_script,"origin",HOST,5403)
                     h.until(udp_origin,lambda:"UDP_READY" in (d/"udp-origin.log").read_text())
                 shape(True);row["qdisc_before"]=qdisc()
-                if bare_reference:row["seed_receipts"]=dict(seed_receipts)
-                row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin)) if p is not None}
+                row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin))}
                 row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 if outer_profile:row["outer_link_before"]=outer_link()
-                before={r:cpu(p) for r,p in (("client",client),("server",server)) if p is not None}
+                before={r:cpu(p) for r,p in (("client",client),("server",server))}
+                if auto_gap:
+                    # Fixture-only one-second boundary snapshots. Existing
+                    # per-generation product FEC diagnostics remain unmodified.
+                    def sample():
+                        with (d/"path-timeline.jsonl").open("w") as out:
+                            while not sample_stop.is_set():
+                                at=time.monotonic_ns();wall=time.time_ns()
+                                try:
+                                    q=qdisc();wan=outer_link()
+                                    tun={r:json.loads(h.ns(space,"ip","-s","-j","link","show","dev",dev))[0]["stats64"] for r,space,dev in (("client",h.C,"wbdc0"),("server",h.S,"wbds0"))}
+                                    print(json.dumps({"monotonic_ns":at,"wall_ns":wall,"end_monotonic_ns":time.monotonic_ns(),"qdisc":q,"wan":wan,"tun":tun}),file=out,flush=True)
+                                except Exception as ex:
+                                    print(json.dumps({"monotonic_ns":at,"wall_ns":wall,"error":repr(ex)}),file=out,flush=True)
+                                    return
+                                sample_stop.wait(max(0,1-(time.monotonic_ns()-at)/1e9))
+                    sampler=threading.Thread(target=sample,name="fixture-path-timeline");sampler.start()
                 start=time.monotonic()
                 app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds)
                 if rotation:udp_app=h.spawn(h.C,d/"udp-client.json",sys.executable,udp_script,"client",HOST,5403,"0.0.0.0",seconds)
@@ -159,12 +160,13 @@ def main():
                     row["udp"]=json.loads((d/"udp-client.json").read_text().splitlines()[-1])
                     row["udp_origin"]=json.loads((d/"udp-origin.log").read_text().splitlines()[-1])
                     row["udp_pair"]=stress_udp_pair(row["udp"],row["udp_origin"])
-                    row["rotation_promoted"]=0 if bare else sum(("V4_PUBLIC_GAME_SINGLE_LANE_READY role=client" in line) if game else ("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client" in line and "old_generation=true" in line) for line in (d/"client.log").read_text().splitlines())
-                    row["rotation_retired"]=0 if bare else sum(("V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED" if game else "V4_PUBLIC_PATH_OLD_EXACT_STOP role=client") in line for line in (d/"client.log").read_text().splitlines())
+                    row["rotation_promoted"]=sum(("V4_PUBLIC_GAME_SINGLE_LANE_READY role=client" in line) if game else ("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client" in line and "old_generation=true" in line) for line in (d/"client.log").read_text().splitlines())
+                    row["rotation_retired"]=sum(("V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED" if game else "V4_PUBLIC_PATH_OLD_EXACT_STOP role=client") in line for line in (d/"client.log").read_text().splitlines())
                 origin.wait(timeout=20)
                 if not rotation:assert app.returncode==origin.returncode==0
                 row["seconds_wall"]=time.monotonic()-start
-                after={r:cpu(p) for r,p in (("client",client),("server",server)) if p is not None}
+                if sampler is not None:sample_stop.set();sampler.join();sampler=None
+                after={r:cpu(p) for r,p in (("client",client),("server",server))}
                 row["runner_stat_after"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 row["cpu_before"]=before;row["cpu_after"]=after
                 for r in before:assert before[r]["start_ticks"]==after[r]["start_ticks"] and before[r]["exe"]==after[r]["exe"]
@@ -185,7 +187,7 @@ def main():
                 assert c["sent"]==s["received"] and s["sent"]==c["received"] and c["tx_sha256"]==s["rx_sha256"] and s["tx_sha256"]==c["rx_sha256"] and c["rx_end"]==s["rx_end"]=="eof" and not c["errors"] and not s["errors"]
                 rx=s if direction=="up" else c
                 row["up_mbps"]=s["steady_rx_bytes"]*8/(seconds-15)/1e6;row["down_mbps"]=c["steady_rx_bytes"]*8/(seconds-15)/1e6
-                row["business_mbps"]=row["up_mbps"]+row["down_mbps"] if platform or bare_reference else rx["steady_rx_bytes"]*8/(seconds-15)/1e6
+                row["business_mbps"]=row["up_mbps"]+row["down_mbps"] if shared_fixture else rx["steady_rx_bytes"]*8/(seconds-15)/1e6
                 assert rx["received"]>0
                 if rotation:
                     assert direction=="duplex" and c["received"]>0 and s["received"]>0
@@ -198,46 +200,42 @@ def main():
                 else:
                     assert direction in ("up","down")
                     assert (c["received"]==s["sent"]==0) if direction=="up" else (s["received"]==c["sent"]==0)
-                business_bytes=c["received"]+s["received"] if platform or bare_reference else rx["received"]
-                if bare:
-                    assert c["kernel_cc"]==s["kernel_cc"]=="bbr"
-                    assert app.returncode==origin.returncode==0
-                    shape(False)
-                else:
-                    row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(business_bytes/2**30)
-                    row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
-                    if outer_profile:
-                        row["outer_link_delta"]={r:{d:{k:row["outer_link_after"][r][d][k]-row["outer_link_before"][r][d][k] for k in ("bytes","packets")} for d in ("tx","rx")} for r in ("client","server")}
-                        total_tx=sum(x["tx"]["bytes"] for x in row["outer_link_delta"].values())
-                        total_packets=sum(x["tx"]["packets"] for x in row["outer_link_delta"].values())
-                        row["outer_tx_mbps"]=total_tx*8/row["seconds_wall"]/1e6
-                        row["cpu_s_per_outer_tx_gib"]=sum(row["product_cpu_s"].values())/(total_tx/2**30)
-                        row["cpu_s_per_million_outer_tx_packets"]=sum(row["product_cpu_s"].values())/(total_packets/1e6)
-                    shape(False);h.stop(client);h.stop(server);assert client.returncode==server.returncode==0
-                    for role in ("client","server"):
-                        log=(d/(role+".log")).read_text()
-                        assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
-                        middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
-                        assert middle
-                        expected_sack=True
-                        expected_feedback=0
-                        assert all("native_pace_ceiling_bytes_s=62500000 " in x and "sack_linux="+str(expected_sack).lower()+" " in x and "sack_no_reregister="+str(expected_sack).lower()+" " in x and "native_feedback_mode="+str(expected_feedback)+" " in x for x in middle)
-                        assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true " in x for x in log.splitlines())
-                        if not game:
-                            pub=next(x for x in log.splitlines() if "WBD_M0_TCP_PUBLISH " in x)
-                            assert "ingress_first="+str(True).lower()+" " in pub
-                    if outer_profile:
-                        row["stage_receipts"]={role:[line for line in (d/(role+".log")).read_text().splitlines() if line.startswith(("WBD_M0_GAME_TCP_INGRESS ","M0_GAME_M4_RX_STAGE_BOUNDARY ","M0_GAME_M4_COPY_ABANDON_REASONS ","WBD_M0_TCP_INGRESS ","WBD_M0_TCP_M4_CLOCK ","WBD_M0_GAME_TCP_OWNER ","V4_PUBLIC_SHARED_TUN_STOP "))] for role in ("client","server")}
+                business_bytes=c["received"]+s["received"] if shared_fixture else rx["received"]
+                row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(business_bytes/2**30)
+                row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
+                if outer_profile:
+                    row["outer_link_delta"]={r:{d:{k:row["outer_link_after"][r][d][k]-row["outer_link_before"][r][d][k] for k in ("bytes","packets")} for d in ("tx","rx")} for r in ("client","server")}
+                    total_tx=sum(x["tx"]["bytes"] for x in row["outer_link_delta"].values())
+                    total_packets=sum(x["tx"]["packets"] for x in row["outer_link_delta"].values())
+                    row["outer_tx_mbps"]=total_tx*8/row["seconds_wall"]/1e6
+                    row["cpu_s_per_outer_tx_gib"]=sum(row["product_cpu_s"].values())/(total_tx/2**30)
+                    row["cpu_s_per_million_outer_tx_packets"]=sum(row["product_cpu_s"].values())/(total_packets/1e6)
+                shape(False);h.stop(client);h.stop(server);assert client.returncode==server.returncode==0
+                for role in ("client","server"):
+                    log=(d/(role+".log")).read_text()
+                    assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
+                    middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
+                    assert middle
+                    expected_sack=True
+                    expected_feedback=0
+                    assert all("native_pace_ceiling_bytes_s=62500000 " in x and "sack_linux="+str(expected_sack).lower()+" " in x and "sack_no_reregister="+str(expected_sack).lower()+" " in x and "native_feedback_mode="+str(expected_feedback)+" " in x for x in middle)
+                    assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true " in x for x in log.splitlines())
+                    if not game:
+                        pub=next(x for x in log.splitlines() if "WBD_M0_TCP_PUBLISH " in x)
+                        assert "ingress_first="+str(True).lower()+" " in pub
+                if outer_profile:
+                    row["stage_receipts"]={role:[line for line in (d/(role+".log")).read_text().splitlines() if line.startswith(("WBD_M0_GAME_TCP_INGRESS ","M0_GAME_M4_RX_STAGE_BOUNDARY ","M0_GAME_M4_COPY_ABANDON_REASONS ","WBD_M0_TCP_INGRESS ","WBD_M0_TCP_M4_CLOCK ","WBD_M0_GAME_TCP_OWNER ","V4_PUBLIC_SHARED_TUN_STOP "))] for role in ("client","server")}
                 row["status"]="MEASURED_EXACT"
             except Exception as ex:row["error"]=repr(ex)
             finally:
+                if sampler is not None:sample_stop.set();sampler.join()
                 for p in (app,origin,udp_app,udp_origin,client,server):
                     if p and p.poll() is None:h.stop(p)
                 if rotation:
                     row["process_rc"]={k:p.returncode if p else None for k,p in (("app",app),("origin",origin),("udp_app",udp_app),("udp_origin",udp_origin),("client",client),("server",server))}
                     for role in ("client","server"):
                         log=(d/(role+".log")).read_text(errors="replace") if (d/(role+".log")).exists() else ""
-                        row.setdefault("stop_receipts",{})[role]=None if bare else "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
+                        row.setdefault("stop_receipts",{})[role]="WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
                         row.setdefault("rotation_logs",{})[role]=[line for line in log.splitlines() if any(m in line for m in ("SINGLE_LANE_","PATH_CANDIDATE","PATH_NEW_GENERATION","PATH_OLD_","TUN_PROMOTED","HEALTH_DEAD","OWNER_START","OWNER_STOP"))]
                 (d/"install").unlink(missing_ok=True)
                 h.save(d/"result.json",row);rows.append(row)
