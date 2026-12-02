@@ -4,26 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2699,
-  "checkpoint_sha": "f64c3774875848d1ba2cd380b26d55e418b38628",
+  "sequence": 2700,
+  "checkpoint_sha": "98fffe5bf0885642774129bec3d36b6f4ae79e3b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2699 reject H2698 ready-copy service; focus unresolved severe weak network lifecycle",
+  "current_task": "H2700 accept H2699 actual lifecycle results; temporary exact Game4 queue recovery measurement",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review exact H2699 SOURCE f64c3774875848d1ba2cd380b26d55e418b38628 run46899288025: Normal OFF 360s GE20 static and rotation, Auto/Game2 OFF/Game4 Maximum rotation, Win frozen20d18e53 and Linux native candidate. Verify actual UDP offer ±5%, exact app bytes/hash/EOF and UDP sequence sets, bilateral actual Stop and rotation logs (Linux Game scheduled retirement is not proof). Preserve all failed arms; isolate actual lifecycle failure before code change. No repeat of H2698, no queue/copy/outer/TLS changes. Separately discriminate Game4 queue-full time to resumed service at common and saturated load; no speculative capacity change. No main merge.",
+  "next_action": "Review H2700 SOURCE 98fffe5bf0885642774129bec3d36b6f4ae79e3b run46908286967 dual ISA native and two counterbalanced static Game4 Maximum GE20 90s pairs. Same Linux SOURCE and frozen Win20d18e53 both arms; TCP5 vs25 Mbps each direction, UDP5M, no rotation. Check actual source, offers, crossed TCP hash/EOF, both Stop, UDP sets, route queue full→successful handoff count/total/max/hist/open, parity/copy/outer/CPU. Do not treat measured interval as owner pause. Remove temporary probe after diagnosis. P0 Normal severe loss and Win Game2 cold candidate Stop timeout still open; Auto Linux gap5.2166s. Use original receipts to isolate cancellation before any change; no timeout, TLS, outer or HOL changes. No main merge.",
   "unverified": true,
-  "last_tested_source": "e8537eb0b45f1c7081edca429785bae2ba5f7e3b",
+  "last_tested_source": "f64c3774875848d1ba2cd380b26d55e418b38628",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2698-GAME4-READY-COPY-SERVICE-RESULT.json",
-    "docs/evidence/M0/20261202-H2685-H2686-OVERALL-REVIEW.json",
+    "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json",
     "docs/evidence/M0/20261202-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/architecture/FEC_V2_BALANCED.md",
-    "docs/devlog/M0/20261202-M0-H2699-LIFECYCLE-FOCUS.md"
+    "docs/devlog/M0/20261202-M0-H2700-QUEUE-RECOVERY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2698 both native ISAs and 4 exact app legs; two original ZIP CRC/API SHA256 verified, recomputed nested UDP sets and crossed TCP hash/EOF/Stop. Both down TCP -26.9/-19.5%, queue154→171/1136→1207, despite fewer copy expiries. Withdraw per joint criteria; exact H2694 two Rust blobs restored. Focus 5 existing 360s lifecycle scenes, current Linux and frozen Windows. New source CI queued; no actual product PASS or lifecycle cause yet."
+  "partial_summary": "H2699 five ZIP CRC/API SHA256 verified, all10 exact UDP sequence accounting/offers, 6 exact TCP, 5 full product/9 joined both Stop. Normal static/rotate four incomplete, Linux static ingress full zero and BBR low Recovery; Win Game2 exact TCP but Stop25s after candidate add; Auto Linux UDP5.2166s gap; Game4 Win down3205 missing queue3076 vs Linux down60 queue30. No broad pass. Catalog 16491>16384 game-fixed-fec archived and compacted (11826). H2700 diagnostic source pushed, current CI in_progress; no product behavior fix, no new scheduler/controller, no protocol changes."
 }
