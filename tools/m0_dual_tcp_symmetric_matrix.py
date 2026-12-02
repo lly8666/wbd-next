@@ -85,11 +85,11 @@ def main():
         order=["B"] if platform else (["B","C"] if (direction=="up")!=(loss==3) else ["C","B"])
         if not platform and os.environ.get("DUAL_MATRIX_REPEAT")=="1":
             order=order+order[::-1]
-        if auto_gap:
-            assert rotation and mode==reference_mode=="auto" and direction=="duplex" and loss==20 and not platform
+        if auto_gap and not platform:
+            assert rotation and mode==reference_mode=="auto" and direction=="duplex" and loss==20
             order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
         for i,arm in enumerate(order):
-            if auto_gap:rotate=arm=="C"
+            if auto_gap and not platform:rotate=arm=="C"
             mode=reference_mode if arm=="B" else candidate_mode
             game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
             flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile","6"] if mode=="fixed" else [])
@@ -109,7 +109,7 @@ def main():
                 if auto_gap:
                     env.append("WBD_FEC_EGRESS_DIAG=1")
                     row["rotation_required"]=rotate
-                    row["scope"]="frozen identical shared-server Linux x86 native; static B vs rotate C; diagnostic only, not WSL or physical parity"
+                    row["scope"]="historical hosted WSL2 Linux rotation after Windows arm; diagnostic only" if platform else "frozen identical shared-server Linux x86 native; static B vs rotate C; diagnostic only, not WSL or physical parity"
                 base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460"]
                 common=[*base_common,*flags]
                 server_common=[*base_common,"--mode","shared","--peer-persona","windows11"] if shared_fixture else common

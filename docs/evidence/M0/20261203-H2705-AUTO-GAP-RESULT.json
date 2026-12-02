@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
+  "fixture_sha": "e41afd7a4b428d7cf4c142fe671d73970ff8ed8a",
+  "run_id": 46931257373,
+  "result": "SCOPED_NATIVE_CONTINUITY_PASS_HISTORICAL_GAP_NOT_REPRODUCED",
+  "artifact_verified": true,
+  "scope": "Both original ZIP CRC/API SHA256 verified. 4/4 actual crossed TCP bytes/hash/EOF and exact UDP sent/seen/echo/received nested sequence sets, no UDP errors, qualified offer, both Stop. Frozen identical H2703 x86_64 source on both endpoints, same-host B static C 30s rotation in opposite order. GE20/400ms/50ms 360s TCP25M each and UDP5M. All 1471 path timeline rows valid, max sample step1.000596s. Min source TX622/s, no zero client RX second. Both server Shared-TUN full0 each arm, actual owner takes/releases paired. Diagnostic overhead, no CPU performance qualification, no WSL/physical equivalence. Historical H2699 WSL gap not reproduced, not closed.",
+  "columns": [
+    "arm",
+    "up_mbps",
+    "down_mbps",
+    "client_sent",
+    "client_received",
+    "udp_sent",
+    "up_missing",
+    "down_missing",
+    "roundtrip_loss_pct",
+    "udp_max_gap_s",
+    "origin_internal_gap_s",
+    "tcp_client_max_full_window_gap_s",
+    "tcp_origin_max_full_window_gap_s",
+    "client_promoted",
+    "client_retired",
+    "client_owner_take_release",
+    "server_owner_take_release",
+    "server_queue_full",
+    "timeline_samples",
+    "rc0_loss_pct",
+    "rs0_loss_pct"
+  ],
+  "artifacts": [
+    {
+      "id": 15634945244,
+      "sha256": "fd870fc89e4925db9989cfcebb251cd7c0247636a58f81e9259704c1f9f8c4eb",
+      "rows": [
+        [
+          "B",
+          25.0051096348,
+          25.0043769507,
+          1125056512,
+          1125056512,
+          224984,
+          4560,
+          4281,
+          3.9296127725,
+          0.334808704,
+          0.027482743,
+          1.495020888,
+          1.276706116,
+          0,
+          0,
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          0,
+          364,
+          20.007,
+          19.963
+        ],
+        [
+          "C",
+          25.0067350957,
+          25.0218567652,
+          1125056512,
+          1125056512,
+          224984,
+          4451,
+          4409,
+          3.9380578174,
+          0.332364501,
+          0.194551948,
+          2.080278902,
+          1.132081427,
+          10,
+          10,
+          [
+            11,
+            11
+          ],
+          [
+            11,
+            11
+          ],
+          0,
+          365,
+          19.981,
+          19.943
+        ]
+      ]
+    },
+    {
+      "id": 15633559883,
+      "sha256": "73a7e3019cfd710caee79f16216d88401b421480d383ab42ac52b063fa63c6d0",
+      "rows": [
+        [
+          "C",
+          24.319133542,
+          25.0260668522,
+          1085407232,
+          1125056512,
+          224993,
+          3798,
+          4331,
+          3.6130012934,
+          0.325883097,
+          0.024753105,
+          1.387623886,
+          1.263358966,
+          8,
+          8,
+          [
+            10,
+            10
+          ],
+          [
+            10,
+            10
+          ],
+          0,
+          378,
+          19.975,
+          19.999
+        ],
+        [
+          "B",
+          25.0727906087,
+          25.0317865971,
+          1125056512,
+          1125056512,
+          224993,
+          4693,
+          4110,
+          3.9125661687,
+          0.318434852,
+          0.201334259,
+          1.270787686,
+          2.03115205,
+          0,
+          0,
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          0,
+          364,
+          19.951,
+          20.029
+        ]
+      ]
+    }
+  ],
+  "decision": "No consistent negative rotation effect on native Linux at this workload, no 5s UDP/8s TCP outage. Retain existing behavior. Target exact historical H2699 WSL execution context once (two independent runner replicas, same Windows→Linux order and exact frozen H2699 binaries), use existing diagnostic and fixture timeline; no product change. If not reproduced, document scope and stop blind repeats; historical unresolved."
+}
