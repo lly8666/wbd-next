@@ -9,6 +9,8 @@ SCENE=os.environ["WBD_DIRECT_BATCH"]
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
 PLATFORM_AB=os.environ.get("WBD_W3_PLATFORM_AB")=="1"
+ROTATION_STRESS=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
+from m0_dual_tcp_lane_stress_udp import client as stress_udp_client,pair as stress_udp_pair
 WEAK_MATRIX=os.environ.get("WBD_W3_WEAK_MATRIX")=="1"
 WEAK_LOSS=int(os.environ.get("WBD_W3_WEAK_LOSS","0"))
 INTERNET_DAMAGE=os.environ.get("WBD_W3_DAMAGE") in ("internet","platform-ge")
@@ -38,7 +40,7 @@ MIX_TCP_RATE=1 if GAME_TARGET else 125
 TUNNEL_TCP_RATE=50 if TCP50 else MIX_TCP_RATE
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
-PORT=5402; UPORT=5403; SECONDS=120 if PLATFORM_AB else (180 if WEAK_MATRIX else (120 if SATURATE else 180))
+PORT=5402; UPORT=5403; SECONDS=360 if ROTATION_STRESS else (120 if PLATFORM_AB else (180 if WEAK_MATRIX else (120 if SATURATE else 180)))
 def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf-8")
 def seq_ranges(values):
     runs=[]
@@ -114,10 +116,10 @@ class Peer(socketserver.BaseRequestHandler):
                 i=recv(s,1)[0]; s.sendall(b"R")
                 rate,direction,n=LONG.get(SCENE,(TUNNEL_TCP_RATE if host==TUNNEL else MIX_TCP_RATE,"down",1))
                 if SATURATE:
-                    rate,direction,n=0,os.environ["WBD_W3_SAT_DIRECTION"],1
+                    rate,direction,n=(25 if ROTATION_STRESS else 0),os.environ["WBD_W3_SAT_DIRECTION"],1
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
-                row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),False))
+                row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS))
             elif op==b"E":
                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
                 s.sendall(data); eof=s.recv(1)==b"";s.shutdown(socket.SHUT_WR)
@@ -235,6 +237,9 @@ def guest():
             key="batch-peer-"+str(j)
             b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+((SAT_DIRECTION or ("up" if i==0 else "down"))),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
+        if ROTATION_STRESS:
+            b.spawn("batch-stress-udp",b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_dual_tcp_lane_stress_udp.py","origin",TUNNEL,UPORT],b.folder)
+            b.waitmark("batch-stress-udp","UDP_READY")
         if not SATURATE and (SCENE=="dns" or os.environ.get("WBD_W3_MODE")):
             b.spawn("batch-dns",b.NODE,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_CN_DNS_SMOKE="+os.environ.get("WBD_CN_DNS_SMOKE","0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",DNS,"dns"],b.folder)
             b.waitmark("batch-dns","BATCH_READY")
@@ -423,6 +428,19 @@ def evaluate(row,peers,physical):
             return p["protocol"]==x["protocol"] and p["query"][4:]==x["query"][4:] and p["answer"][4:]==x["answer"][4:] and (not cn_smoke or (p.get("resolver")== (DIRECT if direct_dns else DNS) and (p.get("peer")==physical)==direct_dns))
         return len(data["dns"])==2*len(NAMES) and all(x["exact"] and any(matches(x,p) for p in dns) for x in data["dns"]) and len(data["echoes"])==2*sum(len(ips) for ips in NAMES.values()) and echoes(data["echoes"])
     if SATURATE:
+        if ROTATION_STRESS:
+            u=data.get("udp");origin_udp=next((p for p in peers if p.get("kind")=="udp"),None)
+            if u and origin_udp:row["udp_pair"]=stress_udp_pair(u,origin_udp)
+            receipt=row.get("udp_pair",{})
+            return bool(data.get("long") and exact_long(data["long"],[p for p in tunnel if p.get("kind")=="long"])
+                and data["long"]["sent"]>0 and data["long"]["received"]>0
+                and all(p.get("peer")!=physical for p in tunnel) and not direct
+                and receipt.get("exact_sequence_accounting") and receipt.get("same_origin_socket")
+                and u["sent"]>0 and u["received"]>0 and not u["bad"] and not u["outside"] and not u["errors"]
+                and not origin_udp["bad"] and not origin_udp["errors"]
+                and row.get("rotation_promoted",0)>0 and row.get("rotation_retired",0)>0
+                and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
+                and all(q["packets"]>0 and q["drops"]>0 for q in row["netem_delta"].values()))
         if row["direction"] in ("up","down"):
             flow=data["long"]["flows"][0]
             if not (flow["sent"]>0 and flow["received"]==0 if row["direction"]=="up" else flow["received"]>0 and flow["sent"]==0):return False
@@ -457,7 +475,7 @@ def windows():
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
     if PLATFORM_AB:
-        order=["C"];rotations=[False]
+        order=["C"];rotations=[ROTATION_STRESS]
     elif WIN_READY:
         order=["B","C"] if PAIR_REVERSE else ["C","B"]
         if PAIR_REPEAT:
@@ -481,7 +499,7 @@ def windows():
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
-        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
+        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
@@ -493,7 +511,7 @@ def windows():
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
-            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
+            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=25 if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             try:
                 h.control("server","/start",{"case":i});started=True
                 idx=h.pin_underlay(d,owned)
@@ -614,7 +632,17 @@ def windows():
                         assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-.2)<.000001 and abs(q["options"]["delay"].get("jitter",0)-WEAK_JITTER/1000)<.000001 for q in actual),actual
                 if SATURATE:row["server_cpu_before"]=h.control("server","/cpu")
                 row["start"]=time.monotonic();appcpu=time.process_time()
-                if SATURATE:
+                if ROTATION_STRESS:
+                    row["business"]={}
+                    with cf.ThreadPoolExecutor(2) as pool:
+                        tasks={"long":pool.submit(long_flow,TUNNEL,local,25,"duplex",1),
+                               "udp":pool.submit(stress_udp_client,TUNNEL,local,UPORT,SECONDS)}
+                        for future in cf.as_completed(tasks.values()):
+                            key=next(k for k,v in tasks.items() if v is future)
+                            try:row["business"][key]=future.result()
+                            except Exception as e:row.setdefault("task_error",{})[key]=repr(e)
+                            save(d/"partial-business.json",row["business"])
+                elif SATURATE:
                     row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1)}
                 elif SCENE in LONG:
                     row["business"]={"long":long_flow(DIRECT,local,*LONG[SCENE])}
@@ -658,7 +686,7 @@ def windows():
                 # FIN reached origin. Preserve the original measurement
                 # window above, then await the real peer receipt BEFORE
                 # clearing impairment or stopping either product owner.
-                if SATURATE and started and "business" in row:
+                if SATURATE and started and "business" in row and (not ROTATION_STRESS or "long" in row["business"]):
                     t=time.monotonic()
                     try:
                         row["peer_drain"]=h.control("server","/drain")
@@ -698,6 +726,8 @@ def windows():
                         row["new_rust"]=row["new_rust"] and (SATURATE or sum(x.get("connected",0) for x in counts)>0) and all(x.get("failed")==0 and x.get("opened")==x.get("retired",0)+x.get("live",0) for x in counts)
                     row["rotation_promoted"]=s.count("WBD_WINDOWS_GAME_SINGLE_LANE_READY" if game_mode else "WBD_WINDOWS_NORMAL_MBB_GENERATION_READY")
                     row["rotation_retired"]=s.count("WBD_WINDOWS_GAME_SINGLE_LANE_OLD_STOP" if game_mode else "WBD_WINDOWS_NORMAL_MBB_OLD_EXACT_STOP")
+                    if ROTATION_STRESS:
+                        row["rotation_log"]=[line for line in s.splitlines() if any(m in line for m in ("SINGLE_LANE_","NORMAL_MBB_","HEALTH_DEAD","OWNER_START","OWNER_STOP"))]
                     (d/"route-key.hex").unlink(missing_ok=True)
                     if held:
                         held.settimeout(5)
@@ -743,7 +773,7 @@ def windows():
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
-                        if SCENE in LONG or SATURATE:
+                        if SCENE in LONG or SATURATE and "long" in row["business"]:
                             l=row["business"]["long"];pr=[x for x in row["server"]["peers"] if x.get("kind")=="long" and x["host"]==(TUNNEL if SATURATE else DIRECT)]
                             row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6
                             row["aggregate_mbps"]=row["down_mbps"]+row["up_mbps"]

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2684 Linux Game reservation completion 24/24 exact, no stable perf gain; H2685 Windows native candidate six representative scenes including GE20 Game4 Maximum down pending. No product change.",
+  "summary": "H2685 Windows candidate focused ABBA in flight; H2686 separate 360s actual TCP/UDP all-mode 20% GE rotation stress, same-host Windows/Linux pair, no product edits.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -54,7 +54,8 @@
     "docs/evidence/M0/20261202-H2683-GAME-PLATFORM-REVIEW.json",
     "docs/devlog/M0/20261202-M0-H2684-GAME-RESERVED-DELIVERY.md",
     "docs/evidence/M0/20261202-H2684-GAME-RESERVED-DELIVERY-RESULT.json",
-    "docs/devlog/M0/20261202-M0-H2685-GAME-WINDOWS-RESERVED-DELIVERY.md"
+    "docs/devlog/M0/20261202-M0-H2685-GAME-WINDOWS-RESERVED-DELIVERY.md",
+    "docs/devlog/M0/20261202-M0-H2686-LANE-STRESS-20LOSS.md"
   ],
   "verification": [
     {
@@ -154,7 +155,8 @@
     "No physical NIC qualification or pure OS causal comparison; product process CPU excludes host kernel and virtualization.",
     "Normal OFF extreme loss remains incomplete on both platforms; Fixed platform comparison scoped, server upload ingress full remains.",
     "H2683 Game grid partial: Game2 Maximum GE5 Win upload actual RST and server RX commit failure, two no-receipt jobs. Game4 Maximum download absolute throughput low on both. UDP first-arrival/latency and rotation under load not qualified.",
-    "H2684 Linux scope exact, old failure did not recur; historical exact error remains unknown. Windows candidate H2685 unverified, UDP/physical qualification not completed."
+    "H2684 Linux scope exact, old failure did not recur; historical exact error remains unknown. Windows candidate H2685 unverified, UDP/physical qualification not completed.",
+    "H2686 rotation stress pending, 30s scheduled cold candidates (actual success not assumed), 360s TCP/UDP business, hosted topology only; do not infer UDP loss-free or physical performance."
   ],
   "promotion": null
 }

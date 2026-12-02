@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Six-minute numbered real UDP echo workload; no retransmit/reconnect."""
+import collections,json,signal,socket,struct,sys,threading,time
+
+PPS=625
+SIZE=1000
+BODY=b"x"*(SIZE-8)
+def ranges(values):
+    out=[]
+    for i in sorted(values):
+        if out and i==out[-1][1]+1:out[-1][1]=i
+        else:out.append([i,i])
+    return out
+def expand(r):
+    return {i for a,b in r for i in range(a,b+1)}
+def timing(times,start,seconds):
+    inside=sorted(t for t in times if start<=t<start+seconds)
+    gaps=[b-a for a,b in zip([start]+inside,inside+[start+seconds])]
+    bins=[0]*seconds
+    for t in inside:bins[int(t-start)]+=1
+    return {"first_s":inside[0]-start if inside else None,"last_s":inside[-1]-start if inside else None,
+            "max_gap_s":max(gaps,default=float(seconds)),"gaps_ge_1s":sum(g>=1 for g in gaps),
+            "gaps_ge_3s":sum(g>=3 for g in gaps),"gaps_ge_10s":sum(g>=10 for g in gaps),
+            "rx_per_second":bins}
+def client(host,local,port,seconds):
+    sent={};received={};duplicates=0;bad=0;errors=collections.Counter();end=threading.Event()
+    start=time.monotonic();wall=time.time()
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,1024*1024)
+        s.bind((local,0));s.connect((host,port));s.settimeout(.1)
+        addr=s.getsockname()
+        def rx():
+            nonlocal duplicates,bad
+            while not end.is_set():
+                try:packet=s.recv(2048)
+                except socket.timeout:continue
+                except OSError as e:errors["rx:"+repr(e)]+=1;time.sleep(.01);continue
+                now=time.monotonic()
+                if len(packet)!=SIZE or packet[8:]!=BODY:bad+=1;continue
+                seq=struct.unpack_from("!Q",packet)[0]
+                if seq in received:duplicates+=1
+                else:received[seq]=now
+        worker=threading.Thread(target=rx);worker.start()
+        due=start;seq=0
+        try:
+            while True:
+                now=time.monotonic()
+                if now>=start+seconds:break
+                if now<due:time.sleep(min(.002,due-now));continue
+                at=time.monotonic()
+                try:
+                    if s.send(struct.pack("!Q",seq)+BODY)==SIZE:sent[seq]=at
+                    else:errors["short UDP send"]+=1
+                except OSError as e:errors["tx:"+repr(e)]+=1
+                seq+=1
+                # Pace real accepted offers; never catch up with a late burst.
+                due=max(due+1/PPS,time.monotonic())
+            time.sleep(3)
+        finally:end.set();worker.join()
+    valid=set(sent)&set(received);rtt=sorted((received[i]-sent[i])*1000 for i in valid)
+    def quantile(q):return rtt[min(len(rtt)-1,int(q*(len(rtt)-1)))] if rtt else None
+    windows=[]
+    for a in range(0,seconds,30):
+        ids={i for i,at in sent.items() if a<=at-start<a+30}
+        windows.append({"start_s":a,"sent":len(ids),"echoed":len(ids&valid),"missing":len(ids-valid)})
+    return {"kind":"udp-client","host":host,"local":addr,"window_start_unix":wall,"seconds":seconds,
+            "actual_elapsed_s":time.monotonic()-start,"target_mbps":PPS*SIZE*8/1e6,
+            "attempted":seq,"sent":len(sent),"received":len(valid),"missing":len(sent)-len(valid),
+            "sent_ranges":ranges(sent),"received_ranges":ranges(received),"outside":len(set(received)-set(sent)),
+            "bad":bad,"duplicates":duplicates,"errors":dict(errors),"loss_pct":100*(len(sent)-len(valid))/len(sent) if sent else None,
+            "actual_offer_mbps":len(sent)*SIZE*8/seconds/1e6,"rtt_ms":{str(q):quantile(q) for q in (.5,.95,.99)},
+            "windows":windows,**timing(list(received.values()),start,seconds)}
+def origin(host,port):
+    stop=False
+    def done(*_):
+        nonlocal stop
+        stop=True
+    signal.signal(signal.SIGTERM,done)
+    seen={};echoed=set();duplicates=0;bad=0;errors=collections.Counter();peers=set()
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,1024*1024);s.bind((host,port));s.settimeout(.1)
+        print("UDP_READY",flush=True)
+        while not stop:
+            try:packet,peer=s.recvfrom(2048)
+            except socket.timeout:continue
+            except OSError as e:errors["rx:"+repr(e)]+=1;continue
+            now=time.monotonic()
+            if len(packet)!=SIZE or packet[8:]!=BODY:bad+=1;continue
+            seq=struct.unpack_from("!Q",packet)[0];peers.add(peer)
+            if seq in seen:duplicates+=1
+            else:seen[seq]=now
+            try:
+                if s.sendto(packet,peer)==SIZE:echoed.add(seq)
+                else:errors["short UDP echo"]+=1
+            except OSError as e:errors["tx:"+repr(e)]+=1
+    times=sorted(seen.values());gaps=[b-a for a,b in zip(times,times[1:])]
+    return {"kind":"udp","host":host,"count":len(seen),"echoed":len(echoed),"seen_ranges":ranges(seen),
+            "echoed_ranges":ranges(echoed),"peers":sorted(peers),"duplicates":duplicates,"bad":bad,
+            "errors":dict(errors),"max_internal_gap_s":max(gaps,default=None),
+            "gaps_ge_1s":sum(g>=1 for g in gaps),"gaps_ge_3s":sum(g>=3 for g in gaps),"gaps_ge_10s":sum(g>=10 for g in gaps),
+            "receive_span_s":times[-1]-times[0] if times else 0}
+def pair(c,s):
+    sent=expand(c["sent_ranges"]);seen=expand(s["seen_ranges"]);echo=expand(s["echoed_ranges"]);rx=expand(c["received_ranges"])
+    return {"up_missing":len(sent-seen),"origin_echo_failed":len(seen-echo),"down_missing":len(echo-rx),
+            "roundtrip_missing":len(sent-rx),"unexpected_at_origin":len(seen-sent),"unexpected_at_client":len(rx-echo),
+            "exact_sequence_accounting":seen<=sent and echo<=seen and rx<=echo and
+                len(sent)==c["sent"] and len(seen)==s["count"] and len(echo)==s["echoed"] and len(rx)==c["received"],
+            "same_origin_socket":len(s["peers"])==1}
+if __name__=="__main__":
+    role,host,port=sys.argv[1],sys.argv[2],int(sys.argv[3])
+    result=origin(host,port) if role=="origin" else client(host,sys.argv[4],port,int(sys.argv[5]))
+    print(json.dumps(result),flush=True)

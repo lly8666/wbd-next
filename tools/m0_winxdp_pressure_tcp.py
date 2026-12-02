@@ -18,6 +18,8 @@ def exchange(sock,seconds,rate,send,receive,windows):
         result["rx_bytes_per_second"]=[0]*int(__import__("math").ceil(seconds))
         result["first_rx_elapsed_s"]=None
     start=time.monotonic();errors=[]
+    rotation=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
+    if rotation:result.update(window_start_unix=time.time(),window_seconds=seconds,max_full_window_rx_gap_s=0.0,rx_gaps_ge_1s=0,rx_gaps_ge_3s=0,rx_gaps_ge_10s=0)
     def tx():
         h=hashlib.sha256()
         try:
@@ -55,6 +57,10 @@ def exchange(sock,seconds,rate,send,receive,windows):
                     if result["first_rx_elapsed_s"] is None:result["first_rx_elapsed_s"]=now-start
                     second=int(now-start)
                     if second<seconds:result["rx_bytes_per_second"][second]+=n
+                if rotation and now<start+seconds:
+                    gap=now-last
+                    result["max_full_window_rx_gap_s"]=max(result["max_full_window_rx_gap_s"],gap)
+                    for threshold in (1,3,10):result[f"rx_gaps_ge_{threshold}s"]+=int(gap>=threshold)
                 result["last_rx_elapsed_s"]=now-start
                 if now-start>=seconds:result["rx_after_business_bytes"]+=n
                 result["received"]+=n;h.update(memoryview(buf)[:n])
@@ -64,7 +70,13 @@ def exchange(sock,seconds,rate,send,receive,windows):
                 last=now
             result["rx_end"]="timeout"
         except Exception as e:errors.append("rx:"+repr(e));result["rx_end"]="error"
-        finally:result["rx_sha256"]=h.hexdigest()
+        finally:
+            if rotation:
+                # Include initial and final silence in the actual six-minute business window.
+                gap=max(0,seconds-min(seconds,last-start))
+                result["max_full_window_rx_gap_s"]=max(result["max_full_window_rx_gap_s"],gap)
+                for threshold in (1,3,10):result[f"rx_gaps_ge_{threshold}s"]+=int(gap>=threshold)
+            result["rx_sha256"]=h.hexdigest()
     t=threading.Thread(target=tx);r=threading.Thread(target=rx);t.start();r.start()
     # Join both against the SAME absolute deadline. A completed TX thread
     # must not shorten the RX drain to five seconds after the business window.
