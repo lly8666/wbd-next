@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2692,
-  "checkpoint_sha": "0352fa2d74166957b4552127cfadbd38be5dcd11",
+  "sequence": 2693,
+  "checkpoint_sha": "a9ccdb8b4f4808298306372cc8f97e9180fff986",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2691 Linux Game FEC shared decoder owner clock; H2690 copy candidate withdrawn",
+  "current_task": "H2693 shared FEC retired first systematic delivery; H2691 clock retained scoped partial",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact SOURCE b0c36bad11de9a2442fdee5f9ba73fec55eab5ec run46833630001 (and auto-triggered W1 46833629883 status, no re-dispatch); native x86/ARM plus Game2/4 Maximum two 90s static GE20/400ms/50ms pairs, same frozen Win20d18e53, Linux B61d7a761 vs C clock-only. Inspect UDP offered/seen/echoed/received, exact TCP/hash/EOF/Stop, FEC invalid/conflict/retired as available, outer bytes/PPS, actual CPU. Keep clock correctness separate from magnitude of performance gain. Then Normal Fixed/Auto common FEC source/parity service and lifecycle investigation with actual matched offer; no rotation or main promotion until qualification.",
+  "next_action": "Collect exact H2693 SOURCE a9ccdb8b4f4808298306372cc8f97e9180fff986 run46836321606 native x86/ARM FEC live RX tests and two counterbalanced Normal Fixed Maximum / Game4 Maximum 90s static GE20/400ms/50ms pairs. Both-arm frozen Win20d18e53, Linux B b0c36bad artifact15581366395 vs C new. Verify actual UDP sequences/TCP/hash/EOF/Stop, CPU/outer and business, existing FEC/queue receipts. Also collect H2691 job143298828889 terminal result if any (still WSL import at review); no duplicate dispatch. Auto and Windows changed decoder runtime, rotations/physical remain unverified. No main merge.",
   "unverified": true,
-  "last_tested_source": "6569d294eeb38ac02123e50eaf6b7848eebe64de",
+  "last_tested_source": "b0c36bad11de9a2442fdee5f9ba73fec55eab5ec",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2690-GAME-FEC-RX-SYMBOL-COPY-RESULT.json"
+    "docs/evidence/M0/20261202-H2691-GAME-FEC-RX-OWNER-CLOCK-PARTIAL.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261202-M0-H2690-GAME-FEC-RX-SYMBOL-COPY.md",
+    "docs/architecture/FEC_V2_BALANCED.md",
     "docs/devlog/M0/20261202-M0-H2691-GAME-FEC-RX-OWNER-CLOCK.md",
-    "docs/devlog/M0/20261202-M0-H2691-FEATURE-CARD-FORMAT.md"
+    "docs/devlog/M0/20261202-M0-H2693-FEC-RETIRED-SYSTEMATIC.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2690 x86/ARM PASS; 3 valid business pairs with exact UDP set accounting/MEASURED_EXACT and both Stops, 1 Game4 preflight 1147/1250 no traffic. Game2 mixed; Game4 only pair UDP1250→1750 missing and CPU/outerGiB58.22→61.52, no joint benefit. Product copy removal restored exact prior files; H2691 moves existing time sample inside Linux shared FEC owner mutex, no outer/codec change, candidate unverified. Normal H2688 matched 90s Fixed roundtrip 2.53/2.15% Win/Linux; Auto H2686 unmatched offer and Stop failure, no physical claim. H2691 feature gate failed because pretty serialization exceeded 16KiB; restored identical parsed card content compact 16224 bytes; product SOURCE remains b0c36bad, no redispatch."
+  "partial_summary": "H2691 native both ISA PASS, three complete pairs with exact UDP accounting and both Stop. Game2 invalid915→304/655→365 TCP up, UDP mixed; Game4 invalid69324→67966 UDP172→152, TCP and CPU slightly worse. Fourth still WSL import no business. H2692 governance PASS. H2693 implements original FEC design late first systematic after heavy retirement via existing retired index delivery mask/known k; no lifetime/queue/wire change, new source unverified. Normal Fixed and Game4 measured, Auto common code runtime pending."
 }
