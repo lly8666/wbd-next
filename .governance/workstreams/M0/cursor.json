@@ -4,24 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2688,
-  "checkpoint_sha": "bfad79f6090cb4f060120c643103f894be82f5c7",
+  "sequence": 2689,
+  "checkpoint_sha": "20d18e53b2e5583a865fb3a3fb9fd0cf43b88c80",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2688 static UDP loss first, corrected clock, four 90s frozen cases",
+  "current_task": "H2689 Windows Game4 default wide stagger native attach, static UDP repair",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect H2687 remaining available receipts without new large matrix and H2688 exact fixture SOURCE bfad79f6090cb4f060120c643103f894be82f5c7 run 46800770012, frozen product SOURCE61d7a761 Windows artifact15563228575 Linux15564442799 from run46796156486. Four 90s static paired jobs Fixed Max, Game2 OFF, Game4 OFF/Max, same host Win/Linux, actual 625pps offer gate, directional losses and qdisc, TCP bytes/EOF/Stop; no rotation, Linux initial generation excluded. Check 2s Windows perf_counter pacer preflight before any expensive business; do not claim fix without exact receipts. Game2 OFF immediate same-physical correlated copies plausible loss mechanism; investigate product only with matched evidence; no latency/FEC/outer changes or main merge.",
+  "next_action": "Collect exact SOURCE 20d18e53b2e5583a865fb3a3fb9fd0cf43b88c80 run 46804002559; four short B/C or C/B jobs Game4 OFF and Maximum GE20, two independent replicas, same frozen Linux server61d7a761 artifact15564442799, frozen Win B15563228575 current Win C. Verify actual candidate native stagger unit and Win Stop schedule counters mode2 planned/sent/abandoned, accepted UDP offer, directional losses RTT/CPU/actual TCP/EOF/Stop. H2688 valid equal offer Game4 OFF upload 4.44% vs Linux0.21%, Fixed comparable; two preflight failures no traffic. Windows native attach missing configure call fixed using existing Linux scheduler, no Game2/FEC/outer edits. H2687 all static receipts reviewed, remaining rotation ZIP not independently reviewed. No full matrix or main merge.",
   "unverified": true,
   "last_tested_source": "61d7a761847e950b08a106c946e63decdba0606f",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2687-PARTIAL-UDP-REVIEW.json"
+    "docs/evidence/M0/20261202-H2687-PARTIAL-UDP-REVIEW.json",
+    "docs/evidence/M0/20261202-H2688-STATIC-UDP-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261202-M0-H2687-LANE-STRESS-MATCHED-OFFER.md",
-    "docs/devlog/M0/20261202-M0-H2688-STATIC-UDP-LOSS.md"
+    "docs/devlog/M0/20261202-M0-H2688-STATIC-UDP-LOSS.md",
+    "docs/devlog/M0/20261202-M0-H2689-WINDOWS-GAME4-DEFAULT-STAGGER.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2687 first 10 ZIP digest/CRC checked, all20 UDP accounting exact but Win still ~128pps despite high-res waitable timer; coarse monotonic clock suspected. Linux static initial generation1 incorrectly counted as rotation. Static Game2 OFF Win17.91% echo loss vs Linux19.01%, server TUN fail/commit0 both; same-path adjacent copies correlated GE plausible, not proven sole cause. Fixed Max2.71/1.86%, Game2 Max0.24/0.15%, unmatched load. Windows Fixed rotation36.469s gap retained, outside static focus. H2688 four short static frozen-product jobs, perf_counter timing+preflight, directional percentages, corrected initial generation. No product edits, no extra large matrix."
+  "partial_summary": "H2688 all4 ZIP checked, 2 valid actual pairs, 2 preflight failures1145/954 slots of1250. Fixed comparable, Game4 OFF upload Win2488/56039 vs Linux118/56022, down187/53551 vs189/55904, exact TCP/Stop. Win source missing default mode2 attach (Linux actual mode2), native test previously manually configured; H2689 uses shared cold scheduler, one Stop receipt, absolute fixture pacing grid, no product wire/FEC or Game2 change. Four 90s same-host old/new Win cases, frozen Linux server, one Windows build. H2687 all28 red, 9 remaining static ZIP checked, rotation remainder not independently reviewed."
 }
