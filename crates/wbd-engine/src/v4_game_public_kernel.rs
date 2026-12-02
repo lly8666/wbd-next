@@ -1100,12 +1100,14 @@ impl GameKernelOwner{
                     let before_lock=timing.then(Instant::now);
                     #[cfg(feature="fec2_product_record")]
                     if fec_enabled{
-                        let now=MonoNs(rx_start.elapsed().as_nanos()
-                            .min(u128::from(u64::MAX)) as u64);
                         let decoded=match opened{
                             Ok(Some((id,payload)))=>{
                                 let Ok(mut receiver)=receiver_owner.lock()else{break};
                                 let acquired=timing.then(Instant::now);
+                                // FEC touched/expiry time belongs to the serialized
+                                // decoder owner, not the independently scheduled lane.
+                                let now=MonoNs(rx_start.elapsed().as_nanos()
+                                    .min(u128::from(u64::MAX)) as u64);
                                 rx_held.fetch_add(1,Ordering::Relaxed);
                                 let value=receiver.prepare_opened_fec_batch(
                                     lane,id,payload,now);

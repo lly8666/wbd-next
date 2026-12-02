@@ -138,7 +138,7 @@ impl PreparedGameDelivery{
 /// resolve; the logical symbol is committed only if ALL writes succeed.
 #[cfg(feature="fec2_product_record")]
 pub(crate) struct PreparedGameFecBatch{
-    id:LogicalPacketId,lane:LaneKey,
+    id:LogicalPacketId,lane:LaneKey,slab:UniqueBuffer,
     frames:Vec<Vec<u8>>,
 }
 #[cfg(feature="fec2_product_record")]
@@ -288,15 +288,16 @@ impl GameReceiveOwner{
         }
         if self.pending.contains(&id){return Ok(None)}
         if self.pending.len()>=self.lane_count{return Err(Error::Capacity)}
-        // FEC owns its decoded frames. The pending logical ID is the
-        // reservation; no second copy of the authenticated symbol is used.
+        // Reserve GameRx commit slab BEFORE modifying inner FEC cache.
+        let mut slab=self.arena.allocate().map_err(|_|Error::Capacity)?;
+        slab.writable()[14..14+payload.len()].copy_from_slice(payload);
         let frames=self.fec.as_mut().unwrap().receive(payload,now)?;
         if frames.len()>16||frames.iter().any(|f|f.is_empty()||
                 f.len()>self.inner_mtu.saturating_sub(15)){
             return Err(Error::Invalid)
         }
         self.pending.push(id);
-        Ok(Some(PreparedGameFecBatch{id,lane:lane_key,frames}))
+        Ok(Some(PreparedGameFecBatch{id,lane:lane_key,slab,frames}))
     }
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn finish_fec_batch(&mut self,batch:PreparedGameFecBatch,
@@ -307,11 +308,12 @@ impl GameReceiveOwner{
         if !all_tun_writes_succeeded{return Ok(())}
         // Empty parity candidate also retires the authenticated Game symbol
         // after successful native decoder acceptance; no TUN write required.
-        match self.rx.commit_first_delivery(self.rx_scope,batch.lane,batch.id){
+        match self.rx.first_delivery(self.rx_scope,batch.lane,
+            batch.id,batch.slab){
             // Same reserved-delivery rule as Game OFF. A sibling may
             // retire the logical ID while this accepted batch is delivered.
-            Ok(())|Err(GameError::Stale)=>Ok(()),
-            Err(e)=>Err(Error::Game(e)),
+            Ok(_)|Err((GameError::Stale,_))=>Ok(()),
+            Err((e,_))=>Err(Error::Game(e)),
         }
     }
     /// Native/test stage of shared FEC RX after original lane AEAD/replay.
@@ -351,10 +353,12 @@ impl GameReceiveOwner{
         // Game ID as delivered. Before enabling real TUN writes, FEC symbol
         // and individual restored source commits need a shared owner fence.
         let restored=self.fec.as_mut().unwrap().receive(payload,now)?;
-        match self.rx.commit_first_delivery(self.rx_scope,lane_key,id){
-            Ok(())=>Ok(restored),
-            Err(GameError::Duplicate)=>Ok(Vec::new()),
-            Err(e)=>Err(Error::Game(e))
+        let mut loan=self.arena.allocate().map_err(|_|Error::Capacity)?;
+        loan.writable()[14..14+payload.len()].copy_from_slice(payload);
+        match self.rx.first_delivery(self.rx_scope,lane_key,id,loan){
+            Ok(_)=>Ok(restored),
+            Err((GameError::Duplicate,_))=>Ok(Vec::new()),
+            Err((e,_))=>Err(Error::Game(e))
         }
     }
     /// In-memory test/adapter path: the caller accepts the payload as the
@@ -1410,8 +1414,6 @@ mod tests{
             assert_eq!(delivered.len(),16);
             assert_eq!(delivered.iter().filter(|f|*f==&vec![0;128]).count(),1);
             assert_eq!(delivered.iter().filter(|f|*f==&vec![1;128]).count(),1);
-            assert_eq!(rx.receiver_handle().lock().unwrap().arena.peak_loaned(),0,
-                "FEC symbols must not borrow a second slab just to commit an ID");
             tx.stop();rx.stop();
         }
     }
