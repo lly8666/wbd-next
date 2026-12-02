@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Six-minute numbered real UDP echo workload; no retransmit/reconnect."""
-import collections,json,signal,socket,struct,sys,threading,time
+import collections,contextlib,json,signal,socket,struct,sys,threading,time,math
 
 PPS=625
 SIZE=1000
@@ -22,10 +22,38 @@ def timing(times,start,seconds):
             "max_gap_s":max(gaps,default=float(seconds)),"gaps_ge_1s":sum(g>=1 for g in gaps),
             "gaps_ge_3s":sum(g>=3 for g in gaps),"gaps_ge_10s":sum(g>=10 for g in gaps),
             "rx_per_second":bins}
+@contextlib.contextmanager
+def paced_wait():
+    # The Windows hosted Python sleep previously delivered only ~128pps
+    # instead of 625pps. Own one high-resolution fixture timer; no spin,
+    # no product timing changes, no silent fallback.
+    if sys.platform!="win32":
+        yield time.sleep
+        return
+    import ctypes
+    from ctypes import wintypes
+    k=ctypes.WinDLL("kernel32",use_last_error=True)
+    k.CreateWaitableTimerExW.argtypes=[ctypes.c_void_p,ctypes.c_wchar_p,wintypes.DWORD,wintypes.DWORD]
+    k.CreateWaitableTimerExW.restype=wintypes.HANDLE
+    k.SetWaitableTimer.argtypes=[wintypes.HANDLE,ctypes.POINTER(ctypes.c_longlong),wintypes.LONG,ctypes.c_void_p,ctypes.c_void_p,wintypes.BOOL]
+    k.SetWaitableTimer.restype=wintypes.BOOL
+    k.WaitForSingleObject.argtypes=[wintypes.HANDLE,wintypes.DWORD]
+    k.WaitForSingleObject.restype=wintypes.DWORD
+    k.CloseHandle.argtypes=[wintypes.HANDLE]
+    k.CloseHandle.restype=wintypes.BOOL
+    timer=k.CreateWaitableTimerExW(None,None,2,0x100002)
+    if not timer:raise ctypes.WinError(ctypes.get_last_error())
+    def wait(seconds):
+        due=ctypes.c_longlong(-max(1,math.ceil(seconds*10000000)))
+        if not k.SetWaitableTimer(timer,ctypes.byref(due),0,None,None,False):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if k.WaitForSingleObject(timer,1000)!=0:raise RuntimeError("fixture UDP high-resolution timer did not signal")
+    try:yield wait
+    finally:k.CloseHandle(timer)
 def client(host,local,port,seconds):
     sent={};received={};duplicates=0;bad=0;errors=collections.Counter();end=threading.Event()
     start=time.monotonic();wall=time.time()
-    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s,paced_wait() as wait:
         s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,1024*1024)
         s.bind((local,0));s.connect((host,port));s.settimeout(.1)
         addr=s.getsockname()
@@ -46,7 +74,7 @@ def client(host,local,port,seconds):
             while True:
                 now=time.monotonic()
                 if now>=start+seconds:break
-                if now<due:time.sleep(min(.002,due-now));continue
+                if now<due:wait(due-now);continue
                 at=time.monotonic()
                 try:
                     if s.send(struct.pack("!Q",seq)+BODY)==SIZE:sent[seq]=at
@@ -68,7 +96,9 @@ def client(host,local,port,seconds):
             "attempted":seq,"sent":len(sent),"received":len(valid),"missing":len(sent)-len(valid),
             "sent_ranges":ranges(sent),"received_ranges":ranges(received),"outside":len(set(received)-set(sent)),
             "bad":bad,"duplicates":duplicates,"errors":dict(errors),"loss_pct":100*(len(sent)-len(valid))/len(sent) if sent else None,
-            "actual_offer_mbps":len(sent)*SIZE*8/seconds/1e6,"rtt_ms":{str(q):quantile(q) for q in (.5,.95,.99)},
+            "actual_offer_mbps":len(sent)*SIZE*8/seconds/1e6,
+            "offer_qualified":.95*PPS*seconds<=len(sent)<=1.05*PPS*seconds,
+            "pacer":"high-resolution-waitable-timer" if sys.platform=="win32" else "monotonic-sleep","rtt_ms":{str(q):quantile(q) for q in (.5,.95,.99)},
             "windows":windows,**timing(list(received.values()),start,seconds)}
 def origin(host,port):
     stop=False

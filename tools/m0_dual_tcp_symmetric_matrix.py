@@ -36,6 +36,7 @@ def main():
     mode=os.environ["DUAL_MATRIX_MODE"];direction=os.environ["DUAL_MATRIX_DIRECTION"]
     loss=int(os.environ["DUAL_MATRIX_LOSS"]);platform=os.environ.get("DUAL_PLATFORM_AB")=="1"
     rotation=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
+    rotate=rotation and os.environ.get("WBD_W3_STRESS_ROTATE","1")=="1"
     seconds=360 if rotation else (120 if platform or not loss else 180)
     from m0_dual_tcp_lane_stress_udp import pair as stress_udp_pair
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
@@ -104,7 +105,7 @@ def main():
                 server=h.spawn(h.S,d/"server.log","env",*env,root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",o/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",o/"cert.pem","--tls-key",o/"key.pem",*server_common)
                 ready="V4_PUBLIC_MIXED_MULTI_SERVER_READY" if platform else ("V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443")
                 h.until(server,lambda:ready in (d/"server.log").read_text())
-                client=h.spawn(h.C,d/"client.log","env",*env,root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+i*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install","--rotation-interval","30s" if rotation else "0s",*(["--rotation-jitter","0s"] if rotation else []),*common)
+                client=h.spawn(h.C,d/"client.log","env",*env,root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+i*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install","--rotation-interval","30s" if rotate else "0s",*(["--rotation-jitter","0s"] if rotation else []),*common)
                 ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
                 h.until(client,lambda:ready in (d/"client.log").read_text())
                 h.until(server,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in (d/"server.log").read_text())
@@ -145,7 +146,15 @@ def main():
                 if outer_profile:row["outer_link_after"]=outer_link()
                 row["qdisc_after"]=qdisc()
                 row["netem_delta"]={dev:{k:row["qdisc_after"][dev][k]-row["qdisc_before"][dev][k] for k in ("bytes","packets","drops")} for dev in row["qdisc_after"]}
-                c=json.loads((d/"app.log").read_text().splitlines()[-1]);s=json.loads((d/"origin.log").read_text().splitlines()[-1])
+                def business_receipt(path):
+                    # Preserve real business result even if the peer's
+                    # subsequent exactness assertion printed a traceback.
+                    for line in reversed(path.read_text().splitlines()):
+                        if line.startswith("{"):
+                            value=json.loads(line)
+                            if "tx_sha256" in value and "rx_sha256" in value:return value
+                    raise RuntimeError("missing business JSON: "+str(path))
+                c=business_receipt(d/"app.log");s=business_receipt(d/"origin.log")
                 row["client"]=c;row["origin"]=s
                 assert c["sent"]==s["received"] and s["sent"]==c["received"] and c["tx_sha256"]==s["rx_sha256"] and s["tx_sha256"]==c["rx_sha256"] and c["rx_end"]==s["rx_end"]=="eof" and not c["errors"] and not s["errors"]
                 rx=s if direction=="up" else c
@@ -154,7 +163,9 @@ def main():
                 assert rx["received"]>0
                 if rotation:
                     assert direction=="duplex" and c["received"]>0 and s["received"]>0
-                    assert row["rotation_promoted"]>0 and row["rotation_retired"]>0
+                    row["rotation_required"]=rotate
+                    assert (row["rotation_promoted"]>0 and row["rotation_retired"]>0) if rotate else row["rotation_promoted"]==row["rotation_retired"]==0
+                    assert row["udp"]["offer_qualified"],"actual UDP offer outside 5% of 625pps"
                     assert row["udp_pair"]["exact_sequence_accounting"] and row["udp_pair"]["same_origin_socket"]
                     assert row["udp"]["sent"]>0 and row["udp"]["received"]>0 and not row["udp"]["bad"] and not row["udp"]["outside"] and not row["udp"]["errors"]
                     assert not row["udp_origin"]["bad"] and not row["udp_origin"]["errors"]

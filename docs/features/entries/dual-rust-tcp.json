@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2685 Windows candidate focused ABBA in flight; H2686 separate 360s actual TCP/UDP all-mode 20% GE rotation stress, same-host Windows/Linux pair, no product edits.",
+  "summary": "H2685 48 exact static arms but Game2 OFF upload regression; H2686 24/28 TCP exact, 21/28 full, unmatched UDP offer and 3 Stop failures. H2687 corrected matched-offer 7-mode static/rotation stress pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -55,7 +55,9 @@
     "docs/devlog/M0/20261202-M0-H2684-GAME-RESERVED-DELIVERY.md",
     "docs/evidence/M0/20261202-H2684-GAME-RESERVED-DELIVERY-RESULT.json",
     "docs/devlog/M0/20261202-M0-H2685-GAME-WINDOWS-RESERVED-DELIVERY.md",
-    "docs/devlog/M0/20261202-M0-H2686-LANE-STRESS-20LOSS.md"
+    "docs/devlog/M0/20261202-M0-H2686-LANE-STRESS-20LOSS.md",
+    "docs/evidence/M0/20261202-H2685-H2686-OVERALL-REVIEW.json",
+    "docs/devlog/M0/20261202-M0-H2687-LANE-STRESS-MATCHED-OFFER.md"
   ],
   "verification": [
     {
@@ -156,7 +158,8 @@
     "Normal OFF extreme loss remains incomplete on both platforms; Fixed platform comparison scoped, server upload ingress full remains.",
     "H2683 Game grid partial: Game2 Maximum GE5 Win upload actual RST and server RX commit failure, two no-receipt jobs. Game4 Maximum download absolute throughput low on both. UDP first-arrival/latency and rotation under load not qualified.",
     "H2684 Linux scope exact, old failure did not recur; historical exact error remains unknown. Windows candidate H2685 unverified, UDP/physical qualification not completed.",
-    "H2686 rotation stress pending, 30s scheduled cold candidates (actual success not assumed), 360s TCP/UDP business, hosted topology only; do not infer UDP loss-free or physical performance."
+    "H2686 rotation stress pending, 30s scheduled cold candidates (actual success not assumed), 360s TCP/UDP business, hosted topology only; do not infer UDP loss-free or physical performance.",
+    "H2685 Game2 OFF upload regression both runners; H2686 Normal all four incomplete, 3 Stop timeouts; Windows UDP offer ~1Mbps vs Linux ~5Mbps. H2687 fixture-only repeat, not qualified."
   ],
   "promotion": null
 }

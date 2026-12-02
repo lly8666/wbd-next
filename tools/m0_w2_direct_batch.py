@@ -10,6 +10,7 @@ SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
 PLATFORM_AB=os.environ.get("WBD_W3_PLATFORM_AB")=="1"
 ROTATION_STRESS=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
+STRESS_ROTATE=ROTATION_STRESS and os.environ.get("WBD_W3_STRESS_ROTATE","1")=="1"
 from m0_dual_tcp_lane_stress_udp import client as stress_udp_client,pair as stress_udp_pair
 WEAK_MATRIX=os.environ.get("WBD_W3_WEAK_MATRIX")=="1"
 WEAK_LOSS=int(os.environ.get("WBD_W3_WEAK_LOSS","0"))
@@ -438,7 +439,8 @@ def evaluate(row,peers,physical):
                 and receipt.get("exact_sequence_accounting") and receipt.get("same_origin_socket")
                 and u["sent"]>0 and u["received"]>0 and not u["bad"] and not u["outside"] and not u["errors"]
                 and not origin_udp["bad"] and not origin_udp["errors"]
-                and row.get("rotation_promoted",0)>0 and row.get("rotation_retired",0)>0
+                and u.get("offer_qualified")
+                and ((row.get("rotation_promoted",0)>0 and row.get("rotation_retired",0)>0) if STRESS_ROTATE else row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0)
                 and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
                 and all(q["packets"]>0 and q["drops"]>0 for q in row["netem_delta"].values()))
         if row["direction"] in ("up","down"):
@@ -475,7 +477,7 @@ def windows():
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
     if PLATFORM_AB:
-        order=["C"];rotations=[ROTATION_STRESS]
+        order=["C"];rotations=[STRESS_ROTATE]
     elif WIN_READY:
         order=["B","C"] if PAIR_REVERSE else ["C","B"]
         if PAIR_REPEAT:
@@ -499,7 +501,7 @@ def windows():
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
-        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
+        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:

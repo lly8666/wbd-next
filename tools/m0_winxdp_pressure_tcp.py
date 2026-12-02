@@ -45,7 +45,7 @@ def exchange(sock,seconds,rate,send,receive,windows):
         except Exception as e:errors.append("tx:"+repr(e));result["tx_end"]="error"
         finally:result["tx_sha256"]=h.hexdigest()
     def rx():
-        h=hashlib.sha256();buf=bytearray(262144);last=start
+        h=hashlib.sha256();buf=bytearray(262144);last=start;last_in_window=start
         try:
             while time.monotonic()<start+seconds+DRAIN_SECONDS:
                 try:n=sock.recv_into(buf)
@@ -58,7 +58,8 @@ def exchange(sock,seconds,rate,send,receive,windows):
                     second=int(now-start)
                     if second<seconds:result["rx_bytes_per_second"][second]+=n
                 if rotation and now<start+seconds:
-                    gap=now-last
+                    gap=now-last_in_window
+                    last_in_window=now
                     result["max_full_window_rx_gap_s"]=max(result["max_full_window_rx_gap_s"],gap)
                     for threshold in (1,3,10):result[f"rx_gaps_ge_{threshold}s"]+=int(gap>=threshold)
                 result["last_rx_elapsed_s"]=now-start
@@ -73,7 +74,7 @@ def exchange(sock,seconds,rate,send,receive,windows):
         finally:
             if rotation:
                 # Include initial and final silence in the actual six-minute business window.
-                gap=max(0,seconds-min(seconds,last-start))
+                gap=max(0,seconds-(last_in_window-start))
                 result["max_full_window_rx_gap_s"]=max(result["max_full_window_rx_gap_s"],gap)
                 for threshold in (1,3,10):result[f"rx_gaps_ge_{threshold}s"]+=int(gap>=threshold)
             result["rx_sha256"]=h.hexdigest()
