@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "4253e051ff0d65f8eb56ccb94102bcf35b369356",
+  "result": "PASS",
+  "artifact_verified": true,
+  "run_id": 46773804693,
+  "native_job": 143093895068,
+  "scope": "Six same-host Windows frozen H2683 with old/new Linux server quartets. Six business ZIP CRC/API SHA256 verified, 24/24 exact crossed bytes/hash and bilateral EOF and Stop. Actual GE loss near requested, 20ms correlated jitter. 24 server tun_commit_fail=0. Native x86 384 TCP tests and two new Game pending delivery tests pass. ARM run46773804779 native+eight unrelated Normal/Fixed jobs success status only, ZIP not independently reviewed. No Windows new build in H2684. Historic failure did not recur on baseline, no proof of historical cause or stable performance gain.",
+  "baseline_win_and_linux": "2edfe80d4c703d81fe119e96f17c0110191a0c98",
+  "candidate_linux": "4253e051ff0d65f8eb56ccb94102bcf35b369356",
+  "columns": [
+    "artifact_id",
+    "sha256",
+    "scene",
+    "CPU",
+    "order",
+    "business_mbps",
+    "win_cpu_s_per_gib",
+    "combined_cpu_s_per_gib",
+    "business_bytes"
+  ],
+  "rows": [
+    [
+      15554322826,
+      "ec2cf7aabb9f6144edfa5fbf3e461ed25ecc0f551d76917499fe79a3c435fa29",
+      "game2fixedup-l5",
+      "EPYC7763",
+      "CBBC",
+      [
+        87.463,
+        84.786,
+        92.845,
+        86.826
+      ],
+      [
+        70.835,
+        72.163,
+        66.143,
+        68.484
+      ],
+      [
+        236.352,
+        245.917,
+        219.959,
+        232.438
+      ],
+      [
+        1907818496,
+        1858535424,
+        2056585216,
+        1893203968
+      ]
+    ],
+    [
+      15555091947,
+      "75273dd135b3afa6cd832710dc281670c390b139e73f1c492fc9295cf80d3476",
+      "game2fixedup-l5",
+      "EPYC9V74",
+      "BCCB",
+      [
+        112.903,
+        111.444,
+        118.316,
+        112.628
+      ],
+      [
+        54.063,
+        49.48,
+        50.579,
+        50.863
+      ],
+      [
+        176.499,
+        170.362,
+        166.533,
+        170.124
+      ],
+      [
+        2395734016,
+        2448752640,
+        2606170112,
+        2447179776
+      ]
+    ],
+    [
+      15554417526,
+      "f9b4469e493a054736c522f4762eae1ee11c30646023b4e32af9fbe5f7409cbd",
+      "game2offup-l5",
+      "EPYC9V74",
+      "CBBC",
+      [
+        118.7,
+        121.171,
+        118.094,
+        136.463
+      ],
+      [
+        50.334,
+        50.116,
+        52.865,
+        48.709
+      ],
+      [
+        133.02,
+        128.233,
+        131.86,
+        125.313
+      ],
+      [
+        2598567936,
+        2678128640,
+        2573467648,
+        3003514880
+      ]
+    ],
+    [
+      15554953956,
+      "36aeb0e6a391f221febda035d308fd22d284067736622d9a9e52642630c591eb",
+      "game2offup-l5",
+      "EPYC9V74",
+      "BCCB",
+      [
+        105.08,
+        117.535,
+        123.729,
+        127.183
+      ],
+      [
+        53.307,
+        53.49,
+        52.677,
+        52.34
+      ],
+      [
+        139.52,
+        144.465,
+        134.109,
+        131.984
+      ],
+      [
+        2328363008,
+        2570977280,
+        2717057024,
+        2790981632
+      ]
+    ],
+    [
+      15554859138,
+      "c2f732ff8c39e984d833bacb9d3856f0d44d5e188083302ad4809d634ae09c36",
+      "game4fixeddown-l10",
+      "EPYC9V74",
+      "CBBC",
+      [
+        27.409,
+        26.565,
+        27.257,
+        27.507
+      ],
+      [
+        138.763,
+        142.676,
+        138.563,
+        136.412
+      ],
+      [
+        536.677,
+        543.071,
+        537.918,
+        527.501
+      ],
+      [
+        644546560,
+        628752384,
+        640876544,
+        646184960
+      ]
+    ],
+    [
+      15555088589,
+      "56998459228e13780441c0853aebda4ad771111684e7ea02e257f1e2b3ffa076",
+      "game4fixeddown-l10",
+      "EPYC9V45",
+      "BCCB",
+      [
+        37.166,
+        35.845,
+        34.339,
+        35.982
+      ],
+      [
+        95.937,
+        99.327,
+        98.063,
+        96.537
+      ],
+      [
+        374.881,
+        382.939,
+        391.759,
+        379.049
+      ],
+      [
+        862322688,
+        830865408,
+        802226176,
+        835584000
+      ]
+    ]
+  ],
+  "observed_loss_pct_range": [
+    4.9049,
+    10.0726
+  ],
+  "all_bilateral_eof": true,
+  "all_owner_stop": true,
+  "all_crossed_hashes_equal": true,
+  "all_server_commit_failure_zero": true,
+  "decision": "Keep deterministic exact reserved delivery completion fix, scoped Linux functional acceptance only. No stable throughput gain. Verify Windows candidate separately with same corrected Linux server for all arms. No FEC/outer/health changes."
+}

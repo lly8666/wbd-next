@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2683 Game hosted grid partial; H2684 fixes reserved Game RX completion when sibling retires ID, same admission/wire and no new state; representative Linux receiver B/C pending.",
+  "summary": "H2684 Linux Game reservation completion 24/24 exact, no stable perf gain; H2685 Windows native candidate six representative scenes including GE20 Game4 Maximum down pending. No product change.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -52,7 +52,9 @@
     "docs/devlog/M0/20261202-M0-H2683-GAME-PLATFORM-GRID.md",
     "docs/devlog/M0/20261202-H2683-FEATURE-CARD-HISTORY.md",
     "docs/evidence/M0/20261202-H2683-GAME-PLATFORM-REVIEW.json",
-    "docs/devlog/M0/20261202-M0-H2684-GAME-RESERVED-DELIVERY.md"
+    "docs/devlog/M0/20261202-M0-H2684-GAME-RESERVED-DELIVERY.md",
+    "docs/evidence/M0/20261202-H2684-GAME-RESERVED-DELIVERY-RESULT.json",
+    "docs/devlog/M0/20261202-M0-H2685-GAME-WINDOWS-RESERVED-DELIVERY.md"
   ],
   "verification": [
     {
@@ -138,6 +140,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "2edfe80d4c703d81fe119e96f17c0110191a0c98",
       "evidence": "docs/evidence/M0/20261202-H2683-GAME-PLATFORM-REVIEW.json"
+    },
+    {
+      "platform": "Hosted Windows WinXDP with native x86_64 Linux server",
+      "scope": "H2684 six quartets, 24/24 exact application bytes/hash/EOF/Stop, two deterministic Linux Game tests; Windows frozen; no historical failure recurrence",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "4253e051ff0d65f8eb56ccb94102bcf35b369356",
+      "evidence": "docs/evidence/M0/20261202-H2684-GAME-RESERVED-DELIVERY-RESULT.json"
     }
   ],
   "limitations": [
@@ -145,7 +154,7 @@
     "No physical NIC qualification or pure OS causal comparison; product process CPU excludes host kernel and virtualization.",
     "Normal OFF extreme loss remains incomplete on both platforms; Fixed platform comparison scoped, server upload ingress full remains.",
     "H2683 Game grid partial: Game2 Maximum GE5 Win upload actual RST and server RX commit failure, two no-receipt jobs. Game4 Maximum download absolute throughput low on both. UDP first-arrival/latency and rotation under load not qualified.",
-    "H2684 reservation retirement candidate not verified; actual failure exact error enum unknown. No window/health relaxation or generic FEC change."
+    "H2684 Linux scope exact, old failure did not recur; historical exact error remains unknown. Windows candidate H2685 unverified, UDP/physical qualification not completed."
   ],
   "promotion": null
 }
