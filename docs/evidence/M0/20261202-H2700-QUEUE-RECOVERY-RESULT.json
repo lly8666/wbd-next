@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "98fffe5bf0885642774129bec3d36b6f4ae79e3b",
+  "run_id": 46908286967,
+  "result": "SCOPED_LOAD_BOUNDARY",
+  "artifact_verified": true,
+  "scope": "Two original ZIPs CRC and API SHA256 matched, four exact crossed TCP bytes/hash/EOF, both Stop and exact nested UDP sequence accounting/offer. Same Linux diagnostic SOURCE and frozen Win20d18e53; 90s GE20 400ms RTT/50ms jitter, UDP5Mbps, TCP5 vs25Mbps per direction, opposite order. Both SKIPPED_CPU; not physical/performance qualification. Recovery event starts on full drop, ends on first subsequent handoff, NOT owner pause; repeated short episodes not persistent stop.",
+  "columns": [
+    "case",
+    "tcp_offer_each_mbps",
+    "udp_sent",
+    "up_missing",
+    "down_missing",
+    "tcp_up_mbps",
+    "tcp_down_mbps",
+    "server_queue_full",
+    "udp_p99_ms",
+    "recovery_count",
+    "recovery_total_us",
+    "recovery_max_us",
+    "hist_le_1_5_10_20_50_100ms_then_over",
+    "open_at_stop",
+    "combined_cpu_s_per_outer_gib",
+    "combined_cpu_s_per_tcp_gib",
+    "outer_bytes",
+    "outer_packets"
+  ],
+  "artifacts": [
+    {
+      "id": 15621246567,
+      "sha256": "7d97e668fb46cf3a31e05d933c0248feff241c0a86916b5cdbf0076877ec1763",
+      "rows": [
+        [
+          0,
+          5,
+          56213,
+          0,
+          2,
+          4.99813,
+          5.00374,
+          0,
+          388.3118,
+          0,
+          0,
+          0,
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          false,
+          78.94997,
+          1486.8921,
+          2120462538,
+          2115955
+        ],
+        [
+          1,
+          25,
+          56168,
+          10,
+          972,
+          24.12508,
+          11.10596,
+          934,
+          446.8751,
+          210,
+          1121276,
+          22978,
+          [
+            8,
+            115,
+            61,
+            23,
+            3,
+            0,
+            0
+          ],
+          false,
+          56.11382,
+          660.55658,
+          5106372187,
+          4492666
+        ]
+      ]
+    },
+    {
+      "id": 15619308296,
+      "sha256": "1f0168b5ac687cf49209cdab025eb7c851a03e9b8668b9d32f542f9482bdf8e1",
+      "rows": [
+        [
+          0,
+          25,
+          56224,
+          3,
+          538,
+          26.33991,
+          14.63732,
+          499,
+          434.3118,
+          139,
+          653075,
+          27612,
+          [
+            5,
+            87,
+            33,
+            13,
+            1,
+            0,
+            0
+          ],
+          false,
+          46.46268,
+          526.72169,
+          5357379371,
+          4750856
+        ],
+        [
+          1,
+          5,
+          55869,
+          0,
+          0,
+          5.00527,
+          4.99821,
+          0,
+          386.436,
+          0,
+          0,
+          0,
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          false,
+          61.36226,
+          1168.7607,
+          2144506215,
+          2161343
+        ]
+      ]
+    }
+  ],
+  "decision": "Light load scoped near-zero UDP loss and both TCP directions achieve requested rate, zero local queue drops; higher load downlink underdelivers, repeated local overflow; retain as measured capacity boundary, not blanket acceptance. Remove temporary diagnostic and load-only fixture, preserve historical evidence. Do not increase queue or repeat ready-copy tuning. Normal OFF recovery remains open. H2699 Windows Game2 cold candidate Stop root not yet proved."
+}

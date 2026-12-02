@@ -4878,8 +4878,7 @@ fn enqueue_shared_tun_flow<F:FnOnce()->OriginalTunIngress>(
     d
 }
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-fn flush_shared_tun(pending:&mut HashMap<[u8;4],PendingSharedTunRoute>,
-    mut diag:Option<&mut BTreeMap<[u8;4],SharedTunLeaseQueueDiag>>)
+fn flush_shared_tun(pending:&mut HashMap<[u8;4],PendingSharedTunRoute>)
 ->SharedTunDispatchDelta{
     let mut d=SharedTunDispatchDelta::default();
     let now=Instant::now();
@@ -4887,7 +4886,7 @@ fn flush_shared_tun(pending:&mut HashMap<[u8;4],PendingSharedTunRoute>,
     pending.retain(|_,q|if q.route.native_tcp.as_ref().map_or_else(||q.route.alive.load(Ordering::Acquire),|tcp|tcp.active.load(Ordering::Acquire)!=0){true}else{
         d.retired+=q.packets.len() as u64;false
     });
-    for (key,q) in pending.iter_mut(){
+    for q in pending.values_mut(){
         while q.packets.front().is_some_and(|p|
             now.saturating_duration_since(p.queued_at)>=SHARED_TUN_PENDING_MAX_AGE){
             if let Some(old)=q.packets.pop_front(){
@@ -4904,12 +4903,7 @@ fn flush_shared_tun(pending:&mut HashMap<[u8;4],PendingSharedTunRoute>,
             attempts_left-=1;
             q.queued_bytes=q.queued_bytes.saturating_sub(old.bytes);
             match q.route.try_send(old.packet){
-                Ok(())=>{
-                    d.delivered+=1;
-                    if let Some(st)=diag.as_deref_mut().and_then(|m|m.get_mut(key)){
-                        st.recovered(Instant::now());
-                    }
-                },
+                Ok(())=>d.delivered+=1,
                 Err(TrySendError::Full(packet))=>{
                     q.queued_bytes+=old.bytes;
                     q.packets.push_front(PendingSharedTunPacket{
@@ -5145,16 +5139,16 @@ fn m0_plan028_shared_tun_full_a_keeps_b_and_bounded_drop(){
         OriginalTunIngress::Shared(p)=>assert_eq!(p.as_slice(),&[55]),
         _=>panic!("wrong B kind"),
     }
-    assert_eq!(flush_shared_tun(&mut pending,None).delivered,0);
+    assert_eq!(flush_shared_tun(&mut pending).delivered,0);
     assert_eq!(pending[&ka].packets.len(),SHARED_TUN_PENDING_PER_ROUTE);
     drop(a_rx.try_recv().expect("free only A inbox slot"));
-    assert_eq!(flush_shared_tun(&mut pending,None).delivered,1);
+    assert_eq!(flush_shared_tun(&mut pending).delivered,1);
     match a_rx.try_recv().expect("oldest A packet first"){
         OriginalTunIngress::Shared(p)=>assert_eq!(p.as_slice(),&[1]),
         _=>panic!("wrong A kind"),
     }
     a.store(false,Ordering::Release);
-    assert_eq!(flush_shared_tun(&mut pending,None).retired,(SHARED_TUN_PENDING_PER_ROUTE-1) as u64);
+    assert_eq!(flush_shared_tun(&mut pending).retired,(SHARED_TUN_PENDING_PER_ROUTE-1) as u64);
     assert!(pending.is_empty());
     let (new_tx,new_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
     let newer=SharedTunRoute{native_tcp:None,flow_fair:false,
@@ -5201,7 +5195,7 @@ fn m0_plan028_shared_tun_partial_backlog_eager_oldest_fifo_before_full(){
         _=>panic!("wrong next eager FIFO packet"),
     }
     assert_eq!(pending[&key].packets.len(),1);
-    assert_eq!(flush_shared_tun(&mut pending,None).delivered,1);
+    assert_eq!(flush_shared_tun(&mut pending).delivered,1);
     match rx.try_recv().expect("final packet immediately flushed"){
         OriginalTunIngress::Shared(p)=>assert_eq!(p.as_slice(),&[3]),
         _=>panic!("wrong last FIFO packet"),
@@ -5280,7 +5274,7 @@ fn m0_plan028_shared_tun_a_recovers_b_continuous_backlog_drain(){
     // A blocked for two turns: first fills its eight-packet pending queue,
     // second must report bounded drops; B never waits for A.
     for turn in 0..2{
-        let _=flush_shared_tun(&mut pending,None);
+        let _=flush_shared_tun(&mut pending);
         let mut a_dropped=0;
         for _ in 0..8{
             let n=next_a;next_a+=1;
@@ -5312,7 +5306,7 @@ fn m0_plan028_shared_tun_a_recovers_b_continuous_backlog_drain(){
             }
             a_received+=1;
         }
-        let d=flush_shared_tun(&mut pending,None);
+        let d=flush_shared_tun(&mut pending);
         assert_eq!(d.delivered,8,"A must recover a full ingress batch");
         assert_eq!((d.backpressure,d.expired,d.retired),(0,0,0));
         let mut a_dropped=0;
@@ -5376,7 +5370,7 @@ fn m0_plan028_h1461_peak75_urgent_fifo_drain_without_larger_queue(){
             _=>panic!("older pending FIFO packet lost or reordered"),
         }
     }
-    assert_eq!(flush_shared_tun(&mut pending,None).delivered,1);
+    assert_eq!(flush_shared_tun(&mut pending).delivered,1);
     assert!(pending.is_empty());
     match a_rx.try_recv().unwrap(){
         OriginalTunIngress::Shared(p)=>assert_eq!(p.as_slice(),&[16]),
@@ -5435,7 +5429,7 @@ fn m0_plan028_shared_tun_precopy_4096_a_b_fair_age_bytes(){
     assert_eq!(pending[&ka].queued_bytes,8);
     let expired=Instant::now()-SHARED_TUN_PENDING_MAX_AGE-Duration::from_millis(1);
     for item in pending.get_mut(&ka).unwrap().packets.iter_mut(){item.queued_at=expired;}
-    let d=flush_shared_tun(&mut pending,None);
+    let d=flush_shared_tun(&mut pending);
     assert_eq!(d.expired,8);assert_eq!(d.backpressure,0);
     assert!(pending.is_empty()); // Silent A no longer wakes reader at 1ms.
     assert_eq!(enqueue_shared_tun(&mut pending,ka,ra.clone(),1,
@@ -5589,49 +5583,6 @@ struct SharedTunLeaseQueueDiag {
     pending_overflow:u64,pending_byte_limit:u64,
     pending_peak_packets:usize,pending_peak_bytes:usize,
     flow_evicted:u64,
-    first_full_drop:Option<Instant>, recovery_count:u64,
-    recovery_total_us:u64,recovery_max_us:u64,recovery_hist:[u64;7],
-}
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-impl SharedTunLeaseQueueDiag{
-    // Diagnostic only: first actual queue-full drop to first subsequent
-    // successful handoff on this route, NOT a measured owner pause.
-    fn observe(&mut self,d:&SharedTunDispatchDelta,now:Instant){
-        if d.delivered!=0{self.recovered(now);}
-        if d.overflow+d.flow_evicted>d.byte_limit&&self.first_full_drop.is_none(){
-            self.first_full_drop=Some(now);
-        }
-    }
-    fn recovered(&mut self,now:Instant){
-        if let Some(at)=self.first_full_drop.take(){
-            let us=now.saturating_duration_since(at).as_micros() as u64;
-            let bin=[1000,5000,10000,20000,50000,100000].iter()
-                .position(|&upper|us<=upper).unwrap_or(6);
-            self.recovery_count+=1;
-            self.recovery_total_us+=us;
-            self.recovery_max_us=self.recovery_max_us.max(us);
-            self.recovery_hist[bin]+=1;
-        }
-    }
-}
-#[cfg(all(test,target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-#[test]
-fn h2700_shared_tun_queue_recovery_exact_events(){
-    let mut s=SharedTunLeaseQueueDiag::default();
-    let t=Instant::now();
-    s.observe(&SharedTunDispatchDelta{overflow:1,..Default::default()},t);
-    s.observe(&SharedTunDispatchDelta{overflow:2,..Default::default()},t+Duration::from_millis(2));
-    s.recovered(t+Duration::from_millis(7));
-    assert_eq!(s.recovery_count,1);
-    assert_eq!(s.recovery_total_us,7000);
-    assert_eq!(s.recovery_hist,[0,0,1,0,0,0,0]);
-    s.observe(&SharedTunDispatchDelta{overflow:1,byte_limit:1,..Default::default()},t+Duration::from_millis(8));
-    assert!(s.first_full_drop.is_none());
-    s.observe(&SharedTunDispatchDelta{flow_evicted:1,..Default::default()},t+Duration::from_millis(9));
-    s.observe(&SharedTunDispatchDelta{delivered:1,overflow:1,..Default::default()},t+Duration::from_millis(10));
-    assert_eq!(s.recovery_count,2);
-    assert_eq!(s.recovery_max_us,7000);
-    assert!(s.first_full_drop.is_some());
 }
 #[cfg(all(test,target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 #[test]
@@ -5696,7 +5647,7 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
             thread::sleep(Duration::from_millis(5));
             continue
         }
-        router.note_dispatch(flush_shared_tun(&mut pending,lease_diag_enabled.then_some(&mut lease_diag)));
+        router.note_dispatch(flush_shared_tun(&mut pending));
         if !loop_readiness(fd,&router.stop,if pending.is_empty(){10}else{1}){continue}
         let read={
             let [a,b,c,d,e,f,g,h]=&mut scratch;
@@ -5738,7 +5689,6 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
             });
             if lease_diag_enabled{
                 let stats=lease_diag.entry(key).or_default();
-                stats.observe(&delta,Instant::now());
                 stats.offered+=1;
                 stats.direct_delivered+=delta.delivered;
                 stats.downstream_full+=delta.backpressure;
@@ -5759,9 +5709,6 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
                 ip[0],ip[1],ip[2],ip[3],st.offered,st.direct_delivered,
                 st.downstream_full,st.pending_overflow,st.pending_byte_limit,
                 st.pending_peak_packets,st.pending_peak_bytes,st.flow_evicted);
-            eprintln!("M0_SHARED_TUN_QUEUE_RECOVERY ip={}.{}.{}.{} recovered={} total_us={} max_us={} hist_le_1_5_10_20_50_100ms_then_over={:?} open_at_stop={}",
-                ip[0],ip[1],ip[2],ip[3],st.recovery_count,st.recovery_total_us,st.recovery_max_us,
-                st.recovery_hist,st.first_full_drop.is_some());
         }
     }
     let remaining:usize=pending.values().map(|q|q.packets.len()).sum();

@@ -5,6 +5,7 @@ import (
  "context"
  "errors"
  "testing"
+ "time"
 
  "github.com/lly8666/wobuzhidao/internal/faketcp"
 )
@@ -105,5 +106,33 @@ func TestM0WindowsGame4StaggeredNativeStageBoundedPartialNoInventedLane(t *testi
  records,err:=decodeOriginalGameStagedRecords(rows[:],2)
  if err!=nil||len(records)!=2||records[1].Lane!=2{
   t.Fatal("independently due lane must be accepted",err)
+ }
+}
+
+func TestH2702WindowsGameColdCancelWakesSender(t *testing.T){
+ flow:=faketcp.ClientFlow{LocalIP:[4]byte{192,0,2,1},PeerIP:[4]byte{192,0,2,2},LocalPort:41031,PeerPort:443}
+ emitted:=make(chan struct{},1)
+ assoc,err:=faketcp.NewClientAssociation(flow,100,time.Second,func(seg faketcp.Segment)error{
+  if len(seg.Payload)>0{select{case emitted<-struct{}{}:default:}}
+  return nil
+ })
+ if err!=nil{t.Fatal(err)}
+ defer assoc.Close()
+ if err=assoc.Start(time.Now());err!=nil{t.Fatal(err)}
+ if err=assoc.HandleSegment(faketcp.Segment{SrcIP:flow.PeerIP,DstIP:flow.LocalIP,SrcPort:443,DstPort:41031,Seq:500,Ack:101,Flags:faketcp.FlagSYN|faketcp.FlagACK,Window:65535},time.Now());err!=nil{t.Fatal(err)}
+ policy,err:=FixedPolicyForClient(2,4)
+ if err!=nil{t.Fatal(err)}
+ cfg:=ClientAdmissionConfig{TLS:ClientConfig{ServerName:"target.test",RouteKey:make([]byte,32),Timeout:30*time.Second},Username:"game-fec",Password:"secret",TunnelID:[]byte("gamefec012345678"),ClientLimit:1400,LaneID:1,DesiredLanes:2,Policy:policy}
+ ctx,cancel:=context.WithCancel(context.Background());defer cancel()
+ done:=make(chan error,1)
+ go func(){_,e:=establishWindowsGameLaneTLS(ctx,assoc,cfg,[16]byte{1},0,0);done<-e}()
+ select{case <-emitted:case e:=<-done:t.Fatalf("TLS did not enter original send: %v",e);case <-time.After(5*time.Second):t.Fatal("no ClientHello")}
+ // The original emitter has returned without any peer ACK.
+ select{case e:=<-done:t.Fatalf("unacknowledged write unexpectedly finished: %v",e);case <-time.After(50*time.Millisecond):}
+ cancel()
+ select{
+ case e:=<-done:
+  if !errors.Is(e,context.Canceled)||assoc.State()!=faketcp.ClientAssociationClosed{t.Fatalf("cancel did not abort original association: %v state=%v",e,assoc.State())}
+ case <-time.After(3*time.Second):t.Fatal("canceled cold sender still waiting on original deadline")
  }
 }

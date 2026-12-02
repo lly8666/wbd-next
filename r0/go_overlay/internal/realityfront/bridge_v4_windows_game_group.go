@@ -423,7 +423,12 @@ func establishWindowsGameLaneTLS(ctx context.Context,assoc *faketcp.ClientAssoci
    var copied uint64
    for{
     select{
-    case <-pumpCtx.Done():pumpDone<-coldResult{copied:copied};return
+    case <-pumpCtx.Done():
+     // The stream deadline does not wake a Sender already waiting for
+     // ACK/window with its previous deadline. Abort that same association
+     // on cancellation, not on the ordinary successful pump shutdown.
+     if ctx.Err()!=nil{assoc.Close()}
+     pumpDone<-coldResult{copied:copied};return
     case <-ticker.C:
      if assoc.State()!=faketcp.ClientAssociationEstablished{
       pumpDone<-coldResult{copied:copied};return
