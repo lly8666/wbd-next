@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2685,
-  "checkpoint_sha": "4dc18a51d835da6bee145e6ba8eb4183b470fced",
+  "sequence": 2686,
+  "checkpoint_sha": "b5cc5ea3a126eeab84471791213478b364c8c380",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2685 Windows native Game reserved delivery qualification",
+  "current_task": "H2686 all-mode 360s Win/Linux TCP+UDP GE20 lane rotation stress",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact SOURCE 4dc18a51d835da6bee145e6ba8eb4183b470fced run46786284454; 12 jobs, six scenes two independent replicas CBBC/BCCB: Game2 Max GE5 up, Game2 OFF GE5 up, Game4 Max GE10 down, Game4 Max GE20 down, Game2 Max GE5 down, Game4 OFF GE5 down. Frozen H2683 Win B, native current Win C, identical current Linux server both arms. Verify native Windows tests, actual sources, qdisc, crossed bytes/hash/EOF/Stop, per-job CPU/GiB and Game commit/ingress receipts. H2684 Linux scoped PASS; historical RST not reproduced, no throughput promotion. No full matrix until representative stable, UDP independent. No main merge.",
+  "next_action": "Collect H2685 46786284454 independently (still running at dispatch, exact S4dc18a51) and H2686 exact SOURCE b5cc5ea3a126eeab84471791213478b364c8c380 run 46788569619. 14 hosted same-runner paired jobs, seven modes two independent replicas, 360s full TCP duplex25Mbps each and UDP echo625pps/1000B, actual 30s scheduled rotation, GE20 per direction RTT400 strong50ms correlated jitter. Verify both sources, qdisc actual drops, raw TCP byte/hash/EOF/error/Stop and per-second silence, UDP origin/echo/client sequence ranges, directional loss/gaps and actual rotations attempted/promoted/retired, timestamps and owner continuity. Note TCP exact tail-gap metric can undercount final in-window silence if last receipt occurred during drain; derive bounds from rx_bytes_per_second and don't claim exact full-window gap from that scalar alone. No zero UDP-loss expectation. Keep H2685 in-flight; no product edits or main merge.",
   "unverified": true,
   "last_tested_source": "4253e051ff0d65f8eb56ccb94102bcf35b369356",
   "evidence_refs": [
@@ -20,8 +20,9 @@
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261202-M0-H2684-GAME-RESERVED-DELIVERY.md",
-    "docs/devlog/M0/20261202-M0-H2685-GAME-WINDOWS-RESERVED-DELIVERY.md"
+    "docs/devlog/M0/20261202-M0-H2685-GAME-WINDOWS-RESERVED-DELIVERY.md",
+    "docs/devlog/M0/20261202-M0-H2686-LANE-STRESS-20LOSS.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2684 x86 native 384 core and 2 new pending-delivery tests PASS. Six independently verified ZIP CRC/API SHA256, 24 exact crossed hashes/EOF/Stop and zero server commit failures; B/C same Win, Linux old/new. No consistent throughput difference, historical failure not reproduced on baseline. Retain deterministic fix. H2685 user adds 3 scenes including Game4 Max GE20 down, six total two replicas and four-arm; isolate Windows product with same Linux server, no product source edit. ARM H2684 unrelated Normal/Fixed jobs status PASS only."
+  "partial_summary": "H2684 Linux scoped 24 exact, 2 native tests pass. H2685 Windows/Linux build pass, 12 jobs still in progress at H2686 dispatch; preserve and independently collect. User requests all 7 Win/Linux modes 360s TCP+UDP real 20% loss RTT400 strong jitter rotate30s. H2686 14 same-host paired jobs, 2 replicas, existing native products unchanged, fixture only; TCP duplex25Mbps offer each, UDP 625pps 1000B sequence echo, actual directional loss and continuous receipt counts. Cold candidate requested every30s not guaranteed promotion. TCP per-second data and exact crossed receipts retained; exact trailing-gap scalar caveat if drain receipt. No physical qualification."
 }
