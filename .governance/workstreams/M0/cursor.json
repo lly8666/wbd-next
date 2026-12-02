@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2696,
-  "checkpoint_sha": "04ecafad7b67f5f3f9311c220e1cfbfde01bf1a3",
+  "sequence": 2697,
+  "checkpoint_sha": "9233e6a097167380007867757ad390544d4a130e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2696 Linux Game final RAW slab direct seal; H2695 exact UDP local drop attribution",
+  "current_task": "H2697 H2696 direct seal partial receipt, exact missing R1 retry and static maintenance test",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact H2696 SOURCE 04ecafad7b67f5f3f9311c220e1cfbfde01bf1a3 run46884512693 native x86/ARM incl game_native_direct_seal_matches_scratch_ciphertext and two counterbalanced Game4 Maximum static GE20/400ms/50ms/90s UDP5M TCP25M each direction. Frozen Win20d18e53 both arms, Linux B f67641de artifact15589910525, C direct seal. Inspect exact TCP bytes/hash/EOF, UDP sets, both Stop, CPU/outer and business, local queue full, actual FEC/first copies/outer bytes, latency. Retain only actual joint evidence; no claim removed ciphertext copy is root cause of H2695 overflow. H2695 probe and fixture restored to H2694 bytes. Do not repeat invalid R2 old diagnostic. Normal Fixed GE theoretical 0.817276%, no extra redundancy. Game2 runtime, Windows, rotation, physical and all-mode performance remain unqualified. No main merge.",
+  "next_action": "Collect H2696 exact SOURCE 04ecafad7b67f5f3f9311c220e1cfbfde01bf1a3 run46884512693 attempt2 R1 job143485682006 only, original frozen products/unchanged 5% fixture gate. Attempt1 R2 ZIP15607990305 valid, both ISA passed. Verify new exact TCP bytes/hash/EOF, UDP sets, Stop, CPU/outer/business, queue_full/latency, actual physical FEC/copies, CPU gate. Compare both counterbalanced pairs; if no stable joint benefit restore H2694 Game product source and matching static test, do not stack another candidate. R1 attempt1 invalid1163/1250 pacing; no further duplicate dispatch. H2697 static assertion repair maintenance run46888699315 and governance46888699085 pending. No product changes H2697. Normal Fixed GE ideal0.817276%; no protocol, FEC strength or queue changes. No main merge.",
   "unverified": true,
-  "last_tested_source": "d2d0b30c1b45c02c6ab832dea09027a0247cce51",
+  "last_tested_source": "04ecafad7b67f5f3f9311c220e1cfbfde01bf1a3",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY-RESULT.json"
+    "docs/evidence/M0/20261202-H2696-GAME-NATIVE-DIRECT-SEAL-PARTIAL.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/architecture/FEC_V2_BALANCED.md",
-    "docs/devlog/M0/20261202-M0-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY.md",
-    "docs/devlog/M0/20261202-M0-H2696-GAME-NATIVE-DIRECT-SEAL.md"
+    "docs/devlog/M0/20261202-M0-H2696-GAME-NATIVE-DIRECT-SEAL.md",
+    "docs/devlog/M0/20261202-M0-H2697-DIRECT-SEAL-MISSING-PAIR.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2695 dual ISA/governance PASS; R1 two exact app arms, matched CPU, C downstream107 missing incl all85 actual Shared-TUN incoming overflow seqs, no evicted or unmatched, 22 unexplained. Baseline164 full/191 down without probe. R2 UDP fixture pacing preflight failed before business. No raw TX or source offer reject on valid arms. Remove probe exactly, H2696 directly seal each lane into existing final RAW slab, unchanged successful ciphertext/PN/order/pad/credit/outer, actual allocation failure no PN consumed. Byte equivalence and runtime not yet verified."
+  "partial_summary": "H2696 dual ISA and direct-seal byte equivalence pass; R2 exact pair, SKIPPED_CPU, queue_full394→230/down415→245, up0→23, combined CPU/outer47.034→46.107, p99 down, TCP measured38.513→34.346Mbps, mixed no performance promotion. R1 pacing preflight1163/1250 invalid; single job rerun accepted, attempt2 R1 active. Maintenance failed stale old staging-method assertion; H2697 corrects test only, exact copied prefix and padding invariants retained; maintenance pending."
 }
