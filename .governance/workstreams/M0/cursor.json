@@ -4,25 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2698,
-  "checkpoint_sha": "e8537eb0b45f1c7081edca429785bae2ba5f7e3b",
+  "sequence": 2699,
+  "checkpoint_sha": "f64c3774875848d1ba2cd380b26d55e418b38628",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2698 withdraw H2696 direct seal; reuse unused existing FEC round for ready server Game4 copies",
+  "current_task": "H2699 reject H2698 ready-copy service; focus unresolved severe weak network lifecycle",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact H2698 SOURCE e8537eb0b45f1c7081edca429785bae2ba5f7e3b run46893202524 native x86/ARM including game4_empty_parity_turn_services_already_due_copies and two counterbalanced Game4 Maximum static GE20/400ms/50ms/90s UDP5M TCP25M each direction. Frozen Win20d18e53 both arms, Linux B f67641de artifact15589910525 vs C new. Verify original bytes/hash/EOF, UDP seq sets, both Stop, local queue, per-position actual copy expiry/dispatch, parity, outer bytes/PPS and CPU/outer/business, RTT P99 and actual offered load; no claim reduced queue alone is gain. H2696 withdrawn, no duplicate repeat, matching static test restored; source+maintenance+checkpoint governance pending. No extra outer lane scheduler, policy, TLS, FEC strength, queue or admission change. No main merge.",
+  "next_action": "Review exact H2699 SOURCE f64c3774875848d1ba2cd380b26d55e418b38628 run46899288025: Normal OFF 360s GE20 static and rotation, Auto/Game2 OFF/Game4 Maximum rotation, Win frozen20d18e53 and Linux native candidate. Verify actual UDP offer ±5%, exact app bytes/hash/EOF and UDP sequence sets, bilateral actual Stop and rotation logs (Linux Game scheduled retirement is not proof). Preserve all failed arms; isolate actual lifecycle failure before code change. No repeat of H2698, no queue/copy/outer/TLS changes. Separately discriminate Game4 queue-full time to resumed service at common and saturated load; no speculative capacity change. No main merge.",
   "unverified": true,
-  "last_tested_source": "04ecafad7b67f5f3f9311c220e1cfbfde01bf1a3",
+  "last_tested_source": "e8537eb0b45f1c7081edca429785bae2ba5f7e3b",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2696-GAME-NATIVE-DIRECT-SEAL-FINAL.json"
+    "docs/evidence/M0/20261202-H2698-GAME4-READY-COPY-SERVICE-RESULT.json",
+    "docs/evidence/M0/20261202-H2685-H2686-OVERALL-REVIEW.json",
+    "docs/evidence/M0/20261202-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/architecture/FEC_V2_BALANCED.md",
-    "docs/devlog/M0/20261202-M0-H2697-DIRECT-SEAL-MISSING-PAIR.md",
-    "docs/devlog/M0/20261202-M0-H2698-GAME4-READY-COPY-SERVICE.md"
+    "docs/devlog/M0/20261202-M0-H2699-LIFECYCLE-FOCUS.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2696 R1 retry and R2 original 4 exact arms; both CPU gates skipped. B→C queue1072→992/394→230, down1128→1051/415→245, CPU/outer62.23→59.47/47.03→46.11, TCP29.04→31.04/38.51→34.35; latency mixed, withdraw direct seal per joint criterion. H2697 maintenance and governance passed. Restore H2694 scratch stage/static assertion, probe stays removed. H2698 only Linux server staggered FEC Game4 uses otherwise empty existing parity service slot to flush already due copy cap32; no new rounds, no early tail or protocol changes. Native/business NOT_RUN."
+  "partial_summary": "H2698 both native ISAs and 4 exact app legs; two original ZIP CRC/API SHA256 verified, recomputed nested UDP sets and crossed TCP hash/EOF/Stop. Both down TCP -26.9/-19.5%, queue154→171/1136→1207, despite fewer copy expiries. Withdraw per joint criteria; exact H2694 two Rust blobs restored. Focus 5 existing 360s lifecycle scenes, current Linux and frozen Windows. New source CI queued; no actual product PASS or lifecycle cause yet."
 }
