@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2697,
-  "checkpoint_sha": "9233e6a097167380007867757ad390544d4a130e",
+  "sequence": 2698,
+  "checkpoint_sha": "e8537eb0b45f1c7081edca429785bae2ba5f7e3b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2697 H2696 direct seal partial receipt, exact missing R1 retry and static maintenance test",
+  "current_task": "H2698 withdraw H2696 direct seal; reuse unused existing FEC round for ready server Game4 copies",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect H2696 exact SOURCE 04ecafad7b67f5f3f9311c220e1cfbfde01bf1a3 run46884512693 attempt2 R1 job143485682006 only, original frozen products/unchanged 5% fixture gate. Attempt1 R2 ZIP15607990305 valid, both ISA passed. Verify new exact TCP bytes/hash/EOF, UDP sets, Stop, CPU/outer/business, queue_full/latency, actual physical FEC/copies, CPU gate. Compare both counterbalanced pairs; if no stable joint benefit restore H2694 Game product source and matching static test, do not stack another candidate. R1 attempt1 invalid1163/1250 pacing; no further duplicate dispatch. H2697 static assertion repair maintenance run46888699315 and governance46888699085 pending. No product changes H2697. Normal Fixed GE ideal0.817276%; no protocol, FEC strength or queue changes. No main merge.",
+  "next_action": "Collect exact H2698 SOURCE e8537eb0b45f1c7081edca429785bae2ba5f7e3b run46893202524 native x86/ARM including game4_empty_parity_turn_services_already_due_copies and two counterbalanced Game4 Maximum static GE20/400ms/50ms/90s UDP5M TCP25M each direction. Frozen Win20d18e53 both arms, Linux B f67641de artifact15589910525 vs C new. Verify original bytes/hash/EOF, UDP seq sets, both Stop, local queue, per-position actual copy expiry/dispatch, parity, outer bytes/PPS and CPU/outer/business, RTT P99 and actual offered load; no claim reduced queue alone is gain. H2696 withdrawn, no duplicate repeat, matching static test restored; source+maintenance+checkpoint governance pending. No extra outer lane scheduler, policy, TLS, FEC strength, queue or admission change. No main merge.",
   "unverified": true,
   "last_tested_source": "04ecafad7b67f5f3f9311c220e1cfbfde01bf1a3",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2696-GAME-NATIVE-DIRECT-SEAL-PARTIAL.json"
+    "docs/evidence/M0/20261202-H2696-GAME-NATIVE-DIRECT-SEAL-FINAL.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/architecture/FEC_V2_BALANCED.md",
-    "docs/devlog/M0/20261202-M0-H2696-GAME-NATIVE-DIRECT-SEAL.md",
-    "docs/devlog/M0/20261202-M0-H2697-DIRECT-SEAL-MISSING-PAIR.md"
+    "docs/devlog/M0/20261202-M0-H2697-DIRECT-SEAL-MISSING-PAIR.md",
+    "docs/devlog/M0/20261202-M0-H2698-GAME4-READY-COPY-SERVICE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2696 dual ISA and direct-seal byte equivalence pass; R2 exact pair, SKIPPED_CPU, queue_full394→230/down415→245, up0→23, combined CPU/outer47.034→46.107, p99 down, TCP measured38.513→34.346Mbps, mixed no performance promotion. R1 pacing preflight1163/1250 invalid; single job rerun accepted, attempt2 R1 active. Maintenance failed stale old staging-method assertion; H2697 corrects test only, exact copied prefix and padding invariants retained; maintenance pending."
+  "partial_summary": "H2696 R1 retry and R2 original 4 exact arms; both CPU gates skipped. B→C queue1072→992/394→230, down1128→1051/415→245, CPU/outer62.23→59.47/47.03→46.11, TCP29.04→31.04/38.51→34.35; latency mixed, withdraw direct seal per joint criterion. H2697 maintenance and governance passed. Restore H2694 scratch stage/static assertion, probe stays removed. H2698 only Linux server staggered FEC Game4 uses otherwise empty existing parity service slot to flush already due copy cap32; no new rounds, no early tail or protocol changes. Native/business NOT_RUN."
 }
