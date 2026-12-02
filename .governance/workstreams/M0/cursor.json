@@ -4,27 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2704,
-  "checkpoint_sha": "a25b1b7f7240bb2a5930f397edcb43f7586e952b",
+  "sequence": 2705,
+  "checkpoint_sha": "e41afd7a4b428d7cf4c142fe671d73970ff8ed8a",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2704 scoped H2703 cold cancellation accepted; frozen Normal OFF severe GE20 kernel BBR reference",
+  "current_task": "H2705 archive severe Normal reference and isolate Auto generation continuity gap",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review exact H2704 fixture a25b1b7f7240bb2a5930f397edcb43f7586e952b ARM reference run not yet indexed (A bare BBR/B frozen H2703 aarch64 run46918933685 artifact15625937276, reverse order second runner). Inspect raw actual app bytes/hash/EOF and failures, actual UDP offer/nested sequence sets, qdisc actual loss/seed/route/kernel cc and mss, B native owner Stop and Middle BBR1 info. Same 360s static GE20/400ms/50ms TCP25M each +UDP5M; not matched exact loss sequence or physical or CPU parity. No new product change; if bare similarly collapses avoid tuning; if materially better isolate difference in actual loss/recovery before patch. Auto gap and H2699 historic Game2 Stop25s remain open; no main merge.",
+  "next_action": "Review H2705 fixture e41afd7a4b428d7cf4c142fe671d73970ff8ed8a Auto native x86 static/rotation 46931257373. Exact same frozen H2703 x86 both endpoints run46918933685 artifact15626148677, two opposite orders, shared-server persona windows11 and cubic app fixture, GE20 400ms/50ms 360s, TCP25M each UDP5M. Review raw actual app/TCP EOF/hash, UDP nested sets/tx bins and gap endpoints, per-generation existing EGRESS_DIAG logs and path-timeline.jsonl with qdisc/WAN/TUN. Process-relative ns not cross-process comparable; align by wall logs. No performance/physical/WSL equivalence. H2699 Auto gap real 3000 consecutive upstream IDs absent; both TCP also paused, owner handoffs complete and periodic clocks continue. Do not infer generation from unlabelled auto quality logs. Isolate stage before modifying product. Normal GE20 both bare and product incomplete: stop blind BBR tuning; historical Game2 Stop unresolved but scoped cold cancel pass. No outer TCP-like/TLS-like/TLS1.3/HOL or main changes.",
   "unverified": true,
   "last_tested_source": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
   "evidence_refs": [
+    "docs/evidence/M0/20261203-H2704-NORMAL-GE20-REFERENCE-RESULT.json",
     "docs/evidence/M0/20261202-H2703-COLD-CANCEL-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json",
     "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json",
-    "docs/devlog/M0/20261202-M0-H2704-NORMAL-GE20-REFERENCE.md",
-    "docs/devlog/M0/20261201-M0-H2664-BBR1-SAVED-WINDOW-INTERNET.md",
-    "docs/evidence/M0/20261201-H2673-H2674-FROZEN-BBR-RESULT.json"
+    "docs/devlog/M0/20261203-M0-H2705-AUTO-GAP.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2703 source/maintenance/checkpoint governance PASS; native x86/ARM+Windows build PASS, actual Go withheld-ACK cold cancel test 0.05s PASS. 2 ZIP SHA256+CRC verified, four exact TCP/hash/EOF and UDP sequence sets/offers plus bilateral Stop. C/B 0.625/0.609s and B/C0.766/0.734s; candidate add/remove and joined Stop. Baseline also passes, no proof historical H2699 25s timeout resolved. Retain specific cancel correctness change. H2704 test-only native frozen reference A bare kernel BBR vs B existing H2703 Normal OFF, no product changes. Game4 high-load capacity and Auto gap remain documented; no broad promotion."
+  "partial_summary": "H2704 Action46926652201 both ARM jobs four TCP incomplete (bare BBR and Normal OFF); two ZIP SHA256/CRC matched, exact UDP nested sets, all offers qualified, bare one send timeout. R1 TCP aggregate0.891→1.157M, R2 0.978→1.610M; Normal zero ingress and Shared-TUN full and joined Stop. Actual netem ~20%, seed unsupported, different MSS, no performance parity. Stop speculative BBR tuning, retain failed scope. H2699 Auto Linux raw receipt: 3000 consecutive sent sequences absent upstream, UDP gaps 5.2166/5.2426s, TCP RX gaps8.087/8.756s; generation9→10 owner handoff completed before gap, owner periodic samples continue. Root open. H2705 frozen static/rotation same-host x86 diagnostic only, no product source change, no main merge."
 }
