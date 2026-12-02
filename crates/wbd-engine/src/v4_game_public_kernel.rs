@@ -574,22 +574,14 @@ impl GameKernelOwner{
                     // Single TX owner first drains source copies to M4 before
                     // any FEC parity quantum can enqueue additional work.
                     let mut flush=|game:&mut GameAdapter,due_now:MonoNs|{
-                        // Seal into the existing final native RAW slab;
-                        // actual kernel accepted prefix remains the only M4 proof.
+                        // The existing adapter's native staging path already
+                        // separates immutable ciphertext from actual M4 proof.
+                        // The historical method name is shared with Windows.
                         let mut next_seq:[u64;4]=std::array::from_fn(|i|
                             lanes.get(i).map_or(0,|l|l.seq));
                         let mut last_id:[Option<u64>;4]=std::array::from_fn(|i|
                             lanes.get(i).and_then(|l|l.last_initial_id));
-                        game.stage_for_linux_native(due_now,||{
-                            match arena.allocate(){
-                                Ok(slab)=>Some(slab),
-                                Err(_)=>{
-                                    tx_fail.slab.fetch_add(1,Ordering::Relaxed);
-                                    tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                    None
-                                }
-                            }
-                        },|lane,id,pn,slab,n,pad|{
+                        game.stage_for_windows_native(due_now,|lane,id,pn,wire,pad|{
                             let Some(index)=lane.slot.checked_sub(1).map(|v|v as usize)else{
                                 tx_rejected.fetch_add(1,Ordering::Relaxed);return false
                             };
@@ -601,7 +593,16 @@ impl GameKernelOwner{
                                 outer_denied.fetch_add(1,Ordering::Relaxed);
                                 tx_rejected.fetch_add(1,Ordering::Relaxed);return false
                             }
-                            let Ok(frozen)=slab.freeze(0..n,FrozenMetadata{
+                            let Ok(mut slab)=arena.allocate()else{
+                                tx_fail.slab.fetch_add(1,Ordering::Relaxed);
+                                tx_rejected.fetch_add(1,Ordering::Relaxed);return false
+                            };
+                            if wire.len()>slab.writable().len(){
+                                tx_fail.record.fetch_add(1,Ordering::Relaxed);
+                                tx_rejected.fetch_add(1,Ordering::Relaxed);return false
+                            }
+                            slab.writable()[..wire.len()].copy_from_slice(wire);
+                            let Ok(frozen)=slab.freeze(0..wire.len(),FrozenMetadata{
                                 lane,seq:SeqOffset(next_seq[index]),pn:RecordPn(pn),
                                 carrier_snapshot:1
                             })else{
@@ -615,7 +616,7 @@ impl GameKernelOwner{
                                 advertised_window:65_535,ip_id:(pn as u16).wrapping_add(75),
                                 persona:peer_persona,
                             });
-                            next_seq[index]=next_seq[index].saturating_add(n as u64);
+                            next_seq[index]=next_seq[index].saturating_add(wire.len() as u64);
                             last_id[index]=Some(id.0);
                             true
                         });
@@ -709,7 +710,18 @@ impl GameKernelOwner{
                                 tx_sample_worker.observe(t.elapsed(),false);
                             }
                             match poll_result{
-                                Ok(0)=>break,
+                                Ok(0)=>{
+                                    // No encoder quantum is ready, but its
+                                    // preceding physical copies can still be
+                                    // due behind the 32-copy dispatch cap.
+                                    // Reuse this existing service slot only
+                                    // for already-due server Game4 copies.
+                                    let flush_now=MonoNs(start.elapsed().as_nanos()
+                                        .min(u128::from(u64::MAX)) as u64);
+                                    if server&&game.game4_copy_ready(flush_now){
+                                        flush(&mut game,flush_now);
+                                    }else{break}
+                                },
                                 Ok(_)=>{
                                     parity_ready=true;
                                     let flush_now=MonoNs(start.elapsed().as_nanos()
