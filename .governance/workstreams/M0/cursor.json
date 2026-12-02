@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2684,
-  "checkpoint_sha": "4253e051ff0d65f8eb56ccb94102bcf35b369356",
+  "sequence": 2685,
+  "checkpoint_sha": "4dc18a51d835da6bee145e6ba8eb4183b470fced",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2684 Game reserved delivery retirement race; small representative repair",
+  "current_task": "H2685 Windows native Game reserved delivery qualification",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact SOURCE 4253e051ff0d65f8eb56ccb94102bcf35b369356 run 46773804693; native x86 two deterministic pending delivery tests; 6 same-host jobs, Game2 Maximum GE5 upload, Game2 OFF GE5 upload, Game4 Maximum GE10 download, two independent replicas BCCB/CBBC, frozen H2683 Win both and Linux baseline, candidate current Linux. Verify actual source/GE/bytes/hash/EOF/Stop, commit failure and native owner Stop, CPU and ingress within runner. Preserve baseline failures. H2683 61/64 job success, 16 complete ZIP samples + one failed reviewed, rest not independently unpacked. Actual commit error enum unknown. After repair stable, actual Game UDP first-arrival comparison then full matrix. No outer/FEC/health timer changes or main merge.",
+  "next_action": "Collect exact SOURCE 4dc18a51d835da6bee145e6ba8eb4183b470fced run46786284454; 12 jobs, six scenes two independent replicas CBBC/BCCB: Game2 Max GE5 up, Game2 OFF GE5 up, Game4 Max GE10 down, Game4 Max GE20 down, Game2 Max GE5 down, Game4 OFF GE5 down. Frozen H2683 Win B, native current Win C, identical current Linux server both arms. Verify native Windows tests, actual sources, qdisc, crossed bytes/hash/EOF/Stop, per-job CPU/GiB and Game commit/ingress receipts. H2684 Linux scoped PASS; historical RST not reproduced, no throughput promotion. No full matrix until representative stable, UDP independent. No main merge.",
   "unverified": true,
-  "last_tested_source": "2edfe80d4c703d81fe119e96f17c0110191a0c98",
+  "last_tested_source": "4253e051ff0d65f8eb56ccb94102bcf35b369356",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2683-GAME-PLATFORM-REVIEW.json"
+    "docs/evidence/M0/20261202-H2684-GAME-RESERVED-DELIVERY-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261202-M0-H2683-GAME-PLATFORM-GRID.md",
-    "docs/devlog/M0/20261202-M0-H2684-GAME-RESERVED-DELIVERY.md"
+    "docs/devlog/M0/20261202-M0-H2684-GAME-RESERVED-DELIVERY.md",
+    "docs/devlog/M0/20261202-M0-H2685-GAME-WINDOWS-RESERVED-DELIVERY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2683 native builds pass, 61/64 jobs success, 62 ZIPs; independently reviewed 16 complete pairs plus actual Game2 Max GE5 failure, two no ZIP log404. Selected Win faster14/16, lower product CPU/GiB16/16; Game4 Max down low both. Failure real RST10054, server tun_commit_fail=1/tun_fail=0, early native owner stop, generic Go health90 label; exact commit error unknown. H2684 fixes deterministic pending delivery stale-after-sibling-retirement race, no window or FEC/health changes; native tests and 6 focused old/new same-host jobs pending. Archived oversized card, retained all historical content."
+  "partial_summary": "H2684 x86 native 384 core and 2 new pending-delivery tests PASS. Six independently verified ZIP CRC/API SHA256, 24 exact crossed hashes/EOF/Stop and zero server commit failures; B/C same Win, Linux old/new. No consistent throughput difference, historical failure not reproduced on baseline. Retain deterministic fix. H2685 user adds 3 scenes including Game4 Max GE20 down, six total two replicas and four-arm; isolate Windows product with same Linux server, no product source edit. ARM H2684 unrelated Normal/Fixed jobs status PASS only."
 }
