@@ -4,26 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2703,
-  "checkpoint_sha": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
+  "sequence": 2704,
+  "checkpoint_sha": "a25b1b7f7240bb2a5930f397edcb43f7586e952b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2703 exact H2700 load boundary; Game cold sender cancel correction",
+  "current_task": "H2704 scoped H2703 cold cancellation accepted; frozen Normal OFF severe GE20 kernel BBR reference",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review H2703 SOURCE 4c0a1e5f461f428df821d6d6cb0533ac540eaba8 run 46918933685 Windows actual Go regression TestH2702WindowsGameColdCancelWakesSender, paired Game2 OFF GE20 real cold Stop under impairment (90s app, 0/0.7s marker offsets; same Linux server frozen Win B/current C), exact app/UDP/Stop and trigger qualification. H2702 run46918701612 workflow parse failed no jobs. H2700 diagnostic removed, no queue growth. Preserve failures; do not assume candidate caused H2699 timeout. Normal OFF severe weak recovery and Auto gap still open. No outer TCP-like/TLS-like/TLS1.3/HOL changes, no main merge.",
+  "next_action": "Review exact H2704 fixture a25b1b7f7240bb2a5930f397edcb43f7586e952b ARM reference run not yet indexed (A bare BBR/B frozen H2703 aarch64 run46918933685 artifact15625937276, reverse order second runner). Inspect raw actual app bytes/hash/EOF and failures, actual UDP offer/nested sequence sets, qdisc actual loss/seed/route/kernel cc and mss, B native owner Stop and Middle BBR1 info. Same 360s static GE20/400ms/50ms TCP25M each +UDP5M; not matched exact loss sequence or physical or CPU parity. No new product change; if bare similarly collapses avoid tuning; if materially better isolate difference in actual loss/recovery before patch. Auto gap and H2699 historic Game2 Stop25s remain open; no main merge.",
   "unverified": true,
-  "last_tested_source": "98fffe5bf0885642774129bec3d36b6f4ae79e3b",
+  "last_tested_source": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json"
+    "docs/evidence/M0/20261202-H2703-COLD-CANCEL-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json",
-    "docs/evidence/M0/20261202-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY-RESULT.json",
-    "docs/devlog/M0/20261202-M0-H2702-COLD-CANCEL.md",
-    "docs/devlog/M0/20261202-M0-H2703-COLD-CANCEL-WORKFLOW.md"
+    "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json",
+    "docs/devlog/M0/20261202-M0-H2704-NORMAL-GE20-REFERENCE.md",
+    "docs/devlog/M0/20261201-M0-H2664-BBR1-SAVED-WINDOW-INTERNET.md",
+    "docs/evidence/M0/20261201-H2673-H2674-FROZEN-BBR-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2700 both ZIP CRC/SHA256 matched; 4/4 exact TCP/hash/EOF, UDP sets and Stop. 5M each TCP/5M UDP roundtrip 2/56213 and0/55869, full0; 25M each missing982/541, full934/499, down11.106/14.637M. Recovery 210/139 episodes max22.978/27.612ms; not owner pause. Both CPU skipped. Record scoped capacity, remove probe. H2702 existing pump parent cancellation calls existing assoc.Close to wake original Sender stuck on snapshot deadline; regression and product unverified. H2703 corrected workflow literal replacement after parse error. H2701 governance PASS. No broad promotion."
+  "partial_summary": "H2703 source/maintenance/checkpoint governance PASS; native x86/ARM+Windows build PASS, actual Go withheld-ACK cold cancel test 0.05s PASS. 2 ZIP SHA256+CRC verified, four exact TCP/hash/EOF and UDP sequence sets/offers plus bilateral Stop. C/B 0.625/0.609s and B/C0.766/0.734s; candidate add/remove and joined Stop. Baseline also passes, no proof historical H2699 25s timeout resolved. Retain specific cancel correctness change. H2704 test-only native frozen reference A bare kernel BBR vs B existing H2703 Normal OFF, no product changes. Game4 high-load capacity and Auto gap remain documented; no broad promotion."
 }
