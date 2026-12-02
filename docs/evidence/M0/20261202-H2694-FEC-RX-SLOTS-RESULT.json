@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "f67641de2b638cbbd098df19c6b76a9ce3c7a35c",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run_id": 46850295317,
+  "scope": "Six ZIPs independently CRC/API SHA256 verified, 12 MEASURED_EXACT crossed TCP bytes/hash/EOF and bilateral Stop, exact UDP sequence sets. Native x86/ARM and governance pass. Windows20d18e53 frozen both arms, Linux B a9ccdb8 and C f67641de. GE20 400ms/50ms/90s UDP5M TCP25M each direction. Two MATCHED_9V45, four SKIPPED_CPU. No physical/Windows candidate/rotation qualification.",
+  "columns": [
+    "artifact_id",
+    "sha256",
+    "mode",
+    "replica",
+    "cpu_gate",
+    "arms_B_then_C"
+  ],
+  "arm_columns": [
+    "udp_sent",
+    "up_missing",
+    "conditional_down_missing",
+    "tcp_aggregate_mbps",
+    "combined_cpu_s_per_outer_gib",
+    "combined_cpu_s_per_business_gib",
+    "linux_cpu_s_per_outer_gib",
+    "linux_cpu_s",
+    "linux_shared_tun_queue_full"
+  ],
+  "rows": [
+    [
+      15587904965,
+      "0c098d63c130a31564ae07c1cf76879c44a0624319ce282553168ed4745d0d1c",
+      "fixed",
+      1,
+      "MATCHED_9V45",
+      [
+        [
+          56226,
+          594,
+          587,
+          49.88924565,
+          40.74657589,
+          111.00670628,
+          25.46288754,
+          36.34,
+          0
+        ],
+        [
+          56225,
+          517,
+          424,
+          49.95527488,
+          38.71570208,
+          105.6296027,
+          24.186983,
+          34.57,
+          0
+        ]
+      ]
+    ],
+    [
+      15588722937,
+      "607b29e21e50a8c4964c0c0eb5fae0cf06d006966be92195733ed90b4322b798",
+      "fixed",
+      2,
+      "SKIPPED_CPU",
+      [
+        [
+          56220,
+          463,
+          482,
+          49.93243488,
+          74.83596312,
+          202.92332285,
+          46.68783457,
+          66.32,
+          0
+        ],
+        [
+          56230,
+          520,
+          547,
+          49.920776,
+          72.71413866,
+          197.89339858,
+          45.98406164,
+          65.56,
+          1
+        ]
+      ]
+    ],
+    [
+      15588622518,
+      "caefb13edfe53f7fcc53e2ed5f5b2353fb8feaee729a1ffca27e47ff5b7634be",
+      "auto",
+      1,
+      "SKIPPED_CPU",
+      [
+        [
+          56240,
+          1133,
+          895,
+          47.51225365,
+          60.73710878,
+          146.46313876,
+          37.74355917,
+          47.68,
+          26
+        ],
+        [
+          56058,
+          1070,
+          931,
+          49.93474539,
+          59.15411572,
+          142.82789701,
+          36.77046239,
+          46.51,
+          0
+        ]
+      ]
+    ],
+    [
+      15588009189,
+      "e8fe7888b1938ef0463edd3bf1e9d9adee65f4891f118a8b5a6e69283266aa37",
+      "auto",
+      2,
+      "SKIPPED_CPU",
+      [
+        [
+          56224,
+          854,
+          1176,
+          49.30314987,
+          61.94818666,
+          150.33460562,
+          37.07216097,
+          47.13,
+          0
+        ],
+        [
+          55985,
+          1127,
+          1337,
+          50.01567008,
+          61.33498275,
+          147.99621578,
+          37.79937413,
+          47.78,
+          0
+        ]
+      ]
+    ],
+    [
+      15587649791,
+      "06fc1aa92882fb0c468a910956cc1cf7c2b25f0760cce23dd0e10a77169c22dc",
+      "game4fixed",
+      1,
+      "MATCHED_9V45",
+      [
+        [
+          56203,
+          6,
+          81,
+          42.35391637,
+          35.45725621,
+          388.88321353,
+          26.05348196,
+          131.99,
+          50
+        ],
+        [
+          56143,
+          4,
+          105,
+          38.80540693,
+          37.54367231,
+          415.19805525,
+          27.75355208,
+          135.63,
+          82
+        ]
+      ]
+    ],
+    [
+      15589028373,
+      "0115e52942dc5cd7a21cbe9cf1bff8dd46d9e2deef8868fd35962fd7a149fec1",
+      "game4fixed",
+      2,
+      "SKIPPED_CPU",
+      [
+        [
+          55445,
+          15,
+          1279,
+          30.56236928,
+          63.23075319,
+          754.48263249,
+          46.51003962,
+          195.58,
+          1208
+        ],
+        [
+          56082,
+          3,
+          1302,
+          32.33162539,
+          60.39208125,
+          722.41602905,
+          43.81598766,
+          193.83,
+          1261
+        ]
+      ]
+    ]
+  ],
+  "ge_model": {
+    "p_good_to_bad": 0.0710714286,
+    "r_bad_to_good": 0.25,
+    "loss_good": 0.001,
+    "loss_bad": 0.9,
+    "k": 16,
+    "r": 20,
+    "residual_source_fraction": 0.008172761586135367,
+    "method": "Stationary initial state; DP (GE state,total lost,sources lost), transition then Bernoulli emission each of 36 consecutive symbols; sum probability*sources_lost/16 where total lost>20. No short groups/interleaving/local drops/deadline. IID comparison 0.000000290357 fraction."
+  },
+  "decision": "Retain H2694 as experiment base (5/6 combined CPU/outer down, Fixed both improved CPU, Game4 matched R1 regressed; Auto UDP mixed). Not blanket performance qualification. Fixed residual on same scale as ideal consecutive GE group. Game4 outbound queue counts track down missing across both arms; exact sequence intersection unknown."
+}

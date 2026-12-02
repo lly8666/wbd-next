@@ -208,6 +208,7 @@ def guest():
         os.environ["WBD_GAME_TX_SAMPLE"]="1"
         os.environ["WBD_GAME_RX_LOCK_SAMPLE"]="1"
     if TURN_PAIR:os.environ["WBD_GAME_TX_SAMPLE"]="1"
+    if PROFILE_SCREEN=="udp-drop-seq":os.environ["WBD_TEST_SHARED_TUN_UDP_DROP_SEQ"]="1"
     original_start,original_close=b.start,b.close
     def route_snapshot(path):
         host=os.environ["WBD_W3_HOST"]
@@ -267,6 +268,14 @@ def guest():
                 if l.startswith("{"):peers.append(json.loads(l))
         result=original_close()
         result["peers"]=peers
+        if PROFILE_SCREEN=="udp-drop-seq":
+            lines=(folder/"server.log").read_text(errors="replace").splitlines()
+            matches=[re.search(r"M0_SHARED_TUN_TEST_UDP_DROP_IDS incoming=(\[[0-9, ]*\]) evicted=(\[[0-9, ]*\])",l) for l in lines]
+            matches=[m for m in matches if m]
+            result["shared_tun_test_udp_drop_ids"]={
+                "receipt_present":bool(matches),
+                "incoming":[seq for m in matches for seq in json.loads(m.group(1))],
+                "evicted":[seq for m in matches for seq in json.loads(m.group(2))]}
         if boundary is not None:result["tun_udp_boundary"]=boundary
         save(b.EXPORT/folder.name/"batch-peer-result.json",result)
         return result
