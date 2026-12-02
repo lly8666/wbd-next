@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2693,
-  "checkpoint_sha": "a9ccdb8b4f4808298306372cc8f97e9180fff986",
+  "sequence": 2694,
+  "checkpoint_sha": "f67641de2b638cbbd098df19c6b76a9ce3c7a35c",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2693 shared FEC retired first systematic delivery; H2691 clock retained scoped partial",
+  "current_task": "H2694 direct fixed FEC RX symbol slots and decode-ready refs; H2693 correctness retained",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact H2693 SOURCE a9ccdb8b4f4808298306372cc8f97e9180fff986 run46836321606 native x86/ARM FEC live RX tests and two counterbalanced Normal Fixed Maximum / Game4 Maximum 90s static GE20/400ms/50ms pairs. Both-arm frozen Win20d18e53, Linux B b0c36bad artifact15581366395 vs C new. Verify actual UDP sequences/TCP/hash/EOF/Stop, CPU/outer and business, existing FEC/queue receipts. Also collect H2691 job143298828889 terminal result if any (still WSL import at review); no duplicate dispatch. Auto and Windows changed decoder runtime, rotations/physical remain unverified. No main merge.",
+  "next_action": "Collect exact H2694 SOURCE f67641de2b638cbbd098df19c6b76a9ce3c7a35c run46850295317 native x86/ARM FEC regressions plus Normal Fixed, Auto, Game4 Maximum two counterbalanced static GE20/400ms/50ms/90s UDP5M and TCP25M each direction. Both-arm frozen Win20d18e53, Linux B a9ccdb8 artifact15581319368 vs C new. Inspect exact UDP set differences, crossed TCP bytes/hash/EOF/Stop, actual CPU/outer/business and RSS, actual FEC/queue/Auto policy receipts. Keep only if joint evidence supports; no all-mode/physical promotion. H2691 old WSL job ended failure with no business and 404 log, no duplicate dispatch. Next structural study TX service and Common FEC lifecycle without changing outer/cold protocol.",
   "unverified": true,
-  "last_tested_source": "b0c36bad11de9a2442fdee5f9ba73fec55eab5ec",
+  "last_tested_source": "a9ccdb8b4f4808298306372cc8f97e9180fff986",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2691-GAME-FEC-RX-OWNER-CLOCK-PARTIAL.json"
+    "docs/evidence/M0/20261202-H2693-FEC-RETIRED-SYSTEMATIC-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/architecture/FEC_V2_BALANCED.md",
-    "docs/devlog/M0/20261202-M0-H2691-GAME-FEC-RX-OWNER-CLOCK.md",
-    "docs/devlog/M0/20261202-M0-H2693-FEC-RETIRED-SYSTEMATIC.md"
+    "docs/devlog/M0/20261202-M0-H2693-FEC-RETIRED-SYSTEMATIC.md",
+    "docs/devlog/M0/20261202-M0-H2694-FEC-RX-FIXED-SYMBOL-SLOTS.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2691 native both ISA PASS, three complete pairs with exact UDP accounting and both Stop. Game2 invalid915→304/655→365 TCP up, UDP mixed; Game4 invalid69324→67966 UDP172→152, TCP and CPU slightly worse. Fourth still WSL import no business. H2692 governance PASS. H2693 implements original FEC design late first systematic after heavy retirement via existing retired index delivery mask/known k; no lifetime/queue/wire change, new source unverified. Normal Fixed and Game4 measured, Auto common code runtime pending."
+  "partial_summary": "H2693 both ISA and 4 paired jobs success, 8 exact crossed TCP/hash/EOF/Stop and UDP set receipts. Fixed up669→588/776→582, roundtrip1452→1169/1221→1150, CPU/outer slight increase. Game4 roundtrip379→404/592→802, CPU/outer slightly lower, no joint gain. Retain original late source correctness. All CPU gates skipped; H2691 WSL final failure no app. H2694 direct source[16]/parity[20] slots, no per-symbol ref Vec until decode ready, same wire/expiry/order. New exact SOURCE unverified."
 }
