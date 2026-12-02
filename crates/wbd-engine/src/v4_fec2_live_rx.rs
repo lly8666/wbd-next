@@ -73,7 +73,7 @@ pub(crate) struct Fec2LiveRx {
     opener:Option<ReplayProtectedLaneRx>,
     rs:Rs16,budget:usize,stopped:bool,backend:BackendChoice,
     highest_block:u64,
-    blocks:BTreeMap<u64,LiveBlock>,retired:BTreeSet<u64>,
+    blocks:BTreeMap<u64,LiveBlock>,retired:BTreeMap<u64,(u16,Option<u8>)>,
     // One (last genuine receive ns, block id) entry per live block.
     // O(log n) update / amortized oldest-only expiration at 350Mbps.
     touched_order:BTreeSet<(u64,u64)>,
@@ -107,7 +107,7 @@ impl Fec2LiveRx{
         if budget<32||budget>2048{return Err(ReceiveError::Invalid)}
         Ok(Self{credential:verified,opener:None,rs:Rs16::new(),budget,
             stopped:false,backend:BackendChoice::default(),
-            highest_block:0,blocks:BTreeMap::new(),retired:BTreeSet::new(),
+            highest_block:0,blocks:BTreeMap::new(),retired:BTreeMap::new(),
             touched_order:BTreeSet::new(),stored:0,evicted:0,
             capacity_report:Fec2RxCapacityReport::default()})
     }
@@ -134,7 +134,7 @@ impl Fec2LiveRx{
         if let Some(block)=self.blocks.remove(&id){
             self.touched_order.remove(&(block.touched.0,id));
             self.stored=self.stored.saturating_sub(block.bytes);
-            self.retired.insert(id);
+            self.retired.insert(id,(block.delivered,block.actual_k));
             self.evicted=self.evicted.saturating_add(1);
             match reason{
                 0=>self.capacity_report.evicted_age+=1,
@@ -147,7 +147,7 @@ impl Fec2LiveRx{
         let floor=self.highest_block.saturating_sub(BLOCK_REORDER_SPAN);
         // Both indices are ordered. Work proportional to actually expired
         // blocks, not to all cached blocks per one received packet.
-        while let Some(&id)=self.retired.first(){
+        while let Some((&id,_))=self.retired.first_key_value(){
             if id>=floor{break}
             self.retired.pop_first();
         }
@@ -206,18 +206,20 @@ impl Fec2LiveRx{
         if id==0||id<self.highest_block.saturating_sub(BLOCK_REORDER_SPAN){
             return Err(ReceiveError::Invalid)
         }
-        if self.retired.contains(&id){
-            self.capacity_report.invalid_retired+=1;
-            return Err(ReceiveError::Invalid)
+        if !self.retired.contains_key(&id){
+            self.highest_block=self.highest_block.max(id);
+            self.retire(now);
         }
-        self.highest_block=self.highest_block.max(id);
-        self.retire(now);
-        // The current unique authenticated symbol can itself advance the
-        // monotonic clock beyond the previous block's absolute lifetime.
-        // retire() may have JUST evicted this same identity above. Never
-        // recreate it as a fresh FEC block and redeliver a source from a
-        // delayed parity (or a separately authenticated late source).
-        if self.retired.contains(&id){
+        // Retirement releases RS workspace, not first systematic delivery.
+        // Keep the existing bounded identity's delivery mask and known k.
+        // Also covers retirement triggered by this very receive turn.
+        if let Some((delivered,actual_k))=self.retired.get_mut(&id){
+            if kind==2 && *delivered & (1u16<<index)==0 &&
+                !actual_k.is_some_and(|k|index>=k){
+                *delivered|=1u16<<index;
+                return Ok(vec![FirstDelivery{block_id:id,index,
+                    recovered:false,frame:body.to_vec()}])
+            }
             self.capacity_report.invalid_retired+=1;
             return Err(ReceiveError::Invalid)
         }
@@ -463,6 +465,44 @@ mod tests {
             MonoNs(MAX_BLOCK_AGE_NS+4)).unwrap().len(),1);
         rx.stop();
         assert_eq!(rx.stored_bytes(),0);
+    }
+    #[test]
+    fn m0_fec2_live_rx_retired_unseen_systematic_delivers_without_reopening(){
+        let suite=RecordSuite::ChaCha20Poly1305;
+        let mut tx=LaneTxCrypto::new_for_suite(keys(),1400,suite).unwrap();
+        let mut rx=Fec2LiveRx::from_original_owner(
+            epoch(),opened(suite),1400).unwrap();
+        let frames=[vec![0x11u8;128],vec![0x22u8;128],vec![0x33u8;128]];
+        let refs=frames.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let repair=Rs16::new().encode_owned(7,&refs,fec_v2::Profile::Maximum,
+            0,1,1369,BackendChoice::Scalar).unwrap().0.remove(0);
+        let source=|i:usize|fec_v2::source_owned(7,i as u8,&frames[i],1369).unwrap();
+        assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&source(0)),
+            MonoNs(1)).unwrap().len(),1);
+        assert!(rx.consume(epoch(),&mut seal(&mut tx,3,&repair),
+            MonoNs(2)).unwrap().is_empty());
+        let late=MAX_BLOCK_AGE_NS+3;
+        let out=rx.consume(epoch(),&mut seal(&mut tx,2,&source(1)),MonoNs(late)).unwrap();
+        assert_eq!(out,vec![FirstDelivery{block_id:7,index:1,
+            recovered:false,frame:frames[1].clone()}]);
+        assert_eq!(rx.active_blocks(),0);
+        assert_eq!(rx.stored_bytes(),0);
+        assert_eq!(rx.evicted_blocks(),1);
+        for i in [0,1]{
+            assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&source(i)),
+                MonoNs(late+1)),Err(ReceiveError::Invalid));
+        }
+        assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,3,&repair),
+            MonoNs(late+2)),Err(ReceiveError::Invalid));
+        let out=rx.consume(epoch(),&mut seal(&mut tx,2,&source(2)),
+            MonoNs(late+3)).unwrap();
+        assert_eq!(out[0].frame,frames[2]);
+        assert_eq!(rx.active_blocks(),0);
+        assert_eq!(rx.stored_bytes(),0);
+        let invalid=fec_v2::source_owned(7,3,&frames[0],1369).unwrap();
+        assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&invalid),
+            MonoNs(late+4)),Err(ReceiveError::Invalid));
+        rx.stop();
     }
     #[test]
     fn m0_fec2_350mbps_bounded_touch_index_retirement_no_full_scan(){
