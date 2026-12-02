@@ -4,8 +4,8 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2691,
-  "checkpoint_sha": "b0c36bad11de9a2442fdee5f9ba73fec55eab5ec",
+  "sequence": 2692,
+  "checkpoint_sha": "0352fa2d74166957b4552127cfadbd38be5dcd11",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "H2691 Linux Game FEC shared decoder owner clock; H2690 copy candidate withdrawn",
@@ -20,8 +20,9 @@
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/devlog/M0/20261202-M0-H2690-GAME-FEC-RX-SYMBOL-COPY.md",
-    "docs/devlog/M0/20261202-M0-H2691-GAME-FEC-RX-OWNER-CLOCK.md"
+    "docs/devlog/M0/20261202-M0-H2691-GAME-FEC-RX-OWNER-CLOCK.md",
+    "docs/devlog/M0/20261202-M0-H2691-FEATURE-CARD-FORMAT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2690 x86/ARM PASS; 3 valid business pairs with exact UDP set accounting/MEASURED_EXACT and both Stops, 1 Game4 preflight 1147/1250 no traffic. Game2 mixed; Game4 only pair UDP1250→1750 missing and CPU/outerGiB58.22→61.52, no joint benefit. Product copy removal restored exact prior files; H2691 moves existing time sample inside Linux shared FEC owner mutex, no outer/codec change, candidate unverified. Normal H2688 matched 90s Fixed roundtrip 2.53/2.15% Win/Linux; Auto H2686 unmatched offer and Stop failure, no physical claim."
+  "partial_summary": "H2690 x86/ARM PASS; 3 valid business pairs with exact UDP set accounting/MEASURED_EXACT and both Stops, 1 Game4 preflight 1147/1250 no traffic. Game2 mixed; Game4 only pair UDP1250→1750 missing and CPU/outerGiB58.22→61.52, no joint benefit. Product copy removal restored exact prior files; H2691 moves existing time sample inside Linux shared FEC owner mutex, no outer/codec change, candidate unverified. Normal H2688 matched 90s Fixed roundtrip 2.53/2.15% Win/Linux; Auto H2686 unmatched offer and Stop failure, no physical claim. H2691 feature gate failed because pretty serialization exceeded 16KiB; restored identical parsed card content compact 16224 bytes; product SOURCE remains b0c36bad, no redispatch."
 }
