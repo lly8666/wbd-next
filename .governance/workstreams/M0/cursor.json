@@ -4,25 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2701,
-  "checkpoint_sha": "98fffe5bf0885642774129bec3d36b6f4ae79e3b",
+  "sequence": 2703,
+  "checkpoint_sha": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2700 accept H2699 actual lifecycle results; temporary exact Game4 queue recovery measurement",
+  "current_task": "H2703 exact H2700 load boundary; Game cold sender cancel correction",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review H2700 SOURCE 98fffe5bf0885642774129bec3d36b6f4ae79e3b run46908286967 dual ISA native and two counterbalanced static Game4 Maximum GE20 90s pairs. Same Linux SOURCE and frozen Win20d18e53 both arms; TCP5 vs25 Mbps each direction, UDP5M, no rotation. Check actual source, offers, crossed TCP hash/EOF, both Stop, UDP sets, route queue full→successful handoff count/total/max/hist/open, parity/copy/outer/CPU. Do not treat measured interval as owner pause. Remove temporary probe after diagnosis. P0 Normal severe loss and Win Game2 cold candidate Stop timeout still open; Auto Linux gap5.2166s. Use original receipts to isolate cancellation before any change; no timeout, TLS, outer or HOL changes. No main merge.",
+  "next_action": "Review H2703 SOURCE 4c0a1e5f461f428df821d6d6cb0533ac540eaba8 run 46918933685 Windows actual Go regression TestH2702WindowsGameColdCancelWakesSender, paired Game2 OFF GE20 real cold Stop under impairment (90s app, 0/0.7s marker offsets; same Linux server frozen Win B/current C), exact app/UDP/Stop and trigger qualification. H2702 run46918701612 workflow parse failed no jobs. H2700 diagnostic removed, no queue growth. Preserve failures; do not assume candidate caused H2699 timeout. Normal OFF severe weak recovery and Auto gap still open. No outer TCP-like/TLS-like/TLS1.3/HOL changes, no main merge.",
   "unverified": true,
-  "last_tested_source": "f64c3774875848d1ba2cd380b26d55e418b38628",
+  "last_tested_source": "98fffe5bf0885642774129bec3d36b6f4ae79e3b",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json"
+    "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/architecture/FEC_V2_BALANCED.md",
-    "docs/devlog/M0/20261202-M0-H2700-QUEUE-RECOVERY.md",
-    "docs/evidence/M0/20261202-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY-RESULT.json"
+    "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json",
+    "docs/evidence/M0/20261202-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY-RESULT.json",
+    "docs/devlog/M0/20261202-M0-H2702-COLD-CANCEL.md",
+    "docs/devlog/M0/20261202-M0-H2703-COLD-CANCEL-WORKFLOW.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2699 five ZIP CRC/API SHA256 verified, all10 exact UDP sequence accounting/offers, 6 exact TCP, 5 full product/9 joined both Stop. Normal static/rotate four incomplete, Linux static ingress full zero and BBR low Recovery; Win Game2 exact TCP but Stop25s after candidate add; Auto Linux UDP5.2166s gap; Game4 Win down3205 missing queue3076 vs Linux down60 queue30. No broad pass. Catalog 16491>16384 game-fixed-fec archived and compacted (11826). H2700 diagnostic source pushed, current CI in_progress; no product behavior fix, no new scheduler/controller, no protocol changes. H2700 source catalog size corrected, source governance/maintenance fail on stale H2699 multi-SOURCE evidence refs; H2701 cursor only retains exact last_tested_source receipt, older evidence context only. No test/rule change or product rerun."
+  "partial_summary": "H2700 both ZIP CRC/SHA256 matched; 4/4 exact TCP/hash/EOF, UDP sets and Stop. 5M each TCP/5M UDP roundtrip 2/56213 and0/55869, full0; 25M each missing982/541, full934/499, down11.106/14.637M. Recovery 210/139 episodes max22.978/27.612ms; not owner pause. Both CPU skipped. Record scoped capacity, remove probe. H2702 existing pump parent cancellation calls existing assoc.Close to wake original Sender stuck on snapshot deadline; regression and product unverified. H2703 corrected workflow literal replacement after parse error. H2701 governance PASS. No broad promotion."
 }
