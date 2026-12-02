@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
+  "run_id": 46918933685,
+  "result": "SCOPED_FUNCTIONAL_PASS",
+  "artifact_verified": true,
+  "scope": "Both original business ZIPs CRC/API SHA256 verified, 4/4 crossed TCP bytes/hash/EOF and nested UDP sequences, offers qualified, both Stop, candidate marker before TLS completion. Same Linux source, frozen Win B vs current C; both native ISAs and Windows build plus TestH2702WindowsGameColdCancelWakesSender 0.05s PASS. R1 CPU MATCHED_9V45 R2 SKIPPED_CPU; no performance claim. Baseline also exits, H2699 25s timeout not reproduced. No proof actual sender wait reached in product trigger; unit specifically withholds ACK.",
+  "columns": [
+    "arm",
+    "stop_elapsed_s",
+    "trigger_delay_s",
+    "rotation_promoted",
+    "rotation_retired",
+    "udp_sent",
+    "up_missing",
+    "origin_echo_missing",
+    "down_missing",
+    "actual_udp_offer_mbps",
+    "tcp_up_mbps",
+    "tcp_down_mbps",
+    "client_sent",
+    "client_received",
+    "udp_max_gap_s"
+  ],
+  "artifacts": [
+    {
+      "id": 15629130283,
+      "sha256": "832d1068be17fd78ab37850e974ec02bb5792111b8fcabdd9d4de2f8b33046d2",
+      "cpu_gate": "MATCHED_9V45",
+      "rows": [
+        [
+          "C",
+          0.625,
+          0,
+          1,
+          1,
+          56232,
+          6987,
+          0,
+          5613,
+          4.9984,
+          25.708136,
+          25.739218,
+          281214976,
+          281280512,
+          0.3298775
+        ],
+        [
+          "B",
+          0.609,
+          0,
+          3,
+          3,
+          56241,
+          6781,
+          0,
+          5688,
+          4.9992,
+          6.785645,
+          20.547605,
+          94175232,
+          253952000,
+          0.3355105
+        ]
+      ]
+    },
+    {
+      "id": 15627752045,
+      "sha256": "86f2cd9a544c6e6d656b4a3c4fd6150dfc0f8d5b0a5116d7b09907ec52ce2e9d",
+      "cpu_gate": "SKIPPED_CPU",
+      "rows": [
+        [
+          "B",
+          0.766,
+          0.7,
+          3,
+          3,
+          56196,
+          6159,
+          0,
+          4558,
+          4.9952,
+          26.494567,
+          23.209386,
+          281214976,
+          272236544,
+          0.339666
+        ],
+        [
+          "C",
+          0.734,
+          0.7,
+          3,
+          3,
+          55921,
+          5705,
+          0,
+          4424,
+          4.970756,
+          25.914052,
+          25.088031,
+          281214976,
+          281280512,
+          0.3404551
+        ]
+      ]
+    }
+  ],
+  "decision": "Retain existing-association cancel correctness fix with named regression PASS and actual scoped Stop PASS. Do not claim prior H2699 specific timeout fixed or steady-state performance win. All four log candidate add then remove, context canceled, joined native owner Stop and disconnected; no new cold TLS completion before trigger. Normal OFF severe loss and Auto continuity open."
+}
