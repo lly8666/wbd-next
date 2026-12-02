@@ -4,7 +4,7 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2700,
+  "sequence": 2701,
   "checkpoint_sha": "98fffe5bf0885642774129bec3d36b6f4ae79e3b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
@@ -15,14 +15,14 @@
   "unverified": true,
   "last_tested_source": "f64c3774875848d1ba2cd380b26d55e418b38628",
   "evidence_refs": [
-    "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json",
-    "docs/evidence/M0/20261202-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY-RESULT.json"
+    "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/architecture/FEC_V2_BALANCED.md",
-    "docs/devlog/M0/20261202-M0-H2700-QUEUE-RECOVERY.md"
+    "docs/devlog/M0/20261202-M0-H2700-QUEUE-RECOVERY.md",
+    "docs/evidence/M0/20261202-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2699 five ZIP CRC/API SHA256 verified, all10 exact UDP sequence accounting/offers, 6 exact TCP, 5 full product/9 joined both Stop. Normal static/rotate four incomplete, Linux static ingress full zero and BBR low Recovery; Win Game2 exact TCP but Stop25s after candidate add; Auto Linux UDP5.2166s gap; Game4 Win down3205 missing queue3076 vs Linux down60 queue30. No broad pass. Catalog 16491>16384 game-fixed-fec archived and compacted (11826). H2700 diagnostic source pushed, current CI in_progress; no product behavior fix, no new scheduler/controller, no protocol changes."
+  "partial_summary": "H2699 five ZIP CRC/API SHA256 verified, all10 exact UDP sequence accounting/offers, 6 exact TCP, 5 full product/9 joined both Stop. Normal static/rotate four incomplete, Linux static ingress full zero and BBR low Recovery; Win Game2 exact TCP but Stop25s after candidate add; Auto Linux UDP5.2166s gap; Game4 Win down3205 missing queue3076 vs Linux down60 queue30. No broad pass. Catalog 16491>16384 game-fixed-fec archived and compacted (11826). H2700 diagnostic source pushed, current CI in_progress; no product behavior fix, no new scheduler/controller, no protocol changes. H2700 source catalog size corrected, source governance/maintenance fail on stale H2699 multi-SOURCE evidence refs; H2701 cursor only retains exact last_tested_source receipt, older evidence context only. No test/rule change or product rerun."
 }
