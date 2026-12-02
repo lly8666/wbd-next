@@ -52,7 +52,7 @@ def paced_wait():
     finally:k.CloseHandle(timer)
 def client(host,local,port,seconds):
     sent={};received={};duplicates=0;bad=0;errors=collections.Counter();end=threading.Event()
-    start=time.monotonic();wall=time.time()
+    start=time.perf_counter();wall=time.time()
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s,paced_wait() as wait:
         s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,1024*1024)
         s.bind((local,0));s.connect((host,port));s.settimeout(.1)
@@ -63,7 +63,7 @@ def client(host,local,port,seconds):
                 try:packet=s.recv(2048)
                 except socket.timeout:continue
                 except OSError as e:errors["rx:"+repr(e)]+=1;time.sleep(.01);continue
-                now=time.monotonic()
+                now=time.perf_counter()
                 if len(packet)!=SIZE or packet[8:]!=BODY:bad+=1;continue
                 seq=struct.unpack_from("!Q",packet)[0]
                 if seq in received:duplicates+=1
@@ -72,17 +72,17 @@ def client(host,local,port,seconds):
         due=start;seq=0
         try:
             while True:
-                now=time.monotonic()
+                now=time.perf_counter()
                 if now>=start+seconds:break
                 if now<due:wait(due-now);continue
-                at=time.monotonic()
+                at=time.perf_counter()
                 try:
                     if s.send(struct.pack("!Q",seq)+BODY)==SIZE:sent[seq]=at
                     else:errors["short UDP send"]+=1
                 except OSError as e:errors["tx:"+repr(e)]+=1
                 seq+=1
                 # Pace real accepted offers; never catch up with a late burst.
-                due=max(due+1/PPS,time.monotonic())
+                due=max(due+1/PPS,time.perf_counter())
             time.sleep(3)
         finally:end.set();worker.join()
     valid=set(sent)&set(received);rtt=sorted((received[i]-sent[i])*1000 for i in valid)
@@ -92,13 +92,14 @@ def client(host,local,port,seconds):
         ids={i for i,at in sent.items() if a<=at-start<a+30}
         windows.append({"start_s":a,"sent":len(ids),"echoed":len(ids&valid),"missing":len(ids-valid)})
     return {"kind":"udp-client","host":host,"local":addr,"window_start_unix":wall,"seconds":seconds,
-            "actual_elapsed_s":time.monotonic()-start,"target_mbps":PPS*SIZE*8/1e6,
+            "actual_elapsed_s":time.perf_counter()-start,"target_mbps":PPS*SIZE*8/1e6,
             "attempted":seq,"sent":len(sent),"received":len(valid),"missing":len(sent)-len(valid),
             "sent_ranges":ranges(sent),"received_ranges":ranges(received),"outside":len(set(received)-set(sent)),
             "bad":bad,"duplicates":duplicates,"errors":dict(errors),"loss_pct":100*(len(sent)-len(valid))/len(sent) if sent else None,
             "actual_offer_mbps":len(sent)*SIZE*8/seconds/1e6,
             "offer_qualified":.95*PPS*seconds<=len(sent)<=1.05*PPS*seconds,
-            "pacer":"high-resolution-waitable-timer" if sys.platform=="win32" else "monotonic-sleep","rtt_ms":{str(q):quantile(q) for q in (.5,.95,.99)},
+            "pacer":"high-resolution-waitable-timer" if sys.platform=="win32" else "high-resolution-perf-counter-sleep",
+            "clock":vars(time.get_clock_info("perf_counter")),"rtt_ms":{str(q):quantile(q) for q in (.5,.95,.99)},
             "windows":windows,**timing(list(received.values()),start,seconds)}
 def origin(host,port):
     stop=False
@@ -114,7 +115,7 @@ def origin(host,port):
             try:packet,peer=s.recvfrom(2048)
             except socket.timeout:continue
             except OSError as e:errors["rx:"+repr(e)]+=1;continue
-            now=time.monotonic()
+            now=time.perf_counter()
             if len(packet)!=SIZE or packet[8:]!=BODY:bad+=1;continue
             seq=struct.unpack_from("!Q",packet)[0];peers.add(peer)
             if seq in seen:duplicates+=1
@@ -132,11 +133,25 @@ def origin(host,port):
 def pair(c,s):
     sent=expand(c["sent_ranges"]);seen=expand(s["seen_ranges"]);echo=expand(s["echoed_ranges"]);rx=expand(c["received_ranges"])
     return {"up_missing":len(sent-seen),"origin_echo_failed":len(seen-echo),"down_missing":len(echo-rx),
-            "roundtrip_missing":len(sent-rx),"unexpected_at_origin":len(seen-sent),"unexpected_at_client":len(rx-echo),
+            "roundtrip_missing":len(sent-rx),
+            "up_loss_pct":100*len(sent-seen)/len(sent) if sent else None,
+            "down_loss_pct_conditional":100*len(echo-rx)/len(echo) if echo else None,
+            "roundtrip_loss_pct":100*len(sent-rx)/len(sent) if sent else None,
+            "unexpected_at_origin":len(seen-sent),"unexpected_at_client":len(rx-echo),
             "exact_sequence_accounting":seen<=sent and echo<=seen and rx<=echo and
                 len(sent)==c["sent"] and len(seen)==s["count"] and len(echo)==s["echoed"] and len(rx)==c["received"],
             "same_origin_socket":len(s["peers"])==1}
 if __name__=="__main__":
+    if sys.argv[1:]==["pacer-check"]:
+        start=time.perf_counter();due=start;n=0
+        with paced_wait() as wait:
+            while time.perf_counter()-start<2:
+                now=time.perf_counter()
+                if now<due:wait(due-now);continue
+                n+=1;due=max(due+1/PPS,time.perf_counter())
+        print(json.dumps({"clock":vars(time.get_clock_info("perf_counter")),"monotonic":vars(time.get_clock_info("monotonic")),"sent_slots":n,"expected":PPS*2}),flush=True)
+        assert .95*PPS*2<=n<=1.05*PPS*2,"fixture pacing preflight outside 5%"
+        raise SystemExit(0)
     role,host,port=sys.argv[1],sys.argv[2],int(sys.argv[3])
     result=origin(host,port) if role=="origin" else client(host,sys.argv[4],port,int(sys.argv[5]))
     print(json.dumps(result),flush=True)
