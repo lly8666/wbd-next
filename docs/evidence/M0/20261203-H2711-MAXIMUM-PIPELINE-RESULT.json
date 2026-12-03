@@ -1,4 +1,7 @@
 {
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
   "source_sha": "22cb0066c3abd228cc87bb2614fbd1efba835a35",
   "run": 47085318172,
   "result": "SCOPED_FUNCTIONAL_PASS_8_OF_8_BOTH_LOSS_BENEFIT_CPU_COST",

@@ -533,16 +533,16 @@ mod tests{
             for round in 0..2{
                 for i in 0..16*depth{
                     let len=if round==0{1000}else{701};
-                    push(&mut stream,&mut arena,&[(round*51+i) as u8;len],
+                    push(&mut stream,&mut arena,&vec![(round*51+i) as u8;len],
                         (round*5_000_000+i*100_000) as u64,&mut src);
                 }
                 let now=MonoNs((round*5_000_000+16*depth*100_000) as u64);
-                let mut oracle=Rs16::new();
+                let oracle=Rs16::new();
                 let (n,_)=stream.poll_pipeline_rows(now,20*depth,false,|wire,id,row,_|{
                     let frames:Vec<&[u8]>=src.iter().filter(|x|x.0==id).map(|x|x.2.as_slice()).collect();
                     let expected=oracle.encode_owned(id,&frames,CodecProfile::Maximum,
                         row as usize,1,1400,BackendChoice::Scalar).unwrap();
-                    assert_eq!(wire,expected[0].as_slice());
+                    assert_eq!(wire,expected.0[0].as_slice());
                     DriverProof::Copied
                 }).unwrap();
                 assert_eq!(n,20*depth);
