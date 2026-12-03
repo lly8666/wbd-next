@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2720,
-  "checkpoint_sha": "526e8a558af23d5f00484661134c9a9d49adbfec",
+  "sequence": 2721,
+  "checkpoint_sha": "0d96972cab2c625701c43fc18cb7089966276fa9",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2720 frozen existing Fixed profile capacity trade-off, accept H2719 owner binding without perf promotion",
+  "current_task": "H2721 authenticated FEC positive partial uses existing mandatory same-scope observation; cap ABBA",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47162140574 fixture 526e8a558af23d5f00484661134c9a9d49adbfec, frozen product e6c2eabfa1104ff77f9a4246e746ef10729f9192 artifact15749011942. Three native same-host ABBA: 150M HTB each direction GE20 Maximum P2 vs Strong original, GE20 Maximum P2 vs High original, clean Maximum P2 vs Strong original. Validate both endpoint Applied profile, raw existing egress diagnostics (route_refresh, EAGAIN, copy/noncopy), actual shaper/WAN/netem, crossed TCP bytes/hash/EOF, UDP exact sets/offer/timing, CPU/Stop, artifact CRC/API digest. Profile and schedule both change; no isolated redundancy attribution or cross-runner subtraction. No duplicate dispatch/rebuild. No new product policy or outer/MTU/route change, no default/Auto/Windows/Game/physical qualification.",
+  "next_action": "Review run47231463198 source 0d96972cab2c625701c43fc18cb7089966276fa9 dual ISA native + three same-host exact e6c2eab artifact15749011942 vs current ABBA (GE20 Max P2, GE20 High original, clean Max P2, 150M cap; matched profile/schedule). Verify real partial and MTU/route fail-closed regressions, actual Applied, existing egress route_refresh/backpressure/noncopy, shaper/WAN/netem, TCP exact crossed bytes/hash/EOF, UDP nested sequence sets/offer/P99, CPU/Stop, artifact CRC/digest. Do not equate route_refresh with FD reopen count. No duplicate dispatch, no inferred causality or default promotion. H2720 12/12 exact, lower profiles scoped joint gains, three 1-packet class/WAN snapshot differences preserved.",
   "unverified": true,
   "last_tested_source": "e6c2eabfa1104ff77f9a4246e746ef10729f9192",
   "evidence_refs": [
-    "docs/evidence/M0/20261204-H2719-RAW-TX-CURRENT-OWNER-RESULT.json"
+    "docs/evidence/M0/20261204-H2720-FEC-CAP-PROFILES-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261204-M0-H2721-FEC-PARTIAL-SCOPE.md",
     "docs/devlog/M0/20261204-M0-H2720-FEC-CAP-PROFILES.md",
-    "docs/devlog/M0/20261204-M0-H2719-RAW-TX-CURRENT-OWNER.md",
-    "docs/evidence/M0/20261204-H2718-FEC-WIRE-CAP-RESULT.json",
-    "docs/evidence/M0/20261203-H2714-FEC-QUALITY-RESULT.json"
+    "docs/evidence/M0/20261204-H2719-RAW-TX-CURRENT-OWNER-RESULT.json",
+    "docs/evidence/M0/20261204-H2718-FEC-WIRE-CAP-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2719 dual ISA and governance PASS, 8/8 exact cap ABBA, five ZIP CRC/API SHA256 and three bundle file hashes per bundle, raw application JSON/manifest/nested UDP sets/Stop independently verified. Old 8/8 capacity operations Stopped, candidate 8/8 success212992->2097152, no joint performance gain, M4 noncopy persists. Keep current owner binding, no larger buffer or new trigger. H2720 526e8a5 fixture-only existing profile cap comparison three ABBA, exact frozen H2719 ARM64 artifact15749011942, existing egress sampler both arms, native rebuild skipped; run47162140574 in progress. No main or default change."
+  "partial_summary": "H2720 12/12 exact frozen ARM64 cap profile ABBA, 3 business ZIPs+frozen bundle CRC/API SHA256, internal product hashes, raw app/sequence/Applied/egress/Stop verified; three server counter differences 1 packet each. GE20 High vs Max P2 +7.36% duplex, UDP -22.52%, CPU -11.27%, source noncopy135953.5->11683.5, P99+1.91%; Strong smaller gain, clean Strong +11.53% duplex/CPU -16.62%. No direct High/Strong rank. H2721 uses existing mandatory same-scope reobservation for authenticated Fixed/Auto positive partial only, no retry/reseal/MTU/auth/actual route fault changes; new SOURCE 0d96972 pushed and run47231463198 in progress, unverified. Main unchanged."
 }
