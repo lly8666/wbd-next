@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2706,
-  "checkpoint_sha": "bf19d9df505e1efcfe00bb30e94e3a002943d469",
+  "sequence": 2707,
+  "checkpoint_sha": "39f7d0b130076e5e629b712ca78115fc5ef2cc8e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2706 accept scoped native Auto continuity and repeat exact historical WSL environment",
+  "current_task": "H2707 freeze one product SOURCE and scoped seven-mode candidate closeout",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review H2706 fixture bf19d9df505e1efcfe00bb30e94e3a002943d469 hosted WSL Auto 46989733262. Two replicas Windows then Linux rotation GE20 400ms/50ms 360s TCP25M each UDP5M; original frozen Win20d18e53 and Linux f64c3774 run46899288025 artifact15613383079; existing H2705 per-generation FEC egress and path timeline on Linux. Inspect crossed bytes/hash/EOF, UDP nested sets/tx/gaps, actual Stop, timestamps and stage deltas; no deterministic replay, no CPU or physical parity. If long gap not reproduced, record unresolved historical scope and stop blind repetition; resume cost/load study. No product change or main merge.",
+  "next_action": "Review actual run47027362234 for SOURCE39f7d0b130076e5e629b712ca78115fc5ef2cc8e. Verify Linux x86_64/aarch64 and Windows same-source build manifests/hashes, eight hosted Windows→WSL scenes (seven rotating 360s plus Game4 Maximum static 90s) and seven native ARM64 rotating 360s. GE3 Normal 12M/direction, GE20 Game4 Maximum 12M/direction, other modes GE20 25M/direction; UDP5M, 400ms RTT/50ms correlated jitter. Inspect actual direction rates, TCP crossed bytes/hash/EOF, UDP exact nested sets, p99/gaps, owner/rotation/Stop and server queue counts; disclose CPU eligibility, missing/failed arms and physical NOT_RUN. Keep Normal GE20 historic capability boundary, H2699 Auto gap unresolved and repeat closed, H2703 actual cancellation fix retained. If an actual fixture failure occurs, repair only that fixture and reuse valid exact artifacts. No product tuning, outer changes, main merge or physical deployment.",
   "unverified": true,
   "last_tested_source": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
   "evidence_refs": [
@@ -23,8 +23,10 @@
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
     "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json",
     "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json",
-    "docs/devlog/M0/20261203-M0-H2706-AUTO-WSL-REPEAT.md"
+    "docs/devlog/M0/20261203-M0-H2706-AUTO-WSL-REPEAT.md",
+    "docs/evidence/M0/20261203-H2706-AUTO-WSL-RESULT.json",
+    "docs/devlog/M0/20261203-M0-H2707-FROZEN-CLOSEOUT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2705 run46931257373 both ZIP SHA256/CRC match, four exact TCP/hash/EOF/UDP nested sets and actual Stop. Static→rotate R1 UDP3.9296→3.9381%, R2 3.9126→3.6130%; TCP ~25M each except R2 rotate up24.319M. No zero UDP RX second; min TX622/s; 1471 timeline samples zero errors. UDP max0.318–0.335s, TCP max2.080s, actual owner takes/releases paired; server queue full0. No historical gap reproduction native x86; don't change rotation. H2706 original frozen WSL execution sequence two replicas, diagnostic only. Normal severe loss and Game4 capacity boundary and historical Game2 Stop remain scoped. No broad promotion."
+  "partial_summary": "H2706 run46989733262 both ZIP CRC/API SHA256 matched, four exact TCP crossed bytes/hash/EOF, exact nested UDP sequence sets, bilateral Stop; UDP loss3.34–4.00%, gap0.317–0.341s, TCP max1.758s, 729 Linux timeline samples valid, server queue full0. Historical Auto gap not reproduced; targeted repeat closed, historical cause unresolved. H2707 candidate SOURCE39f7d0b, actual qualification dispatched run47027362234, NOT_RUN until results; 12M Game4 Maximum decision point, same-source all seven modes hosted and native ARM64. No product changes or formal promotion; old splice retirement and physical qualification separate."
 }
