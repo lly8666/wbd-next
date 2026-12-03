@@ -7314,7 +7314,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     // Route validation and original M1/M3 AEAD/PN/queue admission occur
     // under the current generation's owner. M4's real sendmmsg follows
     // OUTSIDE Entry lock with an immutable original LoanBatch.
-    let (batch,raw,flow,server_side,generation,admitted,seal_failed,jumbo_staged)={
+    let (batch,raw,flow,server_side,generation,admitted,seal_failed,jumbo_staged,fec_scope)={
         let mut guard=cell.lock().map_err(|_|BAD_STAGE)?;
         let e:&mut Entry=&mut guard;
         if e.phase!=PH_ACTIVE||stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
@@ -7670,7 +7670,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 persona:PacketPersona::Legacy,
             });
         }
-        (batch,raw,flow,e.server_side,e.generation,ready_records.len(),failed,jumbo_staged)
+        #[cfg(feature="fec2_product_record")]
+        let fec_scope=e.protected_features==7&&(e.fixed_pending.is_some()||e.fixed_applied.is_some());
+        #[cfg(not(feature="fec2_product_record"))]
+        let fec_scope=false;
+        (batch,raw,flow,e.server_side,e.generation,ready_records.len(),failed,jumbo_staged,fec_scope)
     };
     let txtimes=if let Some(owner)=native_edt_owner.filter(|_|!native_clock_receipts.is_empty()&&admitted!=0){
         let (base,mono)=ScopedRawIpv4Tx::txtime_clock();
@@ -7685,9 +7689,12 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             src_ip:&flow.client_ip,dst_ip:&flow.server_ip,
             src_port:flow.client_port,dst_port:flow.server_port,
         }};
-        Some(raw.send_kernel_multimsg_at(
-            generation,ready_records.as_slice(),tuple,presentations.as_slice(),txtimes.as_ref().map(|t|t.as_slice())
-        ))
+        let times=txtimes.as_ref().map(|t|t.as_slice());
+        Some(if fec_scope{
+            raw.send_fec_multimsg_at(generation,ready_records.as_slice(),tuple,presentations.as_slice(),times)
+        }else{
+            raw.send_kernel_multimsg_at(generation,ready_records.as_slice(),tuple,presentations.as_slice(),times)
+        })
     };
     if let Some(at)=m4_submit_at{
         let copied=report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted));

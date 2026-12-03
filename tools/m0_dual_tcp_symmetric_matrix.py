@@ -64,10 +64,12 @@ def main():
     wire_cap=int(os.environ.get("DUAL_FEC_WIRE_CAP_MBPS","0"))
     profiles=tuple(map(int,os.environ.get("DUAL_FEC_QUALITY_PROFILES","6,6").split(",")))
     profile_ab=profiles!=(6,6)
-    if profile_ab:assert quality and mode=="fixed" and pipeline and not reuse and len(profiles)==2 and all(0<=p<=6 for p in profiles) and all(d==0 or p==6 for d,p in zip(depths,profiles))
+    fec_diag=profile_ab or os.environ.get("DUAL_FEC_QUALITY_DIAG")=="1"
+    if profile_ab:assert quality and mode=="fixed" and pipeline and len(profiles)==2 and all(0<=p<=6 for p in profiles) and all(d==0 or p==6 for d,p in zip(depths,profiles))
+    if reuse:assert profiles[0]==profiles[1]
     if reuse:assert pipeline in (1,2)
     if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and direction=="duplex" and (quality or loss==20)
-    if quality:assert pipeline and len(depths)==2 and ((reuse and depths==(pipeline,pipeline)) or (not reuse and depths[0]!=depths[1]))
+    if quality:assert pipeline and len(depths)==2 and ((reuse and depths[0]==depths[1]) or (not reuse and depths[0]!=depths[1]))
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
@@ -186,7 +188,7 @@ def main():
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
                 if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
                 if pipeline:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
-                if profile_ab:env.append("WBD_FEC_EGRESS_DIAG=1")
+                if fec_diag:env.append("WBD_FEC_EGRESS_DIAG=1")
                 if auto_gap:
                     env.append("WBD_FEC_EGRESS_DIAG=1")
                     row["rotation_required"]=rotate
@@ -350,7 +352,7 @@ def main():
                         else:assert not starts and not stops
                     if quality:
                         row.setdefault("fec_stop_receipts",{})[role]=[x for x in log.splitlines() if any(k in x for k in ("FEC2_TX","FEC_TX","V4_PUBLIC_SHARED_TUN_STOP","V4_PUBLIC_FEC2_FAILURE","V4_PUBLIC_FEC2_RX_CAP","V4_PUBLIC_RAW_TX_PRESSURE_BOUNDED_ADAPT","WBD_M0_RAW_RX_PACKET_STATS","WBD_M0_TCP_M4_CLOCK","V4_PUBLIC_FEC2_READBACK","V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"))]
-                    if profile_ab:
+                    if fec_diag:
                         marker="V4_PUBLIC_FEC2_READBACK" if role=="client" else "V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"
                         readbacks=[x for x in log.splitlines() if marker in x]
                         assert readbacks and all("profile="+str(profile)+" " in x and "applied=1" in x for x in readbacks),readbacks

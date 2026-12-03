@@ -941,6 +941,27 @@ mod raw_tuple_tests{
 
 /// The original owner must hand a live, explicitly scoped raw FD to this
 /// driver after authenticated Go->Rust provenance installation. This uses
+// Only an actual positive partial result lacks errno. For Fixed/Auto use
+// the existing same-scope fresh observation; definitive route/device/MTU
+// errors, other errno and ambiguous completion retain the prior rule.
+fn raw_batch_same_scope_reobserve(game:bool,fec:bool,signal:KernelSendSignal)->bool{
+    (game&&matches!(signal,KernelSendSignal::RouteUnavailable|KernelSendSignal::PartialErrnoUnavailable))
+        ||(fec&&signal==KernelSendSignal::PartialErrnoUnavailable)
+}
+#[cfg(test)]
+#[test]
+fn m0_fec_partial_same_scope_never_revives_definitive_fault(){
+    use KernelSendSignal as S;
+    assert!(raw_batch_same_scope_reobserve(false,true,S::PartialErrnoUnavailable));
+    assert!(!raw_batch_same_scope_reobserve(false,false,S::PartialErrnoUnavailable));
+    for signal in [S::RouteUnavailable,S::MtuExceeded,S::DeviceUnavailable,S::OtherErrno(105),
+                   S::AmbiguousCompletion,S::Backpressure,S::Interrupted,S::Stopping]{
+        assert!(!raw_batch_same_scope_reobserve(false,true,signal));
+    }
+    assert!(raw_batch_same_scope_reobserve(true,false,S::RouteUnavailable));
+    assert!(raw_batch_same_scope_reobserve(true,false,S::PartialErrnoUnavailable));
+}
+
 /// ONE actual Linux sendmmsg syscall, not 32 sendto loops. No ciphertext
 /// copy: each message has header iovec + exactly the original frozen record
 /// slice. STOP holds the single batch guard across all header preparations
@@ -956,16 +977,25 @@ impl ScopedRawIpv4Tx {
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,
     )->KernelSendReport {
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false)
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,false)
+    }
+    /// Original authenticated Fixed/Auto owner only. A positive partial
+    /// kernel result loses errno; retain the same fd but require a fresh
+    /// trusted scope observation before any later fresh submission.
+    pub fn send_fec_multimsg_at<H:FrozenRecordHandle>(
+        &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
+        presentations:&[Presentation],txtimes:Option<&[u64]>,
+    )->KernelSendReport {
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,true)
     }
     pub fn send_game_multimsg<H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
     )->KernelSendReport{
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true)
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true,false)
     }
     fn send_kernel_multimsg_scoped<H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
-        presentations:&[Presentation],txtimes:Option<&[u64]>,game:bool,
+        presentations:&[Presentation],txtimes:Option<&[u64]>,game:bool,fec:bool,
     )->KernelSendReport {
         if generation!=self.generation {
             return raw_batch_failure(0,RawTxError::InvalidScope)
@@ -1020,7 +1050,7 @@ impl ScopedRawIpv4Tx {
         if result.signal.invalidates_path(){
             // A definite copied prefix earns exactly its existing credit.
             // No suffix replay: only a later fresh submission may reobserve.
-            let recover=game&&matches!(result.signal,KernelSendSignal::RouteUnavailable|KernelSendSignal::PartialErrnoUnavailable);
+            let recover=raw_batch_same_scope_reobserve(game,fec,result.signal);
             if game&&!self.game_fault_reported.swap(true,Ordering::Relaxed){
                 eprintln!("WBD_GAME_RAW_FIRST_KERNEL_FAULT generation={} port={} kind=batch signal={:?} submitted={} copied={} uncertain={:?} reobserve={}",generation,tuple.src_port,result.signal,limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,recover);
             }
