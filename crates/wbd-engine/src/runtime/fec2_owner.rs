@@ -152,7 +152,8 @@ impl Drop for ParityJob {
 pub struct Fec2Owner {
     mode: FecMode, profile: Profile, revision: ConfigRevision,
     limits: Limits, rtt_ns: Option<u64>, last_rtt_at: Option<MonoNs>,
-    next_block: u64, open: [Option<Open>;3], open_bytes: usize,
+    next_block: u64, open: [Option<Open>;6], open_bytes: usize,
+    interleave_depth:usize, class_turn:[usize;3],
     rate: [Rate;3], pending: VecDeque<ParityJob>,
     ledger: Arc<Charge>, stats: [ClassStats;3],
     stopping: bool, last_clock: MonoNs,
@@ -163,6 +164,7 @@ impl Fec2Owner {
         Some(Self {
             mode, profile, revision, limits, rtt_ns: None, last_rtt_at: None,
             next_block: 1, open: std::array::from_fn(|_| None),
+            interleave_depth:1,class_turn:[0;3],
             open_bytes: 0, rate: std::array::from_fn(|_| Rate::default()),
             pending: VecDeque::with_capacity(limits.pending_jobs),
             ledger: Arc::new(Charge::default()),
@@ -203,8 +205,19 @@ impl Fec2Owner {
         if lambda == 0 || (lambda as u128 * cap as u128) < 65_536u128 * 1_000_000_000u128 {
             return min;
         }
-        ((22_500_000_000u128 * 65_536u128 / lambda as u128)
+        ((22_500_000_000u128 * self.interleave_depth as u128 * 65_536u128 / lambda as u128)
             .min(u64::MAX as u128) as u64).clamp(min, cap)
+    }
+    // Fixed Maximum experiment only; call before opening a new revision.
+    pub(crate) fn set_interleave_depth(&mut self,depth:usize){
+        debug_assert!(matches!(depth,1|2)&&self.open.iter().all(Option::is_none));
+        self.interleave_depth=depth;
+        self.class_turn=[0;3];
+    }
+    pub(crate) fn pipeline_deadline(&self)->Option<MonoNs>{
+        self.open.iter().filter_map(|o|o.as_ref().map(|b|b.deadline))
+            .chain(self.pending.front().map(|b|MonoNs(b.expire_at.0.saturating_sub(1_000_000))))
+            .min_by_key(|t|t.0)
     }
     fn new_id(&mut self) -> Result<u64,FecError> {
         let id = self.next_block;
@@ -226,9 +239,10 @@ impl Fec2Owner {
             self.stats[job.class.index()].expired_jobs += 1;
         }
     }
-    fn close(&mut self, class: Class, now: MonoNs, full: bool) {
-        let idx = class.index();
-        let Some(open) = self.open[idx].take() else { return; };
+    fn close_slot(&mut self, slot:usize, now:MonoNs, full:bool){
+        let idx=slot/2;
+        let class=[Class::Small,Class::Medium,Class::Mtu][idx];
+        let Some(open)=self.open[slot].take() else{return};
         self.open_bytes -= open.charge;
         let k = open.sources.len() as u8;
         let r = open.profile.redundancy(k);
@@ -261,9 +275,12 @@ impl Fec2Owner {
     pub fn on_due(&mut self, now: MonoNs) -> Result<usize,FecError> {
         self.clock(now)?;
         let mut closed=0;
-        for c in [Class::Small,Class::Medium,Class::Mtu] {
-            if self.open[c.index()].as_ref().is_some_and(|b| now.0 >= b.deadline.0) {
-                self.close(c,now,false);closed+=1;
+        for idx in 0..3{
+            for depth in 0..self.interleave_depth{
+                let slot=idx*2+depth;
+                if self.open[slot].as_ref().is_some_and(|b|now.0>=b.deadline.0){
+                    self.close_slot(slot,now,false);closed+=1;
+                }
             }
         }
         self.expire(now);
@@ -298,9 +315,7 @@ impl Fec2Owner {
             return Err(FecError::StalePolicy);
         }
         if revision == self.revision { return Ok(()); }
-        for c in [Class::Small,Class::Medium,Class::Mtu] {
-            self.close(c,now,false);
-        }
+        for slot in 0..self.open.len(){self.close_slot(slot,now,false);}
         self.mode=mode;self.profile=profile;self.revision=revision;
         self.limits.max_frame=max_frame;
         Ok(())
@@ -325,15 +340,17 @@ impl Fec2Owner {
         }
         let class=Class::of(valid.len());
         let idx=class.index();
+        let slot=idx*2+self.class_turn[idx];
+        self.class_turn[idx]=(self.class_turn[idx]+1)%self.interleave_depth;
         // The first accepted source updates its own class-rate snapshot BEFORE
         // choosing an absolute deadline for the new block.
         self.rate[idx].accepted(now);
-        if self.open[idx].as_ref().is_some_and(|b|now.0>=b.deadline.0) {
-            self.close(class,now,false);
+        if self.open[slot].as_ref().is_some_and(|b|now.0>=b.deadline.0) {
+            self.close_slot(slot,now,false);
         }
-        if self.open[idx].is_none() {
+        if self.open[slot].is_none() {
             let id=match self.new_id() {Ok(id)=>id,Err(e)=>return Err((e,buffer))};
-            self.open[idx]=Some(Open {
+            self.open[slot]=Some(Open {
                 block_id:id,first:now,
                 deadline:MonoNs(now.0.saturating_add(self.deadline_span_ns(class))),
                 revision:self.revision,profile:self.profile,
@@ -345,9 +362,9 @@ impl Fec2Owner {
         // Admission pressure must be decided BEFORE publishing the source
         // index: an unretained index>=k would be invalid on the wire.
         if !self.can_retain(charge) {
-            if self.open[idx].as_ref().is_some_and(|o|!o.sources.is_empty()) {
-                self.close(class,now,false);
-            } else if let Some(vacant)=self.open[idx].take() {
+            if self.open[slot].as_ref().is_some_and(|o|!o.sources.is_empty()) {
+                self.close_slot(slot,now,false);
+            } else if let Some(vacant)=self.open[slot].take() {
                 self.open_bytes-=vacant.charge;
             }
             // Avoid a zero-source block. Give this valid systematic its own
@@ -368,7 +385,7 @@ impl Fec2Owner {
             return Ok(Accepted{ticket:Some(ticket),fec_retained:false,
                 source_enqueued:enqueued,closed_full:false});
         }
-        let open=self.open[idx].as_ref().unwrap();
+        let open=self.open[slot].as_ref().unwrap();
         let ticket=SourceTicket{
             block_id:open.block_id,index:open.sources.len() as u8,
             class,revision:open.revision,deadline:open.deadline
@@ -377,14 +394,14 @@ impl Fec2Owner {
             frame:&buffer.writable()[valid.clone()]});
         self.stats[idx].accepted+=1;
         if !enqueued { self.stats[idx].source_not_ready+=1; }
-        let open=self.open[idx].as_mut().unwrap();
+        let open=self.open[slot].as_mut().unwrap();
         open.sources.push(Source{buffer,window:valid});
         open.charge+=charge;
         self.open_bytes+=charge;
         let retained=true;
-        let full=retained && self.open[idx].as_ref()
+        let full=retained && self.open[slot].as_ref()
             .is_some_and(|b|b.sources.len()==SOURCE_MAX);
-        if full {self.close(class,now,true);}
+        if full {self.close_slot(slot,now,true);}
         Ok(Accepted{ticket:Some(ticket),fec_retained:retained,
             source_enqueued:enqueued,closed_full:full})
     }

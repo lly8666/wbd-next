@@ -28,6 +28,43 @@ struct InFlight {
     staged:u8,
     capacity_known:bool,
 }
+// Only the optional Maximum scheduler uses these flights. Each keeps one
+// native <=4-row quantum; a row is sealed only at its actual M4 position.
+struct PipelineFlight{
+    job:ParityJob,prepared:StagedParity,rows:[Vec<u8>;MAX_BATCH_ROWS],
+    next:usize,end:usize,copied:u8,staged:u8,known:bool,
+}
+impl PipelineFlight{
+    fn remaining(&self)->usize{self.prepared.remaining_rows()+self.end-self.next}
+}
+struct MaxPipeline{
+    depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:u8,
+    staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
+    mixed_turns:u64,kind_switches:u64,
+}
+impl MaxPipeline{
+    fn new(depth:usize)->Self{
+        Self{depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
+            staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
+            mixed_turns:0,kind_switches:0}
+    }
+    fn retire(&mut self,owner:&mut Fec2Owner,now:Option<MonoNs>){
+        for slot in &mut self.flights[..self.depth]{
+            if slot.as_ref().is_some_and(|f|f.staged==0&&
+                (f.remaining()==0||now.is_some_and(|t|t.0>f.job.expire_at.0))){
+                let f=slot.take().unwrap();
+                let complete=f.remaining()==0;
+                owner.finish_parity(f.job,f.copied,f.known&&complete);
+            }
+        }
+    }
+    fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
+        owner.pipeline_deadline().into_iter().chain(self.flights[..self.depth].iter()
+            .filter_map(|f|f.as_ref()).filter(|f|f.remaining()>0)
+            .map(|f|MonoNs(f.job.expire_at.0.saturating_sub(1_000_000))))
+            .min_by_key(|t|t.0)
+    }
+}
 /// Exactly one original generation/direction owns one instance; no global queue.
 pub struct FixedStream {
     owner:Fec2Owner,
@@ -36,6 +73,7 @@ pub struct FixedStream {
     revision:ConfigRevision,
     record_payload_budget:usize,
     in_flight:Option<InFlight>,
+    pipeline:Option<Box<MaxPipeline>>,
     // At most one prior applied revision can have bounded old parity jobs
     // draining through the same original M4 / same monotone block-id owner.
     // The new source is first-sealed immediately; only old parity rows use
@@ -74,7 +112,7 @@ impl FixedStream {
             })?;
         Some(Self{owner,codec:Rs16::new(),profile:m3,
             revision:ConfigRevision(revision),record_payload_budget,
-            in_flight:None,prior_profile:None,
+            in_flight:None,pipeline:None,prior_profile:None,
             parity_scratch:std::array::from_fn(|_|Vec::new()),
             source_scratch:Vec::new(),stopped:false})
     }
@@ -89,7 +127,30 @@ impl FixedStream {
     }
     pub fn revision(&self)->ConfigRevision{self.revision}
     pub fn report(&self)->OwnerReport{self.owner.report()}
+    pub(crate) fn enable_max_pipeline(&mut self,depth:usize)->Option<()>{
+        if self.profile!=CodecProfile::Maximum||!matches!(depth,1|2)
+            ||self.owner.report().open_bytes!=0||self.owner.report().outstanding_jobs!=0{return None}
+        self.owner.set_interleave_depth(depth);
+        self.pipeline=Some(Box::new(MaxPipeline::new(depth)));
+        Some(())
+    }
+    pub(crate) fn pipeline_enabled(&self)->bool{self.pipeline.is_some()}
+    pub(crate) fn pipeline_has_work(&self)->bool{
+        self.pipeline.as_ref().is_some_and(|p|
+            p.flights.iter().any(Option::is_some)||self.owner.has_ready_parity())
+    }
+    // A pending pipeline row is not immediate timer work; sources provide
+    // opportunities and the existing owner deadline drains the quiet tail.
+    pub(crate) fn immediate_parity(&self)->bool{
+        self.pipeline.is_none()&&self.owner.has_ready_parity()
+    }
+    pub(crate) fn pipeline_source_quota(&mut self)->usize{
+        let Some(p)=self.pipeline.as_mut()else{return 0};
+        p.phase=(p.phase+1)%4;
+        if p.phase==0{2}else{1}
+    }
     pub fn next_deadline(&self)->Option<MonoNs>{
+        if let Some(p)=self.pipeline.as_ref(){return p.next_deadline(&self.owner)}
         if self.in_flight.as_ref().is_some_and(|j|
             j.staged==0&&j.prepared.remaining_rows()>0){
             // No new kernel borrow outstanding: schedule the next <=4
@@ -122,7 +183,10 @@ impl FixedStream {
         if revision<=self.revision.0{return Err(StreamError::StaleRevision)}
         // A staged/part-encoded old parity job must first be settled by
         // original M4. No early release of its slab, row or seal authority.
-        if self.in_flight.is_some(){return Err(StreamError::Busy)}
+        if self.in_flight.is_some()||self.pipeline.as_ref().is_some_and(|p|
+            p.flights.iter().any(Option::is_some)||!p.staged_slots.is_empty()){
+            return Err(StreamError::Busy)
+        }
         if let Some((old,_))=self.prior_profile {
             if self.owner.pending_revision(old){return Err(StreamError::Busy)}
             self.prior_profile=None;
@@ -139,6 +203,7 @@ impl FixedStream {
             self.record_payload_budget-14,now).map_err(StreamError::Owner)?;
         self.prior_profile=Some((self.revision,self.profile));
         self.profile=next.profile;
+        if profile!=6&&self.pipeline.take().is_some(){self.owner.set_interleave_depth(1);}
         self.revision=ConfigRevision(revision);
         Ok(())
     }
@@ -250,6 +315,98 @@ impl FixedStream {
         }
         Ok((emitted,copied_now))
     }
+    // Source opportunity: up to 5 rows per 4 fresh source offers. On an
+    // idle/short tail only the existing expiry-minus-one-ms deadline
+    // releases remaining rows; no dummy traffic, sleeping or new thread.
+    // Multiple calls belong to the SAME synchronous M4 batch.
+    pub(crate) fn poll_pipeline_rows<F>(&mut self,now:MonoNs,limit:usize,
+        deadline_only:bool,mut on_parity:F)->Result<(usize,u8),StreamError>
+    where F:FnMut(&[u8],u64,u8,ConfigRevision)->DriverProof{
+        if self.stopped{return Err(StreamError::Stopped)}
+        self.owner.on_due(now).map_err(StreamError::Owner)?;
+        let p=self.pipeline.as_mut().ok_or(StreamError::Invalid)?;
+        p.retire(&mut self.owner,Some(now));
+        let mut emitted=0;let mut copied_now=0;
+        for _ in 0..limit{
+            // Only existing closed jobs; the two-slot mode alternates rows
+            // when both are eligible. No wait for a second ready block.
+            for slot in &mut p.flights[..p.depth]{
+                if slot.is_none(){
+                    let Some(mut job)=self.owner.take_parity(now).map_err(StreamError::Owner)?
+                        else{break};
+                    let profile=if job.revision==self.revision{self.profile}
+                        else if let Some((rev,profile))=self.prior_profile{
+                            if job.revision!=rev{
+                                self.owner.finish_parity(job,0,false);return Err(StreamError::Invalid)
+                            }
+                            profile
+                        }else{
+                            self.owner.finish_parity(job,0,false);return Err(StreamError::Invalid)
+                        };
+                    let prepared=match StagedParity::from_owner_job(&mut job,profile,self.record_payload_budget){
+                        Ok(x)=>x,Err(err)=>{
+                            self.owner.finish_parity(job,0,false);return Err(StreamError::Codec(err))
+                        }
+                    };
+                    *slot=Some(PipelineFlight{job,prepared,rows:std::array::from_fn(|_|Vec::new()),
+                        next:0,end:0,copied:0,staged:0,known:true});
+                }
+            }
+            let Some(slot)=(0..p.depth).map(|i|(p.cursor+i)%p.depth).find(|&i|
+                p.flights[i].as_ref().is_some_and(|f|f.remaining()>0&&now.0<=f.job.expire_at.0&&
+                    (!deadline_only||now.0>=f.job.expire_at.0.saturating_sub(1_000_000))))
+                else{break};
+            let f=p.flights[slot].as_mut().unwrap();
+            if f.next==f.end{
+                let (count,_)=f.prepared.next_quantum_reuse(&self.codec,self.record_payload_budget,
+                    BackendChoice::default(),&mut f.rows).map_err(StreamError::Codec)?
+                    .ok_or(StreamError::Invalid)?;
+                f.next=0;f.end=count;
+            }
+            let row=(usize::from(f.job.r)-f.remaining()) as u8;
+            match on_parity(&f.rows[f.next],f.job.block_id,row,f.job.revision){
+                DriverProof::Copied=>{f.copied+=1;copied_now+=1;}
+                DriverProof::NotSent=>{},
+                DriverProof::Uncertain=>f.known=false,
+                DriverProof::Staged=>{f.staged+=1;p.staged_slots.push(slot);}
+            }
+            f.next+=1;emitted+=1;p.cursor=(slot+1)%p.depth;
+            p.retire(&mut self.owner,None);
+        }
+        Ok((emitted,copied_now))
+    }
+    // Each actual M4 PN is resolved in staging order, including holes
+    // caused by a locally retired record. Counts alone cannot attribute
+    // a mixed batch to the two distinct RS jobs.
+    pub(crate) fn settle_pipeline(&mut self,proofs:&[DriverProof])->Result<(),StreamError>{
+        let p=self.pipeline.as_mut().ok_or(StreamError::Invalid)?;
+        if proofs.len()!=p.staged_slots.len(){return Err(StreamError::Invalid)}
+        for (slot,proof) in p.staged_slots.drain(..).zip(proofs.iter().copied()){
+            let f=p.flights[slot].as_mut().ok_or(StreamError::Invalid)?;
+            f.staged-=1;
+            match proof{
+                DriverProof::Copied=>f.copied+=1,
+                DriverProof::NotSent=>{},
+                DriverProof::Uncertain=>f.known=false,
+                DriverProof::Staged=>return Err(StreamError::Invalid),
+            }
+        }
+        p.retire(&mut self.owner,None);
+        Ok(())
+    }
+    // Existing M4 proof, aggregate once per native batch, only for this
+    // selected experiment. Count actual copied order, not offered rows.
+    pub(crate) fn observe_pipeline_copy(&mut self,kinds:&[u8]){
+        if let Some(p)=self.pipeline.as_mut(){
+            let mut prev=0;let mut switches=0;
+            for &kind in kinds{
+                match kind{2=>p.copied_sources+=1,3=>p.copied_repairs+=1,_=>continue}
+                if prev!=0&&prev!=kind{switches+=1;}
+                prev=kind;
+            }
+            if switches>0{p.mixed_turns+=1;p.kind_switches+=switches;}
+        }
+    }
     /// The SAME original M4 kernel batch resolves staged immutable parity
     /// records only after its synchronous sendmmsg definite prefix. Neither
     /// a Rust queue acceptance nor an uncertain syscall counts copied.
@@ -278,6 +435,15 @@ impl FixedStream {
             self.source_scratch=flight.prepared.into_workspace();
             self.owner.finish_parity(flight.job,flight.copied,false);
         }
+        if let Some(mut p)=self.pipeline.take(){
+            eprintln!("WBD_FEC_MAX_PIPELINE_STOP depth={} source_copied={} repair_copied={} mixed_turns={} kind_switches={}",
+                p.depth,p.copied_sources,p.copied_repairs,p.mixed_turns,p.kind_switches);
+            for f in p.flights.iter_mut().filter_map(Option::take){
+                let mut scratch=f.prepared.into_workspace();scratch.fill(0);
+                for mut row in f.rows{row.fill(0)}
+                self.owner.finish_parity(f.job,f.copied,false);
+            }
+        }
         self.owner.stop();
         self.prior_profile=None;
         // Retained parity scratch may contain plaintext-derived bytes;
@@ -304,6 +470,57 @@ mod tests{
                 true
             }).unwrap();
         assert!(r.fec_retained&&r.source_enqueued);
+    }
+    #[test]
+    fn m0_max_pipeline_one_and_two_exact_rows_and_m4_proof(){
+        for depth in [1usize,2]{
+            let mut stream=FixedStream::new(6,1,1400).unwrap();
+            stream.enable_max_pipeline(depth).unwrap();
+            let mut arena=Arena::new(700,128,2048,128,512*1024).unwrap();
+            let mut src=Vec::new();
+            let mut rows=Vec::new();
+            for i in 0..16*depth{
+                push(&mut stream,&mut arena,&[i as u8;1000],i as u64*100_000,&mut src);
+                assert_eq!(src[i].1,(i/depth) as u8);
+                assert_eq!(src[i].0,1+(i%depth) as u64);
+            }
+            for i in 0..16*depth{
+                let now=(16*depth+i) as u64*100_000;
+                push(&mut stream,&mut arena,&[i as u8;1000],now,&mut src);
+                let quota=stream.pipeline_source_quota();
+                let (n,_)=stream.poll_pipeline_rows(MonoNs(now),quota,false,|wire,id,row,_|{
+                    let parsed=parse_repair(wire,1400).unwrap();
+                    assert_eq!((parsed.block_id,parsed.parity_row),(id,row));
+                    rows.push((id,row));DriverProof::Staged
+                }).unwrap();
+                stream.settle_pipeline(&vec![DriverProof::Copied;n]).unwrap();
+            }
+            assert_eq!(rows.len(),20*depth);
+            for (i,&(id,row)) in rows.iter().enumerate(){
+                assert_eq!(id,1+(i%depth) as u64);
+                assert_eq!(row,(i/depth) as u8);
+            }
+            assert_eq!(stream.report().classes[2].r_sent,20*depth as u64);
+            stream.stop();assert_eq!(stream.report().charged_bytes,0);
+        }
+    }
+    #[test]
+    fn m0_max_pipeline_sparse_tail_uses_existing_deadline(){
+        let mut stream=FixedStream::new(6,1,1400).unwrap();
+        stream.enable_max_pipeline(1).unwrap();
+        let mut arena=Arena::new(705,8,2048,8,64*1024).unwrap();
+        let mut src=Vec::new();push(&mut stream,&mut arena,&[7u8;80],0,&mut src);
+        assert_eq!(stream.next_deadline(),Some(MonoNs(6_000_000)));
+        assert_eq!(stream.poll_pipeline_rows(MonoNs(6_000_000),20,true,|_,_,_,_|panic!("not due")).unwrap(),(0,0));
+        assert_eq!(stream.next_deadline(),Some(MonoNs(15_000_000)));
+        let mut seen=Vec::new();
+        assert_eq!(stream.poll_pipeline_rows(MonoNs(15_000_000),20,true,|_,id,row,_|{
+            seen.push((id,row));DriverProof::Staged
+        }).unwrap(),(2,0));
+        assert_eq!(seen,vec![(1,0),(1,1)]);
+        stream.settle_pipeline(&[DriverProof::Copied,DriverProof::NotSent]).unwrap();
+        assert_eq!(stream.report().classes[0].r_sent,1);
+        stream.stop();assert_eq!(stream.report().charged_bytes,0);
     }
     #[test]
     fn m0_fixed_stream_multiple_live_blocks_first_send_no_hol_codec_recover_stop(){

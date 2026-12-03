@@ -6942,7 +6942,23 @@ fn original_fixed_stage_source(e:&mut Entry,
             // Never silently discard another revision's immutable sources.
             e.fec2_live_tx=Some(old);return Err(BAD_STAGE)
         }
-        None=>FixedStream::new(profile,rev,budget.record_payload_mtu).ok_or(INVALID)?,
+        None=>{
+            let mut stream=FixedStream::new(profile,rev,budget.record_payload_mtu).ok_or(INVALID)?;
+            if profile==6&&rev==1{
+                let depth=match std::env::var("WBD_FEC_MAX_PIPELINE"){
+                    Err(std::env::VarError::NotPresent)=>0,
+                    Ok(v) if v=="0"=>0,
+                    Ok(v) if v=="1"=>1,
+                    Ok(v) if v=="2"=>2,
+                    _=>return Err(INVALID),
+                };
+                if depth!=0{
+                    stream.enable_max_pipeline(depth).ok_or(INVALID)?;
+                    eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
+                }
+            }
+            stream
+        },
     };
     let mut callback_error=None;
     let offered=stream.offer_source(slab,14..14+n,now,|ticket,source|{
@@ -7016,7 +7032,7 @@ fn original_fixed_stage_source(e:&mut Entry,
 #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 fn original_fixed_stage_due(e:&mut Entry,
     budget:wbd_codec::path_budget::FrameBudget,now:MonoNs,
-    remaining_kernel_slots:usize)->Result<usize,i32>{
+    remaining_kernel_slots:usize,pipeline_rows:Option<usize>)->Result<usize,i32>{
     use crate::v4_fixed_stream::DriverProof;
     let Some(mut stream)=e.fec2_live_tx.take()else{return Ok(0)};
     let (_,epoch)=e.owner.normal_firstsend_identity().ok_or(BAD_STAGE)?;
@@ -7032,7 +7048,7 @@ fn original_fixed_stage_due(e:&mut Entry,
     // fit, rather than 3 separate settlements at high traffic.
     // Every ISA-L call is still a bounded <=4-row quantum.
     let quanta=(remaining_kernel_slots.saturating_sub(1)/4).min(5);
-    let result=stream.poll_parity_quanta(now,quanta,|parity,_block,row,revision|{
+    let mut stage=|parity:&[u8],_block:u64,row:u8,revision:wbd_types::ConfigRevision|{
         if (revision!=active_rev && Some(revision)!=prior_rev)
             ||!original_public_fixed_row_allowed(row){
             e.fec2_fail_reasons[3]+=1;return DriverProof::NotSent
@@ -7062,7 +7078,12 @@ fn original_fixed_stage_due(e:&mut Entry,
             Ok(())=>DriverProof::Staged,
             Err(err)=>{failed=Some(err);DriverProof::NotSent},
         }
-    });
+    };
+    let result=if stream.pipeline_enabled(){
+        let slots=remaining_kernel_slots.saturating_sub(1);
+        stream.poll_pipeline_rows(now,pipeline_rows.unwrap_or(slots).min(slots),
+            pipeline_rows.is_none(),&mut stage)
+    }else{stream.poll_parity_quanta(now,quanta,&mut stage)};
     e.fec2_live_tx=Some(stream);
     if let Some(err)=failed{return Err(err)}
     Ok(result.map_err(|_|BAD_STAGE)?.0)
@@ -7121,9 +7142,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             (e.fixed_pending.is_some()||e.fixed_applied.is_some()){
             let now=loop_now();
             let stream=e.fec2_live_tx.as_ref();
-            original_fec_tx_data_cap(true,
-                stream.is_some_and(|st|st.report().queued_jobs>0),
-                stream.and_then(|st|st.next_deadline()),now)
+            if stream.is_some_and(|st|st.pipeline_has_work()){
+                13 // <=17 parity +13 immediate sources +1 authentic feedback
+            }else{original_fec_tx_data_cap(true,
+                stream.is_some_and(|st|st.immediate_parity()),
+                stream.and_then(|st|st.next_deadline()),now)}
         }else{32};
         #[cfg(not(feature="fec2_product_record"))]
         let read_cap:usize=32;
@@ -7266,7 +7289,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let due={
             let e=cell.lock().map_err(|_|BAD_STAGE)?;
             let fec=e.fec2_live_tx.as_ref().is_some_and(|s|
-                s.report().queued_jobs>0 ||
+                s.immediate_parity() ||
                 s.next_deadline().is_some_and(|d|d.0<=loop_now().0));
             let reverse=e.feedback_queued.is_none() && (
                 e.native_retire_notice_due||
@@ -7368,7 +7391,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         // Apply the same existing FEC source budget at the actual seal turn;
         // excess unsealed loans stay in the original pending FIFO.
         let turn_sources=pending.len().min(read_cap);
-        for (mut slab,n) in pending.drain(..turn_sources){
+        for (_source_index,(mut slab,n)) in pending.drain(..turn_sources).enumerate(){
             if stop.load(Ordering::Acquire){failed=true;break}
             let native_receipt=if native_m4_clock{
                 NativeM4Clock::from_inner(&slab.writable()[14..14+n],started).map(|r|{
@@ -7404,6 +7427,15 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         }
                         accepted+=1;
                         e.counters.fec_m1_stage[1].fetch_add(1,Ordering::Relaxed);
+                        let quota=e.fec2_live_tx.as_mut().map_or(0,|s|s.pipeline_source_quota());
+                        // Reserve every remaining fresh source in this SAME
+                        // ready turn, plus the original M2 feedback slot.
+                        let slots=32usize.saturating_sub(accepted+turn_sources-_source_index-1);
+                        if quota!=0&&slots>1{
+                            let before=e.fec2_staged_pns.len();
+                            if original_fixed_stage_due(e,budget,loop_now(),slots,Some(quota)).is_err(){failed=true}
+                            accepted+=e.fec2_staged_pns.len().saturating_sub(before);
+                        }
                     }
                     Ok(false)=>{
                         e.counters.fec_m1_stage[2].fetch_add(1,Ordering::Relaxed);
@@ -7519,7 +7551,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
             let before=e.fec2_staged_pns.len();
             if original_fixed_stage_due(e,budget,loop_now(),
-                32usize.saturating_sub(accepted)).is_err(){
+                32usize.saturating_sub(accepted),None).is_err(){
                 failed=true
             }
             accepted+=e.fec2_staged_pns.len().saturating_sub(before);
@@ -7831,6 +7863,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let mut parity_copied=0u8;
         let mut parity_not_sent=0u8;
         let mut parity_uncertain=0u8;
+        let pipeline=e.fec2_live_tx.as_ref().is_some_and(|s|s.pipeline_enabled());
+        use crate::v4_fixed_stream::DriverProof;
+        let mut parity_proofs=[DriverProof::NotSent;32];
+        let mut proof_count=0usize;
+        let mut copied_kinds=[0u8;32];
         let mut actual_fec_sources=Vec::new();
         let mut source_copied=0u32;
         let mut source_uncertain=0u32;
@@ -7840,6 +7877,14 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             let copied=idx.is_some_and(|i|i<finish.copied as usize);
             let uncertain=idx.is_some_and(|i|
                 finish.uncertain==1&&i==finish.copied as usize);
+            if pipeline{
+                if copied{copied_kinds[idx.unwrap()]=kind;}
+                if kind==3{
+                    parity_proofs[proof_count]=if copied{DriverProof::Copied}
+                        else if uncertain{DriverProof::Uncertain}else{DriverProof::NotSent};
+                    proof_count+=1;
+                }
+            }
             if kind==2{
                 if let Some(i)=idx{
                     actual_fec_sources.push(actual_firstsend[i]);
@@ -7894,7 +7939,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 }
             }
         }
-        if parity_copied+parity_not_sent+parity_uncertain>0{
+        if pipeline{
+            let stream=e.fec2_live_tx.as_mut().ok_or(BAD_STAGE)?;
+            stream.observe_pipeline_copy(&copied_kinds[..(finish.copied as usize).min(32)]);
+            if proof_count>0{stream.settle_pipeline(&parity_proofs[..proof_count]).map_err(|_|BAD_STAGE)?;}
+        }else if parity_copied+parity_not_sent+parity_uncertain>0{
             let stream=e.fec2_live_tx.as_mut().ok_or(BAD_STAGE)?;
             stream.settle_staged(parity_copied,parity_not_sent,parity_uncertain)
                 .map_err(|_|BAD_STAGE)?;
@@ -9183,7 +9232,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             e.native_health.as_mut(),e.native_health_evidence.as_ref()
                         ){evidence.absorb(clock)}
                         let queued=e.fec2_live_tx.as_ref().is_some_and(|s|
-                            s.report().queued_jobs>0);
+                            s.immediate_parity());
                         let fec_deadline=e.fec2_live_tx.as_ref()
                             .and_then(|s|s.next_deadline());
                         let feedback_deadline=if e.feedback_queued.is_none(){
@@ -9235,7 +9284,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         ){evidence.absorb(clock)}
                         let now=loop_now();
                         let fec=e.fec2_live_tx.as_ref().is_some_and(|s|
-                            s.report().queued_jobs>0 ||
+                            s.immediate_parity() ||
                             s.next_deadline().is_some_and(|d|d<=now));
                         // Authenticated feedback is independently due, even
                         // for strictly one-way data with an idle local TUN.

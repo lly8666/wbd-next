@@ -68,6 +68,8 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib v4_fec2_live_rx
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib w98_shared_fixed_native_m4_batch_commits_all_restored_after_success
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_plan028_original_go_tls_native_m4_early_64_records_capacity_contract
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_max_pipeline
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib fec2_owner_tests
       - name: Retain exact native binary for performance jobs
         run: |
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
@@ -262,7 +264,7 @@ jobs:
 
   w3-static:
     needs: [native, windows-ready-build, wsl-prereq-bundle]
-    if: ${{ always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[fec-pipeline]') && always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
     strategy:
       fail-fast: false
       max-parallel: ${{ (contains(github.event.head_commit.message, '[w3-lifecycle-focus]') || contains(github.event.head_commit.message, '[w3-udp-static-short]')) && 4 || 10 }}
@@ -780,3 +782,41 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: "closeout-arm-${{ matrix.mode }}-rotate${{ matrix.rotate }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+
+  maximum-pipeline-abba:
+    if: ${{ contains(github.event.head_commit.message, '[fec-pipeline]') && needs.native.result == 'success' }}
+    needs: native
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        depth: [1, 2]
+    name: Maximum pipeline P${{ matrix.depth }} vs original ABBA GE20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: dual-tcp-native-build-aarch64, path: candidate}
+      - name: Verify same native product for every configuration
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          mkdir -p linux-pipeline dual-tcp-out
+          tar -xf candidate/bundle.tar -C linux-pipeline
+          (cd linux-pipeline && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; m=json.load(open("linux-pipeline/manifest.json")); assert m["source_sha"]==os.environ["GITHUB_SHA"] and m["architecture"]=="aarch64"'
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+      - name: Same host sequential A B B A actual business
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA="${{ matrix.depth }}" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=180 WBD_W3_STRESS_TCP_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+      - name: Preserve business receipts
+        if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2711-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}

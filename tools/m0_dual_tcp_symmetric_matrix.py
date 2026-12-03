@@ -42,6 +42,8 @@ def main():
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
     internet=rotation or os.environ.get("DUAL_MATRIX_DAMAGE")=="internet"
     auto_gap=os.environ.get("DUAL_MATRIX_AUTO_GAP")=="1"
+    pipeline=int(os.environ.get("DUAL_FEC_PIPELINE_ABBA","0"))
+    if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and loss==20 and direction=="duplex"
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
@@ -88,6 +90,7 @@ def main():
         if auto_gap and not platform:
             assert rotation and mode==reference_mode=="auto" and direction=="duplex" and loss==20
             order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
+        if pipeline:order=["B","C","C","B"]
         for i,arm in enumerate(order):
             if auto_gap and not platform:rotate=arm=="C"
             mode=reference_mode if arm=="B" else candidate_mode
@@ -98,6 +101,7 @@ def main():
             assert identity["source_sha"]==(os.environ["CANDIDATE_SOURCE"] if platform else (os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"])))
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
+            if pipeline:row["fec_pipeline"]=pipeline if arm=="C" else 0
             row["damage_profile"]="GE-paretonormal-50ms-correlated" if internet and loss else ("platform-GE" if platform and loss else ("IID-normal-20ms" if loss else "zero-loss"))
             if platform:
                 row["platform_arm"]="B"
@@ -109,6 +113,7 @@ def main():
                 shape(False)
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
                 if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
+                if pipeline:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
                 if auto_gap:
                     env.append("WBD_FEC_EGRESS_DIAG=1")
                     row["rotation_required"]=rotate
@@ -217,6 +222,14 @@ def main():
                 for role in ("client","server"):
                     log=(d/(role+".log")).read_text()
                     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
+                    if pipeline:
+                        starts=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in x]
+                        stops=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in x]
+                        row.setdefault("pipeline_receipts",{})[role]={"start":starts,"stop":stops}
+                        if arm=="C":
+                            assert starts and stops and all("depth="+str(pipeline)+" " in x for x in starts+stops)
+                            assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
+                        else:assert not starts and not stops
                     middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
                     assert middle
                     expected_sack=True
