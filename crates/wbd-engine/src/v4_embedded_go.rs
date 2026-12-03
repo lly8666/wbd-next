@@ -8821,8 +8821,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     // original bounded TunSink remains one object/one generation/one FD.
     let tun_for_ingress=Arc::clone(&tun);
     #[cfg(feature="fec2_product_record")]
-    let raw_socket_diag=Arc::clone(e.raw_tx.as_ref().expect("original raw TX owned"));
-    #[cfg(feature="fec2_product_record")]
     let raw_socket_diag_port=e.flow.client_port;
     #[cfg(feature="fec2_product_record")]
     let raw_socket_diag_generation=e.generation;
@@ -8843,6 +8841,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tx_server_side=e.server_side;
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
+            // Route recovery may retire the startup raw FD. Address the
+            // current owner only at the existing EAGAIN threshold, opt-in
+            // diagnostic samples, and Stop. Release Entry before using it.
+            #[cfg(feature="fec2_product_record")]
+            let raw_socket_diag=||tx_cell.lock().ok()
+                .and_then(|entry|entry.raw_tx.as_ref().cloned())
+                .ok_or(wbd_platform::linux_raw_carrier::RawTxError::Stopped);
             let cpu_origin=owner_thread_cpu_ns();
             let mut last_cpu_sample=Instant::now();
             #[cfg(feature="fec2_product_record")]
@@ -9443,7 +9448,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 confirmed_eagain_streak=confirmed_eagain_streak.saturating_add(1);
                                 if confirmed_eagain_streak>=8{
                                     owned_sndbuf_attempted=true;
-                                    match raw_socket_diag.adapt_confirmed_raw_tx_backpressure(){
+                                    match raw_socket_diag().and_then(|raw|raw.adapt_confirmed_raw_tx_backpressure()){
                                         Ok((before,after))=>eprintln!(
                                             "V4_PUBLIC_RAW_TX_PRESSURE_BOUNDED_ADAPT role={} client_port={} generation={} consecutive_eagain=8 old_sndbuf={} effective_sndbuf={} no_reseal=1",
                                             raw_socket_diag_role,raw_socket_diag_port,raw_socket_diag_generation,
@@ -9462,7 +9467,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 // on successful M4 sends or default builds.
                                 if socket_backpressure%64==0&&socket_sampled<128{
                                     socket_sampled+=1;
-                                    match raw_socket_diag.diagnostic_tx_socket(){
+                                    match raw_socket_diag().and_then(|raw|raw.diagnostic_tx_socket()){
                                         Ok(v)=>{
                                             if v.poll_writable{socket_poll_writable+=1}
                                             else{socket_poll_not_writable+=1}
@@ -9542,7 +9547,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             }
             #[cfg(feature="fec2_product_record")]
             if raw_socket_diag_enabled{
-                let final_buffer=raw_socket_diag.diagnostic_tx_socket()
+                let final_buffer=raw_socket_diag().and_then(|raw|raw.diagnostic_tx_socket())
                     .ok().map(|v|v.sndbuf_effective_bytes).unwrap_or(0);
                 eprintln!("V4_PUBLIC_RAW_TX_SOCKET_STOP role={} mode={} effective_bytes={} eagain_turns={} sampled={} poll_writable={} poll_not_writable={} outq_supported={} outq_high_water={} snapshot_errors={} no_reseal_or_retry=1",
                     raw_socket_diag_role,raw_socket_diag_mode,

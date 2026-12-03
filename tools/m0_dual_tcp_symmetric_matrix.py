@@ -342,7 +342,7 @@ def main():
                             if not quality:assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
                         else:assert not starts and not stops
                     if quality:
-                        row.setdefault("fec_stop_receipts",{})[role]=[x for x in log.splitlines() if "FEC2_TX" in x or "FEC_TX" in x or "V4_PUBLIC_SHARED_TUN_STOP" in x]
+                        row.setdefault("fec_stop_receipts",{})[role]=[x for x in log.splitlines() if any(k in x for k in ("FEC2_TX","FEC_TX","V4_PUBLIC_SHARED_TUN_STOP","V4_PUBLIC_FEC2_FAILURE","V4_PUBLIC_FEC2_RX_CAP","V4_PUBLIC_RAW_TX_PRESSURE_BOUNDED_ADAPT","WBD_M0_RAW_RX_PACKET_STATS","WBD_M0_TCP_M4_CLOCK"))]
                     middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
                     assert middle
                     expected_sack=True
