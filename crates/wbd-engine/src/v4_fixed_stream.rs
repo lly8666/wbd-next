@@ -41,22 +41,35 @@ struct MaxPipeline{
     depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:u8,
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
     mixed_turns:u64,kind_switches:u64,
+    source_workspace:[Vec<u8>;2],
+    row_workspace:[[Vec<u8>;MAX_BATCH_ROWS];2],
 }
 impl MaxPipeline{
     fn new(depth:usize)->Self{
         Self{depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
             staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
-            mixed_turns:0,kind_switches:0}
+            mixed_turns:0,kind_switches:0,
+            source_workspace:std::array::from_fn(|_|Vec::new()),
+            row_workspace:std::array::from_fn(|_|std::array::from_fn(|_|Vec::new()))}
     }
     fn retire(&mut self,owner:&mut Fec2Owner,now:Option<MonoNs>){
-        for slot in &mut self.flights[..self.depth]{
+        for i in 0..self.depth{
+            let slot=&mut self.flights[i];
             if slot.as_ref().is_some_and(|f|f.staged==0&&
                 (f.remaining()==0||now.is_some_and(|t|t.0>f.job.expire_at.0))){
                 let f=slot.take().unwrap();
                 let complete=f.remaining()==0;
+                // Return precisely this settled slot's buffers. Neither
+                // encoded rows awaiting M4 nor another flight can borrow them.
+                self.source_workspace[i]=f.prepared.into_workspace();
+                self.row_workspace[i]=f.rows;
                 owner.finish_parity(f.job,f.copied,f.known&&complete);
             }
         }
+    }
+    fn scrub_idle(&mut self){
+        for bytes in &mut self.source_workspace{bytes.fill(0);}
+        for rows in &mut self.row_workspace{for row in rows{row.fill(0);}}
     }
     fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
         owner.pipeline_deadline().into_iter().chain(self.flights[..self.depth].iter()
@@ -203,7 +216,9 @@ impl FixedStream {
             self.record_payload_budget-14,now).map_err(StreamError::Owner)?;
         self.prior_profile=Some((self.revision,self.profile));
         self.profile=next.profile;
-        if profile!=6&&self.pipeline.take().is_some(){self.owner.set_interleave_depth(1);}
+        if profile!=6{
+            if let Some(mut p)=self.pipeline.take(){p.scrub_idle();self.owner.set_interleave_depth(1);}
+        }
         self.revision=ConfigRevision(revision);
         Ok(())
     }
@@ -330,7 +345,7 @@ impl FixedStream {
         for _ in 0..limit{
             // Only existing closed jobs; the two-slot mode alternates rows
             // when both are eligible. No wait for a second ready block.
-            for slot in &mut p.flights[..p.depth]{
+            for (i,slot) in p.flights[..p.depth].iter_mut().enumerate(){
                 if slot.is_none(){
                     let Some(mut job)=self.owner.take_parity(now).map_err(StreamError::Owner)?
                         else{break};
@@ -343,12 +358,14 @@ impl FixedStream {
                         }else{
                             self.owner.finish_parity(job,0,false);return Err(StreamError::Invalid)
                         };
-                    let prepared=match StagedParity::from_owner_job(&mut job,profile,self.record_payload_budget){
+                    let prepared=match StagedParity::from_owner_job_with_workspace(
+                        &mut job,profile,self.record_payload_budget,
+                        std::mem::take(&mut p.source_workspace[i])){
                         Ok(x)=>x,Err(err)=>{
                             self.owner.finish_parity(job,0,false);return Err(StreamError::Codec(err))
                         }
                     };
-                    *slot=Some(PipelineFlight{job,prepared,rows:std::array::from_fn(|_|Vec::new()),
+                    *slot=Some(PipelineFlight{job,prepared,rows:std::mem::take(&mut p.row_workspace[i]),
                         next:0,end:0,copied:0,staged:0,known:true});
                 }
             }
@@ -443,6 +460,7 @@ impl FixedStream {
                 for mut row in f.rows{row.fill(0)}
                 self.owner.finish_parity(f.job,f.copied,false);
             }
+            p.scrub_idle();
         }
         self.owner.stop();
         self.prior_profile=None;
@@ -501,6 +519,44 @@ mod tests{
                 assert_eq!(row,(i/depth) as u8);
             }
             assert_eq!(stream.report().classes[2].r_sent,20*depth as u64);
+            stream.stop();assert_eq!(stream.report().charged_bytes,0);
+        }
+    }
+    #[test]
+    fn m0_max_pipeline_workspace_reuses_each_settled_slot_and_exact_rows(){
+        for depth in [1usize,2]{
+            let mut stream=FixedStream::new(6,1,1400).unwrap();
+            stream.enable_max_pipeline(depth).unwrap();
+            let mut arena=Arena::new(706,128,2048,128,512*1024).unwrap();
+            let mut src=Vec::new();
+            let mut prior=Vec::new();
+            for round in 0..2{
+                for i in 0..16*depth{
+                    let len=if round==0{1000}else{701};
+                    push(&mut stream,&mut arena,&[(round*51+i) as u8;len],
+                        (round*5_000_000+i*100_000) as u64,&mut src);
+                }
+                let now=MonoNs((round*5_000_000+16*depth*100_000) as u64);
+                let mut oracle=Rs16::new();
+                let (n,_)=stream.poll_pipeline_rows(now,20*depth,false,|wire,id,row,_|{
+                    let frames:Vec<&[u8]>=src.iter().filter(|x|x.0==id).map(|x|x.2.as_slice()).collect();
+                    let expected=oracle.encode_owned(id,&frames,CodecProfile::Maximum,
+                        row as usize,1,1400,BackendChoice::Scalar).unwrap();
+                    assert_eq!(wire,expected[0].as_slice());
+                    DriverProof::Copied
+                }).unwrap();
+                assert_eq!(n,20*depth);
+                let p=stream.pipeline.as_ref().unwrap();
+                assert!(p.flights[..depth].iter().all(Option::is_none));
+                let actual:Vec<_>=(0..depth).map(|i|(
+                    p.source_workspace[i].as_ptr(),
+                    p.row_workspace[i].each_ref().map(|v|v.as_ptr())
+                )).collect();
+                assert!(p.source_workspace[..depth].iter().all(|v|!v.is_empty()));
+                if round==0{prior=actual;}else{assert_eq!(actual,prior);}
+                arena.drain_returns();
+            }
+            assert_eq!(stream.report().classes[2].r_sent,40*depth as u64);
             stream.stop();assert_eq!(stream.report().charged_bytes,0);
         }
     }

@@ -43,6 +43,8 @@ def main():
     internet=rotation or os.environ.get("DUAL_MATRIX_DAMAGE")=="internet"
     auto_gap=os.environ.get("DUAL_MATRIX_AUTO_GAP")=="1"
     pipeline=int(os.environ.get("DUAL_FEC_PIPELINE_ABBA","0"))
+    reuse=os.environ.get("DUAL_FEC_PIPELINE_REUSE_ABBA")=="1"
+    if reuse:assert pipeline in (1,2)
     if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and loss==20 and direction=="duplex"
     shared_fixture=platform or auto_gap
     candidate_mode=mode
@@ -96,12 +98,15 @@ def main():
             mode=reference_mode if arm=="B" else candidate_mode
             game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
             flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile","6"] if mode=="fixed" else [])
-            d=o/("case-"+str(i));d.mkdir();root=pathlib.Path(os.environ["DUAL_PLATFORM_BUNDLE"] if platform else ("linux-matrix-baseline" if arm=="B" else "linux-matrix-candidate")).resolve()
+            d=o/("case-"+str(i));d.mkdir()
+            root=pathlib.Path(os.environ["DUAL_PIPELINE_BASELINE_BUNDLE"] if reuse and arm=="B" else os.environ["DUAL_PLATFORM_BUNDLE"] if platform else ("linux-matrix-baseline" if arm=="B" else "linux-matrix-candidate")).resolve()
             identity=json.loads((root/"manifest.json").read_text())
-            assert identity["source_sha"]==(os.environ["CANDIDATE_SOURCE"] if platform else (os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"])))
+            expected=os.environ["BASELINE_SOURCE"] if reuse and arm=="B" else (os.environ["CANDIDATE_SOURCE"] if platform else (os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"])))
+            assert identity["source_sha"]==expected
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
-            if pipeline:row["fec_pipeline"]=pipeline if arm=="C" else 0
+            if pipeline:row["fec_pipeline"]=pipeline if reuse or arm=="C" else 0
+            if reuse:row["pipeline_workspace_reuse"]=arm=="C"
             row["damage_profile"]="GE-paretonormal-50ms-correlated" if internet and loss else ("platform-GE" if platform and loss else ("IID-normal-20ms" if loss else "zero-loss"))
             if platform:
                 row["platform_arm"]="B"
@@ -226,7 +231,7 @@ def main():
                         starts=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in x]
                         stops=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in x]
                         row.setdefault("pipeline_receipts",{})[role]={"start":starts,"stop":stops}
-                        if arm=="C":
+                        if reuse or arm=="C":
                             assert starts and stops and all("depth="+str(pipeline)+" " in x for x in starts+stops)
                             assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
                         else:assert not starts and not stops

@@ -792,7 +792,11 @@ jobs:
       fail-fast: false
       matrix:
         depth: [1, 2]
-    name: Maximum pipeline P${{ matrix.depth }} vs original ABBA GE20
+    name: Maximum pipeline P${{ matrix.depth }} ${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && 'workspace reuse' || 'vs original' }} ABBA GE20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DUAL_FEC_PIPELINE_REUSE_ABBA: ${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && '1' || '0' }}
+      BASELINE_SOURCE: '22cb0066c3abd228cc87bb2614fbd1efba835a35'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -807,9 +811,20 @@ jobs:
           python3 -c 'import json,os; m=json.load(open("linux-pipeline/manifest.json")); assert m["source_sha"]==os.environ["GITHUB_SHA"] and m["architecture"]=="aarch64"'
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+      - name: Reuse exact H2711 ARM64 baseline binary
+        if: ${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') }}
+        run: |
+          set -euo pipefail
+          test "$(gh run view 47085318172 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$BASELINE_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47085318172/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')" = 15707704099
+          gh run download 47085318172 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D pipeline-baseline
+          mkdir -p linux-pipeline-baseline
+          tar -xf pipeline-baseline/bundle.tar -C linux-pipeline-baseline
+          (cd linux-pipeline-baseline && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; m=json.load(open("linux-pipeline-baseline/manifest.json")); assert m["source_sha"]==os.environ["BASELINE_SOURCE"] and m["architecture"]=="aarch64"'
       - name: Same host sequential A B B A actual business
         run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA="${{ matrix.depth }}" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=180 WBD_W3_STRESS_TCP_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" BASELINE_SOURCE="$BASELINE_SOURCE" DUAL_FEC_PIPELINE_REUSE_ABBA="$DUAL_FEC_PIPELINE_REUSE_ABBA" DUAL_PIPELINE_BASELINE_BUNDLE="$PWD/linux-pipeline-baseline" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA="${{ matrix.depth }}" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=180 WBD_W3_STRESS_TCP_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - name: Preserve business receipts
         if: always()
         run: |
@@ -819,4 +834,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: "h2711-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: "${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && 'h2712' || 'h2711' }}-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
