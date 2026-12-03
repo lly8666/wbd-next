@@ -7,3 +7,5 @@ Only test body in v4_fixed_stream.rs: runtime sized test vector, exact scalar or
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"H2712 test compile and evidence schema failure preserved; H2713 test-only correction and exact same candidate ABBA reattempt."}
 ```
+
+Trigger correction: first test-only correction 64babc08a76405ce00700bc30ebf6e41d1c66627 had no core workflow run (FixedStream was absent from push paths). Add the three existing FEC TX source paths to core workflow trigger. No test gate relaxation, no repeated dispatch of an existing run; this commit is the final H2713 tested source.
