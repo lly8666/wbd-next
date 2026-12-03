@@ -4,27 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2708,
-  "checkpoint_sha": "e718906a332bcd7dd68e2deacc2606cc493f22f6",
+  "sequence": 2709,
+  "checkpoint_sha": "209624ca765c3182a077fbd2c1a54f7a875c14b1",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2708 focused native post-Detach stage mismatch candidate and actual failed Linux Stop diagnosis",
+  "current_task": "H2709 complete frozen H2708 candidate missing mode coverage",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47039851817 SOURCE e718906a332bcd7dd68e2deacc2606cc493f22f6. Exact native x86_64/aarch64 and Windows build/manifest; existing early64 contract unit sparse and wrap; five hosted failure-related scenes Auto, Game2 OFF/Fixed, Game4 OFF/Fixed; two native ARM Game2 Fixed static and rotating. Verify client/server matching exact replacement tuples, no original_early_stage reject, crossed actual bytes/hash/EOF, UDP sequence sets and full-window gaps, each direction goodput, actual Stop. If existing 15/20s Linux Stop fails, read fixture SIGQUIT stack before original cleanup; fix only identified blocked owner/cancellation. No claim previous rc1 uniquely span; no broadened matrix or BBR/FEC tuning until targeted results. Preserve H2707 scoped receipts and old physical/Normal GE20/Game4 capacity bounds; no main merge or physical deployment.",
+  "next_action": "Review run47044924422 fixture 209624ca765c3182a077fbd2c1a54f7a875c14b1, frozen product e718906a332bcd7dd68e2deacc2606cc493f22f6 from run47039851817 exact x86/ARM/Windows builds. Three hosted scenes Normal GE3 12M, Fixed GE20 25M rotate360s, Game4 Maximum GE20 12M static90s; six native ARM modes excluding Game2 Fixed rotate360s. Same UDP5M, RTT400ms/50ms. Audit actual source/build identities, crossed TCP bytes/hash/EOF, UDP sequence sets/p99/gaps, matching actual promotions, Stop and actual load. Combine only exact same-product H2708 12/12 with new receipts; keep scope/capacity/physical limitations, historical Stop unresolved. If clean, scoped hosted functional weak-net candidate acceptance, no physical deployment or formal whole-package promotion. No product tuning or broad repeats.",
   "unverified": true,
-  "last_tested_source": "39f7d0b130076e5e629b712ca78115fc5ef2cc8e",
+  "last_tested_source": "e718906a332bcd7dd68e2deacc2606cc493f22f6",
   "evidence_refs": [
-    "docs/evidence/M0/20261203-H2707-FROZEN-CLOSEOUT-RESULT.json"
+    "docs/evidence/M0/20261203-H2708-CLOSEOUT-FOCUS-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261203-M0-H2708-CLOSEOUT-FOCUS.md",
-    "docs/evidence/M0/20261203-H2706-AUTO-WSL-RESULT.json",
+    "docs/devlog/M0/20261203-M0-H2709-FROZEN-COVERAGE.md",
+    "docs/evidence/M0/20261203-H2707-FROZEN-CLOSEOUT-RESULT.json",
     "docs/evidence/M0/20261203-H2704-NORMAL-GE20-REFERENCE-RESULT.json",
-    "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json",
-    "docs/evidence/M0/20261202-H2703-COLD-CANCEL-RESULT.json"
+    "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2707 all three builds, 15 ZIPs CRC/API SHA256, 17/23 exact, TCP21/23 Stop19/23 UDP identities23/23; 4 Linux server Stop failures, WSL Game2 OFF partial TCP, ARM Game2 Fixed client11/server6 promotions and five native early-stage rejects, UDP58.8s gap, both TCP incomplete. Game4 Maximum ARM 12M both UDP19/224978; WSL down7.55M rotating/7.01M static. H2708 only private Rust stage span contract align (actual slot/byte/wire and serial boundary preserved), existing unit extended, fixture-only failed Stop SIGQUIT. Run47039851817 in progress, candidate NOT_RUN/qualification pending. No wire/handshake, FEC, BBR changes or formal promotion."
+  "partial_summary": "H2708 all three builds, both ISA sparse unit, seven business ZIP CRC/API SHA256, 12/12 exact TCP hash/EOF UDP nested sets and actual Stop; ARM Game2 Fixed 10/10 matching client/server ports incl all five prior rejects, zero early-stage reject; UDP max0.322s, static0.325s, old58.808s not reproduced. Four prior Stop failures not reproduced, no product Stop fix or stack, historic cause unresolved. WSL Game2 Fixed down12.40M/Game4 Maximum down7.14M, local queue loss retained. H2709 no product diff, reuse exact H2708 frozen binaries, 12 missing arms, pending. Whole-package performance parity/retirement and physical NOT_RUN; no promotion."
 }
