@@ -31,7 +31,14 @@ def stop(p):
     if p and p.poll() is None:
         p.send_signal(signal.SIGTERM)
         try:p.wait(20)
-        except subprocess.TimeoutExpired:p.kill();p.wait();raise RuntimeError("Stop timeout")
+        except subprocess.TimeoutExpired:
+            if p.fixture_log.name in ("server.log","client.log"):
+                with p.fixture_log.open("a") as f:print("FIXTURE_STOP_TIMEOUT_20S_SIGQUIT",file=f,flush=True)
+                p.send_signal(signal.SIGQUIT)
+                try:p.wait(3)
+                except subprocess.TimeoutExpired:pass
+            if p.poll() is None:p.kill();p.wait()
+            raise RuntimeError("Stop timeout")
 def make():
     run("modprobe","tcp_bbr")
     for n in N:

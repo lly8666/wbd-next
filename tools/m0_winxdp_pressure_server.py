@@ -76,7 +76,16 @@ def stop(key):
     if p and p.poll() is None:
         subprocess.run(["sudo","-n","kill","-TERM","--",str(-p.pid)],capture_output=True)
         try:p.wait(15)
-        except subprocess.TimeoutExpired:subprocess.run(["sudo","-n","kill","-KILL","--",str(-p.pid)],capture_output=True);p.wait(5)
+        except subprocess.TimeoutExpired:
+            if key=="server" and NATIVE:
+                # Failed Stop: capture the actual Go goroutine stack before
+                # the existing forced cleanup. Never turn timeout into PASS.
+                print("FIXTURE_STOP_TIMEOUT_15S_SIGQUIT",file=logs[key],flush=True)
+                subprocess.run(["sudo","-n","kill","-QUIT","--",str(p.pid)],capture_output=True)
+                try:p.wait(3)
+                except subprocess.TimeoutExpired:pass
+            if p.poll() is None:
+                subprocess.run(["sudo","-n","kill","-KILL","--",str(-p.pid)],capture_output=True);p.wait(5)
     if key in logs:logs.pop(key).close()
     return p.returncode if p else None
 def setup():

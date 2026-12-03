@@ -1349,20 +1349,24 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
     })));
     Ok(handle)
 }
+// Go StageTransition bounds actual queued records and bytes, not a
+// contiguous TCP sequence span. Loss/reordering can leave gaps larger
+// than 64*wire_limit before Detach. Preserve the same serial boundary.
+fn original_early_record_offset(boundary:u32,seq:u32)->Option<u64>{
+    let delta=seq.wrapping_sub(boundary);
+    (delta<=i32::MAX as u32).then_some(u64::from(boundary)+u64::from(delta))
+}
 fn stage(handle:u64,seq:u32,payload:&[u8])->i32{
     let Ok(cell)=session(handle)else{return UNKNOWN};
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_PREPARED{return BAD_STAGE}
     let len=payload.len();
-    let max=u32::from(e.wire_limit)*64;
-    let delta=seq.wrapping_sub(e.rx_boundary);
+    let Some(offset)=original_early_record_offset(e.rx_boundary,seq)else{return INVALID};
     if len==0||len>usize::from(e.wire_limit)||e.staged_count>=MAX_EARLY
-       ||e.staged_bytes.saturating_add(len as u32)>u32::from(e.wire_limit)*MAX_EARLY
-       ||delta>=max||delta.saturating_add(len as u32)>max{return INVALID}
+       ||e.staged_bytes.saturating_add(len as u32)>u32::from(e.wire_limit)*MAX_EARLY{return INVALID}
     let Ok(mut slab)=e.arena.allocate()else{return FULL};
     slab.writable()[..len].copy_from_slice(payload);
-    let boundary=e.rx_boundary;
-    match e.owner.offer_early(slab,0..len,u64::from(boundary)+u64::from(delta),MonoNs(0)){
+    match e.owner.offer_early(slab,0..len,offset,MonoNs(0)){
         Ok(EarlyAccepted::Staged)=>{e.staged_count+=1;e.staged_bytes+=len as u32;OK}
         _=>INVALID
     }
@@ -11090,6 +11094,15 @@ mod tests{
         assert_eq!(MAX_EARLY,64);
         let wire=1420usize;
         assert_eq!(wire.saturating_mul(MAX_EARLY as usize),90_880);
+        // Only actual occupied bytes are bounded; sparse records retain
+        // their true serial position even when the prefix was lost.
+        let boundary=u32::MAX-1024;
+        for delta in [0u32,1400,90_880,400_000,1_000_000] {
+            assert_eq!(original_early_record_offset(boundary,boundary.wrapping_add(delta)),
+                Some(u64::from(boundary)+u64::from(delta)));
+        }
+        assert_eq!(original_early_record_offset(boundary,boundary.wrapping_sub(1)),None);
+        assert_eq!(original_early_record_offset(boundary,boundary.wrapping_add(0x80000000)),None);
         println!("M0_PLAN028_ORIGINAL_TLS_EARLY_M4_64_GO_RUST_CONTRACT_PASS");
     }
     #[test]
