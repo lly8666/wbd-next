@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2712,
-  "checkpoint_sha": "85ccb1060dd84722f8e6ef2dd3d89193bb92e52f",
+  "sequence": 2713,
+  "checkpoint_sha": "a2a8fdca79139598dde1babf28cee62cf3438f63",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2712 isolate Maximum pipeline per-flight workspace allocation after scoped P1/P2 loss acceptance",
+  "current_task": "H2713 correct H2712 workspace test compilation, evidence schema and source-locked cursor; repeat same P1/P2 ABBA",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47089799422 SOURCE 85ccb1060dd84722f8e6ef2dd3d89193bb92e52f, native both ISA and new m0_max_pipeline_workspace test. Two independent ARM64 same-host ABBA each same configuration (P1 or P2) on frozen H2711 22cb0066c3abd228cc87bb2614fbd1efba835a35 build15707704099 vs H2712 new build. 180s static GE20 RTT400/50 TCP25M each UDP5M, exact manifests/hash/EOF/Stop/UDP sets, actual rplanned/rsent/k hist, pipeline start/Stop actual copied mix, CPU/GiB and wire qdisc counts. Compare within each job; no cross-VM attribution. Retain optimization only if joint loss/throughput/CPU evidence supports; otherwise restore original H2711 pipeline file. No new algorithm/timing/controller. P2 second replicate 0.2391% not stable <0.1%; CPU increase partly accompanies higher packet counts, not proven allocation cause. H2711 exact 8/8 P1/P2 static ARM pass, no Windows/Game/rotation physical or formal promotion. Original H2710 e718906 frozen 24/24 scope remains separate. User-authorized Linux local config 0/1/2; avoid aggressive Auto starting max in opt-in process.",
+  "next_action": "Review run47098869350 SOURCE a2a8fdca79139598dde1babf28cee62cf3438f63. H2712 run47089799422 both native ISA failed lib-test E0435/E0277, ABBA skipped. H2713 64babc08 corrected tests and schema, no core run due absent FixedStream push path; a2a8fdca added exact FEC TX paths, actual core run exists. Historical governance47089916193 unknown schema then47098697481 mixed SOURCE cursor; current cursor evidence_refs only exact H2711 source, H2709 moved to context, no gate change. Runtime prefix byte-identical to H2712. Both ISA build/unit then two independent ARM64 same-host ABBA each config P1 or P2 on frozen H2711 22cb0066c3abd228cc87bb2614fbd1efba835a35 build15707704099 vs new source. 180s static GE20 RTT400/50 TCP25M each UDP5M. Verify exact identity/hash/EOF/Stop/UDP sets, actual parity/k hist and copied mix, CPU/GiB, qdisc counts. Keep only if joint benefit; no algorithm/outer changes. No main, physical, Windows/Game promotion.",
   "unverified": true,
   "last_tested_source": "22cb0066c3abd228cc87bb2614fbd1efba835a35",
   "evidence_refs": [
-    "docs/evidence/M0/20261203-H2711-MAXIMUM-PIPELINE-RESULT.json",
-    "docs/evidence/M0/20261203-H2709-FROZEN-COVERAGE-RESULT.json"
+    "docs/evidence/M0/20261203-H2711-MAXIMUM-PIPELINE-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
+    "docs/devlog/M0/20261203-M0-H2713-PIPELINE-WORKSPACE-TEST-CORRECTION.md",
     "docs/devlog/M0/20261203-M0-H2712-MAXIMUM-PIPELINE-WORKSPACE.md",
     "docs/devlog/M0/20261203-M0-H2711-MAXIMUM-PIPELINE.md",
-    "docs/devlog/M0/20261203-M0-H2710-FROZEN-CANDIDATE-HANDOFF.md"
+    "docs/evidence/M0/20261203-H2709-FROZEN-COVERAGE-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2711 run47085318172 both native ISA and 8/8 actual static ARM64 same-host ABBA exact TCP562561024 each/hash/EOF/UDP nested sets/Stop; two ZIP CRC/API SHA exact. P1 4735/224987->1456/224993 UDP losses (2.10457->0.64713%), CPU/GiB121.568->129.121 (+6.21%), mean p99 468.47->449.97ms. P2 4791/224948->375/224953 (2.12983->0.16670%, -92.17%), CPU/GiB117.087->131.240 (+12.09%), p99 470.71->430.74ms, individual .09426/.23912% not stable <.1. Actual copied parity >99.95% both P2 client, no pressure, zero full queues; qdisc successful packet count +14.16%, bytes +2.35%, not complete outer TX. H2712 one runtime file workspace reuse per settled flight, same scheduling/wire/k/r/TTL/receiver, new exact scalar/pointer unit and two parallel paired frozen baseline vs new ABBA; run47089799422 in progress. No new protection, no main/physical deployment."
+  "partial_summary": "H2712 both native ISA lib-test E0435 dynamic array and E0277 tuple index, ABBA NOT_RUN; historical governance failed unknown schema then mixed exact SOURCE refs. H2713 test vector/tuple, evidence schema corrected, exact FEC TX workflow push paths added because first correction had no core run. Final source a2a8fdca run47098869350 actual in progress. Cursor exact H2711 source evidence only, older H2709 evidence context. Runtime unchanged vs H2712. H2711 8/8 exact static ARM, P1 loss2.10457->0.64713%, CPU/GiB +6.21%; P2 2.12983->0.16670%, CPU/GiB +12.09%, second replicate .2391% not stable <.1. Workspace benefit unknown. No new protection, no main or deployment."
 }
