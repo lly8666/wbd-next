@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2714,
-  "checkpoint_sha": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
+  "sequence": 2715,
+  "checkpoint_sha": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2714 Maximum FEC causal grouping/repair-flight ablation and representative loss/load/saturation qualification (user authorized)",
+  "current_task": "H2715 retire P3; improve Maximum P2 sparse block formation with existing class-rate and original deadline cap",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47119559546 SOURCE aca4ab34aad7071754cf2500f21a7fa7c5d96bd6 native dual ISA and 8 independent ARM64 ABBA cases: grouping P1/P3; repair flights P3/P2; IID, long GE, asymmetric, actual time blackout, sparse-small, unpaced saturation P0/P2. Collect exact manifests, artifact CRC/API SHA256, all TCP cross bytes/hash/EOF, UDP nested sets/actual offer, actual loss/time brackets, k/repair copied and service, CPU/GiB and WAN counters, Stop; preserve failures. Determine conditional factor gains and quality-cost trade-off without cross-host subtraction; remove temporary P3 after decision, do not generalize/publish defaults or introduce second controller or change outer. No re-dispatch same SOURCE. H2713 log review retained, independent ZIP audit outstanding.",
+  "next_action": "Review H2715 run47125054076 source f7bc827a57a412c9ce7f744f0c05dba7b10a2897 native dual ISA and three exact old/new P2 ABBA jobs, frozen H2714 ARM64 baseline15731080362. Assess sparse k1/actual repair/UDP/CPU, ordinary GE20 and saturation quality/throughput cost; verify artifact digests/raw crossed app receipts and Stop. Retain only demonstrated joint improvement; otherwise withdraw class-depth candidate without restoring P3. No duplicate dispatch, no longer Normal repair lifetime, no new controller, no default/main promotion without separate evidence.",
   "unverified": true,
-  "last_tested_source": "a2a8fdca79139598dde1babf28cee62cf3438f63",
+  "last_tested_source": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
   "evidence_refs": [
-    "docs/evidence/M0/20261203-H2713-PIPELINE-WORKSPACE-RESULT.json"
+    "docs/evidence/M0/20261203-H2714-FEC-QUALITY-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261203-M0-H2715-FEC-CLASS-DEPTH.md",
     "docs/devlog/M0/20261203-M0-H2714-FEC-QUALITY-FACTORS.md",
-    "docs/devlog/M0/20261203-M0-H2713-PIPELINE-WORKSPACE-TEST-CORRECTION.md",
-    "docs/evidence/M0/20261203-H2711-MAXIMUM-PIPELINE-RESULT.json",
+    "docs/evidence/M0/20261203-H2713-PIPELINE-WORKSPACE-RESULT.json",
     "docs/evidence/M0/20261203-H2709-FROZEN-COVERAGE-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2713 both native jobs and 8/8 exact business legs from actual job JSON. P1 workspace loss .76093->.70536%, CPU/GiB -2.95%; P2 .13779->.08223%, CPU/GiB +.11%, candidate both below .1%; no causal allocation/loss or universal qualification. H2714 S aca4ab3 pushed same PR80: temporary local P3=two source groups/one repair flight, same original default/wire; tests and existing fixture expanded to eight specific same-host ABBA, run47119559546 queued. New product source unverified; no main/physical/Win/Game promotion."
+  "partial_summary": "H2714 32/32 exact 8 ABBA, dual ISA PASS, ten ZIP CRC/API SHA256+bundle hashes independently verified; source grouping and repair flight each useful; P2 long GE14.287->2.873%, asym1.229->.0253%, sparse5.992->3.061%, saturation UDP10.806->.938%, duplex184.56->216.82Mbps and CPU/GiB -8.12%, WAN bytes +30%; 50ms blackout no gain. Sparse k1 484->9885.5; H2715 remove P3, use existing class rate to choose source depth (expected at least16 sources/cap for depth2) while existing deadlines immutable; P2 repair flights unchanged. Source f7bc827a pushed, native run47125054076 in progress; new source unverified."
 }
