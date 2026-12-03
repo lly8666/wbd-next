@@ -839,8 +839,7 @@ jobs:
         if: always()
         with: {name: "${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && 'h2712' || 'h2711' }}-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
   maximum-fec-quality-abba:
-    if: ${{ contains(github.event.head_commit.message, '[fec-quality]') && needs.native.result == 'success' }}
-    needs: native
+    if: ${{ contains(github.event.head_commit.message, '[fec-wire-cap-frozen]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     strategy:
@@ -850,23 +849,31 @@ jobs:
           - {case: cap-ge20, depths: '0,2', loss: 20, tcp: 0, pps: 625, size: 1000, seconds: 120, cap: 150}
           - {case: cap-clean, depths: '0,2', loss: 0, tcp: 0, pps: 625, size: 1000, seconds: 120, cap: 150}
     name: FEC quality ${{ matrix.case }} ${{ matrix.depths }} ABBA
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PRODUCT_SOURCE: 'f91a6d92d28dfc4af2b8fe81799b8c3a572262dd'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: dual-tcp-native-build-aarch64, path: candidate}
-      - name: Verify exact candidate native product
+      - name: Download exact H2717 already-built native product
+        run: |
+          set -euo pipefail
+          test "$(gh run view 47132640659 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$PRODUCT_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47132640659/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')" = 15738141480
+          gh run download 47132640659 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D candidate
+      - name: Verify frozen native product
         run: |
           set -euo pipefail
           test "$(uname -m)" = aarch64
           mkdir -p linux-pipeline dual-tcp-out
           tar -xf candidate/bundle.tar -C linux-pipeline
           (cd linux-pipeline && sha256sum -c SHA256SUMS)
-          python3 -c 'import json,os; m=json.load(open("linux-pipeline/manifest.json")); assert m["source_sha"]==os.environ["GITHUB_SHA"] and m["architecture"]=="aarch64"'
+          python3 -c 'import json,os; m=json.load(open("linux-pipeline/manifest.json")); assert m["source_sha"]==os.environ["PRODUCT_SOURCE"] and m["architecture"]=="aarch64"'
+          python3 -m py_compile tools/m0_dual_tcp_symmetric_matrix.py
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
       - name: Same native host sequential ABBA actual business
         run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_FEC_WIRE_CAP_MBPS="${{ matrix.cap }}" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS="${{ matrix.loss }}" DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE="${{ matrix.case }}" DUAL_FEC_QUALITY_DEPTHS="${{ matrix.depths }}" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS="${{ matrix.seconds }}" WBD_W3_STRESS_TCP_MBPS="${{ matrix.tcp }}" WBD_W3_STRESS_UDP_PPS="${{ matrix.pps }}" WBD_W3_STRESS_UDP_SIZE="${{ matrix.size }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$PRODUCT_SOURCE" DUAL_FEC_WIRE_CAP_MBPS="${{ matrix.cap }}" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS="${{ matrix.loss }}" DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE="${{ matrix.case }}" DUAL_FEC_QUALITY_DEPTHS="${{ matrix.depths }}" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS="${{ matrix.seconds }}" WBD_W3_STRESS_TCP_MBPS="${{ matrix.tcp }}" WBD_W3_STRESS_UDP_PPS="${{ matrix.pps }}" WBD_W3_STRESS_UDP_SIZE="${{ matrix.size }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - name: Preserve business receipts
         if: always()
         run: |
@@ -876,4 +883,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: "h2717-fec-wire-cap-${{ matrix.case }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: "h2718-fec-wire-cap-${{ matrix.case }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}

@@ -1,0 +1,7 @@
+# H2718 — fix only cap fixture readout, reuse frozen product
+
+H2717 run47132640659: dual native build/test PASS, governance PASS, both 150M cap jobs INVALID. All eight rows have qdisc_before but no wire_shaper_before, JSONDecodeError before TCP/UDP client starts, owned Stop both. Independent CRC/API SHA256 of two business and two bundle ZIPs and native product file checksums match; see docs/evidence/M0/20261204-H2717-FEC-WIRE-CAP-INVALID.json. No quality or throughput conclusion. Failure localized to the new tc -s -j class/qdisc reader; exact offending raw output not retained, so do not assert which command failed or claim its format proved. Replace only this test reader with ordinary tc text counters for class htb 1:10 and fq 10:, retain raw class/qdisc text in row even if parse fails, actual monotonic sample intervals, actual byte/packet/drop/overlimit/requeue and final backlog. No changes to shaper, product, FEC, default, protocol or workload. Existing native bundle15738141480/source f91a6d9 used in both P0/P2 arms, no native rebuild. One corrected fixture run for the two previously invalid scenes, not repeat valid experiments. Separate fixture SHA and actual product SHA in receipts. The candidate remains opt-in. H2717 incomplete history retained.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"H2717 invalid cap fixture evidence; H2718 test-only stats reader correction, exact frozen native product reused, no performance qualification."}
+```

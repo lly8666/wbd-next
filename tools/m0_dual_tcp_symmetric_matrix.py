@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real native Linux paired upload/download. Existing namespace and app exchange fixtures."""
-import hashlib,json,os,pathlib,socket,subprocess,sys,time,threading
+import hashlib,json,os,pathlib,re,socket,subprocess,sys,time,threading
 from m0_winxdp_pressure_tcp import active,exchange
 
 HOST="198.18.77.2"
@@ -30,6 +30,21 @@ def peer(role,direction,seconds):
             with s:work(s)
     else:
         with socket.create_connection((HOST,PORT),timeout=40) as s:work(s)
+
+def tc_text_stats(raw,kind,handle):
+    # HTB's tc class dump on the hosted iproute2 did not produce
+    # parseable JSON. Use the normal stats display, keep it verbatim
+    # in the receipt, and identify exactly the requested class/leaf.
+    prefix=re.escape(kind+" "+handle)
+    block=re.search(r"(?m)^"+prefix+r"(?:[ \t]|$)[^\n]*(?:\n(?!class |qdisc )[^\n]*)*",raw)
+    if block is None:raise ValueError("missing tc statistics for "+kind+" "+handle+": "+raw)
+    s=block.group()
+    sent=re.search(r"Sent\s+(\d+)\s+bytes\s+(\d+)\s+pkt\s+\(dropped\s+(\d+),\s*overlimits\s+(\d+)\s+requeues\s+(\d+)\)",s)
+    if sent is None:raise ValueError("missing Sent counters: "+s)
+    result=dict(zip(("bytes","packets","drops","overlimits","requeues"),map(int,sent.groups())))
+    backlog=re.search(r"backlog\s+(\S+)\s+(\d+)p",s)
+    if backlog:result.update(backlog=backlog.group(1),qlen=int(backlog.group(2)))
+    return result
 
 def main():
     import m0_dual_rust_tcp_local as h
@@ -73,10 +88,19 @@ def main():
                 h.ns(space,"tc","qdisc","replace","dev","wan0","parent","1:10","handle","10:","fq",
                      "limit","1024","flow_limit","1024")
             else:h.ns(space,"tc","qdisc","replace","dev","wan0","root","fq")
-    def wire_shaper_snapshot():
-        return {role:{"classes":json.loads(h.ns(space,"tc","-s","-j","class","show","dev","wan0")),
-                      "qdiscs":json.loads(h.ns(space,"tc","-s","-j","qdisc","show","dev","wan0"))}
-                for role,space in (("client",h.C),("server",h.S))}
+    def wire_shaper_snapshot(row,label):
+        snapshot={}
+        row["wire_shaper_"+label]=snapshot
+        for role,space in (("client",h.C),("server",h.S)):
+            receipt={}
+            snapshot[role]=receipt
+            receipt["class_text"]=h.ns(space,"tc","-s","class","show","dev","wan0")
+            receipt["qdisc_text"]=h.ns(space,"tc","-s","qdisc","show","dev","wan0")
+            receipt["monotonic_ns"]=time.monotonic_ns()
+            receipt["class"]=tc_text_stats(receipt["class_text"],"class htb","1:10")
+            receipt["fq"]=tc_text_stats(receipt["qdisc_text"],"qdisc fq","10:")
+            assert "qlen" in receipt["fq"] and "backlog" in receipt["fq"]
+        return snapshot
     def shape(on):
         for dev in ("rc0","rs0"):
             args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
@@ -180,7 +204,7 @@ def main():
                     udp_origin=h.spawn(h.T,d/"udp-origin.log",sys.executable,udp_script,"origin",HOST,5403)
                     h.until(udp_origin,lambda:"UDP_READY" in (d/"udp-origin.log").read_text())
                 shape(True);wire_shaper(True);row["qdisc_before"]=qdisc()
-                if wire_cap:row["wire_shaper_before"]=wire_shaper_snapshot()
+                if wire_cap:wire_shaper_snapshot(row,"before")
                 row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin))}
                 row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 if outer_profile:row["outer_link_before"]=outer_link()
@@ -253,21 +277,20 @@ def main():
                 if outer_profile:row["outer_link_after"]=outer_link()
                 row["qdisc_after"]=qdisc()
                 if wire_cap:
-                    row["wire_shaper_after"]=wire_shaper_snapshot()
+                    wire_shaper_snapshot(row,"after")
                     row["wire_shaper_delta"]={}
                     for role in ("client","server"):
                         before_shaper=row["wire_shaper_before"][role]
                         after_shaper=row["wire_shaper_after"][role]
-                        before_class=next(x for x in before_shaper["classes"] if x["handle"]=="1:10")
-                        after_class=next(x for x in after_shaper["classes"] if x["handle"]=="1:10")
-                        before_leaf=next(x for x in before_shaper["qdiscs"] if x["kind"]=="fq")
-                        after_leaf=next(x for x in after_shaper["qdiscs"] if x["kind"]=="fq")
-                        keys=("bytes","packets","drops","overlimits")
-                        delta={k:after_class.get(k,0)-before_class.get(k,0) for k in keys}
-                        leaf={k:after_leaf.get(k,0)-before_leaf.get(k,0) for k in keys}
+                        before_class=before_shaper["class"];after_class=after_shaper["class"]
+                        before_leaf=before_shaper["fq"];after_leaf=after_shaper["fq"]
+                        keys=("bytes","packets","drops","overlimits","requeues")
+                        delta={k:after_class[k]-before_class[k] for k in keys}
+                        leaf={k:after_leaf[k]-before_leaf[k] for k in keys}
+                        elapsed=(after_shaper["monotonic_ns"]-before_shaper["monotonic_ns"])/1e9
                         row["wire_shaper_delta"][role]={"class":delta,"fq":leaf,
-                            "class_mbps":delta["bytes"]*8/row["seconds_wall"]/1e6,
-                            "final_backlog":after_leaf.get("backlog"),"final_qlen":after_leaf.get("qlen")}
+                            "seconds":elapsed,"class_mbps":delta["bytes"]*8/elapsed/1e6,
+                            "final_backlog":after_leaf["backlog"],"final_qlen":after_leaf["qlen"]}
                 row["netem_delta"]={dev:{k:row["qdisc_after"][dev][k]-row["qdisc_before"][dev][k] for k in ("bytes","packets","drops")} for dev in row["qdisc_after"]}
                 def business_receipt(path):
                     # Preserve real business result even if the peer's

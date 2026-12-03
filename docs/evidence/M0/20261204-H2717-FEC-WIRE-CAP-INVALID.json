@@ -1,0 +1,642 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+  "run_id": 47132640659,
+  "result": "INVALID_FIXTURE_NO_BUSINESS",
+  "artifact_verified": true,
+  "scope": "Downloaded both business and both native bundle ZIPs, all four CRC/API SHA256 match. Both bundle source/ISA and client/server/library SHA256SUMS match. Native jobs both PASS. Both failed business ZIP summaries show 4/4 pre-app JSONDecodeError each; netem qdisc_before exists, wire_shaper_before absent, app and UDP client absent, owned Stop both. No performance measurements. Exact invalid raw tc output was not preserved, so failing subcommand and its textual format not directly known. Source no product failure proven.",
+  "artifacts": [
+    {
+      "id": 15739321113,
+      "name": "dual-tcp-native-build-x86_64",
+      "digest": "sha256:3c3738b47ad9d9dbe2a55c5dfe5301bce6f6dfbbb816cc1d5c8e54108e46eb7b",
+      "size": 15414983
+    },
+    {
+      "id": 15739095994,
+      "name": "h2717-fec-wire-cap-cap-ge20",
+      "digest": "sha256:abc460abf33aa26f3e868e572859a5fd4b4f909064f40193ad7a62961410c80a",
+      "size": 30868
+    },
+    {
+      "id": 15738141480,
+      "name": "dual-tcp-native-build-aarch64",
+      "digest": "sha256:2c171c13c88ee36f01c89a585fa621876b23a351eddd4e78dfc19e79bc516c76",
+      "size": 14003297
+    },
+    {
+      "id": 15738101576,
+      "name": "h2717-fec-wire-cap-cap-clean",
+      "digest": "sha256:9f61ce5d9117016aeed3ac82d788cd0a4459c004e9f40f3cd4f932411b86f7ea",
+      "size": 30601
+    }
+  ],
+  "results": [
+    {
+      "job": 144350041988,
+      "case": "cap-ge20",
+      "rows": [
+        {
+          "arm": "B",
+          "config": 0,
+          "source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+          "status": "INCOMPLETE",
+          "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+          "qdisc_before": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 2577,
+              "packets": 13,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 2571,
+              "packets": 21,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 109,
+              "qlen": 1
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": null,
+            "origin": -15,
+            "udp_app": null,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          },
+          "application_started": false
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+          "status": "INCOMPLETE",
+          "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+          "qdisc_before": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 5488,
+              "packets": 26,
+              "drops": 1,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 4995,
+              "packets": 40,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": null,
+            "origin": -15,
+            "udp_app": null,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          },
+          "application_started": false
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+          "status": "INCOMPLETE",
+          "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+          "qdisc_before": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 8200,
+              "packets": 38,
+              "drops": 1,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 139,
+              "qlen": 1
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 7245,
+              "packets": 58,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": null,
+            "origin": -15,
+            "udp_app": null,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          },
+          "application_started": false
+        },
+        {
+          "arm": "B",
+          "config": 0,
+          "source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+          "status": "INCOMPLETE",
+          "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+          "qdisc_before": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 11237,
+              "packets": 51,
+              "drops": 1,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 9667,
+              "packets": 77,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": null,
+            "origin": -15,
+            "udp_app": null,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          },
+          "application_started": false
+        }
+      ]
+    },
+    {
+      "job": 144350042054,
+      "case": "cap-clean",
+      "rows": [
+        {
+          "arm": "B",
+          "config": 0,
+          "source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+          "status": "INCOMPLETE",
+          "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+          "qdisc_before": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0,
+                  "correlation": 0
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 3124,
+              "packets": 14,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0,
+                  "correlation": 0
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 2226,
+              "packets": 20,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": null,
+            "origin": -15,
+            "udp_app": null,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          },
+          "application_started": false
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+          "status": "INCOMPLETE",
+          "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+          "qdisc_before": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0,
+                  "correlation": 0
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 5771,
+              "packets": 27,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0,
+                  "correlation": 0
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 4694,
+              "packets": 40,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": null,
+            "origin": -15,
+            "udp_app": null,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          },
+          "application_started": false
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+          "status": "INCOMPLETE",
+          "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+          "qdisc_before": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0,
+                  "correlation": 0
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 8383,
+              "packets": 39,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 122,
+              "qlen": 1
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0,
+                  "correlation": 0
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 6864,
+              "packets": 57,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": null,
+            "origin": -15,
+            "udp_app": null,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          },
+          "application_started": false
+        },
+        {
+          "arm": "B",
+          "config": 0,
+          "source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+          "status": "INCOMPLETE",
+          "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+          "qdisc_before": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0,
+                  "correlation": 0
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 11008,
+              "packets": 51,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0,
+                  "correlation": 0
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 9252,
+              "packets": 74,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": null,
+            "origin": -15,
+            "udp_app": null,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          },
+          "application_started": false
+        }
+      ]
+    }
+  ]
+}
