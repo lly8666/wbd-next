@@ -1,0 +1,436 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "e718906a332bcd7dd68e2deacc2606cc493f22f6",
+  "fixture_sha": "e718906a332bcd7dd68e2deacc2606cc493f22f6",
+  "run_id": 47039851817,
+  "result": "SCOPED_TARGETED_12_OF_12_EXACT",
+  "scope": "All seven original business ZIPs independently CRC/API SHA256 verified. Every arm actual source identity, crossed TCP bytes/hash/EOF, no errors, actual Stop and exact nested sent/seen/echoed/received UDP sequence sets recomputed. Every arm MEASURED_EXACT. 360s GE20/400ms/50ms, UDP5M actual offer qualified; TCP25M except Game4 Maximum12M. UDP p99 is successful echo RTT only. Queue counts arrays from actual Shared-TUN Stop lines; [] no receipt for that endpoint, not zero. Server Game single-lane ready counts not Normal/Auto promotions. Hosted CPU gate matched one of five, not performance parity. No physical or full work package qualification.",
+  "columns": [
+    "artifact_id",
+    "platform",
+    "mode",
+    "rotate",
+    "up_mbps",
+    "down_mbps",
+    "client_sent",
+    "origin_sent",
+    "udp_sent",
+    "udp_missing",
+    "udp_up_missing",
+    "udp_down_missing",
+    "udp_max_gap_s",
+    "udp_rtt_p99_ms",
+    "tcp_max_full_window_gap_s",
+    "client_promoted",
+    "server_game_single_lane_ready",
+    "early_stage_rejects",
+    "client_shared_tun_full_stop_receipts",
+    "server_shared_tun_full_stop_receipts",
+    "cpu_gate"
+  ],
+  "rows": [
+    [
+      15690010038,
+      "Win",
+      "game4off",
+      1,
+      24.9983,
+      24.9075,
+      1124990976,
+      1125056512,
+      224935,
+      977,
+      504,
+      473,
+      0.327905,
+      528.988,
+      1.156,
+      10,
+      10,
+      0,
+      [],
+      [
+        42
+      ],
+      "MATCHED_9V45"
+    ],
+    [
+      15690010038,
+      "WSL",
+      "game4off",
+      1,
+      24.987,
+      24.9858,
+      1125056512,
+      1125056512,
+      224187,
+      942,
+      405,
+      537,
+      0.316944,
+      527.931,
+      1.027195,
+      10,
+      10,
+      0,
+      [
+        535
+      ],
+      [
+        0
+      ],
+      "MATCHED_9V45"
+    ],
+    [
+      15689300699,
+      "Win",
+      "auto",
+      1,
+      24.9541,
+      24.9779,
+      1125056512,
+      1125056512,
+      224702,
+      8870,
+      4093,
+      4777,
+      0.330352,
+      527.336,
+      1.359,
+      9,
+      0,
+      0,
+      [],
+      [
+        0
+      ],
+      "SKIPPED_CPU"
+    ],
+    [
+      15689300699,
+      "WSL",
+      "auto",
+      1,
+      24.9973,
+      24.9585,
+      1125056512,
+      1125056512,
+      224656,
+      8098,
+      4328,
+      3770,
+      0.36259,
+      506.915,
+      1.302495,
+      10,
+      0,
+      0,
+      [
+        0
+      ],
+      [
+        0
+      ],
+      "SKIPPED_CPU"
+    ],
+    [
+      15689026899,
+      "Win",
+      "game4fixed",
+      1,
+      12.0395,
+      9.8817,
+      540016640,
+      469630976,
+      222198,
+      405,
+      7,
+      398,
+      0.333055,
+      441.076,
+      1.25,
+      11,
+      11,
+      0,
+      [],
+      [
+        184
+      ],
+      "SKIPPED_CPU"
+    ],
+    [
+      15689026899,
+      "WSL",
+      "game4fixed",
+      1,
+      11.1787,
+      7.1368,
+      528220160,
+      345571328,
+      222795,
+      758,
+      691,
+      67,
+      0.326853,
+      466.363,
+      1.492238,
+      11,
+      11,
+      0,
+      [
+        2266
+      ],
+      [
+        38
+      ],
+      "SKIPPED_CPU"
+    ],
+    [
+      15688837468,
+      "Win",
+      "game2fixed",
+      1,
+      24.3527,
+      25.0166,
+      1113653248,
+      1125056512,
+      224259,
+      1949,
+      105,
+      1844,
+      0.337417,
+      416.909,
+      1.858457,
+      10,
+      10,
+      0,
+      [],
+      [
+        1592
+      ],
+      "SKIPPED_CPU"
+    ],
+    [
+      15688837468,
+      "WSL",
+      "game2fixed",
+      1,
+      24.9601,
+      12.4006,
+      1125056512,
+      573702144,
+      223098,
+      326,
+      237,
+      89,
+      0.328699,
+      416.406,
+      1.6004,
+      10,
+      10,
+      0,
+      [
+        3869
+      ],
+      [
+        9
+      ],
+      "SKIPPED_CPU"
+    ],
+    [
+      15688550197,
+      "ARM",
+      "game2fixed",
+      0,
+      25,
+      25.2534,
+      1125056512,
+      1125056512,
+      224990,
+      518,
+      243,
+      275,
+      0.325109,
+      377.458,
+      1.416072,
+      0,
+      0,
+      0,
+      [
+        0
+      ],
+      [
+        0
+      ],
+      "native"
+    ],
+    [
+      15687804427,
+      "Win",
+      "game2off",
+      1,
+      22.8914,
+      14.59,
+      1018298368,
+      668729344,
+      224604,
+      44718,
+      25102,
+      19616,
+      0.332832,
+      569.298,
+      2.672,
+      12,
+      12,
+      0,
+      [],
+      [
+        13
+      ],
+      "SKIPPED_CPU"
+    ],
+    [
+      15687804427,
+      "WSL",
+      "game2off",
+      1,
+      15.7465,
+      25.0318,
+      741539840,
+      1125056512,
+      224069,
+      43941,
+      23456,
+      20485,
+      0.330486,
+      539.412,
+      2.448956,
+      10,
+      10,
+      0,
+      [
+        694
+      ],
+      [
+        4
+      ],
+      "SKIPPED_CPU"
+    ],
+    [
+      15687574598,
+      "ARM",
+      "game2fixed",
+      1,
+      24.9336,
+      25.5021,
+      1125056512,
+      1125056512,
+      224990,
+      1442,
+      1253,
+      189,
+      0.321575,
+      377.8,
+      1.090768,
+      10,
+      10,
+      0,
+      [
+        5
+      ],
+      [
+        0
+      ],
+      "native"
+    ]
+  ],
+  "artifacts": [
+    {
+      "id": 15690010038,
+      "name": "h2621-static-mode-game4off-l20-r1",
+      "sha256": "sha256:6f369b31e309708c53c451b5bde98fb3e42b0786cbee450d7e040fad33aed303"
+    },
+    {
+      "id": 15689300699,
+      "name": "h2621-static-mode-auto-l20-r1",
+      "sha256": "sha256:2ccb9dcc374dba2ff1be9051474dc7041de58f70b22c488f89abdd88985a5429"
+    },
+    {
+      "id": 15689026899,
+      "name": "h2621-static-mode-game4fixed-l20-r1",
+      "sha256": "sha256:95a3e29adf8f38dbc133dd0b04940ebfb3c6e9f68a32215536c681eb0f528952"
+    },
+    {
+      "id": 15688837468,
+      "name": "h2621-static-mode-game2fixed-l20-r1",
+      "sha256": "sha256:083c48b88fea08f1f06756e8ab0eb9dfcbeef304d4a959897128bb644ac426d3"
+    },
+    {
+      "id": 15688550197,
+      "name": "closeout-arm-game2fixed-rotate0",
+      "sha256": "sha256:8a59ab83eb7deff433e27c5a8d372347dda6b0e11bf925e47b2296d83cd6f578"
+    },
+    {
+      "id": 15687804427,
+      "name": "h2621-static-mode-game2off-l20-r1",
+      "sha256": "sha256:4cfb34362cd690e22ddac7993c529d2cc19b0c27398ec53aa65c72b3aba8e59f"
+    },
+    {
+      "id": 15687733204,
+      "name": "dual-tcp-native-build-aarch64",
+      "sha256": "sha256:f91f1ec30ea2aee73243ead31f01ddc834e4dbef492b8b88ee5c108115f81594"
+    },
+    {
+      "id": 15687618374,
+      "name": "dual-tcp-native-build-x86_64",
+      "sha256": "sha256:0d4aa46f18046a54711966551825b5fe6f53ef0162815c0b61c930261dce59db"
+    },
+    {
+      "id": 15687574598,
+      "name": "closeout-arm-game2fixed-rotate1",
+      "sha256": "sha256:d57ec1aa3e00b641fbce5316baf8bd729bf30053dfef89c2ceb94e604fe79ae7"
+    },
+    {
+      "id": 15687063250,
+      "name": "winxdp-current-ab-build",
+      "sha256": "sha256:c9246d058a63529240cc40993d9518503d50312dfede88f9c287b67c08bd8a8b"
+    }
+  ],
+  "unit": {
+    "jobs": [
+      144025151620,
+      144025151635
+    ],
+    "name": "m0_plan028_original_go_tls_native_m4_early_64_records_capacity_contract",
+    "result": "PASS both ISA"
+  },
+  "arm_game2fixed": {
+    "rotate_client_server_ports": [
+      59950,
+      51490,
+      59408,
+      50948,
+      58866,
+      50406,
+      58324,
+      49864,
+      57782,
+      49322
+    ],
+    "all_match": true,
+    "previous_rejected_ports_all_present": [
+      51490,
+      59408,
+      58866,
+      49864,
+      57782
+    ],
+    "server_rejects": 0,
+    "static_no_rotation": true,
+    "decision": "retain concrete sparse private stage contract fix; historical exact check not proven, independent runner not paired performance comparison"
+  },
+  "stop": "12/12; four H2707 server Stop failures not reproduced; no product Stop fix made and no timeout stack generated; root cause unresolved. No further blind targeted repeat.",
+  "remaining": "Same frozen product missing hosted Normal GE3, Fixed GE20, Game4 Maximum static90s and native ARM Normal/Fixed/Auto/Game2 OFF/Game4 OFF/Game4 Maximum. Reuse exact H2708 build IDs, no new runtime changes; H2709 fixture only."
+}
