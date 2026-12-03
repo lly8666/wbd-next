@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2710,
-  "checkpoint_sha": "51cf3a2ccc05ecd60851729040481083dc11ab7a",
+  "sequence": 2711,
+  "checkpoint_sha": "22cb0066c3abd228cc87bb2614fbd1efba835a35",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2710 frozen candidate scoped hosted weak-net acceptance; physical handoff pending authorization and original performance gates open",
+  "current_task": "H2711 user authorized opt-in Linux Maximum P1/P2 pipeline simultaneous same-host ABBA",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "No more broad hosted weak-net repeats or product tuning on e718906a332bcd7dd68e2deacc2606cc493f22f6. H2708/H2709 exact 24/24 scoped functional acceptance archived. Seek explicit user permission and target machines for physical Windows WinXDP -> Linux ARM64 trial, reuse build run47039851817 artifacts15687063250/15687733204, no rebuild. Follow proposed minimal physical scope in H2710 devlog; capture actual first arrival, each direction rates, UDP gap/sequence/p99, TCP crossed hash/EOF, joined Stop/reconnect, queues and CPU. Original L2 dual-ISA old-splice performance and W3 Windows old/new reverse ACK/TX efficiency qualification remain open; do not delete old splice or merge main absent actual gates. No physical deployment, new product measures or outer changes authorized by this checkpoint.",
+  "next_action": "Review run47085318172 SOURCE 22cb0066c3abd228cc87bb2614fbd1efba835a35, both native ISA builds and m0_max_pipeline units. Two independent ARM64 same-host ABBA jobs (config0/1/1/0 and 0/2/2/0), each 180s static GE20 RTT400ms jitter50ms TCP25M each UDP5M. Verify exact selected start/Stop depth both endpoints, actual M4 mixed turns/switches/copied parity, source actual k hist/expired/pressure (where available), UDP nested sequence sets, p99/full-window gap, actual direction goodput, TCP bytes/hash/EOF, actual Stop and CPU/GiB. Compare within each job only, no cross-VM comparison. Candidate allocates per-flight prepared/4-row scratch per closed job; if real CPU cost matters inspect reuse per slot rather than add control. Experimental local process env WBD_FEC_MAX_PIPELINE=0/1/2 for initial manual Maximum Linux; no Windows GUI/Game implementation, do not set in a shared service handling aggressive Auto starting Maximum. No change to original e718906 frozen candidate, no main merge or physical deployment. Do not repeat rejected W85 or claim theoretical loss from actual stage offers.",
   "unverified": true,
   "last_tested_source": "e718906a332bcd7dd68e2deacc2606cc493f22f6",
   "evidence_refs": [
@@ -20,11 +20,10 @@
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
+    "docs/devlog/M0/20261203-M0-H2711-MAXIMUM-PIPELINE.md",
     "docs/devlog/M0/20261203-M0-H2710-FROZEN-CANDIDATE-HANDOFF.md",
-    "docs/evidence/M0/20261203-H2707-FROZEN-CLOSEOUT-RESULT.json",
-    "docs/evidence/M0/20261203-H2704-NORMAL-GE20-REFERENCE-RESULT.json",
-    "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json"
+    "docs/evidence/fec-network-work/20261025-W85-two-ready-parity-interleave-sameVM-AB-NEGATIVE-ROLLBACK.json"
   ],
   "open_requests": [],
-  "partial_summary": "Frozen e718906 candidate H2708+H2709 24/24 actual TCP crossed bytes/hash/EOF, exact UDP nested sets, bilateral Stop; 16 ZIPs CRC/API SHA256 re-audited, all same product manifest hashes. Seven modes x3 rotating plus 3 static. ARM Game4 Maximum 12M both, UDP0/224984 missing, p99 380.422ms, zero both queues. WSL Fixed 2.267s UDP and 4.571s TCP gap; Game2 OFF ARM up8.52M and WSL Game2 Fixed down12.40M, Game4 Maximum hosted down7.14/9.88M capacity bounds. Historic Stop root cause unresolved; historical failures retained. Seven of eight hosted CPU gates skipped; no parity. Scoped hosted functional pass, physical NOT_RUN permission required, original L2/W3/retirement remain open; no product change or formal promotion."
+  "partial_summary": "User authorized new explicit FEC config and P1/P2 parallel experiment. H2711 source three Rust files: Fec2Owner two source slots/class optional, FixedStream optional 1/2 parity flights with <=4-row encoding and per-row cursor/proof, actual Linux M4 source opportunity 1,1,1,2 and original deadline tail. Local process env only initial Maximum profile6 rev1, unset/0 old, no peer/GUI/Auto default change, no Windows/Game port. Fixture two ARM64 independent same-host ABBA config0/1 and0/2 with same new product, static GE20 180s. Run47085318172 building, no tests complete yet. Historical e718906 24/24 scoped functional frozen candidate retained; physical/parity/retirement open. No main/outer/wire/handshake changes."
 }
