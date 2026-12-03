@@ -195,18 +195,6 @@ impl Fec2Owner {
             (_, None) => 16_000_000,
         }
     }
-    // H2714 sparse traffic: P2 produced ~20x more singleton blocks.
-    // Use the existing per-class measured source rate and original cap.
-    // Two-way grouping needs room for at least eight sources per group.
-    // This only selects new grouping; existing deadlines never move.
-    fn source_depth(&self,class:Class)->usize {
-        if self.interleave_depth==1{return 1;}
-        match self.rate[class.index()].lambda_q16 {
-            Some(lambda) if (lambda as u128)*(self.cap_ns() as u128)
-                <16u128*65_536*1_000_000_000=>1,
-            _=>2,
-        }
-    }
     pub fn deadline_span_ns(&self, class: Class) -> u64 {
         let (min, startup) = match self.mode {
             FecMode::Game => (2_000_000,3_000_000),
@@ -217,7 +205,7 @@ impl Fec2Owner {
         if lambda == 0 || (lambda as u128 * cap as u128) < 65_536u128 * 1_000_000_000u128 {
             return min;
         }
-        ((22_500_000_000u128 * self.source_depth(class) as u128 * 65_536u128 / lambda as u128)
+        ((22_500_000_000u128 * self.interleave_depth as u128 * 65_536u128 / lambda as u128)
             .min(u64::MAX as u128) as u64).clamp(min, cap)
     }
     // Fixed Maximum experiment only; call before opening a new revision.
@@ -352,21 +340,11 @@ impl Fec2Owner {
         }
         let class=Class::of(valid.len());
         let idx=class.index();
-        // The existing rate sample selects grouping before opening a block.
-        // A class that becomes sparse fills one still-live old block; the
-        // other closes on its original deadline, without waiting or resealing.
+        let slot=idx*2+self.class_turn[idx];
+        self.class_turn[idx]=(self.class_turn[idx]+1)%self.interleave_depth;
+        // The first accepted source updates its own class-rate snapshot BEFORE
+        // choosing an absolute deadline for the new block.
         self.rate[idx].accepted(now);
-        let base=idx*2;
-        let slot=if self.interleave_depth==1{base}
-        else if self.source_depth(class)==2{
-            let slot=base+self.class_turn[idx];
-            self.class_turn[idx]^=1;
-            slot
-        }else{
-            self.class_turn[idx]=0;
-            if self.open[base].as_ref().is_some_and(|b|now.0<b.deadline.0)
-                || self.open[base+1].is_none(){base}else{base+1}
-        };
         if self.open[slot].as_ref().is_some_and(|b|now.0>=b.deadline.0) {
             self.close_slot(slot,now,false);
         }

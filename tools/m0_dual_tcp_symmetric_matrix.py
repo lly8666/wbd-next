@@ -46,6 +46,7 @@ def main():
     reuse=os.environ.get("DUAL_FEC_PIPELINE_REUSE_ABBA")=="1"
     quality=os.environ.get("DUAL_FEC_QUALITY_CASE","")
     depths=tuple(map(int,os.environ.get("DUAL_FEC_QUALITY_DEPTHS","0,2").split(",")))
+    wire_cap=int(os.environ.get("DUAL_FEC_WIRE_CAP_MBPS","0"))
     if reuse:assert pipeline in (1,2)
     if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and direction=="duplex" and (quality or loss==20)
     if quality:assert pipeline and len(depths)==2 and ((reuse and depths==(pipeline,pipeline)) or (not reuse and depths[0]!=depths[1]))
@@ -58,6 +59,24 @@ def main():
         return {dev:next(q for q in json.loads(h.ns(h.R,"tc","-s","-j","qdisc","show","dev",dev)) if q["kind"]=="netem") for dev in ("rc0","rs0")}
     def outer_link():
         return {role:json.loads(h.ns(space,"ip","-s","-j","link","show","dev","wan0"))[0]["stats64"] for role,space in (("client",h.C),("server",h.S))}
+    # Independent sender-side rate shaper BEFORE router loss/delay.
+    # Retain fq as the leaf so the existing product pacing mechanism still
+    # has the same scheduling interface. Queue loss is measured separately.
+    def wire_shaper(on):
+        if not wire_cap:return
+        for space in (h.C,h.S):
+            if on:
+                rate=str(wire_cap)+"mbit"
+                h.ns(space,"tc","qdisc","replace","dev","wan0","root","handle","1:","htb","default","10")
+                h.ns(space,"tc","class","replace","dev","wan0","parent","1:","classid","1:10","htb",
+                     "rate",rate,"ceil",rate,"burst","64kb","cburst","64kb")
+                h.ns(space,"tc","qdisc","replace","dev","wan0","parent","1:10","handle","10:","fq",
+                     "limit","1024","flow_limit","1024")
+            else:h.ns(space,"tc","qdisc","replace","dev","wan0","root","fq")
+    def wire_shaper_snapshot():
+        return {role:{"classes":json.loads(h.ns(space,"tc","-s","-j","class","show","dev","wan0")),
+                      "qdiscs":json.loads(h.ns(space,"tc","-s","-j","qdisc","show","dev","wan0"))}
+                for role,space in (("client",h.C),("server",h.S))}
     def shape(on):
         for dev in ("rc0","rs0"):
             args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
@@ -122,6 +141,9 @@ def main():
                 row["udp_size"]=int(os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"))
             row["damage_profile"]="GE-paretonormal-50ms-correlated" if internet and loss else ("platform-GE" if platform and loss else ("IID-normal-20ms" if loss else "zero-loss"))
             if quality:row["damage_profile"]=quality
+            if wire_cap:
+                row["wire_cap_mbps_each_direction"]=wire_cap
+                row["wire_cap_location"]="sender wan0 HTB before router netem, fq leaf 1024 packets"
             if platform:
                 row["platform_arm"]="B"
                 row["client_platform"]=("Linux "+os.uname().machine+" native namespaces" if os.environ.get("DUAL_MATRIX_NATIVE_HOST")=="1" else "Linux x86_64 in WSL2 native namespaces")
@@ -157,7 +179,8 @@ def main():
                     udp_script=pathlib.Path("tools/m0_dual_tcp_lane_stress_udp.py").resolve()
                     udp_origin=h.spawn(h.T,d/"udp-origin.log",sys.executable,udp_script,"origin",HOST,5403)
                     h.until(udp_origin,lambda:"UDP_READY" in (d/"udp-origin.log").read_text())
-                shape(True);row["qdisc_before"]=qdisc()
+                shape(True);wire_shaper(True);row["qdisc_before"]=qdisc()
+                if wire_cap:row["wire_shaper_before"]=wire_shaper_snapshot()
                 row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin))}
                 row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 if outer_profile:row["outer_link_before"]=outer_link()
@@ -229,6 +252,22 @@ def main():
                 row["product_cpu_s"]={r:(after[r]["ticks"]-before[r]["ticks"])/before[r]["hz"] for r in before}
                 if outer_profile:row["outer_link_after"]=outer_link()
                 row["qdisc_after"]=qdisc()
+                if wire_cap:
+                    row["wire_shaper_after"]=wire_shaper_snapshot()
+                    row["wire_shaper_delta"]={}
+                    for role in ("client","server"):
+                        before_shaper=row["wire_shaper_before"][role]
+                        after_shaper=row["wire_shaper_after"][role]
+                        before_class=next(x for x in before_shaper["classes"] if x["handle"]=="1:10")
+                        after_class=next(x for x in after_shaper["classes"] if x["handle"]=="1:10")
+                        before_leaf=next(x for x in before_shaper["qdiscs"] if x["kind"]=="fq")
+                        after_leaf=next(x for x in after_shaper["qdiscs"] if x["kind"]=="fq")
+                        keys=("bytes","packets","drops","overlimits")
+                        delta={k:after_class.get(k,0)-before_class.get(k,0) for k in keys}
+                        leaf={k:after_leaf.get(k,0)-before_leaf.get(k,0) for k in keys}
+                        row["wire_shaper_delta"][role]={"class":delta,"fq":leaf,
+                            "class_mbps":delta["bytes"]*8/row["seconds_wall"]/1e6,
+                            "final_backlog":after_leaf.get("backlog"),"final_qlen":after_leaf.get("qlen")}
                 row["netem_delta"]={dev:{k:row["qdisc_after"][dev][k]-row["qdisc_before"][dev][k] for k in ("bytes","packets","drops")} for dev in row["qdisc_after"]}
                 def business_receipt(path):
                     # Preserve real business result even if the peer's
@@ -266,7 +305,7 @@ def main():
                     row["outer_tx_mbps"]=total_tx*8/row["seconds_wall"]/1e6
                     row["cpu_s_per_outer_tx_gib"]=sum(row["product_cpu_s"].values())/(total_tx/2**30)
                     row["cpu_s_per_million_outer_tx_packets"]=sum(row["product_cpu_s"].values())/(total_packets/1e6)
-                shape(False);h.stop(client);h.stop(server);assert client.returncode==server.returncode==0
+                wire_shaper(False);shape(False);h.stop(client);h.stop(server);assert client.returncode==server.returncode==0
                 for role in ("client","server"):
                     log=(d/(role+".log")).read_text()
                     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
@@ -305,6 +344,7 @@ def main():
                 if sampler is not None:sample_stop.set();sampler.join()
                 for p in (app,origin,udp_app,udp_origin,client,server):
                     if p and p.poll() is None:h.stop(p)
+                wire_shaper(False)
                 if rotation:
                     row["process_rc"]={k:p.returncode if p else None for k,p in (("app",app),("origin",origin),("udp_app",udp_app),("udp_origin",udp_origin),("client",client),("server",server))}
                     for role in ("client","server"):

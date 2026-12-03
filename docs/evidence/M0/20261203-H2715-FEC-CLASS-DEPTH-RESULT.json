@@ -1,0 +1,1520 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
+  "baseline_source": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
+  "run_id": 47125054076,
+  "result": "SCOPED_FUNCTIONAL_PASS_12_OF_12_CANDIDATE_REJECTED",
+  "artifact_verified": true,
+  "scope": "Downloaded three business ZIPs, both candidate native bundle ZIPs and old ARM64 baseline bundle15731080362. All six CRC and API SHA256 matched; 3 bundle file hashes each verified, source/ISA matched. For all 12 arms independently compared original app/origin/UDP JSON to result, manifest equality, crossed TCP bytes/hash/EOF, UDP nested sequence sets and offer, 6 zero rc, both Stop log evidence. Same-host ABBA, no physical or other mode promotion.",
+  "artifacts": [
+    {
+      "id": 15734446584,
+      "name": "h2715-fec-class-depth-saturation",
+      "digest": "sha256:dbfcf73d791242ff6ca768809c8d4e9cf47370af5825a3b954104795d4a1dd0a",
+      "size": 824680
+    },
+    {
+      "id": 15733825056,
+      "name": "dual-tcp-native-build-x86_64",
+      "digest": "sha256:5aed8d79f0d9d63db2c71d1ef89c62a866f105b5ec7668abb6c81fe9355de931",
+      "size": 15415275
+    },
+    {
+      "id": 15733302452,
+      "name": "h2715-fec-class-depth-sparse-small",
+      "digest": "sha256:26aa50446a2706a3f9d06f4bcd20455184436a635eb1171830a2fa660bfb5d30",
+      "size": 936143
+    },
+    {
+      "id": 15732677534,
+      "name": "h2715-fec-class-depth-ge-short",
+      "digest": "sha256:db3a225beb29c4570a71170fe42668bfbaf42e6c3ed748d44061c6c777a9bc43",
+      "size": 965586
+    },
+    {
+      "id": 15732382570,
+      "name": "dual-tcp-native-build-aarch64",
+      "digest": "sha256:6d657d2aa4cf4cf0948583ca96d218c6fcc930f558151b02aad7fdef958b3491",
+      "size": 14003988
+    }
+  ],
+  "baseline_artifact": {
+    "id": 15731080362,
+    "digest": "sha256:3739ff9bc4bbedba9ccd77f1894b715f8996e5d4f76e1a7c512b5ed7a9a7dbcf"
+  },
+  "results": [
+    {
+      "job": 144322629120,
+      "case": "sparse-small",
+      "rows": [
+        {
+          "arm": "B",
+          "config": 2,
+          "source": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "65cec10ce241b405920addfc5a0b4135c1551b3fb8130e11a7900d25d9b39748"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 1.9986837818181817,
+          "down_mbps": 1.998649406060606,
+          "cpu_s_per_business_gib": 234.07417758369724,
+          "udp_sent": 18000,
+          "udp_missing": 467,
+          "udp_pair": {
+            "up_missing": 214,
+            "origin_echo_failed": 0,
+            "down_missing": 253,
+            "roundtrip_missing": 467,
+            "up_loss_pct": 1.1888888888888889,
+            "down_loss_pct_conditional": 1.422467108962105,
+            "roundtrip_loss_pct": 2.5944444444444446,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 742.7506469999798,
+          "udp_max_gap_s": 0.35658265199998596,
+          "tcp_bytes": [
+            45023232,
+            45023232,
+            45023232,
+            45023232
+          ],
+          "tcp_sha256": [
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 121038255,
+              "packets": 186984,
+              "drops": 46987
+            },
+            "rs0": {
+              "bytes": 122044271,
+              "packets": 192291,
+              "drops": 48171
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 153187391,
+                "packets": 240462
+              },
+              "rx": {
+                "bytes": 121038255,
+                "packets": 186984
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 151443749,
+                "packets": 233970
+              },
+              "rx": {
+                "bytes": 122044271,
+                "packets": 192291
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:26:46 V4_PUBLIC_FEC2_TX role=client accepted=81386 notready=0 full=89 partial=20627 k1=9883 k2_4=4510 k5_12=5031 k13_16=1292 rplanned=113245 rsent=113245 expired=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=55942 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:26:46 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=17786 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=81386 repair_copied=113245 mixed_turns=34075 kind_switches=71931"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=81578 repair_copied=110359 mixed_turns=24568 kind_switches=54063"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "24228d11ffe6912dbeb0fe4cac374854a588d224444ae9449c189b7f67786f4b"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 2.001826909090909,
+          "down_mbps": 2.000552921212121,
+          "cpu_s_per_business_gib": 225.60791848617177,
+          "udp_sent": 18000,
+          "udp_missing": 507,
+          "udp_pair": {
+            "up_missing": 273,
+            "origin_echo_failed": 0,
+            "down_missing": 234,
+            "roundtrip_missing": 507,
+            "up_loss_pct": 1.5166666666666666,
+            "down_loss_pct_conditional": 1.3200203080047386,
+            "roundtrip_loss_pct": 2.816666666666667,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 557.2311899999818,
+          "udp_max_gap_s": 0.34875866799995947,
+          "tcp_bytes": [
+            45023232,
+            45023232,
+            45023232,
+            45023232
+          ],
+          "tcp_sha256": [
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 121782228,
+              "packets": 176538,
+              "drops": 44447
+            },
+            "rs0": {
+              "bytes": 121451746,
+              "packets": 178767,
+              "drops": 44375
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 151238331,
+                "packets": 223143
+              },
+              "rx": {
+                "bytes": 121782228,
+                "packets": 176538
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 152866105,
+                "packets": 220983
+              },
+              "rx": {
+                "bytes": 121451746,
+                "packets": 178767
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:29:50 V4_PUBLIC_FEC2_TX role=client accepted=81340 notready=0 full=2132 partial=10280 k1=416 k2_4=5736 k5_12=3821 k13_16=2439 rplanned=106011 rsent=105998 expired=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=3",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=57876 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:29:50 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=17727 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=81340 repair_copied=105998 mixed_turns=29235 kind_switches=69618"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=80751 repair_copied=106029 mixed_turns=25639 kind_switches=63542"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "24228d11ffe6912dbeb0fe4cac374854a588d224444ae9449c189b7f67786f4b"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 2.0018047030303032,
+          "down_mbps": 1.9986196363636364,
+          "cpu_s_per_business_gib": 217.73787481804948,
+          "udp_sent": 18000,
+          "udp_missing": 627,
+          "udp_pair": {
+            "up_missing": 293,
+            "origin_echo_failed": 0,
+            "down_missing": 334,
+            "roundtrip_missing": 627,
+            "up_loss_pct": 1.6277777777777778,
+            "down_loss_pct_conditional": 1.8862596713164286,
+            "roundtrip_loss_pct": 3.4833333333333334,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 753.3304319999843,
+          "udp_max_gap_s": 0.3820987229998991,
+          "tcp_bytes": [
+            45023232,
+            45023232,
+            45023232,
+            45023232
+          ],
+          "tcp_sha256": [
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 119586727,
+              "packets": 177477,
+              "drops": 43780
+            },
+            "rs0": {
+              "bytes": 121171929,
+              "packets": 177166,
+              "drops": 43801
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 151158040,
+                "packets": 220965
+              },
+              "rx": {
+                "bytes": 119586727,
+                "packets": 177477
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 149360573,
+                "packets": 221255
+              },
+              "rx": {
+                "bytes": 121171929,
+                "packets": 177166
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:32:55 V4_PUBLIC_FEC2_TX role=client accepted=80709 notready=0 full=2673 partial=9931 k1=434 k2_4=7062 k5_12=2085 k13_16=3023 rplanned=105318 rsent=105313 expired=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=3",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=56046 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:32:55 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=17707 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=80709 repair_copied=105313 mixed_turns=30171 kind_switches=76163"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=80889 repair_copied=104620 mixed_turns=23897 kind_switches=67683"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        },
+        {
+          "arm": "B",
+          "config": 2,
+          "source": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "65cec10ce241b405920addfc5a0b4135c1551b3fb8130e11a7900d25d9b39748"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 2.0007020606060606,
+          "down_mbps": 1.9986837818181817,
+          "cpu_s_per_business_gib": 230.37764192139738,
+          "udp_sent": 18000,
+          "udp_missing": 507,
+          "udp_pair": {
+            "up_missing": 249,
+            "origin_echo_failed": 0,
+            "down_missing": 258,
+            "roundtrip_missing": 507,
+            "up_loss_pct": 1.3833333333333333,
+            "down_loss_pct_conditional": 1.4534392428595573,
+            "roundtrip_loss_pct": 2.816666666666667,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 756.9678339999655,
+          "udp_max_gap_s": 0.37224810300006084,
+          "tcp_bytes": [
+            45023232,
+            45023232,
+            45023232,
+            45023232
+          ],
+          "tcp_sha256": [
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10",
+            "efa87cfba816d5bdc51f29e35111b12a8026b32ff109293bee4f35fcb83bdf10"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 120642656,
+              "packets": 183959,
+              "drops": 46565
+            },
+            "rs0": {
+              "bytes": 122594404,
+              "packets": 188220,
+              "drops": 47225
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 153241712,
+                "packets": 235445
+              },
+              "rx": {
+                "bytes": 120642656,
+                "packets": 183959
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 150851263,
+                "packets": 230522
+              },
+              "rx": {
+                "bytes": 122594404,
+                "packets": 188220
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:35:59 V4_PUBLIC_FEC2_TX role=client accepted=81150 notready=0 full=815 partial=19671 k1=9964 k2_4=4302 k5_12=4689 k13_16=1531 rplanned=112916 rsent=112915 expired=0 pressure_jobs=0 pressure_sources=0 unknown_capacity=1",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=55889 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:35:59 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=17751 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=81150 repair_copied=112915 mixed_turns=33166 kind_switches=71795"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=81407 repair_copied=109902 mixed_turns=24869 kind_switches=55137"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        }
+      ]
+    },
+    {
+      "job": 144322629352,
+      "case": "ge-short",
+      "rows": [
+        {
+          "arm": "B",
+          "config": 2,
+          "source": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "65cec10ce241b405920addfc5a0b4135c1551b3fb8130e11a7900d25d9b39748"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 24.995465842424245,
+          "down_mbps": 25.000571927272727,
+          "cpu_s_per_business_gib": 138.32111835973905,
+          "udp_sent": 112496,
+          "udp_missing": 88,
+          "udp_pair": {
+            "up_missing": 29,
+            "origin_echo_failed": 0,
+            "down_missing": 59,
+            "roundtrip_missing": 88,
+            "up_loss_pct": 0.025778694353577016,
+            "down_loss_pct_conditional": 0.05245983266202531,
+            "roundtrip_loss_pct": 0.07822500355568197,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 431.75458400000366,
+          "udp_max_gap_s": 0.3441949919999985,
+          "tcp_bytes": [
+            562561024,
+            562561024,
+            562561024,
+            562561024
+          ],
+          "tcp_sha256": [
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 1609458250,
+              "packets": 1628221,
+              "drops": 408574
+            },
+            "rs0": {
+              "bytes": 1606915878,
+              "packets": 1613268,
+              "drops": 403222
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 2008852618,
+                "packets": 2016487
+              },
+              "rx": {
+                "bytes": 1609458250,
+                "packets": 1628221
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 2011787109,
+                "packets": 2036797
+              },
+              "rx": {
+                "bytes": 1606915878,
+                "packets": 1613268
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:26:59 V4_PUBLIC_FEC2_TX role=client accepted=826107 notready=0 full=37120 partial=19788 k1=199 k2_4=223 k5_12=9801 k13_16=46685 rplanned=1040033 rsent=1039645 expired=5 pressure_jobs=0 pressure_sources=0 unknown_capacity=53",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=564740 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:26:59 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=112467 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=826107 repair_copied=1039645 mixed_turns=280134 kind_switches=1216685"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=833176 repair_copied=1049465 mixed_turns=241687 kind_switches=1168134"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "24228d11ffe6912dbeb0fe4cac374854a588d224444ae9449c189b7f67786f4b"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 24.999452703030304,
+          "down_mbps": 25.001990303030304,
+          "cpu_s_per_business_gib": 138.39746505125817,
+          "udp_sent": 112492,
+          "udp_missing": 103,
+          "udp_pair": {
+            "up_missing": 29,
+            "origin_echo_failed": 0,
+            "down_missing": 74,
+            "roundtrip_missing": 103,
+            "up_loss_pct": 0.025779610994559613,
+            "down_loss_pct_conditional": 0.0657994184754097,
+            "roundtrip_loss_pct": 0.09156206663584966,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 432.15418400001226,
+          "udp_max_gap_s": 0.3389564579999842,
+          "tcp_bytes": [
+            562561024,
+            562561024,
+            562561024,
+            562561024
+          ],
+          "tcp_sha256": [
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 1606838059,
+              "packets": 1626550,
+              "drops": 408519
+            },
+            "rs0": {
+              "bytes": 1605818280,
+              "packets": 1612939,
+              "drops": 401897
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 2006290062,
+                "packets": 2014834
+              },
+              "rx": {
+                "bytes": 1606838059,
+                "packets": 1626550
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 2011029745,
+                "packets": 2035071
+              },
+              "rx": {
+                "bytes": 1605818280,
+                "packets": 1612939
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:30:04 V4_PUBLIC_FEC2_TX role=client accepted=826217 notready=0 full=37220 partial=19461 k1=122 k2_4=211 k5_12=9546 k13_16=46802 rplanned=1040038 rsent=1039391 expired=6 pressure_jobs=0 pressure_sources=0 unknown_capacity=79",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=564351 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:30:04 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=112463 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=826217 repair_copied=1039391 mixed_turns=279723 kind_switches=1214351"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=832835 repair_copied=1049090 mixed_turns=241220 kind_switches=1160987"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "24228d11ffe6912dbeb0fe4cac374854a588d224444ae9449c189b7f67786f4b"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 25.0861871030303,
+          "down_mbps": 24.99920324848485,
+          "cpu_s_per_business_gib": 138.55970177073624,
+          "udp_sent": 112492,
+          "udp_missing": 231,
+          "udp_pair": {
+            "up_missing": 31,
+            "origin_echo_failed": 0,
+            "down_missing": 200,
+            "roundtrip_missing": 231,
+            "up_loss_pct": 0.027557515201080966,
+            "down_loss_pct_conditional": 0.17783942877975475,
+            "roundtrip_loss_pct": 0.20534793585321623,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 431.68531200001325,
+          "udp_max_gap_s": 0.33014252300000635,
+          "tcp_bytes": [
+            562561024,
+            562561024,
+            562561024,
+            562561024
+          ],
+          "tcp_sha256": [
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 1607319382,
+              "packets": 1626233,
+              "drops": 406685
+            },
+            "rs0": {
+              "bytes": 1605708826,
+              "packets": 1613616,
+              "drops": 402086
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 2006698525,
+                "packets": 2015696
+              },
+              "rx": {
+                "bytes": 1607319382,
+                "packets": 1626233
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 2010472791,
+                "packets": 2032925
+              },
+              "rx": {
+                "bytes": 1605708826,
+                "packets": 1613616
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:33:09 V4_PUBLIC_FEC2_TX role=client accepted=826004 notready=0 full=37118 partial=19726 k1=141 k2_4=212 k5_12=9827 k13_16=46664 rplanned=1039935 rsent=1039524 expired=4 pressure_jobs=0 pressure_sources=0 unknown_capacity=56",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=564446 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:33:09 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=112461 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=826004 repair_copied=1039524 mixed_turns=280049 kind_switches=1216756"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=832673 repair_copied=1048866 mixed_turns=241795 kind_switches=1144216"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        },
+        {
+          "arm": "B",
+          "config": 2,
+          "source": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "65cec10ce241b405920addfc5a0b4135c1551b3fb8130e11a7900d25d9b39748"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 25.000711272727273,
+          "down_mbps": 24.999287466666665,
+          "cpu_s_per_business_gib": 135.96391425908666,
+          "udp_sent": 112494,
+          "udp_missing": 96,
+          "udp_pair": {
+            "up_missing": 24,
+            "origin_echo_failed": 0,
+            "down_missing": 72,
+            "roundtrip_missing": 96,
+            "up_loss_pct": 0.021334471171795828,
+            "down_loss_pct_conditional": 0.06401707121899174,
+            "roundtrip_loss_pct": 0.08533788468718331,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 430.6957769999826,
+          "udp_max_gap_s": 0.34323552399996515,
+          "tcp_bytes": [
+            562561024,
+            562561024,
+            562561024,
+            562561024
+          ],
+          "tcp_sha256": [
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+            "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 1608081741,
+              "packets": 1628996,
+              "drops": 408438
+            },
+            "rs0": {
+              "bytes": 1606698885,
+              "packets": 1616152,
+              "drops": 403293
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 2008404098,
+                "packets": 2019442
+              },
+              "rx": {
+                "bytes": 1608081741,
+                "packets": 1628996
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 2011462401,
+                "packets": 2037430
+              },
+              "rx": {
+                "bytes": 1606698885,
+                "packets": 1616152
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:36:14 V4_PUBLIC_FEC2_TX role=client accepted=828054 notready=0 full=37233 partial=19748 k1=164 k2_4=244 k5_12=9606 k13_16=46967 rplanned=1042536 rsent=1042090 expired=5 pressure_jobs=0 pressure_sources=0 unknown_capacity=48",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=565033 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:36:14 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=112470 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=828054 repair_copied=1042090 mixed_turns=281073 kind_switches=1220906"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=834166 repair_copied=1050786 mixed_turns=241934 kind_switches=1160387"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        }
+      ]
+    },
+    {
+      "job": 144322629146,
+      "case": "saturation",
+      "rows": [
+        {
+          "arm": "B",
+          "config": 2,
+          "source": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "65cec10ce241b405920addfc5a0b4135c1551b3fb8130e11a7900d25d9b39748"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 98.12682087619048,
+          "down_mbps": 118.59394780952381,
+          "cpu_s_per_business_gib": 95.26332334222953,
+          "udp_sent": 74848,
+          "udp_missing": 723,
+          "udp_pair": {
+            "up_missing": 331,
+            "origin_echo_failed": 0,
+            "down_missing": 392,
+            "roundtrip_missing": 723,
+            "up_loss_pct": 0.4422295852928602,
+            "down_loss_pct_conditional": 0.5260544573721433,
+            "roundtrip_loss_pct": 0.965957674219752,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 458.48651500000415,
+          "udp_max_gap_s": 0.35135585699993044,
+          "tcp_bytes": [
+            1456013312,
+            1736245248,
+            1736245248,
+            1456013312
+          ],
+          "tcp_sha256": [
+            "136d9b366741755b81757ed898ecf1f7a03fc1477dd258bb5b9fd0b61fa9d012",
+            "e268a93e89ff8e5834f0a1c628b746e6937bb53b56871f33c5fd34f070da0c6e",
+            "e268a93e89ff8e5834f0a1c628b746e6937bb53b56871f33c5fd34f070da0c6e",
+            "136d9b366741755b81757ed898ecf1f7a03fc1477dd258bb5b9fd0b61fa9d012"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 3852946467,
+              "packets": 3267976,
+              "drops": 817549
+            },
+            "rs0": {
+              "bytes": 3326383035,
+              "packets": 3043573,
+              "drops": 758394
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 4152984866,
+                "packets": 3801975
+              },
+              "rx": {
+                "bytes": 3852946467,
+                "packets": 3267976
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 4817221585,
+                "packets": 4085526
+              },
+              "rx": {
+                "bytes": 3326383035,
+                "packets": 3043573
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:25:38 V4_PUBLIC_FEC2_TX role=client accepted=1681486 notready=0 full=95589 partial=14428 k1=156 k2_4=1843 k5_12=6283 k13_16=101735 rplanned=2107557 rsent=1953498 expired=2326 pressure_jobs=0 pressure_sources=0 unknown_capacity=17320",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1260221 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:25:38 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=74517 unrouted=0 backpressure=79 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1681486 repair_copied=1953498 mixed_turns=185383 kind_switches=2863940"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1814325 repair_copied=2109823 mixed_turns=189733 kind_switches=3088846"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "24228d11ffe6912dbeb0fe4cac374854a588d224444ae9449c189b7f67786f4b"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 99.70573279999999,
+          "down_mbps": 116.09691436190475,
+          "cpu_s_per_business_gib": 94.89757559583683,
+          "udp_sent": 74844,
+          "udp_missing": 818,
+          "udp_pair": {
+            "up_missing": 397,
+            "origin_echo_failed": 0,
+            "down_missing": 421,
+            "roundtrip_missing": 818,
+            "up_loss_pct": 0.5304366415477526,
+            "down_loss_pct_conditional": 0.5655029752709981,
+            "roundtrip_loss_pct": 1.0929399818288708,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 456.4938250000523,
+          "udp_max_gap_s": 0.3110560699999496,
+          "tcp_bytes": [
+            1464467456,
+            1727987712,
+            1727987712,
+            1464467456
+          ],
+          "tcp_sha256": [
+            "90aa238ad3f9abf44a4bb8cd6d45d135f9f8bb12cd68660f16175951707441d9",
+            "2c049ff81f4d5fa177008b70caf259481f48dc82505fe4ed851582d0e606808b",
+            "2c049ff81f4d5fa177008b70caf259481f48dc82505fe4ed851582d0e606808b",
+            "90aa238ad3f9abf44a4bb8cd6d45d135f9f8bb12cd68660f16175951707441d9"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 3829937372,
+              "packets": 3264701,
+              "drops": 814462
+            },
+            "rs0": {
+              "bytes": 3336757887,
+              "packets": 3053308,
+              "drops": 761966
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 4169934568,
+                "packets": 3815275
+              },
+              "rx": {
+                "bytes": 3829937372,
+                "packets": 3264701
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 4785643468,
+                "packets": 4079162
+              },
+              "rx": {
+                "bytes": 3336757887,
+                "packets": 3053308
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:27:43 V4_PUBLIC_FEC2_TX role=client accepted=1688951 notready=0 full=95687 partial=15156 k1=137 k2_4=2108 k5_12=6701 k13_16=101897 rplanned=2117135 rsent=1960185 expired=2326 pressure_jobs=0 pressure_sources=0 unknown_capacity=17591",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1264937 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:27:43 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=74447 unrouted=0 backpressure=7 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1688951 repair_copied=1960185 mixed_turns=185430 kind_switches=2876890"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1814911 repair_copied=2103789 mixed_turns=192378 kind_switches=3077215"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        },
+        {
+          "arm": "C",
+          "config": 2,
+          "source": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "24228d11ffe6912dbeb0fe4cac374854a588d224444ae9449c189b7f67786f4b"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 98.4646486857143,
+          "down_mbps": 117.09390963809524,
+          "cpu_s_per_business_gib": 95.40766562622736,
+          "udp_sent": 74835,
+          "udp_missing": 741,
+          "udp_pair": {
+            "up_missing": 361,
+            "origin_echo_failed": 0,
+            "down_missing": 380,
+            "roundtrip_missing": 741,
+            "up_loss_pct": 0.48239460145653773,
+            "down_loss_pct_conditional": 0.510245186239493,
+            "roundtrip_loss_pct": 0.9901783924634195,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 467.8867390000505,
+          "udp_max_gap_s": 0.3344601630001307,
+          "tcp_bytes": [
+            1444020224,
+            1726414848,
+            1726414848,
+            1444020224
+          ],
+          "tcp_sha256": [
+            "f90c3ed455b93cedb5d4bb807f5ac35b878d4bce5dc770475fdf63e54aa607e7",
+            "1b2d71e05aae0a685faefbd08a0520228056e13a4abd6586e8b221492a882ac8",
+            "1b2d71e05aae0a685faefbd08a0520228056e13a4abd6586e8b221492a882ac8",
+            "f90c3ed455b93cedb5d4bb807f5ac35b878d4bce5dc770475fdf63e54aa607e7"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 3834507730,
+              "packets": 3252244,
+              "drops": 815553
+            },
+            "rs0": {
+              "bytes": 3308849955,
+              "packets": 3030649,
+              "drops": 756599
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 4134405765,
+                "packets": 3787246
+              },
+              "rx": {
+                "bytes": 3834507730,
+                "packets": 3252244
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 4796458058,
+                "packets": 4067797
+              },
+              "rx": {
+                "bytes": 3308849955,
+                "packets": 3030649
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:29:48 V4_PUBLIC_FEC2_TX role=client accepted=1671765 notready=0 full=95273 partial=14476 k1=117 k2_4=2284 k5_12=6434 k13_16=100914 rplanned=2095282 rsent=1950145 expired=2181 pressure_jobs=0 pressure_sources=0 unknown_capacity=16498",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1250382 unrouted=0 backpressure=559 reader_joined=1 queue_full_drops=57 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:29:48 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=74471 unrouted=0 backpressure=231 reader_joined=1 queue_full_drops=3 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1671765 repair_copied=1950145 mixed_turns=190388 kind_switches=2849201"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1808988 repair_copied=2098282 mixed_turns=188526 kind_switches=3073610"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        },
+        {
+          "arm": "B",
+          "config": 2,
+          "source": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
+          "manifest_hashes": {
+            "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+            "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+            "libwbd_engine.so": "65cec10ce241b405920addfc5a0b4135c1551b3fb8130e11a7900d25d9b39748"
+          },
+          "status": "MEASURED_EXACT",
+          "up_mbps": 98.94876335238095,
+          "down_mbps": 115.85627497142858,
+          "cpu_s_per_business_gib": 96.16621294363256,
+          "udp_sent": 74818,
+          "udp_missing": 788,
+          "udp_pair": {
+            "up_missing": 351,
+            "origin_echo_failed": 0,
+            "down_missing": 437,
+            "roundtrip_missing": 788,
+            "up_loss_pct": 0.4691384426207597,
+            "down_loss_pct_conditional": 0.5868371224837847,
+            "roundtrip_loss_pct": 1.0532224865674036,
+            "unexpected_at_origin": 0,
+            "unexpected_at_client": 0,
+            "exact_sequence_accounting": true,
+            "same_origin_socket": true
+          },
+          "udp_p99_ms": 482.32483700007833,
+          "udp_max_gap_s": 0.33818788600001426,
+          "tcp_bytes": [
+            1451819008,
+            1687355392,
+            1687355392,
+            1451819008
+          ],
+          "tcp_sha256": [
+            "8c5a2c1fa0120dfc5984d0ad4d0f4ca8cdab67f41d06aeb764dee5740fc9d056",
+            "56c886d142aa05bf1f7b7533c3b02c823a96a9e396773f936e19b770b837bd25",
+            "56c886d142aa05bf1f7b7533c3b02c823a96a9e396773f936e19b770b837bd25",
+            "8c5a2c1fa0120dfc5984d0ad4d0f4ca8cdab67f41d06aeb764dee5740fc9d056"
+          ],
+          "tcp_eof": [
+            "eof",
+            "eof"
+          ],
+          "netem_delta": {
+            "rc0": {
+              "bytes": 3762319328,
+              "packets": 3210154,
+              "drops": 805160
+            },
+            "rs0": {
+              "bytes": 3323284463,
+              "packets": 3022951,
+              "drops": 753939
+            }
+          },
+          "outer_link_delta": {
+            "client": {
+              "tx": {
+                "bytes": 4151664691,
+                "packets": 3776889
+              },
+              "rx": {
+                "bytes": 3762319328,
+                "packets": 3210154
+              }
+            },
+            "server": {
+              "tx": {
+                "bytes": 4706957927,
+                "packets": 4015314
+              },
+              "rx": {
+                "bytes": 3323284463,
+                "packets": 3022951
+              }
+            }
+          },
+          "fec_stop_receipts": {
+            "client": [
+              "2026/12/03 14:31:52 V4_PUBLIC_FEC2_TX role=client accepted=1669519 notready=0 full=94417 partial=15623 k1=191 k2_4=2201 k5_12=7309 k13_16=100339 rplanned=2092977 rsent=1943001 expired=2226 pressure_jobs=0 pressure_sources=0 unknown_capacity=17066",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1254306 unrouted=0 backpressure=373 reader_joined=1 queue_full_drops=41 retired_drops=0 queue_byte_drops=0 queue_age_drops=0",
+              "2026/12/03 14:31:52 V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=client"
+            ],
+            "server": [
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=74434 unrouted=0 backpressure=424 reader_joined=1 queue_full_drops=33 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          },
+          "pipeline_receipts": {
+            "client": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1669519 repair_copied=1943001 mixed_turns=180828 kind_switches=2849755"
+              ]
+            },
+            "server": {
+              "start": [
+                "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+              ],
+              "stop": [
+                "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1784760 repair_copied=2073034 mixed_turns=186788 kind_switches=3035143"
+              ]
+            }
+          },
+          "stop": {
+            "client": true,
+            "server": true
+          },
+          "process_rc": {
+            "app": 0,
+            "origin": 0,
+            "udp_app": 0,
+            "udp_origin": 0,
+            "client": 0,
+            "server": 0
+          }
+        }
+      ]
+    }
+  ],
+  "decision": "Sparse k1 9923.5->425 (-95.72%), repair copied113080->105655.5 (-6.57%), CPU/GiB232.226->221.673 (-4.54%), P99 749.859->655.281ms; UDP residual2.70556->3.15000% (+16.43%). Ordinary GE20 residual .08178->.14846% (candidate .09156/.20535% vs baseline .07823/.08534%), CPU +.97%. Saturation duplex215.763->215.681M, CPU -0.59%, UDP1.00959->1.04156%. Not joint protection improvement; withdraw adaptive grouping; keep P3 deletion and original P2. Do not invent compensation."
+}
