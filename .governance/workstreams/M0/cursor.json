@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2718,
-  "checkpoint_sha": "b044c3292bd2d584b8e2770161e3edc9bbbcbe69",
+  "sequence": 2719,
+  "checkpoint_sha": "e6c2eabfa1104ff77f9a4246e746ef10729f9192",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2718 repair invalid cap fixture statistics; qualify frozen H2717 original P2 under equal pre-loss capacity",
+  "current_task": "H2719 correct existing RAW TX capacity operation stale owner binding; qualify P2 under cap",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47147654299 fixture b044c3292bd2d584b8e2770161e3edc9bbbcbe69, frozen product f91a6d92d28dfc4af2b8fe81799b8c3a572262dd artifact15738141480, two same-binary P0/P2 ABBA 150M cap GE20/clean. Verify actual raw tc HTB/fq stats and rate exposure, class/fq/WAN/netem accounting, app bytes/hash/EOF, UDP exact sets/offer, CPU/Stop, artifact CRC/API digest. No duplicate valid experiments or native rebuild. H2717 native dual ISA pass but both cap jobs INVALID before application starts, exact offending tc output unavailable. No product change or default promotion.",
+  "next_action": "Review run47152146713 source e6c2eabfa1104ff77f9a4246e746ef10729f9192 dual ISA native and two exact frozen f91a6d9 artifact15738141480 vs current same-P2 ABBA cap-clean/cap-ge20. Verify actual current raw TX adaptation receipts old/effective bytes, M4 source/parity copy vs noncopy, raw RX drops, shaper and WAN counts, crossed TCP bytes/hash/EOF, actual nested UDP sets/offer, CPU/Stop, artifact SHA256/CRC. Do not assert capacity fix from Stopped disappearance alone. No duplicate dispatch or default promotion. H2718 fixture b044c32 and frozen product f91a6d9 exact 8/8, mixed quality, 16/16 stale adaptation failures. Existing policy only; no new controller or protocol changes.",
   "unverified": true,
   "last_tested_source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
   "evidence_refs": [
-    "docs/evidence/M0/20261204-H2717-FEC-WIRE-CAP-INVALID.json"
+    "docs/evidence/M0/20261204-H2718-FEC-WIRE-CAP-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261204-M0-H2719-RAW-TX-CURRENT-OWNER.md",
     "docs/devlog/M0/20261204-M0-H2718-FEC-WIRE-CAP-FIXTURE.md",
-    "docs/devlog/M0/20261203-M0-H2717-FEC-WIRE-CAP.md",
-    "docs/evidence/M0/20261203-H2715-FEC-CLASS-DEPTH-RESULT.json",
+    "docs/evidence/M0/20261204-H2717-FEC-WIRE-CAP-INVALID.json",
     "docs/evidence/M0/20261203-H2714-FEC-QUALITY-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2717 both native ISA PASS, both cap jobs INVALID: eight pre-app JSONDecodeError rows, router qdisc_before present and shaper snapshot absent, both Stop, no valid perf. Two business and two native ZIP CRC/API SHA256, three file hashes per bundle verified. H2718 fixture-only switch to raw tc text class/leaf stats, retain raw outputs and monotonic sampling intervals; no product changes, native rebuild skipped, same frozen ARM64 artifact15738141480 run47147654299 in progress. P3 remains removed, class-depth rollback maintained, P2 opt-in."
+  "partial_summary": "H2718 8/8 exact both cap ABBA, 2 business ZIPs and frozen ARM64 bundle CRC/API SHA256 and original app/manifest/UDP nested sets/Stop verified. 150M HTB active 111–133M mean; P2 GE20 duplex +2.39%, UDP11.967->10.551%, CPU/GiB +4.02%; clean +7.49%, UDP6.206->5.333%, CPU +11.25%. All 16 existing capacity adjustment attempts failed Stopped; clean P2 one case no fq/netem/rawRX/sharedTUN drops, client source noncopy131414 and parity173950. H2719 removes stale startup socket Arc, reads current owner only at existing rare sites, no new growth policy; source e6c2eab pushed, run47152146713 native and 2 ABBA in progress, no promotion."
 }
