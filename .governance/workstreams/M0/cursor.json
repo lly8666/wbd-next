@@ -4,26 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2716,
-  "checkpoint_sha": "6ce1ea125fa47c99504560aad0437213a3e3560b",
+  "sequence": 2717,
+  "checkpoint_sha": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2715 retire P3; improve Maximum P2 sparse block formation with existing class-rate and original deadline cap",
+  "current_task": "H2717 withdraw class-rate grouping; original Maximum P2 equal pre-loss wire capacity qualification",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review H2715 run47125054076 source f7bc827a57a412c9ce7f744f0c05dba7b10a2897 native dual ISA and three exact old/new P2 ABBA jobs, frozen H2714 ARM64 baseline15731080362. Assess sparse k1/actual repair/UDP/CPU, ordinary GE20 and saturation quality/throughput cost; verify artifact digests/raw crossed app receipts and Stop. Retain only demonstrated joint improvement; otherwise withdraw class-depth candidate without restoring P3. No duplicate dispatch, no longer Normal repair lifetime, no new controller, no default/main promotion without separate evidence.",
+  "next_action": "Review H2717 run47132640659 source f91a6d92d28dfc4af2b8fe81799b8c3a572262dd native dual ISA and two same-binary P0/P2 ABBA jobs (cap-ge20 and cap-clean, 150M each before router netem). Validate actual class/fq participation and class byte/packet/drop/overlimit vs WAN/netem accounting, saturation exposure, crossed application bytes/hash/EOF, UDP sets/offer, timing, CPU and Stop. No duplicate dispatch. If capacity limits prevent a useful result report it; no inferred physical qualification, default or other profiles promoted. H2715 12/12 functionality and artifacts verified, candidate rejected on quality; original owner and owner test blobs restored byte-exactly, P3 removal retained.",
   "unverified": true,
-  "last_tested_source": "aca4ab34aad7071754cf2500f21a7fa7c5d96bd6",
+  "last_tested_source": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
   "evidence_refs": [
-    "docs/evidence/M0/20261203-H2714-FEC-QUALITY-RESULT.json"
+    "docs/evidence/M0/20261203-H2715-FEC-CLASS-DEPTH-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261203-M0-H2717-FEC-WIRE-CAP.md",
     "docs/devlog/M0/20261203-M0-H2715-FEC-CLASS-DEPTH.md",
-    "docs/devlog/M0/20261203-M0-H2714-FEC-QUALITY-FACTORS.md",
-    "docs/evidence/M0/20261203-H2713-PIPELINE-WORKSPACE-RESULT.json",
-    "docs/evidence/M0/20261203-H2709-FROZEN-COVERAGE-RESULT.json",
+    "docs/evidence/M0/20261203-H2714-FEC-QUALITY-RESULT.json",
     "docs/devlog/M0/20261203-H2715-FEATURE-CARD-HISTORY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2714 32/32 exact 8 ABBA, dual ISA PASS, ten ZIP CRC/API SHA256+bundle hashes independently verified; source grouping and repair flight each useful; P2 long GE14.287->2.873%, asym1.229->.0253%, sparse5.992->3.061%, saturation UDP10.806->.938%, duplex184.56->216.82Mbps and CPU/GiB -8.12%, WAN bytes +30%; 50ms blackout no gain. Sparse k1 484->9885.5; H2715 remove P3, use existing class rate to choose source depth (expected at least16 sources/cap for depth2) while existing deadlines immutable; P2 repair flights unchanged. Source f7bc827a pushed, native run47125054076 in progress; new source unverified. H2715 source and first checkpoint Feature catalog failed 16KiB card size only (47125054089/47125205762); archived exact oversized card and compacted active index in 6ce1ea1, no change to frozen H2715 runtime/source/intent. No duplicate native run."
+  "partial_summary": "H2715 native dual ISA and 12/12 exact ARM64 legs, six ZIP CRC/API SHA256, three bundle checksums+manifest and raw app UDP/TCP/Stop verified. Sparse k1 -95.72%, repair -6.57%, CPU/GiB -4.54% but UDP residual2.70556->3.150%; normal GE20 .08178->.14846%, saturation essentially same; candidate withdrawn. H2716 governance PASS. H2717 f91a6d9 restores owner+tests byte-exact to H2714, retains P3 removal; new fixture only sender HTB150M preloss, fq leaf1024 packets, two ABBA GE20/clean on same binary; run47132640659 queued. New SOURCE unverified; no main/outer/default changes."
 }
