@@ -4,8 +4,8 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2715,
-  "checkpoint_sha": "f7bc827a57a412c9ce7f744f0c05dba7b10a2897",
+  "sequence": 2716,
+  "checkpoint_sha": "6ce1ea125fa47c99504560aad0437213a3e3560b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "H2715 retire P3; improve Maximum P2 sparse block formation with existing class-rate and original deadline cap",
@@ -21,8 +21,9 @@
     "docs/devlog/M0/20261203-M0-H2715-FEC-CLASS-DEPTH.md",
     "docs/devlog/M0/20261203-M0-H2714-FEC-QUALITY-FACTORS.md",
     "docs/evidence/M0/20261203-H2713-PIPELINE-WORKSPACE-RESULT.json",
-    "docs/evidence/M0/20261203-H2709-FROZEN-COVERAGE-RESULT.json"
+    "docs/evidence/M0/20261203-H2709-FROZEN-COVERAGE-RESULT.json",
+    "docs/devlog/M0/20261203-H2715-FEATURE-CARD-HISTORY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2714 32/32 exact 8 ABBA, dual ISA PASS, ten ZIP CRC/API SHA256+bundle hashes independently verified; source grouping and repair flight each useful; P2 long GE14.287->2.873%, asym1.229->.0253%, sparse5.992->3.061%, saturation UDP10.806->.938%, duplex184.56->216.82Mbps and CPU/GiB -8.12%, WAN bytes +30%; 50ms blackout no gain. Sparse k1 484->9885.5; H2715 remove P3, use existing class rate to choose source depth (expected at least16 sources/cap for depth2) while existing deadlines immutable; P2 repair flights unchanged. Source f7bc827a pushed, native run47125054076 in progress; new source unverified."
+  "partial_summary": "H2714 32/32 exact 8 ABBA, dual ISA PASS, ten ZIP CRC/API SHA256+bundle hashes independently verified; source grouping and repair flight each useful; P2 long GE14.287->2.873%, asym1.229->.0253%, sparse5.992->3.061%, saturation UDP10.806->.938%, duplex184.56->216.82Mbps and CPU/GiB -8.12%, WAN bytes +30%; 50ms blackout no gain. Sparse k1 484->9885.5; H2715 remove P3, use existing class rate to choose source depth (expected at least16 sources/cap for depth2) while existing deadlines immutable; P2 repair flights unchanged. Source f7bc827a pushed, native run47125054076 in progress; new source unverified. H2715 source and first checkpoint Feature catalog failed 16KiB card size only (47125054089/47125205762); archived exact oversized card and compacted active index in 6ce1ea1, no change to frozen H2715 runtime/source/intent. No duplicate native run."
 }
