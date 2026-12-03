@@ -4,26 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2709,
-  "checkpoint_sha": "209624ca765c3182a077fbd2c1a54f7a875c14b1",
+  "sequence": 2710,
+  "checkpoint_sha": "51cf3a2ccc05ecd60851729040481083dc11ab7a",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2709 complete frozen H2708 candidate missing mode coverage",
+  "current_task": "H2710 frozen candidate scoped hosted weak-net acceptance; physical handoff pending authorization and original performance gates open",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47044924422 fixture 209624ca765c3182a077fbd2c1a54f7a875c14b1, frozen product e718906a332bcd7dd68e2deacc2606cc493f22f6 from run47039851817 exact x86/ARM/Windows builds. Three hosted scenes Normal GE3 12M, Fixed GE20 25M rotate360s, Game4 Maximum GE20 12M static90s; six native ARM modes excluding Game2 Fixed rotate360s. Same UDP5M, RTT400ms/50ms. Audit actual source/build identities, crossed TCP bytes/hash/EOF, UDP sequence sets/p99/gaps, matching actual promotions, Stop and actual load. Combine only exact same-product H2708 12/12 with new receipts; keep scope/capacity/physical limitations, historical Stop unresolved. If clean, scoped hosted functional weak-net candidate acceptance, no physical deployment or formal whole-package promotion. No product tuning or broad repeats.",
+  "next_action": "No more broad hosted weak-net repeats or product tuning on e718906a332bcd7dd68e2deacc2606cc493f22f6. H2708/H2709 exact 24/24 scoped functional acceptance archived. Seek explicit user permission and target machines for physical Windows WinXDP -> Linux ARM64 trial, reuse build run47039851817 artifacts15687063250/15687733204, no rebuild. Follow proposed minimal physical scope in H2710 devlog; capture actual first arrival, each direction rates, UDP gap/sequence/p99, TCP crossed hash/EOF, joined Stop/reconnect, queues and CPU. Original L2 dual-ISA old-splice performance and W3 Windows old/new reverse ACK/TX efficiency qualification remain open; do not delete old splice or merge main absent actual gates. No physical deployment, new product measures or outer changes authorized by this checkpoint.",
   "unverified": true,
   "last_tested_source": "e718906a332bcd7dd68e2deacc2606cc493f22f6",
   "evidence_refs": [
-    "docs/evidence/M0/20261203-H2708-CLOSEOUT-FOCUS-RESULT.json"
+    "docs/evidence/M0/20261203-H2708-CLOSEOUT-FOCUS-RESULT.json",
+    "docs/evidence/M0/20261203-H2709-FROZEN-COVERAGE-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/devlog/M0/20261203-M0-H2709-FROZEN-COVERAGE.md",
+    "docs/devlog/M0/20261203-M0-H2710-FROZEN-CANDIDATE-HANDOFF.md",
     "docs/evidence/M0/20261203-H2707-FROZEN-CLOSEOUT-RESULT.json",
     "docs/evidence/M0/20261203-H2704-NORMAL-GE20-REFERENCE-RESULT.json",
     "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2708 all three builds, both ISA sparse unit, seven business ZIP CRC/API SHA256, 12/12 exact TCP hash/EOF UDP nested sets and actual Stop; ARM Game2 Fixed 10/10 matching client/server ports incl all five prior rejects, zero early-stage reject; UDP max0.322s, static0.325s, old58.808s not reproduced. Four prior Stop failures not reproduced, no product Stop fix or stack, historic cause unresolved. WSL Game2 Fixed down12.40M/Game4 Maximum down7.14M, local queue loss retained. H2709 no product diff, reuse exact H2708 frozen binaries, 12 missing arms, pending. Whole-package performance parity/retirement and physical NOT_RUN; no promotion."
+  "partial_summary": "Frozen e718906 candidate H2708+H2709 24/24 actual TCP crossed bytes/hash/EOF, exact UDP nested sets, bilateral Stop; 16 ZIPs CRC/API SHA256 re-audited, all same product manifest hashes. Seven modes x3 rotating plus 3 static. ARM Game4 Maximum 12M both, UDP0/224984 missing, p99 380.422ms, zero both queues. WSL Fixed 2.267s UDP and 4.571s TCP gap; Game2 OFF ARM up8.52M and WSL Game2 Fixed down12.40M, Game4 Maximum hosted down7.14/9.88M capacity bounds. Historic Stop root cause unresolved; historical failures retained. Seven of eight hosted CPU gates skipped; no parity. Scoped hosted functional pass, physical NOT_RUN permission required, original L2/W3/retirement remain open; no product change or formal promotion."
 }
