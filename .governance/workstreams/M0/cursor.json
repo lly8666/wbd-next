@@ -4,29 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2707,
-  "checkpoint_sha": "39f7d0b130076e5e629b712ca78115fc5ef2cc8e",
+  "sequence": 2708,
+  "checkpoint_sha": "e718906a332bcd7dd68e2deacc2606cc493f22f6",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2707 freeze one product SOURCE and scoped seven-mode candidate closeout",
+  "current_task": "H2708 focused native post-Detach stage mismatch candidate and actual failed Linux Stop diagnosis",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review actual run47027362234 for SOURCE39f7d0b130076e5e629b712ca78115fc5ef2cc8e. Verify Linux x86_64/aarch64 and Windows same-source build manifests/hashes, eight hosted Windows→WSL scenes (seven rotating 360s plus Game4 Maximum static 90s) and seven native ARM64 rotating 360s. GE3 Normal 12M/direction, GE20 Game4 Maximum 12M/direction, other modes GE20 25M/direction; UDP5M, 400ms RTT/50ms correlated jitter. Inspect actual direction rates, TCP crossed bytes/hash/EOF, UDP exact nested sets, p99/gaps, owner/rotation/Stop and server queue counts; disclose CPU eligibility, missing/failed arms and physical NOT_RUN. Keep Normal GE20 historic capability boundary, H2699 Auto gap unresolved and repeat closed, H2703 actual cancellation fix retained. If an actual fixture failure occurs, repair only that fixture and reuse valid exact artifacts. No product tuning, outer changes, main merge or physical deployment.",
+  "next_action": "Review run47039851817 SOURCE e718906a332bcd7dd68e2deacc2606cc493f22f6. Exact native x86_64/aarch64 and Windows build/manifest; existing early64 contract unit sparse and wrap; five hosted failure-related scenes Auto, Game2 OFF/Fixed, Game4 OFF/Fixed; two native ARM Game2 Fixed static and rotating. Verify client/server matching exact replacement tuples, no original_early_stage reject, crossed actual bytes/hash/EOF, UDP sequence sets and full-window gaps, each direction goodput, actual Stop. If existing 15/20s Linux Stop fails, read fixture SIGQUIT stack before original cleanup; fix only identified blocked owner/cancellation. No claim previous rc1 uniquely span; no broadened matrix or BBR/FEC tuning until targeted results. Preserve H2707 scoped receipts and old physical/Normal GE20/Game4 capacity bounds; no main merge or physical deployment.",
   "unverified": true,
-  "last_tested_source": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
+  "last_tested_source": "39f7d0b130076e5e629b712ca78115fc5ef2cc8e",
   "evidence_refs": [
-    "docs/evidence/M0/20261203-H2705-AUTO-GAP-RESULT.json",
-    "docs/evidence/M0/20261203-H2704-NORMAL-GE20-REFERENCE-RESULT.json",
-    "docs/evidence/M0/20261202-H2703-COLD-CANCEL-RESULT.json"
+    "docs/evidence/M0/20261203-H2707-FROZEN-CLOSEOUT-RESULT.json"
   ],
   "context_refs": [
     "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md",
-    "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json",
-    "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json",
-    "docs/devlog/M0/20261203-M0-H2706-AUTO-WSL-REPEAT.md",
+    "docs/devlog/M0/20261203-M0-H2708-CLOSEOUT-FOCUS.md",
     "docs/evidence/M0/20261203-H2706-AUTO-WSL-RESULT.json",
-    "docs/devlog/M0/20261203-M0-H2707-FROZEN-CLOSEOUT.md"
+    "docs/evidence/M0/20261203-H2704-NORMAL-GE20-REFERENCE-RESULT.json",
+    "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json",
+    "docs/evidence/M0/20261202-H2703-COLD-CANCEL-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2706 run46989733262 both ZIP CRC/API SHA256 matched, four exact TCP crossed bytes/hash/EOF, exact nested UDP sequence sets, bilateral Stop; UDP loss3.34–4.00%, gap0.317–0.341s, TCP max1.758s, 729 Linux timeline samples valid, server queue full0. Historical Auto gap not reproduced; targeted repeat closed, historical cause unresolved. H2707 candidate SOURCE39f7d0b, actual qualification dispatched run47027362234, NOT_RUN until results; 12M Game4 Maximum decision point, same-source all seven modes hosted and native ARM64. No product changes or formal promotion; old splice retirement and physical qualification separate."
+  "partial_summary": "H2707 all three builds, 15 ZIPs CRC/API SHA256, 17/23 exact, TCP21/23 Stop19/23 UDP identities23/23; 4 Linux server Stop failures, WSL Game2 OFF partial TCP, ARM Game2 Fixed client11/server6 promotions and five native early-stage rejects, UDP58.8s gap, both TCP incomplete. Game4 Maximum ARM 12M both UDP19/224978; WSL down7.55M rotating/7.01M static. H2708 only private Rust stage span contract align (actual slot/byte/wire and serial boundary preserved), existing unit extended, fixture-only failed Stop SIGQUIT. Run47039851817 in progress, candidate NOT_RUN/qualification pending. No wire/handshake, FEC, BBR changes or formal promotion."
 }
