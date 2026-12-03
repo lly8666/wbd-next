@@ -62,6 +62,9 @@ def main():
     quality=os.environ.get("DUAL_FEC_QUALITY_CASE","")
     depths=tuple(map(int,os.environ.get("DUAL_FEC_QUALITY_DEPTHS","0,2").split(",")))
     wire_cap=int(os.environ.get("DUAL_FEC_WIRE_CAP_MBPS","0"))
+    profiles=tuple(map(int,os.environ.get("DUAL_FEC_QUALITY_PROFILES","6,6").split(",")))
+    profile_ab=profiles!=(6,6)
+    if profile_ab:assert quality and mode=="fixed" and pipeline and not reuse and len(profiles)==2 and all(0<=p<=6 for p in profiles) and all(d==0 or p==6 for d,p in zip(depths,profiles))
     if reuse:assert pipeline in (1,2)
     if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and direction=="duplex" and (quality or loss==20)
     if quality:assert pipeline and len(depths)==2 and ((reuse and depths==(pipeline,pipeline)) or (not reuse and depths[0]!=depths[1]))
@@ -148,7 +151,8 @@ def main():
             if auto_gap and not platform:rotate=arm=="C"
             mode=reference_mode if arm=="B" else candidate_mode
             game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
-            flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile","6"] if mode=="fixed" else [])
+            profile=profiles[arm=="C"]
+            flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile",str(profile)] if mode=="fixed" else [])
             d=o/("case-"+str(i));d.mkdir()
             root=pathlib.Path(os.environ["DUAL_PIPELINE_BASELINE_BUNDLE"] if reuse and arm=="B" else os.environ["DUAL_PLATFORM_BUNDLE"] if platform else ("linux-matrix-baseline" if arm=="B" else "linux-matrix-candidate")).resolve()
             identity=json.loads((root/"manifest.json").read_text())
@@ -161,6 +165,8 @@ def main():
             if quality:
                 row["quality_case"]=quality
                 row["comparison_depths"]=depths
+                row["comparison_profiles"]=profiles
+                row["fec_profile"]=profile
                 row["udp_pps"]=int(os.environ.get("WBD_W3_STRESS_UDP_PPS","625"))
                 row["udp_size"]=int(os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"))
             row["damage_profile"]="GE-paretonormal-50ms-correlated" if internet and loss else ("platform-GE" if platform and loss else ("IID-normal-20ms" if loss else "zero-loss"))
@@ -180,6 +186,7 @@ def main():
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
                 if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
                 if pipeline:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
+                if profile_ab:env.append("WBD_FEC_EGRESS_DIAG=1")
                 if auto_gap:
                     env.append("WBD_FEC_EGRESS_DIAG=1")
                     row["rotation_required"]=rotate
@@ -342,7 +349,15 @@ def main():
                             if not quality:assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
                         else:assert not starts and not stops
                     if quality:
-                        row.setdefault("fec_stop_receipts",{})[role]=[x for x in log.splitlines() if any(k in x for k in ("FEC2_TX","FEC_TX","V4_PUBLIC_SHARED_TUN_STOP","V4_PUBLIC_FEC2_FAILURE","V4_PUBLIC_FEC2_RX_CAP","V4_PUBLIC_RAW_TX_PRESSURE_BOUNDED_ADAPT","WBD_M0_RAW_RX_PACKET_STATS","WBD_M0_TCP_M4_CLOCK"))]
+                        row.setdefault("fec_stop_receipts",{})[role]=[x for x in log.splitlines() if any(k in x for k in ("FEC2_TX","FEC_TX","V4_PUBLIC_SHARED_TUN_STOP","V4_PUBLIC_FEC2_FAILURE","V4_PUBLIC_FEC2_RX_CAP","V4_PUBLIC_RAW_TX_PRESSURE_BOUNDED_ADAPT","WBD_M0_RAW_RX_PACKET_STATS","WBD_M0_TCP_M4_CLOCK","V4_PUBLIC_FEC2_READBACK","V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"))]
+                    if profile_ab:
+                        marker="V4_PUBLIC_FEC2_READBACK" if role=="client" else "V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"
+                        readbacks=[x for x in log.splitlines() if marker in x]
+                        assert readbacks and all("profile="+str(profile)+" " in x and "applied=1" in x for x in readbacks),readbacks
+                        # The already existing opt-in TX stage sampler, same on both arms.
+                        # Full samples remain in the raw log; retain the first/last in JSON.
+                        samples=[x for x in log.splitlines() if "V4_PUBLIC_FEC2_EGRESS_DIAG " in x and "side=tx " in x]
+                        row.setdefault("fec_egress_diag",{})[role]={"count":len(samples),"first":samples[:1],"last":samples[-1:]}
                     middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
                     assert middle
                     expected_sack=True
