@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2719,
-  "checkpoint_sha": "e6c2eabfa1104ff77f9a4246e746ef10729f9192",
+  "sequence": 2720,
+  "checkpoint_sha": "526e8a558af23d5f00484661134c9a9d49adbfec",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2719 correct existing RAW TX capacity operation stale owner binding; qualify P2 under cap",
+  "current_task": "H2720 frozen existing Fixed profile capacity trade-off, accept H2719 owner binding without perf promotion",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47152146713 source e6c2eabfa1104ff77f9a4246e746ef10729f9192 dual ISA native and two exact frozen f91a6d9 artifact15738141480 vs current same-P2 ABBA cap-clean/cap-ge20. Verify actual current raw TX adaptation receipts old/effective bytes, M4 source/parity copy vs noncopy, raw RX drops, shaper and WAN counts, crossed TCP bytes/hash/EOF, actual nested UDP sets/offer, CPU/Stop, artifact SHA256/CRC. Do not assert capacity fix from Stopped disappearance alone. No duplicate dispatch or default promotion. H2718 fixture b044c32 and frozen product f91a6d9 exact 8/8, mixed quality, 16/16 stale adaptation failures. Existing policy only; no new controller or protocol changes.",
+  "next_action": "Review run47162140574 fixture 526e8a558af23d5f00484661134c9a9d49adbfec, frozen product e6c2eabfa1104ff77f9a4246e746ef10729f9192 artifact15749011942. Three native same-host ABBA: 150M HTB each direction GE20 Maximum P2 vs Strong original, GE20 Maximum P2 vs High original, clean Maximum P2 vs Strong original. Validate both endpoint Applied profile, raw existing egress diagnostics (route_refresh, EAGAIN, copy/noncopy), actual shaper/WAN/netem, crossed TCP bytes/hash/EOF, UDP exact sets/offer/timing, CPU/Stop, artifact CRC/API digest. Profile and schedule both change; no isolated redundancy attribution or cross-runner subtraction. No duplicate dispatch/rebuild. No new product policy or outer/MTU/route change, no default/Auto/Windows/Game/physical qualification.",
   "unverified": true,
-  "last_tested_source": "f91a6d92d28dfc4af2b8fe81799b8c3a572262dd",
+  "last_tested_source": "e6c2eabfa1104ff77f9a4246e746ef10729f9192",
   "evidence_refs": [
-    "docs/evidence/M0/20261204-H2718-FEC-WIRE-CAP-RESULT.json"
+    "docs/evidence/M0/20261204-H2719-RAW-TX-CURRENT-OWNER-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261204-M0-H2720-FEC-CAP-PROFILES.md",
     "docs/devlog/M0/20261204-M0-H2719-RAW-TX-CURRENT-OWNER.md",
-    "docs/devlog/M0/20261204-M0-H2718-FEC-WIRE-CAP-FIXTURE.md",
-    "docs/evidence/M0/20261204-H2717-FEC-WIRE-CAP-INVALID.json",
+    "docs/evidence/M0/20261204-H2718-FEC-WIRE-CAP-RESULT.json",
     "docs/evidence/M0/20261203-H2714-FEC-QUALITY-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2718 8/8 exact both cap ABBA, 2 business ZIPs and frozen ARM64 bundle CRC/API SHA256 and original app/manifest/UDP nested sets/Stop verified. 150M HTB active 111–133M mean; P2 GE20 duplex +2.39%, UDP11.967->10.551%, CPU/GiB +4.02%; clean +7.49%, UDP6.206->5.333%, CPU +11.25%. All 16 existing capacity adjustment attempts failed Stopped; clean P2 one case no fq/netem/rawRX/sharedTUN drops, client source noncopy131414 and parity173950. H2719 removes stale startup socket Arc, reads current owner only at existing rare sites, no new growth policy; source e6c2eab pushed, run47152146713 native and 2 ABBA in progress, no promotion."
+  "partial_summary": "H2719 dual ISA and governance PASS, 8/8 exact cap ABBA, five ZIP CRC/API SHA256 and three bundle file hashes per bundle, raw application JSON/manifest/nested UDP sets/Stop independently verified. Old 8/8 capacity operations Stopped, candidate 8/8 success212992->2097152, no joint performance gain, M4 noncopy persists. Keep current owner binding, no larger buffer or new trigger. H2720 526e8a5 fixture-only existing profile cap comparison three ABBA, exact frozen H2719 ARM64 artifact15749011942, existing egress sampler both arms, native rebuild skipped; run47162140574 in progress. No main or default change."
 }
