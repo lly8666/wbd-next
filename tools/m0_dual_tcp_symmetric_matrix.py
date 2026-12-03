@@ -18,7 +18,7 @@ def peer(role,direction,seconds):
             assert s.recv(1)==b"R"
         os.environ["WBD_W3_WEAK_MATRIX"]="1"
         rotation=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
-        result=exchange(s,seconds,25 if rotation else 0,*active(direction,role=="client"),rotation)
+        result=exchange(s,seconds,int(os.environ.get("WBD_W3_STRESS_TCP_MBPS","25")) if rotation else 0,*active(direction,role=="client"),rotation)
         print(json.dumps(result),flush=True)
         assert result["rx_end"]=="eof" and not result["errors"]
     if role=="origin":
@@ -99,7 +99,10 @@ def main():
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
             row["damage_profile"]="GE-paretonormal-50ms-correlated" if internet and loss else ("platform-GE" if platform and loss else ("IID-normal-20ms" if loss else "zero-loss"))
-            if platform:row["platform_arm"]="B";row["client_platform"]="Linux x86_64 in WSL2 native namespaces"
+            if platform:
+                row["platform_arm"]="B"
+                row["client_platform"]=("Linux "+os.uname().machine+" native namespaces" if os.environ.get("DUAL_MATRIX_NATIVE_HOST")=="1" else "Linux x86_64 in WSL2 native namespaces")
+            if rotation:row["rate_mbps"]=int(os.environ.get("WBD_W3_STRESS_TCP_MBPS","25"))
             client=server=origin=app=udp_origin=udp_app=None
             sampler=None;sample_stop=threading.Event()
             try:
