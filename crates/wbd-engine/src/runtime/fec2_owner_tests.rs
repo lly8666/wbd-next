@@ -314,3 +314,37 @@ fn r1_fec2_f2_sched_sparse_rate_minimum_not_long_maximum() {
     drain(&mut o,t.deadline.0);
     o.stop();a.stop();assert!(a.quiesced());
 }
+
+// Existing class-rate evidence, not another feedback controller. In the
+// sparse phase, keep original deadlines and first-ready on every offer.
+#[test]
+fn m0_max_pipeline_sparse_class_collapses_without_reopening_or_waiting(){
+    let mut o=Fec2Owner::new(FecMode::Normal,Profile::Maximum,ConfigRevision(1),
+        Limits{pending_bytes:PENDING_BYTES_DEFAULT,pending_jobs:64,max_frame:1536}).unwrap();
+    o.set_interleave_depth(2);
+    let mut a=arena(907,32,2048);
+    o.rate[0].lambda_q16=Some(4000*65_536);
+    let x=push(&mut o,&mut a,100,0).ticket.unwrap();
+    let y=push(&mut o,&mut a,100,100_000).ticket.unwrap();
+    assert_ne!(x.block_id,y.block_id);
+    assert_eq!(o.source_depth(Class::Small),2);
+    o.rate[0].lambda_q16=Some(100*65_536);
+    assert_eq!(o.source_depth(Class::Small),1);
+    let z=push(&mut o,&mut a,100,200_000).ticket.unwrap();
+    assert_eq!((z.block_id,z.index,z.deadline),(x.block_id,1,x.deadline));
+    o.on_due(x.deadline).unwrap();
+    let z=push(&mut o,&mut a,100,x.deadline.0+1).ticket.unwrap();
+    assert_eq!((z.block_id,z.index,z.deadline),(y.block_id,1,y.deadline));
+    o.on_due(y.deadline).unwrap();
+    let next=push(&mut o,&mut a,100,y.deadline.0+1).ticket.unwrap();
+    let again=push(&mut o,&mut a,100,next.deadline.0-1).ticket.unwrap();
+    assert_eq!((again.block_id,again.index,again.deadline),(next.block_id,1,next.deadline));
+    o.on_due(next.deadline).unwrap();
+    assert_eq!(o.report().classes[0].k_hist[2],3);
+    drain(&mut o,next.deadline.0);
+    o.rate[0].lambda_q16=Some(4000*65_536);
+    let p=push(&mut o,&mut a,100,next.deadline.0+1).ticket.unwrap();
+    let q=push(&mut o,&mut a,100,next.deadline.0+2).ticket.unwrap();
+    assert_ne!(p.block_id,q.block_id);
+    o.stop();a.stop();assert!(a.quiesced());
+}

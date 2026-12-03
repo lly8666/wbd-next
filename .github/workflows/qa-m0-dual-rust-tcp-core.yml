@@ -847,20 +847,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {case: grouping, depths: '1,3', loss: 20, tcp: 25, pps: 625, size: 1000, seconds: 180}
-          - {case: repair-flights, depths: '3,2', loss: 20, tcp: 25, pps: 625, size: 1000, seconds: 180}
-          - {case: iid, depths: '0,2', loss: 20, tcp: 25, pps: 625, size: 1000, seconds: 120}
-          - {case: ge-long, depths: '0,2', loss: 20, tcp: 25, pps: 625, size: 1000, seconds: 120}
-          - {case: asymmetric, depths: '0,2', loss: 20, tcp: 25, pps: 625, size: 1000, seconds: 120}
-          - {case: blackout, depths: '0,2', loss: 0, tcp: 25, pps: 625, size: 1000, seconds: 120}
-          - {case: sparse-small, depths: '0,2', loss: 20, tcp: 2, pps: 100, size: 100, seconds: 180}
-          - {case: saturation, depths: '0,2', loss: 20, tcp: 0, pps: 625, size: 1000, seconds: 120}
+          - {case: sparse-small, depths: '2,2', loss: 20, tcp: 2, pps: 100, size: 100, seconds: 180}
+          - {case: ge-short, depths: '2,2', loss: 20, tcp: 25, pps: 625, size: 1000, seconds: 180}
+          - {case: saturation, depths: '2,2', loss: 20, tcp: 0, pps: 625, size: 1000, seconds: 120}
     name: FEC quality ${{ matrix.case }} ${{ matrix.depths }} ABBA
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASELINE_SOURCE: 'aca4ab34aad7071754cf2500f21a7fa7c5d96bd6'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: dual-tcp-native-build-aarch64, path: candidate}
-      - name: Verify exact same native product for all four arms
+      - name: Verify exact candidate native product
         run: |
           set -euo pipefail
           test "$(uname -m)" = aarch64
@@ -870,9 +868,19 @@ jobs:
           python3 -c 'import json,os; m=json.load(open("linux-pipeline/manifest.json")); assert m["source_sha"]==os.environ["GITHUB_SHA"] and m["architecture"]=="aarch64"'
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+      - name: Reuse exact H2714 ARM64 P2 binary
+        run: |
+          set -euo pipefail
+          test "$(gh run view 47119559546 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$BASELINE_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47119559546/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')" = 15731080362
+          gh run download 47119559546 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D pipeline-baseline
+          mkdir -p linux-pipeline-baseline
+          tar -xf pipeline-baseline/bundle.tar -C linux-pipeline-baseline
+          (cd linux-pipeline-baseline && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; m=json.load(open("linux-pipeline-baseline/manifest.json")); assert m["source_sha"]==os.environ["BASELINE_SOURCE"] and m["architecture"]=="aarch64"'
       - name: Same native host sequential ABBA actual business
         run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS="${{ matrix.loss }}" DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE="${{ matrix.case }}" DUAL_FEC_QUALITY_DEPTHS="${{ matrix.depths }}" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS="${{ matrix.seconds }}" WBD_W3_STRESS_TCP_MBPS="${{ matrix.tcp }}" WBD_W3_STRESS_UDP_PPS="${{ matrix.pps }}" WBD_W3_STRESS_UDP_SIZE="${{ matrix.size }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" BASELINE_SOURCE="$BASELINE_SOURCE" DUAL_FEC_PIPELINE_REUSE_ABBA=1 DUAL_PIPELINE_BASELINE_BUNDLE="$PWD/linux-pipeline-baseline" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS="${{ matrix.loss }}" DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE="${{ matrix.case }}" DUAL_FEC_QUALITY_DEPTHS="${{ matrix.depths }}" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS="${{ matrix.seconds }}" WBD_W3_STRESS_TCP_MBPS="${{ matrix.tcp }}" WBD_W3_STRESS_UDP_PPS="${{ matrix.pps }}" WBD_W3_STRESS_UDP_SIZE="${{ matrix.size }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - name: Preserve business receipts
         if: always()
         run: |
@@ -882,4 +890,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: "h2714-fec-quality-${{ matrix.case }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: "h2715-fec-class-depth-${{ matrix.case }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}

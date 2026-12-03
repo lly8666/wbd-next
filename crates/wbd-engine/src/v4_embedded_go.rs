@@ -6950,7 +6950,6 @@ fn original_fixed_stage_source(e:&mut Entry,
                     Ok(v) if v=="0"=>0,
                     Ok(v) if v=="1"=>1,
                     Ok(v) if v=="2"=>2,
-                    Ok(v) if v=="3"=>3, // H2714 source/repair depth ablation
                     _=>return Err(INVALID),
                 };
                 if depth!=0{

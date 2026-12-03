@@ -48,7 +48,7 @@ def main():
     depths=tuple(map(int,os.environ.get("DUAL_FEC_QUALITY_DEPTHS","0,2").split(",")))
     if reuse:assert pipeline in (1,2)
     if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and direction=="duplex" and (quality or loss==20)
-    if quality:assert pipeline and not reuse and len(depths)==2 and depths[0]!=depths[1]
+    if quality:assert pipeline and len(depths)==2 and ((reuse and depths==(pipeline,pipeline)) or (not reuse and depths[0]!=depths[1]))
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
