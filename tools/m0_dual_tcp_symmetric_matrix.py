@@ -44,12 +44,15 @@ def main():
     auto_gap=os.environ.get("DUAL_MATRIX_AUTO_GAP")=="1"
     pipeline=int(os.environ.get("DUAL_FEC_PIPELINE_ABBA","0"))
     reuse=os.environ.get("DUAL_FEC_PIPELINE_REUSE_ABBA")=="1"
+    quality=os.environ.get("DUAL_FEC_QUALITY_CASE","")
+    depths=tuple(map(int,os.environ.get("DUAL_FEC_QUALITY_DEPTHS","0,2").split(",")))
     if reuse:assert pipeline in (1,2)
-    if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and loss==20 and direction=="duplex"
+    if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and direction=="duplex" and (quality or loss==20)
+    if quality:assert pipeline and not reuse and len(depths)==2 and depths[0]!=depths[1]
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
-    outer_profile=os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
+    outer_profile=bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
     o=h.O;rows=[]
     def qdisc():
         return {dev:next(q for q in json.loads(h.ns(h.R,"tc","-s","-j","qdisc","show","dev",dev)) if q["kind"]=="netem") for dev in ("rc0","rs0")}
@@ -58,11 +61,16 @@ def main():
     def shape(on):
         for dev in ("rc0","rs0"):
             args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
-            if on and loss and internet:
+            scene_loss=5 if quality=="asymmetric" and dev=="rc0" else loss
+            if on and quality=="blackout":
+                args+=["50ms","50%","distribution","paretonormal","loss","0%"]
+            elif on and quality=="iid":
+                args+=["50ms","50%","distribution","paretonormal","loss",str(scene_loss)+"%"]
+            elif on and scene_loss and internet:
                 # GE stationary loss = (p*90% + r*0.1%)/(p+r).
-                # r=25%; average bad-state run is four packets.
-                p=25*(loss-0.1)/(90-loss)
-                args+=["50ms","50%","distribution","paretonormal","loss","gemodel",f"{p:.8f}%","25%","90%","0.1%"]
+                recovery=5 if quality=="ge-long" else 25
+                p=recovery*(scene_loss-0.1)/(90-scene_loss)
+                args+=["50ms","50%","distribution","paretonormal","loss","gemodel",f"{p:.8f}%",f"{recovery}%","90%","0.1%"]
             elif on and loss and platform:
                 p=25*(loss-0.1)/(90-loss)
                 args+=["20ms","50%","distribution","paretonormal","loss","gemodel",f"{p:.8f}%","25%","90%","0.1%"]
@@ -105,15 +113,22 @@ def main():
             assert identity["source_sha"]==expected
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
-            if pipeline:row["fec_pipeline"]=pipeline if reuse or arm=="C" else 0
+            if pipeline:row["fec_pipeline"]=depths[arm=="C"] if quality else (pipeline if reuse or arm=="C" else 0)
             if reuse:row["pipeline_workspace_reuse"]=arm=="C"
+            if quality:
+                row["quality_case"]=quality
+                row["comparison_depths"]=depths
+                row["udp_pps"]=int(os.environ.get("WBD_W3_STRESS_UDP_PPS","625"))
+                row["udp_size"]=int(os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"))
             row["damage_profile"]="GE-paretonormal-50ms-correlated" if internet and loss else ("platform-GE" if platform and loss else ("IID-normal-20ms" if loss else "zero-loss"))
+            if quality:row["damage_profile"]=quality
             if platform:
                 row["platform_arm"]="B"
                 row["client_platform"]=("Linux "+os.uname().machine+" native namespaces" if os.environ.get("DUAL_MATRIX_NATIVE_HOST")=="1" else "Linux x86_64 in WSL2 native namespaces")
             if rotation:row["rate_mbps"]=int(os.environ.get("WBD_W3_STRESS_TCP_MBPS","25"))
             client=server=origin=app=udp_origin=udp_app=None
             sampler=None;sample_stop=threading.Event()
+            blackout_worker=None;blackout_stop=threading.Event();blackout_errors=[];blackout_edges=[]
             try:
                 shape(False)
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
@@ -163,7 +178,28 @@ def main():
                                     return
                                 sample_stop.wait(max(0,1-(time.monotonic_ns()-at)/1e9))
                     sampler=threading.Thread(target=sample,name="fixture-path-timeline");sampler.start()
+                if quality=="blackout":
+                    # Fixture-only wall-clock loss; preserve the netem delay queue.
+                    h.ns(h.R,"iptables","-N","WBD_QUALITY_BLACKOUT")
+                    h.ns(h.R,"iptables","-A","WBD_QUALITY_BLACKOUT","-j","DROP")
+                    def blackout():
+                        base=time.monotonic()
+                        try:
+                            for tick in range(1,seconds):
+                                if blackout_stop.wait(max(0,base+tick-time.monotonic())):break
+                                a=time.monotonic_ns()
+                                h.ns(h.R,"iptables","-I","FORWARD","1","-j","WBD_QUALITY_BLACKOUT")
+                                b=time.monotonic_ns()
+                                try:blackout_stop.wait(.05)
+                                finally:
+                                    c=time.monotonic_ns()
+                                    h.ns(h.R,"iptables","-D","FORWARD","-j","WBD_QUALITY_BLACKOUT")
+                                    blackout_edges.append([a,b,c,time.monotonic_ns()])
+                                if blackout_stop.is_set():break
+                        except Exception as ex:blackout_errors.append(repr(ex))
+                    blackout_worker=threading.Thread(target=blackout,name="fixture-wall-clock-loss")
                 start=time.monotonic()
+                if blackout_worker is not None:blackout_worker.start()
                 app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds)
                 if rotation:udp_app=h.spawn(h.C,d/"udp-client.json",sys.executable,udp_script,"client",HOST,5403,"0.0.0.0",seconds)
                 app.wait(timeout=seconds+100)
@@ -176,6 +212,13 @@ def main():
                     row["rotation_promoted"]=sum(("V4_PUBLIC_GAME_SINGLE_LANE_READY role=client" in line) if game else ("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client" in line and "old_generation=true" in line) for line in (d/"client.log").read_text().splitlines())
                     row["rotation_retired"]=sum(("V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED" if game else "V4_PUBLIC_PATH_OLD_EXACT_STOP role=client") in line for line in (d/"client.log").read_text().splitlines())
                 origin.wait(timeout=20)
+                if blackout_worker is not None:
+                    blackout_stop.set();blackout_worker.join();blackout_worker=None
+                    row["blackout_edges_monotonic_ns"]=blackout_edges
+                    row["blackout_counts"]=h.ns(h.R,"iptables","-L","WBD_QUALITY_BLACKOUT","-v","-x","-n")
+                    h.ns(h.R,"iptables","-F","WBD_QUALITY_BLACKOUT")
+                    h.ns(h.R,"iptables","-X","WBD_QUALITY_BLACKOUT")
+                    assert not blackout_errors and blackout_edges
                 if not rotation:assert app.returncode==origin.returncode==0
                 row["seconds_wall"]=time.monotonic()-start
                 if sampler is not None:sample_stop.set();sampler.join();sampler=None
@@ -206,7 +249,7 @@ def main():
                     assert direction=="duplex" and c["received"]>0 and s["received"]>0
                     row["rotation_required"]=rotate
                     assert (row["rotation_promoted"]>0 and row["rotation_retired"]>0) if rotate else row["rotation_promoted"]==row["rotation_retired"]==0
-                    assert row["udp"]["offer_qualified"],"actual UDP offer outside 5% of 625pps"
+                    assert row["udp"]["offer_qualified"],"actual UDP offer outside 5% of configured pps"
                     assert row["udp_pair"]["exact_sequence_accounting"] and row["udp_pair"]["same_origin_socket"]
                     assert row["udp"]["sent"]>0 and row["udp"]["received"]>0 and not row["udp"]["bad"] and not row["udp"]["outside"] and not row["udp"]["errors"]
                     assert not row["udp_origin"]["bad"] and not row["udp_origin"]["errors"]
@@ -231,10 +274,13 @@ def main():
                         starts=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in x]
                         stops=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in x]
                         row.setdefault("pipeline_receipts",{})[role]={"start":starts,"stop":stops}
-                        if reuse or arm=="C":
-                            assert starts and stops and all("depth="+str(pipeline)+" " in x for x in starts+stops)
-                            assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
+                        selected=row["fec_pipeline"]
+                        if selected:
+                            assert starts and stops and all("depth="+str(selected)+" " in x for x in starts+stops)
+                            if not quality:assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
                         else:assert not starts and not stops
+                    if quality:
+                        row.setdefault("fec_stop_receipts",{})[role]=[x for x in log.splitlines() if "FEC2_TX" in x or "FEC_TX" in x or "V4_PUBLIC_SHARED_TUN_STOP" in x]
                     middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
                     assert middle
                     expected_sack=True
@@ -249,6 +295,13 @@ def main():
                 row["status"]="MEASURED_EXACT"
             except Exception as ex:row["error"]=repr(ex)
             finally:
+                if blackout_worker is not None:
+                    blackout_stop.set();blackout_worker.join()
+                    row["blackout_edges_monotonic_ns"]=blackout_edges
+                    row["blackout_errors"]=blackout_errors
+                    row["blackout_counts"]=h.ns(h.R,"iptables","-L","WBD_QUALITY_BLACKOUT","-v","-x","-n")
+                    h.ns(h.R,"iptables","-F","WBD_QUALITY_BLACKOUT")
+                    h.ns(h.R,"iptables","-X","WBD_QUALITY_BLACKOUT")
                 if sampler is not None:sample_stop.set();sampler.join()
                 for p in (app,origin,udp_app,udp_origin,client,server):
                     if p and p.poll() is None:h.stop(p)

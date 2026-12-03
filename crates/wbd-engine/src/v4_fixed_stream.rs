@@ -38,15 +38,15 @@ impl PipelineFlight{
     fn remaining(&self)->usize{self.prepared.remaining_rows()+self.end-self.next}
 }
 struct MaxPipeline{
-    depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:u8,
+    config:usize,depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:u8,
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
     mixed_turns:u64,kind_switches:u64,
     source_workspace:[Vec<u8>;2],
     row_workspace:[[Vec<u8>;MAX_BATCH_ROWS];2],
 }
 impl MaxPipeline{
-    fn new(depth:usize)->Self{
-        Self{depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
+    fn new(config:usize,depth:usize)->Self{
+        Self{config,depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
             staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
             mixed_turns:0,kind_switches:0,
             source_workspace:std::array::from_fn(|_|Vec::new()),
@@ -140,11 +140,13 @@ impl FixedStream {
     }
     pub fn revision(&self)->ConfigRevision{self.revision}
     pub fn report(&self)->OwnerReport{self.owner.report()}
-    pub(crate) fn enable_max_pipeline(&mut self,depth:usize)->Option<()>{
-        if self.profile!=CodecProfile::Maximum||!matches!(depth,1|2)
+    pub(crate) fn enable_max_pipeline(&mut self,config:usize)->Option<()>{
+        // H2714 ablation: P3 has P2 source grouping and P1 repair flight.
+        let (source_depth,repair_depth)=match config{1=>(1,1),2=>(2,2),3=>(2,1),_=>return None};
+        if self.profile!=CodecProfile::Maximum
             ||self.owner.report().open_bytes!=0||self.owner.report().outstanding_jobs!=0{return None}
-        self.owner.set_interleave_depth(depth);
-        self.pipeline=Some(Box::new(MaxPipeline::new(depth)));
+        self.owner.set_interleave_depth(source_depth);
+        self.pipeline=Some(Box::new(MaxPipeline::new(config,repair_depth)));
         Some(())
     }
     pub(crate) fn pipeline_enabled(&self)->bool{self.pipeline.is_some()}
@@ -454,7 +456,7 @@ impl FixedStream {
         }
         if let Some(mut p)=self.pipeline.take(){
             eprintln!("WBD_FEC_MAX_PIPELINE_STOP depth={} source_copied={} repair_copied={} mixed_turns={} kind_switches={}",
-                p.depth,p.copied_sources,p.copied_repairs,p.mixed_turns,p.kind_switches);
+                p.config,p.copied_sources,p.copied_repairs,p.mixed_turns,p.kind_switches);
             for f in p.flights.iter_mut().filter_map(Option::take){
                 let mut scratch=f.prepared.into_workspace();scratch.fill(0);
                 for mut row in f.rows{row.fill(0)}
@@ -519,6 +521,37 @@ mod tests{
                 assert_eq!(row,(i/depth) as u8);
             }
             assert_eq!(stream.report().classes[2].r_sent,20*depth as u64);
+            stream.stop();assert_eq!(stream.report().charged_bytes,0);
+        }
+    }
+    #[test]
+    fn m0_max_pipeline_ablation_independent_group_and_flight(){
+        for config in [1usize,2,3]{
+            let mut stream=FixedStream::new(6,1,1400).unwrap();
+            stream.enable_max_pipeline(config).unwrap();
+            let mut arena=Arena::new(707,128,2048,128,512*1024).unwrap();
+            let mut src=Vec::new();
+            let mut rows=Vec::new();
+            for i in 0..32{
+                push(&mut stream,&mut arena,&[i as u8;1000],i as u64*100_000,&mut src);
+                let (block,index)=if config==1{(i/16+1,i%16)}else{(i%2+1,i/2)};
+                assert_eq!((src[i].0,src[i].1),(block as u64,index as u8));
+            }
+            for _ in 0..2{
+                let (n,_)=stream.poll_pipeline_rows(MonoNs(3_200_000),20,false,|wire,id,row,_|{
+                    let parsed=parse_repair(wire,1400).unwrap();
+                    assert_eq!((parsed.block_id,parsed.parity_row),(id,row));
+                    rows.push((id,row));DriverProof::Staged
+                }).unwrap();
+                assert_eq!(n,20);
+                stream.settle_pipeline(&vec![DriverProof::Copied;n]).unwrap();
+            }
+            for (i,&(id,row)) in rows.iter().enumerate(){
+                let (block,index)=if config==2{(i%2+1,i/2)}else{(i/20+1,i%20)};
+                assert_eq!((id,row),(block as u64,index as u8));
+            }
+            assert_eq!(rows.len(),40);
+            assert_eq!(stream.report().classes[2].r_sent,40);
             stream.stop();assert_eq!(stream.report().charged_bytes,0);
         }
     }

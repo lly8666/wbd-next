@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Six-minute numbered real UDP echo workload; no retransmit/reconnect."""
-import collections,contextlib,json,signal,socket,struct,sys,threading,time,math
+import collections,contextlib,json,os,signal,socket,struct,sys,threading,time,math
 
-PPS=625
-SIZE=1000
+PPS=int(os.environ.get("WBD_W3_STRESS_UDP_PPS","625"))
+SIZE=int(os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"))
 BODY=b"x"*(SIZE-8)
 def ranges(values):
     out=[]
