@@ -172,6 +172,16 @@ pub(super) fn open_symbol_frames_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifind
         Err((_,scratch))=>{entry.rx_scratch=scratch;return Err(BAD_STAGE)}
     };
     entry.rx_scratch=storage;
+    // The original opener already authenticated and replay-admitted
+    // the unique source PN. FEC can refuse a second business delivery
+    // after recovery, without making that real outer source disappear.
+    if report.rejected==0&&report.link_ready==1&&report.control_ready==0{
+        if let (Some(source),Some(m))=(unique_source_pn,e.m2.as_mut()){
+            if m.auto_low_rate_mode{
+                m.quality_receive.on_unique_data(RecordPn(source),false);
+            }
+        }
+    }
     if failed||report.rejected!=0||
         report.link_ready.saturating_add(report.control_ready)!=1 {
         return Err(INVALID)
@@ -182,15 +192,7 @@ pub(super) fn open_symbol_frames_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifind
     }
     if let Some(pn)=unique_data_pn{
         if let Some(m)=e.m2.as_mut(){
-            // Record PN was accepted by the original replay-checked M3 FEC2
-            // opener, independent of whether FEC generated business output.
-            // Four bounded low-rate RX windows observe DATA once, not M2
-            // bitmap drafts, retransmissions or untrusted TCP carrier ACKs.
-            if m.auto_low_rate_mode{
-                if let Some(source)=unique_source_pn{
-                    m.quality_receive.on_unique_data(RecordPn(source),false);
-                }
-            }
+            // Keep Health/first business delivery semantics unchanged.
             if result.is_empty(){m.health.on_authenticated_control(m2_clock().0)}
             else{m.health.on_authenticated_business(m2_clock().0)}
         }
@@ -943,6 +945,32 @@ mod tests{
         assert_eq!(recovered.len(),1);
         assert_eq!(&recovered[0].frame[..recovered[0].length as usize],a.as_slice());
         assert_eq!(recovered[0].recovered,1);
+        // A genuinely fresh authenticated outer source for an already
+        // recovered symbol must be observed by Auto, without redelivering it.
+        let late_source=fec_v2::source_owned(2,0,&a,budget.record_payload_mtu).unwrap();
+        let (late_wire,late_seq,late_pn)=send(&mut r,client,101,11,2,&late_source);
+        let now=m2_clock();
+        let key={
+            let mut owner=r.entries[&server].lock().unwrap();
+            let m=owner.m2.as_mut().unwrap();
+            m.auto_low_rate_mode=true;
+            let key=WindowKey{lane:m.route.outbound_lane(),epoch:[2;16],
+                direction:WireDirection::ClientToServer,id:1,
+                first:RecordPn(late_pn),last:RecordPn(late_pn)};
+            m.quality_receive.arm(key,now,true).unwrap();
+            key
+        };
+        assert!(open_symbol(&mut r,server,[2;16],102,12,late_seq,&late_wire).is_err());
+        // The same ciphertext must not contribute another unique source.
+        assert!(open_symbol(&mut r,server,[2;16],102,12,late_seq,&late_wire).is_err());
+        {
+            let mut owner=r.entries[&server].lock().unwrap();
+            let m=owner.m2.as_mut().unwrap();
+            let closed=m2_clock();
+            m.quality_receive.close_announced(key,closed,1,true,false).unwrap();
+            let report=m.quality_receive.report_wire(key,MonoNs(closed.0+3_000_000_000)).unwrap();
+            assert_eq!(report.received_unique,1);
+        }
         let mut corrupt=sealed;*corrupt.last_mut().unwrap()^=1;
         assert!(open_symbol(&mut r,server,[2;16],102,12,repair_seq+128,&corrupt).is_err());
         assert_eq!(quiesce_wintun(&mut r,client,[2;16],101,11),OK);

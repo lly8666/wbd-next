@@ -1,0 +1,2038 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "1a2aeac6ad21ed55cda16af5aea55dc864b928cc",
+  "fixture_sha": "1a2aeac6ad21ed55cda16af5aea55dc864b928cc",
+  "baseline_source_sha": "50c18c911af48c0d59369a45dba39d70d812a11e",
+  "run_id": 47289537225,
+  "result": "SCOPED_FUNCTIONAL_PASS_4_OF_4_QUALITY_OBSERVABILITY_GAIN_AUTO_FALSE_RISE_FAIL",
+  "artifact_verified": true,
+  "scope": "Independently downloaded all 3 ZIPs, exact SHA256/CRC and tar manifest product hashes both ISAs; exact summary and per-case JSON plus raw app/origin/UDP JSON, expanded nested UDP sets/counts, offer, TCP crossed bytes/hash/EOF, six rc0, raw owner/reader Stop, P2 start, auto quality/stage/readback and new RX signal/report logs. Both native and governance jobs green. Actual qdisc change readback and monotone cumulative drops per arm, near-zero drop clean edges; fixture rate constrained 25M each TCP. No physical or Windows qualification.",
+  "artifacts": [
+    {
+      "id": 15821005761,
+      "sha256": "5fc496be9fb3235afdcf6cdce3dcd0d97006300321748416df6eb586ab8ab1a6"
+    },
+    {
+      "id": 15818732658,
+      "sha256": "fa0721cb691de689bb2196d5050272d4eca1376a01085371079a20e99c8cd82a"
+    },
+    {
+      "id": 15819092650,
+      "sha256": "aade4d78ddb07f8e50c9684b85b2705264f203fb99d04b726afcc3bacf7e8d60"
+    }
+  ],
+  "native_jobs": [
+    144894328647,
+    144894328909
+  ],
+  "job": 144896695975,
+  "results": [
+    {
+      "arm": "B",
+      "identity": {
+        "schema_version": 1,
+        "source_sha": "50c18c911af48c0d59369a45dba39d70d812a11e",
+        "original_go_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "isa_l_source": "c387163fcbca62701d646149564c550c78a4f985",
+        "rust": "1.85.1",
+        "rustc_vV": "rustc 1.85.1 (4eb161250 2025-03-15)\nbinary: rustc\ncommit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181\ncommit-date: 2025-03-15\nhost: aarch64-unknown-linux-gnu\nrelease: 1.85.1\nLLVM version: 19.1.7\n",
+        "go": "1.23.12",
+        "build_glibc": "glibc 2.31",
+        "elf_version_needs": {
+          "wbd-v4-client": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "wbd-v4-server": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "libwbd_engine.so": {
+            "max_glibc": "2.29",
+            "needed": [
+              "libc.so.6",
+              "libm.so.6",
+              "libpthread.so.0",
+              "libgcc_s.so.1",
+              "libdl.so.2"
+            ]
+          }
+        },
+        "architecture": "aarch64",
+        "sha256": {
+          "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+          "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+          "libwbd_engine.so": "241056b5e4505ad313991d5096826c560c4e2c0b3687a4766e6f1da5b34097e3"
+        },
+        "rust_native_fec_acceleration": true,
+        "original_go_faketcp": "11-source-locked-records",
+        "original_go_native_client_and_server": "all-current-v4productcli-overlay-files",
+        "native_server_cold_cohort": "exact protected epoch PLUS original adjacent 5tuple",
+        "scope": "NATIVE_LINUX_DUAL_ISA_BINARY_BUILD_ONLY",
+        "raw_tun_tls_app_stop": "NOT_RUN",
+        "android_vpn": "NOT_RUN",
+        "openwrt_device": "NOT_RUN",
+        "build_container_image_id": "sha256:af21808118384eafa10d22e855de0691e741485f99b962a27bd8ca34df6c9488"
+      },
+      "mode": "auto",
+      "pipeline": 2,
+      "duplex_mbps": 49.999411396491226,
+      "up_mbps": 25.00012334035088,
+      "down_mbps": 24.99928805614035,
+      "cpu_s_per_business_gib": 69.55125961135188,
+      "wire_mbps": 149.6449653622826,
+      "udp_pair": {
+        "up_missing": 52,
+        "origin_echo_failed": 0,
+        "down_missing": 65,
+        "roundtrip_missing": 117,
+        "up_loss_pct": 0.027734072908610897,
+        "down_loss_pct_conditional": 0.034677208538062235,
+        "roundtrip_loss_pct": 0.062401664044374514,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "udp_p99_ms": 430.7925010000133,
+      "udp_windows": [
+        {
+          "start_s": 0,
+          "sent": 18750,
+          "echoed": 18741,
+          "missing": 9
+        },
+        {
+          "start_s": 30,
+          "sent": 18749,
+          "echoed": 18749,
+          "missing": 0
+        },
+        {
+          "start_s": 60,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 90,
+          "sent": 18750,
+          "echoed": 18729,
+          "missing": 21
+        },
+        {
+          "start_s": 120,
+          "sent": 18749,
+          "echoed": 18697,
+          "missing": 52
+        },
+        {
+          "start_s": 150,
+          "sent": 18750,
+          "echoed": 18715,
+          "missing": 35
+        },
+        {
+          "start_s": 180,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 210,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 240,
+          "sent": 18749,
+          "echoed": 18749,
+          "missing": 0
+        },
+        {
+          "start_s": 270,
+          "sent": 18748,
+          "echoed": 18748,
+          "missing": 0
+        }
+      ],
+      "udp_offer_mbps": 4.999866666666667,
+      "tcp_gaps_s": [
+        0.806283494000013,
+        0.6784756959999925
+      ],
+      "tcp_bytes": [
+        937558016,
+        937558016,
+        937558016,
+        937558016
+      ],
+      "tcp_hashes": [
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0"
+      ],
+      "tcp_eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "process_rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "pipeline_receipts": {
+        "client": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1362326 repair_copied=1361690 mixed_turns=563787 kind_switches=1968732"
+          ]
+        },
+        "server": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1363001 repair_copied=1362795 mixed_turns=502543 kind_switches=1891683"
+          ]
+        }
+      },
+      "auto_policy_receipts": {
+        "client": {
+          "readback": [
+            "2026/12/04 07:39:47 V4_PUBLIC_FEC2_READBACK role=client mode=auto requested=1 applied=1 profile=5 pending=false"
+          ],
+          "stage": [],
+          "validity": {
+            "UNKNOWN": 129,
+            "VALID": 1
+          },
+          "valid_first": [
+            "2026/12/04 07:36:24 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=516 fast_observed=516 fast_missing=212 fast_unknown=0 slow_first=511 slow_observed=511 slow_missing=227 slow_unknown=0 actual_k_sources=36760 host_capacity_recent=0 reverse_confirm_lag_us=3337153 target_profile=5 request=false"
+          ],
+          "valid_last": [
+            "2026/12/04 07:36:24 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=516 fast_observed=516 fast_missing=212 fast_unknown=0 slow_first=511 slow_observed=511 slow_missing=227 slow_unknown=0 actual_k_sources=36760 host_capacity_recent=0 reverse_confirm_lag_us=3337153 target_profile=5 request=false"
+          ]
+        },
+        "server": {
+          "readback": [
+            "2026/12/04 07:39:47 V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=auto profile=5 requested=1 applied=1"
+          ],
+          "stage": [],
+          "validity": {
+            "UNKNOWN": 129,
+            "VALID": 1
+          },
+          "valid_first": [
+            "2026/12/04 07:38:09 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=512 fast_observed=511 fast_missing=227 fast_unknown=1 slow_first=518 slow_observed=518 slow_missing=233 slow_unknown=0 actual_k_sources=36727 host_capacity_recent=0 reverse_confirm_lag_us=3373158 target_profile=5 request=false"
+          ],
+          "valid_last": [
+            "2026/12/04 07:38:09 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=512 fast_observed=511 fast_missing=227 fast_unknown=1 slow_first=518 slow_observed=518 slow_missing=233 slow_unknown=0 actual_k_sources=36727 host_capacity_recent=0 reverse_confirm_lag_us=3373158 target_profile=5 request=false"
+          ]
+        }
+      },
+      "quality_receipts": {
+        "client": {
+          "counts": {},
+          "first": [],
+          "last": []
+        },
+        "server": {
+          "counts": {},
+          "first": [],
+          "last": []
+        }
+      },
+      "egress_last": {
+        "client": "V4_PUBLIC_FEC2_EGRESS_DIAG role=client side=tx client_port=44100 generation=1 ns=304189174102 tun_read=0 source_queued=1365079 m4_copied=2724549 m4_errors=1456 m4_uncertain=0 backpressure=91 route_refresh=303 fec_first=1365079 fec_parity_planned=1365079 fec_parity_sent=1361690 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 3351, 2753] next_due=None turn_err=[1456, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]",
+        "server": "V4_PUBLIC_FEC2_EGRESS_DIAG role=server side=tx client_port=44100 generation=1 ns=304194376169 tun_read=0 source_queued=1365477 m4_copied=2726337 m4_errors=907 m4_uncertain=0 backpressure=67 route_refresh=304 fec_first=1365477 fec_parity_planned=1365477 fec_parity_sent=1362795 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 2678, 2476] next_due=None turn_err=[907, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      "damage_edges": [
+        {
+          "target_s": 0,
+          "loss": 0,
+          "monotonic_ns": 58336281913,
+          "wall_ns": 1796369683212630300,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 2791,
+              "packets": 14,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 115,
+              "qlen": 1
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 2621,
+              "packets": 20,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          }
+        },
+        {
+          "target_s": 100,
+          "loss": 20,
+          "before_ns": 158336358856,
+          "monotonic_ns": 158340327800,
+          "wall_ns": 1796369783216676000,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 929007508,
+              "packets": 932314,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1779621,
+              "qlen": 1811
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 927945917,
+              "packets": 932927,
+              "drops": 0,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1872837,
+              "qlen": 1868
+            }
+          }
+        },
+        {
+          "target_s": 180,
+          "loss": 0,
+          "before_ns": 238336364839,
+          "monotonic_ns": 238340576067,
+          "wall_ns": 1796369863216924400,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 1555466427,
+              "packets": 1540961,
+              "drops": 151712,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1666965,
+              "qlen": 1569
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 1554474240,
+              "packets": 1536658,
+              "drops": 151264,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1503756,
+              "qlen": 1494
+            }
+          }
+        }
+      ],
+      "wire_shaper_delta": {
+        "client": {
+          "class": {
+            "bytes": 2840902896,
+            "packets": 2832157,
+            "drops": 0,
+            "overlimits": 146144,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2840902896,
+            "packets": 2832157,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 303.840510019,
+          "class_mbps": 74.799845374729,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        },
+        "server": {
+          "class": {
+            "bytes": 2842272976,
+            "packets": 2836274,
+            "drops": 0,
+            "overlimits": 120930,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2842272976,
+            "packets": 2836274,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 303.840196398,
+          "class_mbps": 74.83599628212218,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        }
+      },
+      "netem_delta": {
+        "rc0": {
+          "bytes": 2686182099,
+          "packets": 2684557,
+          "drops": 151712
+        },
+        "rs0": {
+          "bytes": 2684162051,
+          "packets": 2680900,
+          "drops": 151264
+        }
+      }
+    },
+    {
+      "arm": "C",
+      "identity": {
+        "schema_version": 1,
+        "source_sha": "1a2aeac6ad21ed55cda16af5aea55dc864b928cc",
+        "original_go_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "isa_l_source": "c387163fcbca62701d646149564c550c78a4f985",
+        "rust": "1.85.1",
+        "rustc_vV": "rustc 1.85.1 (4eb161250 2025-03-15)\nbinary: rustc\ncommit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181\ncommit-date: 2025-03-15\nhost: aarch64-unknown-linux-gnu\nrelease: 1.85.1\nLLVM version: 19.1.7\n",
+        "go": "1.23.12",
+        "build_glibc": "glibc 2.31",
+        "elf_version_needs": {
+          "wbd-v4-client": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "wbd-v4-server": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "libwbd_engine.so": {
+            "max_glibc": "2.29",
+            "needed": [
+              "libc.so.6",
+              "libm.so.6",
+              "libpthread.so.0",
+              "libgcc_s.so.1",
+              "libdl.so.2"
+            ]
+          }
+        },
+        "architecture": "aarch64",
+        "sha256": {
+          "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+          "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+          "libwbd_engine.so": "f1629ddd45195f6e4549091f750067fd5e2b71272ed87656cc80a0d7d67357a4"
+        },
+        "rust_native_fec_acceleration": true,
+        "original_go_faketcp": "11-source-locked-records",
+        "original_go_native_client_and_server": "all-current-v4productcli-overlay-files",
+        "native_server_cold_cohort": "exact protected epoch PLUS original adjacent 5tuple",
+        "scope": "NATIVE_LINUX_DUAL_ISA_BINARY_BUILD_ONLY",
+        "raw_tun_tls_app_stop": "NOT_RUN",
+        "android_vpn": "NOT_RUN",
+        "openwrt_device": "NOT_RUN",
+        "build_container_image_id": "sha256:6fbb8ed8f91e67be057149a9b6c0cc4a6ca501f9b37c23e840f64d45cd3ff016"
+      },
+      "mode": "auto",
+      "pipeline": 2,
+      "duplex_mbps": 49.94924070175439,
+      "up_mbps": 24.94784954385965,
+      "down_mbps": 25.001391157894737,
+      "cpu_s_per_business_gib": 73.75434083601287,
+      "wire_mbps": 167.84204774079495,
+      "udp_pair": {
+        "up_missing": 17,
+        "origin_echo_failed": 0,
+        "down_missing": 39,
+        "roundtrip_missing": 56,
+        "up_loss_pct": 0.009066811735654438,
+        "down_loss_pct_conditional": 0.02080221890334969,
+        "roundtrip_loss_pct": 0.029867144540979322,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "udp_p99_ms": 415.85417700002836,
+      "udp_windows": [
+        {
+          "start_s": 0,
+          "sent": 18750,
+          "echoed": 18725,
+          "missing": 25
+        },
+        {
+          "start_s": 30,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 60,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 90,
+          "sent": 18750,
+          "echoed": 18744,
+          "missing": 6
+        },
+        {
+          "start_s": 120,
+          "sent": 18749,
+          "echoed": 18734,
+          "missing": 15
+        },
+        {
+          "start_s": 150,
+          "sent": 18750,
+          "echoed": 18740,
+          "missing": 10
+        },
+        {
+          "start_s": 180,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 210,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 240,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 270,
+          "sent": 18748,
+          "echoed": 18748,
+          "missing": 0
+        }
+      ],
+      "udp_offer_mbps": 4.99992,
+      "tcp_gaps_s": [
+        0.6848312570000417,
+        0.5946377909999683
+      ],
+      "tcp_bytes": [
+        937558016,
+        937558016,
+        937558016,
+        937558016
+      ],
+      "tcp_hashes": [
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0"
+      ],
+      "tcp_eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "process_rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "pipeline_receipts": {
+        "client": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1376311 repair_copied=1706970 mixed_turns=550003 kind_switches=2008339"
+          ]
+        },
+        "server": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1379658 repair_copied=1709204 mixed_turns=475562 kind_switches=1939610"
+          ]
+        }
+      },
+      "auto_policy_receipts": {
+        "client": {
+          "readback": [
+            "2026/12/04 07:44:52 V4_PUBLIC_FEC2_READBACK role=client mode=auto requested=2 applied=2 profile=6 pending=false"
+          ],
+          "stage": [
+            "2026/12/04 07:40:07 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=2 profile=6 validity=VALID reason=two valid rising fast windows"
+          ],
+          "validity": {
+            "UNKNOWN": 63,
+            "VALID": 67
+          },
+          "valid_first": [
+            "2026/12/04 07:40:05 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=512 fast_observed=511 fast_missing=223 fast_unknown=1 slow_first=2052 slow_observed=1992 slow_missing=907 slow_unknown=60 actual_k_sources=38068 host_capacity_recent=0 reverse_confirm_lag_us=3407266 target_profile=5 request=false",
+            "2026/12/04 07:40:07 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=VALID reason=\"two valid rising fast windows\" fast_first=1017 fast_observed=1016 fast_missing=432 fast_unknown=1 slow_first=2545 slow_observed=2516 slow_missing=1119 slow_unknown=29 actual_k_sources=42943 host_capacity_recent=0 reverse_confirm_lag_us=3429442 target_profile=6 request=true",
+            "2026/12/04 07:40:33 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=462 fast_observed=462 fast_missing=209 fast_unknown=0 slow_first=2276 slow_observed=2255 slow_missing=1057 slow_unknown=21 actual_k_sources=37334 host_capacity_recent=0 reverse_confirm_lag_us=3386480 target_profile=6 request=false"
+          ],
+          "valid_last": [
+            "2026/12/04 07:44:46 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=458 fast_observed=458 fast_missing=212 fast_unknown=0 slow_first=1837 slow_observed=1836 slow_missing=854 slow_unknown=1 actual_k_sources=37620 host_capacity_recent=0 reverse_confirm_lag_us=3377555 target_profile=6 request=false",
+            "2026/12/04 07:44:48 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=464 fast_observed=424 fast_missing=226 fast_unknown=40 slow_first=1827 slow_observed=1826 slow_missing=858 slow_unknown=1 actual_k_sources=37686 host_capacity_recent=0 reverse_confirm_lag_us=3383077 target_profile=6 request=false",
+            "2026/12/04 07:44:50 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=907 fast_observed=907 fast_missing=418 fast_unknown=0 slow_first=1817 slow_observed=1817 slow_missing=847 slow_unknown=0 actual_k_sources=37229 host_capacity_recent=0 reverse_confirm_lag_us=3383374 target_profile=6 request=false"
+          ]
+        },
+        "server": {
+          "readback": [
+            "2026/12/04 07:44:52 V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=auto profile=6 requested=2 applied=2"
+          ],
+          "stage": [
+            "2026/12/04 07:40:10 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=2 profile=6 validity=VALID reason=two valid rising fast windows"
+          ],
+          "validity": {
+            "UNKNOWN": 63,
+            "VALID": 67
+          },
+          "valid_first": [
+            "2026/12/04 07:40:07 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=497 fast_observed=496 fast_missing=211 fast_unknown=1 slow_first=1268 slow_observed=1268 slow_missing=535 slow_unknown=0 actual_k_sources=45261 host_capacity_recent=0 reverse_confirm_lag_us=3380628 target_profile=5 request=false",
+            "2026/12/04 07:40:10 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"two valid rising fast windows\" fast_first=509 fast_observed=509 fast_missing=222 fast_unknown=0 slow_first=2028 slow_observed=2028 slow_missing=899 slow_unknown=0 actual_k_sources=43462 host_capacity_recent=0 reverse_confirm_lag_us=3398330 target_profile=6 request=true",
+            "2026/12/04 07:40:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=455 fast_observed=455 fast_missing=219 fast_unknown=0 slow_first=1806 slow_observed=1806 slow_missing=854 slow_unknown=0 actual_k_sources=37189 host_capacity_recent=0 reverse_confirm_lag_us=3366879 target_profile=6 request=false"
+          ],
+          "valid_last": [
+            "2026/12/04 07:44:46 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=443 fast_observed=443 fast_missing=194 fast_unknown=0 slow_first=2284 slow_observed=2253 slow_missing=1087 slow_unknown=31 actual_k_sources=37721 host_capacity_recent=0 reverse_confirm_lag_us=3390517 target_profile=6 request=false",
+            "2026/12/04 07:44:48 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=455 fast_observed=455 fast_missing=220 fast_unknown=0 slow_first=2278 slow_observed=2278 slow_missing=1068 slow_unknown=0 actual_k_sources=37710 host_capacity_recent=0 reverse_confirm_lag_us=3401368 target_profile=6 request=false",
+            "2026/12/04 07:44:50 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=449 fast_observed=449 fast_missing=223 fast_unknown=0 slow_first=2258 slow_observed=2257 slow_missing=1048 slow_unknown=1 actual_k_sources=37683 host_capacity_recent=0 reverse_confirm_lag_us=3395979 target_profile=6 request=false"
+          ]
+        }
+      },
+      "quality_receipts": {
+        "client": {
+          "counts": {
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL Ok": 327,
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT ": 152,
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL Err": 18
+          },
+          "first": [
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=1 first=2 last=1025 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=1 first=2 last=1025 sent=522 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=2 first=4180 last=5203 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=2 first=4180 last=5203 sent=510 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=1 first=2 last=1025 sent=518 received=294 lower=224 upper=299 age_ns=3365469797",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=3 first=20507 last=21530 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=3 first=20507 last=21530 sent=259 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=2 first=3850 last=4873 sent=518 received=304 lower=214 upper=265 age_ns=3363803906",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=4 first=42363 last=43386 sent=520 complete=true result=Err(WrongWindow)",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=4 first=42363 last=43386 sent=0 complete=false result=Ok(())"
+          ],
+          "last": [
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=186 first=3069020 last=3070043 sent=449 received=248 lower=201 upper=201 age_ns=3375625083",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=188 first=3119476 last=3120499 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=187 first=3086092 last=3087115 sent=458 received=241 lower=217 upper=217 age_ns=3334660471",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=188 first=3102818 last=3103841 sent=448 received=225 lower=223 upper=223 age_ns=3344752867"
+          ]
+        },
+        "server": {
+          "counts": {
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL Ok": 340,
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT ": 149,
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL Err": 17
+          },
+          "first": [
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=1 first=2 last=1025 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=1 first=2 last=1025 sent=518 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=2 first=3850 last=4873 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=2 first=3850 last=4873 sent=518 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=3 first=21314 last=22337 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=1 first=2 last=1025 sent=522 received=304 lower=218 upper=303 age_ns=3361454509",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=3 first=21314 last=22337 sent=508 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=4 first=38812 last=39835 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=4 first=38812 last=39835 sent=511 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=2 first=4180 last=5203 sent=510 received=284 lower=226 upper=375 age_ns=3413602867"
+          ],
+          "last": [
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=188 first=3102818 last=3103841 sent=448 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=186 first=3091014 last=3092037 sent=449 received=226 lower=223 upper=223 age_ns=3406286579",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=189 first=3108484 last=3109507 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=187 first=3108035 last=3109058 sent=451 received=223 lower=228 upper=228 age_ns=3422512335"
+          ]
+        }
+      },
+      "egress_last": {
+        "client": "V4_PUBLIC_FEC2_EGRESS_DIAG role=client side=tx client_port=44116 generation=1 ns=304184228349 tun_read=0 source_queued=1385934 m4_copied=3083817 m4_errors=5889 m4_uncertain=0 backpressure=277 route_refresh=304 fec_first=1385934 fec_parity_planned=1722062 fec_parity_sent=1706970 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 15045, 9623] next_due=None turn_err=[5889, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]",
+        "server": "V4_PUBLIC_FEC2_EGRESS_DIAG role=server side=tx client_port=44116 generation=1 ns=304188673411 tun_read=0 source_queued=1392130 m4_copied=3089399 m4_errors=5842 m4_uncertain=0 backpressure=331 route_refresh=304 fec_first=1392130 fec_parity_planned=1726819 fec_parity_sent=1709204 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 17605, 12472] next_due=None turn_err=[5842, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      "damage_edges": [
+        {
+          "target_s": 0,
+          "loss": 0,
+          "monotonic_ns": 363423859162,
+          "wall_ns": 1796369988300207600,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 2686188087,
+              "packets": 2684585,
+              "drops": 151712,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 2684167200,
+              "packets": 2680939,
+              "drops": 151264,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          }
+        },
+        {
+          "target_s": 100,
+          "loss": 20,
+          "before_ns": 463423943145,
+          "monotonic_ns": 463428185040,
+          "wall_ns": 1796370088304533200,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 3707193192,
+              "packets": 3719411,
+              "drops": 151712,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 2108997,
+              "qlen": 2138
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 3710665289,
+              "packets": 3719906,
+              "drops": 151268,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 2107915,
+              "qlen": 2111
+            }
+          }
+        },
+        {
+          "target_s": 180,
+          "loss": 0,
+          "before_ns": 543423941119,
+          "monotonic_ns": 543427981125,
+          "wall_ns": 1796370168304329500,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 4415755099,
+              "packets": 4423443,
+              "drops": 327083,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1856476,
+              "qlen": 1879
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 4417724385,
+              "packets": 4415894,
+              "drops": 325333,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1755864,
+              "qlen": 1784
+            }
+          }
+        }
+      ],
+      "wire_shaper_delta": {
+        "client": {
+          "class": {
+            "bytes": 3188850289,
+            "packets": 3213366,
+            "drops": 0,
+            "overlimits": 434648,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 3188850289,
+            "packets": 3213366,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 303.731960975,
+          "class_mbps": 83.99116849642235,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        },
+        "server": {
+          "class": {
+            "bytes": 3183165952,
+            "packets": 3218043,
+            "drops": 0,
+            "overlimits": 349256,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 3183165952,
+            "packets": 3218043,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 303.731325724,
+          "class_mbps": 83.84162402511058,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        }
+      },
+      "netem_delta": {
+        "rc0": {
+          "bytes": 3006902191,
+          "packets": 3042664,
+          "drops": 175371
+        },
+        "rs0": {
+          "bytes": 3012308304,
+          "packets": 3039305,
+          "drops": 174069
+        }
+      }
+    },
+    {
+      "arm": "C",
+      "identity": {
+        "schema_version": 1,
+        "source_sha": "1a2aeac6ad21ed55cda16af5aea55dc864b928cc",
+        "original_go_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "isa_l_source": "c387163fcbca62701d646149564c550c78a4f985",
+        "rust": "1.85.1",
+        "rustc_vV": "rustc 1.85.1 (4eb161250 2025-03-15)\nbinary: rustc\ncommit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181\ncommit-date: 2025-03-15\nhost: aarch64-unknown-linux-gnu\nrelease: 1.85.1\nLLVM version: 19.1.7\n",
+        "go": "1.23.12",
+        "build_glibc": "glibc 2.31",
+        "elf_version_needs": {
+          "wbd-v4-client": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "wbd-v4-server": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "libwbd_engine.so": {
+            "max_glibc": "2.29",
+            "needed": [
+              "libc.so.6",
+              "libm.so.6",
+              "libpthread.so.0",
+              "libgcc_s.so.1",
+              "libdl.so.2"
+            ]
+          }
+        },
+        "architecture": "aarch64",
+        "sha256": {
+          "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+          "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+          "libwbd_engine.so": "f1629ddd45195f6e4549091f750067fd5e2b71272ed87656cc80a0d7d67357a4"
+        },
+        "rust_native_fec_acceleration": true,
+        "original_go_faketcp": "11-source-locked-records",
+        "original_go_native_client_and_server": "all-current-v4productcli-overlay-files",
+        "native_server_cold_cohort": "exact protected epoch PLUS original adjacent 5tuple",
+        "scope": "NATIVE_LINUX_DUAL_ISA_BINARY_BUILD_ONLY",
+        "raw_tun_tls_app_stop": "NOT_RUN",
+        "android_vpn": "NOT_RUN",
+        "openwrt_device": "NOT_RUN",
+        "build_container_image_id": "sha256:6fbb8ed8f91e67be057149a9b6c0cc4a6ca501f9b37c23e840f64d45cd3ff016"
+      },
+      "mode": "auto",
+      "pipeline": 2,
+      "duplex_mbps": 50.000579256140355,
+      "up_mbps": 25.00013956491228,
+      "down_mbps": 25.00043969122807,
+      "cpu_s_per_business_gib": 73.80015098560044,
+      "wire_mbps": 167.55798051043797,
+      "udp_pair": {
+        "up_missing": 31,
+        "origin_echo_failed": 0,
+        "down_missing": 54,
+        "roundtrip_missing": 85,
+        "up_loss_pct": 0.016533597870899266,
+        "down_loss_pct_conditional": 0.028805223347166953,
+        "roundtrip_loss_pct": 0.045334058678272185,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "udp_p99_ms": 415.8039269999563,
+      "udp_windows": [
+        {
+          "start_s": 0,
+          "sent": 18750,
+          "echoed": 18715,
+          "missing": 35
+        },
+        {
+          "start_s": 30,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 60,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 90,
+          "sent": 18750,
+          "echoed": 18737,
+          "missing": 13
+        },
+        {
+          "start_s": 120,
+          "sent": 18749,
+          "echoed": 18735,
+          "missing": 14
+        },
+        {
+          "start_s": 150,
+          "sent": 18750,
+          "echoed": 18727,
+          "missing": 23
+        },
+        {
+          "start_s": 180,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 210,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 240,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 270,
+          "sent": 18748,
+          "echoed": 18748,
+          "missing": 0
+        }
+      ],
+      "udp_offer_mbps": 4.99992,
+      "tcp_gaps_s": [
+        0.6636750239999856,
+        0.6625696890000654
+      ],
+      "tcp_bytes": [
+        937558016,
+        937558016,
+        937558016,
+        937558016
+      ],
+      "tcp_hashes": [
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0"
+      ],
+      "tcp_eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "process_rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "pipeline_receipts": {
+        "client": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1377153 repair_copied=1703128 mixed_turns=546714 kind_switches=2013386"
+          ]
+        },
+        "server": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1376439 repair_copied=1700122 mixed_turns=482784 kind_switches=1941163"
+          ]
+        }
+      },
+      "auto_policy_receipts": {
+        "client": {
+          "readback": [
+            "2026/12/04 07:49:57 V4_PUBLIC_FEC2_READBACK role=client mode=auto requested=2 applied=2 profile=6 pending=false"
+          ],
+          "stage": [
+            "2026/12/04 07:45:16 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=2 profile=6 validity=VALID reason=two valid rising fast windows"
+          ],
+          "validity": {
+            "UNKNOWN": 61,
+            "VALID": 69
+          },
+          "valid_first": [
+            "2026/12/04 07:45:13 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=508 fast_observed=508 fast_missing=209 fast_unknown=0 slow_first=2324 slow_observed=2136 slow_missing=935 slow_unknown=188 actual_k_sources=44074 host_capacity_recent=0 reverse_confirm_lag_us=3395687 target_profile=5 request=false",
+            "2026/12/04 07:45:16 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=VALID reason=\"two valid rising fast windows\" fast_first=504 fast_observed=498 fast_missing=218 fast_unknown=6 slow_first=2547 slow_observed=2389 slow_missing=1069 slow_unknown=158 actual_k_sources=40316 host_capacity_recent=0 reverse_confirm_lag_us=3380748 target_profile=6 request=true",
+            "2026/12/04 07:45:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=450 fast_observed=450 fast_missing=206 fast_unknown=0 slow_first=1816 slow_observed=1812 slow_missing=823 slow_unknown=4 actual_k_sources=37341 host_capacity_recent=0 reverse_confirm_lag_us=3376321 target_profile=6 request=false"
+          ],
+          "valid_last": [
+            "2026/12/04 07:49:45 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=906 fast_observed=892 fast_missing=419 fast_unknown=14 slow_first=2239 slow_observed=2034 slow_missing=1044 slow_unknown=205 actual_k_sources=36809 host_capacity_recent=0 reverse_confirm_lag_us=3368489 target_profile=6 request=false",
+            "2026/12/04 07:49:47 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=457 fast_observed=457 fast_missing=214 fast_unknown=0 slow_first=2267 slow_observed=2062 slow_missing=1075 slow_unknown=205 actual_k_sources=37603 host_capacity_recent=0 reverse_confirm_lag_us=3365765 target_profile=6 request=false",
+            "2026/12/04 07:49:51 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=457 fast_observed=457 fast_missing=222 fast_unknown=0 slow_first=2268 slow_observed=2049 slow_missing=1057 slow_unknown=219 actual_k_sources=37699 host_capacity_recent=0 reverse_confirm_lag_us=3380652 target_profile=6 request=false"
+          ]
+        },
+        "server": {
+          "readback": [
+            "2026/12/04 07:49:57 V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=auto profile=6 requested=2 applied=2"
+          ],
+          "stage": [
+            "2026/12/04 07:45:20 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=2 profile=6 validity=VALID reason=two valid rising fast windows"
+          ],
+          "validity": {
+            "UNKNOWN": 58,
+            "VALID": 74
+          },
+          "valid_first": [
+            "2026/12/04 07:45:17 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=508 fast_observed=508 fast_missing=220 fast_unknown=0 slow_first=2560 slow_observed=2537 slow_missing=1104 slow_unknown=23 actual_k_sources=39749 host_capacity_recent=0 reverse_confirm_lag_us=3388126 target_profile=5 request=false",
+            "2026/12/04 07:45:20 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"two valid rising fast windows\" fast_first=521 fast_observed=521 fast_missing=222 fast_unknown=0 slow_first=2553 slow_observed=2530 slow_missing=1079 slow_unknown=23 actual_k_sources=37020 host_capacity_recent=0 reverse_confirm_lag_us=3395854 target_profile=6 request=true",
+            "2026/12/04 07:45:36 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=910 fast_observed=910 fast_missing=437 fast_unknown=0 slow_first=2290 slow_observed=2290 slow_missing=1068 slow_unknown=0 actual_k_sources=37757 host_capacity_recent=0 reverse_confirm_lag_us=3382433 target_profile=6 request=false"
+          ],
+          "valid_last": [
+            "2026/12/04 07:49:52 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=456 fast_observed=456 fast_missing=220 fast_unknown=0 slow_first=2269 slow_observed=2121 slow_missing=1064 slow_unknown=148 actual_k_sources=37363 host_capacity_recent=0 reverse_confirm_lag_us=3433024 target_profile=6 request=false",
+            "2026/12/04 07:49:55 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=448 fast_observed=448 fast_missing=213 fast_unknown=0 slow_first=2271 slow_observed=2270 slow_missing=1075 slow_unknown=1 actual_k_sources=37469 host_capacity_recent=0 reverse_confirm_lag_us=3378212 target_profile=6 request=false",
+            "2026/12/04 07:49:57 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=2 profile=6 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=449 fast_observed=417 fast_missing=212 fast_unknown=32 slow_first=2267 slow_observed=2266 slow_missing=1074 slow_unknown=1 actual_k_sources=37527 host_capacity_recent=0 reverse_confirm_lag_us=3409037 target_profile=6 request=false"
+          ]
+        }
+      },
+      "quality_receipts": {
+        "client": {
+          "counts": {
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL Ok": 344,
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT ": 152,
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL Err": 10
+          },
+          "first": [
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=1 first=2 last=1025 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=1 first=2 last=1025 sent=518 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=2 first=4169 last=5192 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=2 first=4169 last=5192 sent=433 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=1 first=2 last=1025 sent=516 received=304 lower=212 upper=289 age_ns=3388389341",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=3 first=18316 last=19339 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=3 first=18316 last=19339 sent=519 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=4 first=32829 last=33852 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=2 first=3574 last=4597 sent=511 received=283 lower=228 upper=288 age_ns=3402809749",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=4 first=32829 last=33852 sent=522 complete=true result=Ok(())"
+          ],
+          "last": [
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=188 first=3098751 last=3099774 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=187 first=3079494 last=3080517 sent=454 received=238 lower=216 upper=216 age_ns=3373581270",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=188 first=3096491 last=3097514 sent=455 received=230 lower=225 upper=226 age_ns=3397840532",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=188 first=3098751 last=3098965 sent=77 complete=true result=Ok(())"
+          ]
+        },
+        "server": {
+          "counts": {
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL Ok": 341,
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT ": 153,
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL Err": 12
+          },
+          "first": [
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=1 first=2 last=1025 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=1 first=2 last=1025 sent=516 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=2 first=3574 last=4597 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=2 first=3574 last=4597 sent=511 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=3 first=17193 last=18216 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=1 first=2 last=1025 sent=518 received=301 lower=217 upper=303 age_ns=3384475852",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=3 first=17193 last=18216 sent=286 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=4 first=35359 last=36382 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=4 first=35359 last=36382 sent=513 complete=true result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=2 first=4169 last=5192 sent=433 received=248 lower=185 upper=374 age_ns=3409639906"
+          ],
+          "last": [
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Start id=189 first=3111029 last=3112052 sent=0 complete=false result=Ok(())",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=186 first=3067646 last=3068669 sent=448 received=235 lower=213 upper=213 age_ns=3424359889",
+            "V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id=187 first=3084449 last=3085472 sent=449 received=237 lower=212 upper=244 age_ns=3483155863",
+            "V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind=Close id=189 first=3111029 last=3111033 sent=1 complete=true result=Ok(())"
+          ]
+        }
+      },
+      "egress_last": {
+        "client": "V4_PUBLIC_FEC2_EGRESS_DIAG role=client side=tx client_port=44132 generation=1 ns=304195331219 tun_read=0 source_queued=1389140 m4_copied=3080822 m4_errors=7069 m4_uncertain=0 backpressure=341 route_refresh=304 fec_first=1389140 fec_parity_planned=1721358 fec_parity_sent=1703128 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 18224, 11987] next_due=None turn_err=[7069, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]",
+        "server": "V4_PUBLIC_FEC2_EGRESS_DIAG role=server side=tx client_port=44132 generation=1 ns=304208213473 tun_read=0 source_queued=1385298 m4_copied=3077103 m4_errors=4425 m4_uncertain=0 backpressure=289 route_refresh=303 fec_first=1385298 fec_parity_planned=1713174 fec_parity_sent=1700122 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 13004, 8859] next_due=None turn_err=[4425, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      "damage_edges": [
+        {
+          "target_s": 0,
+          "loss": 0,
+          "monotonic_ns": 668395500265,
+          "wall_ns": 1796370293271848400,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 5693093085,
+              "packets": 5727261,
+              "drops": 327083,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 5696477950,
+              "packets": 5720263,
+              "drops": 325333,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          }
+        },
+        {
+          "target_s": 100,
+          "loss": 20,
+          "before_ns": 768395583521,
+          "monotonic_ns": 768399949356,
+          "wall_ns": 1796370393276297700,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 6715141239,
+              "packets": 6756706,
+              "drops": 327100,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 2253297,
+              "qlen": 2292
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 6719215603,
+              "packets": 6757709,
+              "drops": 325333,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 2226404,
+              "qlen": 2284
+            }
+          }
+        },
+        {
+          "target_s": 180,
+          "loss": 0,
+          "before_ns": 848395578602,
+          "monotonic_ns": 848399435408,
+          "wall_ns": 1796370473275783700,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 7423082607,
+              "packets": 7457989,
+              "drops": 502600,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1823340,
+              "qlen": 1769
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 7424876731,
+              "packets": 7456782,
+              "drops": 498794,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1788348,
+              "qlen": 1804
+            }
+          }
+        }
+      ],
+      "wire_shaper_delta": {
+        "client": {
+          "class": {
+            "bytes": 3178813583,
+            "packets": 3209838,
+            "drops": 0,
+            "overlimits": 475760,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 3178813583,
+            "packets": 3209838,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 303.727690557,
+          "class_mbps": 83.72798876968875,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        },
+        "server": {
+          "class": {
+            "bytes": 3182372273,
+            "packets": 3207020,
+            "drops": 0,
+            "overlimits": 307411,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 3182372273,
+            "packets": 3207020,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 303.727771061,
+          "class_mbps": 83.821700251726,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        }
+      },
+      "netem_delta": {
+        "rc0": {
+          "bytes": 3005230931,
+          "packets": 3031496,
+          "drops": 175517
+        },
+        "rs0": {
+          "bytes": 3003890379,
+          "packets": 3036385,
+          "drops": 173461
+        }
+      }
+    },
+    {
+      "arm": "B",
+      "identity": {
+        "schema_version": 1,
+        "source_sha": "50c18c911af48c0d59369a45dba39d70d812a11e",
+        "original_go_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "isa_l_source": "c387163fcbca62701d646149564c550c78a4f985",
+        "rust": "1.85.1",
+        "rustc_vV": "rustc 1.85.1 (4eb161250 2025-03-15)\nbinary: rustc\ncommit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181\ncommit-date: 2025-03-15\nhost: aarch64-unknown-linux-gnu\nrelease: 1.85.1\nLLVM version: 19.1.7\n",
+        "go": "1.23.12",
+        "build_glibc": "glibc 2.31",
+        "elf_version_needs": {
+          "wbd-v4-client": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "wbd-v4-server": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "libwbd_engine.so": {
+            "max_glibc": "2.29",
+            "needed": [
+              "libc.so.6",
+              "libm.so.6",
+              "libpthread.so.0",
+              "libgcc_s.so.1",
+              "libdl.so.2"
+            ]
+          }
+        },
+        "architecture": "aarch64",
+        "sha256": {
+          "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+          "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+          "libwbd_engine.so": "241056b5e4505ad313991d5096826c560c4e2c0b3687a4766e6f1da5b34097e3"
+        },
+        "rust_native_fec_acceleration": true,
+        "original_go_faketcp": "11-source-locked-records",
+        "original_go_native_client_and_server": "all-current-v4productcli-overlay-files",
+        "native_server_cold_cohort": "exact protected epoch PLUS original adjacent 5tuple",
+        "scope": "NATIVE_LINUX_DUAL_ISA_BINARY_BUILD_ONLY",
+        "raw_tun_tls_app_stop": "NOT_RUN",
+        "android_vpn": "NOT_RUN",
+        "openwrt_device": "NOT_RUN",
+        "build_container_image_id": "sha256:af21808118384eafa10d22e855de0691e741485f99b962a27bd8ca34df6c9488"
+      },
+      "mode": "auto",
+      "pipeline": 2,
+      "duplex_mbps": 49.99801712280702,
+      "up_mbps": 24.998548968421055,
+      "down_mbps": 24.999468154385966,
+      "cpu_s_per_business_gib": 69.4710918495736,
+      "wire_mbps": 149.70987278768322,
+      "udp_pair": {
+        "up_missing": 75,
+        "origin_echo_failed": 0,
+        "down_missing": 78,
+        "roundtrip_missing": 153,
+        "up_loss_pct": 0.04000064001024017,
+        "down_loss_pct_conditional": 0.04161731280212568,
+        "roundtrip_loss_pct": 0.08160130562088994,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "udp_p99_ms": 430.18565200009107,
+      "udp_windows": [
+        {
+          "start_s": 0,
+          "sent": 18750,
+          "echoed": 18711,
+          "missing": 39
+        },
+        {
+          "start_s": 30,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 60,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 90,
+          "sent": 18750,
+          "echoed": 18717,
+          "missing": 33
+        },
+        {
+          "start_s": 120,
+          "sent": 18749,
+          "echoed": 18707,
+          "missing": 42
+        },
+        {
+          "start_s": 150,
+          "sent": 18750,
+          "echoed": 18711,
+          "missing": 39
+        },
+        {
+          "start_s": 180,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 210,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 240,
+          "sent": 18750,
+          "echoed": 18750,
+          "missing": 0
+        },
+        {
+          "start_s": 270,
+          "sent": 18748,
+          "echoed": 18748,
+          "missing": 0
+        }
+      ],
+      "udp_offer_mbps": 4.99992,
+      "tcp_gaps_s": [
+        0.9075653900001726,
+        0.8610284889999775
+      ],
+      "tcp_bytes": [
+        937558016,
+        937558016,
+        937558016,
+        937558016
+      ],
+      "tcp_hashes": [
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0",
+        "1227008a0a35613604979ec5ace021bafd44a2c92499c19efe3b6e8eecd775d0"
+      ],
+      "tcp_eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "process_rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "pipeline_receipts": {
+        "client": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1360052 repair_copied=1359310 mixed_turns=562288 kind_switches=1966281"
+          ]
+        },
+        "server": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1363282 repair_copied=1363188 mixed_turns=506797 kind_switches=1889843"
+          ]
+        }
+      },
+      "auto_policy_receipts": {
+        "client": {
+          "readback": [
+            "2026/12/04 07:55:01 V4_PUBLIC_FEC2_READBACK role=client mode=auto requested=1 applied=1 profile=5 pending=false"
+          ],
+          "stage": [],
+          "validity": {
+            "UNKNOWN": 131,
+            "VALID": 1
+          },
+          "valid_first": [
+            "2026/12/04 07:50:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=510 fast_observed=509 fast_missing=221 fast_unknown=1 slow_first=512 slow_observed=511 slow_missing=226 slow_unknown=1 actual_k_sources=43531 host_capacity_recent=0 reverse_confirm_lag_us=3375170 target_profile=5 request=false"
+          ],
+          "valid_last": [
+            "2026/12/04 07:50:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=510 fast_observed=509 fast_missing=221 fast_unknown=1 slow_first=512 slow_observed=511 slow_missing=226 slow_unknown=1 actual_k_sources=43531 host_capacity_recent=0 reverse_confirm_lag_us=3375170 target_profile=5 request=false"
+          ]
+        },
+        "server": {
+          "readback": [
+            "2026/12/04 07:55:02 V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=auto profile=5 requested=1 applied=1"
+          ],
+          "stage": [],
+          "validity": {
+            "UNKNOWN": 129,
+            "VALID": 3
+          },
+          "valid_first": [
+            "2026/12/04 07:53:15 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=507 fast_observed=507 fast_missing=226 fast_unknown=0 slow_first=514 slow_observed=514 slow_missing=221 slow_unknown=0 actual_k_sources=36696 host_capacity_recent=0 reverse_confirm_lag_us=3388678 target_profile=5 request=false",
+            "2026/12/04 07:53:19 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=514 fast_observed=513 fast_missing=207 fast_unknown=1 slow_first=507 slow_observed=507 slow_missing=226 slow_unknown=0 actual_k_sources=35965 host_capacity_recent=0 reverse_confirm_lag_us=3364903 target_profile=5 request=false",
+            "2026/12/04 07:53:28 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=1013 fast_observed=947 fast_missing=429 fast_unknown=66 slow_first=514 slow_observed=513 slow_missing=207 slow_unknown=1 actual_k_sources=37188 host_capacity_recent=0 reverse_confirm_lag_us=3346392 target_profile=5 request=false"
+          ],
+          "valid_last": [
+            "2026/12/04 07:53:15 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=507 fast_observed=507 fast_missing=226 fast_unknown=0 slow_first=514 slow_observed=514 slow_missing=221 slow_unknown=0 actual_k_sources=36696 host_capacity_recent=0 reverse_confirm_lag_us=3388678 target_profile=5 request=false",
+            "2026/12/04 07:53:19 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=514 fast_observed=513 fast_missing=207 fast_unknown=1 slow_first=507 slow_observed=507 slow_missing=226 slow_unknown=0 actual_k_sources=35965 host_capacity_recent=0 reverse_confirm_lag_us=3364903 target_profile=5 request=false",
+            "2026/12/04 07:53:28 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=VALID reason=\"matched sampled first-send and normalized actual-k\" fast_first=1013 fast_observed=947 fast_missing=429 fast_unknown=66 slow_first=514 slow_observed=513 slow_missing=207 slow_unknown=1 actual_k_sources=37188 host_capacity_recent=0 reverse_confirm_lag_us=3346392 target_profile=5 request=false"
+          ]
+        }
+      },
+      "quality_receipts": {
+        "client": {
+          "counts": {},
+          "first": [],
+          "last": []
+        },
+        "server": {
+          "counts": {},
+          "first": [],
+          "last": []
+        }
+      },
+      "egress_last": {
+        "client": "V4_PUBLIC_FEC2_EGRESS_DIAG role=client side=tx client_port=44148 generation=1 ns=304186302803 tun_read=0 source_queued=1366260 m4_copied=2719896 m4_errors=2223 m4_uncertain=0 backpressure=146 route_refresh=304 fec_first=1366260 fec_parity_planned=1366260 fec_parity_sent=1359310 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 6950, 6208] next_due=None turn_err=[2223, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]",
+        "server": "V4_PUBLIC_FEC2_EGRESS_DIAG role=server side=tx client_port=44148 generation=1 ns=304179501437 tun_read=0 source_queued=1365632 m4_copied=2727014 m4_errors=563 m4_uncertain=0 backpressure=32 route_refresh=303 fec_first=1365632 fec_parity_planned=1365632 fec_parity_sent=1363188 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 2425, 2350] next_due=None turn_err=[563, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      "damage_edges": [
+        {
+          "target_s": 0,
+          "loss": 0,
+          "monotonic_ns": 973366904603,
+          "wall_ns": 1796370598243252700,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 8698326694,
+              "packets": 8758769,
+              "drops": 502600,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 8700370757,
+              "packets": 8756666,
+              "drops": 498794,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 0,
+              "qlen": 0
+            }
+          }
+        },
+        {
+          "target_s": 100,
+          "loss": 20,
+          "before_ns": 1073366987917,
+          "monotonic_ns": 1073371175946,
+          "wall_ns": 1796370698247524400,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 9628549182,
+              "packets": 9692011,
+              "drops": 502605,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1894697,
+              "qlen": 1935
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "loss-gemodel": {
+                  "p": 0.0710714,
+                  "r": 0.25,
+                  "1-h": 0.9,
+                  "1-k": 0.001
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 9629114637,
+              "packets": 9691130,
+              "drops": 498794,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1818977,
+              "qlen": 1860
+            }
+          }
+        },
+        {
+          "target_s": 180,
+          "loss": 0,
+          "before_ns": 1153366990156,
+          "monotonic_ns": 1153370714776,
+          "wall_ns": 1796370778247063000,
+          "qdisc": {
+            "rc0": {
+              "kind": "netem",
+              "handle": "8004:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 10256578870,
+              "packets": 10300533,
+              "drops": 654994,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1581776,
+              "qlen": 1562
+            },
+            "rs0": {
+              "kind": "netem",
+              "handle": "8005:",
+              "root": true,
+              "refcnt": 5,
+              "options": {
+                "limit": 262144,
+                "delay": {
+                  "delay": 0.2,
+                  "jitter": 0.05,
+                  "correlation": 0.5
+                },
+                "ecn": false,
+                "gap": 0
+              },
+              "bytes": 10254976380,
+              "packets": 10291385,
+              "drops": 648520,
+              "overlimits": 0,
+              "requeues": 0,
+              "backlog": 1586798,
+              "qlen": 1552
+            }
+          }
+        }
+      ],
+      "wire_shaper_delta": {
+        "client": {
+          "class": {
+            "bytes": 2838417621,
+            "packets": 2827078,
+            "drops": 0,
+            "overlimits": 149813,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2838417621,
+            "packets": 2827078,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 303.731395968,
+          "class_mbps": 74.76125704960826,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        },
+        "server": {
+          "class": {
+            "bytes": 2845259114,
+            "packets": 2836791,
+            "drops": 0,
+            "overlimits": 92053,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2845259114,
+            "packets": 2836791,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 303.731496007,
+          "class_mbps": 74.94143087312688,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        }
+      },
+      "netem_delta": {
+        "rc0": {
+          "bytes": 2687669154,
+          "packets": 2684394,
+          "drops": 152394
+        },
+        "rs0": {
+          "bytes": 2682147009,
+          "packets": 2677355,
+          "drops": 149726
+        }
+      }
+    }
+  ],
+  "decision": "B 6 VALID/518 UNKNOWN vs C277 VALID/245 UNKNOWN, 606 matched reports in C, four actual requested/applied profile6 rev2 during initial clean at 18.70/21.70/22.73/26.73s (seconds resolution Go log relative edge). 100s GE20 edge, 180s clean return. C clean fast loss mean 46.9-47.7%; GE20 fast ~49-50%, false healthy loss. Real qdisc loss0 all clean edges except <=17 cumulative drops/leg/dir; source seen vs accepted indicates FEC decoder rejecting already-recovered symbols. Client C1 source_seen1311650 accepted722309, reject_conflict561821/reject_invalid66500 (total across source/parity), no capacity. Source count only after accept_authenticated is definite incorrect measurement boundary, not proof all rejections are recovered duplicates. No valid adaptive qualification. B->C throughput49.9987->49.9749, UDP0.0720015->0.0376006%, CPU69.5112->73.7772, wire149.6774->167.7000, P99 430.489->415.829, max TCP gap .907565->.684831. Report close before start also observed, not primary repair here."
+}

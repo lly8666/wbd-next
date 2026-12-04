@@ -471,13 +471,18 @@ impl ProtectedBackgroundRx{
                 receipt.invalid=1;receipt.fec_rx[10]+=1;return receipt
             }
             receipt.authenticated_link=1;
+            // Path quality observes actual original AEAD/unique source
+            // arrival, not a second application delivery. A source can
+            // legitimately arrive AFTER its symbol was recovered by parity;
+            // the decoder's duplicate/conflict/retirement decision is not
+            // evidence of loss on the wire.
+            if opened.kind==2{
+                receipt.quality_source_pn=Some(opened.pn);
+            }
             match blocks.accept_authenticated(*exact,opened.kind,opened.payload,now){
                 Ok(deliveries)=>{
                     if opened.kind==2{receipt.fec_rx[1]+=1}else{receipt.fec_rx[3]+=1}
                     receipt.authenticated_data_pn=Some(opened.pn);
-                    if opened.kind==2{
-                        receipt.quality_source_pn=Some(opened.pn);
-                    }
                     if deliveries.is_empty(){receipt.pending=1}
                     for first in deliveries{
                         if first.recovered{receipt.fec_rx[5]+=1}else{receipt.fec_rx[4]+=1}
