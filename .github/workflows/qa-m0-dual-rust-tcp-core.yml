@@ -841,10 +841,10 @@ jobs:
         if: always()
         with: {name: "${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && 'h2712' || 'h2711' }}-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
   maximum-fec-quality-abba:
-    if: ${{ contains(github.event.head_commit.message, '[fec-profile-p2-frozen]') }}
+    if: ${{ contains(github.event.head_commit.message, '[fec-auto-product-frozen]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
-    name: H2724 Maximum/High P2 GE20 cap150 ABBA
+    name: H2725 Auto vs Fixed High P2 GE20 cap150 ABBA
     env:
       GH_TOKEN: ${{ github.token }}
       FROZEN_SOURCE: 'be07cc30c929977b7b20537f283a1a9f59ff7b82'
@@ -866,7 +866,7 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
       - name: Same native host sequential ABBA actual business
         run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$FROZEN_SOURCE" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="6,4" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=cap-ge20-p2-profiles DUAL_FEC_QUALITY_DEPTHS="2,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=120 WBD_W3_STRESS_TCP_MBPS=0 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$FROZEN_SOURCE" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="4,4" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_REFERENCE_MODE=auto DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=cap-ge20-auto-product DUAL_FEC_QUALITY_DEPTHS="0,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=180 WBD_W3_STRESS_TCP_MBPS=0 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - name: Preserve business receipts
         if: always()
         run: |
@@ -876,4 +876,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: h2724-p2-profiles-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: h2725-auto-product-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}

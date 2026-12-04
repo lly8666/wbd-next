@@ -75,6 +75,7 @@ def main():
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
+    auto_reference=reference_mode=="auto" and candidate_mode=="fixed" and bool(pipeline)
     outer_profile=bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
     o=h.O;rows=[]
     def qdisc():
@@ -170,7 +171,7 @@ def main():
                 row["quality_case"]=quality
                 row["comparison_depths"]=depths
                 row["comparison_profiles"]=profiles
-                row["fec_profile"]=profile
+                row["fec_profile"]=profile if mode=="fixed" else None
                 row["udp_pps"]=int(os.environ.get("WBD_W3_STRESS_UDP_PPS","625"))
                 row["udp_size"]=int(os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"))
             row["damage_profile"]="GE-paretonormal-50ms-correlated" if internet and loss else ("platform-GE" if platform and loss else ("IID-normal-20ms" if loss else "zero-loss"))
@@ -365,7 +366,14 @@ def main():
                     if fec_diag:
                         marker="V4_PUBLIC_FEC2_READBACK" if role=="client" else "V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"
                         readbacks=[x for x in log.splitlines() if marker in x]
-                        assert readbacks and all("profile="+str(profile)+" " in x and "applied=1" in x for x in readbacks),readbacks
+                        if auto_reference and mode=="auto":
+                            # Existing Auto reports, not a fixed requested profile.
+                            assert readbacks and all("mode=auto " in x for x in readbacks),readbacks
+                            quality_lines=[x for x in log.splitlines() if "V4_PUBLIC_FEC2_AUTO_QUALITY " in x]
+                            stages=[x for x in log.splitlines() if "V4_PUBLIC_FEC2_AUTO_STAGE " in x]
+                            row.setdefault("auto_policy_receipts",{})[role]={"readback":readbacks,"quality":quality_lines,"stage":stages}
+                        else:
+                            assert readbacks and all("profile="+str(profile)+" " in x and "applied=1" in x for x in readbacks),readbacks
                         # The already existing opt-in TX stage sampler, same on both arms.
                         # Full samples remain in the raw log; retain the first/last in JSON.
                         samples=[x for x in log.splitlines() if "V4_PUBLIC_FEC2_EGRESS_DIAG " in x and "side=tx " in x]
