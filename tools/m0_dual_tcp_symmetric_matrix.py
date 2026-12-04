@@ -71,7 +71,7 @@ def main():
     if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and direction=="duplex" and (quality or loss==20)
     cold_ab=os.environ.get("DUAL_FEC_COLD_SNDBUF_AB")=="1"
     if cold_ab:assert quality=="cap-ge20-high" and not reuse and depths==(0,0) and profiles==(4,4)
-    if quality:assert pipeline and len(depths)==2 and ((reuse and depths[0]==depths[1]) or (not reuse and (depths[0]!=depths[1] or cold_ab)))
+    if quality:assert pipeline and len(depths)==2 and ((reuse and depths[0]==depths[1]) or (not reuse and (depths[0]!=depths[1] or profiles[0]!=profiles[1] or cold_ab)))
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)

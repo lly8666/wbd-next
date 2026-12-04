@@ -841,29 +841,32 @@ jobs:
         if: always()
         with: {name: "${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && 'h2712' || 'h2711' }}-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
   maximum-fec-quality-abba:
-    if: ${{ contains(github.event.head_commit.message, '[fec-high-pipeline]') && needs.native.result == 'success' }}
-    needs: native
+    if: ${{ contains(github.event.head_commit.message, '[fec-profile-p2-frozen]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
-    name: H2723 High P0/P2 GE20 cap150 ABBA
+    name: H2724 Maximum/High P2 GE20 cap150 ABBA
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FROZEN_SOURCE: 'be07cc30c929977b7b20537f283a1a9f59ff7b82'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: dual-tcp-native-build-aarch64, path: candidate}
-      - name: Use exact native product
+      - name: Download exact H2723 native product
         run: |
           set -euo pipefail
+          test "$(gh run view 47265696689 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$FROZEN_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47265696689/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')" = 15809750533
+          gh run download 47265696689 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D candidate
           test "$(uname -m)" = aarch64
           mkdir -p linux-pipeline dual-tcp-out
           tar -xf candidate/bundle.tar -C linux-pipeline
           (cd linux-pipeline && sha256sum -c SHA256SUMS)
-          python3 -c 'import json,os; a=json.load(open("linux-pipeline/manifest.json")); assert a["source_sha"]==os.environ["GITHUB_SHA"] and a["architecture"]=="aarch64"'
+          python3 -c 'import json,os; a=json.load(open("linux-pipeline/manifest.json")); assert a["source_sha"]==os.environ["FROZEN_SOURCE"] and a["architecture"]=="aarch64"'
           python3 -m py_compile tools/m0_dual_tcp_symmetric_matrix.py
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
       - name: Same native host sequential ABBA actual business
         run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="4,4" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=cap-ge20-high DUAL_FEC_QUALITY_DEPTHS="0,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=120 WBD_W3_STRESS_TCP_MBPS=0 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$FROZEN_SOURCE" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="6,4" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=cap-ge20-p2-profiles DUAL_FEC_QUALITY_DEPTHS="2,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=120 WBD_W3_STRESS_TCP_MBPS=0 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - name: Preserve business receipts
         if: always()
         run: |
@@ -873,4 +876,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: h2723-high-pipeline-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: h2724-p2-profiles-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
