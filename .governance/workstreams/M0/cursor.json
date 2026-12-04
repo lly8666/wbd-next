@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2733,
-  "checkpoint_sha": "703b4dd094b4bb1c4b724e56c2f51703cffd395c",
+  "sequence": 2734,
+  "checkpoint_sha": "6edd4b1b42628a0fc0c8c5442104d6d0de3b437e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2733 user-authorized day-scale Auto semantics: direct fast rise and minute-scale direct down",
+  "current_task": "H2734 exact long-cycle Auto requalification after H2733 test fixture/scope failure",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review exact H2733 native Linux x86/ARM Go policy and tagged live history tests, Windows actor/AEAD and governance. Same product Auto vs Fixed Strong P2 ARM native BCCB, 240s clean/180s GE20/240s recovery; compare actual REQUESTED and APPLIED, rise transients separately from settled delivery, 1–2min down target with authentic samples, late clean resource savings, phase UDP/TCP/cost/Stop and exact ZIP/binaries. No duplicate dispatch. If observation or actuation limits prevent intended time scale identify mechanism, not additional timers; shared Rust consolidation after semantic qualification. No default/physical promotion.",
+  "next_action": "Review H2734 actual native dual ISA Go F2Control and named tagged bridge 4 tests, Windows 7 Auto actor tests + AEAD, governance. Full unrelated historical tagged RAW suite remains failed, not newly qualified. Same product ARM Auto vs Fixed Strong P2 BCCB 660s clean240/GE20 180/clean240, inspect exact artifacts/raw business, Requested and Applied rise/fall and separate settled regime/transition delivery, phase CPU/wire. User allows overshoot and transient losses, aims fall in 1–2 min with valid evidence. Do not duplicate dispatch or change policy before real data. No default/physical promotion.",
   "unverified": true,
-  "last_tested_source": "03872dfe6c1e9a4cd2e4b029fa3d138d52b1fdeb",
+  "last_tested_source": "703b4dd094b4bb1c4b724e56c2f51703cffd395c",
   "evidence_refs": [
-    "docs/evidence/M0/20261204-H2732-AUTO-FIXED-VALUE-RESULT.json"
+    "docs/evidence/M0/20261204-H2733-AUTO-LONG-CYCLE-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261204-M0-H2734-AUTO-LONG-CYCLE-REQUALIFY.md",
     "docs/devlog/M0/20261204-M0-H2733-AUTO-LONG-CYCLE.md",
-    "docs/devlog/M0/20261204-M0-H2732-AUTO-FIXED-VALUE.md",
-    "docs/evidence/M0/20261204-H2731-AUTO-MATCHED-GAP-RESULT.json",
+    "docs/evidence/M0/20261204-H2732-AUTO-FIXED-VALUE-RESULT.json",
     "docs/devlog/M0/20261203-M0-H2710-FROZEN-CANDIDATE-HANDOFF.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2732 four actual downloaded ZIP SHA256/CRC, six Linux ELF manifest hashes/machine, Windows DLL/exe hashes and 4/4 raw business JSON crossed TCP/UDP sets/EOF/Stop/rc exact; native dual ISA, Windows six actor tests/AEAD and governance PASS. Auto vs Fixed Strong short300s wire146.65/149.38 CPU136.16/134.26 UDP.3451/.2917% p99441.19/433.89; not joint gain. User clarified day-scale Auto: fast rise slow fall, 1–2min fall, transient losses/overshoot permitted. H2733 single eligible high-loss model jump; 60s/30 valid/4096 direct down to highest required lower grade through hold; only short matched incomplete zero definite loss pauses. Existing models/mode/outer unchanged. Longer same-product BCCB qualification pending."
+  "partial_summary": "H2733 native qualification FAIL, business SKIPPED/NOT_RUN. Both ordinary Go F2Control pass, tagged command compiled historical RAW probes referencing missing helpers. Windows 392 TCP and AEAD pass, actor6/7: partial tick16 overlaps real tick14 definite loss in slow cohort, correctly clears down proof, eventual Light0 vs fixture Mild1. H2734 fixture partial only after slow loss ages out, exact named production/tagged Auto test scope, no production policy change. 660s dynamic same-product comparison pending. Prior user day-scale objective retained; outer/default unchanged."
 }
