@@ -523,3 +523,28 @@ func TestF2ControlH2733LongCycleWorstTargetAndPartialPause(t *testing.T) {
     }
     if down!=1||state.Desired!=FecV2Mild {t.Fatal("daily downgrade missing",state)}
 }
+
+func TestF2ControlH2735MatchedPartialGapsDoNotEraseLongHold(t *testing.T) {
+    cfg:=f2Config("daily-gaps",FecV2C2S,FecV2Auto,FecV2Conservative)
+    state,_,e:=FecV2Step(cfg,FecV2State{},FecV2Snapshot{},0)
+    if e!=nil {t.Fatal(e)}
+    valid:=0
+    for sec:=2;sec<=120;sec+=2 {
+        at:=time.Duration(sec)*time.Second
+        snap:=f2Snapshot("daily-gaps",FecV2C2S,at,0,0)
+        partial:=sec%20>=6 && sec%20<=10
+        if partial {snap.Fast=FecV2Window{FirstSent:580,Observed:420,Unknown:160}} else {valid++}
+        before:=state
+        next,intent,err:=FecV2Step(cfg,state,snap,at)
+        if err!=nil {t.Fatal(err)}
+        if partial && (intent.Send||next.DownSources!=before.DownSources||next.DownValidWindows!=before.DownValidWindows) {
+            t.Fatal("partial counted as valid",next,intent)
+        }
+        if intent.Send {
+            if partial||valid<30||sec<62||intent.Profile!=FecV2Light {t.Fatal(sec,valid,intent)}
+            return
+        }
+        state=next
+    }
+    t.Fatal("valid evidence within 120s did not downgrade",state)
+}

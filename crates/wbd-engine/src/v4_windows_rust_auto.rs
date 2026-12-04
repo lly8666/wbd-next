@@ -137,7 +137,7 @@ impl NativeAutoActor{
         // long hold. Absent feedback or capacity never counts as low loss.
         if !full&&(f.observed<64||f.missing==0){
             if f.missing!=0||s.missing!=0||
-                self.down_last_valid.is_none_or(|v|now.saturating_sub(v)>6*S){
+                self.down_since.is_none_or(|v|now.saturating_sub(v)>120*S){
                 self.clear_down();
             }
             return None
@@ -166,7 +166,7 @@ impl NativeAutoActor{
         while down<self.profile&&guarded(&khist,down,p,s.sent)>0.0005{down+=1}
         if down<self.profile{
             if self.down_since.is_none()||
-                self.down_last_valid.is_some_and(|v|now.saturating_sub(v)>6*S){
+                self.down_since.is_some_and(|v|now.saturating_sub(v)>120*S){
                 self.clear_down();self.down_since=Some(now);
             }
             self.down_last_valid=Some(now);
@@ -323,6 +323,26 @@ mod tests{
         }
         assert!(partial>0);
         assert!(down.is_some());
+    }
+    #[test]
+    fn h2735_matched_partial_gaps_do_not_erase_long_hold(){
+        let mut actor=NativeAutoActor::new(5,1,false,0);
+        let mut c=[0u64;30];
+        for tick in 1..=60u64{
+            for i in [0,5,6]{c[i]+=1024}
+            let partial=(3..=5).contains(&(tick%10));
+            if partial {c[1]+=760;c[3]+=264;}else{c[1]+=1024;}
+            c[10]+=1;c[12]+=20_000_000;c[13]+=1;c[29]+=64;
+            let before=(actor.down_sources,actor.down_windows);
+            if let Some(intent)=actor.evaluate(tick*2*S,c){
+                assert!(!partial);
+                assert_eq!(intent.profile,0);
+                assert!(tick>=39);
+                return
+            }
+            if partial{assert_eq!(before,(actor.down_sources,actor.down_windows));}
+        }
+        panic!("valid evidence within 120s did not downgrade");
     }
     #[test]
     fn exact_rho_levels_and_conservative_residual_are_ordered(){

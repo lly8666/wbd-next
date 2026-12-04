@@ -50,8 +50,8 @@ M0_AUTHORIZED_CURRENT = {
     # which is separately content-addressed; old M4 remains available.
     "r0/go_overlay/assembly/manifest.json": "cc0c56e1a6741bce0a81091d0cba2281d12d496b",
     "r0/go_overlay/internal/runtimeentry/r0_fec2_product_adapter.go": "e5dbe438ea30f24f7e14f1e34f7895b403abc6d8",
-    "r0/go_overlay/internal/realityfront/fec_v2_policy.go": "802f87376aab568fa05881518ee06f28deefc9d5",
-    "r0/go_overlay/internal/realityfront/fec_v2_policy_test.go": "56b08cf11ee8e19c296190c6b38e6d3aafadfa32",
+    "r0/go_overlay/internal/realityfront/fec_v2_policy.go": "ecac8064300c46b6863f08a92917c76cb36a0f7f",
+    "r0/go_overlay/internal/realityfront/fec_v2_policy_test.go": "103587632351652c710c9fdf5c97f4c9fb1bb134",
     # PLAN026 current M0 Npcap handoff is intentionally newer than the frozen
     # M4 four-entry manifest; the live PLAN020 manifest pins these exact blobs.
     "r0/go_overlay/internal/faketcp/npcap_native_handoff_windows.go": "9511ced3926dac1d32ade37eaaef387ae1e05566",

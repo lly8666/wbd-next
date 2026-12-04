@@ -384,9 +384,8 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
                 return fecV2Issue(c,s,out,target,false)
             }
         }
-        // H2731 short-hold tradeoff was rejected. With the new long-cycle
-        // objective, keep matched zero-definite-loss partial polls as pauses
-        // only; require a minute of actual valid windows before a direct down.
+        // Matched partial polls pause the long-cycle proof within its 120s
+        // evidence interval. They never add valid windows or sources.
         partial := validity==FecV2Unknown &&
             (reason=="zero first-send sample" || reason=="first-send coverage below 90%" ||
                 reason=="fewer than 64 sampled valid sources") &&
@@ -394,7 +393,7 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
             snap.Fast.Censored==0 && snap.Slow.Censored==0 &&
             fecV2KCount(snap.ActualK)>0 &&
             s.DownSince!=0 && s.DownLastValid!=0 &&
-            now>=s.DownLastValid && now-s.DownLastValid<=6*time.Second
+            now>=s.DownSince && now-s.DownSince<=120*time.Second
         if !partial {fecV2ClearDown(&s)}
         // Host-limited misses cannot be banked for a later network-loss
         // escalation. Consume them while freezing the known good profile.
@@ -435,9 +434,8 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
     down:=target
     for down<s.Desired && fecV2GuardedMix(snap,down,p)>0.0005 {down++}
     if down<s.Desired && s.BurstUntil<=now {
-        // A ticker stall is not an implicit VALID observation.
-        if s.DownSince==0 || (s.DownLastValid!=0 &&
-            (now<s.DownLastValid || now-s.DownLastValid>6*time.Second)) {
+        // Count actual VALID windows, not continuous 2s polls.
+        if s.DownSince==0 || now<s.DownSince || now-s.DownSince>120*time.Second {
             fecV2ClearDown(&s)
             s.DownSince=now
         }
