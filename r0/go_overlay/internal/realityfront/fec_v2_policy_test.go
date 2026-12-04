@@ -448,3 +448,42 @@ func TestF2ControlH2729PartialLowerBoundDoesNotUseObservedOnly(t *testing.T) {
         state=next
     }
 }
+
+// H2729 actual GE20 requests at 132s and 171s had Slow.FirstSent==0.
+// On a matched fast lower bound the slow denominator is irrelevant to the
+// normalized actual-k IID model. It must neither force Maximum nor validate
+// a downward decision. Use explicitly constructed k distributions: historical
+// job logs recorded total k sources, NOT the original 16-bin histogram.
+func TestF2ControlH2730EmptySlowDoesNotForceMaximum(t *testing.T) {
+    for _,tc:=range []struct{
+        name string
+        start,want FecV2Profile
+        missing uint64
+    }{
+        {"modest_loss_hold",FecV2Strong,FecV2Strong,50},
+        {"true_high_only",FecV2Balanced,FecV2High,190},
+        {"true_strong_only",FecV2High,FecV2Strong,240},
+        {"true_maximum",FecV2High,FecV2Maximum,400},
+    }{
+        t.Run(tc.name,func(t *testing.T){
+            cfg:=f2Config("empty-slow",FecV2C2S,FecV2Auto,FecV2Conservative)
+            start:=tc.start
+            cfg.StartProfile=&start
+            state,_,err:=FecV2Step(cfg,FecV2State{},FecV2Snapshot{},0)
+            if err!=nil {t.Fatal(err)}
+            for i:=1;i<=2;i++ {
+                at:=time.Duration(i*2)*time.Second
+                snap:=f2Snapshot("empty-slow",FecV2C2S,at,0,0)
+                snap.Fast=FecV2Window{FirstSent:1000,Observed:800,Missing:tc.missing,Unknown:200}
+                snap.Slow=FecV2Window{}
+                next,intent,e:=FecV2Step(cfg,state,snap,at)
+                wantSend:=i==2&&tc.want!=tc.start
+                if e!=nil||intent.Validity!=FecV2Unknown||intent.Send!=wantSend {
+                    t.Fatalf("step %d: %+v %v",i,intent,e)
+                }
+                state=next
+            }
+            if state.Desired!=tc.want {t.Fatalf("got %s want %s",state.Desired,tc.want)}
+        })
+    }
+}

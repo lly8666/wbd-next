@@ -372,7 +372,10 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
         // A partial matched sample can prove insufficient modeled protection,
         // although it cannot prove a clean path. Same two fast windows.
         if p>0 {
-            base,_:=fecV2GuardedBase(snap,p)
+            // Only the authenticated fast lower bound and independent actual-k
+            // distribution are inputs here. A missing slow cohort cannot
+            // manufacture an unattainable residual (and hence Maximum).
+            base,_,_:=fecV2Base(snap.ActualK,p)
             target:=base
             if c.AutoPolicy==FecV2Aggressive {target=fecV2Raise(target)}
             if target>s.Desired {

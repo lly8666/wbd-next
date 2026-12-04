@@ -281,12 +281,12 @@ func (m *v4ProductFecMonitor)tick(
     if err!=nil{return}
     var kSources uint64
     for i,n:=range snap.ActualK{kSources+=uint64(i+1)*n}
-    log.Printf("V4_PUBLIC_FEC2_AUTO_QUALITY direction=%s revision=%d profile=%d validity=%s reason=%q fast_first=%d fast_observed=%d fast_missing=%d fast_unknown=%d slow_first=%d slow_observed=%d slow_missing=%d slow_unknown=%d actual_k_sources=%d host_capacity_recent=%d reverse_confirm_lag_us=%d target_profile=%d request=%t",
+    log.Printf("V4_PUBLIC_FEC2_AUTO_QUALITY direction=%s revision=%d profile=%d validity=%s reason=%q fast_first=%d fast_observed=%d fast_missing=%d fast_unknown=%d slow_first=%d slow_observed=%d slow_missing=%d slow_unknown=%d actual_k_sources=%d host_capacity_recent=%d reverse_confirm_lag_us=%d target_profile=%d request=%t actual_k_hist=%v",
         m.cfg.Direction,m.state.RequestedRevision,m.state.Desired,
         intent.Validity,intent.Reason,snap.Fast.FirstSent,snap.Fast.Observed,
         snap.Fast.Missing,snap.Fast.Unknown,snap.Slow.FirstSent,
         snap.Slow.Observed,snap.Slow.Missing,snap.Slow.Unknown,
-        kSources,snap.HostDrops,snap.SRTT.Microseconds(),intent.Profile,intent.Send)
+        kSources,snap.HostDrops,snap.SRTT.Microseconds(),intent.Profile,intent.Send,snap.ActualK)
     if intent.Send{
         if err=bridge.stageOriginalAutoRevision(m.epoch,m.state,intent);err!=nil{
             // Native still owns the older profile until a real quiescent
