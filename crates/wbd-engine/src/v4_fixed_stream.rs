@@ -28,7 +28,7 @@ struct InFlight {
     staged:u8,
     capacity_known:bool,
 }
-// Only the optional Maximum scheduler uses these flights. Each keeps one
+// Only the optional Fixed High/Maximum scheduler uses these flights. Each keeps one
 // native <=4-row quantum; a row is sealed only at its actual M4 position.
 struct PipelineFlight{
     job:ParityJob,prepared:StagedParity,rows:[Vec<u8>;MAX_BATCH_ROWS],
@@ -38,7 +38,7 @@ impl PipelineFlight{
     fn remaining(&self)->usize{self.prepared.remaining_rows()+self.end-self.next}
 }
 struct MaxPipeline{
-    depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:u8,
+    depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:usize,
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
     mixed_turns:u64,kind_switches:u64,
     source_workspace:[Vec<u8>;2],
@@ -141,7 +141,7 @@ impl FixedStream {
     pub fn revision(&self)->ConfigRevision{self.revision}
     pub fn report(&self)->OwnerReport{self.owner.report()}
     pub(crate) fn enable_max_pipeline(&mut self,depth:usize)->Option<()>{
-        if self.profile!=CodecProfile::Maximum||!matches!(depth,1|2)
+        if !matches!(self.profile,CodecProfile::High|CodecProfile::Maximum)||!matches!(depth,1|2)
             ||self.owner.report().open_bytes!=0||self.owner.report().outstanding_jobs!=0{return None}
         self.owner.set_interleave_depth(depth);
         self.pipeline=Some(Box::new(MaxPipeline::new(depth)));
@@ -157,10 +157,19 @@ impl FixedStream {
     pub(crate) fn immediate_parity(&self)->bool{
         self.pipeline.is_none()&&self.owner.has_ready_parity()
     }
+    // Existing 32-record M4 turn, with one authentic feedback slot.
+    // Use the selected codec's ratio, not Maximum's quota for High.
+    pub(crate) fn pipeline_source_cap(&self)->usize{
+        let (n,d)=self.profile.ratio();
+        31*d/(n+d)
+    }
     pub(crate) fn pipeline_source_quota(&mut self)->usize{
         let Some(p)=self.pipeline.as_mut()else{return 0};
-        p.phase=(p.phase+1)%4;
-        if p.phase==0{2}else{1}
+        let (n,d)=self.profile.ratio();
+        p.phase+=n;
+        let rows=p.phase/d;
+        p.phase%=d;
+        rows
     }
     pub fn next_deadline(&self)->Option<MonoNs>{
         if let Some(p)=self.pipeline.as_ref(){return p.next_deadline(&self.owner)}
@@ -215,10 +224,10 @@ impl FixedStream {
             },ConfigRevision(revision),
             self.record_payload_budget-14,now).map_err(StreamError::Owner)?;
         self.prior_profile=Some((self.revision,self.profile));
-        self.profile=next.profile;
-        if profile!=6{
+        if self.profile!=next.profile{
             if let Some(mut p)=self.pipeline.take(){p.scrub_idle();self.owner.set_interleave_depth(1);}
         }
+        self.profile=next.profile;
         self.revision=ConfigRevision(revision);
         Ok(())
     }
@@ -521,6 +530,42 @@ mod tests{
             assert_eq!(stream.report().classes[2].r_sent,20*depth as u64);
             stream.stop();assert_eq!(stream.report().charged_bytes,0);
         }
+    }
+    #[test]
+    fn m0_max_pipeline_high_ratio_exact_rows_and_source_cap(){
+        let mut stream=FixedStream::new(4,1,1400).unwrap();
+        stream.enable_max_pipeline(2).unwrap();
+        assert_eq!(stream.pipeline_source_cap(),17);
+        assert_eq!((0..4).map(|_|stream.pipeline_source_quota()).collect::<Vec<_>>(),vec![0,1,1,1]);
+        let mut arena=Arena::new(707,128,2048,128,512*1024).unwrap();
+        let mut src=Vec::new();
+        for i in 0..32{
+            push(&mut stream,&mut arena,&[i as u8;1000],i as u64*100_000,&mut src);
+            assert_eq!((src[i].0,src[i].1),(1+(i%2) as u64,(i/2) as u8));
+        }
+        let mut rows=Vec::new();
+        for i in 0..32{
+            let now=(32+i) as u64*100_000;
+            push(&mut stream,&mut arena,&[i as u8;1000],now,&mut src);
+            let quota=stream.pipeline_source_quota();
+            let (n,_)=stream.poll_pipeline_rows(MonoNs(now),quota,false,|wire,id,row,_|{
+                let frames:Vec<&[u8]>=src.iter().filter(|x|x.0==id).map(|x|x.2.as_slice()).collect();
+                let expected=Rs16::new().encode_owned(id,&frames,CodecProfile::High,row as usize,1,1400,BackendChoice::Scalar).unwrap();
+                assert_eq!(wire,expected.0[0].as_slice());
+                rows.push((id,row));DriverProof::Staged
+            }).unwrap();
+            stream.settle_pipeline(&vec![DriverProof::Copied;n]).unwrap();
+        }
+        assert_eq!(rows.len(),24);
+        for (i,&(id,row)) in rows.iter().enumerate(){
+            assert_eq!((id,row),(1+(i%2) as u64,(i/2) as u8));
+        }
+        assert_eq!(stream.report().classes[2].r_sent,24);
+        stream.stop();assert_eq!(stream.report().charged_bytes,0);
+        let mut max=FixedStream::new(6,1,1400).unwrap();
+        max.enable_max_pipeline(2).unwrap();
+        assert_eq!(max.pipeline_source_cap(),13);
+        assert_eq!((0..4).map(|_|max.pipeline_source_quota()).collect::<Vec<_>>(),vec![1,1,1,2]);
     }
     #[test]
     fn m0_max_pipeline_workspace_reuses_each_settled_slot_and_exact_rows(){

@@ -65,7 +65,7 @@ def main():
     profiles=tuple(map(int,os.environ.get("DUAL_FEC_QUALITY_PROFILES","6,6").split(",")))
     profile_ab=profiles!=(6,6)
     fec_diag=profile_ab or os.environ.get("DUAL_FEC_QUALITY_DIAG")=="1"
-    if profile_ab:assert quality and mode=="fixed" and pipeline and len(profiles)==2 and all(0<=p<=6 for p in profiles) and all(d==0 or p==6 for d,p in zip(depths,profiles))
+    if profile_ab:assert quality and mode=="fixed" and pipeline and len(profiles)==2 and all(0<=p<=6 for p in profiles) and all(d==0 or p in (4,6) for d,p in zip(depths,profiles))
     if reuse:assert profiles[0]==profiles[1]
     if reuse:assert pipeline in (1,2)
     if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and direction=="duplex" and (quality or loss==20)

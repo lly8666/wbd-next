@@ -6944,7 +6944,7 @@ fn original_fixed_stage_source(e:&mut Entry,
         }
         None=>{
             let mut stream=FixedStream::new(profile,rev,budget.record_payload_mtu).ok_or(INVALID)?;
-            if profile==6&&rev==1{
+            if matches!(profile,4|6)&&rev==1{
                 let depth=match std::env::var("WBD_FEC_MAX_PIPELINE"){
                     Err(std::env::VarError::NotPresent)=>0,
                     Ok(v) if v=="0"=>0,
@@ -7142,8 +7142,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             (e.fixed_pending.is_some()||e.fixed_applied.is_some()){
             let now=loop_now();
             let stream=e.fec2_live_tx.as_ref();
-            if stream.is_some_and(|st|st.pipeline_has_work()){
-                13 // <=17 parity +13 immediate sources +1 authentic feedback
+            if let Some(st)=stream.filter(|st|st.pipeline_has_work()){
+                st.pipeline_source_cap()
             }else{original_fec_tx_data_cap(true,
                 stream.is_some_and(|st|st.immediate_parity()),
                 stream.and_then(|st|st.next_deadline()),now)}
