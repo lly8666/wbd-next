@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2731,
-  "checkpoint_sha": "0293edc02d2a5cbe50a1a299103c94cf0d808de5",
+  "sequence": 2732,
+  "checkpoint_sha": "03872dfe6c1e9a4cd2e4b029fa3d138d52b1fdeb",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2731 matched incomplete cohort continuity for genuine recovery proof",
+  "current_task": "H2732 restore H2730 policy; same product dynamic Auto vs Fixed Strong P2 tradeoff",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review exact H2731 native x86/ARM and Windows Auto tests, current pin/governance and dynamic BCCB against H2730 ARM artifact15839765846. Verify matched incomplete ticks add no sources/decision, genuine recovery grade Applied times, UDP residual/phase p99, TCP exact bytes/hash/EOF, wire/CPU/M4/gaps and Stop. No duplicate dispatch. If no joint gain withdraw temporal change; investigate common actor/real burst and capacity evidence rather than more thresholds. No physical/default promotion.",
+  "next_action": "Review exact H2732 dual ISA/Windows build tests, current pins and governance. Same binary ARM native BCCB (B Auto, C Fixed Strong), dynamic clean100/GE20 80/clean120, cap150, identical offered TCP25M each/UDP5M. Compare exact identity/raw TCP/UDP/Stop, actual grade requests/applied, phase WAN/CPU snapshots at existing edges, UDP residual/p99 and gaps; no duplicate dispatch or default promotion. If Auto fails vs Fixed identify transition evidence and actual actuation limits rather than tune thresholds; if joint gain qualify broader damage and capacity before shared Rust actor migration.",
   "unverified": true,
-  "last_tested_source": "2f0ed27f712d15f6150e08054f23e670116a8e2b",
+  "last_tested_source": "0293edc02d2a5cbe50a1a299103c94cf0d808de5",
   "evidence_refs": [
-    "docs/evidence/M0/20261204-H2730-AUTO-FAST-MODEL-RESULT.json"
+    "docs/evidence/M0/20261204-H2731-AUTO-MATCHED-GAP-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261204-M0-H2732-AUTO-FIXED-VALUE.md",
     "docs/devlog/M0/20261204-M0-H2731-AUTO-MATCHED-GAP.md",
-    "docs/devlog/M0/20261204-M0-H2730-AUTO-FAST-MODEL.md",
-    "docs/evidence/M0/20261204-H2729-AUTO-LOWER-BOUND-RESULT.json",
+    "docs/evidence/M0/20261204-H2730-AUTO-FAST-MODEL-RESULT.json",
     "docs/devlog/M0/20261203-M0-H2710-FROZEN-CANDIDATE-HANDOFF.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2730 5 ZIP SHA256/CRC, native manifests/9 Linux binary hashes/ELF and Windows DLL/exe hashes, 4/4 raw crossed TCP/UDP/EOF/Stop/rc/tc edges exact. Dual ISA and Windows 6 Auto tests, AEAD and governance PASS. Mean UDP .211737->.142402%, P99 441.13->431.95ms, CPU/wire roughly flat; 3/4 recovery directions down, no Maximum in candidate actual-k GE20 model. Retain correction, Auto not complete. H2731 Go/Rust matched incomplete zero-definite-loss pause uses existing <=6s prior proof, no new samples/decision, actual loss/absent/capacity reset. Same 30s/4096 and grades; pending qualification."
+  "partial_summary": "H2731 five downloaded ZIP SHA256/API+CRC and binary manifest hashes verified, four raw TCP/UDP/EOF/Stop/rc exact; Linux dual ISA/Windows seven actor tests and AEAD/governance PASS. Mean CPU/GiB -5.62%, wire -9.04%, UDP residual +69.96%, P99 +6.83%; both candidate losses/p99 worse than both baselines. Three directions down to Balanced before GE20, weak-net transition harmed; reject temporal tradeoff. H2732 restores H2730 exact policy/test/Windows actor/live pins. Existing harness same-binary Auto vs Fixed Strong P2 dynamic BCCB with actual phase-boundary counters; pending native and business qualification. No outer/default changes."
 }
