@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2727,
-  "checkpoint_sha": "1a2aeac6ad21ed55cda16af5aea55dc864b928cc",
+  "sequence": 2728,
+  "checkpoint_sha": "756297fbe85e86099e174fe40da55b6641f7da7a",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2727 reordered authenticated Quality START and dynamic Auto P2",
+  "current_task": "H2728 pre-FEC-decoder actual authenticated unique outer source quality boundary",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47289537225 SOURCE1a2aeac6ad21ed55cda16af5aea55dc864b928cc native x86/ARM tests and same-host BCCB old H2726 source50c18c911af48c0d59369a45dba39d70d812a11e artifact15815664664 vs new Auto P2. Dynamic loss0 100s -> GE20 80s -> loss0 120s, RTT400 jitter50, HTB150M each, TCP25M each UDP5M. Check actual tc change edges and qdisc counter continuity, authenticated RX START/CLOSE and TX report accepted/rejected reasons, first source bounds, real VALID decisions and Requested/Applied per direction relative to damage edges; TCP crossed bytes/hash/EOF, nested UDP sets, offer, M4/CPU/wire/gaps/Stop. H2726 corrected capacity labels but 314 UNKNOWN no VALID or stage. Prestart reorder is a source defect not proven sole cause, avoid threshold speculation. No default promotion, Windows native P2/common Rust actor, low/sparse/clean and physical qualification pending. No duplicate dispatch.",
+  "next_action": "Review run47299113239 SOURCE756297fbe85e86099e174fe40da55b6641f7da7a native x86/ARM and Windows build/actual AEAD late recovered-source unit test, then exact old H2727 artifact15818732658 vs new P2 Auto same-host BCCB dynamic clean100/GE20 80/clean120, RTT400 jitter50 cap150 TCP25M each+UDP5M. Verify true healthy path sample, real damage transitions vs Requested/Applied per direction, quality bounds and reports, crossed TCP hashes/EOF/nested UDP sets/offer, M4/wire/CPU/gaps/Stop. H2727 false clean rise to Max before loss, source code observed only after FEC delivery accept. H2728 moves quality observation before decoder; do not infer all decoder rejects were duplicate. No thresholds/default changes, no M2 revival, Windows native P2/actor unification and low/sparse/physical pending. No duplicate dispatch.",
   "unverified": true,
-  "last_tested_source": "50c18c911af48c0d59369a45dba39d70d812a11e",
+  "last_tested_source": "1a2aeac6ad21ed55cda16af5aea55dc864b928cc",
   "evidence_refs": [
-    "docs/evidence/M0/20261204-H2726-UNIFIED-FEC-RESULT.json"
+    "docs/evidence/M0/20261204-H2727-AUTO-DYNAMIC-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261204-M0-H2728-AUTO-PREDECODE-PATH-QUALITY.md",
     "docs/devlog/M0/20261204-M0-H2727-AUTO-REORDERED-QUALITY.md",
-    "docs/devlog/M0/20261204-M0-H2726-UNIFIED-FEC-CANDIDATE.md",
-    "docs/evidence/M0/20261204-H2725-AUTO-PRODUCT-RESULT.json",
+    "docs/evidence/M0/20261204-H2726-UNIFIED-FEC-RESULT.json",
     "docs/devlog/M0/20261203-M0-H2710-FROZEN-CANDIDATE-HANDOFF.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2726 exact 4/4 independent business and both native bundles SHA256/CRC/manifest and raw nested sets/hash/EOF/Stop audited; dual ISA 384 core,5 pipeline,12 owner,15 quality,1 Linux sampler each; all governance green. B292 HOST_CAPACITY/28 UNKNOWN vs C314 UNKNOWN, zero VALID/stage, all Strong. Duplex104.79->112.40M, UDP12.20->7.53%, CPU+8.84%, p99+3.19%, TCP max gap3.91->1.65s. P2 scoped gain; Auto adaptation unqualified. H2727 bounded recent source bits seed reordered START with exact evidence, no wire/threshold changes, one dynamic ABBA run47289537225 pending. Main unchanged; no default, Windows P2/Rust actor/physical qualification."
+  "partial_summary": "H2727 independent three ZIP/hash/manifest and raw business/sets/Stop/tc edges,4/4 exact, both ISA/governance success. B6 VALID vs C277 VALID/606 matched summaries. All 4 false clean rises 18.70/21.70/22.73/26.73s before GE20 at100s; healthy observed ~47% despite near-zero router drops; no downshift. TCP49.9987->49.9749M UDP.0720->.0376% CPU69.51->73.78 wire149.68->167.70 P99430.49->415.83. Source after decoder acceptance definitively wrong measurement layer. H2728 move both Linux/Windows quality observation to authenticated unique source before decoder result, keep all delivery/Health semantics, Windows authentic regression test. One dynamic ABBA and dual ISA/Win build run47299113239 pending. Main unchanged, no default or physical."
 }
