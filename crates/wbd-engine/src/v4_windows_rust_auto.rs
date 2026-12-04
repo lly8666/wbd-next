@@ -53,18 +53,18 @@ fn guarded(khist:&[u64;16],profile:u8,p:f64,_sampled_sources:u64)->f64{
 pub(super) struct GradeIntent{pub(super) profile:u8,pub(super) revision:u64}
 pub(super) struct NativeAutoActor{
     profile:u8,revision:u64,aggressive:bool,
-    history:VecDeque<Point>,next_due:u64,rising:u8,
+    history:VecDeque<Point>,next_due:u64,
     down_since:Option<u64>,down_last_valid:Option<u64>,
-    down_sources:u64,down_windows:u8,last_down:Option<u64>,
+    down_sources:u64,down_windows:u8,down_target:u8,last_down:Option<u64>,
     // A candidate does not mutate profile/revision until native commit.
     proposed:Option<GradeIntent>,
 }
 impl NativeAutoActor{
     pub(super) fn new(profile:u8,revision:u64,aggressive:bool,now:u64)->Self{
         Self{profile,revision,aggressive,history:VecDeque::with_capacity(12),
-            next_due:now.saturating_add(2*S),rising:0,
+            next_due:now.saturating_add(2*S),
             down_since:None,down_last_valid:None,
-            down_sources:0,down_windows:0,last_down:None,
+            down_sources:0,down_windows:0,down_target:0,last_down:None,
             proposed:None}
     }
     pub(super) fn deadline(&self)->u64{self.next_due}
@@ -72,11 +72,11 @@ impl NativeAutoActor{
     pub(super) fn revision(&self)->u64{self.revision}
     fn clear_down(&mut self){
         self.down_since=None;self.down_last_valid=None;
-        self.down_sources=0;self.down_windows=0;
+        self.down_sources=0;self.down_windows=0;self.down_target=0;
     }
     pub(super) fn resync(&mut self,profile:u8,revision:u64,now:u64){
         self.profile=profile;self.revision=revision;
-        self.history.clear();self.rising=0;self.clear_down();
+        self.history.clear();self.clear_down();
         self.next_due=now.saturating_add(2*S);
         self.proposed=None;
     }
@@ -93,14 +93,8 @@ impl NativeAutoActor{
             if down{self.last_down=Some(now)}
         }
     }
-    /// On missing evidence or host-limited samples no grade changes. An unknown
-    /// actual-k cohort may pause <=6s of prior genuine low-loss proof,
-    /// but cannot add phantom evidence or itself request a downshift.
-    fn invalid(&mut self,now:u64)->Option<GradeIntent>{
-        self.rising=0;
-        if self.down_last_valid.is_none_or(|v|now.saturating_sub(v)>6*S){
-            self.clear_down();
-        }
+    fn invalid(&mut self,_now:u64)->Option<GradeIntent>{
+        self.clear_down();
         None
     }
     pub(super) fn evaluate(&mut self,now:u64,counters:[u64;30])->Option<GradeIntent>{
@@ -121,8 +115,6 @@ impl NativeAutoActor{
             (s.observed as f64)/(s.sent as f64)>=0.9&&
             (f.unknown as f64)/(f.sent as f64)<=0.2&&
             (s.unknown as f64)/(s.sent as f64)<=0.2;
-        // Matched definite missing/FIRST is useful for rise, not lowering.
-        if !full&&(f.observed<64||f.missing==0){return self.invalid(now)}
         let Some(capacity)=counters[11].checked_sub(hist.counters[11])
             else{return self.invalid(now)};
         if capacity>0{return self.invalid(now)}
@@ -141,6 +133,15 @@ impl NativeAutoActor{
             khist[k]=n;
         }
         if khist.iter().all(|&n|n==0){return self.invalid(now)}
+        // Matched partial zero-definite-loss polls may pause the existing
+        // long hold. Absent feedback or capacity never counts as low loss.
+        if !full&&(f.observed<64||f.missing==0){
+            if f.missing!=0||s.missing!=0||
+                self.down_last_valid.is_none_or(|v|now.saturating_sub(v)>6*S){
+                self.clear_down();
+            }
+            return None
+        }
         let p=if full{
             let pf=(f.missing as f64)/(f.observed as f64);
             let ps=(s.missing as f64)/(s.observed as f64);
@@ -158,26 +159,26 @@ impl NativeAutoActor{
         if self.aggressive{target=(target+1).min(6)}
         if target>self.profile{
             self.clear_down();
-            self.rising=self.rising.saturating_add(1);
-            if self.rising>=2{self.rising=0;return self.propose(target)}
-            return None
+            return self.propose(target)
         }
         if !full{return self.invalid(now)}
-        self.rising=0;
-        if target<self.profile&&self.profile>0&&
-            guarded(&khist,self.profile-1,p,s.sent)<=0.0005{
+        let mut down=target;
+        while down<self.profile&&guarded(&khist,down,p,s.sent)>0.0005{down+=1}
+        if down<self.profile{
             if self.down_since.is_none()||
                 self.down_last_valid.is_some_and(|v|now.saturating_sub(v)>6*S){
                 self.clear_down();self.down_since=Some(now);
             }
             self.down_last_valid=Some(now);
             self.down_sources=self.down_sources.saturating_add(f.observed);
-            self.down_windows=self.down_windows.saturating_add(1).min(5);
-            if self.down_since.is_some_and(|at|now.saturating_sub(at)>=30*S)&&
-                self.down_windows>=5&&self.down_sources>=4096&&
-                self.last_down.is_none_or(|at|now.saturating_sub(at)>=30*S){
+            self.down_target=self.down_target.max(down);
+            self.down_windows=self.down_windows.saturating_add(1).min(30);
+            if self.down_since.is_some_and(|at|now.saturating_sub(at)>=60*S)&&
+                self.down_windows>=30&&self.down_sources>=4096&&
+                self.last_down.is_none_or(|at|now.saturating_sub(at)>=60*S){
+                let down=self.down_target;
                 self.clear_down();
-                return self.propose(self.profile-1);
+                return self.propose(down);
             }
         }else{self.clear_down()}
         None
@@ -196,7 +197,7 @@ mod tests{
         }
     }
     #[test]
-    fn genuine_2s_8s_mature_m2_down_one_rung_only_after_30s_and_4096(){
+    fn genuine_2s_8s_mature_m2_direct_down_after_60s_and_30_windows(){
         let mut actor=NativeAutoActor::new(5,1,false,0);
         let mut counters=[0u64;30];
         let mut changed=None;
@@ -209,7 +210,7 @@ mod tests{
             counters[13]+=1;
             let now=tick*2*S;
             if let Some(intent)=actor.evaluate(now,counters){
-                assert_eq!(intent.profile,4);
+                assert_eq!(intent.profile,0);
                 assert_eq!(intent.revision,2);
                 actor.commit(intent,now);
                 changed=Some(now);
@@ -217,11 +218,11 @@ mod tests{
             }
         }
         let at=changed.expect("valid low-loss proof must downgrade by 120s");
-        assert!(at>=46*S && at<=120*S);
-        assert_eq!(actor.profile(),4);
+        assert!(at>=76*S && at<=120*S);
+        assert_eq!(actor.profile(),0);
     }
     #[test]
-    fn two_real_high_loss_m2_windows_raise_without_fabricating_zero_loss(){
+    fn real_high_loss_m2_window_raises_without_fabricating_zero_loss(){
         let mut actor=NativeAutoActor::new(0,1,false,0);
         let mut counters=[0u64;30];
         let mut raised=None;
@@ -287,6 +288,39 @@ mod tests{
             assert!(actor.evaluate(tick*2*S,counters).is_none());
         }
         assert_eq!(actor.profile(),5);
+    }
+    #[test]
+    fn h2733_long_hold_keeps_highest_down_target_across_partial_polls(){
+        let mut actor=NativeAutoActor::new(5,1,false,0);
+        let mut c=[0u64;30];
+        let mut valid=0;
+        let mut partial=0;
+        let mut down=None;
+        for tick in 1..=80u64{
+            for i in [0,5]{c[i]+=1024}
+            if tick%4==0 {c[1]+=760;c[3]+=264;}
+            else if tick==14 {c[1]+=1004;c[2]+=20;}
+            else {c[1]+=1024;}
+            if tick==14 {c[6]+=1004;c[7]+=20;}else{c[6]+=1024;}
+            c[10]+=1;c[12]+=20_000_000;c[13]+=1;c[29]+=64;
+            let now=tick*2*S;
+            let before=(actor.down_since,actor.down_sources,actor.down_windows,actor.down_target);
+            let intent=actor.evaluate(now,c);
+            if before.0.is_some()&&tick%4==0&&tick>18{
+                assert_eq!(intent,None);
+                assert_eq!(before,(actor.down_since,actor.down_sources,actor.down_windows,actor.down_target));
+                partial+=1;
+            }
+            if actor.down_windows>before.2 {valid+=1}
+            if let Some(g)=intent{
+                assert_eq!(g.profile,1);
+                assert!(now>=76*S);
+                assert!(valid>=29);
+                down=Some(now);break
+            }
+        }
+        assert!(partial>0);
+        assert!(down.is_some());
     }
     #[test]
     fn exact_rho_levels_and_conservative_residual_are_ordered(){

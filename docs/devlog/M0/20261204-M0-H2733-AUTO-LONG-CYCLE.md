@@ -1,0 +1,21 @@
+# H2733 — Auto for day-scale regimes, not short transition chasing
+
+## H2732 acceptance and user objective
+
+Exact SOURCE 03872dfe6c1e9a4cd2e4b029fa3d138d52b1fdeb run47353462057 job145114410985. docs/evidence/M0/20261204-H2732-AUTO-FIXED-VALUE-RESULT.json. Four ZIP actual SHA256/API and CRC pass; ARM/x86 manifests, all six ELF binary hashes/machine, Windows DLL/exe hashes. All four original TCP/UDP JSON equal results, same ARM manifest, crossed bytes/hash/EOF, nested four sets, qualified offer, six zero rc and owned Stop. Linux native x86/ARM, Windows six actual actor tests and AEAD, governance PASS. No Windows dynamic/physical qualification.
+
+Same-product Auto vs Fixed Strong (B,C,C,B) 300s: Auto/Fixed CPU/GiB 136.1621/134.2552, outer146.6519/149.3796 Mbps, TCP50.0010/50.0022 offered-rate, UDP .345084/.291742%, P99 441.194/433.890ms. Auto phase wire startup142.27 vs148.34, weak153.46 vs156.69, recovery145.79 vs145.50 Mbps; 90–180s mixed window missing totals and raw per-30s windows in evidence, not pure weak phase. First upward requests +8/+18/+22/+42s from GE20 edge; three of four directions fail to down in 120s recovery; one reaches Maximum on actual small-k model. 300s result not joint value, not all-day product verdict.
+
+User explicit clarification 2026-12-04: “auto档的意义是针对全天大周期网络波动设计，所以短时只需要快升缓降就可以，降档1，2分钟完成都可以，快升可以多升也无所谓，升档期丢包也可以允许”. This changes the decision objective; H2731 remains a negative measured result against the prior short-cycle criterion, not erased. Evaluate steady regime delivery/resource tradeoff and transition cost separately. No requirement to chase every transient or guarantee zero during rise.
+
+## Candidate
+
+Keep existing authenticated loss bounds and actual-k IID model, seven profiles, normal/aggressive choice and existing residual thresholds .001/.0005. Remove two-window rising counter; a single eligible complete or matched confirmed lower-bound window can request the modeled target directly (multi-grade allowed); retain real Applied semantics, no forced extra grade or unknown-loss inference. For downward choice, keep highest modeled lower candidate meeting .0005 during a 60s hold with >=30 genuine 2s evaluations and >=4096 sources, then one direct downgrade; no 30s at every rung. If target stays too high, wait; stable low-loss regimes aim for 1–2min with adequate evidence, not a guarantee in sparse/unobservable conditions. Reuse original 6s gap: only matched partial with zero definite missing preserves earlier proof, never adds samples or decides; no feedback/capacity/contradiction clears it. In Windows and Linux current cold actors, no added worker, sampling, wire, buffer, hot path, configuration, GUI or mode changes. Normal and Aggressive retain existing model distinction. The change is timing and aggregation, not a second controller.
+
+Update older source-specific policy regression expectations for the newly authorized timing, preserve historical results, add direct jump/long hold/worst target and genuine partial-pause regression; tagged existing Linux history test exercises multi-rung Applied and existing Windows actor tests run. Source-specific feature and design/test-plan note. No defensive development, outer TCP-like/TLS-like, original TLS1.3 build, independent PN/AEAD/MTU and one-shot repair untouched.
+
+One same product Auto vs Fixed Strong P2 ABBA, same cap/RTT/offer, 660s: 240s clean, 180s GE20, 240s clean. 30s UDP windows align with target edge times; actual transitions and grade requests/applied must be verified, phase CPU/bytes from existing edge snapshots. Compare rise to actual grade, settled weak delivery, recovery time and late clean wire/CPU; allowed transition loss reported separately. Eleven minutes is still an accelerated regime test, not a 24h or physical qualification. No extra comparison matrix/default. If actual valid observations support no downgrade within 1–2min, identify evidence availability/actuation rather than add new timers. Shared Rust actor migration after semantic qualification. H2733 NOT_RUN.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp","fec-auto"],"reason":"H2732 exact same-product mode evidence; user clarified day-scale fast-rise/slow-fall objective; H2733 direct rise and minute-scale direct down candidate, longer plateau qualification pending."}
+```

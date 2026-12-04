@@ -135,13 +135,13 @@ func TestF2ControlHysteresisEscalateLowerAndPartialWeight(t *testing.T) {
         }
         s=next
     }
-    if s.Desired!=FecV2Light||down!=5 {t.Fatalf("down=%d desired=%s",down,s.Desired)}
+    if s.Desired!=FecV2Light||down!=1 {t.Fatalf("down=%d desired=%s",down,s.Desired)}
     for j,sec:=range []int{182,184} {
         now:=time.Duration(sec)*time.Second
         v:=f2Snapshot("flow",FecV2C2S,now,310,1800)
         next,out,e:=FecV2Step(cfg,s,v,now)
         if e!=nil {t.Fatal(e)}
-        if out.Send!=(j==1) {t.Fatalf("up before two windows j=%d %+v",j,out)}
+        if out.Send!=(j==0) {t.Fatalf("direct rise j=%d %+v",j,out)}
         s=next
     }
     if s.Desired!=FecV2Maximum {t.Fatalf("IID30%% expected ceiling, got %v",s.Desired)}
@@ -212,11 +212,10 @@ func TestF2ControlActualKSourceWeightAndBurstBound(t *testing.T) {
         if sec<6 {snap.ConsecutiveMatureGaps=3}
         next,intent,e:=FecV2Step(cfg,state,snap,at)
         if e!=nil {t.Fatal(e)}
-        if sec==2 && intent.Send {t.Fatal("burst rose before 2 windows")}
-        if sec==4 && (!intent.Send||intent.Profile!=FecV2Mild) {
-            t.Fatalf("burst must add at most one: %+v",intent)
+        if sec==2 && (!intent.Send||intent.Profile!=FecV2Mild) {
+            t.Fatalf("burst should rise directly by one: %+v",intent)
         }
-        if sec==6 && intent.Send {t.Fatal("burst stacked another profile")}
+        if sec>2 && intent.Send {t.Fatal("burst stacked another profile")}
         state=next
     }
 }
@@ -250,7 +249,7 @@ func TestF2ControlW52IntermittentActualKNoFakeCleanDown(t *testing.T) {
     cfg:=f2Config("w52",FecV2C2S,FecV2Auto,FecV2Conservative)
     state,_,err:=FecV2Step(cfg,FecV2State{},FecV2Snapshot{},0)
     if err!=nil {t.Fatal(err)}
-    // Two independently measured high-loss fast cohorts legitimately rise.
+    // One independently measured high-loss fast cohort legitimately rises.
     for _,sec:=range []int{2,4} {
         now:=time.Duration(sec)*time.Second
         state,_,err=FecV2Step(cfg,state,f2Snapshot("w52",FecV2C2S,now,310,1800),now)
@@ -259,15 +258,10 @@ func TestF2ControlW52IntermittentActualKNoFakeCleanDown(t *testing.T) {
     if state.Desired!=FecV2Maximum {t.Fatalf("no legitimate high-loss rise: %+v",state)}
     var observedValid,observedUnknown int
     stepped:=false
-    for _,stage:=range []struct{sec int; misaligned bool}{
-        {6,false},{8,true},{10,false},{12,false},
-        {14,true},{16,false},{18,false},{20,true},{22,false},
-        {24,false},{26,false},{28,false},{30,false},
-        {32,false},{34,false},{36,false},
-    } {
-        now:=time.Duration(stage.sec)*time.Second
+    for sec:=6;sec<=66;sec+=2 {
+        now:=time.Duration(sec)*time.Second
         snap:=f2Snapshot("w52",FecV2C2S,now,12,70)
-        if stage.misaligned {
+        if sec%6==2 {
             // Full k counts exceed sampled FIRST: normalize k within
             // its own cohort, rather than inventing missing or zero-loss.
             snap.ActualK[15]=400
@@ -276,17 +270,17 @@ func TestF2ControlW52IntermittentActualKNoFakeCleanDown(t *testing.T) {
         if e!=nil {t.Fatal(e)}
         observedValid++
         if intent.Validity!=FecV2Valid {
-            t.Fatalf("independent actual-k distribution rejected at %ds: %+v",stage.sec,intent)
+            t.Fatalf("independent actual-k distribution rejected at %ds: %+v",sec,intent)
         }
         if intent.Send {
-            if intent.Profile!=FecV2Strong {
-                t.Fatalf("bad downshift from genuine proof: %+v",intent)
+            if sec<66||intent.Profile!=FecV2Light {
+                t.Fatalf("bad direct downshift from genuine proof: %+v",intent)
             }
             stepped=true
         }
         state=next
     }
-    if observedUnknown!=0||observedValid!=16||!stepped||state.Desired!=FecV2Strong {
+    if observedUnknown!=0||observedValid!=31||!stepped||state.Desired!=FecV2Light {
         t.Fatalf("bounded W52 hold did not downshift: valid=%d unknown=%d stepped=%t profile=%s",
             observedValid,observedUnknown,stepped,state.Desired)
     }
@@ -384,7 +378,7 @@ func TestF2ControlW56RealLowCanDownWithSmallKOverhang(t *testing.T) {
     }
     if state.Desired!=FecV2Maximum{t.Fatal("genuine high loss failed UP")}
     downs:=0
-    for sec:=6;sec<=38;sec+=2{
+    for sec:=6;sec<=68;sec+=2{
         at:=time.Duration(sec)*time.Second
         snap:=f2Snapshot("k-skew",FecV2C2S,at,10,60)
         snap.ActualK[15]=386 // original native close-vs-M2 skew, within bound
@@ -394,14 +388,14 @@ func TestF2ControlW56RealLowCanDownWithSmallKOverhang(t *testing.T) {
             t.Fatalf("bounded authentic k window rejected at %ds: %+v %v",sec,intent,e)
         }
         if intent.Send{
-            if previous.Desired!=FecV2Maximum||intent.Profile!=FecV2Strong||sec<36{
+            if previous.Desired!=FecV2Maximum||intent.Profile!=FecV2Light||sec<66{
                 t.Fatalf("too-fast/illegal DOWN: %+v",intent)
             }
             downs++
         }
         state=next
     }
-    if downs!=1 ||state.Desired!=FecV2Strong {
+    if downs!=1 ||state.Desired!=FecV2Light {
         t.Fatalf("no legitimate gradual W56 DOWN: downs=%d state=%+v",downs,state)
     }
 }
@@ -420,10 +414,10 @@ func TestF2ControlH2729MatchedPartialLossCanRiseNotDown(t *testing.T) {
         snap.Fast=FecV2Window{FirstSent:580,Observed:415,Missing:140,Unknown:165}
         snap.Slow=FecV2Window{FirstSent:1740,Observed:1340,Missing:350,Unknown:400}
         next,intent,e:=FecV2Step(cfg,state,snap,at)
-        if e!=nil||intent.Validity==FecV2Valid||intent.Send!=(i==2) {
+        if e!=nil||intent.Validity==FecV2Valid||intent.Send!=(i==1) {
             t.Fatalf("partial rising cohort %d: %+v %v",i,intent,e)
         }
-        if i==2 && next.Desired<=FecV2High {t.Fatal("confirmed lower bound did not raise")}
+        if i==1 && next.Desired<=FecV2High {t.Fatal("confirmed lower bound did not raise")}
         state=next
     }
     for sec:=6;sec<=120;sec+=2 {
@@ -477,7 +471,7 @@ func TestF2ControlH2730EmptySlowDoesNotForceMaximum(t *testing.T) {
                 snap.Fast=FecV2Window{FirstSent:1000,Observed:800,Missing:tc.missing,Unknown:200}
                 snap.Slow=FecV2Window{}
                 next,intent,e:=FecV2Step(cfg,state,snap,at)
-                wantSend:=i==2&&tc.want!=tc.start
+                wantSend:=i==1&&tc.want!=tc.start
                 if e!=nil||intent.Validity!=FecV2Unknown||intent.Send!=wantSend {
                     t.Fatalf("step %d: %+v %v",i,intent,e)
                 }
@@ -486,4 +480,46 @@ func TestF2ControlH2730EmptySlowDoesNotForceMaximum(t *testing.T) {
             if state.Desired!=tc.want {t.Fatalf("got %s want %s",state.Desired,tc.want)}
         })
     }
+}
+
+// The long-cycle policy uses one real high-loss window for an upward
+// request, and a full minute of valid evidence for a single direct down.
+// This is a product timing decision, not an artificial zero-loss receipt.
+func TestF2ControlH2733LongCycleWorstTargetAndPartialPause(t *testing.T) {
+    cfg:=f2Config("daily",FecV2C2S,FecV2Auto,FecV2Conservative)
+    state,_,e:=FecV2Step(cfg,FecV2State{},FecV2Snapshot{},0)
+    if e!=nil {t.Fatal(e)}
+    state,out,e:=FecV2Step(cfg,state,f2Snapshot("daily",FecV2C2S,2*time.Second,310,1800),2*time.Second)
+    if e!=nil||!out.Send||state.Desired!=FecV2Maximum {t.Fatal(out,e)}
+    valid:=0
+    down:=0
+    for sec:=4;sec<=100;sec+=2 {
+        at:=time.Duration(sec)*time.Second
+        snap:=f2Snapshot("daily",FecV2C2S,at,0,0)
+        partial:=sec%8==0
+        if partial {
+            snap.Fast=FecV2Window{FirstSent:580,Observed:420,Unknown:160}
+        } else {
+            valid++
+            if valid==4 { // authentic worse low-loss sample: Mild needed at .0005
+                snap=f2Snapshot("daily",FecV2C2S,at,20,120)
+            }
+        }
+        before:=state
+        next,intent,err:=FecV2Step(cfg,state,snap,at)
+        if err!=nil {t.Fatal(err)}
+        if partial && (intent.Send||intent.Validity!=FecV2Unknown||
+            next.DownSources!=before.DownSources||next.DownSince!=before.DownSince||
+            next.DownLastValid!=before.DownLastValid||next.DownTarget!=before.DownTarget) {
+            t.Fatal("partial poll changed proof",next,intent)
+        }
+        if intent.Send {
+            if sec<64||valid<30||intent.Profile!=FecV2Mild {t.Fatal("bad daily down",sec,valid,intent)}
+            down++
+            state=next
+            break
+        }
+        state=next
+    }
+    if down!=1||state.Desired!=FecV2Mild {t.Fatal("daily downgrade missing",state)}
 }

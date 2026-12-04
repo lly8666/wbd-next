@@ -846,11 +846,11 @@ jobs:
         if: always()
         with: {name: "${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && 'h2712' || 'h2711' }}-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
   maximum-fec-quality-abba:
-    if: ${{ contains(github.event.head_commit.message, '[fec-quality-fixed-value]') && needs.native.result == 'success' }}
+    if: ${{ contains(github.event.head_commit.message, '[fec-quality-long-cycle]') && needs.native.result == 'success' }}
     needs: native
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
-    name: H2732 same product Auto vs Fixed Strong P2 dynamic ABBA
+    timeout-minutes: 75
+    name: H2733 long-cycle Auto vs Fixed Strong P2 ABBA
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -868,7 +868,7 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
       - name: Same host Auto Fixed Fixed Auto actual business
         run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="5,5" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_REFERENCE_MODE=auto DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=auto-dynamic DUAL_FEC_QUALITY_DEPTHS="2,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=300 WBD_W3_STRESS_TCP_MBPS=25 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="5,5" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_REFERENCE_MODE=auto DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=auto-dynamic DUAL_FEC_QUALITY_DEPTHS="2,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=660 WBD_W3_STRESS_TCP_MBPS=25 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - name: Preserve business receipts
         if: always()
         run: |
@@ -878,4 +878,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: h2732-auto-fixed-strong-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: h2733-long-cycle-auto-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}

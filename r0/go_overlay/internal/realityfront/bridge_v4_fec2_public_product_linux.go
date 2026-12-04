@@ -247,8 +247,8 @@ func (m *v4ProductFecMonitor)autoObserve(bridge *v4EmbeddedNativeBridge,
 // A downward FEC-only revision changes redundancy, not the original
 // generation-scoped first-send ACK provenance or source k/copy counters.
 // The previous bounded 20s history remains authentic for the SAME client,
-// direction and native generation. Keep it on a genuine one-step DOWN only:
-// the pure Go policy still needs 10s/4096 genuinely VALID sources and native
+// direction and native generation. Keep it on a genuine downward Applied only:
+// the long-cycle policy needs 60s/30 genuine VALID windows and native
 // APPLIED, and fail-closed v4FecAutoDiff rejects counter reset/censorship.
 // Startup, rise, config change and stale/scope mismatches hard-reset history.
 func (m *v4ProductFecMonitor)tick(

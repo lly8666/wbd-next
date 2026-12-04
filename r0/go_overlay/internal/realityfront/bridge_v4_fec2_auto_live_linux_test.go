@@ -84,14 +84,14 @@ func TestV4FecAutoAppliedDownRetainsOnlyAuthenticHistory(t *testing.T) {
     base:=FecV2State{
         Initialized:true,Client:"client-A",Direction:FecV2C2S,
         ConfigRevision:9,Mode:FecV2Auto,
-        Desired:FecV2Strong,AppliedProfile:FecV2Maximum,
+        Desired:FecV2Mild,AppliedProfile:FecV2Maximum,
         AppliedRevision:3,RequestedRevision:4,
     }
     down:=base
     down.AppliedRevision=4
-    down.AppliedProfile=FecV2Strong
+    down.AppliedProfile=FecV2Mild
     if !v4FecAutoKeepHistoryAfterApplied(base,down) {
-        t.Fatal("genuine same-owner applied one-step down must retain native history")
+        t.Fatal("genuine same-owner applied direct down must retain native history")
     }
     for _,broken:=range []struct{name string; mutate func(*FecV2State)}{
         {"unapplied",func(s *FecV2State){s.AppliedRevision=3}},

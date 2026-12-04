@@ -152,13 +152,14 @@ type FecV2State struct {
     LastEvaluate time.Duration
     LastSnapshot time.Duration
     HaveSnapshot bool
-    HighFastWindows uint8
     DownSince time.Duration
     DownSources uint64
-    // Only genuinely VALID low-loss evaluations add evidence. A short
-    // actual-k cohort alignment miss may pause (not advance) the hold.
+    // A minute of genuine low-loss cohorts, with the highest required
+    // downgrade target retained over that interval. Partial matched
+    // polls may pause, never contribute sources or choose a grade.
     DownValidWindows uint8
     DownLastValid time.Duration
+    DownTarget FecV2Profile
     LastDown time.Duration
     LastSparseUp time.Duration
     LastSparseEvents uint64 // last consumed cumulative trustworthy events
@@ -318,7 +319,7 @@ func fecV2Quality(now time.Duration,s FecV2Snapshot) (FecV2Validity, string, flo
 // a skipped, unknown, censored, or capacity-limited quality observation.
 func fecV2ClearDown(s *FecV2State) {
     s.DownSince,s.DownSources=0,0
-    s.DownValidWindows,s.DownLastValid=0,0
+    s.DownValidWindows,s.DownLastValid,s.DownTarget=0,0,FecV2Light
 }
 
 // FecV2Step is deterministic, side-effect-free and has no timers or idle
@@ -342,7 +343,6 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
         s.Initialized=true
         s.Client,s.Direction,s.ConfigRevision=c.Client,c.Direction,c.ConfigRevision
         s.Mode,s.Policy=c.Mode,c.AutoPolicy
-        s.HighFastWindows=0
         fecV2ClearDown(&s)
         s.BurstUntil=0
         s.LastEvaluate=0
@@ -369,8 +369,8 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
     validity,reason,p:=fecV2Quality(now,snap)
     out.Validity,out.Reason=validity,reason
     if validity!=FecV2Valid {
-        // A partial matched sample can prove insufficient modeled protection,
-        // although it cannot prove a clean path. Same two fast windows.
+        // A matched lower bound can justify a direct upward change even
+        // without a slow sample. No wait for a second high-loss poll.
         if p>0 {
             // Only the authenticated fast lower bound and independent actual-k
             // distribution are inputs here. A missing slow cohort cannot
@@ -380,27 +380,22 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
             if c.AutoPolicy==FecV2Aggressive {target=fecV2Raise(target)}
             if target>s.Desired {
                 fecV2ClearDown(&s)
-                if s.HighFastWindows<2 {s.HighFastWindows++}
-                out.Reason="matched fast loss lower bound exceeds current profile"
-                if s.HighFastWindows>=2 {
-                    s.HighFastWindows=0
-                    out.Reason="two rising fast windows with confirmed loss lower bound"
-                    return fecV2Issue(c,s,out,target,false)
-                }
-                return s,out,nil
+                out.Reason="confirmed fast loss lower bound; direct rise"
+                return fecV2Issue(c,s,out,target,false)
             }
         }
-        s.HighFastWindows=0
-        // In real M2 windows, independently matured original FIRST-source
-        // receipts and k-histogram cohorts can straddle a two-second tick.
-        // Preserve *previous* VALID evidence across at most a 6s alignment
-        // gap, but NEVER count this UNKNOWN tick or issue a downgrade from it.
-        // Missing feedback, censorship, host drops and longer unknowns reset.
-        transientK := validity==FecV2Unknown &&
-            reason=="actual-k observation incomplete" &&
+        // H2731 short-hold tradeoff was rejected. With the new long-cycle
+        // objective, keep matched zero-definite-loss partial polls as pauses
+        // only; require a minute of actual valid windows before a direct down.
+        partial := validity==FecV2Unknown &&
+            (reason=="zero first-send sample" || reason=="first-send coverage below 90%" ||
+                reason=="fewer than 64 sampled valid sources") &&
+            snap.Fast.Missing==0 && snap.Slow.Missing==0 &&
+            snap.Fast.Censored==0 && snap.Slow.Censored==0 &&
+            fecV2KCount(snap.ActualK)>0 &&
             s.DownSince!=0 && s.DownLastValid!=0 &&
             now>=s.DownLastValid && now-s.DownLastValid<=6*time.Second
-        if !transientK {fecV2ClearDown(&s)}
+        if !partial {fecV2ClearDown(&s)}
         // Host-limited misses cannot be banked for a later network-loss
         // escalation. Consume them while freezing the known good profile.
         if validity==FecV2HostCapacity && snap.TrustedMissingOrLate>s.LastSparseEvents {
@@ -431,18 +426,15 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
     out.TargetUnattainable=unattainable
     out.PredictedResidual=fecV2GuardedMix(snap,s.Desired,p)
     if target>s.Desired {
-        if s.HighFastWindows<2 {s.HighFastWindows++}
         fecV2ClearDown(&s)
-        if s.HighFastWindows>=2 {
-            s.HighFastWindows=0
-            out.Reason="two valid rising fast windows"
-            return fecV2Issue(c,s,out,target,false)
-        }
-        return s,out,nil
+        out.Reason="valid loss window; direct rise"
+        return fecV2Issue(c,s,out,target,false)
     }
-    s.HighFastWindows=0
-    if target<s.Desired && s.Desired>FecV2Light && s.BurstUntil<=now &&
-        fecV2GuardedMix(snap,s.Desired-1,p)<=0.0005 {
+    // Keep the existing tighter downward residual target. Choose a grade
+    // that met it throughout the actual low-loss hold, not just its last poll.
+    down:=target
+    for down<s.Desired && fecV2GuardedMix(snap,down,p)>0.0005 {down++}
+    if down<s.Desired && s.BurstUntil<=now {
         // A ticker stall is not an implicit VALID observation.
         if s.DownSince==0 || (s.DownLastValid!=0 &&
             (now<s.DownLastValid || now-s.DownLastValid>6*time.Second)) {
@@ -451,18 +443,19 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
         }
         if s.DownSources>^uint64(0)-snap.Fast.Observed {s.DownSources=^uint64(0)
         } else {s.DownSources+=snap.Fast.Observed}
-        if s.DownValidWindows<5 {s.DownValidWindows++}
+        if down>s.DownTarget {s.DownTarget=down}
+        if s.DownValidWindows<30 {s.DownValidWindows++}
         s.DownLastValid=now
-        // Preserve the legacy stable-link 30s hold with >=5 genuine 2s windows.
-        // One-step drops are never driven by absent/unknown M2 data.
-        // Interleaved UNKNOWN adds neither an outcome nor maturity.
-        if now-s.DownSince>=30*time.Second && s.DownValidWindows>=5 &&
+        // One long hold, then direct down rather than 30s at each rung.
+        // Unknown polls cannot count towards the 30 genuine 2s windows.
+        if now-s.DownSince>=60*time.Second && s.DownValidWindows>=30 &&
             s.DownSources>=4096 &&
-            (s.LastDown==0 || now-s.LastDown>=30*time.Second) {
+            (s.LastDown==0 || now-s.LastDown>=60*time.Second) {
             s.LastDown=now
+            down=s.DownTarget
             fecV2ClearDown(&s)
-            out.Reason="30s and 4096 valid sources; one-step down"
-            return fecV2Issue(c,s,out,s.Desired-1,false)
+            out.Reason="60s and 30 valid windows; direct down"
+            return fecV2Issue(c,s,out,down,false)
         }
     } else {fecV2ClearDown(&s)}
     return s,out,nil
@@ -498,7 +491,7 @@ func FecV2Apply(s FecV2State,a FecV2Ack) (FecV2State,bool,error) {
 
 // Shared Linux/Windows native Auto history contract: preserve mature
 // original first-send cohorts only across an exact same-generation,
-// same-controller one-step downgrade. A new operator config, startup,
+// same-controller downgrade. A new operator config, startup,
 // upshift or old Applied receipt begins a new native observation window.
 func v4FecAutoKeepHistoryAfterApplied(before,after FecV2State) bool {
     return before.Initialized && after.Initialized &&

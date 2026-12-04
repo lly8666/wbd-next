@@ -266,11 +266,11 @@ def main():
                     blackout_worker=threading.Thread(target=blackout,name="fixture-wall-clock-loss")
                 start=time.monotonic()
                 if quality=="auto-dynamic":
-                    assert seconds==300 and loss==20
+                    assert seconds in (300,660) and loss==20
                     damage_edges.append({"target_s":0,"loss":0,"monotonic_ns":time.monotonic_ns(),"wall_ns":time.time_ns(),"qdisc":qdisc(),"wan":row["outer_link_before"],"cpu":before})
                     def dynamic_damage():
                         try:
-                            for offset,scene in ((100,20),(180,0)):
+                            for offset,scene in (((100,20),(180,0)) if seconds==300 else ((240,20),(420,0))):
                                 if damage_stop.wait(max(0,start+offset-time.monotonic())):return
                                 before=time.monotonic_ns()
                                 shape(True,scene)
