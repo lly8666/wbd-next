@@ -4,26 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2723,
-  "checkpoint_sha": "be07cc30c929977b7b20537f283a1a9f59ff7b82",
+  "sequence": 2724,
+  "checkpoint_sha": "7638786de03e4b7078874cb980ac9f7780e6e373",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2723 Fixed High existing ratio pipeline and same-product P0/P2 cap ABBA",
+  "current_task": "H2724 same frozen product Maximum/High P2 profile ABBA",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47265696689 exact SOURCE be07cc30c929977b7b20537f283a1a9f59ff7b82 dual ISA native builds and units including High exact rows and unchanged Maximum, one ARM64 same-binary High P0/P2 GE20 cap150, 400ms/50ms, saturated TCP+5M UDP120s. Verify actual Applied, crossed bytes/hash/EOF, original nested UDP sets/offer and directional losses/P99/gaps, M4 source/repair copied and errors, real wire/shaper/netem, CPU/GiB/Stop and artifact CRC/digest. No duplicate dispatch or blanket default. P2 Maximum preferred opt-in severe-loss Linux physical candidate, P0 control. H2710 frozen physical Windows/ARM64 NOT_RUN; no physical deployment without authorization.",
+  "next_action": "Review run47272020998 fixture7638786de03e4b7078874cb980ac9f7780e6e373, frozen H2723 product be07cc30c929977b7b20537f283a1a9f59ff7b82 artifact15809750533. One ARM64 same-host Maximum P2 vs High P2 GE20 cap150, 400ms/50ms, saturated duplex TCP+5M UDP120s. Compare same depth profile plus proportional quota, actual Applied, source/parity M4 and wire, TCP crossed bytes/hash/EOF/gaps, UDP nested sets/offer/directional losses/p99, CPU/GiB and owned Stop. No cross-host or equal wire claim; no duplicate dispatch. Preserve High/Maximum P2 opt-in candidates, no default/Auto/Game/Windows promotion. H2710 physical remains NOT_RUN; no deployment authorization.",
   "unverified": true,
-  "last_tested_source": "0d96972cab2c625701c43fc18cb7089966276fa9",
+  "last_tested_source": "be07cc30c929977b7b20537f283a1a9f59ff7b82",
   "evidence_refs": [
-    "docs/evidence/M0/20261204-H2722-FEC-DECISION-RESULT.json",
-    "docs/evidence/M0/20261204-H2721-FEC-PARTIAL-SCOPE-RESULT.json"
+    "docs/evidence/M0/20261204-H2723-HIGH-PIPELINE-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261204-M0-H2724-P2-PROFILE-FROZEN.md",
     "docs/devlog/M0/20261204-M0-H2723-HIGH-PIPELINE.md",
-    "docs/devlog/M0/20261204-M0-H2722-FEC-DECISION-FROZEN.md",
-    "docs/evidence/M0/20261204-H2720-FEC-CAP-PROFILES-RESULT.json",
+    "docs/evidence/M0/20261204-H2722-FEC-DECISION-RESULT.json",
     "docs/devlog/M0/20261203-M0-H2710-FROZEN-CANDIDATE-HANDOFF.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2722 12/12 exact independently audited business ZIPs/API SHA256/CRC, raw app hash/EOF, nested UDP sets/offer/Stop. High cold buffer 212992->2097152 readback persisted; duplex96.64->98.49M UDP10.97->10.51%, P99 591->674ms: reject. Long GE Max P0/P2 UDP14.31->2.93%, P99 774->486ms, zero M4 errors, CPU -3.69%; clean cap150 P2 TCP175.32->132.34M, UDP3.13->1.39%, CPU+27.8%. No default. H2722 H failed structure due different SOURCE evidence; refs corrected here. H2723 existing explicit High pipeline 3/4 ratio and 17 source cap; Maximum unchanged, no new setting/control or wire. Run47265696689 in progress. Main unchanged."
+  "partial_summary": "H2723 dual ISA 384 core +4 pipeline tests each; fec2_owner_tests selector zero. 4/4 same host exact business, independent three ZIP digest/CRC, both manifests and binary SHA256, raw nested UDP sets/TCP hash/EOF/Applied/Stop audited. High P0/P2 duplex98.55->115.41M, UDP10.61->7.21%, p99 590.57->580.01ms, CPU/GiB +2.32%, outer+9.54%; actual class rates below cap, M4 source noncopy and TCP seconds gaps remain. Retain explicit High P2. H2723 cursor governance PASS, preceding S failures retained. H2724 one frozen Maximum/High P2 profile comparison run47272020998, fixture-only, no product/default changes. Main unchanged."
 }
