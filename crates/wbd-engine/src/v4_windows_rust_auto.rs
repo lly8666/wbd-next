@@ -93,7 +93,7 @@ impl NativeAutoActor{
             if down{self.last_down=Some(now)}
         }
     }
-    /// On missing/censored/host-limited M2 no grade changes. An unknown
+    /// On missing evidence or host-limited samples no grade changes. An unknown
     /// actual-k cohort may pause <=6s of prior genuine low-loss proof,
     /// but cannot add phantom evidence or itself request a downshift.
     fn invalid(&mut self,now:u64)->Option<GradeIntent>{
@@ -116,11 +116,13 @@ impl NativeAutoActor{
 
         let Some(f)=window(&counters,&fast.counters,0)else{return self.invalid(now)};
         let Some(s)=window(&counters,&slow.counters,5)else{return self.invalid(now)};
-        if f.observed<64||s.observed<64||f.sent==0||s.sent==0||
-            (f.observed as f64)/(f.sent as f64)<0.9||
-            (s.observed as f64)/(s.sent as f64)<0.9||
-            (f.unknown as f64)/(f.sent as f64)>0.2||
-            (s.unknown as f64)/(s.sent as f64)>0.2{return self.invalid(now)}
+        let full=f.observed>=64&&s.observed>=64&&f.sent!=0&&s.sent!=0&&
+            (f.observed as f64)/(f.sent as f64)>=0.9&&
+            (s.observed as f64)/(s.sent as f64)>=0.9&&
+            (f.unknown as f64)/(f.sent as f64)<=0.2&&
+            (s.unknown as f64)/(s.sent as f64)<=0.2;
+        // Matched definite missing/FIRST is useful for rise, not lowering.
+        if !full&&(f.observed<64||f.missing==0){return self.invalid(now)}
         let Some(capacity)=counters[11].checked_sub(hist.counters[11])
             else{return self.invalid(now)};
         if capacity>0{return self.invalid(now)}
@@ -139,10 +141,14 @@ impl NativeAutoActor{
             khist[k]=n;
         }
         if khist.iter().all(|&n|n==0){return self.invalid(now)}
-        let pf=(f.missing as f64)/(f.observed as f64);
-        let ps=(s.missing as f64)/(s.observed as f64);
-        let margin=(1.64*(ps*(1.0-ps)/(s.observed as f64)).max(0.0).sqrt()).min(0.005);
-        let p=(pf.max(ps)+margin).min(1.0);
+        let p=if full{
+            let pf=(f.missing as f64)/(f.observed as f64);
+            let ps=(s.missing as f64)/(s.observed as f64);
+            let margin=(1.64*(ps*(1.0-ps)/(s.observed as f64)).max(0.0).sqrt()).min(0.005);
+            (pf.max(ps)+margin).min(1.0)
+        }else{
+            (f.missing as f64)/(f.sent as f64)
+        };
         let mut target=6u8;
         for profile in 0..7u8{
             if guarded(&khist,profile,p,s.sent)<=0.001{
@@ -156,6 +162,7 @@ impl NativeAutoActor{
             if self.rising>=2{self.rising=0;return self.propose(target)}
             return None
         }
+        if !full{return self.invalid(now)}
         self.rising=0;
         if target<self.profile&&self.profile>0&&
             guarded(&khist,self.profile-1,p,s.sent)<=0.0005{
@@ -245,6 +252,41 @@ mod tests{
         }
         assert_eq!(actor.profile(),5);
         assert_eq!(actor.revision(),1);
+    }
+    #[test]
+    fn h2729_matched_partial_bounds_can_raise_but_not_lower(){
+        let mut actor=NativeAutoActor::new(4,1,false,0);
+        let mut counters=[0u64;30];
+        let mut raised=false;
+        for tick in 1..=80u64{
+            for i in [0,5]{counters[i]+=580}
+            for i in [1,6]{counters[i]+=275}
+            for i in [2,7]{counters[i]+=140}
+            for i in [3,8]{counters[i]+=165}
+            counters[10]+=1;
+            counters[12]+=20_000_000;
+            counters[13]+=1;
+            counters[29]+=36;
+            let now=tick*2*S;
+            if let Some(intent)=actor.evaluate(now,counters){
+                assert!(intent.profile>4);
+                actor.commit(intent,now);
+                raised=true;break
+            }
+        }
+        assert!(raised);
+        let mut actor=NativeAutoActor::new(5,1,false,0);
+        let mut counters=[0u64;30];
+        for tick in 1..=80u64{
+            for i in [0,5]{counters[i]+=580}
+            for i in [1,6,3,8]{counters[i]+=290}
+            counters[10]+=1;
+            counters[12]+=20_000_000;
+            counters[13]+=1;
+            counters[29]+=36;
+            assert!(actor.evaluate(tick*2*S,counters).is_none());
+        }
+        assert_eq!(actor.profile(),5);
     }
     #[test]
     fn exact_rho_levels_and_conservative_residual_are_ordered(){

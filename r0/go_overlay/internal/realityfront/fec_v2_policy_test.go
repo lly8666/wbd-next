@@ -405,3 +405,46 @@ func TestF2ControlW56RealLowCanDownWithSmallKOverhang(t *testing.T) {
         t.Fatalf("no legitimate gradual W56 DOWN: downs=%d state=%+v",downs,state)
     }
 }
+
+// H2728 actual GE20: definite missing persists while repair ambiguity
+// prevents 90% coverage. Use missing/FIRST for rise only.
+func TestF2ControlH2729MatchedPartialLossCanRiseNotDown(t *testing.T) {
+    cfg:=f2Config("bounds",FecV2C2S,FecV2Auto,FecV2Conservative)
+    start:=FecV2High
+    cfg.StartProfile=&start
+    state,_,err:=FecV2Step(cfg,FecV2State{},FecV2Snapshot{},0)
+    if err!=nil {t.Fatal(err)}
+    for i:=1;i<=2;i++ {
+        at:=time.Duration(i*2)*time.Second
+        snap:=f2Snapshot("bounds",FecV2C2S,at,0,0)
+        snap.Fast=FecV2Window{FirstSent:580,Observed:415,Missing:140,Unknown:165}
+        snap.Slow=FecV2Window{FirstSent:1740,Observed:1340,Missing:350,Unknown:400}
+        next,intent,e:=FecV2Step(cfg,state,snap,at)
+        if e!=nil||intent.Validity==FecV2Valid||intent.Send!=(i==2) {
+            t.Fatalf("partial rising cohort %d: %+v %v",i,intent,e)
+        }
+        if i==2 && next.Desired<=FecV2High {t.Fatal("confirmed lower bound did not raise")}
+        state=next
+    }
+    for sec:=6;sec<=120;sec+=2 {
+        at:=time.Duration(sec)*time.Second
+        snap:=f2Snapshot("bounds",FecV2C2S,at,0,0)
+        snap.Fast=FecV2Window{FirstSent:580,Observed:290,Unknown:290}
+        next,intent,e:=FecV2Step(cfg,state,snap,at)
+        if e!=nil||intent.Send||next.Desired!=state.Desired {t.Fatal(intent,e)}
+        state=next
+    }
+}
+func TestF2ControlH2729PartialLowerBoundDoesNotUseObservedOnly(t *testing.T) {
+    cfg:=f2Config("lower",FecV2C2S,FecV2Auto,FecV2Conservative)
+    state,_,e:=FecV2Step(cfg,FecV2State{},FecV2Snapshot{},0)
+    if e!=nil {t.Fatal(e)}
+    for i:=1;i<=4;i++ {
+        at:=time.Duration(i*2)*time.Second
+        snap:=f2Snapshot("lower",FecV2C2S,at,0,0)
+        snap.Fast=FecV2Window{FirstSent:1000,Observed:100,Missing:50,Unknown:900}
+        next,intent,err:=FecV2Step(cfg,state,snap,at)
+        if err!=nil||intent.Send||next.Desired!=FecV2Strong {t.Fatal(intent,err)}
+        state=next
+    }
+}

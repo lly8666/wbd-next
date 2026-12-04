@@ -281,22 +281,30 @@ func fecV2Quality(now time.Duration,s FecV2Snapshot) (FecV2Validity, string, flo
     if !s.Fast.sane() || !s.Slow.sane() || s.UnexplainedDenominatorJump {
         return FecV2Unknown,"window denominator invalid",0
     }
+    // Matched native LossBounds partition FIRST into definite positive,
+    // definite missing and ambiguous repair. Missing/FIRST is a lower
+    // bound even when coverage is insufficient for a point estimate.
+    // Return it on partial observations for upward decisions ONLY.
+    lower:=0.0
+    if s.Fast.Observed>=64 && fecV2KCount(s.ActualK)>0 {
+        lower=float64(s.Fast.Missing)/float64(s.Fast.FirstSent)
+    }
     if s.Fast.FirstSent==0 || s.Slow.FirstSent==0 || s.Fast.Observed==0 || s.Slow.Observed==0 {
-        return FecV2Unknown,"zero first-send sample",0
+        return FecV2Unknown,"zero first-send sample",lower
     }
     for _,w:=range []FecV2Window{s.Fast,s.Slow} {
         if float64(w.Observed)/float64(w.FirstSent)<0.90 {
-            return FecV2Unknown,"first-send coverage below 90%",0
+            return FecV2Unknown,"first-send coverage below 90%",lower
         }
         if float64(w.Unknown+w.Censored)/float64(w.FirstSent)>0.20 {
-            return FecV2Censored,"uncertain / censored fraction above 20%",0
+            return FecV2Censored,"uncertain / censored fraction above 20%",lower
         }
     }
     if fecV2KCount(s.ActualK)==0 {
         return FecV2Unknown,"no authentic actual-k distribution",0
     }
     if s.Fast.Observed<64 || s.Slow.Observed<64 {
-        return FecV2Unknown,"fewer than 64 sampled valid sources",0
+        return FecV2Unknown,"fewer than 64 sampled valid sources",lower
     }
     pf:=float64(s.Fast.Missing)/float64(s.Fast.Observed)
     ps:=float64(s.Slow.Missing)/float64(s.Slow.Observed)
@@ -361,6 +369,24 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
     validity,reason,p:=fecV2Quality(now,snap)
     out.Validity,out.Reason=validity,reason
     if validity!=FecV2Valid {
+        // A partial matched sample can prove insufficient modeled protection,
+        // although it cannot prove a clean path. Same two fast windows.
+        if p>0 {
+            base,_:=fecV2GuardedBase(snap,p)
+            target:=base
+            if c.AutoPolicy==FecV2Aggressive {target=fecV2Raise(target)}
+            if target>s.Desired {
+                fecV2ClearDown(&s)
+                if s.HighFastWindows<2 {s.HighFastWindows++}
+                out.Reason="matched fast loss lower bound exceeds current profile"
+                if s.HighFastWindows>=2 {
+                    s.HighFastWindows=0
+                    out.Reason="two rising fast windows with confirmed loss lower bound"
+                    return fecV2Issue(c,s,out,target,false)
+                }
+                return s,out,nil
+            }
+        }
         s.HighFastWindows=0
         // In real M2 windows, independently matured original FIRST-source
         // receipts and k-histogram cohorts can straddle a two-second tick.

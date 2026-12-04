@@ -949,9 +949,11 @@ mod tests{
         // recovered symbol must be observed by Auto, without redelivering it.
         let late_source=fec_v2::source_owned(2,0,&a,budget.record_payload_mtu).unwrap();
         let (late_wire,late_seq,late_pn)=send(&mut r,client,101,11,2,&late_source);
-        let now=m2_clock();
         let key={
             let mut owner=r.entries[&server].lock().unwrap();
+            // Cold owner setup did not initialize the existing lane owner.
+            m2_arm_entry(&mut owner,[2;16],102,12).unwrap();
+            let now=m2_clock();
             let m=owner.m2.as_mut().unwrap();
             m.auto_low_rate_mode=true;
             let key=WindowKey{lane:m.route.outbound_lane(),epoch:[2;16],

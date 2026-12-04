@@ -1133,13 +1133,13 @@
       "kind": "create",
       "path": "internal/realityfront/fec_v2_policy.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/fec_v2_policy.go",
-      "result_blob": "4b1a907673473e84a3753c0672ac3316b6f1b763"
+      "result_blob": "f5d7e6a0c81d8d02a3bc839377d9c29062657505"
     },
     {
       "kind": "create",
       "path": "internal/realityfront/fec_v2_policy_test.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/fec_v2_policy_test.go",
-      "result_blob": "aada7132a9edd492f2f1a00aa066021efcb1670b"
+      "result_blob": "7cdff75745cb3b3ab8285cbb517fb228e3d59e2b"
     },
     {
       "kind": "replace",
