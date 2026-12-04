@@ -69,7 +69,9 @@ def main():
     if reuse:assert profiles[0]==profiles[1]
     if reuse:assert pipeline in (1,2)
     if pipeline:assert pipeline in (1,2) and platform and mode=="fixed" and rotation and not rotate and direction=="duplex" and (quality or loss==20)
-    if quality:assert pipeline and len(depths)==2 and ((reuse and depths[0]==depths[1]) or (not reuse and depths[0]!=depths[1]))
+    cold_ab=os.environ.get("DUAL_FEC_COLD_SNDBUF_AB")=="1"
+    if cold_ab:assert quality=="cap-ge20-high" and not reuse and depths==(0,0) and profiles==(4,4)
+    if quality:assert pipeline and len(depths)==2 and ((reuse and depths[0]==depths[1]) or (not reuse and (depths[0]!=depths[1] or cold_ab)))
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
@@ -189,6 +191,9 @@ def main():
                 if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
                 if pipeline:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
                 if fec_diag:env.append("WBD_FEC_EGRESS_DIAG=1")
+                if cold_ab:
+                    row["cold_sndbuf_request"]="1048576" if arm=="C" else "default"
+                    env.extend(["WBD_M0_RAW_TX_SOCKET_DIAG=1","WBD_M0_RAW_TX_SNDBUF_AB="+row["cold_sndbuf_request"]])
                 if auto_gap:
                     env.append("WBD_FEC_EGRESS_DIAG=1")
                     row["rotation_required"]=rotate
@@ -352,6 +357,11 @@ def main():
                         else:assert not starts and not stops
                     if quality:
                         row.setdefault("fec_stop_receipts",{})[role]=[x for x in log.splitlines() if any(k in x for k in ("FEC2_TX","FEC_TX","V4_PUBLIC_SHARED_TUN_STOP","V4_PUBLIC_FEC2_FAILURE","V4_PUBLIC_FEC2_RX_CAP","V4_PUBLIC_RAW_TX_PRESSURE_BOUNDED_ADAPT","WBD_M0_RAW_RX_PACKET_STATS","WBD_M0_TCP_M4_CLOCK","V4_PUBLIC_FEC2_READBACK","V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"))]
+                    if cold_ab:
+                        socket_lines=[x for x in log.splitlines() if "V4_PUBLIC_RAW_TX_SOCKET_" in x or "V4_PUBLIC_RAW_TX_PRESSURE_BOUNDED_ADAPT" in x]
+                        opened=[x for x in socket_lines if "V4_PUBLIC_RAW_TX_SOCKET_OPEN " in x]
+                        assert opened and all("mode="+row["cold_sndbuf_request"]+" " in x for x in opened),opened
+                        row.setdefault("socket_receipts",{})[role]={"open":opened,"last":socket_lines[-3:]}
                     if fec_diag:
                         marker="V4_PUBLIC_FEC2_READBACK" if role=="client" else "V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"
                         readbacks=[x for x in log.splitlines() if marker in x]
