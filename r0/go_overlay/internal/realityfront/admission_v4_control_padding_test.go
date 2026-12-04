@@ -11,7 +11,7 @@ import (
     "time"
 )
 
-// The mandatory v2 grammar is inside authenticated TLS1.3 ApplicationData.
+// The mandatory v3 grammar is inside authenticated TLS1.3 ApplicationData.
 // No legacy branch: off-mode also gets an independent random control tail.
 func TestH2202MandatoryEncryptedAdmissionRequestAndReplyRandomLengths(t *testing.T){
     policy:=v4TestPolicy(1,CipherChaCha)
@@ -28,15 +28,18 @@ func TestH2202MandatoryEncryptedAdmissionRequestAndReplyRandomLengths(t *testing
     v3req:=req;v3req.RecordVersion=RecordVersionV3
     rawReq,e:=marshalAdmissionRequest(v3req)
     if e!=nil{t.Fatal(e)}
-    reqBase:=len(rawReq)+v4ExtensionLen
+    reqBase:=len(rawReq)
     v3reply:=answer;v3reply.RecordVersion=RecordVersionV3
     rawReply,e:=marshalAdmissionReply(v3reply)
     if e!=nil{t.Fatal(e)}
-    replyBase:=len(rawReply)+v4ExtensionLen
+    replyBase:=len(rawReply)
     reqLengths:=map[int]bool{}
     replyLengths:=map[int]bool{}
     for _,mode:=range []uint8{0,1,2}{
-        ext:=V4Extension{Features:v4RequiredFeatures,Epoch:[16]byte{4},StartupPadding:mode}
+        ext:=V4Extension{Features:v4RequiredFeatures,Epoch:[16]byte{4},StartupPadding:mode,QoS:ClientQoS{Priority:mode,Scheduler:mode%2}}
+        encoded,e:=v4Encode(ext);if e!=nil{t.Fatal(e)}
+        reqBase:=reqBase+len(encoded)
+        replyBase:=replyBase+len(encoded)
         for trial:=0;trial<8;trial++{
             request,e:=v4RequestWire(req,ext)
             if e!=nil{t.Fatal(e)}
@@ -48,7 +51,7 @@ func TestH2202MandatoryEncryptedAdmissionRequestAndReplyRandomLengths(t *testing
             got,decoded,e:=v4ReadRequest(rr)
             if e!=nil||decoded!=ext||got.Username!=req.Username||
                got.RecordVersion!=V4RecordVersion||rr.Len()!=1{
-                t.Fatalf("v2 request not exactly consumed: %+v %v remains=%d",decoded,e,rr.Len())
+                t.Fatalf("v3 request not exactly consumed: %+v %v remains=%d",decoded,e,rr.Len())
             }
             reqLengths[len(request)]=true
             reply,e:=v4ReplyWire(answer,ext)
@@ -60,7 +63,7 @@ func TestH2202MandatoryEncryptedAdmissionRequestAndReplyRandomLengths(t *testing
             rr=bytes.NewReader(append(append([]byte{},reply...),0xed))
             gotAnswer,echo,e:=v4ReadReply(rr,req)
             if e!=nil||echo!=ext||gotAnswer.RecordVersion!=V4RecordVersion||rr.Len()!=1{
-                t.Fatalf("v2 reply not exactly consumed: %+v %v remains=%d",echo,e,rr.Len())
+                t.Fatalf("v3 reply not exactly consumed: %+v %v remains=%d",echo,e,rr.Len())
             }
             replyLengths[len(reply)]=true
         }
@@ -79,10 +82,11 @@ func TestH2202StrictSingleVersionAndNoUnpaddedDowngrade(t *testing.T){
     }
     for _,mutate:=range []func([]byte){
         func(b []byte){b[0]=0;b[1]=1}, // former v1 cannot negotiate
-        func(b []byte){b[0]=0;b[1]=3}, // unknown future version
+        func(b []byte){b[0]=0;b[1]=2}, // former v2 cannot negotiate
+        func(b []byte){b[0]=0;b[1]=4}, // unknown future version
         func(b []byte){b[23]=3}, // unknown padding policy
     }{
-        changed:=raw
+        changed:=append([]byte(nil),raw...)
         mutate(changed[:])
         if _,e:=v4Decode(changed[:]);!errors.Is(e,ErrAdmissionParams){
             t.Fatalf("old/invalid extension accepted: %v",e)
@@ -93,7 +97,7 @@ func TestH2202StrictSingleVersionAndNoUnpaddedDowngrade(t *testing.T){
         b,e:=v4Encode(good)
         if e!=nil{t.Fatal(e)}
         decoded,e:=v4Decode(b[:])
-        if e!=nil||decoded!=good{t.Fatalf("v2 mode=%d failed: %+v %v",mode,decoded,e)}
+        if e!=nil||decoded!=good{t.Fatalf("v3 mode=%d failed: %+v %v",mode,decoded,e)}
     }
     for _,wire:=range [][]byte{
         nil,{0,31},{1,245},{0,32,1}, // no length, too short, >500, truncated
@@ -167,23 +171,27 @@ func TestH2202RealTLSOriginalCredentialsPadChoiceAndFrozenServerAuthority(t *tes
                     RootCAs:v4TestRoots(cert),Timeout:3*time.Second},
                 Username:"alice",Password:"secret",TunnelID:[]byte("0123456789abcdef"),
                 ClientLimit:1400,DesiredLanes:1,LaneID:1,Policy:v4TestPolicy(1,CipherChaCha),
-            },V4ClientOptions{DataPlaneReady:true,StartupPadding:mode})
+            },V4ClientOptions{DataPlaneReady:true,StartupPadding:mode,QoS:ClientQoS{Priority:mode,Scheduler:mode%2}})
             select {
             case sr:=<-done:
                 if ce!=nil||sr.err!=nil||client==nil||sr.s==nil{
-                    t.Fatalf("v2 real TLS peer failure: client=%v server=%v",ce,sr.err)
+                    t.Fatalf("v3 real TLS peer failure: client=%v server=%v",ce,sr.err)
                 }
                 cm,e:=client.AuthenticatedStartupPaddingMode()
                 if e!=nil||cm!=mode{t.Fatalf("bad TLS confirmed client mode=%d: %v",cm,e)}
                 sm,e:=sr.s.AuthenticatedStartupPaddingMode()
                 if e!=nil||sm!=mode{t.Fatalf("bad credential-checked server mode=%d: %v",sm,e)}
+                cc,e:=client.ColdSnapshot();if e!=nil{t.Fatal(e)}
+                sc,e:=sr.s.ColdSnapshot();if e!=nil{t.Fatal(e)}
+                want:=ClientQoS{Priority:mode,Scheduler:mode%2}
+                if cc.QoS()!=want||sc.QoS()!=want{t.Fatalf("real TLS QoS: client=%+v server=%+v want=%+v",cc.QoS(),sc.QoS(),want)}
                 if client.TLS.Keys!=sr.s.TLS.Keys{t.Fatal("KDF exporter differs")}
                 sr.s.verifiedStartupPadding=(mode+1)%3
                 if _,e=sr.s.ColdSnapshot();!errors.Is(e,ErrAdmissionParams){
                     t.Fatalf("post-TLS mode mutation minted Rust owner: %v",e)
                 }
             case <-time.After(6*time.Second):
-                t.Fatal("real TLS V2 peer blocked")
+                t.Fatal("real TLS V3 peer blocked")
             }
         })
     }

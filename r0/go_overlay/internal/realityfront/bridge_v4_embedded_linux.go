@@ -28,6 +28,7 @@ extern int32_t wbd_m0_embedded_go_commit(uint64_t,uint32_t,uint32_t,uint32_t);
 extern int32_t wbd_m0_embedded_go_bind_authenticated_client_ipv4(uint64_t,const unsigned char *,size_t);
 extern int32_t wbd_m0_embedded_go_shared_tun_open(int32_t,const unsigned char *,size_t,uint64_t *);
 extern int32_t wbd_m0_embedded_go_shared_tun_bind(uint64_t,uint64_t);
+extern int32_t wbd_m0_embedded_go_client_qos_set(uint64_t,uint32_t,uint32_t);
 extern int32_t wbd_m0_embedded_go_client_shared_tun_promote_after_rx(uint64_t);
 extern int32_t wbd_m0_embedded_go_server_shared_tun_promote_after_rx(uint64_t);
 extern int32_t wbd_m0_embedded_go_shared_tun_close(uint64_t);
@@ -835,4 +836,10 @@ func V4DeriveColdMTUBudget(i V4ColdMTUBudgetInput)(V4ColdMTUBudgetOutput,error){
   SingleInnerIPCap:uint32(out.single_inner_ip_cap),
   LinkFragmentPayloadCap:uint32(out.link_fragment_payload_cap),
  },nil
+}
+
+func (b *v4EmbeddedNativeBridge) configureClientQoS(q ClientQoS)error{
+    rc:=C.wbd_m0_embedded_go_client_qos_set(C.uint64_t(b.handle),C.uint32_t(q.Priority),C.uint32_t(q.Scheduler))
+    if rc!=0{return fmt.Errorf("client QoS setup: %d",int(rc))}
+    return nil
 }

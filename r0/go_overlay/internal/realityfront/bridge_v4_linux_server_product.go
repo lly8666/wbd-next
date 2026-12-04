@@ -310,6 +310,10 @@ func (p *V4LinuxServerProduct) startAuthenticatedNormalLocked(
         err=bridge.armOriginalPublicM2Feedback(uint32(p.cfg.PeerPersona))
     }
     if err==nil{
+        stage="client_qos"
+        err=bridge.configureClientQoS(verified.QoS())
+    }
+    if err==nil{
         stage="rust_loop_start"
         err=bridge.startRustOwnerLoop(p.cfg.NetworkIfIndex)
     }

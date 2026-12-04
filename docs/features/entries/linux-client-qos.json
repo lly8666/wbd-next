@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "id": "linux-client-qos",
+  "name": "Linux client-declared QoS",
+  "summary": "TLS-protected extensible client settings, server egress priority and bounded ready-source scheduling at both Linux endpoints.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-linux-client-qos",
+  "available_on": [
+    "experiment/m0-linux-client-qos"
+  ],
+  "defaults": {
+    "client-priority": "normal",
+    "packet-scheduler": "flow-fair",
+    "qos-egress-fq": false
+  },
+  "usage": {
+    "cli": "Client --client-priority low|normal|high --packet-scheduler flow-fair|small-strict; server --qos-egress-fq on a dedicated raw interface, or configure multiband fq externally.",
+    "config": "Linux CLI; settings retained across logical session lane transitions.",
+    "gui": "Not implemented"
+  },
+  "code_refs": [
+    "r0/go_overlay/internal/realityfront/admission_v4.go",
+    "crates/wbd-engine/src/v4_ingress_fair.rs",
+    "crates/wbd-engine/src/v4_embedded_go.rs",
+    "crates/wbd-engine/src/v4_game_public_kernel.rs",
+    "crates/wbd-platform/src/linux_raw_carrier.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ADMISSION-TEST-FIX.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-RUNTIME-REVIEW.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-ABBA-CLOSEOUT.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-SCOPED-ACCEPTANCE.md",
+    "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-WEAK-CAP-CORRECTION.md"
+  ],
+  "verification": [
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Native build, settings TLV, ready scheduler, lane continuity, two-client egress contention",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Initial candidate old Admission V2 fixed-length/version assertions; application tests skipped",
+      "status": "FAIL",
+      "source_sha": "4475b09604dfc57fb5009ccb1c9c5fc107b62ed9",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/46430372892"
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Native builds, eight original continuous TCP+UDP lane cases (including failed candidates), exact app delivery",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "2680cbc862719b74d4fe2570b567346834443399",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-RUNTIME-RESULT.json"
+    },
+    {
+      "platform": "linux/x86_64",
+      "scope": "Two Normal UDP clients exchange high/low ranks at local TBF+fq bottleneck; exact payload, observed high/low 8.31/8.61",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "2680cbc862719b74d4fe2570b567346834443399",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-RUNTIME-RESULT.json"
+    },
+    {
+      "platform": "linux/aarch64",
+      "scope": "Game4 Maximum incomplete original harness read before final server promotion; all eleven matched in final raw artifact, exact application data",
+      "status": "FAIL",
+      "source_sha": "2680cbc862719b74d4fe2570b567346834443399",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-RUNTIME-RESULT.json"
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "All original mode rotation cases qualified across two runs; Fixed6 false red due one interleaved log, remaining checks independently recovered",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-ABBA-RESULT.json"
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Same-host fair/strict ABBA Normal and Game4 Maximum; all exact TCP and UDP delivery, similar throughput and CPU; not legacy cost",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-ABBA-RESULT.json"
+    },
+    {
+      "platform": "linux/x86_64 + aarch64",
+      "scope": "Same-host original vs QoS ABBA Normal and Game4 Max, eight exact arms, no material observed throughput/CPU cost in these scenes",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-WEAK-AND-BASELINE-ACCEPTANCE.json"
+    },
+    {
+      "platform": "linux/aarch64",
+      "scope": "400ms 0/1/3/5% weak download eight exact arms; four original artifact digests/CRC verified; mixed performance, no causal equivalence claim",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/evidence/M0/20261130-LINUX-CLIENT-QOS-WEAK-AND-BASELINE-ACCEPTANCE.json"
+    },
+    {
+      "platform": "linux/aarch64",
+      "scope": "Prior weak exact delivery valid, uncapped capacity inference not qualified because same-kind origin fq replace may retain 50M maxrate; targeted frozen rerun pending",
+      "status": "NOT_RUN",
+      "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+      "evidence": "docs/devlog/M0/20261130-M0-LINUX-CLIENT-QOS-WEAK-CAP-CORRECTION.md"
+    }
+  ],
+  "limitations": [
+    "Client ranks are Linux local egress priority bands, not fixed individual bandwidth reservations; requires multiband fq at actual bottleneck.",
+    "Scheduling covers existing ready quanta, preserves flow FIFO, no preemption of already sealed packets.",
+    "No legacy admission interoperability or Windows QoS implementation."
+  ],
+  "promotion": null
+}

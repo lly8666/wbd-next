@@ -1221,7 +1221,7 @@ func TestPLAN028OriginalProtectedNormalStrengthAndThreeRecordCiphers(t *testing.
                 Epoch:epoch,NormalFec:profile}
             raw,err:=v4Encode(ext)
             if err!=nil{t.Fatal(err)}
-            if len(raw)!=24||raw[21]!=0||raw[22]!=profile||raw[23]!=0{
+            if len(raw)!=v4ExtensionLen+4||raw[21]!=0||raw[22]!=profile||raw[23]!=0{
                 t.Fatalf("unexpected protected fixed-length grammar profile=%d",profile)
             }
             got,err:=v4Decode(raw[:])
@@ -1362,4 +1362,16 @@ func TestH2401GameColdAttemptTracksFreshLane1BeforeReply(t *testing.T){
  _,_,finish2,err:=store.prepare("game",tunnel,2,epoch,bytes.NewReader(bytes.Repeat([]byte{5},16)),true,&next)
  if err!=nil||next!=retry{t.Fatalf("retry sibling=%x err=%v",next,err)}
  finish2(true)
+}
+
+func TestV4ClientQoSSettingsTLV(t *testing.T){
+    for priority:=uint8(0);priority<=2;priority++{
+        for scheduler:=uint8(0);scheduler<=1;scheduler++{
+            want:=V4Extension{Features:v4RequiredFeatures,QoS:ClientQoS{Priority:priority,Scheduler:scheduler}}
+            raw,err:=v4Encode(want);if err!=nil{t.Fatal(err)}
+            got,err:=v4Decode(raw);if err!=nil||got!=want{t.Fatalf("QoS got=%+v want=%+v err=%v",got,want,err)}
+            got,err=v4ReadExtension(bytes.NewReader(raw[v4ExtensionLen:]),raw[:v4ExtensionLen])
+            if err!=nil||got!=want{t.Fatalf("stream QoS got=%+v err=%v",got,err)}
+        }
+    }
 }

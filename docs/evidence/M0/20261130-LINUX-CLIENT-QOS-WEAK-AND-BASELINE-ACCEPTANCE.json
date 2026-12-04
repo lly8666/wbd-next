@@ -1,0 +1,217 @@
+{
+  "product_sources": {
+    "A": "6d2bd41de08a883651c93287986257d238c29e90",
+    "B": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231"
+  },
+  "baseline_cost": {
+    "run": 46442645326,
+    "order": "ABBA",
+    "scope": "same runner, 500M offered cap, TCP plus UDP probes, 60s",
+    "columns": [
+      "Mbps",
+      "client_cpu_s_per_gib",
+      "server_cpu_s_per_gib",
+      "udp_rtt_p99_ms"
+    ],
+    "normal_x86": [
+      [
+        464.0071684253661,
+        12.175922315480447,
+        10.97343821747149,
+        0.5815220000044974
+      ],
+      [
+        464.4405677140651,
+        12.272059260373387,
+        11.116933200473781,
+        0.5464559999950325
+      ],
+      [
+        463.57846603534745,
+        12.27974457985647,
+        11.066892199890749,
+        0.5243819999805055
+      ],
+      [
+        463.66892728310995,
+        12.206464151867268,
+        11.111091357652686,
+        0.5116660000226148
+      ]
+    ],
+    "game4_max_arm": [
+      [
+        113.15612778311625,
+        88.71145870217843,
+        94.34893695635441,
+        5.863349999970069
+      ],
+      [
+        112.8237729228899,
+        89.59960463320465,
+        94.5843891891892,
+        6.220224000003327
+      ],
+      [
+        116.298302621725,
+        87.0361659427887,
+        91.71064849483301,
+        8.450491999951737
+      ],
+      [
+        113.47582159305263,
+        87.98558735517534,
+        93.59232716949283,
+        8.44501799997488
+      ]
+    ],
+    "all_eight_exact": true
+  },
+  "weak": {
+    "initial_run": 46443667075,
+    "initial_verdict": "INVALID_FIXTURE: existing owner-only file check rejects both binaries before application",
+    "receipt_run": 46445884607,
+    "receipt_workflow_source": "77c731c0d9fb7a1c223f3c995daaccfd6caca727",
+    "fixture_source": "c057dc4116a15b64b5d50deab3fcfec2ae6fd5c5",
+    "fixture_delta": "chmod 0600 generated route-key, users and key files only",
+    "columns": [
+      "download_mbps",
+      "first120_mbps",
+      "client_cpu_s_per_gib",
+      "server_cpu_s_per_gib",
+      "exact_bytes",
+      "rc0_actual_loss_pct",
+      "rs0_actual_loss_pct"
+    ],
+    "rows": [
+      {
+        "loss": 0,
+        "artifact": 15392471107,
+        "digest": "2a561ee3eb28b5acfec3f687c858902a9cb3eb5dc20618f52c56bf481e8fcb7a",
+        "order": "AB",
+        "a": [
+          46.40062647044832,
+          46.70767013333333,
+          22.42647782333209,
+          20.792963101006336,
+          703332352,
+          0,
+          0
+        ],
+        "b": [
+          46.40350622951743,
+          46.70810433333334,
+          21.10025906252912,
+          19.069626316279937,
+          703266816,
+          0,
+          0
+        ]
+      },
+      {
+        "loss": 1,
+        "artifact": 15392165587,
+        "digest": "21e8eb069adf5bbf7ad06ad55e7db33c0ec65d428f59017ee5853bedded9f76d",
+        "order": "BA",
+        "a": [
+          24.38231325208311,
+          24.355813266666665,
+          41.21164121467439,
+          42.87966298051606,
+          373358592,
+          1.0111509249888309,
+          0.9684871157993724
+        ],
+        "b": [
+          18.47485206510818,
+          18.726017866666666,
+          42.61259174834739,
+          45.040127649874634,
+          287506432,
+          1.0421591726297137,
+          0.9445864199527707
+        ]
+      },
+      {
+        "loss": 3,
+        "artifact": 15392586603,
+        "digest": "c06585e4c44ccb6d5b54a3c6c3abb778a4159f57955e17d18c98e7ab65345c65",
+        "order": "AB",
+        "a": [
+          29.08547866150146,
+          29.022982266666666,
+          41.89865421106408,
+          41.82690994015473,
+          448987136,
+          3.0211548937715635,
+          2.851218011530661
+        ],
+        "b": [
+          42.63572127627548,
+          42.646353266666665,
+          39.909114505340916,
+          39.79462114405511,
+          656474112,
+          2.989977068536499,
+          2.956664364640884
+        ]
+      },
+      {
+        "loss": 5,
+        "artifact": 15392790703,
+        "digest": "4458daaba33058586320c1c1a3275b33d416d1ad3a86e5d2adb0b4545c6f84d5",
+        "order": "BA",
+        "a": [
+          16.189166001789246,
+          16.295621466666667,
+          45.81388773388773,
+          52.03027027027027,
+          252182528,
+          5.094278212945082,
+          5.147220845039388
+        ],
+        "b": [
+          24.37181938271455,
+          24.380743533333334,
+          42.68812123299466,
+          47.625610470122275,
+          380567552,
+          5.136549501930694,
+          5.014490834356265
+        ]
+      }
+    ],
+    "all_four_zip_api_digest_and_crc_verified": true,
+    "all_eight_exact_bytes_hash_eof_kernel_final_valid_and_stop": true,
+    "scope": "ARM64 same-runner pair per loss, independent stochastic draws, Normal OFF, MTU1460, 400ms, no rotation, no app cap, 120s; no universal speedup or equivalence inferred"
+  },
+  "parent": {
+    "observed_head": "ac2bb0455ab0b999c8d0c8a33a09a93025ab1180",
+    "windows_run": 46442871227,
+    "linux_run": 46445884607,
+    "status": "incomplete, do not merge; no changes to parent",
+    "windows_examples": [
+      {
+        "case": "normaldown-l1",
+        "B": 67.91376804848484,
+        "C": 40.84786375757576
+      },
+      {
+        "case": "normaldown-l5",
+        "B": 19.310947345454544,
+        "C": 12.449298763636364
+      },
+      {
+        "case": "normaldown",
+        "B": 350.8848643047619,
+        "C": 353.18291123809524
+      }
+    ]
+  },
+  "remaining": [
+    "1% negative single pair attribution unresolved",
+    "absolute zero-loss 46M ceiling in weak fixture unexplained",
+    "multi-long-flow fairness and true small-packet latency under shared backlog not fully qualified",
+    "new Admission V3 Windows settings and current parent combined code not qualified"
+  ]
+}

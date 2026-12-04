@@ -1,0 +1,153 @@
+{
+  "source_sha": "dfba5aecdbe0259ed723fb0b610dd015f9c4d231",
+  "run_id": 46437217739,
+  "build": "PASS_BOTH_ISA",
+  "governance": "PASS",
+  "rotation": {
+    "raw_status": "one false red",
+    "functional": "PASS_SCOPED",
+    "fixed6": {
+      "job": 141915337207,
+      "artifact": 15389000891,
+      "bytes": 360775680,
+      "sha_equal": true,
+      "eof": true,
+      "udp": [
+        600,
+        600
+      ],
+      "promotions": 4,
+      "client_complete_tcp_info": 60,
+      "server_complete_tcp_info": 61,
+      "complete_policy_mismatches": 0,
+      "interleaved_prefix": "WBD_M0_TCP_INFO wall_ns=1796048520895533452 leg=client-middle id=2026/11/30 14:22:00 V4_PUBLIC_COLD_STAGE role=client stage=syn_start unix_ms=1796048520896",
+      "both_owner_stop": true,
+      "both_shared_tun_reader_joined": true,
+      "both_fixed6_readback": true,
+      "authenticated_parity_client": 119309,
+      "remaining_gates_rechecked": true,
+      "verdict": "FALSE_RED_LOG_INTERLEAVE"
+    }
+  },
+  "priority": {
+    "job": 141915337147,
+    "offered_each": 46880,
+    "rows": [
+      {
+        "ranks": [
+          "high",
+          "low"
+        ],
+        "received": [
+          25829,
+          3093
+        ],
+        "bad": [
+          0,
+          0
+        ]
+      },
+      {
+        "ranks": [
+          "low",
+          "high"
+        ],
+        "received": [
+          3001,
+          25887
+        ],
+        "bad": [
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "paired": {
+    "normal": {
+      "job": 141915337283,
+      "rows": [
+        {
+          "p": "fair",
+          "mbps": 454.8432688829326,
+          "p99": 1.05873399999723,
+          "c": 18.89747777841771,
+          "s": 17.4474549329033,
+          "udp": 5950,
+          "gap": 0.0308962790000038
+        },
+        {
+          "p": "strict",
+          "mbps": 454.8249905740995,
+          "p99": 0.9846370000161642,
+          "c": 19.06696256479171,
+          "s": 17.544625071990787,
+          "udp": 5952,
+          "gap": 0.01473885100000416
+        },
+        {
+          "p": "strict",
+          "mbps": 451.9919415812862,
+          "p99": 1.0121230000095238,
+          "c": 19.121313705034584,
+          "s": 17.551346547660447,
+          "udp": 5929,
+          "gap": 0.18461046499999156
+        },
+        {
+          "p": "fair",
+          "mbps": 453.9582224467072,
+          "p99": 1.0714219999954366,
+          "c": 19.050063473744952,
+          "s": 17.57521984997115,
+          "udp": 5951,
+          "gap": 0.016173830999974825
+        }
+      ]
+    },
+    "game4_max": {
+      "job": 141915341841,
+      "rows": [
+        {
+          "p": "fair",
+          "mbps": 105.44807343636359,
+          "p99": 8.554441000001134,
+          "c": 92.92155509698722,
+          "s": 99.5752307057367,
+          "udp": 5937,
+          "gap": 0.04844930900003419
+        },
+        {
+          "p": "strict",
+          "mbps": 108.21299899371638,
+          "p99": 8.47400899999684,
+          "c": 91.9426881028939,
+          "s": 97.88254662379423,
+          "udp": 5944,
+          "gap": 0.019488060000071528
+        },
+        {
+          "p": "strict",
+          "mbps": 107.75830482081504,
+          "p99": 6.006717999980538,
+          "c": 92.38928461725003,
+          "s": 98.95824751434807,
+          "udp": 5942,
+          "gap": 0.0191989239999657
+        },
+        {
+          "p": "fair",
+          "mbps": 108.87487278929935,
+          "p99": 5.9265590000450175,
+          "c": 91.55649100359857,
+          "s": 97.84543142742902,
+          "udp": 5943,
+          "gap": 0.018831752999972196
+        }
+      ]
+    },
+    "all_tcp_exact": true,
+    "all_udp_echoed": 47548,
+    "scope": "one TCP download + one UDP probe; 500M offer cap, 60 seconds, same host ABBA; P99 is per arm; not legacy overhead or persistent multi-flow fairness qualification"
+  }
+}

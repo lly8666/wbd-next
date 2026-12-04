@@ -274,7 +274,7 @@ func runGameClient(
             ConfigureTunnelMTU:configureTunnelMTU(c,tun),
             ConfigureLeaseIPv4:applyLease,
             GameFecEnabled:c.gameFecEnabled,GameFecProfile:c.gameFecProfile,
-            StartupPaddingMode:c.startupPaddingMode,OuterIPMTU:c.outerMTU,
+            StartupPaddingMode:c.startupPaddingMode,OuterIPMTU:c.outerMTU,QoS:c.qos,
             DisableOuterRepair:c.disableOuterRepair,
             Game4CopyStagger:c.game4CopyStagger,
             Game4CopyWideStagger:c.game4CopyWideStagger,

@@ -7,6 +7,7 @@ package realityfront
 #include <stddef.h>
 extern int32_t wbd_m0_embedded_go_game_group_join(const uint64_t *,size_t,uint32_t,uint64_t *);
 extern int32_t wbd_m0_embedded_go_game_group_shared_tun_bind(uint64_t,uint64_t);
+extern int32_t wbd_m0_embedded_go_game_group_qos_set(uint64_t,uint32_t,uint32_t);
 extern int32_t wbd_m0_embedded_go_game_group_shared_tun_promote_after_rx(uint64_t);
 extern int32_t wbd_m0_embedded_go_game_group_server_promote_after_client_health(uint64_t);
 extern int32_t wbd_m0_embedded_go_game_group_peer_authenticated_health(uint64_t,uint32_t *);
@@ -383,5 +384,11 @@ func (g *v4NativeGameJoined) stopOriginalOwners()error{
     if rc!=0{return fmt.Errorf("%w: Game group Release=%d",errV4Embedded,int(rc))}
     if err:=g.verified.revoke();err!=nil{return err}
     g.stopped=true
+    return nil
+}
+
+func (g *v4NativeGameJoined) configureClientQoS(q ClientQoS)error{
+    rc:=C.wbd_m0_embedded_go_game_group_qos_set(C.uint64_t(g.handle),C.uint32_t(q.Priority),C.uint32_t(q.Scheduler))
+    if rc!=0{return fmt.Errorf("Game client QoS setup: %d",int(rc))}
     return nil
 }

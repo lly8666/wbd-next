@@ -42,6 +42,7 @@ const SO_BINDTODEVICE:c_int=25;
 const SO_ATTACH_FILTER:c_int=26;
 const SO_RCVBUF:c_int=8;
 const SO_SNDBUF:c_int=7;
+const SO_PRIORITY:c_int=12;
 const SIOCOUTQ:u64=0x5411;
 const SO_TXTIME:c_int=61;
 #[repr(C)]
@@ -232,6 +233,14 @@ impl ScopedRawIpv4Tx {
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
             borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false)
         })
+    }
+    /// Local skb priority only; IP/TCP bytes and EDT are unchanged.
+    /// Linux multiband fq maps 6/0/1 to high/normal/low.
+    pub fn configure_client_priority(&self,priority:u8)->Result<(),RawTxError>{
+        let value:c_int=match priority{1=>1,2=>6,_=>0};
+        let rc=unsafe{setsockopt(self.fd.as_raw_fd(),SOL_SOCKET,SO_PRIORITY,
+            (&value as *const c_int).cast(),std::mem::size_of::<c_int>() as u32)};
+        if rc==0{Ok(())}else{Err(RawTxError::Kernel(errno()))}
     }
     /// Cold explicit EDT candidate on the original owned RAW socket.
     pub fn configure_txtime(&self)->Result<(),RawTxError>{

@@ -14,7 +14,7 @@ use std::sync::mpsc::{self,Receiver,SyncSender};
 // overflowed despite bounded 4-source drain while FEC parity was polled.
 // The native TUN reader already reads up to eight packets per batch.
 const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
-use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,SharedTunSession};
+use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,SharedTunSession,SharedTunPacket};
 use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
 use wbd_platform::linux_packet_preflight::observe_ipv4_route_mtu;
 use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake},ClientOutput as NativeTcpOutput};
@@ -42,6 +42,13 @@ fn unpack_game_sack(packed:u64)->Option<SackRange32>{
 }
 use wbd_platform::r1::StopResult;
 
+enum GameReadySource {
+    Shared(SharedTunPacket,usize),
+    Tcp(Vec<u8>),
+}
+impl GameReadySource{
+    fn ip(&self)->&[u8]{match self{Self::Shared(p,_)=>p.as_slice(),Self::Tcp(p)=>p}}
+}
 struct TxLane{
     key:LaneKey,flow:GoFlow,seq:u64,raw:Arc<ScopedRawIpv4Tx>,
     last_initial_id:Option<u64>
@@ -186,7 +193,7 @@ impl GameKernelOwner{
         peer_persona:PacketPersona,authenticated_client_ip:Option<[u8;4]>,
         shared:&mut SharedTunSession,
         shared_alive:Arc<AtomicBool>,
-        epoch:[u8;16],peer_mss:u16,
+        epoch:[u8;16],peer_mss:u16,qos_priority:u8,qos_small:bool,
     )->Result<Self,()>{
         let n=flows.len();
         if !matches!(n,2|4)||seqs.len()!=n||rx_seqs.len()!=n||generation==0||
@@ -201,8 +208,9 @@ impl GameKernelOwner{
         let mut rx=Vec::with_capacity(n);
         let mut carrier_wire_mtu=usize::MAX;
         for i in 0..n{
-            tx.push(Arc::new(ScopedRawIpv4Tx::open(ifname,ifindex,generation)
-                .map_err(|_|())?));
+            let raw=ScopedRawIpv4Tx::open(ifname,ifindex,generation).map_err(|_|())?;
+            if server{raw.configure_client_priority(qos_priority).map_err(|_|())?;}
+            tx.push(Arc::new(raw));
             let f=flows[i];
             // One cold route observation per original lane; no per-record
             // budget probe and no independent TCP MSS calculation.
@@ -227,6 +235,7 @@ impl GameKernelOwner{
             rx.push(Arc::new(ScopedRawIpv4Rx::open_exact_tuple(
                 ifname,ifindex,generation,exact_rx).map_err(|_|())?));
         }
+        eprintln!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=game{}",server,qos_priority,qos_small,n);
         let stop=Arc::new(AtomicBool::new(false));
         let copied=Arc::new(AtomicU64::new(0));
         let padded_copied_records=Arc::new(AtomicU64::new(0));
@@ -363,6 +372,7 @@ impl GameKernelOwner{
                 let mut shared_ingress:Option<Receiver<OriginalTunIngress>>=None;
                 let mut native_pending=NativeTcpOutput::default();
                 let mut tcp_out=VecDeque::<Vec<u8>>::new();
+                let mut qos_sources=Vec::<GameReadySource>::with_capacity(16);
                 let mut local_gso=(0u64,0u64);
                 let mut native_admitted=0u64;
                 let mut source_admitted=0u64;
@@ -494,13 +504,7 @@ impl GameKernelOwner{
                                 }
                                 if bytes.is_empty(){continue}
                                 if bytes.len()<=inner_mtu{
-                                    observed_offers+=1;
-                                    let sampled=(tx_sample_enabled&&observed_offers%128==0).then(Instant::now);
-                                    let at=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
-                                    let sent=game.offer(bytes,at);
-                                    if let Some(t)=sampled{tx_sample_worker.observe(t.elapsed(),true);}
-                                    if sent.is_ok(){did_business=true;extra_accepted+=u64::from(turn!=0);}
-                                    else{tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                    qos_sources.push(GameReadySource::Shared(packet,turn));
                                 }else{
                                     if !pending_ip_fragments.is_empty(){
                                         wakeup_shared=Some(OriginalTunIngress::Shared(packet));break
@@ -531,12 +535,28 @@ impl GameKernelOwner{
                         }
                     }
                     if native_tcp.finish_middle_turn().is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);break}
-                    tx_shared_burst_worker.fetch_add(extra_accepted,Ordering::Relaxed);
                     // Generated TCP can release an entire window from one ACK. Admit
                     // only an existing source quantum before Game M4/FEC service.
                     // The remaining packets are already-ready, not waiting for ACK or parity.
                     for _ in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
                         let Some(frame)=tcp_out.pop_front()else{break};
+                        qos_sources.push(GameReadySource::Tcp(frame));
+                    }
+                    crate::v4_ingress_fair::schedule_ready(&mut qos_sources,qos_small,|p|crate::v4_ingress_fair::QosReady::from_ip(p.ip()));
+                    for source in qos_sources.drain(..){
+                        let frame=match source{
+                            GameReadySource::Tcp(frame)=>frame,
+                            GameReadySource::Shared(packet,turn)=>{
+                                observed_offers+=1;
+                                let sampled=(tx_sample_enabled&&observed_offers%128==0).then(Instant::now);
+                                let at=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+                                let sent=game.offer(packet.as_slice(),at);
+                                if let Some(t)=sampled{tx_sample_worker.observe(t.elapsed(),true);}
+                                if sent.is_ok(){did_business=true;extra_accepted+=u64::from(turn!=0);}
+                                else{tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                continue
+                            }
+                        };
                         let at=Instant::now();
                         let due=MonoNs(at.duration_since(start).as_nanos().min(u128::from(u64::MAX)) as u64);
                         match game.offer(&frame,due){
@@ -553,6 +573,7 @@ impl GameKernelOwner{
                             }
                         }
                     }
+                    tx_shared_burst_worker.fetch_add(extra_accepted,Ordering::Relaxed);
                     }
                     if did_business{
                         health.on_local_business(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);

@@ -1,0 +1,153 @@
+name: M0 Linux client QoS native
+on:
+  push:
+    branches: [experiment/m0-linux-client-qos]
+    paths:
+      - 'crates/wbd-engine/src/v4_rust_tcp/**'
+      - 'crates/wbd-engine/src/v4_ingress_fair.rs'
+      - 'r0/go_overlay/internal/realityfront/**'
+      - 'tools/m0_plan029_linux_dual_native_build.sh'
+      - 'tests/test_m0_plan029_linux_capability_coverage.py'
+      - 'crates/wbd-codec/src/path_budget.rs'
+      - 'crates/wbd-engine/src/v4_embedded_go.rs'
+      - 'crates/wbd-engine/src/v4_owner_crypto.rs'
+      - 'crates/wbd-engine/src/v4_game_public_kernel.rs'
+      - 'crates/wbd-engine/src/v4_game_lane.rs'
+      - 'r0/go_overlay/internal/v4productcli/game_linux.go'
+      - 'crates/wbd-platform/src/linux_tun_sink.rs'
+      - 'crates/wbd-platform/src/linux_raw_carrier.rs'
+      - 'crates/wbd-platform/src/linux_batch.rs'
+      - 'r0/go_overlay/assembly/manifest-plan020-m0.json'
+      - 'r0/go_overlay/internal/v4productcli/linux.go'
+      - 'tools/m0_dual_rust_tcp_*.py'
+      - 'tools/m0_winxdp_pressure_tcp.py'
+      - 'tools/m0_w2_direct_batch.py'
+      - 'tools/m0_dual_tcp_lane_*.py'
+      - '.github/workflows/qa-m0-linux-client-qos.yml'
+      - '.github/workflows/qa-m0-dual-tcp-arm-linux-parity.yml'
+      - '.github/workflows/qa-m0-dual-tcp-arm-ajja.yml'
+      - '.github/workflows/qa-m0-dual-tcp-arm-jaaj.yml'
+      - 'tools/m0_dual_tcp_arm_linux_parity.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    if: ${{ !contains(github.event.head_commit.message, '[qos-baseline-only]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]'))) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build original product on exact native ISA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dual-tcp-out
+          git rev-parse HEAD | tee dual-tcp-out/source.txt
+          uname -m | tee dual-tcp-out/arch.txt
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          python3 -m py_compile tools/m0_dual_rust_tcp_local.py tools/m0_dual_rust_tcp_app.py tools/m0_dual_tcp_weak_history_60_app.py tools/m0_dual_tcp_lane_smoke.py tools/m0_dual_tcp_lane_udp.py
+          bash tools/m0_plan029_linux_dual_native_build.sh >dual-tcp-build.log 2>&1 || { tail -n 180 dual-tcp-build.log; exit 2; }
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} dual-tcp-out/
+      - name: Native complete Rust TCP core (unchanged complexity limit)
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib qos_ready_tests
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp
+          cargo +1.85.1 test --locked -p wbd-codec --lib path_budget
+          cargo +1.85.1 test --locked -p wbd-platform --lib game_same_scope_reobservation_requires_fresh_route_never_revives_invalid
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib game_native_m4_clock_first_copied_wins
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_fec_native_m4_quanta_control_and_source_fairness_budget
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_plan028_game4_fec_shared_tun_eight_source_turn_fifo_and_cap
+      - name: Retain exact native binary for performance jobs
+        run: |
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dual-tcp-native-build-${{ matrix.arch }}
+          path: bundle.tar
+          if-no-files-found: error
+      - name: Preserve owned evidence
+        if: always()
+        run: |
+          if test -d dual-tcp-out;then
+            sudo find dual-tcp-out -type f \( -name 'install*' -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dual-rust-tcp-normal-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dual-tcp-out/
+            dual-tcp-build.log
+          if-no-files-found: error
+
+  rotation:
+    name: ${{ matrix.case }} continuous TCP and UDP
+    needs: native
+    if: ${{ !contains(github.event.head_commit.message, '[w3-static]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {case: qos-paired-normal, runner: ubuntu-24.04, arch: x86_64, mode: normal, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: qos-paired-game4, runner: ubuntu-24.04-arm, arch: aarch64, mode: game4, mtu: 1460, game_fec: fixed6, fault: '0'}
+          - {case: qos-contention, runner: ubuntu-24.04, arch: x86_64, mode: normal, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: normal, runner: ubuntu-24.04-arm, arch: aarch64, mode: normal, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: fixed6, runner: ubuntu-24.04-arm, arch: aarch64, mode: fec-fixed, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: auto, runner: ubuntu-24.04-arm, arch: aarch64, mode: fec-auto, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: game2-off, runner: ubuntu-24.04-arm, arch: aarch64, mode: game2, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: game2-fixed6, runner: ubuntu-24.04-arm, arch: aarch64, mode: game2, mtu: 1460, game_fec: fixed6, fault: '0'}
+          - {case: game4-off, runner: ubuntu-24.04-arm, arch: aarch64, mode: game4, mtu: 1460, game_fec: 'off', fault: '0'}
+          - {case: game4-fixed6, runner: ubuntu-24.04-arm, arch: aarch64, mode: game4, mtu: 1460, game_fec: fixed6, fault: '0'}
+          - {case: normal-failed-candidate-x86, runner: ubuntu-24.04, arch: x86_64, mode: normal, mtu: 1460, game_fec: 'off', fault: '1'}
+          - {case: game2-failed-candidate, runner: ubuntu-24.04-arm, arch: aarch64, mode: game2, mtu: 1460, game_fec: 'off', fault: '1'}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dual-tcp-native-build-${{ matrix.arch }}
+          path: frozen
+      - name: Verify actual candidate native product
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          mkdir -p linux-plan029-public-bundle dual-tcp-out
+          tar -xf frozen/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; m=json.load(open("linux-plan029-public-bundle/manifest.json")); assert m["source_sha"]==os.environ["GITHUB_SHA"]'
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} dual-tcp-out/
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl tcpdump
+      - name: Actual 60s logical business across original lane transition
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="$GITHUB_SHA" DUAL_TCP_OUT=dual-tcp-out WBD_QOS_SMOKE=1 WBD_QOS_PAIRED="${{ startsWith(matrix.case, 'qos-paired-') && '1' || '0' }}" WBD_QOS_CONTENTION="${{ matrix.case == 'qos-contention' && '1' || '0' }}" DUAL_TCP_MODE_SMOKE="${{ matrix.mode }}" DUAL_TCP_OUTER_MTU="${{ matrix.mtu }}" DUAL_TCP_GAME_FEC="${{ matrix.game_fec }}" DUAL_TCP_CANDIDATE_FAULT="${{ matrix.fault }}" python3 -u tools/m0_dual_tcp_lane_smoke.py
+      - name: Preserve owned evidence
+        if: always()
+        run: |
+          if test -d dual-tcp-out;then
+            sudo find dual-tcp-out -type f \( -name 'install*' -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2592-lane-${{ matrix.case }}
+          path: dual-tcp-out/
+          if-no-files-found: error
+

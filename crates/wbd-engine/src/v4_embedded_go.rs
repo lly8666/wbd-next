@@ -866,6 +866,7 @@ fn plan027_linux_auto_sender_window_real_kernel_census_and_matched_maturity(){
     let _=QualityError::Unknown;
 }
 struct Entry{
+    qos_priority:u8,qos_small:bool,
     generation:u32,
     server_side:bool,
     // Authenticated original TLS server-selected auto-IP /32. One field per
@@ -1037,6 +1038,7 @@ struct Entry{
 // LINK and M1 arena are MOVED to RX; this Entry guards TX/control only.
 #[cfg(feature="fec2_product_record")]
 struct GameGroupNative{
+    qos_priority:u8,qos_small:bool,
     adapter:Arc<Mutex<crate::v4_game_lane::GameAdapter>>,
     handles:Vec<u64>,stopped:bool,stopping:bool,
     original_identity:ColdIdentity,
@@ -1210,7 +1212,7 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
     let arena=Arena::new(generation,slots,2048,128,bytes)
         .map_err(|_|FULL)?;
     r.entries.insert(handle,Arc::new(Mutex::new(Entry{
-        generation,server_side,client_lease_ipv4:None,
+        generation,server_side,client_lease_ipv4:None,qos_priority:0,qos_small:false,
         owner,normal:Some(normal),arena,phase:PH_PREPARED,rx_boundary:handoff.rx_boundary,
         #[cfg(feature="m0_fec2_owner_probe")]
         protected_fec2_features:handoff.negotiated_features,
@@ -3061,7 +3063,7 @@ fn game_group_join_original(handles:&[u64],server:bool)->Result<u64,i32>{
     r.game_groups.insert(group_handle,GameGroupNative{
         adapter:Arc::new(Mutex::new(adapter)),handles:ordered_handles,
         original_identity,
-        stopped:false,stopping:false,outer_repair_enabled:true,
+        stopped:false,stopping:false,outer_repair_enabled:true,qos_priority:0,qos_small:false,
         client_lease_ipv4:client_lease.flatten(),
         #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
             any(target_env="gnu",target_env="musl")))]
@@ -3174,6 +3176,28 @@ pub extern "C" fn wbd_fec_network_game_group_fixed_configure(
     OK
 }
 
+
+
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[no_mangle]
+pub extern "C" fn wbd_m0_embedded_go_client_qos_set(handle:u64,priority:u32,scheduler:u32)->i32{
+    let Ok(cell)=session(handle)else{return UNKNOWN};
+    let Ok(mut e)=cell.lock()else{return BAD_STAGE};
+    if e.phase!=PH_ACTIVE||e.workers.is_some()||priority>2||scheduler>1{return INVALID}
+    e.qos_priority=priority as u8;e.qos_small=scheduler==1;
+    if let Some(sh)=e.shared_tun.as_mut(){sh.qos_small=scheduler==1;}
+    OK
+}
+#[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[no_mangle]
+pub extern "C" fn wbd_m0_embedded_go_game_group_qos_set(group:u64,priority:u32,scheduler:u32)->i32{
+    let Ok(mut r)=registry().lock()else{return BAD_STAGE};
+    let Some(e)=r.game_groups.get_mut(&group)else{return UNKNOWN};
+    if e.drivers.is_some()||priority>2||scheduler>1{return INVALID}
+    e.qos_priority=priority as u8;e.qos_small=scheduler==1;
+    if let Some(sh)=e.shared_tun.as_mut(){sh.qos_small=scheduler==1;}
+    OK
+}
 
 // Original authenticated Linux Normal/off cold opt-in only. On kind2/3 FEC
 // and Game groups caller fails closed; no new wire header or control thread.
@@ -3430,7 +3454,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     g.shared_tun=Some(SharedTunSession{
         router:router_handle,generation,ip,
         alive:Arc::new(AtomicBool::new(true)),sender,
-        receiver:Some(receiver),native_tcp:None,publish_pending:false,
+        receiver:Some(receiver),native_tcp:None,publish_pending:false,qos_small:false,
     });
     OK
 }
@@ -3627,7 +3651,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
         // Server must continue enforcing the peer's authenticated /32
         // on every inbound inner source. TLS/AEAD+PN remain required both ways.
         if e.server{e.client_lease_ipv4}else{None},
-        shared,alive,epoch,e.peer_mss
+        shared,alive,epoch,e.peer_mss,e.qos_priority,e.qos_small
     );
     let Ok(owner)=owner else{return BAD_STAGE};
     e.drivers=Some(owner);
@@ -3638,7 +3662,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
             let Ok(router)=shared_tun_reader(shared.router)else{return BAD_STAGE};
             if router.stop.load(Ordering::Acquire){return BAD_STAGE}
             let Ok(mut routes)=router.routes.lock()else{return BAD_STAGE};
-            let candidate=SharedTunRoute{native_tcp:shared.native_tcp.clone(),flow_fair:true,
+            let candidate=SharedTunRoute{native_tcp:shared.native_tcp.clone(),flow_fair:true,qos_small:shared.qos_small,
                 generation:shared.generation,alive:Arc::clone(&shared.alive),
                 send:shared.sender.clone(),
             };
@@ -3696,7 +3720,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_promote_after_rx(grou
             r.alive.load(Ordering::Acquire)
         ){OK}else{BAD_STAGE}
     }
-    let candidate=SharedTunRoute{native_tcp:shared.native_tcp.clone(),flow_fair:true,
+    let candidate=SharedTunRoute{native_tcp:shared.native_tcp.clone(),flow_fair:true,qos_small:shared.qos_small,
         generation:shared.generation,alive:Arc::clone(&shared.alive),
         send:shared.sender.clone(),
     };
@@ -3735,7 +3759,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_server_promote_after_client_heal
             r.alive.load(Ordering::Acquire)
         ){OK}else{BAD_STAGE}
     }
-    let candidate=SharedTunRoute{native_tcp:shared.native_tcp.clone(),flow_fair:true,
+    let candidate=SharedTunRoute{native_tcp:shared.native_tcp.clone(),flow_fair:true,qos_small:shared.qos_small,
         generation:shared.generation,alive:Arc::clone(&shared.alive),
         send:shared.sender.clone(),
     };
@@ -4514,7 +4538,7 @@ pub(crate) enum OriginalTunIngress{
 #[derive(Clone)]
 struct SharedTunRoute{
     generation:u32,alive:Arc<AtomicBool>,send:SyncSender<OriginalTunIngress>,
-    flow_fair:bool,
+    flow_fair:bool,qos_small:bool,
     native_tcp:Option<Arc<NativeTcpLogical>>,
 }
 impl SharedTunRoute{
@@ -4538,6 +4562,7 @@ struct SharedTunReader{
 }
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 pub(crate) struct SharedTunSession{
+    qos_small:bool,
     router:u64,generation:u32,ip:[u8;4],
     alive:Arc<AtomicBool>,
     sender:SyncSender<OriginalTunIngress>,
@@ -4741,6 +4766,14 @@ fn enqueue_shared_tun<F:FnOnce()->OriginalTunIngress>(
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 use crate::v4_ingress_fair::flow_key as shared_tun_flow_key;
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+fn schedule_shared_qos(q:&mut PendingSharedTunRoute){
+    let small=q.route.qos_small;
+    crate::v4_ingress_fair::schedule_ready(q.packets.make_contiguous(),small,|p|match &p.packet{
+        OriginalTunIngress::Shared(v)=>crate::v4_ingress_fair::QosReady::from_ip(v.as_slice()),
+        _=>crate::v4_ingress_fair::QosReady::from_ip(&[]),
+    });
+}
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 fn shared_tun_flow_victim(q:&PendingSharedTunRoute,incoming:&[u8],bytes:usize)->Option<usize>{
     let key=shared_tun_flow_key(incoming)?;
     let mut keys=[None;SHARED_TUN_PENDING_PER_ROUTE];
@@ -4750,6 +4783,12 @@ fn shared_tun_flow_victim(q:&PendingSharedTunRoute,incoming:&[u8],bytes:usize)->
             _=>None,
         };
     }
+    if q.route.qos_small&&incoming.len()<=256{
+        if let Some(i)=q.packets.iter().enumerate().rev().find_map(|(i,p)|
+            (p.bytes>256&&keys[i]!=Some(key)&&q.queued_bytes-p.bytes+bytes<=SHARED_TUN_PENDING_BYTES_PER_ROUTE).then_some(i)){
+            return Some(i)
+        }
+    }
     let incoming_count=keys.iter().filter(|k|**k==Some(key)).count();
     let mut best_count=incoming_count+1;
     let mut best=None;
@@ -4757,7 +4796,7 @@ fn shared_tun_flow_victim(q:&PendingSharedTunRoute,incoming:&[u8],bytes:usize)->
     // share or an unknown/fragment flow. Same-flow surviving FIFO is intact.
     for (i,k) in keys.iter().enumerate().rev(){
         let Some(k)=k else{continue};
-        if *k==key{continue}
+        if *k==key||(q.route.qos_small&&incoming.len()>256&&q.packets[i].bytes<=256){continue}
         let count=keys.iter().filter(|v|**v==Some(*k)).count();
         if count>best_count&&q.queued_bytes-q.packets[i].bytes+bytes<=SHARED_TUN_PENDING_BYTES_PER_ROUTE{
             best=Some(i);best_count=count;
@@ -4792,6 +4831,7 @@ fn enqueue_shared_tun_flow<F:FnOnce()->OriginalTunIngress>(
         // queue. Drain at most the already-authorized batch (8), ONLY
         // when this lease is near full. The normal empty/partial path
         // still does one attempt; no new capacity, thread, wait or crypto.
+        if q.route.flow_fair{schedule_shared_qos(q);}
         let urgent=q.packets.len()>=SHARED_TUN_PENDING_PER_ROUTE-2;
         let quota=if urgent{SHARED_TUN_DRAIN_PER_ROUTE}else{1};
         for _ in 0..quota{
@@ -4891,13 +4931,14 @@ fn flush_shared_tun(pending:&mut HashMap<[u8;4],PendingSharedTunRoute>)
         d.retired+=q.packets.len() as u64;false
     });
     for q in pending.values_mut(){
-        while q.packets.front().is_some_and(|p|
-            now.saturating_duration_since(p.queued_at)>=SHARED_TUN_PENDING_MAX_AGE){
-            if let Some(old)=q.packets.pop_front(){
-                q.queued_bytes=q.queued_bytes.saturating_sub(old.bytes);
-                d.expired+=1;
-            }
-        }
+        // QoS may reorder independent flows; age still belongs to each packet.
+        let queued_bytes=&mut q.queued_bytes;
+        q.packets.retain(|p|{
+            if now.saturating_duration_since(p.queued_at)>=SHARED_TUN_PENDING_MAX_AGE{
+                *queued_bytes-=p.bytes;d.expired+=1;false
+            }else{true}
+        });
+        if q.route.flow_fair{schedule_shared_qos(q);}
         // A recovered receiver may free a whole TUN batch per turn. Drain up
         // to one batch for this lease, with a shared cap for all leases.
         // Full is a cold backpressure signal: stop this lease immediately.
@@ -4951,7 +4992,7 @@ fn m0_plan028_game_server_b_preserves_a_until_authenticated_client_cold_m4(){
     let alive_b=Arc::new(AtomicBool::new(true));
     let ip=[10,66,0,194];
     let mut routes=HashMap::new();
-    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,
+    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:17,alive:Arc::clone(&alive_a),send:atx,
     }));
     // Group B local TLS/native M4 starts; neither its own first TX
@@ -4961,7 +5002,7 @@ fn m0_plan028_game_server_b_preserves_a_until_authenticated_client_cold_m4(){
     client.record_batch(100,0,None);
     assert!(!client.has_verified_peer_health());
     assert!(!shared_route_promote_authenticated_client(&mut routes,ip,
-        SharedTunRoute{native_tcp:None,flow_fair:false,generation:18,alive:Arc::clone(&alive_b),send:btx.clone()},
+        SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:18,alive:Arc::clone(&alive_b),send:btx.clone()},
         u64::from(client.has_verified_peer_health())));
     assert_eq!(routes[&ip].generation,17);
     assert!(alive_a.load(Ordering::Acquire));
@@ -4970,7 +5011,7 @@ fn m0_plan028_game_server_b_preserves_a_until_authenticated_client_cold_m4(){
     client.record_batch(120,0,Some((120,0)));
     assert!(client.has_verified_peer_health());
     assert!(shared_route_promote_authenticated_client(&mut routes,ip,
-        SharedTunRoute{native_tcp:None,flow_fair:false,generation:18,alive:Arc::clone(&alive_b),send:btx},
+        SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:18,alive:Arc::clone(&alive_b),send:btx},
         u64::from(client.has_verified_peer_health())));
     assert_eq!(routes[&ip].generation,18);
     assert!(alive_a.load(Ordering::Acquire));
@@ -4990,13 +5031,13 @@ fn m0_plan028_normal_client_no_revocation_until_authenticated_reverse_m4(){
     let next_live=Arc::new(AtomicBool::new(true));
     let ip=[0u8;4];
     let mut routes=HashMap::new();
-    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,
+    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:24,alive:Arc::clone(&old_live),send:old_tx.clone(),
     }));
     assert!(shared_route_defer_live_replacement(&routes,ip,25));
     assert!(!shared_route_defer_live_replacement(&routes,ip,24));
     assert!(!shared_route_promote_authenticated_client(
-        &mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,
+        &mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
             generation:25,alive:Arc::clone(&next_live),send:new_tx.clone(),
         },0
     ));
@@ -5016,7 +5057,7 @@ fn m0_plan028_normal_client_no_revocation_until_authenticated_reverse_m4(){
     assert!(verified.has_verified_peer_health());
     let confirmed=Arc::new(AtomicBool::new(true));
     assert!(shared_route_promote_authenticated_client(
-        &mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,
+        &mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
             generation:26,alive:Arc::clone(&confirmed),send:new_tx,
         },u64::from(verified.has_verified_peer_health())
     ));
@@ -5037,12 +5078,12 @@ fn m0_plan028_server_b_waits_real_client_cold_health_before_replacing_a(){
     let old_live=Arc::new(AtomicBool::new(true));
     let new_live=Arc::new(AtomicBool::new(true));
     let mut routes=HashMap::new();
-    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,
+    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:7,alive:Arc::clone(&old_live),send:old_tx,
     }));
     assert!(shared_route_defer_live_replacement(&routes,ip,8));
     let evidence=crate::v4_native_health::AuthenticatedActivity::default();
-    let b=SharedTunRoute{native_tcp:None,flow_fair:false,
+    let b=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:8,alive:Arc::clone(&new_live),send:new_tx,
     };
     // B's local TLS/RAW Start without client B's M4 response cannot
@@ -5078,12 +5119,12 @@ fn m0_plan028_old_exact_m4_stop_after_route_promotion_preserves_one_tun_owner(){
     let old_live=Arc::new(AtomicBool::new(true));
     let new_live=Arc::new(AtomicBool::new(true));
     let mut routes=HashMap::new();
-    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,
+    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:41,alive:Arc::clone(&old_live),send:old_tx,
     }));
     // This is already owned by the old original M4 prior to handoff.
     assert!(routes[&ip].send.try_send(make(41)).is_ok());
-    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,
+    assert!(shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:42,alive:Arc::clone(&new_live),send:new_tx,
     }));
     assert_eq!(routes.len(),1);
@@ -5108,7 +5149,7 @@ fn m0_plan028_old_exact_m4_stop_after_route_promotion_preserves_one_tun_owner(){
     assert!(new_live.load(Ordering::Acquire));
     let (late,_late_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
     let stale=Arc::new(AtomicBool::new(true));
-    assert!(!shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,
+    assert!(!shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:41,alive:Arc::clone(&stale),send:late,
     }));
     assert!(!stale.load(Ordering::Acquire));
@@ -5129,8 +5170,8 @@ fn m0_plan028_shared_tun_full_a_keeps_b_and_bounded_drop(){
     assert!(a_tx.try_send(packet(0)).is_ok());
     let a=Arc::new(AtomicBool::new(true));
     let b=Arc::new(AtomicBool::new(true));
-    let ra=SharedTunRoute{native_tcp:None,flow_fair:false,generation:10,alive:Arc::clone(&a),send:a_tx};
-    let rb=SharedTunRoute{native_tcp:None,flow_fair:false,generation:20,alive:Arc::clone(&b),send:b_tx};
+    let ra=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:10,alive:Arc::clone(&a),send:a_tx};
+    let rb=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:20,alive:Arc::clone(&b),send:b_tx};
     let ka=[10,66,0,1];let kb=[10,66,0,2];
     let mut pending=HashMap::new();
     assert_eq!(enqueue_shared_tun(&mut pending,ka,ra.clone(),1,||packet(1)).backpressure,1);
@@ -5155,7 +5196,7 @@ fn m0_plan028_shared_tun_full_a_keeps_b_and_bounded_drop(){
     assert_eq!(flush_shared_tun(&mut pending).retired,(SHARED_TUN_PENDING_PER_ROUTE-1) as u64);
     assert!(pending.is_empty());
     let (new_tx,new_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
-    let newer=SharedTunRoute{native_tcp:None,flow_fair:false,
+    let newer=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:11,alive:Arc::new(AtomicBool::new(true)),send:new_tx,
     };
     assert_eq!(enqueue_shared_tun(&mut pending,ka,newer,1,||packet(101)).delivered,1);
@@ -5173,7 +5214,7 @@ fn m0_plan028_shared_tun_partial_backlog_eager_oldest_fifo_before_full(){
     });
     let (tx,rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
     tx.try_send(packet(0)).unwrap();
-    let route=SharedTunRoute{native_tcp:None,flow_fair:false,generation:101,
+    let route=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:101,
         alive:Arc::new(AtomicBool::new(true)),send:tx};
     let key=[10,66,0,101];let mut pending=HashMap::new();
     let first=enqueue_shared_tun(&mut pending,key,route.clone(),1,||packet(1));
@@ -5217,7 +5258,7 @@ fn m0_plan028_full_lease_opportunistic_oldest_drain_before_drop(){
     });
     let (tx,rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
     tx.try_send(packet(0)).unwrap();
-    let route=SharedTunRoute{native_tcp:None,flow_fair:false,
+    let route=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:20,alive:Arc::new(AtomicBool::new(true)),send:tx,
     };
     let key=[10,66,0,42];let mut pending=HashMap::new();
@@ -5265,10 +5306,10 @@ fn m0_plan028_shared_tun_a_recovers_b_continuous_backlog_drain(){
     let (b_tx,b_rx)=mpsc::sync_channel::<OriginalTunIngress>(8);
     for n in 0..8{a_tx.try_send(packet(n)).unwrap();}
     let ka=[10,66,0,1];let kb=[10,66,0,2];
-    let ra=SharedTunRoute{native_tcp:None,flow_fair:false,
+    let ra=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:10,alive:Arc::new(AtomicBool::new(true)),send:a_tx,
     };
-    let rb=SharedTunRoute{native_tcp:None,flow_fair:false,
+    let rb=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:20,alive:Arc::new(AtomicBool::new(true)),send:b_tx,
     };
     let mut pending=HashMap::new();
@@ -5346,8 +5387,8 @@ fn m0_plan028_h1461_peak75_urgent_fifo_drain_without_larger_queue(){
     for i in 0..8{a_tx.try_send(packet(i)).unwrap();}
     let (ka,kb)=([10,66,0,2],[10,66,0,3]);
     let (ra,rb)=(
-        SharedTunRoute{native_tcp:None,flow_fair:false,generation:10,alive:a_live,send:a_tx},
-        SharedTunRoute{native_tcp:None,flow_fair:false,generation:20,alive:b_live,send:b_tx},
+        SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:10,alive:a_live,send:a_tx},
+        SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:20,alive:b_live,send:b_tx},
     );
     let mut pending=HashMap::new();
     for i in 8..16{
@@ -5404,8 +5445,8 @@ fn m0_plan028_shared_tun_precopy_4096_a_b_fair_age_bytes(){
     let (a_send,_a_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
     let (b_send,b_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
     assert!(a_send.try_send(packet(0,1)).is_ok());
-    let ra=SharedTunRoute{native_tcp:None,flow_fair:false,generation:10,alive:Arc::new(AtomicBool::new(true)),send:a_send};
-    let rb=SharedTunRoute{native_tcp:None,flow_fair:false,generation:20,alive:Arc::new(AtomicBool::new(true)),send:b_send};
+    let ra=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:10,alive:Arc::new(AtomicBool::new(true)),send:a_send};
+    let rb=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:20,alive:Arc::new(AtomicBool::new(true)),send:b_send};
     let ka=[10,66,0,1];let kb=[10,66,0,2];
     let mut pending=HashMap::new();
     let made=std::cell::Cell::new(0u64);
@@ -5442,7 +5483,7 @@ fn m0_plan028_shared_tun_precopy_4096_a_b_fair_age_bytes(){
     let (large_send,_large_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
     assert!(large_send.try_send(packet(0,1)).is_ok());
     let large=[10,66,0,3];
-    let largeroute=SharedTunRoute{native_tcp:None,flow_fair:false,
+    let largeroute=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:30,alive:Arc::new(AtomicBool::new(true)),send:large_send,
     };
     assert_eq!(enqueue_shared_tun(&mut pending,large,largeroute.clone(),40*1024,
@@ -5466,10 +5507,10 @@ fn m0_plan028_shared_tun_real_generation_scope_and_sibling_fence(){
     let ip_a=[10,66,0,154];
     let ip_b=[10,66,0,155];
     let mut routes=HashMap::<[u8;4],SharedTunRoute>::new();
-    shared_route_publish(&mut routes,ip_a,SharedTunRoute{native_tcp:None,flow_fair:false,
+    shared_route_publish(&mut routes,ip_a,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:10,alive:Arc::clone(&a),send:a_send,
     });
-    shared_route_publish(&mut routes,ip_b,SharedTunRoute{native_tcp:None,flow_fair:false,
+    shared_route_publish(&mut routes,ip_b,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:20,alive:Arc::clone(&b),send:b_send,
     });
     assert_eq!(routes.len(),2);
@@ -5477,7 +5518,7 @@ fn m0_plan028_shared_tun_real_generation_scope_and_sibling_fence(){
     // share one ingress channel or Rust generation.
     assert_eq!(routes[&ip_a].generation,10);
     assert_eq!(routes[&ip_b].generation,20);
-    shared_route_publish(&mut routes,ip_a,SharedTunRoute{native_tcp:None,flow_fair:false,
+    shared_route_publish(&mut routes,ip_a,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:11,alive:Arc::clone(&new),send:new_send,
     });
     assert!(a.load(Ordering::Acquire));
@@ -5501,7 +5542,7 @@ fn m0_plan028_client_shared_tun_default_generation_fence(){
     let a=Arc::new(AtomicBool::new(true));
     let b=Arc::new(AtomicBool::new(true));
     let default=[0u8;4];
-    shared_route_publish(&mut routes,default,SharedTunRoute{native_tcp:None,flow_fair:false,
+    shared_route_publish(&mut routes,default,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:1,alive:Arc::clone(&a),send:a_send,
     });
     for destination in [[10,66,0,1],[8,8,8,8],[192,168,1,200]]{
@@ -5509,7 +5550,7 @@ fn m0_plan028_client_shared_tun_default_generation_fence(){
             .expect("verified client default route");
         assert_eq!(selected.generation,1);
     }
-    shared_route_publish(&mut routes,default,SharedTunRoute{native_tcp:None,flow_fair:false,
+    shared_route_publish(&mut routes,default,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:2,alive:Arc::clone(&b),send:b_send,
     });
     assert!(a.load(Ordering::Acquire));
@@ -5535,14 +5576,14 @@ fn m0_plan028_game_groups_share_one_tun_lease_routes_and_exact_stop(){
     let a1=Arc::new(AtomicBool::new(true));
     let b1=Arc::new(AtomicBool::new(true));
     let a2=Arc::new(AtomicBool::new(true));
-    shared_route_publish(&mut routes,a,SharedTunRoute{native_tcp:None,flow_fair:false,
+    shared_route_publish(&mut routes,a,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:10,alive:Arc::clone(&a1),send:a1tx,
     });
-    shared_route_publish(&mut routes,b,SharedTunRoute{native_tcp:None,flow_fair:false,
+    shared_route_publish(&mut routes,b,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:20,alive:Arc::clone(&b1),send:btx,
     });
     assert_eq!(routes.len(),2);
-    shared_route_publish(&mut routes,a,SharedTunRoute{native_tcp:None,flow_fair:false,
+    shared_route_publish(&mut routes,a,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:30,alive:Arc::clone(&a2),send:a2tx,
     });
     assert!(a1.load(Ordering::Acquire));
@@ -5555,7 +5596,7 @@ fn m0_plan028_game_groups_share_one_tun_lease_routes_and_exact_stop(){
     // A late old group cannot overtake the protected newer lease owner.
     let (late_tx,_late_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
     let late=Arc::new(AtomicBool::new(true));
-    assert!(!shared_route_publish(&mut routes,a,SharedTunRoute{native_tcp:None,flow_fair:false,
+    assert!(!shared_route_publish(&mut routes,a,SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,
         generation:10,alive:Arc::clone(&late),send:late_tx,
     }));
     assert!(!late.load(Ordering::Acquire));
@@ -5600,7 +5641,7 @@ fn h2372_shared_tun_flow_fair_full_only_preserves_fifo_and_equal_share(){
     }
     let (send,_recv)=mpsc::sync_channel::<OriginalTunIngress>(0);
     let (recycle,_buffers)=mpsc::sync_channel::<Vec<u8>>(16);
-    let route=SharedTunRoute{native_tcp:None,flow_fair:false,generation:1,alive:Arc::new(AtomicBool::new(true)),send};
+    let route=SharedTunRoute{native_tcp:None,flow_fair:false,qos_small:false,generation:1,alive:Arc::new(AtomicBool::new(true)),send};
     let key=[10,0,0,2];let mut pending=HashMap::new();
     for i in 0..8{
         let ip=datagram(1000+u16::from(i/2),6,i);
@@ -5834,7 +5875,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     e.shared_tun=Some(SharedTunSession{
         router:router_handle,generation:e.generation,ip,
         alive:Arc::new(AtomicBool::new(true)),
-        sender,receiver:Some(receiver),native_tcp:None,publish_pending:false,
+        sender,receiver:Some(receiver),native_tcp:None,publish_pending:false,qos_small:false,
     });
     // Cold bind itself is not active authority. The exact native loop's
     // successful startup publishes this mapping atomically. Server uses
@@ -7357,6 +7398,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 let fresh=ScopedRawIpv4Tx::open(ifname,ifindex,e.generation)
                     .map_err(|_|INVALID)?;
                 if native_edt_owner.is_some(){fresh.configure_txtime().map_err(|_|INVALID)?;}
+                if e.server_side{fresh.configure_client_priority(e.qos_priority).map_err(|_|INVALID)?;}
                 let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
                 // One unique active TX loop: no asynchronous kernel data
                 // loan may remain when the old FD is retired. Failure keeps
@@ -7390,6 +7432,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         // Shared/native TCP ingress has already loaned up to 32 sources.
         // Apply the same existing FEC source budget at the actual seal turn;
         // excess unsealed loans stay in the original pending FIFO.
+        crate::v4_ingress_fair::schedule_ready(pending,e.qos_small,|p|{
+            let n=p.1;crate::v4_ingress_fair::QosReady::from_ip(&p.0.writable()[14..14+n])
+        });
         let turn_sources=pending.len().min(read_cap);
         for (_source_index,(mut slab,n)) in pending.drain(..turn_sources).enumerate(){
             if stop.load(Ordering::Acquire){failed=true;break}
@@ -8382,6 +8427,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         e.raw_tx=Some(Arc::new(tx));
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
+    if e.server_side&&e.raw_tx.as_ref().unwrap().configure_client_priority(e.qos_priority).is_err(){return INVALID}
+    eprintln!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=normal",e.server_side,e.qos_priority,e.qos_small);
     // Explicit paired Normal/fixed FEC research entry, with the existing shared TUN.
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
     let native_edt_mode=if dual_tcp{match std::env::var_os("WBD_M0_NATIVE_EDT").as_deref().and_then(|s|s.to_str()){
@@ -9662,7 +9709,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let Ok(router)=shared_tun_reader(sh.router)else{return BAD_STAGE};
             if router.stop.load(Ordering::Acquire){return BAD_STAGE}
             let Ok(mut routes)=router.routes.lock()else{return BAD_STAGE};
-            let new=SharedTunRoute{native_tcp:sh.native_tcp.clone(),flow_fair,
+            let new=SharedTunRoute{native_tcp:sh.native_tcp.clone(),flow_fair,qos_small:sh.qos_small,
                 generation:sh.generation,alive:Arc::clone(&sh.alive),
                 send:sh.sender.clone(),
             };
@@ -9737,7 +9784,7 @@ pub extern "C" fn wbd_m0_embedded_go_client_shared_tun_promote_after_rx(handle:u
             r.alive.load(Ordering::Acquire)
         ){OK}else{BAD_STAGE}
     }
-    let candidate=SharedTunRoute{native_tcp:sh.native_tcp.clone(),flow_fair,
+    let candidate=SharedTunRoute{native_tcp:sh.native_tcp.clone(),flow_fair,qos_small:sh.qos_small,
         generation:sh.generation,alive:Arc::clone(&sh.alive),
         send:sh.sender.clone(),
     };
@@ -9777,7 +9824,7 @@ pub extern "C" fn wbd_m0_embedded_go_server_shared_tun_promote_after_rx(handle:u
             r.alive.load(Ordering::Acquire)
         ){OK}else{BAD_STAGE}
     }
-    let next=SharedTunRoute{native_tcp:sh.native_tcp.clone(),flow_fair:true,
+    let next=SharedTunRoute{native_tcp:sh.native_tcp.clone(),flow_fair:true,qos_small:sh.qos_small,
         generation:sh.generation,alive:Arc::clone(&sh.alive),
         send:sh.sender.clone(),
     };

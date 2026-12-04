@@ -18,6 +18,7 @@ import (
     "github.com/lly8666/wobuzhidao/internal/faketcp"
 )
 type V4LinuxClientProductConfig struct {
+    QoS ClientQoS
     NetworkInterface string
     NetworkIfIndex uint32
     Tun *os.File
@@ -100,7 +101,7 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
     session,err:=EstablishClientV4(ctx,conn,cfg,V4ClientOptions{
         DataPlaneReady:true,fec2Product:v4ProductFecEnabled(mode),
         NormalFec:normalProfile,
-        StartupPadding:p.cfg.StartupPaddingMode,
+        StartupPadding:p.cfg.StartupPaddingMode,QoS:p.cfg.QoS,
     })
     if err!=nil{return nil,err}
     cold,err:=session.ColdSnapshot()
@@ -167,6 +168,7 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
         err=bridge.configureNormalStartupPadding(cold.StartupPaddingMode(),p.cfg.OuterIPMTU)
     }
     if err==nil{err=bridge.armOriginalPublicM2Feedback(0)} // public Linux client always expects original Legacy peer
+    if err==nil{err=bridge.configureClientQoS(cold.QoS())}
     if err==nil{err=bridge.startRustOwnerLoop(p.cfg.NetworkIfIndex)}
     if err!=nil{
         shutdown:=p.closeLocked()

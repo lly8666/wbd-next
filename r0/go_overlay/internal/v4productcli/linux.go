@@ -110,6 +110,8 @@ type config struct{
     mixedModes bool
     gameFecEnabled bool
     gameFecProfile uint8
+    qos realityfront.ClientQoS
+    qosEgressFq bool
     startupPaddingMode uint8 // client V2 Normal/FEC/Game cold: 0 off, 1 TLS, 2 flows; server CLI not authority
     game4CopyStagger bool
     game4CopyWideStagger bool
@@ -225,6 +227,9 @@ func parse(role string,args []string)(config,error){
     profile:=flags.Uint("fec-profile",1,"FEC2 profile 0..6 for normal fixed; auto uses strong startup")
     cipherName:=flags.String("record-cipher","chacha20-poly1305","client authenticated V4 record AEAD: chacha20-poly1305, aes-128-gcm or aes-256-gcm")
     gameFec:=flags.String("game-fec","off","Game2/4 inner fixed FEC: off or fixed0..fixed6; BOTH authenticated endpoints must match; no Game Auto")
+    clientPriority:=flags.String("client-priority","normal","client: low|normal|high, server follows declaration")
+    packetScheduler:=flags.String("packet-scheduler","flow-fair","client: flow-fair|small-strict, both endpoints use selected ready scheduler")
+    qosEgressFq:=flags.Bool("qos-egress-fq",false,"server: install multiband fq once on the specified dedicated raw interface; otherwise use existing qdisc")
     startupPadding:=flags.String("startup-padding","off","Client requests off|tls|flows inside protected TLS admission; server follows verified per-session choice; fixed parity never padded")
     game4Copy:=flags.String("game4-copy-schedule","","Game4 default stagger-4-50-140; explicit stagger-4-20-60 legacy fallback or immediate rollback; Game2 unchanged")
     outerRepair:=flags.String("outer-repair","on","outer DATA retransmission on|off; FEC parity and actual receipt feedback remain enabled")
@@ -237,6 +242,9 @@ func parse(role string,args []string)(config,error){
     tunFqRate:=flags.Int("tun-fq-maxrate-mbps",0,"owned Linux TUN per-flow fq maxrate Mbps: default 0 (H2586); 600 historical comparison")
     tunTxQLen:=flags.Int("tun-txqlen-packets",2048,"owned original Linux TUN TX queue: 2048 bounded default, 500 explicit rollback")
     if err:=flags.Parse(args);err!=nil{return c,err}
+    switch *clientPriority{case "normal":case "low":c.qos.Priority=1;case "high":c.qos.Priority=2;default:return c,fmt.Errorf("invalid client-priority")}
+    switch *packetScheduler{case "flow-fair":case "small-strict":c.qos.Scheduler=1;default:return c,fmt.Errorf("invalid packet-scheduler")}
+    c.qosEgressFq=*qosEgressFq&&role=="server"
     if *proxyCC!="" {if role!="server"||*proxyPort<1024||*proxyPort>65535||len(*proxyCC)>15{return c,fmt.Errorf("invalid server TCP proxy configuration")}; c.tcpProxyCC=*proxyCC; c.tcpProxyPort=*proxyPort}
     modeGiven,autoGiven:=false,false
     flags.Visit(func(f *flag.Flag){if f.Name=="mode"{modeGiven=true};if f.Name=="auto-ip"{autoGiven=true}})
@@ -913,6 +921,10 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     }
     iface,err:=net.InterfaceByName(cfg.rawInterface)
     if err!=nil{return err}
+    if cfg.qosEgressFq{
+        if out,e:=exec.Command("tc","qdisc","replace","dev",cfg.rawInterface,"root","fq").CombinedOutput();e!=nil{return fmt.Errorf("install egress fq: %w: %s",e,out)}
+        log.Printf("WBD_QOS_EGRESS_FQ interface=%s",cfg.rawInterface)
+    }
     if role=="server"&&cfg.localIP.IsUnspecified(){
         addresses,e:=iface.Addrs()
         if e!=nil{return fmt.Errorf("inspect server raw-interface IPv4: %w",e)}
@@ -1460,7 +1472,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
             ConfigureTunnelMTU:configureTunnelMTU(c,tun),
             ConfigureLeaseIPv4:applyLease,
             FECMode:c.fecMode,FECProfile:c.fecProfile,DisableOuterRepair:c.disableOuterRepair,
-            StartupPaddingMode:c.startupPaddingMode,OuterIPMTU:c.outerMTU,
+            StartupPaddingMode:c.startupPaddingMode,OuterIPMTU:c.outerMTU,QoS:c.qos,
         })
     if err!=nil{return err}
     cfg:=realityfront.ClientAdmissionConfig{
