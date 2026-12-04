@@ -846,24 +846,24 @@ jobs:
         if: always()
         with: {name: "${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && 'h2712' || 'h2711' }}-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
   maximum-fec-quality-abba:
-    if: ${{ contains(github.event.head_commit.message, '[fec-quality-empty-slow]') && needs.native.result == 'success' }}
+    if: ${{ contains(github.event.head_commit.message, '[fec-quality-matched-gap]') && needs.native.result == 'success' }}
     needs: native
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
-    name: H2730 fast-bound model Auto P2 clean-GE20-clean ABBA
+    name: H2731 matched evidence Auto P2 clean-GE20-clean ABBA
     env:
       GH_TOKEN: ${{ github.token }}
-      FROZEN_SOURCE: '2940acaf0810def9aae7ddb58c65bb5e6eea8ee5'
+      FROZEN_SOURCE: '2f0ed27f712d15f6150e08054f23e670116a8e2b'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: dual-tcp-native-build-aarch64, path: new-candidate}
-      - name: Download exact H2729 native product
+      - name: Download exact H2730 native product
         run: |
           set -euo pipefail
-          test "$(gh run view 47307745530 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$FROZEN_SOURCE"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47307745530/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')" = 15827034816
-          gh run download 47307745530 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D candidate
+          test "$(gh run view 47329198194 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$FROZEN_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47329198194/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')" = 15839765846
+          gh run download 47329198194 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D candidate
           test "$(uname -m)" = aarch64
           mkdir -p linux-pipeline dual-tcp-out
           tar -xf candidate/bundle.tar -C linux-pipeline
@@ -888,4 +888,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: h2730-auto-fast-model-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: h2731-auto-matched-gap-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}

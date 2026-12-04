@@ -487,3 +487,58 @@ func TestF2ControlH2730EmptySlowDoesNotForceMaximum(t *testing.T) {
         })
     }
 }
+
+// H2730 recovery: matched zero-definite-loss cohorts occasionally have
+// <90% coverage or no fast report. A timer poll is not adverse evidence.
+func TestF2ControlH2731PartialPollPausesOnly(t *testing.T) {
+    cfg:=f2Config("mature-gap",FecV2C2S,FecV2Auto,FecV2Conservative)
+    state,_,err:=FecV2Step(cfg,FecV2State{},FecV2Snapshot{},0)
+    if err!=nil {t.Fatal(err)}
+    stepped:=false
+    for i:=1;i<=16;i++ {
+        at:=time.Duration(i*2)*time.Second
+        snap:=f2Snapshot("mature-gap",FecV2C2S,at,0,0)
+        partial:=i%3==2
+        if partial {
+            if i%2==0 {snap.Fast=FecV2Window{}} else {
+                snap.Fast=FecV2Window{FirstSent:580,Observed:420,Unknown:160}
+            }
+        }
+        before:=state
+        next,intent,e:=FecV2Step(cfg,state,snap,at)
+        if e!=nil {t.Fatal(e)}
+        if partial && (intent.Send || intent.Validity!=FecV2Unknown ||
+            next.DownSources!=before.DownSources || next.DownSince!=before.DownSince ||
+            next.DownLastValid!=before.DownLastValid) {
+            t.Fatalf("partial poll counted or erased proof: %+v %+v",next,intent)
+        }
+        if intent.Send {
+            if i!=16 || intent.Profile!=FecV2High {t.Fatal(intent)}
+            stepped=true
+        }
+        state=next
+    }
+    if !stepped {t.Fatal("genuine low-loss sequence could not lower")}
+}
+func TestF2ControlH2731PartialContradictionClears(t *testing.T) {
+    cfg:=f2Config("gap-loss",FecV2C2S,FecV2Auto,FecV2Conservative)
+    for _,fault:=range []string{"loss","slow-loss","censored","long-gap","missing-feedback","host"} {
+        t.Run(fault,func(t *testing.T){
+            state,_,_:=FecV2Step(cfg,FecV2State{},FecV2Snapshot{},0)
+            state,_,_ = FecV2Step(cfg,state,f2Snapshot("gap-loss",FecV2C2S,2*time.Second,0,0),2*time.Second)
+            at:=4*time.Second
+            snap:=f2Snapshot("gap-loss",FecV2C2S,at,0,0)
+            snap.Fast=FecV2Window{FirstSent:580,Observed:420,Unknown:160}
+            switch fault {
+            case "loss": snap.Fast.Missing=1
+            case "slow-loss": snap.Slow.Missing=1
+            case "censored": snap.Fast.Unknown=159;snap.Fast.Censored=1
+            case "long-gap": at=10*time.Second;snap.At=at
+            case "missing-feedback": snap.Validity=FecV2Unknown
+            case "host": snap.HostDrops=1
+            }
+            next,intent,e:=FecV2Step(cfg,state,snap,at)
+            if e!=nil || intent.Send || next.DownSources!=0 || next.DownSince!=0 {t.Fatal(fault,next,intent,e)}
+        })
+    }
+}
