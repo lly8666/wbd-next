@@ -846,39 +846,29 @@ jobs:
         if: always()
         with: {name: "${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && 'h2712' || 'h2711' }}-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
   maximum-fec-quality-abba:
-    if: ${{ contains(github.event.head_commit.message, '[fec-quality-matched-gap]') && needs.native.result == 'success' }}
+    if: ${{ contains(github.event.head_commit.message, '[fec-quality-fixed-value]') && needs.native.result == 'success' }}
     needs: native
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
-    name: H2731 matched evidence Auto P2 clean-GE20-clean ABBA
-    env:
-      GH_TOKEN: ${{ github.token }}
-      FROZEN_SOURCE: '2f0ed27f712d15f6150e08054f23e670116a8e2b'
+    name: H2732 same product Auto vs Fixed Strong P2 dynamic ABBA
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: dual-tcp-native-build-aarch64, path: new-candidate}
-      - name: Download exact H2730 native product
+        with: {name: dual-tcp-native-build-aarch64, path: candidate}
+      - name: Same native SOURCE and binary for both modes
         run: |
           set -euo pipefail
-          test "$(gh run view 47329198194 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$FROZEN_SOURCE"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47329198194/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')" = 15839765846
-          gh run download 47329198194 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D candidate
           test "$(uname -m)" = aarch64
           mkdir -p linux-pipeline dual-tcp-out
           tar -xf candidate/bundle.tar -C linux-pipeline
           (cd linux-pipeline && sha256sum -c SHA256SUMS)
-          mkdir -p linux-new
-          tar -xf new-candidate/bundle.tar -C linux-new
-          (cd linux-new && sha256sum -c SHA256SUMS)
-          python3 -c 'import json,os; a=json.load(open("linux-new/manifest.json")); assert a["source_sha"]==os.environ["GITHUB_SHA"] and a["architecture"]=="aarch64"'
-          python3 -c 'import json,os; a=json.load(open("linux-pipeline/manifest.json")); assert a["source_sha"]==os.environ["FROZEN_SOURCE"] and a["architecture"]=="aarch64"'
+          python3 -c 'import json,os; m=json.load(open("linux-pipeline/manifest.json")); assert m["source_sha"]==os.environ["GITHUB_SHA"] and m["architecture"]=="aarch64"'
           python3 -m py_compile tools/m0_dual_tcp_symmetric_matrix.py
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
-      - name: Same native host sequential ABBA actual business
+      - name: Same host Auto Fixed Fixed Auto actual business
         run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$FROZEN_SOURCE" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_FEC_PIPELINE_REUSE_ABBA=1 DUAL_PIPELINE_BASELINE_BUNDLE="$PWD/linux-pipeline" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="4,4" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-new" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=auto DUAL_MATRIX_REFERENCE_MODE=auto DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=auto-dynamic DUAL_FEC_QUALITY_DEPTHS="2,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=300 WBD_W3_STRESS_TCP_MBPS=25 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="5,5" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_REFERENCE_MODE=auto DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=auto-dynamic DUAL_FEC_QUALITY_DEPTHS="2,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=300 WBD_W3_STRESS_TCP_MBPS=25 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - name: Preserve business receipts
         if: always()
         run: |
@@ -888,4 +878,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: h2731-auto-matched-gap-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: h2732-auto-fixed-strong-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}

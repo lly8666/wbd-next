@@ -71,10 +71,10 @@ def main():
     if pipeline:assert pipeline in (1,2) and platform and mode in ("fixed","auto") and rotation and not rotate and direction=="duplex" and (quality or loss==20)
     cold_ab=os.environ.get("DUAL_FEC_COLD_SNDBUF_AB")=="1"
     if cold_ab:assert quality=="cap-ge20-high" and not reuse and depths==(0,0) and profiles==(4,4)
-    if quality:assert pipeline and len(depths)==2 and (reuse or depths[0]!=depths[1] or profiles[0]!=profiles[1] or cold_ab)
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
+    if quality:assert pipeline and len(depths)==2 and (reuse or depths[0]!=depths[1] or profiles[0]!=profiles[1] or cold_ab or reference_mode!=candidate_mode)
     auto_reference=reference_mode=="auto" and bool(pipeline)
     outer_profile=bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
     o=h.O;rows=[]
@@ -267,7 +267,7 @@ def main():
                 start=time.monotonic()
                 if quality=="auto-dynamic":
                     assert seconds==300 and loss==20
-                    damage_edges.append({"target_s":0,"loss":0,"monotonic_ns":time.monotonic_ns(),"wall_ns":time.time_ns(),"qdisc":qdisc()})
+                    damage_edges.append({"target_s":0,"loss":0,"monotonic_ns":time.monotonic_ns(),"wall_ns":time.time_ns(),"qdisc":qdisc(),"wan":row["outer_link_before"],"cpu":before})
                     def dynamic_damage():
                         try:
                             for offset,scene in ((100,20),(180,0)):
@@ -275,7 +275,8 @@ def main():
                                 before=time.monotonic_ns()
                                 shape(True,scene)
                                 damage_edges.append({"target_s":offset,"loss":scene,"before_ns":before,
-                                    "monotonic_ns":time.monotonic_ns(),"wall_ns":time.time_ns(),"qdisc":qdisc()})
+                                    "monotonic_ns":time.monotonic_ns(),"wall_ns":time.time_ns(),"qdisc":qdisc(),
+                                    "wan":outer_link(),"cpu":{r:cpu(p) for r,p in (("client",client),("server",server))}})
                         except Exception as ex:damage_errors.append(repr(ex))
                     damage_worker=threading.Thread(target=dynamic_damage,name="fixture-auto-dynamic")
                     damage_worker.start()

@@ -156,7 +156,7 @@ type FecV2State struct {
     DownSince time.Duration
     DownSources uint64
     // Only genuinely VALID low-loss evaluations add evidence. A short
-    // matched, incomplete zero-definite-loss cohort may pause the hold.
+    // actual-k cohort alignment miss may pause (not advance) the hold.
     DownValidWindows uint8
     DownLastValid time.Duration
     LastDown time.Duration
@@ -391,20 +391,16 @@ func FecV2Step(c FecV2Config, previous FecV2State, snap FecV2Snapshot, now time.
             }
         }
         s.HighFastWindows=0
-        // Mature matched reports arrive in batches, not at every policy tick.
-        // Preserve the previous genuine low-loss evidence across the existing
-        // short gap if this partial cohort contains no confirmed missing source.
-        // It contributes neither samples nor a downgrade decision. Contradictory
-        // loss, absent/stale feedback, censorship and host pressure reset.
-        partial := validity==FecV2Unknown &&
-            (reason=="zero first-send sample" || reason=="first-send coverage below 90%" ||
-                reason=="fewer than 64 sampled valid sources") &&
-            snap.Fast.Missing==0 && snap.Slow.Missing==0 &&
-            snap.Fast.Censored==0 && snap.Slow.Censored==0 &&
-            fecV2KCount(snap.ActualK)>0 &&
+        // In real M2 windows, independently matured original FIRST-source
+        // receipts and k-histogram cohorts can straddle a two-second tick.
+        // Preserve *previous* VALID evidence across at most a 6s alignment
+        // gap, but NEVER count this UNKNOWN tick or issue a downgrade from it.
+        // Missing feedback, censorship, host drops and longer unknowns reset.
+        transientK := validity==FecV2Unknown &&
+            reason=="actual-k observation incomplete" &&
             s.DownSince!=0 && s.DownLastValid!=0 &&
             now>=s.DownLastValid && now-s.DownLastValid<=6*time.Second
-        if !partial {fecV2ClearDown(&s)}
+        if !transientK {fecV2ClearDown(&s)}
         // Host-limited misses cannot be banked for a later network-loss
         // escalation. Consume them while freezing the known good profile.
         if validity==FecV2HostCapacity && snap.TrustedMissingOrLate>s.LastSparseEvents {

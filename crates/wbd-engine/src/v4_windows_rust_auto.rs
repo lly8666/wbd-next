@@ -93,9 +93,14 @@ impl NativeAutoActor{
             if down{self.last_down=Some(now)}
         }
     }
-    fn invalid(&mut self,_now:u64)->Option<GradeIntent>{
+    /// On missing evidence or host-limited samples no grade changes. An unknown
+    /// actual-k cohort may pause <=6s of prior genuine low-loss proof,
+    /// but cannot add phantom evidence or itself request a downshift.
+    fn invalid(&mut self,now:u64)->Option<GradeIntent>{
         self.rising=0;
-        self.clear_down();
+        if self.down_last_valid.is_none_or(|v|now.saturating_sub(v)>6*S){
+            self.clear_down();
+        }
         None
     }
     pub(super) fn evaluate(&mut self,now:u64,counters:[u64;30])->Option<GradeIntent>{
@@ -116,6 +121,8 @@ impl NativeAutoActor{
             (s.observed as f64)/(s.sent as f64)>=0.9&&
             (f.unknown as f64)/(f.sent as f64)<=0.2&&
             (s.unknown as f64)/(s.sent as f64)<=0.2;
+        // Matched definite missing/FIRST is useful for rise, not lowering.
+        if !full&&(f.observed<64||f.missing==0){return self.invalid(now)}
         let Some(capacity)=counters[11].checked_sub(hist.counters[11])
             else{return self.invalid(now)};
         if capacity>0{return self.invalid(now)}
@@ -134,16 +141,6 @@ impl NativeAutoActor{
             khist[k]=n;
         }
         if khist.iter().all(|&n|n==0){return self.invalid(now)}
-        // A matched but incomplete zero-definite-loss cohort may pause
-        // the previous valid proof, not contribute samples or lower a grade.
-        if !full&&(f.observed<64||f.missing==0){
-            self.rising=0;
-            if f.missing!=0||s.missing!=0||
-                self.down_last_valid.is_none_or(|v|now.saturating_sub(v)>6*S){
-                self.clear_down();
-            }
-            return None
-        }
         let p=if full{
             let pf=(f.missing as f64)/(f.observed as f64);
             let ps=(s.missing as f64)/(s.observed as f64);
@@ -290,38 +287,6 @@ mod tests{
             assert!(actor.evaluate(tick*2*S,counters).is_none());
         }
         assert_eq!(actor.profile(),5);
-    }
-    #[test]
-    fn h2731_matched_partial_poll_pauses_only(){
-        let mut actor=NativeAutoActor::new(5,1,false,0);
-        let mut counters=[0u64;30];
-        let mut down=None;
-        let mut pauses=0;
-        for tick in 1..=80u64{
-            for i in [0,5,6]{counters[i]+=600}
-            if tick%3==2{
-                counters[1]+=420;counters[3]+=180;
-            }else{counters[1]+=600}
-            counters[10]+=1;
-            counters[12]+=20_000_000;
-            counters[13]+=1;
-            counters[29]+=37;
-            let now=tick*2*S;
-            let before=(actor.down_since,actor.down_sources,actor.down_last_valid);
-            let intent=actor.evaluate(now,counters);
-            if tick%3==2 && before.0.is_some(){
-                assert_eq!(intent,None);
-                assert_eq!(before,(actor.down_since,actor.down_sources,actor.down_last_valid));
-                pauses+=1;
-            }
-            if let Some(intent)=intent{
-                assert_eq!(intent.profile,4);
-                down=Some(now);
-                break
-            }
-        }
-        assert!(pauses>0);
-        assert!(down.is_some_and(|at|at>=46*S&&at<=100*S));
     }
     #[test]
     fn exact_rho_levels_and_conservative_residual_are_ordered(){
