@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "703b4dd094b4bb1c4b724e56c2f51703cffd395c",
+  "run_id": 47361345122,
+  "result": "NATIVE_QUALIFICATION_FAIL_BUSINESS_NOT_RUN",
+  "artifact_verified": false,
+  "scope": "Original job logs and API job/artifact metadata only. No completed H2733 product bundles or ABBA business artifact. No performance or physical claim.",
+  "jobs": {
+    "linux_arm": {
+      "id": 145139387490,
+      "result": "failure",
+      "ordinary_policy": "PASS",
+      "tagged_auto": "BUILD_FAIL unrelated historical RAW tests missing retired fixture helpers"
+    },
+    "linux_x86": {
+      "id": 145139387493,
+      "result": "failure",
+      "ordinary_policy": "PASS",
+      "tagged_auto": "BUILD_FAIL unrelated historical RAW tests missing retired fixture helpers"
+    },
+    "windows": {
+      "id": 145139387009,
+      "result": "failure",
+      "rust_tcp_tests": 392,
+      "original_aead_tests": 1,
+      "auto_native_tests_passed": 6,
+      "auto_native_tests_failed": 1,
+      "failed_test": "h2733_long_hold_keeps_highest_down_target_across_partial_polls",
+      "actual_profile": 0,
+      "expected_profile": 1
+    },
+    "business": {
+      "id": 145141664031,
+      "result": "skipped",
+      "status": "NOT_RUN"
+    },
+    "governance": {
+      "run": 47361345433,
+      "result": "success"
+    },
+    "governance_regression": {
+      "run": 47361345217,
+      "result": "success"
+    }
+  },
+  "partial_artifacts": [
+    {
+      "id": 15854691865,
+      "digest": "sha256:2b4281e5bdeb632bd4001dbb6cc08179ee70a5d4e7f742a62caa7d1bc9f0aabc"
+    },
+    {
+      "id": 15854636801,
+      "digest": "sha256:8613bb87ce8d8cf94a789b2da26e66663c27cd1c6b12da4a8efd65408879b730"
+    }
+  ],
+  "excerpts": [
+    {
+      "job_id": 145139387490,
+      "lines": [
+        "2026-12-04T15:10:07.3500274Z test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 745 filtered out; finished in 0.01s",
+        "2026-12-04T15:10:07.3502670Z ok  \tgithub.com/lly8666/wobuzhidao/internal/realityfront\t0.021s",
+        "2026-12-04T15:10:07.3503111Z FAIL\tgithub.com/lly8666/wobuzhidao/internal/realityfront [build failed]",
+        "2026-12-04T15:10:07.3504307Z internal/realityfront/bridge_v4_embedded_linux_test.go:120:54: undefined: v4RawCheckSum",
+        "2026-12-04T15:10:07.3504777Z internal/realityfront/bridge_v4_embedded_linux_test.go:130:18: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:10:07.3505276Z internal/realityfront/bridge_v4_embedded_linux_test.go:150:55: undefined: v4RawCheckSum",
+        "2026-12-04T15:10:07.3505774Z internal/realityfront/bridge_v4_embedded_linux_test.go:154:22: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:10:07.3506264Z internal/realityfront/bridge_v4_embedded_linux_test.go:189:60: undefined: v4RawCheckSum",
+        "2026-12-04T15:10:07.3506735Z internal/realityfront/bridge_v4_embedded_linux_test.go:204:17: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:10:07.3507201Z internal/realityfront/bridge_v4_embedded_linux_test.go:244:17: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:10:07.3507724Z internal/realityfront/bridge_v4_embedded_linux_test.go:273:25: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:10:07.3508194Z internal/realityfront/bridge_v4_embedded_linux_test.go:315:21: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:10:07.3508665Z internal/realityfront/bridge_v4_embedded_linux_test.go:603:54: undefined: v4RawCheckSum"
+      ]
+    },
+    {
+      "job_id": 145139387493,
+      "lines": [
+        "2026-12-04T15:11:03.3918454Z test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 745 filtered out; finished in 0.01s",
+        "2026-12-04T15:11:03.3921803Z ok  \tgithub.com/lly8666/wobuzhidao/internal/realityfront\t0.025s",
+        "2026-12-04T15:11:03.3923168Z internal/realityfront/bridge_v4_embedded_linux_test.go:120:54: undefined: v4RawCheckSum",
+        "2026-12-04T15:11:03.3923907Z internal/realityfront/bridge_v4_embedded_linux_test.go:130:18: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:11:03.3924575Z internal/realityfront/bridge_v4_embedded_linux_test.go:150:55: undefined: v4RawCheckSum",
+        "2026-12-04T15:11:03.3925191Z internal/realityfront/bridge_v4_embedded_linux_test.go:154:22: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:11:03.3925817Z internal/realityfront/bridge_v4_embedded_linux_test.go:189:60: undefined: v4RawCheckSum",
+        "2026-12-04T15:11:03.3926470Z internal/realityfront/bridge_v4_embedded_linux_test.go:204:17: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:11:03.3927127Z internal/realityfront/bridge_v4_embedded_linux_test.go:244:17: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:11:03.3927746Z internal/realityfront/bridge_v4_embedded_linux_test.go:273:25: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:11:03.3928640Z internal/realityfront/bridge_v4_embedded_linux_test.go:315:21: undefined: v4RawC2STestPacket",
+        "2026-12-04T15:11:03.3929262Z internal/realityfront/bridge_v4_embedded_linux_test.go:603:54: undefined: v4RawCheckSum",
+        "2026-12-04T15:11:03.3930444Z FAIL\tgithub.com/lly8666/wobuzhidao/internal/realityfront [build failed]"
+      ]
+    },
+    {
+      "job_id": 145139387009,
+      "lines": [
+        "2026-12-04T15:10:52.9938898Z \u001b[36;1m$cmd='call \"'+$vs+'\\VC\\Auxiliary\\Build\\vcvars64.bat\" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' rust_tcp && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_native_fec2_original_owner_aead_first_delivery_rs16_and_stop && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' auto_native::tests && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' game_pending_delivery && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_game4_native_stagger_first_then_delayed_no_group_hol && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\\release\\wbd_engine.dll xdp-build\\wbd_engine.dll'\u001b[0m\r",
+        "2026-12-04T15:12:47.7260991Z test result: ok. 392 passed; 0 failed; 0 ignored; 0 measured; 454 filtered out; finished in 7.22s\r",
+        "2026-12-04T15:12:50.0929596Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 845 filtered out; finished in 2.22s\r",
+        "2026-12-04T15:12:50.2234670Z test v4_windows_owner::auto_native::tests::genuine_2s_8s_mature_m2_direct_down_after_60s_and_30_windows ... ok\r",
+        "2026-12-04T15:12:50.2235459Z test v4_windows_owner::auto_native::tests::exact_rho_levels_and_conservative_residual_are_ordered ... ok\r",
+        "2026-12-04T15:12:50.2236299Z test v4_windows_owner::auto_native::tests::h2729_matched_partial_bounds_can_raise_but_not_lower ... ok\r",
+        "2026-12-04T15:12:50.2237220Z test v4_windows_owner::auto_native::tests::host_capacity_or_missing_actual_k_refuses_all_auto_changes ... ok\r",
+        "2026-12-04T15:12:50.2238329Z test v4_windows_owner::auto_native::tests::no_mature_k_or_receipts_no_auto_grade_and_no_false_success ... ok\r",
+        "2026-12-04T15:12:50.2238998Z test v4_windows_owner::auto_native::tests::real_high_loss_m2_window_raises_without_fabricating_zero_loss ... ok\r",
+        "2026-12-04T15:12:50.2239902Z test v4_windows_owner::auto_native::tests::h2733_long_hold_keeps_highest_down_target_across_partial_polls ... FAILED\r",
+        "2026-12-04T15:12:50.2240827Z ---- v4_windows_owner::auto_native::tests::h2733_long_hold_keeps_highest_down_target_across_partial_polls stdout ----\r",
+        "2026-12-04T15:12:50.2241737Z thread 'v4_windows_owner::auto_native::tests::h2733_long_hold_keeps_highest_down_target_across_partial_polls' panicked at crates\\wbd-engine\\src\\v4_windows_rust_auto.rs:316:17:\r",
+        "2026-12-04T15:12:50.2242593Z assertion `left == right` failed\r",
+        "2026-12-04T15:12:50.2242899Z   left: 0\r",
+        "2026-12-04T15:12:50.2243181Z  right: 1\r",
+        "2026-12-04T15:12:50.2244660Z     v4_windows_owner::auto_native::tests::h2733_long_hold_keeps_highest_down_target_across_partial_polls\r",
+        "2026-12-04T15:12:50.2245282Z test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 839 filtered out; finished in 0.00s\r"
+      ]
+    }
+  ],
+  "diagnosis": "Linux ordinary F2Control suite passed. Added tagged go test selected all tests, including historical embedded RAW probes referring to removed helpers v4RawCheckSum/v4RawC2STestPacket. Windows partial tick16 overlaps definite loss at tick14 in prior 8s slow cohort; policy correctly clears prior down proof. Later zero-loss evidence yields Light, not fixture's Mild. For k16 p=20/1024, exact IID q_light=.0008343566908967068, q_mild=.00000870819900221001. Move the ambiguity-only partial ticks to >=20 (after loss leaves slow cohort) to actually exercise worst-target retention; no production logic change. Run targeted tagged production files+existing exact Auto test file, not unrelated retired RAW fixtures. Record full tagged suite build failure, not claim all tagged tests pass."
+}

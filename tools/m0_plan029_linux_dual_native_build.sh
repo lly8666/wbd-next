@@ -117,7 +117,13 @@ export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/target/release:${LD_LIBRARY_PATH:-}"
 # embedded-Go test tag: its unrelated raw-kernel probes require additional
 # fixture helpers. The real tagged native product still compiles/tests below.
 (cd legacy && go test -count=1 ./internal/realityfront -run '^Test(H2202|F2Control)')
-(cd legacy && go test -count=1 -tags wbd_v4_embedded_go,wbd_v4_fec2_product ./internal/realityfront -run '^TestV4Fec(Auto|2OriginalPositive)')
+# Compile the genuine tagged production package and the specific current
+# Auto bridge test file. Historical tagged RAW probe tests still reference
+# retired fixture helpers and are not the selected Auto contract.
+(cd legacy/internal/realityfront &&
+  tags=wbd_v4_embedded_go,wbd_v4_fec2_product &&
+  sources="$(go list -tags "$tags" -f '{{range .GoFiles}}{{.}} {{end}}{{range .CgoFiles}}{{.}} {{end}}' .)" &&
+  go test -count=1 -v -tags "$tags" $sources bridge_v4_fec2_auto_live_linux_test.go -run '^TestV4Fec(Auto|2OriginalPositive)')
 (cd legacy && go test -count=1 -tags wbd_v4_embedded_go,wbd_v4_fec2_product ./internal/v4productcli)
 (cd legacy && go build -trimpath -buildvcs=false -tags wbd_v4_embedded_go,wbd_v4_fec2_product -o "$GITHUB_WORKSPACE/linux-plan029-public-bundle/wbd-v4-client" ./cmd/wbd-v4-client)
 (cd legacy && go build -trimpath -buildvcs=false -tags wbd_v4_embedded_go,wbd_v4_fec2_product -o "$GITHUB_WORKSPACE/linux-plan029-public-bundle/wbd-v4-server" ./cmd/wbd-v4-server)

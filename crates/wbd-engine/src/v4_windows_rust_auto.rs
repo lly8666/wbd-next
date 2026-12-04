@@ -298,7 +298,9 @@ mod tests{
         let mut down=None;
         for tick in 1..=80u64{
             for i in [0,5]{c[i]+=1024}
-            if tick%4==0 {c[1]+=760;c[3]+=264;}
+            // Do not overlap this partial cohort with the slow window of
+            // the earlier definite loss: that is a contradiction, not a pause.
+            if tick>=20&&tick%4==0 {c[1]+=760;c[3]+=264;}
             else if tick==14 {c[1]+=1004;c[2]+=20;}
             else {c[1]+=1024;}
             if tick==14 {c[6]+=1004;c[7]+=20;}else{c[6]+=1024;}
@@ -306,14 +308,14 @@ mod tests{
             let now=tick*2*S;
             let before=(actor.down_since,actor.down_sources,actor.down_windows,actor.down_target);
             let intent=actor.evaluate(now,c);
-            if before.0.is_some()&&tick%4==0&&tick>18{
+            if before.0.is_some()&&tick>=20&&tick%4==0{
                 assert_eq!(intent,None);
                 assert_eq!(before,(actor.down_since,actor.down_sources,actor.down_windows,actor.down_target));
                 partial+=1;
             }
             if actor.down_windows>before.2 {valid+=1}
             if let Some(g)=intent{
-                assert_eq!(g.profile,1);
+                assert_eq!(g.profile,1); // 20/1024, k16: q_light > .0005, q_mild < .0005
                 assert!(now>=76*S);
                 assert!(valid>=29);
                 down=Some(now);break
