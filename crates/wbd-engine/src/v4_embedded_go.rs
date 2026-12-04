@@ -627,9 +627,14 @@ impl LinuxQualityRx{
     }
     fn on_signal(&mut self,signal:crate::v4_native_health::QualityWindowSignal,
         now:MonoNs)->Result<(),i32>{
-        crate::v4_native_health::apply_authenticated_quality_signal(
+        let result=crate::v4_native_health::apply_authenticated_quality_signal(
             &mut self.receive,self.lane,self.epoch,self.direction,signal,now
-        ).map_err(|_|INVALID)?;
+        );
+        if std::env::var_os("WBD_FEC_EGRESS_DIAG").is_some_and(|v|v=="1"){
+            eprintln!("V4_PUBLIC_AUTO_QUALITY_RX_SIGNAL kind={:?} id={} first={} last={} sent={} complete={} result={:?}",
+                signal.kind,signal.id,signal.first,signal.last,signal.first_sent,signal.complete,result);
+        }
+        result.map_err(|_|INVALID)?;
         if signal.kind==crate::v4_native_health::QualitySignalKind::Close{
             let key=wbd_recovery::quality_window::WindowKey{
                 lane:self.lane,epoch:self.epoch,direction:self.direction,
@@ -794,6 +799,10 @@ impl LinuxQualityTx{
         match self.history.assess_wire_with_age(report,now){
             Ok((bounds,age))=>{
                 self.last_report=Some(report.id);
+                if std::env::var_os("WBD_FEC_EGRESS_DIAG").is_some_and(|v|v=="1"){
+                    eprintln!("V4_PUBLIC_AUTO_QUALITY_REPORT_ACCEPT id={} first={} last={} sent={} received={} lower={} upper={} age_ns={}",
+                        report.id,report.first,report.last,bounds.first,report.received_unique,bounds.lower,bounds.upper,age);
+                }
                 let vals=[u64::from(bounds.first),u64::from(bounds.first-bounds.upper),
                     u64::from(bounds.lower),0,u64::from(bounds.upper-bounds.lower)];
                 for (slot,v) in self.counters[..5].iter_mut().zip(vals){
@@ -810,7 +819,12 @@ impl LinuxQualityTx{
             },
             // An unmatched/censored report is not a host-capacity event.
             // It contributes no successful sample and no inferred zero loss.
-            Err(_)=>{},
+            Err(err)=>{
+                if std::env::var_os("WBD_FEC_EGRESS_DIAG").is_some_and(|v|v=="1"){
+                    eprintln!("V4_PUBLIC_AUTO_QUALITY_REPORT_REJECT id={} first={} last={} sent={} received={} complete={} capacity={} error={:?}",
+                        report.id,report.first,report.last,report.first_sent,report.received_unique,report.complete,report.capacity_limited,err);
+                }
+            },
         }
     }
     fn advance(&mut self,now:MonoNs){

@@ -295,9 +295,54 @@ impl ReceiveCounter {
     }
 }
 
-/// One 4-slot RX ring per authenticated lane/epoch/direction, not a packet
-/// history. Windows are nonoverlapping and armed before first DATA whenever
-/// complete coverage is claimed. Eviction is a missing report (UNKNOWN).
+// Only authenticated source PNs outside a live sampling window are
+// remembered here. START and DATA are independently delivered by the
+// outer path: a later PN may arrive first. Tagged pages retain 16384 PN
+// positions (plus the page intersecting the lower edge), not payloads,
+// timestamps, per-record feedback or retransmission state.
+const PRESTART_PNS:u64=16*MAX_WINDOW_PNS;
+const PRESTART_PAGES:usize=(PRESTART_PNS/256+1) as usize;
+#[derive(Clone,Copy)]
+struct PrestartPage{tag:u64,seen:[u64;4],repaired:[u64;4]}
+impl PrestartPage{
+    const EMPTY:Self=Self{tag:u64::MAX,seen:[0;4],repaired:[0;4]};
+}
+struct PrestartSources{
+    pages:[PrestartPage;PRESTART_PAGES],
+    highest:Option<u64>,
+}
+impl PrestartSources{
+    fn new()->Self{Self{pages:[PrestartPage::EMPTY;PRESTART_PAGES],highest:None}}
+    fn floor(&self)->u64{
+        self.highest.map_or(0,|pn|pn.saturating_sub(PRESTART_PNS-1))
+    }
+    fn observe(&mut self,pn:RecordPn,repaired:bool){
+        if pn.0<self.floor(){return}
+        self.highest=Some(self.highest.map_or(pn.0,|old|old.max(pn.0)));
+        let tag=pn.0/256;
+        let page=&mut self.pages[(tag%PRESTART_PAGES as u64) as usize];
+        if page.tag!=tag{*page=PrestartPage{tag,..PrestartPage::EMPTY};}
+        let bit=pn.0%256;
+        let word=(bit/64) as usize;let mask=1u64<<(bit%64);
+        page.seen[word]|=mask;
+        if repaired{page.repaired[word]|=mask;}
+    }
+    fn seed(&self,counter:&mut ReceiveCounter){
+        // Only one 1024-PN scan on authenticated START, never on DATA.
+        // An evicted prefix is still UNKNOWN, not an inferred loss.
+        for pn in counter.key.first.0..=counter.key.last.0{
+            if pn<self.floor(){continue}
+            let tag=pn/256;
+            let page=&self.pages[(tag%PRESTART_PAGES as u64) as usize];
+            let bit=pn%256;let word=(bit/64) as usize;let mask=1u64<<(bit%64);
+            if page.tag==tag&&page.seen[word]&mask!=0{
+                counter.on_unique_data(RecordPn(pn),page.repaired[word]&mask!=0);
+            }
+        }
+    }
+}
+/// Four active, nonoverlapping sampling windows plus recent untracked
+/// source bits for START reordering. No old M2 per-record feedback.
 pub struct ReceiveWindows {
     lane:LaneKey,
     epoch:[u8;16],
@@ -306,15 +351,14 @@ pub struct ReceiveWindows {
     next:usize,
     last_id:Option<u64>,
     last_pn:Option<u64>,
-    // If authenticated DATA arrived before its START, later START cannot
-    // retroactively claim full coverage. One monotone watermark, no bitmap.
-    untracked_highest:Option<u64>,
+    // Allocate only when actual Auto RX sees an untracked source.
+    prestart:Option<Box<PrestartSources>>,
 }
 impl ReceiveWindows {
     pub fn new(lane:LaneKey,epoch:[u8;16],direction:WireDirection)->Self{
         Self{lane,epoch,direction,
             slots:std::array::from_fn(|_|None),next:0,
-            last_id:None,last_pn:None,untracked_highest:None}
+            last_id:None,last_pn:None,prestart:None}
     }
     pub fn arm(&mut self,key:WindowKey,now:MonoNs,
         complete_from_first_data:bool)->Result<(),QualityError>{
@@ -325,8 +369,9 @@ impl ReceiveWindows {
             return Err(QualityError::InvalidRange)
         }
         let covered=complete_from_first_data &&
-            !self.untracked_highest.is_some_and(|pn|pn>=key.first.0);
-        let counter=ReceiveCounter::new(key,now,covered)?;
+            self.prestart.as_ref().is_none_or(|p|key.first.0>=p.floor());
+        let mut counter=ReceiveCounter::new(key,now,covered)?;
+        if let Some(p)=self.prestart.as_ref(){p.seed(&mut counter);}
         self.slots[self.next]=Some(counter);
         self.next=(self.next+1)%MAX_RECEIVE_WINDOWS;
         self.last_id=Some(key.id);
@@ -339,8 +384,8 @@ impl ReceiveWindows {
         for entry in self.slots.iter_mut().flatten(){
             if entry.on_unique_data(pn,repaired){return true}
         }
-        self.untracked_highest=Some(self.untracked_highest.map_or(pn.0,
-            |prior|prior.max(pn.0)));
+        self.prestart.get_or_insert_with(||Box::new(PrestartSources::new()))
+            .observe(pn,repaired);
         false
     }
     pub fn close(&mut self,key:WindowKey,now:MonoNs)->Result<(),QualityError>{
@@ -861,7 +906,7 @@ mod plan027_announced_close_tests {
             Err(QualityError::Stale));
     }
     #[test]
-    fn r2_plan027_prestart_data_and_sender_censor_cannot_be_clean(){
+    fn r2_plan027_prestart_data_is_seeded_and_sender_censor_stays_unknown(){
         let k=key();
         let mut rx=ReceiveWindows::new(k.lane,k.epoch,k.direction);
         assert!(!rx.on_unique_data(RecordPn(201),false));
@@ -869,18 +914,41 @@ mod plan027_announced_close_tests {
         assert!(rx.on_unique_data(RecordPn(200),false));
         rx.close_announced(k,MonoNs(2),2,true,false).unwrap();
         let wire=rx.report_wire(k,MonoNs(3_000_000_002)).unwrap();
-        assert!(!wire.complete);
+        assert!(wire.complete);
+        assert_eq!(wire.received_unique,2);
         let mut tx=SendHistory::new(k.lane,k.epoch,k.direction);
         tx.close(ClosedWindow{key:k,first_sent:2,closed_at:MonoNs(2),
             complete:true,capacity_limited:false}).unwrap();
         assert_eq!(tx.assess_wire(wire,MonoNs(3_000_000_002)),
-            Err(QualityError::Unknown));
+            Ok(LossBounds{first:2,lower:0,upper:0}));
         let next=WindowKey{id:12,first:RecordPn(1224),
             last:RecordPn(2247),..k};
         rx.arm(next,MonoNs(4),true).unwrap();
         rx.close_announced(next,MonoNs(5),1,false,true).unwrap();
         let censored=rx.report_wire(next,MonoNs(3_000_000_005)).unwrap();
         assert!(!censored.complete&&censored.capacity_limited);
+    }
+    #[test]
+    fn r2_plan027_reordered_start_exact_prefix_and_evicted_prefix_unknown(){
+        let k=key();
+        let mut rx=ReceiveWindows::new(k.lane,k.epoch,k.direction);
+        // Real source PNs only: holes represent missing/other-kind records.
+        for pn in [202,200,256,1223,700,1224]{
+            assert!(!rx.on_unique_data(RecordPn(pn),pn==256));
+        }
+        rx.arm(k,MonoNs(1),true).unwrap();
+        assert!(!rx.on_unique_data(RecordPn(202),false));
+        assert!(rx.on_unique_data(RecordPn(201),false));
+        rx.close_announced(k,MonoNs(2),8,true,false).unwrap();
+        let r=rx.report_wire(k,MonoNs(3_000_000_002)).unwrap();
+        assert!(r.complete);
+        assert_eq!((r.received_unique,r.possibly_repaired),(6,1));
+        let mut stale=ReceiveWindows::new(k.lane,k.epoch,k.direction);
+        stale.on_unique_data(RecordPn(k.first.0),false);
+        stale.on_unique_data(RecordPn(k.first.0+PRESTART_PNS+1024),false);
+        stale.arm(k,MonoNs(1),true).unwrap();
+        stale.close_announced(k,MonoNs(2),8,true,false).unwrap();
+        assert!(!stale.report_wire(k,MonoNs(3_000_000_002)).unwrap().complete);
     }
     #[test]
     fn r2_plan027_bad_close_does_not_advance_receiver_maturity(){

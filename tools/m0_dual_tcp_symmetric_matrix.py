@@ -109,11 +109,14 @@ def main():
             receipt["fq"]=tc_text_stats(receipt["qdisc_text"],"qdisc fq","10:")
             assert "qlen" in receipt["fq"] and "backlog" in receipt["fq"]
         return snapshot
-    def shape(on):
+    def shape(on, dynamic_loss=None):
         for dev in ("rc0","rs0"):
-            args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
+            args=["tc","qdisc","change" if dynamic_loss is not None else "replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
             scene_loss=5 if quality=="asymmetric" and dev=="rc0" else loss
-            if on and quality=="blackout":
+            if quality=="auto-dynamic":scene_loss=0 if dynamic_loss is None else dynamic_loss
+            if on and quality=="auto-dynamic" and scene_loss==0:
+                args+=["50ms","50%","distribution","paretonormal","loss","0%"]
+            elif on and quality=="blackout":
                 args+=["50ms","50%","distribution","paretonormal","loss","0%"]
             elif on and quality=="iid":
                 args+=["50ms","50%","distribution","paretonormal","loss",str(scene_loss)+"%"]
@@ -186,6 +189,7 @@ def main():
             client=server=origin=app=udp_origin=udp_app=None
             sampler=None;sample_stop=threading.Event()
             blackout_worker=None;blackout_stop=threading.Event();blackout_errors=[];blackout_edges=[]
+            damage_worker=None;damage_stop=threading.Event();damage_errors=[];damage_edges=[]
             try:
                 shape(False)
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
@@ -261,6 +265,20 @@ def main():
                         except Exception as ex:blackout_errors.append(repr(ex))
                     blackout_worker=threading.Thread(target=blackout,name="fixture-wall-clock-loss")
                 start=time.monotonic()
+                if quality=="auto-dynamic":
+                    assert seconds==300 and loss==20
+                    damage_edges.append({"target_s":0,"loss":0,"monotonic_ns":time.monotonic_ns(),"wall_ns":time.time_ns(),"qdisc":qdisc()})
+                    def dynamic_damage():
+                        try:
+                            for offset,scene in ((100,20),(180,0)):
+                                if damage_stop.wait(max(0,start+offset-time.monotonic())):return
+                                before=time.monotonic_ns()
+                                shape(True,scene)
+                                damage_edges.append({"target_s":offset,"loss":scene,"before_ns":before,
+                                    "monotonic_ns":time.monotonic_ns(),"wall_ns":time.time_ns(),"qdisc":qdisc()})
+                        except Exception as ex:damage_errors.append(repr(ex))
+                    damage_worker=threading.Thread(target=dynamic_damage,name="fixture-auto-dynamic")
+                    damage_worker.start()
                 if blackout_worker is not None:blackout_worker.start()
                 app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds)
                 if rotation:udp_app=h.spawn(h.C,d/"udp-client.json",sys.executable,udp_script,"client",HOST,5403,"0.0.0.0",seconds)
@@ -274,6 +292,10 @@ def main():
                     row["rotation_promoted"]=sum(("V4_PUBLIC_GAME_SINGLE_LANE_READY role=client" in line) if game else ("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client" in line and "old_generation=true" in line) for line in (d/"client.log").read_text().splitlines())
                     row["rotation_retired"]=sum(("V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED" if game else "V4_PUBLIC_PATH_OLD_EXACT_STOP role=client") in line for line in (d/"client.log").read_text().splitlines())
                 origin.wait(timeout=20)
+                if damage_worker is not None:
+                    damage_stop.set();damage_worker.join();damage_worker=None
+                    row["damage_edges"]=damage_edges;row["damage_errors"]=damage_errors
+                    assert not damage_errors and [x["loss"] for x in damage_edges]==[0,20,0]
                 if blackout_worker is not None:
                     blackout_stop.set();blackout_worker.join();blackout_worker=None
                     row["blackout_edges_monotonic_ns"]=blackout_edges
@@ -376,6 +398,8 @@ def main():
                             assert readbacks and all("profile="+str(profile)+" " in x and "applied=1" in x for x in readbacks),readbacks
                         # The already existing opt-in TX stage sampler, same on both arms.
                         # Full samples remain in the raw log; retain the first/last in JSON.
+                        if quality=="auto-dynamic":
+                            row.setdefault("quality_window_receipts",{})[role]=[x for x in log.splitlines() if "V4_PUBLIC_AUTO_QUALITY_" in x]
                         samples=[x for x in log.splitlines() if "V4_PUBLIC_FEC2_EGRESS_DIAG " in x and "side=tx " in x]
                         row.setdefault("fec_egress_diag",{})[role]={"count":len(samples),"first":samples[:1],"last":samples[-1:]}
                     middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
@@ -392,6 +416,9 @@ def main():
                 row["status"]="MEASURED_EXACT"
             except Exception as ex:row["error"]=repr(ex)
             finally:
+                if damage_worker is not None:
+                    damage_stop.set();damage_worker.join()
+                    row["damage_edges"]=damage_edges;row["damage_errors"]=damage_errors
                 if blackout_worker is not None:
                     blackout_stop.set();blackout_worker.join()
                     row["blackout_edges_monotonic_ns"]=blackout_edges

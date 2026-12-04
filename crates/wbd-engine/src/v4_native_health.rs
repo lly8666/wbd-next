@@ -462,7 +462,8 @@ impl QualityWindowSignal {
 /// Apply an already-AEAD-opened, replay-checked PLAN027 boundary to the
 /// receiver's four bounded windows. The native owner supplies the verified
 /// lane/epoch/direction; raw carrier ACKs must never call this function.
-/// A START arriving after unique DATA remains incomplete via RX watermark.
+/// Recent authenticated source bits seed reordered START; an evicted prefix
+/// remains incomplete.
 pub(crate) fn apply_authenticated_quality_signal(
     windows:&mut wbd_recovery::quality_window::ReceiveWindows,
     lane:wbd_types::LaneKey,epoch:[u8;16],
