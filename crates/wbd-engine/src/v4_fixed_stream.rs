@@ -141,7 +141,7 @@ impl FixedStream {
     pub fn revision(&self)->ConfigRevision{self.revision}
     pub fn report(&self)->OwnerReport{self.owner.report()}
     pub(crate) fn enable_max_pipeline(&mut self,depth:usize)->Option<()>{
-        if !matches!(self.profile,CodecProfile::High|CodecProfile::Maximum)||!matches!(depth,1|2)
+        if !matches!(depth,1|2)
             ||self.owner.report().open_bytes!=0||self.owner.report().outstanding_jobs!=0{return None}
         self.owner.set_interleave_depth(depth);
         self.pipeline=Some(Box::new(MaxPipeline::new(depth)));
@@ -203,10 +203,10 @@ impl FixedStream {
         ->Result<(),StreamError>{
         if self.stopped{return Err(StreamError::Stopped)}
         if revision<=self.revision.0{return Err(StreamError::StaleRevision)}
-        // A staged/part-encoded old parity job must first be settled by
-        // original M4. No early release of its slab, row or seal authority.
+        // A staged batch must settle M4; an already-settled pipeline flight
+        // owns its original matrix and may coexist with the new revision.
         if self.in_flight.is_some()||self.pipeline.as_ref().is_some_and(|p|
-            p.flights.iter().any(Option::is_some)||!p.staged_slots.is_empty()){
+            !p.staged_slots.is_empty()){
             return Err(StreamError::Busy)
         }
         if let Some((old,_))=self.prior_profile {
@@ -225,7 +225,7 @@ impl FixedStream {
             self.record_payload_budget-14,now).map_err(StreamError::Owner)?;
         self.prior_profile=Some((self.revision,self.profile));
         if self.profile!=next.profile{
-            if let Some(mut p)=self.pipeline.take(){p.scrub_idle();self.owner.set_interleave_depth(1);}
+            if let Some(p)=self.pipeline.as_mut(){p.phase=0;}
         }
         self.profile=next.profile;
         self.revision=ConfigRevision(revision);
@@ -566,6 +566,41 @@ mod tests{
         max.enable_max_pipeline(2).unwrap();
         assert_eq!(max.pipeline_source_cap(),13);
         assert_eq!((0..4).map(|_|max.pipeline_source_quota()).collect::<Vec<_>>(),vec![1,1,1,2]);
+    }
+    #[test]
+    fn m0_max_pipeline_all_profiles_and_live_revision_keeps_old_matrix(){
+        for profile in 0..7u8{
+            let mut stream=FixedStream::new(profile,1,1400).unwrap();
+            stream.enable_max_pipeline(2).unwrap();
+            let (n,d)=stream.profile.ratio();
+            assert_eq!(stream.pipeline_source_cap(),31*d/(n+d));
+            assert_eq!((0..d).map(|_|stream.pipeline_source_quota()).sum::<usize>(),n);
+        }
+        let mut stream=FixedStream::new(6,1,1400).unwrap();
+        stream.enable_max_pipeline(2).unwrap();
+        let mut arena=Arena::new(708,128,2048,128,512*1024).unwrap();
+        let mut src=Vec::new();
+        for i in 0..32u64{
+            push(&mut stream,&mut arena,&[i as u8;1000],i*100_000,&mut src);
+        }
+        assert_eq!(stream.poll_pipeline_rows(MonoNs(3_200_000),1,false,
+            |_,_,_,_|DriverProof::Staged).unwrap().0,1);
+        assert!(matches!(stream.quiescent_change(0,2,MonoNs(3_200_001)),Err(StreamError::Busy)));
+        stream.settle_pipeline(&[DriverProof::Copied]).unwrap();
+        stream.quiescent_change(0,2,MonoNs(3_200_002)).unwrap();
+        assert!(stream.pipeline_enabled());
+        push(&mut stream,&mut arena,&[99u8;1000],3_200_003,&mut src);
+        assert_eq!((src.last().unwrap().0,src.last().unwrap().1),(3,0));
+        let (n,c)=stream.poll_pipeline_rows(MonoNs(3_200_004),39,false,|wire,id,row,rev|{
+            assert_eq!(rev,ConfigRevision(1));
+            let frames:Vec<&[u8]>=src.iter().filter(|x|x.0==id).map(|x|x.2.as_slice()).collect();
+            let oracle=Rs16::new().encode_owned(id,&frames,CodecProfile::Maximum,row as usize,1,1400,BackendChoice::Scalar).unwrap();
+            assert_eq!(wire,oracle.0[0].as_slice());
+            DriverProof::Copied
+        }).unwrap();
+        assert_eq!((n,c),(39,39));
+        assert_eq!(stream.report().classes[2].r_sent,40);
+        stream.stop();assert_eq!(stream.report().charged_bytes,0);
     }
     #[test]
     fn m0_max_pipeline_workspace_reuses_each_settled_slot_and_exact_rows(){

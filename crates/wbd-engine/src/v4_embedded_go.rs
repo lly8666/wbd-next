@@ -745,6 +745,7 @@ impl LinuxQualityTx{
             first:wbd_types::RecordPn(first),last:wbd_types::RecordPn(last)};
         self.sender=Some(wbd_recovery::quality_window::SendWindowSampler::new(
             key,now).map_err(|_|BAD_STAGE)?);
+        self.history.begin_sample(key);
         self.next_id=id;
         Ok(Some(Signal{kind:Kind::Start,id,first,last,
             first_sent:0,complete:false,capacity_limited:false}))
@@ -807,7 +808,9 @@ impl LinuxQualityTx{
                 }
                 self.slow.push_back((now.0.saturating_add(5_000_000_000),bounds));
             },
-            Err(_)=>self.counters[11]=self.counters[11].saturating_add(1),
+            // An unmatched/censored report is not a host-capacity event.
+            // It contributes no successful sample and no inferred zero loss.
+            Err(_)=>{},
         }
     }
     fn advance(&mut self,now:MonoNs){
@@ -862,7 +865,8 @@ fn plan027_linux_auto_sender_window_real_kernel_census_and_matched_maturity(){
     assert_eq!(&tx.counters[5..10],&[1024,890,124,0,10]);
     tx.accept_report(WireReport{first_sent:1023,id:2,..r},
         MonoNs(9_000_000_002));
-    assert_eq!(tx.counters[11],1);
+    assert_eq!(tx.counters[11],0);
+    assert_eq!(tx.counters[10],1);
     let _=QualityError::Unknown;
 }
 struct Entry{
@@ -6944,7 +6948,7 @@ fn original_fixed_stage_source(e:&mut Entry,
         }
         None=>{
             let mut stream=FixedStream::new(profile,rev,budget.record_payload_mtu).ok_or(INVALID)?;
-            if matches!(profile,4|6)&&rev==1{
+            if rev==1{
                 let depth=match std::env::var("WBD_FEC_MAX_PIPELINE"){
                     Err(std::env::VarError::NotPresent)=>0,
                     Ok(v) if v=="0"=>0,
@@ -8339,6 +8343,15 @@ fn background_original_repair_once(
         // shadow. No owner/global lock is held here.
         if let Ok(mut m)=mature.lock(){
             m.on_possible_recovery(candidate.pn(),status,now);
+        }
+        #[cfg(feature="fec2_product_record")]
+        if status!=RepairSendResult::NotSent{
+            // The actual immutable one-shot completion, outside outer/global
+            // locks. No ACK-as-delivery or new packet feedback.
+            let mut entry=cell.lock().map_err(|_|BAD_STAGE)?;
+            if let Some(tx)=entry.quality_tx.as_mut(){
+                tx.history.note_possible_repair(candidate.pn());
+            }
         }
         // Re-acquire only the outer owner for idempotent payload retirement.
         // A racing receipt may have won; stale completion never resurrects.

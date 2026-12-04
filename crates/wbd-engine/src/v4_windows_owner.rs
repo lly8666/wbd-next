@@ -495,6 +495,7 @@ fn m2_next_feedback_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
                     id,first:RecordPn(first),last:RecordPn(last)};
                 m.quality_sender=Some(SendWindowSampler::new(key,now)
                     .map_err(|_|BAD_STAGE)?);
+                m.quality_history.begin_sample(key);
                 m.quality_next_id=id;
                 Some(crate::v4_native_health::QualityWindowSignal{
                     kind:crate::v4_native_health::QualitySignalKind::Start,
@@ -850,6 +851,10 @@ fn m2_complete_repair_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     // candidate is now stale and must never resurrect a retired shadow.
     let _=m.shadow.on_send_result(&held.candidate,status,now);
     let _=g.revoke(held.lease,now);
+    #[cfg(feature="fec2_product_record")]
+    if m.auto_low_rate_mode&&status!=RepairSendResult::NotSent{
+        m.quality_history.note_possible_repair(RecordPn(pn));
+    }
     Ok(m.shadow.outstanding() as u32)
 }
 fn m2_authenticated_kind1_entry(e:&mut Entry,reverse_pn:u64,
@@ -904,10 +909,9 @@ fn m2_authenticated_kind1_entry(e:&mut Entry,reverse_pn:u64,
                         now.0.saturating_add(5_000_000_000),bounds
                     ));
                 },
-                Err(_) => {
-                    // Unknown/expired never becomes a fabricated zero loss.
-                    m.auto_quality[11]=m.auto_quality[11].saturating_add(1);
-                }
+                // Unknown/expired contributes no valid sample, not a
+                // fabricated host-capacity counter or zero loss.
+                Err(_) => {},
             }
         }
     }

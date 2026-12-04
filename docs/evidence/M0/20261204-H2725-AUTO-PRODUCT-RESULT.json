@@ -1,0 +1,1119 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "be07cc30c929977b7b20537f283a1a9f59ff7b82",
+  "fixture_sha": "8639d40200f67abdeb6bf3295f35398c1eccfb95",
+  "run_id": 47275431508,
+  "result": "SCOPED_FUNCTIONAL_PASS_4_OF_4_AUTO_NO_VALID_DECISIONS",
+  "artifact_verified": true,
+  "artifact": {
+    "id": 15814006121,
+    "sha256": "039433080a249b9fad34f3e4ea0ec157b92b79431c54dfe6e82b864745a7855d"
+  },
+  "scope": "Independent ZIP CRC and SHA256 API digest; summary equals each case result, original app/origin and UDP JSON; exact nested sets/counts, crossed TCP hash/EOF, offer, Stop, six zero rc, raw Auto readbacks/stages/quality and P2 start/stop verified. Frozen product manifest from original runner; not independently redownloaded this turn. Same ARM64 BCCB, actual mode and schedule differ, no single-variable cause or physical qualification.",
+  "results": [
+    {
+      "arm": "B",
+      "mode": "auto",
+      "identity": {
+        "schema_version": 1,
+        "source_sha": "be07cc30c929977b7b20537f283a1a9f59ff7b82",
+        "original_go_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "isa_l_source": "c387163fcbca62701d646149564c550c78a4f985",
+        "rust": "1.85.1",
+        "rustc_vV": "rustc 1.85.1 (4eb161250 2025-03-15)\nbinary: rustc\ncommit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181\ncommit-date: 2025-03-15\nhost: aarch64-unknown-linux-gnu\nrelease: 1.85.1\nLLVM version: 19.1.7\n",
+        "go": "1.23.12",
+        "build_glibc": "glibc 2.31",
+        "elf_version_needs": {
+          "wbd-v4-client": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "wbd-v4-server": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "libwbd_engine.so": {
+            "max_glibc": "2.29",
+            "needed": [
+              "libc.so.6",
+              "libm.so.6",
+              "libpthread.so.0",
+              "libgcc_s.so.1",
+              "libdl.so.2"
+            ]
+          }
+        },
+        "architecture": "aarch64",
+        "sha256": {
+          "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+          "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+          "libwbd_engine.so": "85fb32d6e9d7f58d789cd65836390a2655f59ff054f3d6c07aebee11c6d7f962"
+        },
+        "rust_native_fec_acceleration": true,
+        "original_go_faketcp": "11-source-locked-records",
+        "original_go_native_client_and_server": "all-current-v4productcli-overlay-files",
+        "native_server_cold_cohort": "exact protected epoch PLUS original adjacent 5tuple",
+        "scope": "NATIVE_LINUX_DUAL_ISA_BINARY_BUILD_ONLY",
+        "raw_tun_tls_app_stop": "NOT_RUN",
+        "android_vpn": "NOT_RUN",
+        "openwrt_device": "NOT_RUN",
+        "build_container_image_id": "sha256:8fced4144d0ed422f34d7e59466ecfa2e50f293f5036c94658a4d9f69e8f4f0c"
+      },
+      "profile": null,
+      "pipeline": 0,
+      "duplex_mbps": 103.39269774545456,
+      "up_mbps": 51.5257937939394,
+      "down_mbps": 51.866903951515155,
+      "cpu_s_per_business_gib": 110.81563889205516,
+      "wire_mbps": 235.92543759655612,
+      "udp_pair": {
+        "up_missing": 5737,
+        "origin_echo_failed": 0,
+        "down_missing": 6970,
+        "roundtrip_missing": 12707,
+        "up_loss_pct": 5.0999182164065004,
+        "down_loss_pct_conditional": 6.5289681982108565,
+        "roundtrip_loss_pct": 11.295914376133414,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "udp_p99_ms": 584.433439999998,
+      "udp_max_gap_s": 0.3051025820000035,
+      "udp_offer_mbps": 4.999644444444444,
+      "tcp_gaps_s": [
+        1.481147429999993,
+        1.4416488589999972
+      ],
+      "tcp_bytes": [
+        1140195328,
+        1140195328,
+        1159593984,
+        1159593984
+      ],
+      "tcp_hashes": [
+        "75a74ac4ad2ad2489b10621339c8d7bc602dcd69d2ec2a0d22db3ab71d7f21c9",
+        "75a74ac4ad2ad2489b10621339c8d7bc602dcd69d2ec2a0d22db3ab71d7f21c9",
+        "16a1cb9f72121b1450d503ccc625026ca0c513e9729acbc74e34c6a61b89bdce",
+        "16a1cb9f72121b1450d503ccc625026ca0c513e9729acbc74e34c6a61b89bdce"
+      ],
+      "tcp_eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "process_rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "pipeline_receipts": {
+        "client": {
+          "start": [],
+          "stop": []
+        },
+        "server": {
+          "start": [],
+          "stop": []
+        }
+      },
+      "auto_policy_receipts": {
+        "client": {
+          "readback": [
+            "2026/12/04 05:42:34 V4_PUBLIC_FEC2_READBACK role=client mode=auto requested=1 applied=1 profile=5 pending=false"
+          ],
+          "quality": [
+            "2026/12/04 05:39:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:34 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:36 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:38 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:41 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:43 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:46 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:48 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=23058 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:50 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=30345 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:53 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=35431 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:55 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=37451 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:57 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=40304 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:59 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=45437 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:02 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51200 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:04 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=50253 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:06 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51762 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:09 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=49959 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:11 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62533 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:13 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63188 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:16 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64109 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60726 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:20 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57726 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:22 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61071 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:25 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64703 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:27 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62961 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:29 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60613 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60335 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:34 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57720 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:36 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57036 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:39 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64854 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:41 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=67726 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:44 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63297 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:46 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59556 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:49 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57517 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:51 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59379 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:54 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60809 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:56 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56179 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:59 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60134 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:01 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56649 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:03 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60548 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:05 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62392 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:07 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56919 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:10 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57233 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:12 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53173 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:14 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54532 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:17 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56593 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:19 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62070 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:21 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64877 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:23 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64319 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:25 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63956 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:28 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64378 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:30 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57687 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:33 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55153 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:35 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55103 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:37 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63512 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:40 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=52873 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:42 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57496 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:45 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53242 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:47 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61400 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:49 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61828 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:51 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"zero first-send sample\" fast_first=511 fast_observed=511 fast_missing=251 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61696 host_capacity_recent=0 reverse_confirm_lag_us=3409861 target_profile=5 request=false",
+            "2026/12/04 05:41:54 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61150 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:56 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=511 slow_observed=511 slow_missing=251 slow_unknown=0 actual_k_sources=51851 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:58 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=511 slow_observed=511 slow_missing=251 slow_unknown=0 actual_k_sources=53841 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:00 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=511 slow_observed=511 slow_missing=251 slow_unknown=0 actual_k_sources=53715 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:03 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=511 slow_observed=511 slow_missing=251 slow_unknown=0 actual_k_sources=63583 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:05 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64811 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:07 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=65308 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:09 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62298 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:11 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64701 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:14 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62300 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:16 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62296 host_capacity_recent=7 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55247 host_capacity_recent=7 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:20 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=52554 host_capacity_recent=7 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:23 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=512 fast_observed=512 fast_missing=203 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=50903 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:25 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53777 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:27 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=512 slow_observed=512 slow_missing=203 slow_unknown=0 actual_k_sources=53154 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:29 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=512 slow_observed=512 slow_missing=203 slow_unknown=0 actual_k_sources=59425 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:31 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=512 slow_observed=512 slow_missing=203 slow_unknown=0 actual_k_sources=60615 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:33 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=512 slow_observed=512 slow_missing=203 slow_unknown=0 actual_k_sources=61165 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false"
+          ],
+          "stage": []
+        },
+        "server": {
+          "readback": [
+            "2026/12/04 05:42:34 V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=auto profile=5 requested=1 applied=1"
+          ],
+          "quality": [
+            "2026/12/04 05:39:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:34 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:37 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:39 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:42 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:44 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:46 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:48 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=35053 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:50 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=42808 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:53 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=45428 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:55 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=41745 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:57 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=42014 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:39:59 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=45724 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:01 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53505 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:04 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58018 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:06 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60752 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:09 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51806 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:11 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58556 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:14 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56279 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:16 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60801 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59786 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:21 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59408 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:23 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62753 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:25 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64307 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:28 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=65289 host_capacity_recent=7 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:30 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66204 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:33 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59151 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:35 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54492 host_capacity_recent=7 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:37 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54803 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:40 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57132 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:42 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62583 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:44 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=516 slow_observed=516 slow_missing=243 slow_unknown=0 actual_k_sources=63717 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:46 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=516 slow_observed=516 slow_missing=243 slow_unknown=0 actual_k_sources=63541 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:48 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=516 slow_observed=516 slow_missing=243 slow_unknown=0 actual_k_sources=57214 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:51 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55671 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:53 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54823 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:55 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56228 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:40:57 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62053 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:00 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58603 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:02 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51628 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:04 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51804 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:07 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=44263 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:09 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51555 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:11 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53998 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:13 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55304 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:16 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57996 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59995 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:20 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60680 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:23 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60678 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:25 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60229 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:28 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59936 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:30 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57854 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64466 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:34 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61769 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:36 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60051 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:38 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58204 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:41 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56872 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:43 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59387 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:45 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64092 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:47 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66877 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:49 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66399 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:52 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66116 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:54 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64134 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:56 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63111 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:41:59 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61983 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:01 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64514 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:03 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63498 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:06 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64221 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:08 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58979 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:11 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61436 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:13 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55566 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:15 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=50313 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:17 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=52578 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:20 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=50856 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:22 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58296 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:24 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64051 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:26 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59470 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:29 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60897 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:31 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58583 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:42:33 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51368 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false"
+          ],
+          "stage": []
+        }
+      },
+      "egress_last": {
+        "client": "V4_PUBLIC_FEC2_EGRESS_DIAG role=client side=tx client_port=44100 generation=1 ns=184092460298 tun_read=0 source_queued=1280409 m4_copied=2131614 m4_errors=62021 m4_uncertain=0 backpressure=840 route_refresh=185 fec_first=1280409 fec_parity_planned=1280403 fec_parity_sent=866344 queued=0 open_bytes=12704 staged=0 reasons=[0, 0, 0, 0, 0, 0, 413971, 15401] next_due=Some(184097344062) turn_err=[62021, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]",
+        "server": "V4_PUBLIC_FEC2_EGRESS_DIAG role=server side=tx client_port=44100 generation=1 ns=184118588978 tun_read=0 source_queued=1294433 m4_copied=2136403 m4_errors=65753 m4_uncertain=0 backpressure=899 route_refresh=184 fec_first=1294433 fec_parity_planned=1294430 fec_parity_sent=862516 queued=0 open_bytes=6416 staged=0 reasons=[0, 0, 0, 0, 0, 0, 431914, 20810] next_due=Some(184118526178) turn_err=[65753, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      "wire_shaper_delta": {
+        "client": {
+          "class": {
+            "bytes": 2700621704,
+            "packets": 2260424,
+            "drops": 0,
+            "overlimits": 1749973,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2700621704,
+            "packets": 2260424,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 183.541064995,
+          "class_mbps": 117.71193347161062,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        },
+        "server": {
+          "class": {
+            "bytes": 2711469765,
+            "packets": 2264040,
+            "drops": 0,
+            "overlimits": 1815774,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2711469765,
+            "packets": 2264040,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 183.54086134,
+          "class_mbps": 118.1848987829317,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        }
+      },
+      "netem_delta": {
+        "rc0": {
+          "bytes": 2166875582,
+          "packets": 1809042,
+          "drops": 454779
+        },
+        "rs0": {
+          "bytes": 2158894586,
+          "packets": 1807683,
+          "drops": 452711
+        }
+      }
+    },
+    {
+      "arm": "C",
+      "mode": "fixed",
+      "identity": {
+        "schema_version": 1,
+        "source_sha": "be07cc30c929977b7b20537f283a1a9f59ff7b82",
+        "original_go_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "isa_l_source": "c387163fcbca62701d646149564c550c78a4f985",
+        "rust": "1.85.1",
+        "rustc_vV": "rustc 1.85.1 (4eb161250 2025-03-15)\nbinary: rustc\ncommit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181\ncommit-date: 2025-03-15\nhost: aarch64-unknown-linux-gnu\nrelease: 1.85.1\nLLVM version: 19.1.7\n",
+        "go": "1.23.12",
+        "build_glibc": "glibc 2.31",
+        "elf_version_needs": {
+          "wbd-v4-client": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "wbd-v4-server": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "libwbd_engine.so": {
+            "max_glibc": "2.29",
+            "needed": [
+              "libc.so.6",
+              "libm.so.6",
+              "libpthread.so.0",
+              "libgcc_s.so.1",
+              "libdl.so.2"
+            ]
+          }
+        },
+        "architecture": "aarch64",
+        "sha256": {
+          "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+          "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+          "libwbd_engine.so": "85fb32d6e9d7f58d789cd65836390a2655f59ff054f3d6c07aebee11c6d7f962"
+        },
+        "rust_native_fec_acceleration": true,
+        "original_go_faketcp": "11-source-locked-records",
+        "original_go_native_client_and_server": "all-current-v4productcli-overlay-files",
+        "native_server_cold_cohort": "exact protected epoch PLUS original adjacent 5tuple",
+        "scope": "NATIVE_LINUX_DUAL_ISA_BINARY_BUILD_ONLY",
+        "raw_tun_tls_app_stop": "NOT_RUN",
+        "android_vpn": "NOT_RUN",
+        "openwrt_device": "NOT_RUN",
+        "build_container_image_id": "sha256:8fced4144d0ed422f34d7e59466ecfa2e50f293f5036c94658a4d9f69e8f4f0c"
+      },
+      "profile": 4,
+      "pipeline": 2,
+      "duplex_mbps": 119.4925360969697,
+      "up_mbps": 57.84570467878788,
+      "down_mbps": 61.64683141818182,
+      "cpu_s_per_business_gib": 113.08528434296598,
+      "wire_mbps": 242.48098846581846,
+      "udp_pair": {
+        "up_missing": 3820,
+        "origin_echo_failed": 0,
+        "down_missing": 4833,
+        "roundtrip_missing": 8653,
+        "up_loss_pct": 3.3962498999795514,
+        "down_loss_pct_conditional": 4.447941688064276,
+        "roundtrip_loss_pct": 7.693128372911795,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "udp_p99_ms": 583.4861160000173,
+      "udp_max_gap_s": 0.3380006520000052,
+      "udp_offer_mbps": 4.998977777777778,
+      "tcp_gaps_s": [
+        1.8533428869999966,
+        2.325003745999993
+      ],
+      "tcp_bytes": [
+        1265827840,
+        1265827840,
+        1348993024,
+        1348993024
+      ],
+      "tcp_hashes": [
+        "ec9259e2040880000c3fc08d2c9aa77c4c7d04719ce50faeb4807c4a0b0b4c51",
+        "ec9259e2040880000c3fc08d2c9aa77c4c7d04719ce50faeb4807c4a0b0b4c51",
+        "f58dc8b16c8bc425f6545f4b196797d8171f4aaa519b1fe295922ddf11279626",
+        "f58dc8b16c8bc425f6545f4b196797d8171f4aaa519b1fe295922ddf11279626"
+      ],
+      "tcp_eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "process_rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "pipeline_receipts": {
+        "client": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1300425 repair_copied=929309 mixed_turns=386492 kind_switches=1522033"
+          ]
+        },
+        "server": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1329564 repair_copied=949327 mixed_turns=392915 kind_switches=1563953"
+          ]
+        }
+      },
+      "egress_last": {
+        "client": "V4_PUBLIC_FEC2_EGRESS_DIAG role=client side=tx client_port=44116 generation=1 ns=185622576910 tun_read=0 source_queued=1456022 m4_copied=2229749 m4_errors=109102 m4_uncertain=0 backpressure=1948 route_refresh=186 fec_first=1456022 fec_parity_planned=1100267 fec_parity_sent=929309 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 166538, 155597] next_due=None turn_err=[109102, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]",
+        "server": "V4_PUBLIC_FEC2_EGRESS_DIAG role=server side=tx client_port=44116 generation=1 ns=185608162334 tun_read=0 source_queued=1497072 m4_copied=2278905 m4_errors=116853 m4_uncertain=0 backpressure=1918 route_refresh=185 fec_first=1497072 fec_parity_planned=1129793 fec_parity_sent=949326 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 178000, 167509] next_due=None turn_err=[116853, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      "wire_shaper_delta": {
+        "client": {
+          "class": {
+            "bytes": 2735742898,
+            "packets": 2342788,
+            "drops": 0,
+            "overlimits": 1753572,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2735742898,
+            "packets": 2342788,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 184.948973557,
+          "class_mbps": 118.33503459404118,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        },
+        "server": {
+          "class": {
+            "bytes": 2869433465,
+            "packets": 2386931,
+            "drops": 0,
+            "overlimits": 1879087,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2869433465,
+            "packets": 2386931,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 184.949045367,
+          "class_mbps": 124.11779511729173,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        }
+      },
+      "netem_delta": {
+        "rc0": {
+          "bytes": 2297017772,
+          "packets": 1910682,
+          "drops": 476251
+        },
+        "rs0": {
+          "bytes": 2190594821,
+          "packets": 1875041,
+          "drops": 465856
+        }
+      }
+    },
+    {
+      "arm": "C",
+      "mode": "fixed",
+      "identity": {
+        "schema_version": 1,
+        "source_sha": "be07cc30c929977b7b20537f283a1a9f59ff7b82",
+        "original_go_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "isa_l_source": "c387163fcbca62701d646149564c550c78a4f985",
+        "rust": "1.85.1",
+        "rustc_vV": "rustc 1.85.1 (4eb161250 2025-03-15)\nbinary: rustc\ncommit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181\ncommit-date: 2025-03-15\nhost: aarch64-unknown-linux-gnu\nrelease: 1.85.1\nLLVM version: 19.1.7\n",
+        "go": "1.23.12",
+        "build_glibc": "glibc 2.31",
+        "elf_version_needs": {
+          "wbd-v4-client": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "wbd-v4-server": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "libwbd_engine.so": {
+            "max_glibc": "2.29",
+            "needed": [
+              "libc.so.6",
+              "libm.so.6",
+              "libpthread.so.0",
+              "libgcc_s.so.1",
+              "libdl.so.2"
+            ]
+          }
+        },
+        "architecture": "aarch64",
+        "sha256": {
+          "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+          "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+          "libwbd_engine.so": "85fb32d6e9d7f58d789cd65836390a2655f59ff054f3d6c07aebee11c6d7f962"
+        },
+        "rust_native_fec_acceleration": true,
+        "original_go_faketcp": "11-source-locked-records",
+        "original_go_native_client_and_server": "all-current-v4productcli-overlay-files",
+        "native_server_cold_cohort": "exact protected epoch PLUS original adjacent 5tuple",
+        "scope": "NATIVE_LINUX_DUAL_ISA_BINARY_BUILD_ONLY",
+        "raw_tun_tls_app_stop": "NOT_RUN",
+        "android_vpn": "NOT_RUN",
+        "openwrt_device": "NOT_RUN",
+        "build_container_image_id": "sha256:8fced4144d0ed422f34d7e59466ecfa2e50f293f5036c94658a4d9f69e8f4f0c"
+      },
+      "profile": 4,
+      "pipeline": 2,
+      "duplex_mbps": 112.11484576969697,
+      "up_mbps": 56.684269575757575,
+      "down_mbps": 55.430576193939395,
+      "cpu_s_per_business_gib": 113.85888621137092,
+      "wire_mbps": 233.00764161791253,
+      "udp_pair": {
+        "up_missing": 3724,
+        "origin_echo_failed": 0,
+        "down_missing": 4156,
+        "roundtrip_missing": 7880,
+        "up_loss_pct": 3.3108402457347594,
+        "down_loss_pct_conditional": 3.8214334973104687,
+        "roundtrip_loss_pct": 7.005752184852284,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "udp_p99_ms": 578.8166259999343,
+      "udp_max_gap_s": 0.3391904199999658,
+      "udp_offer_mbps": 4.999066666666667,
+      "tcp_gaps_s": [
+        1.4394473889999517,
+        2.106826092999995
+      ],
+      "tcp_bytes": [
+        1263140864,
+        1263140864,
+        1211695104,
+        1211695104
+      ],
+      "tcp_hashes": [
+        "be63f50aaf9440ea0d5657f521af4310ccbdff076642a18d0c0339ed534b1c17",
+        "be63f50aaf9440ea0d5657f521af4310ccbdff076642a18d0c0339ed534b1c17",
+        "9a1ef5ede30c46c066997c7de019c2cb46e2d4faaf33a40ceb5d308886334a12",
+        "9a1ef5ede30c46c066997c7de019c2cb46e2d4faaf33a40ceb5d308886334a12"
+      ],
+      "tcp_eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "process_rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "pipeline_receipts": {
+        "client": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1273612 repair_copied=910793 mixed_turns=375469 kind_switches=1490074"
+          ]
+        },
+        "server": {
+          "start": [
+            "WBD_FEC_MAX_PIPELINE_START depth=2 generation=1"
+          ],
+          "stop": [
+            "WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=1253839 repair_copied=901027 mixed_turns=388494 kind_switches=1457967"
+          ]
+        }
+      },
+      "egress_last": {
+        "client": "V4_PUBLIC_FEC2_EGRESS_DIAG role=client side=tx client_port=44132 generation=1 ns=184100452438 tun_read=0 source_queued=1428007 m4_copied=2184422 m4_errors=110215 m4_uncertain=0 backpressure=2018 route_refresh=185 fec_first=1428007 fec_parity_planned=1079826 fec_parity_sent=910793 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 165440, 154395] next_due=None turn_err=[110215, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]",
+        "server": "V4_PUBLIC_FEC2_EGRESS_DIAG role=server side=tx client_port=44132 generation=1 ns=184093401452 tun_read=0 source_queued=1394963 m4_copied=2154883 m4_errors=99801 m4_uncertain=0 backpressure=1789 route_refresh=184 fec_first=1394963 fec_parity_planned=1053630 fec_parity_sent=901027 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 150534, 141124] next_due=None turn_err=[99801, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      "wire_shaper_delta": {
+        "client": {
+          "class": {
+            "bytes": 2719499669,
+            "packets": 2294186,
+            "drops": 0,
+            "overlimits": 1768646,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2719499669,
+            "packets": 2294186,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 183.626043194,
+          "class_mbps": 118.47991152875248,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        },
+        "server": {
+          "class": {
+            "bytes": 2628165242,
+            "packets": 2266787,
+            "drops": 0,
+            "overlimits": 1651199,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2628165242,
+            "packets": 2266787,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 183.626314513,
+          "class_mbps": 114.50059318437985,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        }
+      },
+      "netem_delta": {
+        "rc0": {
+          "bytes": 2104320973,
+          "packets": 1815181,
+          "drops": 451575
+        },
+        "rs0": {
+          "bytes": 2175915912,
+          "packets": 1835358,
+          "drops": 458823
+        }
+      }
+    },
+    {
+      "arm": "B",
+      "mode": "auto",
+      "identity": {
+        "schema_version": 1,
+        "source_sha": "be07cc30c929977b7b20537f283a1a9f59ff7b82",
+        "original_go_sha": "a7a82db31fe736ffedee330795a3234d358f1984",
+        "isa_l_source": "c387163fcbca62701d646149564c550c78a4f985",
+        "rust": "1.85.1",
+        "rustc_vV": "rustc 1.85.1 (4eb161250 2025-03-15)\nbinary: rustc\ncommit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181\ncommit-date: 2025-03-15\nhost: aarch64-unknown-linux-gnu\nrelease: 1.85.1\nLLVM version: 19.1.7\n",
+        "go": "1.23.12",
+        "build_glibc": "glibc 2.31",
+        "elf_version_needs": {
+          "wbd-v4-client": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "wbd-v4-server": {
+            "max_glibc": "2.17",
+            "needed": [
+              "libwbd_engine.so",
+              "libresolv.so.2",
+              "libpthread.so.0",
+              "libc.so.6"
+            ]
+          },
+          "libwbd_engine.so": {
+            "max_glibc": "2.29",
+            "needed": [
+              "libc.so.6",
+              "libm.so.6",
+              "libpthread.so.0",
+              "libgcc_s.so.1",
+              "libdl.so.2"
+            ]
+          }
+        },
+        "architecture": "aarch64",
+        "sha256": {
+          "wbd-v4-client": "b81c5fe2808a0a4f42bfdd50325a05adb958c55e899b807cad0f9e5ee1d063b5",
+          "wbd-v4-server": "eccc3b51835f921fc37df524bae5e242a02ea1d87463f539a9e74de196c27ff9",
+          "libwbd_engine.so": "85fb32d6e9d7f58d789cd65836390a2655f59ff054f3d6c07aebee11c6d7f962"
+        },
+        "rust_native_fec_acceleration": true,
+        "original_go_faketcp": "11-source-locked-records",
+        "original_go_native_client_and_server": "all-current-v4productcli-overlay-files",
+        "native_server_cold_cohort": "exact protected epoch PLUS original adjacent 5tuple",
+        "scope": "NATIVE_LINUX_DUAL_ISA_BINARY_BUILD_ONLY",
+        "raw_tun_tls_app_stop": "NOT_RUN",
+        "android_vpn": "NOT_RUN",
+        "openwrt_device": "NOT_RUN",
+        "build_container_image_id": "sha256:8fced4144d0ed422f34d7e59466ecfa2e50f293f5036c94658a4d9f69e8f4f0c"
+      },
+      "profile": null,
+      "pipeline": 0,
+      "duplex_mbps": 102.89537386666666,
+      "up_mbps": 51.877949575757576,
+      "down_mbps": 51.01742429090909,
+      "cpu_s_per_business_gib": 111.67900048714789,
+      "wire_mbps": 232.72328025611333,
+      "udp_pair": {
+        "up_missing": 6114,
+        "origin_echo_failed": 0,
+        "down_missing": 6797,
+        "roundtrip_missing": 12911,
+        "up_loss_pct": 5.435101474784649,
+        "down_loss_pct_conditional": 6.3895390920969755,
+        "roundtrip_loss_pct": 11.47736263345512,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "udp_p99_ms": 584.9944010000172,
+      "udp_max_gap_s": 0.3240405080000528,
+      "udp_offer_mbps": 4.9996,
+      "tcp_gaps_s": [
+        1.395451396999988,
+        1.7704954600000065
+      ],
+      "tcp_bytes": [
+        1160052736,
+        1160052736,
+        1126957056,
+        1126957056
+      ],
+      "tcp_hashes": [
+        "bfe63f91627cfdeda77a3d8893f74a57502f5c74fc3eb5ec98cbef5d24bbc4b4",
+        "bfe63f91627cfdeda77a3d8893f74a57502f5c74fc3eb5ec98cbef5d24bbc4b4",
+        "69196d2b816720175871a826d6dd05c10ae67933aa5a6f51d522c5a99b61565f",
+        "69196d2b816720175871a826d6dd05c10ae67933aa5a6f51d522c5a99b61565f"
+      ],
+      "tcp_eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "process_rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "pipeline_receipts": {
+        "client": {
+          "start": [],
+          "stop": []
+        },
+        "server": {
+          "start": [],
+          "stop": []
+        }
+      },
+      "auto_policy_receipts": {
+        "client": {
+          "readback": [
+            "2026/12/04 05:51:50 V4_PUBLIC_FEC2_READBACK role=client mode=auto requested=1 applied=1 profile=5 pending=false"
+          ],
+          "quality": [
+            "2026/12/04 05:48:48 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:50 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:52 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:54 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:57 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:59 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:01 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:04 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=33319 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:06 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=43741 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:08 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=47576 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:10 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=50080 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:12 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=48084 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:14 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=52881 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:16 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53537 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58445 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:21 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58045 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:23 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57143 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:25 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58842 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:27 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61120 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:29 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58000 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54757 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:34 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53090 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:36 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56924 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:38 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61672 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:40 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59404 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:43 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53435 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:45 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54128 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:48 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54802 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:50 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58466 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:52 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57163 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:54 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57720 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:57 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=52586 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:59 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56679 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:02 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53633 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:04 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62649 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:06 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64335 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:08 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64088 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:10 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63739 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:13 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60297 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:15 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60111 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56810 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:20 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61900 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:22 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61612 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:25 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56784 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:27 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53963 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:29 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=45687 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=49384 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:34 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59544 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:37 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63253 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:39 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60372 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:41 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62457 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:44 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60970 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:46 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59995 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:49 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=65130 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:51 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55663 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:53 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56084 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:55 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59805 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:57 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54795 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:00 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63493 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:02 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59616 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:04 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54960 host_capacity_recent=1 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:07 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53390 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:09 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51193 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:11 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53551 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:14 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54892 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:16 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56105 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66589 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:21 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66529 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:23 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63783 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:25 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66135 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:27 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60050 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:29 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53942 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54709 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:34 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56369 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:36 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61735 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:39 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61192 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:41 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64082 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:44 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59849 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:46 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57754 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:49 V4_PUBLIC_FEC2_AUTO_QUALITY direction=c2s revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58337 host_capacity_recent=8 reverse_confirm_lag_us=0 target_profile=5 request=false"
+          ],
+          "stage": []
+        },
+        "server": {
+          "readback": [
+            "2026/12/04 05:51:51 V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=auto profile=5 requested=1 applied=1"
+          ],
+          "quality": [
+            "2026/12/04 05:48:48 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:50 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:52 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:54 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:56 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:48:59 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:01 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=UNKNOWN reason=\"missing feedback\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=0 host_capacity_recent=0 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:04 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=514 slow_observed=514 slow_missing=261 slow_unknown=0 actual_k_sources=28452 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:06 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=36125 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:08 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=40048 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:10 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=44190 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:12 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=47438 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:14 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=52236 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:16 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=50602 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:19 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=49964 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:21 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=50888 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:24 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56143 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:26 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59379 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:28 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63483 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:30 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61948 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54819 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:34 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54044 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:37 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54874 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:39 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61284 host_capacity_recent=7 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:41 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62316 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:43 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59270 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:45 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54327 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:47 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=57159 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:49 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54742 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:52 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=510 slow_observed=510 slow_missing=237 slow_unknown=0 actual_k_sources=58636 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:54 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=510 slow_observed=510 slow_missing=237 slow_unknown=0 actual_k_sources=57871 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:57 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=510 slow_observed=510 slow_missing=237 slow_unknown=0 actual_k_sources=54507 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:49:59 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55013 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:01 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=48353 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:03 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=47590 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:06 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56703 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:08 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=65099 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:11 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64872 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:13 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58278 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:15 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55495 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:18 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54780 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:20 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60896 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:22 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=65803 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:25 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59382 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:27 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=54938 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:30 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51075 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:32 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55458 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:35 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63427 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:37 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66697 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:39 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60690 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:41 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61986 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:43 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62467 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:45 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58025 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:48 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=60147 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:50 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58609 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:52 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=55130 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:54 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=63727 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:56 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=61256 host_capacity_recent=7 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:50:59 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=58955 host_capacity_recent=6 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:01 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59963 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:03 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56831 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:06 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=62001 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:08 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53613 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:10 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=45113 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:13 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=47072 host_capacity_recent=2 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:15 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=53218 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:17 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59433 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:19 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64388 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:22 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=65691 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:24 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=64233 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:26 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66311 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:29 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=511 fast_observed=511 fast_missing=243 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=52738 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:31 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=51669 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:33 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=511 slow_observed=511 slow_missing=243 slow_unknown=0 actual_k_sources=50291 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:36 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=511 slow_observed=511 slow_missing=243 slow_unknown=0 actual_k_sources=58298 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:38 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=511 slow_observed=511 slow_missing=243 slow_unknown=0 actual_k_sources=62141 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:40 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66048 host_capacity_recent=3 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:42 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=66181 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:45 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=65100 host_capacity_recent=5 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:47 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=59571 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false",
+            "2026/12/04 05:51:49 V4_PUBLIC_FEC2_AUTO_QUALITY direction=s2c revision=1 profile=5 validity=HOST_CAPACITY reason=\"local drop / queue growth\" fast_first=0 fast_observed=0 fast_missing=0 fast_unknown=0 slow_first=0 slow_observed=0 slow_missing=0 slow_unknown=0 actual_k_sources=56694 host_capacity_recent=4 reverse_confirm_lag_us=0 target_profile=5 request=false"
+          ],
+          "stage": []
+        }
+      },
+      "egress_last": {
+        "client": "V4_PUBLIC_FEC2_EGRESS_DIAG role=client side=tx client_port=44148 generation=1 ns=184610913864 tun_read=0 source_queued=1291876 m4_copied=2127006 m4_errors=65435 m4_uncertain=0 backpressure=795 route_refresh=185 fec_first=1291876 fec_parity_planned=1291876 fec_parity_sent=850397 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 441164, 15525] next_due=None turn_err=[65435, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]",
+        "server": "V4_PUBLIC_FEC2_EGRESS_DIAG role=server side=tx client_port=44148 generation=1 ns=184626344620 tun_read=0 source_queued=1271620 m4_copied=2095645 m4_errors=62799 m4_uncertain=0 backpressure=866 route_refresh=185 fec_first=1271620 fec_parity_planned=1271620 fec_parity_sent=842456 queued=0 open_bytes=0 staged=0 reasons=[0, 0, 0, 0, 0, 0, 429164, 18693] next_due=None turn_err=[62799, 0, 0, 0] chain=[0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      "wire_shaper_delta": {
+        "client": {
+          "class": {
+            "bytes": 2714178597,
+            "packets": 2254135,
+            "drops": 0,
+            "overlimits": 1817124,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2714178597,
+            "packets": 2254135,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 184.231004242,
+          "class_mbps": 117.85979708104901,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        },
+        "server": {
+          "class": {
+            "bytes": 2644537154,
+            "packets": 2224051,
+            "drops": 0,
+            "overlimits": 1718995,
+            "requeues": 0
+          },
+          "fq": {
+            "bytes": 2644537154,
+            "packets": 2224051,
+            "drops": 0,
+            "overlimits": 0,
+            "requeues": 0
+          },
+          "seconds": 184.231020674,
+          "class_mbps": 114.83569463275371,
+          "final_backlog": "0b",
+          "final_qlen": 0
+        }
+      },
+      "netem_delta": {
+        "rc0": {
+          "bytes": 2116405959,
+          "packets": 1779542,
+          "drops": 444452
+        },
+        "rs0": {
+          "bytes": 2172693169,
+          "packets": 1804703,
+          "drops": 449432
+        }
+      }
+    }
+  ],
+  "decision": "Auto Strong P0 no valid quality or cutovers: 321 quality lines 289 HOST_CAPACITY,32 UNKNOWN (raw ZIP counted), zero VALID/stage. Fixed High P2 duplex103.144->115.804M, UDP11.3866->7.3494%, CPU111.2473->113.4721, wire234.3244->237.7443, p99584.714->581.151, worst TCP gap1.77->2.325s. Product contrast not isolated cause."
+}

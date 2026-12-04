@@ -449,9 +449,10 @@ impl SendWindowSampler {
         if !self.start_accepted{self.censored=true}
         match status{
             FirstSendStatus::Accepted=>self.first_sent+=1,
-            FirstSendStatus::DefinitelyNotSent|FirstSendStatus::Uncertain=>{
-                self.censored=true;
-            }
+            // An exact unsent PN cannot appear at the authenticated receiver.
+            // It is outside the denominator, not unknown path loss.
+            FirstSendStatus::DefinitelyNotSent=>{},
+            FirstSendStatus::Uncertain=>{self.censored=true;}
         }
         true
     }
@@ -488,11 +489,34 @@ pub struct SendHistory {
     lane:LaneKey,epoch:[u8;16],direction:WireDirection,
     slots:[Option<ClosedWindow>;MAX_CLOSED_SEND_WINDOWS],
     next:usize,last_id:Option<u64>,last_pn:Option<u64>,
+    current:Option<(WindowKey,u16)>,
+    possible_repairs:[u16;MAX_CLOSED_SEND_WINDOWS],
 }
 impl SendHistory {
     pub fn new(lane:LaneKey,epoch:[u8;16],direction:WireDirection)->Self{
         Self{lane,epoch,direction,slots:[None;MAX_CLOSED_SEND_WINDOWS],
-            next:0,last_id:None,last_pn:None}
+            next:0,last_id:None,last_pn:None,current:None,
+            possible_repairs:[0;MAX_CLOSED_SEND_WINDOWS]}
+    }
+    // The actual one-shot sender is the only caller. Same PN may arrive
+    // from first copy or frozen repair; no receiver can tell them apart.
+    // A rare repair of parity in this interval may widen the bound but
+    // cannot create a false first-copy success. No per-record receipt map.
+    pub fn begin_sample(&mut self,key:WindowKey){
+        self.current=Some((key,0));
+    }
+    pub fn note_possible_repair(&mut self,pn:RecordPn){
+        if let Some((key,count))=self.current.as_mut(){
+            if pn>=key.first&&pn<=key.last{
+                *count=count.saturating_add(1);return
+            }
+        }
+        for (i,slot) in self.slots.iter().enumerate(){
+            if slot.as_ref().is_some_and(|w|pn>=w.key.first&&pn<=w.key.last){
+                self.possible_repairs[i]=self.possible_repairs[i].saturating_add(1);
+                return
+            }
+        }
     }
     pub fn close(&mut self,window:ClosedWindow)->Result<(),QualityError>{
         if window.key.lane!=self.lane||window.key.epoch!=self.epoch||
@@ -508,6 +532,9 @@ impl SendHistory {
         if u64::from(window.first_sent)>span{
             return Err(QualityError::InvalidCounts)
         }
+        self.possible_repairs[self.next]=self.current.take()
+            .filter(|(key,_)|key.id==window.key.id&&key.first==window.key.first)
+            .map_or(0,|(_,n)|n);
         self.slots[self.next]=Some(window);
         self.next=(self.next+1)%MAX_CLOSED_SEND_WINDOWS;
         self.last_id=Some(window.key.id);
@@ -531,16 +558,18 @@ impl SendHistory {
     pub fn assess_wire(&self,wire:WireReport,now:MonoNs)
         ->Result<LossBounds,QualityError>{
         wire.valid()?;
-        let Some(sent)=self.slots.iter().flatten().find(|sent|
+        let Some((i,sent))=self.slots.iter().enumerate().filter_map(|(i,s)|s.as_ref().map(|s|(i,s))).find(|(_,sent)|
             sent.key.id==wire.id&&sent.key.first.0==wire.first
                 &&sent.key.last.0==wire.last)
             else{return Err(QualityError::WrongWindow)};
         if wire.first_sent!=sent.first_sent{return Err(QualityError::InvalidCounts)}
-        assess(sent,&MatureReport{key:sent.key,
+        let mut bounds=assess(sent,&MatureReport{key:sent.key,
             received_unique:wire.received_unique,
             possibly_repaired:wire.possibly_repaired,
             mature:wire.mature,complete:wire.complete,
-            capacity_limited:wire.capacity_limited},now)
+            capacity_limited:wire.capacity_limited},now)?;
+        bounds.upper=bounds.upper.saturating_add(self.possible_repairs[i]).min(bounds.first);
+        Ok(bounds)
     }
     pub fn assess_report(&self,report:&MatureReport,now:MonoNs)
         ->Result<LossBounds,QualityError>{
@@ -739,6 +768,29 @@ mod plan027_sender_tests {
             MonoNs(4_000_000_000)),Err(QualityError::InvalidCounts));
         assert_eq!(hist.assess_wire(WireReport{id:12,..good},
             MonoNs(4_000_000_000)),Err(QualityError::WrongWindow));
+    }
+    #[test]
+    fn r2_plan027_definite_unsent_excluded_and_one_shot_widens_only_upper(){
+        let k=key();
+        let mut sample=SendWindowSampler::new(k,MonoNs(10)).unwrap();
+        let mut hist=SendHistory::new(k.lane,k.epoch,k.direction);
+        hist.begin_sample(k);
+        sample.on_start_send_result(true);
+        for (pn,status) in [(200,FirstSendStatus::Accepted),(201,FirstSendStatus::DefinitelyNotSent),
+            (202,FirstSendStatus::Accepted),(203,FirstSendStatus::Accepted)]{
+            assert!(sample.on_first_send(RecordPn(pn),status));
+        }
+        hist.note_possible_repair(RecordPn(200));
+        let closed=sample.close_prefix(MonoNs(20),RecordPn(203)).unwrap();
+        assert_eq!(closed.first_sent,3);
+        assert!(closed.complete&&!closed.capacity_limited);
+        hist.close(closed).unwrap();
+        hist.note_possible_repair(RecordPn(202));
+        hist.note_possible_repair(RecordPn(199));
+        let report=WireReport{id:k.id,first:200,last:203,first_sent:3,
+            received_unique:2,possibly_repaired:0,mature:true,complete:true,capacity_limited:false};
+        assert_eq!(hist.assess_wire(report,MonoNs(3_000_000_020)),
+            Ok(LossBounds{first:3,lower:1,upper:3}));
     }
     #[test]
     fn r2_plan027_sender_late_start_local_failure_uncertain_never_wan_loss(){

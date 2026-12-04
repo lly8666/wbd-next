@@ -7,6 +7,8 @@ on:
       - 'crates/wbd-codec/src/path_budget.rs'
       - 'crates/wbd-engine/src/v4_embedded_go.rs'
       - 'crates/wbd-engine/src/v4_fixed_stream.rs'
+      - 'crates/wbd-recovery/src/quality_window.rs'
+      - 'crates/wbd-engine/src/v4_windows_owner.rs'
       - 'crates/wbd-engine/src/runtime/fec2_owner.rs'
       - 'crates/wbd-engine/src/fec2_staged.rs'
       - 'crates/wbd-engine/src/v4_owner_crypto.rs'
@@ -74,7 +76,9 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib w98_shared_fixed_native_m4_batch_commits_all_restored_after_success
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_plan028_original_go_tls_native_m4_early_64_records_capacity_contract
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib m0_max_pipeline
-          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib fec2_owner_tests
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib runtime::fec2_owner
+          cargo +1.85.1 test --locked -p wbd-recovery --lib quality_window
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib plan027_linux_auto_sender_window
       - name: Retain exact native binary for performance jobs
         run: |
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
@@ -841,15 +845,18 @@ jobs:
         if: always()
         with: {name: "${{ contains(github.event.head_commit.message, '[fec-pipeline-reuse]') && 'h2712' || 'h2711' }}-maximum-pipeline-p${{ matrix.depth }}-abba", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
   maximum-fec-quality-abba:
-    if: ${{ contains(github.event.head_commit.message, '[fec-auto-product-frozen]') }}
+    if: ${{ contains(github.event.head_commit.message, '[fec-unified-candidate]') && needs.native.result == 'success' }}
+    needs: native
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
-    name: H2725 Auto vs Fixed High P2 GE20 cap150 ABBA
+    name: H2726 old/new Auto GE20 cap150 ABBA
     env:
       GH_TOKEN: ${{ github.token }}
       FROZEN_SOURCE: 'be07cc30c929977b7b20537f283a1a9f59ff7b82'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: dual-tcp-native-build-aarch64, path: new-candidate}
       - name: Download exact H2723 native product
         run: |
           set -euo pipefail
@@ -860,13 +867,17 @@ jobs:
           mkdir -p linux-pipeline dual-tcp-out
           tar -xf candidate/bundle.tar -C linux-pipeline
           (cd linux-pipeline && sha256sum -c SHA256SUMS)
+          mkdir -p linux-new
+          tar -xf new-candidate/bundle.tar -C linux-new
+          (cd linux-new && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; a=json.load(open("linux-new/manifest.json")); assert a["source_sha"]==os.environ["GITHUB_SHA"] and a["architecture"]=="aarch64"'
           python3 -c 'import json,os; a=json.load(open("linux-pipeline/manifest.json")); assert a["source_sha"]==os.environ["FROZEN_SOURCE"] and a["architecture"]=="aarch64"'
           python3 -m py_compile tools/m0_dual_tcp_symmetric_matrix.py
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
       - name: Same native host sequential ABBA actual business
         run: |
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$FROZEN_SOURCE" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="4,4" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-pipeline" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_REFERENCE_MODE=auto DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=cap-ge20-auto-product DUAL_FEC_QUALITY_DEPTHS="0,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=180 WBD_W3_STRESS_TCP_MBPS=0 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$FROZEN_SOURCE" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_FEC_PIPELINE_REUSE_ABBA=1 DUAL_PIPELINE_BASELINE_BUNDLE="$PWD/linux-pipeline" DUAL_FEC_QUALITY_DIAG=1 DUAL_FEC_QUALITY_PROFILES="4,4" DUAL_FEC_WIRE_CAP_MBPS=150 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-new" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=auto DUAL_MATRIX_REFERENCE_MODE=auto DUAL_MATRIX_LOSS=20 DUAL_MATRIX_DIRECTION=duplex DUAL_FEC_PIPELINE_ABBA=2 DUAL_FEC_QUALITY_CASE=cap-ge20-auto-unified DUAL_FEC_QUALITY_DEPTHS="0,2" WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=0 WBD_W3_STRESS_SECONDS=180 WBD_W3_STRESS_TCP_MBPS=0 WBD_W3_STRESS_UDP_PPS=625 WBD_W3_STRESS_UDP_SIZE=1000 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - name: Preserve business receipts
         if: always()
         run: |
@@ -876,4 +887,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: h2725-auto-product-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: h2726-auto-unified-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
