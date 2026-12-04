@@ -4,26 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2726,
-  "checkpoint_sha": "50c18c911af48c0d59369a45dba39d70d812a11e",
+  "sequence": 2727,
+  "checkpoint_sha": "1a2aeac6ad21ed55cda16af5aea55dc864b928cc",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2726 shared low-rate quality and seven-profile Linux P2 live revision candidate",
+  "current_task": "H2727 reordered authenticated Quality START and dynamic Auto P2",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review run47282993827 SOURCE50c18c911af48c0d59369a45dba39d70d812a11e native x86/ARM builds and focused quality/owner/all-profile/revision tests, old frozen be07cc30c929977b7b20537f283a1a9f59ff7b82 Auto P0 vs new Auto P2 same-host BCCB GE20 cap150, real quality and Applied revisions, crossed TCP bytes/hash/EOF, nested UDP sets/offer, wire/M4/CPU/gaps/Stop and original artifacts. No default promotion. Next qualify dynamic good/bad/good and low-profile sparse/clean P2 using frozen candidate; Windows native P2 scheduling and shared Rust Auto migration still open, no new controller. Windows shared quality code needs actual Windows build. No duplicate dispatch, no physical deployment authorization.",
+  "next_action": "Review run47289537225 SOURCE1a2aeac6ad21ed55cda16af5aea55dc864b928cc native x86/ARM tests and same-host BCCB old H2726 source50c18c911af48c0d59369a45dba39d70d812a11e artifact15815664664 vs new Auto P2. Dynamic loss0 100s -> GE20 80s -> loss0 120s, RTT400 jitter50, HTB150M each, TCP25M each UDP5M. Check actual tc change edges and qdisc counter continuity, authenticated RX START/CLOSE and TX report accepted/rejected reasons, first source bounds, real VALID decisions and Requested/Applied per direction relative to damage edges; TCP crossed bytes/hash/EOF, nested UDP sets, offer, M4/CPU/wire/gaps/Stop. H2726 corrected capacity labels but 314 UNKNOWN no VALID or stage. Prestart reorder is a source defect not proven sole cause, avoid threshold speculation. No default promotion, Windows native P2/common Rust actor, low/sparse/clean and physical qualification pending. No duplicate dispatch.",
   "unverified": true,
-  "last_tested_source": "be07cc30c929977b7b20537f283a1a9f59ff7b82",
+  "last_tested_source": "50c18c911af48c0d59369a45dba39d70d812a11e",
   "evidence_refs": [
-    "docs/evidence/M0/20261204-H2725-AUTO-PRODUCT-RESULT.json",
-    "docs/evidence/M0/20261204-H2724-P2-PROFILE-RESULT.json"
+    "docs/evidence/M0/20261204-H2726-UNIFIED-FEC-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261204-M0-H2727-AUTO-REORDERED-QUALITY.md",
     "docs/devlog/M0/20261204-M0-H2726-UNIFIED-FEC-CANDIDATE.md",
-    "docs/devlog/M0/20261204-M0-H2725-FEC-PRODUCT-DECISION.md",
-    "docs/evidence/M0/20261204-H2723-HIGH-PIPELINE-RESULT.json",
+    "docs/evidence/M0/20261204-H2725-AUTO-PRODUCT-RESULT.json",
     "docs/devlog/M0/20261203-M0-H2710-FROZEN-CANDIDATE-HANDOFF.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2725 exact 4/4 raw ZIP SHA256/CRC and nested business audit; Auto 321 quality decisions (289 HOST_CAPACITY/32 UNKNOWN), no VALID/stage, all Strong. High P2 duplex103.14->115.80M, UDP11.39->7.35%, CPU+2%, max TCP gap1.77->2.33s. H2726 combined shared definite-unsent sample semantics, one-shot repair bound and generic rejected report no fake capacity; Linux explicit P2 all seven/Auto, settled flight preserves old matrix across revision. Native and one actual product ABBA run47282993827 pending. Windows P2/Rust actor migration and dynamic/physical qualification not done. Main unchanged."
+  "partial_summary": "H2726 exact 4/4 independent business and both native bundles SHA256/CRC/manifest and raw nested sets/hash/EOF/Stop audited; dual ISA 384 core,5 pipeline,12 owner,15 quality,1 Linux sampler each; all governance green. B292 HOST_CAPACITY/28 UNKNOWN vs C314 UNKNOWN, zero VALID/stage, all Strong. Duplex104.79->112.40M, UDP12.20->7.53%, CPU+8.84%, p99+3.19%, TCP max gap3.91->1.65s. P2 scoped gain; Auto adaptation unqualified. H2727 bounded recent source bits seed reordered START with exact evidence, no wire/threshold changes, one dynamic ABBA run47289537225 pending. Main unchanged; no default, Windows P2/Rust actor/physical qualification."
 }
