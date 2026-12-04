@@ -17,3 +17,9 @@ Also initialize the existing Windows lane owner in the failing test fixture befo
 ## Feature impact
 
 dual-rust-tcp: Auto decision candidate and Windows regression fixture; no promotion. Existing outer TCP-like/TLS-like, original TLS1.3 handshake, independent delivery, no outer HOL, existing one-shot frozen ciphertext repair unchanged. No defensive development, no physical deployment. Pending native Actions and actual business measurements.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"H2729 existing Auto actors use matched definite-loss lower bound for upward decisions; Windows test fixture initialized; no default or qualification promotion."}
+```
+
+H2729 initial feature-catalog run 47307745229 failed because this devlog used prose instead of the required machine-readable block. This documentation-only correction preserves source 2940acaf0810def9aae7ddb58c65bb5e6eea8ee5 and its already-dispatched native/ABBA run; no product changes or duplicate dispatch.
