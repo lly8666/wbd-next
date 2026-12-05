@@ -915,6 +915,44 @@ mod tests{
         assert!(original_m2_recent_capacity(before,MonoNs(1_000_000_000)));
     }
     #[test]
+    fn m0_windows_native_fec2_original_owner_aead_first_delivery_rs16_and_stop_after_long_gap(){
+        let mut r=Registry{generation:1,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+        let client=setup(&mut r,false,101,11);
+        let server=setup(&mut r,true,102,12);
+        let budget=normal_off_windows_budget(&r.entries[&client].lock().unwrap()).unwrap();
+        let mut frame=data(7);
+        frame.resize(1250,7);
+        frame[2..4].copy_from_slice(&1250u16.to_be_bytes());
+        let mut wire=[0u8;2048];
+        let mut last=(0usize,0u32,0u64);
+        // Real sequential M1/M3 records; withhold the middle records.
+        for block in 1..=3500u64{
+            let plain=fec_v2::source_owned(block,0,&frame,budget.record_payload_mtu).unwrap();
+            last=seal_symbol(&mut r,client,[2;16],101,11,2,&plain,&mut wire).unwrap();
+            if block==1{
+                let got=open_symbol(&mut r,server,[2;16],102,12,last.1,&wire[..last.0]).unwrap();
+                assert_eq!(got.len(),1);
+                assert_eq!(&got[0].frame[..got[0].length as usize],frame.as_slice());
+            }
+        }
+        let (n,seq,_)=last;
+        let anchor=r.entries[&server].lock().unwrap().rx_unwrapped_high;
+        assert!(u64::from(seq)>anchor+4*1024*1024);
+        let mut corrupt=wire;
+        corrupt[n-1]^=1;
+        assert!(open_symbol(&mut r,server,[2;16],102,12,seq,&corrupt[..n]).is_err());
+        assert_eq!(r.entries[&server].lock().unwrap().rx_unwrapped_high,anchor);
+        let got=open_symbol(&mut r,server,[2;16],102,12,seq,&wire[..n]).unwrap();
+        assert_eq!(got.len(),1);
+        assert_eq!(&got[0].frame[..got[0].length as usize],frame.as_slice());
+        assert_eq!(r.entries[&server].lock().unwrap().rx_unwrapped_high,u64::from(seq)+n as u64);
+        assert!(open_symbol(&mut r,server,[2;16],102,12,seq,&wire[..n]).is_err());
+        assert_eq!(quiesce_wintun(&mut r,client,[2;16],101,11),OK);
+        assert_eq!(quiesce_wintun(&mut r,server,[2;16],102,12),OK);
+        assert_eq!(stop(&mut r,client),OK);
+        assert_eq!(stop(&mut r,server),OK);
+    }
+    #[test]
     fn m0_windows_native_fec2_original_owner_aead_first_delivery_rs16_and_stop(){
         let mut r=Registry{
             generation:1,entries:BTreeMap::new(),game_groups:BTreeMap::new(),

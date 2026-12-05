@@ -1563,7 +1563,10 @@ fn v3_drain_mixed_loan(e:&mut Entry,now:MonoNs,meta:&[(u64,u32,usize)],
     };
     let result=(||{
         let ready=e.owner.checked_tx_ready(&batch).map_err(|_|BAD_STAGE)?;
-        if ready.len()!=meta.len(){return Err(BAD_STAGE)}
+        if ready.len()!=meta.len(){
+            eprintln!("WBD_WINDOWS_M1_TX_FAILURE stage=mixed_loan expected={} ready={}",meta.len(),ready.len());
+            return Err(BAD_STAGE)
+        }
         for (i,(row,&(pn,seq,used))) in ready.iter().zip(meta).enumerate(){
             let original=&row.record;
             if original.bytes().len()!=used||
@@ -1710,25 +1713,15 @@ pub unsafe extern "C" fn wbd_m0_win_owner_v11_stage_original_sources_batch(
     unsafe{produced.write(n)}
     status
 }
-// Unfold exact captured TCP serial bytes against this original-Go-verified
-// owner only. No arbitrary wrapped seq can claim a different generation.
+// Post-Detach TCP appearance sequence is not a delivery window. Use the
+// same serial arithmetic as Linux; independent later records must reach
+// M3 authentication after a gap. Keep the original generation boundary
+// and checked extent. The caller advances the trusted anchor only after
+// its existing AEAD/unique PN acceptance.
 fn m0_tcp_unwrap(e:&Entry,seq:u32,len:usize)->Result<u64,i32>{
-    let anchor=e.rx_unwrapped_high;
-    let base=(anchor&!0xffff_ffff)|u64::from(seq);
-    let next=base.saturating_add(1u64<<32);
-    let earlier=base.checked_sub(1u64<<32);
-    let distance=|x:u64|anchor.max(x)-anchor.min(x);
-    let mut choice=base;
-    if distance(next)<distance(choice){choice=next}
-    if let Some(x)=earlier{
-        if distance(x)<distance(choice){choice=x}
-    }
-    // Only the authentic M3 AEAD/unique PN decision may deliver a future
-    // record beyond Go's 128KiB *presentation* ACK ledger. Bound the
-    // unauthenticated serial input to 4MiB; do NOT advance Go TCP ACK
-    // across a hole or bypass Rust replay validation.
-    if distance(choice)>4*1024*1024 ||
-        choice<u64::from(e.rx_boundary) ||
+    let choice=wbd_platform::rx_ipv4_tcp::extend_seq32(e.rx_unwrapped_high,seq)
+        .map_err(|_|INVALID)?;
+    if choice<u64::from(e.rx_boundary) ||
         choice.checked_add(len as u64).is_none(){
         return Err(INVALID)
     }
@@ -3156,7 +3149,7 @@ mod tests {
         assert_eq!(release(&mut r,h),OK);
     }
     #[test]
-    fn m0_windows_tcp_sequence_unwrap_gap_wrap_and_future_reject(){
+    fn m0_windows_tcp_sequence_unwrap_gap_wrap_and_halfspace(){
         let mut r=Registry{generation:3,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
         let h=allocate(&mut r,&cold(false),&cmd(),false).unwrap();
         let lane=r.entries.get(&h).unwrap();
@@ -3166,10 +3159,11 @@ mod tests {
         assert_eq!(m0_tcp_unwrap(&e,u32::MAX-80,40).unwrap(),
             u64::from(u32::MAX-80));
         assert_eq!(m0_tcp_unwrap(&e,200_000,100).unwrap(),(1u64<<32)+200_000);
-        assert_eq!(m0_tcp_unwrap(&e,5*1024*1024,100),Err(INVALID));
+        assert_eq!(m0_tcp_unwrap(&e,5*1024*1024,100),Ok((1u64<<32)+5*1024*1024));
         e.rx_unwrapped_high=(1u64<<32)+120;
         assert_eq!(m0_tcp_unwrap(&e,30,40).unwrap(),(1u64<<32)+30);
         assert_eq!(m0_tcp_unwrap(&e,150,40).unwrap(),(1u64<<32)+150);
+        assert_eq!(m0_tcp_unwrap(&e,120u32.wrapping_add(0x8000_0000),40),Err(INVALID));
     }
 
     #[test]

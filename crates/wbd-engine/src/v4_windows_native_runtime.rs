@@ -1306,7 +1306,8 @@ fn stage_sources(
              let mut work=0;
              let mut direct_progress=false;
              if let Some(t)=tcp.as_mut(){
-                 direct_progress=t.pump(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)?;
+                 direct_progress=t.pump(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)
+                     .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=tcp_pump rc={rc}");rc})?;
              }
              let mut fresh_direct_ingress=false;
              let mut still_ready=false;
@@ -1405,7 +1406,8 @@ fn stage_sources(
                  if counters.stopping.load(Ordering::Acquire){return Ok(true)}
                  let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,
                      &counters,&mut ip_id,fixed,&mut split,now_ms,
-                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap)?;
+                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap)
+                     .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=source rc={rc}");rc})?;
                  work+=staged.tunnel;
                  fresh_direct_ingress|=staged.direct>0;
                  direct_progress|=staged.direct>0||staged.tcp>0;
@@ -1479,7 +1481,8 @@ fn stage_sources(
              let parity=if fixed{
                  let mut sent=early_parity;
                  for _ in 0..(10-usize::from(early_parity)){
-                     if !send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id)?{break}
+                     if !send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id)
+                         .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=parity rc={rc}");rc})?{break}
                      sent=true;
                  }
                  sent
@@ -1492,7 +1495,8 @@ fn stage_sources(
              let mut control=early_control;
              for _ in 0..(4-usize::from(early_control)) {
                  if counters.stopping.load(Ordering::Acquire){break}
-                 if !send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?{break}
+                 if !send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)
+                     .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=control rc={rc}");rc})?{break}
                  control=true;
              }
              #[cfg(feature="fec2_product_record")]

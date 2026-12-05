@@ -1,0 +1,255 @@
+{
+  "source_sha": "e84971b4457bdddfebe4f68d4958233ab2deee90",
+  "baseline_sha": "9db22fb4614f64baeefaa50ac435d48699731b00",
+  "run_id": 47526546787,
+  "status": "FAIL",
+  "native_builds": "Linux x64/arm64 and Windows PASS per job logs; build binaries not independently downloaded",
+  "scope": "Same-host CBBC P2-only 120s saturation; mixed TCP/UDP",
+  "artifacts": [
+    {
+      "scenario": "clean",
+      "id": 15935564719,
+      "sha256": "3fde0ba6ad7ce79aa93729809fac984aca68a7cd053f5439bb320e709f9633a5"
+    },
+    {
+      "scenario": "fixed_ge20",
+      "id": 15935972357,
+      "sha256": "29679d6be1ec01f1863b6ecf682e05b4c7204576faf8df8974a1625fcb931713"
+    },
+    {
+      "scenario": "auto_ge20",
+      "id": 15935629026,
+      "sha256": "642c5a511d82bc6a25fce9d54121826311c966f32db7fad716722d664fd56182"
+    }
+  ],
+  "audit": "All three downloaded ZIP SHA256 matches API, CRC clean; 12 client partial receipts and original origin TCP/UDP receipts checked; crossed exact bytes/hash/EOF and owned Stop true in 10/12; UDP sequence sets independently reconstructed including failed legs. C1 offer not qualified. B2 ingress counters generation 2 only.",
+  "columns": [
+    "arm",
+    "status",
+    "up_mbps",
+    "down_mbps",
+    "win_cpu_per_gib",
+    "udp_sent",
+    "udp_missing",
+    "linux_ingress_offered",
+    "linux_ingress_full",
+    "client_stop",
+    "server_stop",
+    "crossed_exact_both_directions",
+    "offer_qualified"
+  ],
+  "rows": {
+    "clean": [
+      [
+        "C",
+        "MEASURED_EXACT",
+        249.351,
+        38.952,
+        25.525,
+        74713,
+        887,
+        2988017,
+        49961,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        "B",
+        "MEASURED_EXACT",
+        267.409,
+        29.617,
+        24.013,
+        74368,
+        211,
+        3101975,
+        23153,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        "B",
+        "MEASURED_EXACT",
+        229.293,
+        47.672,
+        26.136,
+        73725,
+        873,
+        2808355,
+        55975,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        "C",
+        "MEASURED_EXACT",
+        264.912,
+        36.463,
+        24.354,
+        74712,
+        550,
+        3113521,
+        23978,
+        true,
+        true,
+        true,
+        true
+      ]
+    ],
+    "fixed_ge20": [
+      [
+        "C",
+        "INCOMPLETE",
+        52.936,
+        9.399,
+        99.473,
+        63950,
+        15666,
+        952305,
+        274199,
+        false,
+        true,
+        false,
+        false
+      ],
+      [
+        "B",
+        "MEASURED_EXACT",
+        87.407,
+        26.158,
+        68.075,
+        74720,
+        4647,
+        1168117,
+        91645,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        "B",
+        "INCOMPLETE",
+        12.076,
+        5.395,
+        104.129,
+        74702,
+        57682,
+        1,
+        0,
+        true,
+        true,
+        false,
+        true
+      ],
+      [
+        "C",
+        "MEASURED_EXACT",
+        67.509,
+        8.923,
+        103.707,
+        74764,
+        16451,
+        1254226,
+        368626,
+        true,
+        true,
+        true,
+        true
+      ]
+    ],
+    "auto_ge20": [
+      [
+        "C",
+        "MEASURED_EXACT",
+        103.321,
+        27.003,
+        58.237,
+        74954,
+        8925,
+        1443268,
+        177280,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        "B",
+        "MEASURED_EXACT",
+        98.358,
+        36.817,
+        55.927,
+        74712,
+        5857,
+        1354124,
+        117276,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        "B",
+        "MEASURED_EXACT",
+        99.003,
+        27.621,
+        55.718,
+        74382,
+        7641,
+        1334797,
+        120600,
+        true,
+        true,
+        true,
+        true
+      ],
+      [
+        "C",
+        "MEASURED_EXACT",
+        72.878,
+        16.816,
+        79.39,
+        74951,
+        16939,
+        1406092,
+        378416,
+        true,
+        true,
+        true,
+        true
+      ]
+    ]
+  },
+  "fixed_failures": {
+    "C1": {
+      "first_worker": "TX rc3",
+      "xdp_published": 2295184,
+      "xdp_completed": 2295184,
+      "credit_limited": 0,
+      "rx_dropped": 0,
+      "windows_ingress_full": 56460,
+      "linux_ingress_full": 274199,
+      "root": "unknown; no Wintun write failure observed"
+    },
+    "B2": {
+      "first_worker": "TX rc6",
+      "health": "no_authenticated_inbound_90s",
+      "last_authenticated_rx_age_ms": 91403,
+      "rx_first_delivered_plateau": 174223,
+      "rejected_before": 72687,
+      "rejected_after": 149722,
+      "xdp_rx": 406366,
+      "xdp_rx_dropped": 0,
+      "linux_gen1_m4_copied_before": 382636,
+      "linux_gen1_m4_copied_after": 501092,
+      "root": "unknown; 4 MiB post-Detach serial gate source-confirmed plausible mechanism; no packet-level serial evidence"
+    }
+  },
+  "decision": "Retain H2741 datagram capacity semantics; no clean recurrence but root not proven. No P2/default/performance promotion."
+}
