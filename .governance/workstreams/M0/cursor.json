@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2737,
-  "checkpoint_sha": "e40baf056281ca9f08db513c767b956b01161677",
+  "sequence": 2738,
+  "checkpoint_sha": "7210bca487d1582deaefb38c9ec0296e1efe2723",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2737 Windows shared P2 complete native slot tune and clean requalification",
+  "current_task": "H2738 native Windows FEC direct source arena and P2 qualification",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review exact SOURCE e40baf0 run 47493066682; native x86/ARM Windows build, 3 same-source P2/P0 scenes plus isolated H2737 vs frozen H2736 Windows P2 GE20 CBBC with same new Linux server. Audit actual ZIP, business and M4 receipts, CPU and outer wire, clean zero drops. Check governance maintenance and cursor exact-source. Do not duplicate dispatch, no default/main/physical promotion; adjust next real bottleneck only.",
+  "next_action": "Review exact SOURCE 7210bca run 47497616391; Linux dual ISA and Windows native build incl existing fixed6 source/repair unit; same-source Fixed clean/GE20 and Auto GE20 P0/P2, isolated H2738 vs frozen H2737 Windows P2 same Linux peer. Audit actual ZIP identities CRC and business/M4 receipts, CPU/outer bytes. Check compact feature cards and governance. No duplicate dispatch, default/main/physical promotion.",
   "unverified": true,
-  "last_tested_source": "45a2e555ce7f075d669e77c502d4452e6610d9c8",
+  "last_tested_source": "e40baf056281ca9f08db513c767b956b01161677",
   "evidence_refs": [
-    "docs/evidence/M0/20261205-H2736-WINDOWS-P2-RESULT.json"
+    "docs/evidence/M0/20261205-H2737-WINDOWS-P2-SLOT-TUNE-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261205-M0-H2738-WINDOWS-FEC-DIRECT-SOURCE.md",
     "docs/devlog/M0/20261205-M0-H2737-WINDOWS-P2-SLOT-TUNE.md",
-    "docs/devlog/M0/20261205-M0-H2736-WINDOWS-P2-COMMON-PIPELINE.md",
-    "docs/devlog/M0/20261205-M0-H2735-AUTO-MATCHED-EVIDENCE-HOLD.md"
+    "docs/devlog/M0/20261205-H2737-FEATURE-CARD-HISTORY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2736 native builds PASS, independent SHA256+CRC review 3 business ZIPs, all 12 exact crossed TCP bytes/hash/EOF and UDP accounting/Stop, 8/12 official exact, four clean fixture INCOMPLETE (nonzero-drop predicate on zero loss). Fixed GE20 UDP 1.7921→0.3165%, Auto 2.7533→0.1656%, P99 lower; Fixed second P2 down21.70Mbps, both-end CPU/GiB +11.1/+11.7%, not promotion. Maintenance source-string test and mixed-source cursor failure identified. H2737 fixes predicate and explicit original readiness expression, uses all16 Windows P2 slots (Maximum cap7 vs6); 3 requalification cases plus isolated frozen H2736 vs H2737 P2 same peer. New candidate unverified. No wire/TLS/HOL/default/NPF/physical/Game change."
+  "partial_summary": "H2737 native builds and all16 real Windows/WSL business MEASURED_EXACT; four ZIPs SHA256/CRC and crossed bytes/hash/EOF independently audited. Keep16-slot P2 (isolated Windows CPU/GiB79.66→78.16, UDP .288→.245%, small gain not broad promotion). P0→P2 GE20 residual Fixed1.938→.260%, Auto3.190→.225%, Windows CPU +13.2/+10.8%, clean+20%. No XDP credit/completion waits. Governance failed oversized fec-auto card and prior mixed-source cursor; corrected exact-source ref, archived previous three feature cards unchanged and compact active cards, no limit relaxation. H2738 direct source_into original arena removes stack copy/reparse, shared seal helper preserves public ABI and M1 actual proof; candidate NOT_RUN. New source native and real P2 comparison triggered; physical/NPF/Game/rotation/long-cycle/default remain separate."
 }
