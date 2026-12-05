@@ -1,0 +1,351 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "e40baf056281ca9f08db513c767b956b01161677",
+  "run_id": 47493066682,
+  "result": "PASS",
+  "artifact_verified": true,
+  "scope": "Scoped Windows Server 2025 WinXDP/Wintun and Linux WSL2 native single-lane Fixed/Auto 16/16 MEASURED_EXACT, not whole governance, maximum throughput, physical/Npcap/Game/rotation/long-cycle or default qualification. Four business ZIP SHA256 and CRC independently verified; compared all 16 client and independent origin crossed TCP byte counts, hashes, EOF, actual UDP accounting, and Stop. Raw business job/ZIP reference retained. No native build ZIP independent audit. Fixed/Auto same source P2/P0/P0/P2; tune old H2736 DLL vs new H2737 same Linux server and same Go executable hash. Rounded original receipts; no fixed loss seed.",
+  "native": {
+    "windows": "PASS",
+    "x86_64": "PASS",
+    "aarch64": "PASS"
+  },
+  "columns": [
+    "arm",
+    "up_mbps",
+    "down_mbps",
+    "windows_cpu_s_per_gib",
+    "combined_cpu_s_per_gib",
+    "udp_roundtrip_loss_pct",
+    "udp_rtt_p99_ms",
+    "outer_up_mbps",
+    "outer_down_mbps",
+    "netem_drops_eth0_ifb",
+    "winxdp_published",
+    "winxdp_pokes"
+  ],
+  "business": [
+    {
+      "scenario": "fixed-clean",
+      "job": 145591672000,
+      "artifact_id": 15922155509,
+      "sha256": "ab092127dd0a886f3fde2b54ddb0bbcede8e78af8cb22e1de5e5ca822e5597b7",
+      "rows": [
+        [
+          "C",
+          25.0011,
+          24.9962,
+          44.1318,
+          109.2669,
+          0,
+          418.4408,
+          77.5635,
+          75.9351,
+          [
+            0,
+            0
+          ],
+          1193088,
+          258141
+        ],
+        [
+          "B",
+          24.9961,
+          25.0011,
+          33.9097,
+          91.6438,
+          0,
+          402.455,
+          77.2511,
+          74.5877,
+          [
+            0,
+            0
+          ],
+          1213365,
+          248558
+        ],
+        [
+          "B",
+          24.9911,
+          24.9411,
+          35.4083,
+          91.5391,
+          0,
+          403.2402,
+          78.0673,
+          75.3582,
+          [
+            0,
+            0
+          ],
+          1216893,
+          251854
+        ],
+        [
+          "C",
+          24.9162,
+          25.0011,
+          39.0766,
+          99.9315,
+          0,
+          409.0346,
+          77.6633,
+          75.8715,
+          [
+            0,
+            0
+          ],
+          1204438,
+          247111
+        ]
+      ]
+    },
+    {
+      "scenario": "fixed-GE20",
+      "job": 145591672013,
+      "artifact_id": 15921259232,
+      "sha256": "53fa671ba8449e1433d15b8f80aae2709f961816d4e01bfff9cfdc37e0ae432d",
+      "rows": [
+        [
+          "C",
+          24.999,
+          24.99,
+          80.144,
+          223.1407,
+          0.221484,
+          444.0288,
+          65.3366,
+          68.1272,
+          [
+            253622,
+            246836
+          ],
+          1237879,
+          232125
+        ],
+        [
+          "B",
+          25.0875,
+          25.1146,
+          65.7838,
+          217.0119,
+          2.081057,
+          504.9809,
+          64.386,
+          66.456,
+          [
+            225977,
+            224587
+          ],
+          1125754,
+          227291
+        ],
+        [
+          "B",
+          24.9332,
+          24.7319,
+          76.5875,
+          200.1153,
+          1.794721,
+          486.6553,
+          64.1829,
+          66.9033,
+          [
+            232506,
+            218550
+          ],
+          1094775,
+          271816
+        ],
+        [
+          "C",
+          24.9979,
+          25.0431,
+          81.0387,
+          223.5201,
+          0.298731,
+          452.1699,
+          65.2287,
+          68.1154,
+          [
+            254420,
+            250634
+          ],
+          1242697,
+          227298
+        ]
+      ]
+    },
+    {
+      "scenario": "auto-GE20",
+      "job": 145591672069,
+      "artifact_id": 15921699318,
+      "sha256": "4c8d0ec396a9248a2e73d33a01857b21a2fc0cccad20123b06642f37d4fd3728",
+      "rows": [
+        [
+          "C",
+          24.9988,
+          25.0023,
+          49.1379,
+          133.6344,
+          0.168081,
+          438.8084,
+          65.4931,
+          68.4962,
+          [
+            259709,
+            256664
+          ],
+          1285169,
+          255472
+        ],
+        [
+          "B",
+          25.0926,
+          25.1164,
+          44.087,
+          114.6764,
+          3.144134,
+          493.4778,
+          64.0992,
+          62.3478,
+          [
+            214692,
+            224693
+          ],
+          1126990,
+          264865
+        ],
+        [
+          "B",
+          25.0152,
+          25.1419,
+          42.7002,
+          112.8744,
+          3.236393,
+          495.0237,
+          64.0383,
+          62.2016,
+          [
+            215797,
+            224842
+          ],
+          1124157,
+          271104
+        ],
+        [
+          "C",
+          24.9937,
+          24.9561,
+          47.0396,
+          135.3371,
+          0.282833,
+          442.4977,
+          65.475,
+          68.1322,
+          [
+            255667,
+            255560
+          ],
+          1280803,
+          252770
+        ]
+      ]
+    },
+    {
+      "scenario": "fixed-P2-tune-GE20",
+      "job": 145591671926,
+      "artifact_id": 15922191029,
+      "sha256": "d6bd519f580ff6b46b92122e568adfb972eefd3512b1c11478e3e72da13ba63e",
+      "baseline_windows_source": "45a2e555ce7f075d669e77c502d4452e6610d9c8",
+      "rows": [
+        [
+          "C",
+          24.9724,
+          24.9885,
+          76.1849,
+          214.5577,
+          0.242893,
+          441.1619,
+          65.0292,
+          68.4164,
+          [
+            261721,
+            247144
+          ],
+          1229152,
+          235189
+        ],
+        [
+          "B",
+          24.9938,
+          24.7929,
+          80.0545,
+          218.8568,
+          0.329035,
+          443.9467,
+          63.5909,
+          66.5338,
+          [
+            253512,
+            249910
+          ],
+          1246319,
+          239183
+        ],
+        [
+          "B",
+          24.9913,
+          25.0787,
+          79.2716,
+          215.0248,
+          0.246808,
+          442.6491,
+          65.6299,
+          68.5352,
+          [
+            261364,
+            249384
+          ],
+          1250747,
+          233931
+        ],
+        [
+          "C",
+          25.0011,
+          25.1053,
+          80.144,
+          216.4984,
+          0.246835,
+          441.5494,
+          65.3006,
+          68.4305,
+          [
+            259349,
+            248512
+          ],
+          1239195,
+          232449
+        ]
+      ]
+    }
+  ],
+  "all_16": {
+    "status": "MEASURED_EXACT",
+    "crossed_bytes_hash_eof": true,
+    "udp_exact_accounting": true,
+    "bilateral_stop": true,
+    "winxdp_completed_equals_published": true,
+    "credit_limited": 0,
+    "completion_waits": 0
+  },
+  "governance": {
+    "result": "FAIL",
+    "feature_catalog": "fec-auto.json 17001 bytes > 16384; exact message feature card must be bounded regular JSON",
+    "maintenance": "SOURCE e40baf0 inherited prior cursor with two evidence sources; old source-string regression fixed. Current checkpoint exact-source cursor repaired; catalog still failed. No rule relaxation."
+  },
+  "decision": "Retain 16 slots. Isolated tune Windows CPU/GiB 79.6631→78.1644 (-1.88%), both CPU216.9408→215.5281, UDP .287922→.244864%, P99 443.298→441.356ms, wire132.145→133.588 Mbps; small, not stable performance claim. Fixed GE20 P0→P2 UDP1.937889→.260108%; Auto3.190263→.225457%, Windows CPU +13.2/+10.8%, clean +20.0%. Prior Fixed P2 21.7Mbps down did not recur. No XDP descriptor pressure. Next isolate Windows direct FEC source_into arena vs H2737; no larger ring or wire change."
+}

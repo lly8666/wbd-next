@@ -48,20 +48,30 @@ pub(super) fn seal_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
         _=>false,
     };
     if !valid{return Err(INVALID)}
-    let mut slab=match e.arena.allocate(){
-        Ok(v)=>v,
+    let mut slab=allocate_symbol_slab(e)?;
+    slab.writable()[14..14+frame.len()].copy_from_slice(frame);
+    seal_symbol_slab_entry(e,epoch,kind,slab,frame.len(),budget,out)
+}
+fn allocate_symbol_slab(e:&mut Entry)->Result<crate::memory::UniqueBuffer,i32>{
+    match e.arena.allocate(){
+        Ok(v)=>Ok(v),
         Err(_)=>{
             let a=e.arena.report();
             eprintln!("WBD_WINDOWS_FEC_ARENA_FULL site=seal capacity={} loaned={} free={} peak={}",e.arena.capacity(),a.loaned,a.free,e.arena.peak_loaned());
-            return Err(FULL)
+            Err(FULL)
         }
-    };
-    slab.writable()[14..14+frame.len()].copy_from_slice(frame);
+    }
+}
+// Both original ABI symbols and locally encoded source use the same
+// immutable M1 sealer and copied-prefix pending record.
+fn seal_symbol_slab_entry(e:&mut Entry,epoch:[u8;16],kind:u8,
+    slab:crate::memory::UniqueBuffer,frame_len:usize,budget:FrameBudget,
+    out:&mut [u8])->Result<(usize,u32,u64),i32>{
     // Coherently advance the shared M1 owner clock used by DATA, parity
     // and original Rust M2 control; never offer source at synthetic t=0.
     let now=m2_clock();
     let (pn,seq,used)=e.owner.seal_fec2_product_one(
-        slab,frame.len(),kind,budget,0,epoch,now
+        slab,frame_len,kind,budget,0,epoch,now
     ).map_err(|_|BAD_STAGE)?;
     let scratch=std::mem::take(&mut e.tx_scratch);
     let batch=match e.owner.drain_tx(now,scratch){
@@ -359,7 +369,7 @@ pub(super) fn stage_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     ifindex:u32,frame:&[u8],out:&mut [u8]
 )->Result<(usize,u32,u64),i32>{
     if !v3_ready(e,epoch,luid,ifindex)||!e.feature7||e.m2.is_none()||
-        frame.len()<20||frame[0]>>4!=4||frame[0]&15<5{
+        e.game_group.is_some()||frame.len()<20||frame[0]>>4!=4||frame[0]&15<5{
         return Err(BAD_STAGE)
     }
     let budget=normal_off_windows_budget(e)?;
@@ -387,11 +397,15 @@ pub(super) fn stage_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
         input,14..14+frame.len(),m2_clock(),|ticket,plain|{
             let attempt=(||->Result<(usize,u32,u64),i32>{
                 if ticket.revision!=active_revision{return Err(BAD_STAGE)}
-                let mut source=[0u8;2048];
+                // Same direct source_into arena path as Linux. The original
+                // immutable source loan stays in FixedStream. No stack frame
+                // copy or reparse of a source just produced by our codec.
+                let mut slab=allocate_symbol_slab(e)?;
                 let used=fec_v2::source_into(
-                    ticket.block_id,ticket.index,plain,budget.record_payload_mtu,&mut source
+                    ticket.block_id,ticket.index,plain,budget.record_payload_mtu,
+                    &mut slab.writable()[14..]
                 ).map_err(|_|INVALID)?;
-                seal_symbol_entry(e,epoch,luid,ifindex,2,&source[..used],out)
+                seal_symbol_slab_entry(e,epoch,2,slab,used,budget,out)
             })();
             match attempt{
                 Ok(v)=>{result=Some(v);true},
