@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2735,
-  "checkpoint_sha": "53f55820cedfc656cd27a5a49cfc5856e979c179",
+  "sequence": 2736,
+  "checkpoint_sha": "45a2e555ce7f075d669e77c502d4452e6610d9c8",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2735 day-scale Auto matched partial evidence interval candidate",
+  "current_task": "H2736 Windows P2 shared FixedStream native upload/download",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review exact SOURCE53f5582 native and governance runs, actual Linux Go policy and named bridge tests, Windows Auto actor including new repeated 8s partial gap regression. Same-host ARM64 Auto vs Fixed Strong P2 BCCB 660s on new SOURCE (existing H2734 harness label), examine true requested/applied revisions, recovery within 1–2min, settled/transition business and phase CPU/wire. No duplicate dispatch; no default or physical promotion. Compare historical H2734 only as context, not cross-runner causal performance.",
+  "next_action": "Review exact H2736 SOURCE45a2e55 run47465115028 native x86/ARM and Windows build; actual same-host Windows/WSL P2 P0 P0 P2 Fixed clean/GE20 and Auto GE20; verify all copied mixed receipts, true TCP/UDP, CPU/outer bytes and Stop. Do not duplicate dispatch. Fix actual implementation or fixture failure before tuning ratio/quantum; no main/default/physical promotion.",
   "unverified": true,
-  "last_tested_source": "6edd4b1b42628a0fc0c8c5442104d6d0de3b437e",
+  "last_tested_source": "53f55820cedfc656cd27a5a49cfc5856e979c179",
   "evidence_refs": [
+    "docs/evidence/M0/20261205-H2735-AUTO-MATCHED-EVIDENCE-RESULT.json",
     "docs/evidence/M0/20261205-H2734-AUTO-LONG-CYCLE-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261205-M0-H2736-WINDOWS-P2-COMMON-PIPELINE.md",
     "docs/devlog/M0/20261205-M0-H2735-AUTO-MATCHED-EVIDENCE-HOLD.md",
-    "docs/devlog/M0/20261204-M0-H2734-AUTO-LONG-CYCLE-REQUALIFY.md",
-    "docs/devlog/M0/20261204-M0-H2733-AUTO-LONG-CYCLE.md",
-    "docs/devlog/M0/20261203-M0-H2710-FROZEN-CANDIDATE-HANDOFF.md"
+    "docs/devlog/M0/20261204-M0-H2726-UNIFIED-FEC-CANDIDATE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2734 4/4 scoped real ARM64 business and native jobs success; Windows 7/7 actor tests, no independent ZIP audit. Fast rise +4–8s, two client directions no down in240s recovery. After t440 295 VALID+91 incomplete, no definite missing. Approximate log run-length client 23/27, 7–8s gaps reset old hold. H2735 Go/Windows existing evidence interval now 120s, retains 60s/30 genuine VALID/4096 and worst target; partial never contributes. New candidate pushed, Actions auto triggered; product NOT_RUN pending. Original outer, fixed/P2/default unchanged. Full tagged historical RAW, Windows dynamic, physical and full package parity remain open."
+  "partial_summary": "H2735 native pass, four actual TCP crossed bytes/hash/EOF and UDP accounting/Stop good, 3/4 exact qualification, overall FAIL assertion; not promoted. H2736 common Linux FixedStream P2 selection, Windows 16-slot mixed source/repair batch, actual source-index driver proof, XDP actual prefix publish, same existing RX/rotation; P0 default, Game and wire unchanged. Pushed 13-file SOURCE and triggered actual core run47465115028, new product unverified. Test same product Windows/WSL P2/P0 both directions. No fixed seed in existing fixture, no physical/Npcap live qualification, no new defensive layer."
 }
