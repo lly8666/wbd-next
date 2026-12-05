@@ -35,8 +35,18 @@ pub(super) fn seal_symbol(
 pub(super) fn seal_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
     kind:u8,frame:&[u8],out:&mut [u8]
 )->Result<(usize,u32,u64),i32>{
+    let (used,seq,pn)=queue_symbol_entry(e,epoch,luid,ifindex,kind,frame,out.len())?;
+    let loan=v3_drain_mixed_loan(e,m2_clock(),&[(pn,seq,used)],|_|kind==2,|_,wire|{
+        out[..wire.len()].copy_from_slice(wire);
+    })?;
+    e.tx_scratch=loan.recycle();
+    Ok((used,seq,pn))
+}
+pub(super) fn queue_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
+    kind:u8,frame:&[u8],out_capacity:usize
+)->Result<(usize,u32,u64),i32>{
     if !v3_ready(e,epoch,luid,ifindex)||!matches!(kind,2|3)||
-       frame.len()<10||frame.len()>2048||out.len()<frame.len()+31{
+       frame.len()<10||frame.len()>2048||out_capacity<frame.len()+31{
        return Err(INVALID)
     }
     if !e.feature7||e.game_group.is_some(){return Err(INVALID)}
@@ -48,55 +58,22 @@ pub(super) fn seal_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
         _=>false,
     };
     if !valid{return Err(INVALID)}
-    let mut slab=allocate_symbol_slab(e)?;
-    slab.writable()[14..14+frame.len()].copy_from_slice(frame);
-    seal_symbol_slab_entry(e,epoch,kind,slab,frame.len(),budget,out)
-}
-fn allocate_symbol_slab(e:&mut Entry)->Result<crate::memory::UniqueBuffer,i32>{
-    match e.arena.allocate(){
-        Ok(v)=>Ok(v),
+    let mut slab=match e.arena.allocate(){
+        Ok(v)=>v,
         Err(_)=>{
             let a=e.arena.report();
             eprintln!("WBD_WINDOWS_FEC_ARENA_FULL site=seal capacity={} loaned={} free={} peak={}",e.arena.capacity(),a.loaned,a.free,e.arena.peak_loaned());
-            Err(FULL)
+            return Err(FULL)
         }
-    }
-}
-// Both original ABI symbols and locally encoded source use the same
-// immutable M1 sealer and copied-prefix pending record.
-fn seal_symbol_slab_entry(e:&mut Entry,epoch:[u8;16],kind:u8,
-    slab:crate::memory::UniqueBuffer,frame_len:usize,budget:FrameBudget,
-    out:&mut [u8])->Result<(usize,u32,u64),i32>{
+    };
+    slab.writable()[14..14+frame.len()].copy_from_slice(frame);
     // Coherently advance the shared M1 owner clock used by DATA, parity
     // and original Rust M2 control; never offer source at synthetic t=0.
     let now=m2_clock();
     let (pn,seq,used)=e.owner.seal_fec2_product_one(
-        slab,frame_len,kind,budget,0,epoch,now
+        slab,frame.len(),kind,budget,0,epoch,now
     ).map_err(|_|BAD_STAGE)?;
-    let scratch=std::mem::take(&mut e.tx_scratch);
-    let batch=match e.owner.drain_tx(now,scratch){
-        Ok(batch)=>batch,
-        Err((_,scratch))=>{e.tx_scratch=scratch;return Err(BAD_STAGE)}
-    };
-    let accepted=(||{
-        let ready=e.owner.checked_tx_ready(&batch).map_err(|_|BAD_STAGE)?;
-        if ready.len()!=1||ready[0].record.bytes().len()!=used ||
-           used>out.len(){return Err(BAD_STAGE)}
-        if kind==2{
-            if let Some(m)=e.m2.as_mut(){
-                let record=&ready[0].record;
-                if record.metadata().pn!=RecordPn(pn) ||
-                    record.metadata().seq.0 as u32!=seq ||
-                    m.pending.insert(RecordPn(pn),record.clone()).is_some(){
-                    return Err(BAD_STAGE)
-                }
-            }
-        }
-        out[..used].copy_from_slice(ready[0].record.bytes());
-        Ok((used,seq,pn))
-    })();
-    e.tx_scratch=batch.recycle();
-    accepted
+    Ok((used,seq,pn))
 }
 pub(super) fn open_symbol(
     r:&Registry,h:u64,epoch:[u8;16],luid:u64,ifindex:u32,
@@ -368,13 +345,28 @@ fn empty_parity_row()->WindowsFixedParityRow{
 pub(super) fn stage_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     ifindex:u32,frame:&[u8],out:&mut [u8]
 )->Result<(usize,u32,u64),i32>{
+    stage_fixed_source_with(e,epoch,luid,ifindex,frame,out.len(),|e,source|{
+        seal_symbol_entry(e,epoch,luid,ifindex,2,source,out)
+    })
+}
+pub(super) fn queue_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
+    ifindex:u32,frame:&[u8],out_capacity:usize
+)->Result<(usize,u32,u64),i32>{
+    stage_fixed_source_with(e,epoch,luid,ifindex,frame,out_capacity,|e,source|{
+        queue_symbol_entry(e,epoch,luid,ifindex,2,source,out_capacity)
+    })
+}
+fn stage_fixed_source_with(e:&mut Entry,epoch:[u8;16],luid:u64,
+    ifindex:u32,frame:&[u8],out_capacity:usize,
+    mut stage:impl FnMut(&mut Entry,&[u8])->Result<(usize,u32,u64),i32>
+)->Result<(usize,u32,u64),i32>{
     if !v3_ready(e,epoch,luid,ifindex)||!e.feature7||e.m2.is_none()||
-        e.game_group.is_some()||frame.len()<20||frame[0]>>4!=4||frame[0]&15<5{
+        frame.len()<20||frame[0]>>4!=4||frame[0]&15<5{
         return Err(BAD_STAGE)
     }
     let budget=normal_off_windows_budget(e)?;
     if frame.len()>budget.record_payload_mtu.saturating_sub(14)||
-        out.len()<frame.len()+41{return Err(INVALID)}
+        out_capacity<frame.len()+41{return Err(INVALID)}
     // Fallible Arena allocation MUST precede taking the only FEC stream:
     // capacity errors cannot discard profile/revision for this generation.
     let mut input=match e.arena.allocate(){
@@ -397,15 +389,11 @@ pub(super) fn stage_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
         input,14..14+frame.len(),m2_clock(),|ticket,plain|{
             let attempt=(||->Result<(usize,u32,u64),i32>{
                 if ticket.revision!=active_revision{return Err(BAD_STAGE)}
-                // Same direct source_into arena path as Linux. The original
-                // immutable source loan stays in FixedStream. No stack frame
-                // copy or reparse of a source just produced by our codec.
-                let mut slab=allocate_symbol_slab(e)?;
+                let mut source=[0u8;2048];
                 let used=fec_v2::source_into(
-                    ticket.block_id,ticket.index,plain,budget.record_payload_mtu,
-                    &mut slab.writable()[14..]
+                    ticket.block_id,ticket.index,plain,budget.record_payload_mtu,&mut source
                 ).map_err(|_|INVALID)?;
-                seal_symbol_slab_entry(e,epoch,2,slab,used,budget,out)
+                stage(e,&source[..used])
             })();
             match attempt{
                 Ok(v)=>{result=Some(v);true},
@@ -1191,6 +1179,58 @@ mod tests{
         assert_eq!(quiesce_wintun(&mut r,h,ep,811,81),OK);
         assert_eq!(stop(&mut r,h),OK);
         assert_eq!(release(&mut r,h),OK);
+    }
+
+    #[test]
+    fn h2739_windows_fixed_mixed_m1_loan_preserves_source_pending_and_wire_order(){
+        let mut r=Registry{generation:810,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+        let tx=setup(&mut r,false,731,73);
+        let rx=setup(&mut r,true,732,74);
+        let ep=[2;16];
+        let a=data(1);let b=data(2);let repaired=data(3);
+        let mut wires=[Vec::new(),Vec::new(),Vec::new()];
+        let meta={
+            let mut e=r.entries[&tx].lock().unwrap();
+            m2_arm_entry(&mut e,ep,731,73).unwrap();
+            let (used0,seq0,pn0)=queue_fixed_source_entry(&mut e,ep,731,73,&a,2048).unwrap();
+            let mut repair=[0u8;2048];
+            let (n,_)=encode_repair_entry(&e,ep,731,73,999,5,0,&[repaired.as_slice()],&mut repair).unwrap();
+            let (used1,seq1,pn1)=queue_symbol_entry(&mut e,ep,731,73,3,&repair[..n],2048).unwrap();
+            let (used2,seq2,pn2)=queue_fixed_source_entry(&mut e,ep,731,73,&b,2048).unwrap();
+            let meta=[(pn0,seq0,used0),(pn1,seq1,used1),(pn2,seq2,used2)];
+            assert_eq!([pn0,pn1,pn2],[0,1,2]);
+            assert_eq!(seq1,seq0+used0 as u32);
+            assert_eq!(seq2,seq1+used1 as u32);
+            assert!(e.m2.as_ref().unwrap().pending.is_empty());
+            let loan=v3_drain_mixed_loan(&mut e,m2_clock(),&meta,|i|i!=1,
+                |i,wire|wires[i].extend_from_slice(wire)).unwrap();
+            e.tx_scratch=loan.recycle();
+            {
+                let pending=&e.m2.as_ref().unwrap().pending;
+                assert_eq!(pending.len(),2);
+                assert!(pending.contains_key(&RecordPn(pn0)));
+                assert!(!pending.contains_key(&RecordPn(pn1)));
+                assert!(pending.contains_key(&RecordPn(pn2)));
+            }
+            // Unit callback only; real carrier prefix verified separately.
+            for i in [0usize,2]{
+                let (pn,seq,used)=meta[i];
+                m2_kernel_firstsend_entry(&mut e,ep,731,73,pn,seq,used,1).unwrap();
+            }
+            meta
+        };
+        for (i,expected) in [a,repaired,b].iter().enumerate(){
+            let rows=open_symbol(&mut r,rx,ep,732,74,meta[i].1,&wires[i]).unwrap();
+            assert_eq!(rows.len(),1);
+            assert_eq!(&rows[0].frame[..rows[0].length as usize],expected.as_slice());
+            assert_eq!(rows[0].recovered,u32::from(i==1));
+        }
+        assert_eq!(quiesce_wintun(&mut r,tx,ep,731,73),OK);
+        assert_eq!(quiesce_wintun(&mut r,rx,ep,732,74),OK);
+        assert_eq!(stop(&mut r,tx),OK);
+        assert_eq!(stop(&mut r,rx),OK);
+        assert_eq!(release(&mut r,tx),OK);
+        assert_eq!(release(&mut r,rx),OK);
     }
 
     #[test]

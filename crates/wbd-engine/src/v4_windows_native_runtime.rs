@@ -666,10 +666,8 @@ fn stage_sources(
                  #[cfg(feature="fec2_product_record")]
                  {
                      source_slots[i]=total;
-                     let (used,seq,pn)=fec2::stage_fixed_source_entry(
-                         &mut e,cfg.epoch,cfg.luid,cfg.ifindex,
-                         source(j),
-                         &mut batch.frame(total)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+MAX_IPV4]
+                     let (used,seq,pn)=fec2::queue_fixed_source_entry(
+                         &mut e,cfg.epoch,cfg.luid,cfg.ifindex,source(j),MAX_IPV4
                      )?;
                      meta[total]=(pn,seq,used);
                      total+=1;
@@ -690,8 +688,7 @@ fn stage_sources(
                                  if rev!=revision&&Some(rev)!=previous{
                                      error=Some(BAD_STAGE);return DriverProof::NotSent
                                  }
-                                 match fec2::seal_symbol_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,3,parity,
-                                     &mut batch.frame(total)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+MAX_IPV4]){
+                                 match fec2::queue_symbol_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,3,parity,MAX_IPV4){
                                      Ok((used,seq,pn))=>{
                                          meta[total]=(pn,seq,used);kinds[total]=3;total+=1;
                                          DriverProof::Staged
@@ -706,6 +703,19 @@ fn stage_sources(
                  }
                  #[cfg(not(feature="fec2_product_record"))]
                  {return Err(BAD_STAGE)}
+             }
+             // Same existing checked M1 batch as Normal. Every ready source
+             // or parity has its own immutable PN/SEQ; retain only source
+             // pending handles and copy directly into the already reserved M4
+             // frames. No wait for additional records, no new queue.
+             #[cfg(feature="fec2_product_record")]
+             {
+                 let loan=v3_drain_mixed_loan(&mut e,m2_clock(),&meta[..total],
+                     |i|kinds[i]==2,|i,wire|{
+                         batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+wire.len()]
+                             .copy_from_slice(wire);
+                     })?;
+                 e.tx_scratch=loan.recycle();
              }
          }else{
              if !v3_ready(&e,cfg.epoch,cfg.luid,cfg.ifindex){return Err(INVALID)}

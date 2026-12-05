@@ -1549,7 +1549,12 @@ fn v3_native_off_loan(e:&Entry)->bool {
         m.quality_sender.is_none())
 }
 fn v3_drain_source_loan(e:&mut Entry,now:MonoNs,meta:&[(u64,u32,usize)],
-    keep_pending:bool,mut copy_wire:impl FnMut(usize,&[u8])
+    keep_pending:bool,copy_wire:impl FnMut(usize,&[u8])
+)->Result<LoanBatch<TxDispatch>,i32>{
+    v3_drain_mixed_loan(e,now,meta,|_|keep_pending,copy_wire)
+}
+fn v3_drain_mixed_loan(e:&mut Entry,now:MonoNs,meta:&[(u64,u32,usize)],
+    mut keep_pending:impl FnMut(usize)->bool,mut copy_wire:impl FnMut(usize,&[u8])
 )->Result<LoanBatch<TxDispatch>,i32>{
     let storage=std::mem::take(&mut e.tx_scratch);
     let batch=match e.owner.drain_tx(now,storage){
@@ -1566,7 +1571,7 @@ fn v3_drain_source_loan(e:&mut Entry,now:MonoNs,meta:&[(u64,u32,usize)],
                 original.metadata().seq.0 as u32!=seq{
                 return Err(BAD_STAGE)
             }
-            if keep_pending{
+            if keep_pending(i){
                 if let Some(m)=e.m2.as_mut(){
                     if m.pending.insert(RecordPn(pn),original.clone()).is_some(){
                         return Err(BAD_STAGE)
