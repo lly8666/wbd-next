@@ -183,6 +183,8 @@ def close():
         if "fec_pipeline" in CASES[current]:
             result["pipeline_start"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in l]
             result["pipeline_stop"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]
+        if "fixed_grade" in CASES[current]:
+            result["fixed_grade_readback"]=[int(x) for x in re.findall(r"V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=fixed profile=(\d+) requested=1 applied=1",s)]
         result.update(path_mode=path,splice_bbr_accepts=accepts,splice_stop=proxy_stop,
             path_ok=(("WBD_DUAL_RUST_TCP_OWNER_START" in s and "WBD_DUAL_TCP_WIRE role=server" in s and "WBD_TCP_SPLICE_READY" not in s) if path=="rust" else accepts>=CASES[current]["streams"] and proxy_stop if path=="bbr" else "V4_PUBLIC_SERVER_MASQUERADE_APPLIED" in s and "WBD_TCP_SPLICE_READY" not in s),
             pacing_ok=(path in ("nat","rust") or ("WBD_TCP_SPLICE_PACING " not in s if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal" or os.environ.get("WBD_XDP_SINGLE_WIDE")=="bbr-path" else "bytes_per_s="+str(CASES[current]["rate"]*125000) in s)),

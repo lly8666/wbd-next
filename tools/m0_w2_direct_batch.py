@@ -22,6 +22,7 @@ REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
 WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
 WIN_P2=os.environ.get("WBD_W3_WIN_P2")=="1"
 WIN_P2_TUNE=os.environ.get("WBD_W3_WIN_P2_TUNE")=="1"
+WIN_P2_GRADE=os.environ.get("WBD_W3_WIN_P2_GRADE")=="1"
 PAIR_REPEAT=os.environ.get("WBD_W3_PAIR_REPEAT","0")=="1"
 PAIR_REVERSE=os.environ.get("WBD_W3_PAIR_REVERSE","0")=="1"
 COLD_STOP=os.environ.get("WBD_W3_COLD_STOP")=="1"
@@ -214,6 +215,7 @@ def guest():
         for c,arm in zip(b.CASES,["C","B","B","C"]):
             c["server_variant"]="candidate"
             c["fec_pipeline"]="2" if WIN_P2_TUNE or arm=="C" else "0"
+            if WIN_P2_GRADE:c["fixed_grade"]=5 if arm=="C" else 6
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
     if SATURATE and MODE.startswith("game"):
         os.environ["WBD_GAME_TX_SAMPLE"]="1"
@@ -514,7 +516,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -578,6 +580,9 @@ def windows():
                         args[args.index("--lanes")+1]=str(lanes)
                         args[args.index("--fec.mode")+1]=fec
                         args[args.index("--fec.profile")+1]="maximum" if fec=="fixed" else "strong"
+                        if WIN_P2_GRADE:
+                            row["fixed_grade"]=5 if arm=="C" else 6
+                            args[args.index("--fec.profile")+1]="strong" if arm=="C" else "maximum"
                         if MODE=="fixed":
                             args[args.index("--fec-mode")+1]="fixed"
                             args[args.index("--fec-parity")+1]="4"
@@ -751,6 +756,8 @@ def windows():
                     if WIN_P2:
                         row["pipeline_start"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in l]
                         row["pipeline_stop"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]
+                    if WIN_P2_GRADE:
+                        row["fixed_grade_readback"]=[int(x) for x in re.findall(r"WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=(\d+) revision=1 applied=1",s)]
                     row["health_dead"]="M0_GAME_NATIVE_HEALTH_DEAD" in s
                     if STATIC and row["health_dead"]:row["health_error"]="authenticated peer-dead"
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
@@ -823,6 +830,11 @@ def windows():
                                     assert any("depth=2 " in l for l in starts),starts
                                     assert any("depth=2 " in l and int(re.search(r"source_copied=(\d+)",l)[1])>0 and int(re.search(r"repair_copied=(\d+)",l)[1])>0 and int(re.search(r"mixed_turns=(\d+)",l)[1])>0 for l in stops),stops
                                 else:assert not starts and not stops,(starts,stops)
+                        if WIN_P2_GRADE:
+                            grade=row["fixed_grade"]
+                            assert row["pipeline_depth"]==2 and row["identity"]["source_sha"]==row["server_source_sha"]
+                            assert set(row["fixed_grade_readback"])=={grade},row["fixed_grade_readback"]
+                            assert set(row["server"]["fixed_grade_readback"])=={grade},row["server"]["fixed_grade_readback"]
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
