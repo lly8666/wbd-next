@@ -227,18 +227,18 @@ impl Drop for NormalTcp{
 #[derive(Default)]
 pub(crate) struct TcpRx{inbox:Option<SharedInbox>,middle:Vec<Vec<u8>>,local:Vec<Attempt>}
 impl TcpRx{
-    pub(crate) fn deliver(&mut self,tun:&mut WintunTx,packet:&[u8])->Result<(),i32>{
-        if self.capture_middle(packet){return Ok(())}
-        tun.deliver_authenticated(packet).map_err(|_|BAD_STAGE)
+    pub(crate) fn deliver(&mut self,tun:&mut WintunTx,packet:&[u8])->Result<bool,i32>{
+        if self.capture_middle(packet){return Ok(true)}
+        tunnel_write_result(tun.deliver_authenticated(packet),self.inbox.is_some())
     }
     // The FEC decoder already owns the delivered frame. Move it into the
     // existing inbox batch instead of making another full payload copy.
-    pub(crate) fn deliver_owned(&mut self,tun:&mut WintunTx,packet:Vec<u8>)->Result<(),i32>{
+    pub(crate) fn deliver_owned(&mut self,tun:&mut WintunTx,packet:Vec<u8>)->Result<bool,i32>{
         if self.inbox.is_some()&&is_direct_tcp_ipv4(&packet){
             self.middle.push(packet);
-            return Ok(())
+            return Ok(true)
         }
-        tun.deliver_authenticated(&packet).map_err(|_|BAD_STAGE)
+        tunnel_write_result(tun.deliver_authenticated(&packet),self.inbox.is_some())
     }
     // Game retains its existing deferred non-TCP Wintun write. Authenticated
     // TCP is handed to the same bounded logical ingress as Normal.
@@ -263,9 +263,32 @@ impl TcpRx{
         wake.wake().map_err(|_|BAD_STAGE)
     }
 }
+// In the dual TCP path, middle TCP has already been handed to its owner.
+// The remaining Wintun write is a datagram delivery, not a carrier failure.
+// Ring capacity refusal drops this delivery only, just as Direct UDP does.
+#[inline]
+fn tunnel_write_result(result:Result<(),io::NativeIoError>,dual_tcp:bool)->Result<bool,i32>{
+    match result{
+        Ok(())=>Ok(true),
+        Err(io::NativeIoError::BufferTooSmall) if dual_tcp=>Ok(false),
+        Err(error)=>{
+            eprintln!("WBD_WINDOWS_TUNNEL_WINTUN_WRITE_FAILED error={error:?}");
+            Err(BAD_STAGE)
+        },
+    }
+}
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn h2741_tunnel_datagram_ring_full_is_local_loss_not_worker_failure(){
+        use io::NativeIoError;
+        assert_eq!(tunnel_write_result(Ok(()),true),Ok(true));
+        assert_eq!(tunnel_write_result(Err(NativeIoError::BufferTooSmall),true),Ok(false));
+        assert_eq!(tunnel_write_result(Err(NativeIoError::BufferTooSmall),false),Err(BAD_STAGE));
+        assert_eq!(tunnel_write_result(Err(NativeIoError::Driver(6)),true),Err(BAD_STAGE));
+        assert_eq!(tunnel_write_result(Err(NativeIoError::InvalidFrame),true),Err(BAD_STAGE));
+    }
     #[test]
     fn native_receipt_is_data_attempt_not_ack_or_control(){
         let mut ip=[0u8;41];ip[0]=0x45;ip[9]=6;ip[32]=0x50;ip[33]=0x10;

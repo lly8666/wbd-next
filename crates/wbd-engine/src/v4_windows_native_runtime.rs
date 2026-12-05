@@ -1719,8 +1719,8 @@ fn stage_sources(
              match delivered{
                  Ok(frames)=>{
                      for mut frame in frames{
-                         if owned_tunnel_dns_reply(&mut frame.frame,tunnel_dns)?{
-                             tcp_rx.deliver_owned(tun,frame.frame)?;
+                         if owned_tunnel_dns_reply(&mut frame.frame,tunnel_dns)?&&
+                             tcp_rx.deliver_owned(tun,frame.frame)?{
                              counters.rx_delivered.fetch_add(1,Ordering::Release);
                          }else{
                              counters.rejected.fetch_add(1,Ordering::Relaxed);
@@ -1747,8 +1747,8 @@ fn stage_sources(
      };
      match opened {
          Ok((used,1,_))=>{
-             if owned_tunnel_dns_reply(&mut plain[..used],tunnel_dns)?{
-                 tcp_rx.deliver(tun,&plain[..used])?;
+             if owned_tunnel_dns_reply(&mut plain[..used],tunnel_dns)?&&
+                 tcp_rx.deliver(tun,&plain[..used])?{
                  counters.rx_delivered.fetch_add(1,Ordering::Release);
              }else{
                  counters.rejected.fetch_add(1,Ordering::Relaxed);

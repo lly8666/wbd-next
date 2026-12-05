@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "9db22fb4614f64baeefaa50ac435d48699731b00",
+  "run_id": "47508016072",
+  "result": "NATIVE_PASS_BUSINESS_11_OF_12_OVERALL_FAIL",
+  "scope": "Three hosted Windows 2025 WinXDP/Wintun and Linux WSL2 same-host CBBC P2-only 120s uncapped duplex TCP plus 5M offered UDP. Three business ZIPs downloaded independently, SHA256 compared to API, ZIP CRC clean. All 12 client partial-business JSON equal result.business; independent origin TCP and UDP raw log JSON equal peer receipts; expanded nested sent/seen/echoed/received sets and all four loss counts recomputed. Crossed TCP bytes/hash/EOF true for 11/12, client and server Stop receipt true for those 11. Native build and governance results from Actions; native binary ZIPs not independently downloaded. No fixed netem seed, physical/NPF/Game/dynamic Auto/default or general performance qualification.",
+  "artifact_verified": true,
+  "artifacts": [
+    {
+      "name": "fixed-clean",
+      "id": 15928850165,
+      "sha256": "c65b211679e1ddf74763b27c0dfed03c6c1e18b9b85cbeef58496dc06d6948e8",
+      "job": 145638252725
+    },
+    {
+      "name": "fixed-GE20",
+      "id": 15928785019,
+      "sha256": "2ecd70615bd5e1c090f41ab2313dcaa2eac9f496891faa252d1ef09feae0393b",
+      "job": 145638252715
+    },
+    {
+      "name": "auto-GE20",
+      "id": 15927913824,
+      "sha256": "a4aab08af3c75657eb3a113aa39fc66b25c1661253cbc71ccfd12c7ff9cf6d5c",
+      "job": 145638252776
+    }
+  ],
+  "rows_order": [
+    "C",
+    "B",
+    "B",
+    "C"
+  ],
+  "rows": {
+    "fixed_clean": [
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 366.34820670476194,
+        "win_cpu": 21.00643980885203,
+        "udp_sent": 74893,
+        "udp_missing": 2786,
+        "linux_ingress_full": 186641
+      },
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 333.02965729523805,
+        "win_cpu": 21.67700976113007,
+        "udp_sent": 74202,
+        "udp_missing": 5246,
+        "linux_ingress_full": 223697
+      },
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 287.4621111619048,
+        "win_cpu": 24.30699226452298,
+        "udp_sent": 74885,
+        "udp_missing": 8764,
+        "linux_ingress_full": 252633
+      },
+      {
+        "status": "INCOMPLETE",
+        "tcp": 347.58108373333334,
+        "win_cpu": 21.022354880578273,
+        "udp_sent": 72042,
+        "udp_missing": 3734,
+        "linux_ingress_full": 167972,
+        "windows_rx_rc": 3,
+        "windows_tx_rc": 3,
+        "last_rx_elapsed_s": 113.968,
+        "client_stop": false,
+        "server_stop": true,
+        "client_tx_bytes": 3756654592,
+        "origin_rx_bytes": 3739880054,
+        "origin_tx_bytes": 1131347968,
+        "client_rx_bytes": 1098775864,
+        "client_error": "ConnectionResetError 10054",
+        "stop_error": "OSError(22, 'Invalid argument')",
+        "xdp_rx_drops": 2551,
+        "windows_tcp_ingress_full": 33835,
+        "xdp_tx_credit_limited": 0
+      }
+    ],
+    "fixed_GE20": [
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 146.00044990476192,
+        "win_cpu": 50.15513396266764,
+        "udp_sent": 74958,
+        "udp_missing": 9064,
+        "linux_ingress_full": 173196
+      },
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 154.13428533333334,
+        "win_cpu": 51.00893276915844,
+        "udp_sent": 74959,
+        "udp_missing": 7049,
+        "linux_ingress_full": 153765
+      },
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 102.58967177142857,
+        "win_cpu": 74.4560907692947,
+        "udp_sent": 74780,
+        "udp_missing": 15238,
+        "linux_ingress_full": 476282
+      },
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 146.31403459047618,
+        "win_cpu": 52.30971714915326,
+        "udp_sent": 74937,
+        "udp_missing": 8750,
+        "linux_ingress_full": 166313
+      }
+    ],
+    "auto_GE20": [
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 73.50493150476191,
+        "win_cpu": 100.01354686872166,
+        "udp_sent": 74862,
+        "udp_missing": 14928,
+        "linux_ingress_full": 340456
+      },
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 81.9223548952381,
+        "win_cpu": 94.69021400373987,
+        "udp_sent": 74877,
+        "udp_missing": 10285,
+        "linux_ingress_full": 292934
+      },
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 73.54717683809524,
+        "win_cpu": 93.21018081308304,
+        "udp_sent": 72689,
+        "udp_missing": 14100,
+        "linux_ingress_full": 274443
+      },
+      {
+        "status": "MEASURED_EXACT",
+        "tcp": 75.96918971428572,
+        "win_cpu": 102.46688074892505,
+        "udp_sent": 74793,
+        "udp_missing": 17096,
+        "linux_ingress_full": 359814
+      }
+    ]
+  },
+  "decision": "Fixed GE20 mean B/C TCP 128.36/146.16, Win CPU/GiB 62.73/51.23, UDP 14.8905/11.8843%; Auto GE20 77.73/74.74, 93.95/101.24, UDP 16.5668/21.3992%. Large baseline variability and unseeded loss; no stable universal batch gain. Fixed clean incomplete is real worker failure, not fixture false red. Exact rc=3 origin not identified by logs. Keep P2 as user requires; retain batch candidate while resolving demonstrated delivery bug. Local ingress pressure at both hosts is a whole-path issue; don't infer physical loss from UDP residual."
+}
