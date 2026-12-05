@@ -32,7 +32,7 @@ pub(super) fn seal_symbol(
     let mut e=lane.lock().map_err(|_|BAD_STAGE)?;
     seal_symbol_entry(&mut e,epoch,luid,ifindex,kind,frame,out)
 }
-fn seal_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
+pub(super) fn seal_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
     kind:u8,frame:&[u8],out:&mut [u8]
 )->Result<(usize,u32,u64),i32>{
     if !v3_ready(e,epoch,luid,ifindex)||!matches!(kind,2|3)||
@@ -419,7 +419,8 @@ pub(super) fn stage_fixed_parity_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
         count:0,reserved:0,rows:[empty_parity_row();4],
     };
     let mut err=None;
-    let result=stream.poll_parity(m2_clock(),|parity,_block,_row,revision|{
+    let pipeline=stream.pipeline_enabled();
+    let mut stage=|parity:&[u8],_block:u64,_row:u8,revision:wbd_types::ConfigRevision|{
         if (revision!=active_revision&&Some(revision)!=previous_revision)
             || out.count>=4{
             err=Some(BAD_STAGE);return DriverProof::NotSent
@@ -432,7 +433,12 @@ pub(super) fn stage_fixed_parity_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
             }
             Err(code)=>{err=Some(code);DriverProof::NotSent}
         }
-    });
+    };
+    let result=if pipeline{
+        stream.poll_pipeline_rows(m2_clock(),4,true,&mut stage).map(|_|())
+    }else{
+        stream.poll_parity(m2_clock(),&mut stage).map(|_|())
+    };
     e.fec2_tx=Some(stream);
     if let Some(code)=err{return Err(code)}
     result.map_err(|_|BAD_STAGE)?;

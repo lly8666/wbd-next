@@ -552,7 +552,7 @@ fn stage_sources(
      counters:&Counters,ip_id:&mut u16,fixed:bool,
      split:&mut Option<NativeSplitWorker>,now_ms:u64,
      sources:&mut [[u8;MAX_IPV4];BATCH],frames:&mut SourceFrames,
-     cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,
+     cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,pipeline:bool,source_cap:usize,
  )->Result<StageWork,i32>{
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
@@ -567,9 +567,10 @@ fn stage_sources(
      // Only the Tunnel subset may enter the existing M3/FEC/AEAD seal.
      // Direct never queues behind an old large Tunnel batch or vice versa.
      #[cfg(feature="winxdp_tx_trial")]
-     let admitted=npf.credit(BATCH).map_err(|_|BAD_STAGE)?;
+     let credit=npf.credit(BATCH).map_err(|_|BAD_STAGE)?;
      #[cfg(not(feature="winxdp_tx_trial"))]
-     let admitted=BATCH;
+     let credit=BATCH;
+     let admitted=credit.min(source_cap);
      // No Wintun loan is consumed without a physical descriptor. Use
      // even a single ready credit; never wait to assemble a full batch.
      // Physical source slots and Wintun input are independent budgets.
@@ -644,28 +645,64 @@ fn stage_sources(
      #[cfg(not(feature="winxdp_tx_trial"))]
      let mut batch=NpfSourceBatch{tx:npf,frames};
      #[cfg(feature="winxdp_tx_trial")]
-     let mut batch={let _=frames;npf.reserve(count).map_err(|_|BAD_STAGE)?};
+     let mut batch={let _=frames;npf.reserve(if pipeline{credit}else{count}).map_err(|_|BAD_STAGE)?};
      let order:[usize;BATCH]=if count==BATCH{
          crate::v4_ingress_fair::ready_order(std::array::from_fn(|i|
              crate::v4_ingress_fair::flow_key(source(i))),count)
      }else{std::array::from_fn(|i|i)};
      let mut meta=[(0u64,0u32,0usize);BATCH];
+     let mut kinds=[2u8;BATCH];
+     let mut source_slots:[usize;BATCH]=std::array::from_fn(|i|i);
+     let mut total=count;
      let mut staged_pad=[0usize;BATCH]; // stack-only, exact source index
      let mut native_off_loan=None;
      let mut deferred_loan=None;
      {
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          if fixed{
+             total=0;
              for i in 0..count{
                  let j=order[i];
                  #[cfg(feature="fec2_product_record")]
                  {
+                     source_slots[i]=total;
                      let (used,seq,pn)=fec2::stage_fixed_source_entry(
                          &mut e,cfg.epoch,cfg.luid,cfg.ifindex,
                          source(j),
-                         &mut batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+MAX_IPV4]
+                         &mut batch.frame(total)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+MAX_IPV4]
                      )?;
-                     meta[i]=(pn,seq,used);
+                     meta[total]=(pn,seq,used);
+                     total+=1;
+                     if pipeline{
+                         // Same proportional row quota and two-flight scheduler
+                         // as Linux. Preserve all remaining ready fresh slots
+                         // and one feedback slot; never wait for a full batch.
+                         let mut stream=e.fec2_tx.take().ok_or(BAD_STAGE)?;
+                         let quota=stream.pipeline_source_quota();
+                         let room=credit.saturating_sub(total+count-i-1+1);
+                         if quota==0||room==0{e.fec2_tx=Some(stream);continue}
+                         let revision=stream.revision();
+                         let previous=stream.prior_parity_revision();
+                         let mut error=None;
+                         let staged=stream.poll_pipeline_rows(m2_clock(),quota.min(room),false,
+                             |parity,_,_,rev|{
+                                 use crate::v4_fixed_stream::DriverProof;
+                                 if rev!=revision&&Some(rev)!=previous{
+                                     error=Some(BAD_STAGE);return DriverProof::NotSent
+                                 }
+                                 match fec2::seal_symbol_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,3,parity,
+                                     &mut batch.frame(total)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+MAX_IPV4]){
+                                     Ok((used,seq,pn))=>{
+                                         meta[total]=(pn,seq,used);kinds[total]=3;total+=1;
+                                         DriverProof::Staged
+                                     },
+                                     Err(code)=>{error=Some(code);DriverProof::NotSent},
+                                 }
+                             });
+                         e.fec2_tx=Some(stream);
+                         if let Some(code)=error{return Err(code)}
+                         staged.map_err(|_|BAD_STAGE)?;
+                     }
                  }
                  #[cfg(not(feature="fec2_product_record"))]
                  {return Err(BAD_STAGE)}
@@ -719,7 +756,7 @@ fn stage_sources(
      }
      let mut lens=[0usize;BATCH];
      let ack=counters.ack.load(Ordering::Acquire);
-     for i in 0..count {
+     for i in 0..total {
          let (_,seq,used)=meta[i];
          let frame=batch.frame(i);
          let bytes=finish_bytes_in_place(Ipv4Tuple{
@@ -735,10 +772,10 @@ fn stage_sources(
          frame[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
          *ip_id=ip_id.wrapping_add(1);
      }
-     let (_,last_seq,last_used)=meta[count-1];
+     let (_,last_seq,last_used)=meta[total-1];
      counters.tx_seq.store(last_seq.wrapping_add(last_used as u32),Ordering::Release);
      let attempt_at=tcp.as_ref().map(|_|Instant::now());
-     let result=batch.submit(&lens[..count]);
+     let result=batch.submit(&lens[..total]);
      if result.accepted_prefix>0{
          counters.ack_sent.store(ack,Ordering::Release);
      }
@@ -752,11 +789,30 @@ fn stage_sources(
              true
          }else{false};
          let mut fresh_bytes=0u64;
-         for (i,&(pn,seq,used)) in meta[..count].iter().enumerate(){
-             let status=kernel_result(result,count,i)?;
-             if !settled_native_off{
-                 m2_kernel_firstsend_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
-                     pn,seq,used,status)?;
+         let mut copied_source=false;
+         #[cfg(feature="fec2_product_record")]
+         let mut proofs=[crate::v4_fixed_stream::DriverProof::NotSent;BATCH];
+         #[cfg(feature="fec2_product_record")]
+         let (mut proof_count,mut copied_parity)=(0usize,0u64);
+         for (i,&(pn,seq,used)) in meta[..total].iter().enumerate(){
+             let status=kernel_result(result,total,i)?;
+             if kinds[i]==2{
+                 if !settled_native_off{
+                     m2_kernel_firstsend_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
+                         pn,seq,used,status)?;
+                 }
+                 copied_source|=status==1;
+             }else{
+                 #[cfg(feature="fec2_product_record")]
+                 {
+                     use crate::v4_fixed_stream::DriverProof;
+                     proofs[proof_count]=match status{
+                         1=>{copied_parity+=1;DriverProof::Copied},
+                         2=>DriverProof::Uncertain,
+                         _=>DriverProof::NotSent,
+                     };
+                     proof_count+=1;
+                 }
              }
              if status==1{
                  fresh_bytes+=lens[i] as u64;
@@ -769,13 +825,21 @@ fn stage_sources(
                      counters.startup_pad_npf_records.fetch_add(
                          1,Ordering::Relaxed);
                  }
-                 if counters.rx_delivered.load(Ordering::Acquire)>0{
+                 if kinds[i]==2&&counters.rx_delivered.load(Ordering::Acquire)>0{
                      counters.tx_after_rx.fetch_add(1,Ordering::Relaxed);
                  }
              }
          }
+         #[cfg(feature="fec2_product_record")]
+         if pipeline{
+             let stream=e.fec2_tx.as_mut().ok_or(BAD_STAGE)?;
+             stream.observe_pipeline_copy(&kinds[..result.accepted_prefix]);
+             stream.settle_pipeline(&proofs[..proof_count]).map_err(|_|BAD_STAGE)?;
+             let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
+             m.fec_copied_parity=m.fec_copied_parity.saturating_add(copied_parity);
+         }
          counters.fresh_outer_bytes.fetch_add(fresh_bytes,Ordering::Relaxed);
-         if fresh_bytes>0{
+         if copied_source{
              // Only true Npcap-copied business resets local idle; a staged
              // but definitely-not-sent source is not user progress.
              if let Some(m)=e.m2.as_mut(){
@@ -786,7 +850,7 @@ fn stage_sources(
      if let (Some(t),Some(at))=(tcp.as_mut(),attempt_at){
          t.note_batch(generated.iter().filter(|p|p.is_some()).count());
          for (i,&j) in order[..count].iter().enumerate(){
-             if let Some(p)=generated[j].as_ref(){t.note_middle(p,at,i<result.accepted_prefix)?;}
+             if let Some(p)=generated[j].as_ref(){t.note_middle(p,at,source_slots[i]<result.accepted_prefix)?;}
          }
      }
      if result.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
@@ -858,9 +922,20 @@ fn stage_sources(
      let not_sent=(count as u8)-copied-uncertain;
      {
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
-         e.fec2_tx.as_mut().ok_or(BAD_STAGE)?
-             .settle_staged(copied,not_sent,uncertain)
-             .map_err(|_|BAD_STAGE)?;
+         let stream=e.fec2_tx.as_mut().ok_or(BAD_STAGE)?;
+         if stream.pipeline_enabled(){
+             use crate::v4_fixed_stream::DriverProof;
+             let mut proofs=[DriverProof::NotSent;4];
+             for i in 0..count{
+                 proofs[i]=match kernel_result(outcome,count,i)?{
+                     1=>DriverProof::Copied,2=>DriverProof::Uncertain,_=>DriverProof::NotSent,
+                 };
+             }
+             stream.settle_pipeline(&proofs[..count]).map_err(|_|BAD_STAGE)?;
+             stream.observe_pipeline_copy(&[3u8;4][..copied as usize]);
+         }else{
+             stream.settle_staged(copied,not_sent,uncertain).map_err(|_|BAD_STAGE)?;
+         }
          if copied>0{
              let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
              m.fec_copied_parity=m.fec_copied_parity.saturating_add(copied as u64);
@@ -1160,8 +1235,17 @@ fn stage_sources(
          #[cfg(not(feature="winxdp_native_trial"))]
          let rotation_progress=false;
          let result=(||->Result<bool,i32>{
+             let mut pipeline=false;
+             let mut source_cap=BATCH;
              {
                  let mut e=lock_owner(&lane,&counters,LockDirection::Tx)?;
+                 #[cfg(feature="fec2_product_record")]
+                 if let Some(stream)=e.fec2_tx.as_ref(){
+                     pipeline=stream.pipeline_enabled();
+                     if pipeline&&stream.pipeline_has_work(){
+                         source_cap=stream.pipeline_source_cap_for_slots(BATCH-1).max(1);
+                     }
+                 }
                  // One Rust authenticated clock decides dead90. Keep the
                  // healthy reverse peer synchronized with an encrypted
                  // old-generation retirement notice BEFORE owned Stop.
@@ -1311,13 +1395,14 @@ fn stage_sources(
                  if counters.stopping.load(Ordering::Acquire){return Ok(true)}
                  let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,
                      &counters,&mut ip_id,fixed,&mut split,now_ms,
-                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp)?;
+                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap)?;
                  work+=staged.tunnel;
                  fresh_direct_ingress|=staged.direct>0;
                  direct_progress|=staged.direct>0||staged.tcp>0;
                  // Exact exhaustion is a conservative next-turn hint.
-                 still_ready|=staged.quantum_full();
-                 if !staged.quantum_full(){break}
+                 let full=staged.quantum_full()||(pipeline&&staged.tunnel==source_cap);
+                 still_ready|=full;
+                 if !full{break}
              }
              if let Some(t)=tcp.as_mut(){
                  direct_progress|=t.flush_local(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)?;
@@ -2024,6 +2109,14 @@ fn stage_sources(
      start_native(unsafe{*cfg},false,None,false,None)
  }
  fn configure_native_auto(e:&mut Entry,auto_policy:Option<bool>)->Result<(),i32>{
+     #[cfg(feature="fec2_product_record")]
+     if let Some(stream)=e.fec2_tx.as_mut(){
+         let depth=crate::v4_fixed_stream::FixedStream::configured_pipeline_depth().ok_or(INVALID)?;
+         if depth!=0{
+             stream.enable_max_pipeline(depth).ok_or(BAD_STAGE)?;
+             eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
+         }
+     }
      #[cfg(feature="fec2_product_record")]
      if let Some(aggressive)=auto_policy{
          if e.auto_actor.is_some(){return Err(BAD_STAGE)}

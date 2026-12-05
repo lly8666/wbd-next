@@ -227,9 +227,10 @@ extern "C" int wbd_xdp_tx_reserve(void* raw,size_t count,unsigned char** frames)
 }
 // Once published, chunks are driver-owned until completion. Poke failure is
 // reported separately from the published prefix; never return them as unsent.
-extern "C" int wbd_xdp_tx_publish(void* raw,const size_t* lengths){
+extern "C" int wbd_xdp_tx_publish(void* raw,const size_t* lengths,size_t count){
     auto* o=static_cast<TxOwner*>(raw);
-    UINT32 n=o->reserved_count;
+    if(count>o->reserved_count)return 0;
+    UINT32 n=static_cast<UINT32>(count);
     for(UINT32 i=0;i<n;++i){
         auto* d=static_cast<XSK_BUFFER_DESCRIPTOR*>(XskRingGetElement(&o->tx,o->reserved_index+i));
         d->Address.AddressAndOffset=o->free_chunks[--o->free_count];
@@ -892,7 +893,7 @@ extern "C" int wbd_xdp_tx_cold_write(void* raw,const unsigned char* bytes,size_t
     unsigned char* dst=nullptr;
     if(len>Chunk||!wbd_xdp_tx_reserve(raw,1,&dst))return 0;
     std::memcpy(dst,bytes,len);
-    return wbd_xdp_tx_publish(raw,&len);
+    return wbd_xdp_tx_publish(raw,&len,1);
 }
 // Cold-only actual v1.4 driver API readback; no interface bind.
 extern "C" int wbd_xdp_driver_status(){

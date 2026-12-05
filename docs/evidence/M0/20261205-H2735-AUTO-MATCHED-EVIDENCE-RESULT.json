@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "53f55820cedfc656cd27a5a49cfc5856e979c179",
+  "run_id": 47394500245,
+  "result": "NATIVE_PASS_BUSINESS_3_OF_4_EXACT_OVERALL_FAIL",
+  "artifact_verified": false,
+  "scope": "Original job JSON only; Linux x86/ARM and Windows native build jobs success. No independent ZIP audit. No performance or default promotion.",
+  "rows": [
+    {
+      "mode": "auto",
+      "status": "INCOMPLETE",
+      "error": "AssertionError()",
+      "tcp_mbps": 49.99482371472868,
+      "cpu": 63.42865277071683,
+      "wire": 129.29013723936666,
+      "udp": {
+        "up_missing": 1114,
+        "origin_echo_failed": 0,
+        "down_missing": 645,
+        "roundtrip_missing": 1759,
+        "up_loss_pct": 0.2700658437012112,
+        "down_loss_pct_conditional": 0.15679010545046163,
+        "roundtrip_loss_pct": 0.426432512630548,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "offer": true,
+      "bytes": [
+        2062548992,
+        2062548992,
+        2062548992,
+        2062548992
+      ],
+      "hash": [
+        true,
+        true
+      ],
+      "eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "auto_stages": {
+        "client": [
+          "2026/12/04 18:15:38 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=2 profile=0 validity=VALID reason=60s and 30 valid windows; direct down",
+          "2026/12/04 18:18:19 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=3 profile=4 validity=VALID reason=valid loss window; direct rise",
+          "2026/12/04 18:18:38 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=4 profile=5 validity=UNKNOWN reason=confirmed fast loss lower bound; direct rise",
+          "2026/12/04 18:19:42 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=5 profile=6 validity=UNKNOWN reason=confirmed fast loss lower bound; direct rise",
+          "2026/12/04 18:23:07 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=6 profile=1 validity=VALID reason=60s and 30 valid windows; direct down",
+          "2026/12/04 18:24:25 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=7 profile=0 validity=VALID reason=60s and 30 valid windows; direct down"
+        ],
+        "server": [
+          "2026/12/04 18:15:53 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=2 profile=0 validity=VALID reason=60s and 30 valid windows; direct down",
+          "2026/12/04 18:18:19 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=3 profile=4 validity=VALID reason=valid loss window; direct rise",
+          "2026/12/04 18:18:37 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=4 profile=5 validity=UNKNOWN reason=confirmed fast loss lower bound; direct rise",
+          "2026/12/04 18:19:08 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=5 profile=6 validity=UNKNOWN reason=confirmed fast loss lower bound; direct rise",
+          "2026/12/04 18:23:11 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=6 profile=2 validity=VALID reason=60s and 30 valid windows; direct down",
+          "2026/12/04 18:24:20 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=7 profile=0 validity=VALID reason=60s and 30 valid windows; direct down"
+        ]
+      }
+    },
+    {
+      "mode": "fixed",
+      "status": "MEASURED_EXACT",
+      "tcp_mbps": 50.00087073488372,
+      "cpu": 67.70009150991358,
+      "wire": 150.3516073421277,
+      "udp": {
+        "up_missing": 101,
+        "origin_echo_failed": 0,
+        "down_missing": 168,
+        "roundtrip_missing": 269,
+        "up_loss_pct": 0.02448544207132294,
+        "down_loss_pct_conditional": 0.04073823501596793,
+        "roundtrip_loss_pct": 0.06521370215035516,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "offer": true,
+      "bytes": [
+        2062548992,
+        2062548992,
+        2062548992,
+        2062548992
+      ],
+      "hash": [
+        true,
+        true
+      ],
+      "eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "auto_stages": {}
+    },
+    {
+      "mode": "fixed",
+      "status": "MEASURED_EXACT",
+      "tcp_mbps": 49.999987807751936,
+      "cpu": 67.57254702592782,
+      "wire": 150.36496808279878,
+      "udp": {
+        "up_missing": 95,
+        "origin_echo_failed": 0,
+        "down_missing": 1189,
+        "roundtrip_missing": 1284,
+        "up_loss_pct": 0.023030861354214647,
+        "down_loss_pct_conditional": 0.2883158137222808,
+        "roundtrip_loss_pct": 0.3112802734611748,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "offer": true,
+      "bytes": [
+        2062548992,
+        2062548992,
+        2062548992,
+        2062548992
+      ],
+      "hash": [
+        true,
+        true
+      ],
+      "eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "auto_stages": {}
+    },
+    {
+      "mode": "auto",
+      "status": "MEASURED_EXACT",
+      "tcp_mbps": 49.99471471627908,
+      "cpu": 61.262999491611595,
+      "wire": 122.24923340720797,
+      "udp": {
+        "up_missing": 816,
+        "origin_echo_failed": 0,
+        "down_missing": 743,
+        "roundtrip_missing": 1559,
+        "up_loss_pct": 0.1978220183664168,
+        "down_loss_pct_conditional": 0.18048173806585763,
+        "roundtrip_loss_pct": 0.37794672381524974,
+        "unexpected_at_origin": 0,
+        "unexpected_at_client": 0,
+        "exact_sequence_accounting": true,
+        "same_origin_socket": true
+      },
+      "offer": true,
+      "bytes": [
+        2062548992,
+        2062548992,
+        2062548992,
+        2062548992
+      ],
+      "hash": [
+        true,
+        true
+      ],
+      "eof": [
+        "eof",
+        "eof"
+      ],
+      "stop": {
+        "client": true,
+        "server": true
+      },
+      "rc": {
+        "app": 0,
+        "origin": 0,
+        "udp_app": 0,
+        "udp_origin": 0,
+        "client": 0,
+        "server": 0
+      },
+      "auto_stages": {
+        "client": [
+          "2026/12/04 18:49:01 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=2 profile=0 validity=VALID reason=60s and 30 valid windows; direct down",
+          "2026/12/04 18:51:38 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=3 profile=4 validity=UNKNOWN reason=confirmed fast loss lower bound; direct rise",
+          "2026/12/04 18:51:57 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=4 profile=5 validity=UNKNOWN reason=confirmed fast loss lower bound; direct rise",
+          "2026/12/04 18:56:19 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=c2s requested=5 profile=0 validity=VALID reason=60s and 30 valid windows; direct down"
+        ],
+        "server": [
+          "2026/12/04 18:49:16 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=2 profile=0 validity=VALID reason=60s and 30 valid windows; direct down",
+          "2026/12/04 18:51:38 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=3 profile=4 validity=VALID reason=valid loss window; direct rise",
+          "2026/12/04 18:52:06 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=4 profile=5 validity=UNKNOWN reason=confirmed fast loss lower bound; direct rise",
+          "2026/12/04 18:56:36 V4_PUBLIC_FEC2_AUTO_STAGE mode=auto direction=s2c requested=5 profile=0 validity=VALID reason=60s and 30 valid windows; direct down"
+        ]
+      }
+    }
+  ],
+  "decision": "Keep incomplete result; four directions request a recovery downgrade, not a full qualification. User now prioritizes Windows P2 end-to-end."
+}

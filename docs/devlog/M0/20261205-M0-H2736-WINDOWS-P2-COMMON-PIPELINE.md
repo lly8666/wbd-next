@@ -1,0 +1,11 @@
+# H2736 — Windows native P2, reuse Linux FixedStream (2026-12-05)
+
+User directs complete Windows upload/download P2 adaptation before tests and tuning. Refreshed main 4d1f32f, PR80 fe161c7, no new competing branch head. H2735 native jobs pass; 3/4 exact business, overall failure retained in docs/evidence/M0/20261205-H2735-AUTO-MATCHED-EVIDENCE-RESULT.json.
+
+Use existing process-local WBD_FEC_MAX_PIPELINE selection (0 original, 1 or 2 shared experimental pipeline). Single-lane Fixed/Auto native Windows attach and generation rotation enable the common FixedStream before first source. Reuse Linux source grouping, flight workspace, proportional quota, prior revision, deadline and per-row settlement; actual NPF and WinXDP 16-slot batch, cap from same ratio with one original control slot. Source records staged immediately and repair rows only from ready jobs; actual source-to-M4 index retained for inner TCP attempt accounting. NPF and XDP mixed batches use actual copied prefix; XDP reserve existing available chunks, publish actual written prefix without a new copy/queue. Existing deadline-only tail drain and Stop. Linux peer uses same depth setting; download Windows RX uses existing common Fec2LiveRx, no receiver or wire format change. P0 default unchanged; no Game lane scheduler change or promotion. No new hot-path Go, worker, retry controller, defensive layer, TLS handshake change, TCP-like/TLS-like change, external HOL, MTU or frozen repair change.
+
+Same-source same-host Windows/WSL existing fixture C B B C (P2 P0 P0 P2), fixed clean, fixed GE20 and Auto GE20, 120s each, 25M TCP each plus existing UDP stress, 400ms RTT and existing 50ms jitter on GE. Record per-direction business, CPU, actual pipeline start and mixed/copied Stop receipts on both sides; native dual ISA, Windows build/test. Existing fixture loss random realization not fixed across arms; no cross-runner attribution. This is an opt-in native candidate, not NPF/physical or dynamic Auto long-cycle qualification. Initial 16-slot ratio scaling candidate, tune after results. New SOURCE NOT_RUN.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp","fec-auto"],"reason":"H2735 exact failed overall business preserved; H2736 same Linux P2 stream and native Windows mixed M4 candidate, no default or wire change, NOT_RUN."}
+```

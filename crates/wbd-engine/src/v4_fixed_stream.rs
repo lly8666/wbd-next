@@ -140,6 +140,16 @@ impl FixedStream {
     }
     pub fn revision(&self)->ConfigRevision{self.revision}
     pub fn report(&self)->OwnerReport{self.owner.report()}
+    // Shared process-local P0/P1/P2 experiment selection, read only at attach.
+    pub(crate) fn configured_pipeline_depth()->Option<usize>{
+        match std::env::var("WBD_FEC_MAX_PIPELINE"){
+            Err(std::env::VarError::NotPresent)=>Some(0),
+            Ok(v) if v=="0"=>Some(0),
+            Ok(v) if v=="1"=>Some(1),
+            Ok(v) if v=="2"=>Some(2),
+            _=>None,
+        }
+    }
     pub(crate) fn enable_max_pipeline(&mut self,depth:usize)->Option<()>{
         if !matches!(depth,1|2)
             ||self.owner.report().open_bytes!=0||self.owner.report().outstanding_jobs!=0{return None}
@@ -160,8 +170,11 @@ impl FixedStream {
     // Existing 32-record M4 turn, with one authentic feedback slot.
     // Use the selected codec's ratio, not Maximum's quota for High.
     pub(crate) fn pipeline_source_cap(&self)->usize{
+        self.pipeline_source_cap_for_slots(31)
+    }
+    pub(crate) fn pipeline_source_cap_for_slots(&self,slots:usize)->usize{
         let (n,d)=self.profile.ratio();
-        31*d/(n+d)
+        slots*d/(n+d)
     }
     pub(crate) fn pipeline_source_quota(&mut self)->usize{
         let Some(p)=self.pipeline.as_mut()else{return 0};

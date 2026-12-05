@@ -6963,13 +6963,7 @@ fn original_fixed_stage_source(e:&mut Entry,
         None=>{
             let mut stream=FixedStream::new(profile,rev,budget.record_payload_mtu).ok_or(INVALID)?;
             if rev==1{
-                let depth=match std::env::var("WBD_FEC_MAX_PIPELINE"){
-                    Err(std::env::VarError::NotPresent)=>0,
-                    Ok(v) if v=="0"=>0,
-                    Ok(v) if v=="1"=>1,
-                    Ok(v) if v=="2"=>2,
-                    _=>return Err(INVALID),
-                };
+                let depth=FixedStream::configured_pipeline_depth().ok_or(INVALID)?;
                 if depth!=0{
                     stream.enable_max_pipeline(depth).ok_or(INVALID)?;
                     eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);

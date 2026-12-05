@@ -9,7 +9,7 @@ extern "C"{
     fn wbd_xdp_tx_credit(owner:*mut c_void,wanted:u32)->i32;
     fn wbd_xdp_tx_completion_event(owner:*mut c_void)->usize;
     fn wbd_xdp_tx_reserve(owner:*mut c_void,count:usize,frames:*mut *mut u8)->i32;
-    fn wbd_xdp_tx_publish(owner:*mut c_void,lengths:*const usize)->i32;
+    fn wbd_xdp_tx_publish(owner:*mut c_void,lengths:*const usize,count:usize)->i32;
     fn wbd_xdp_tx_close(owner:*mut c_void);
     fn wbd_xdp_tx_report(owner:*mut c_void);
 }
@@ -71,13 +71,14 @@ impl XdpBatch<'_>{
         unsafe{slice::from_raw_parts_mut(self.frames[..self.count][i],CHUNK)}
     }
     pub fn submit(self,lengths:&[usize])->TxBatchOutcome{
-        assert_eq!(lengths.len(),self.count);
+        assert!(lengths.len()<=self.count);
+        let count=lengths.len();
         // Existing bounded packet builders supply lengths <= MAX_LINK.
         assert!(lengths.iter().all(|&n|n<=CHUNK));
-        let ok=unsafe{wbd_xdp_tx_publish(self.tx.owner.as_ptr(),lengths.as_ptr())}!=0;
+        let ok=unsafe{wbd_xdp_tx_publish(self.tx.owner.as_ptr(),lengths.as_ptr(),count)}!=0;
         self.tx.failed=!ok;
         // Published prefix is an accepted kernel ring loan, not a completed
         // transmit or remote receipt. STOP log keeps completion separate.
-        TxBatchOutcome::copied_all(self.count)
+        TxBatchOutcome::copied_all(count)
     }
 }
