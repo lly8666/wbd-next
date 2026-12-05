@@ -4,8 +4,8 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2741,
-  "checkpoint_sha": "e84971b4457bdddfebe4f68d4958233ab2deee90",
+  "sequence": 2742,
+  "checkpoint_sha": "ab1e6465d3a06f3022f5decad5a9472d6f5f917e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "H2741 Windows native individual tunnel datagram delivery and saturated P2 qualification",
@@ -17,8 +17,9 @@
   "evidence_refs": [],
   "context_refs": [
     "docs/evidence/M0/20261205-H2740-WINDOWS-P2-SATURATION-RESULT.json",
-    "docs/devlog/M0/20261205-M0-H2741-WINDOWS-TUNNEL-DATAGRAM-DELIVERY.md"
+    "docs/devlog/M0/20261205-M0-H2741-WINDOWS-TUNNEL-DATAGRAM-DELIVERY.md",
+    "docs/devlog/M0/20261205-H2741-NORMAL-OFF-FEATURE-CARD-HISTORY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2740 native and governance PASS; three business ZIP SHA256/CRC and 12 raw client/origin receipts checked, 11/12 crossed exact TCP/UDP/Stop; clean C2 actual RX rc3 then TX and reset ~114s, client Stop false; Linux ingress167972, Windows33835, XDP RX2551, exact cause unknown. Fixed GE20 B/C TCP128.36/146.16, Win CPU/GiB62.73/51.23, UDP14.89/11.88%; Auto77.73/74.74,93.95/101.24,16.57/21.40%. P2 retained. H2741 known Wintun ring refusal incorrectly fatal in active dual TCP corrected to single datagram loss; no new queue/retry/outer change. New SOURCE unverified, Actions in progress."
+  "partial_summary": "H2740 native and governance PASS; three business ZIP SHA256/CRC and 12 raw client/origin receipts checked, 11/12 crossed exact TCP/UDP/Stop; clean C2 actual RX rc3 then TX and reset ~114s, client Stop false; Linux ingress167972, Windows33835, XDP RX2551, exact cause unknown. Fixed GE20 B/C TCP128.36/146.16, Win CPU/GiB62.73/51.23, UDP14.89/11.88%; Auto77.73/74.74,93.95/101.24,16.57/21.40%. P2 retained. H2741 known Wintun ring refusal incorrectly fatal in active dual TCP corrected to single datagram loss; no new queue/retry/outer change. New SOURCE unverified, Actions in progress. H2741 governance feature card size FAIL; H2742 archived exact historical Normal/off card and reduced current card; unchanged e84971b native run."
 }
