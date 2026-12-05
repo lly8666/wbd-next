@@ -1,0 +1,463 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "08921b16ef4385198e399dcc813fc493fbc41a3d",
+  "run_id": 47500675888,
+  "result": "PASS",
+  "artifact_verified": true,
+  "scope": "Native single-lane Windows WinXDP/Wintun and Linux WSL2 scoped Fixed/Auto 16/16 MEASURED_EXACT. All four business ZIP SHA256 and CRC independently checked in container; original client and independent origin records compared crossed TCP bytes/hash/EOF and UDP expanded nested sequence sets with all four loss counts, bilateral Stop and exact reported source identities. Native build logs checked, no independent build ZIP audit. Unseeded netem. Not physical/NPF/Game/rotation/long-cycle or saturated throughput qualification.",
+  "native": {
+    "windows": "PASS",
+    "linux_x86_64": "PASS",
+    "linux_aarch64": "PASS",
+    "windows_unit": "h2739_windows_fixed_mixed_m1_loan_preserves_source_pending_and_wire_order PASS",
+    "windows_test_counts": [
+      392,
+      1,
+      1,
+      1,
+      8,
+      2,
+      1
+    ]
+  },
+  "governance": {
+    "source": 47500675838,
+    "maintenance": 47500675844,
+    "checkpoint": 47500714666,
+    "result": "PASS"
+  },
+  "columns": [
+    "arm",
+    "depth",
+    "up_mbps",
+    "down_mbps",
+    "windows_cpu_s_per_gib",
+    "combined_cpu_s_per_gib",
+    "outer_up_mbps",
+    "outer_down_mbps",
+    "udp_sent",
+    "udp_up_missing",
+    "udp_origin_echo_failed",
+    "udp_down_missing",
+    "udp_p99_ms",
+    "windows_pipeline_source_repair_mixed_switches",
+    "linux_pipeline_source_repair_mixed_switches"
+  ],
+  "business": [
+    {
+      "scenario": "auto-GE20",
+      "job": 145615085756,
+      "artifact_id": 15925260668,
+      "sha256": "7bae85288ed0b82540e277b83cf60b5e876b1e059c301cb69e55d1cda747b182",
+      "rows": [
+        [
+          "C",
+          2,
+          24.86229,
+          25.0026,
+          51.37894,
+          134.20797,
+          65.40683,
+          68.38677,
+          74973,
+          60,
+          0,
+          123,
+          438.1081,
+          [
+            544750,
+            678757,
+            195571,
+            667629
+          ],
+          [
+            549352,
+            670737,
+            150161,
+            762832
+          ]
+        ],
+        [
+          "B",
+          0,
+          24.93771,
+          24.84357,
+          43.97519,
+          118.08612,
+          64.03617,
+          68.05316,
+          74824,
+          807,
+          0,
+          1245,
+          485.2029,
+          null,
+          null
+        ],
+        [
+          "B",
+          0,
+          25.01579,
+          24.95996,
+          41.13447,
+          105.71134,
+          60.44317,
+          67.44332,
+          74950,
+          1115,
+          0,
+          915,
+          491.067,
+          null,
+          null
+        ],
+        [
+          "C",
+          2,
+          24.99332,
+          25.00233,
+          47.95666,
+          123.58503,
+          65.20737,
+          69.21084,
+          74967,
+          65,
+          0,
+          105,
+          437.5524,
+          [
+            546255,
+            677519,
+            194955,
+            672383
+          ],
+          [
+            551164,
+            681970,
+            153649,
+            775821
+          ]
+        ]
+      ]
+    },
+    {
+      "scenario": "fixed-P2-M1-batch-tune-GE20",
+      "job": 145615085844,
+      "artifact_id": 15924634554,
+      "sha256": "4c08d510dd4a53d92b32ce0a853b449228dc45fb0f1c8ac8bb1f4b39c480abaf",
+      "baseline_windows_source": "e40baf056281ca9f08db513c767b956b01161677",
+      "rows": [
+        [
+          "C",
+          2,
+          24.87357,
+          24.98158,
+          66.85749,
+          172.92045,
+          65.73259,
+          68.84001,
+          74960,
+          38,
+          0,
+          108,
+          437.4925,
+          [
+            536152,
+            675884,
+            187345,
+            664103
+          ],
+          [
+            549721,
+            687174,
+            137911,
+            790698
+          ]
+        ],
+        [
+          "B",
+          2,
+          25.00107,
+          24.87023,
+          63.59179,
+          181.09277,
+          65.49754,
+          68.23206,
+          74313,
+          107,
+          0,
+          92,
+          442.7027,
+          [
+            538451,
+            672802,
+            180468,
+            681298
+          ],
+          [
+            513850,
+            640852,
+            162088,
+            772400
+          ]
+        ],
+        [
+          "B",
+          2,
+          24.98883,
+          25.00659,
+          66.16409,
+          173.27207,
+          65.81634,
+          68.77714,
+          74934,
+          25,
+          0,
+          70,
+          436.9713,
+          [
+            543048,
+            684308,
+            188995,
+            679316
+          ],
+          [
+            531803,
+            665785,
+            153484,
+            786083
+          ]
+        ],
+        [
+          "C",
+          2,
+          24.99538,
+          25.00322,
+          66.45487,
+          174.29294,
+          65.80718,
+          69.13645,
+          74828,
+          41,
+          0,
+          74,
+          435.3741,
+          [
+            543268,
+            684042,
+            188528,
+            682011
+          ],
+          [
+            544061,
+            680191,
+            137050,
+            791657
+          ]
+        ]
+      ]
+    },
+    {
+      "scenario": "fixed-clean",
+      "job": 145615085800,
+      "artifact_id": 15924838586,
+      "sha256": "f68a2a4b269553cbf253d35cbfbfa83aa17db29cdedcc1777bebdbd1c1437ef4",
+      "rows": [
+        [
+          "C",
+          2,
+          24.99108,
+          25.00606,
+          28.34006,
+          77.74258,
+          77.33167,
+          76.10324,
+          74949,
+          0,
+          0,
+          0,
+          414.667,
+          [
+            495590,
+            609574,
+            122067,
+            657189
+          ],
+          [
+            394210,
+            498725,
+            112579,
+            587177
+          ]
+        ],
+        [
+          "B",
+          0,
+          25.01603,
+          24.985,
+          27.55719,
+          76.50161,
+          78.12434,
+          75.71987,
+          74989,
+          0,
+          0,
+          0,
+          404.8861,
+          null,
+          null
+        ],
+        [
+          "B",
+          0,
+          25.0011,
+          24.99792,
+          31.20315,
+          82.08015,
+          78.0532,
+          75.62675,
+          74962,
+          0,
+          0,
+          0,
+          401.5089,
+          null,
+          null
+        ],
+        [
+          "C",
+          2,
+          24.99605,
+          25.00113,
+          27.78087,
+          75.35101,
+          77.58055,
+          76.13543,
+          74976,
+          0,
+          0,
+          0,
+          401.4402,
+          [
+            496460,
+            613160,
+            125216,
+            628957
+          ],
+          [
+            394402,
+            499085,
+            113936,
+            600321
+          ]
+        ]
+      ]
+    },
+    {
+      "scenario": "fixed-GE20",
+      "job": 145615085776,
+      "artifact_id": 15924664413,
+      "sha256": "d150a311bd90a22878517cc722036c729e3b6fa106319ea4e902bba10e9b8aa9",
+      "rows": [
+        [
+          "C",
+          2,
+          24.99605,
+          24.99866,
+          78.19799,
+          217.32957,
+          65.21646,
+          68.38203,
+          74951,
+          49,
+          0,
+          136,
+          441.143,
+          [
+            522635,
+            658277,
+            181604,
+            645110
+          ],
+          [
+            539515,
+            666174,
+            125978,
+            811778
+          ]
+        ],
+        [
+          "B",
+          0,
+          24.91696,
+          24.92076,
+          68.98244,
+          211.52109,
+          64.75068,
+          66.69442,
+          74384,
+          566,
+          0,
+          957,
+          498.6423,
+          null,
+          null
+        ],
+        [
+          "B",
+          0,
+          24.93116,
+          24.86336,
+          73.2547,
+          201.59245,
+          64.3991,
+          65.85765,
+          74884,
+          812,
+          0,
+          900,
+          492.3991,
+          null,
+          null
+        ],
+        [
+          "C",
+          2,
+          25.00101,
+          24.91936,
+          77.54932,
+          224.81206,
+          65.1003,
+          67.82709,
+          74864,
+          47,
+          0,
+          190,
+          451.7486,
+          [
+            520118,
+            654247,
+            179216,
+            643684
+          ],
+          [
+            526907,
+            645411,
+            129505,
+            795908
+          ]
+        ]
+      ]
+    }
+  ],
+  "all_16": {
+    "status": "MEASURED_EXACT",
+    "crossed_tcp_bytes_hash_eof": true,
+    "udp_nested_sets_exact": true,
+    "bilateral_stop": true,
+    "reported_source_identity": true
+  },
+  "decision": "User explicitly retains P2; no further P0/P2 retention comparisons. H2739 mixed M1 batch scoped functional PASS, isolated Windows CPU64.87794→66.65618 (+2.74%), combined177.18242→173.60670 (-2.02%), TCP49.93336→49.92687, UDP .197282→.174228%, p99 439.837→436.4333. No demonstrated Windows CPU gain at 25M/direction. Keep batch candidate through saturated comparison, do not label performance PASS. Fixed GE20 residual2.166843→.281701%, Auto2.725454→.235427%; clean zero. H2740 both arms P2 depth2 16 slots, H2737 vs same H2739 product code under uncapped bidirectional TCP plus existing UDP, no source behavior change."
+}
