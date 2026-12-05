@@ -4,24 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2740,
-  "checkpoint_sha": "9db22fb4614f64baeefaa50ac435d48699731b00",
+  "sequence": 2741,
+  "checkpoint_sha": "e84971b4457bdddfebe4f68d4958233ab2deee90",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2740 user-retained P2 native Windows saturated duplex comparison",
+  "current_task": "H2741 Windows native individual tunnel datagram delivery and saturated P2 qualification",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review exact SOURCE 9db22fb run 47508016072 native dual ISA/Windows and 3 same-host CBBC P2-only saturation groups Fixed clean/GE20 and Auto GE20. Both arms depth2 full16, H2737 frozen Windows vs H2739 batch product code, same current Linux P2 peer. Audit actual ZIP SHA/CRC, source identity, true crossed TCP bytes/hash/EOF, UDP sets/offer, Stop and M4. Compare up/down goodput, CPU/GiB and actual wire; diagnose real overload and preserve incomplete rows. User explicitly retains P2; no repeated P0/P2 retention debate. No duplicate dispatch or main/default/physical promotion.",
+  "next_action": "Review exact SOURCE e84971b4457bdddfebe4f68d4958233ab2deee90 Action47526546787 native dual ISA/Windows rust_tcp regression, 3 same-host CBBC P2-only 120s clean/GE20 Fixed and Auto GE20. H2740 frozen Windows B artifact15927737818 vs current C same Linux peer. Preserve actual errors, crossed TCP/hash/EOF, UDP sets/offer, Stop, M4 and directional CPU/goodput. If actual rc3 recurs inspect exact first failure; ring overflow source defect not proven H2740 incident. Then common ingress service saturation and Auto actual grade/evidence, not further blind buffers/copy tuning. No duplicate dispatch, physical/NPF/Game/rotation/default/main promotion.",
   "unverified": true,
-  "last_tested_source": "08921b16ef4385198e399dcc813fc493fbc41a3d",
-  "evidence_refs": [
-    "docs/evidence/M0/20261205-H2739-WINDOWS-FEC-M1-BATCH-RESULT.json"
-  ],
+  "last_tested_source": "9db22fb4614f64baeefaa50ac435d48699731b00",
+  "evidence_refs": [],
   "context_refs": [
-    "docs/devlog/M0/20261205-M0-H2740-WINDOWS-P2-SATURATION.md",
-    "docs/devlog/M0/20261205-M0-H2739-WINDOWS-FEC-M1-BATCH.md",
-    "docs/devlog/M0/20261205-M0-H2737-WINDOWS-P2-SLOT-TUNE.md"
+    "docs/evidence/M0/20261205-H2740-WINDOWS-P2-SATURATION-RESULT.json",
+    "docs/devlog/M0/20261205-M0-H2741-WINDOWS-TUNNEL-DATAGRAM-DELIVERY.md"
   ],
   "open_requests": [],
-  "partial_summary": "User explicitly retains P2, no recurring retention debate. H2739 native and governance PASS, 16/16 MEASURED_EXACT; four business ZIP SHA/CRC independent and true crossed TCP bytes/hash/EOF, UDP nested sequence loss and bilateral Stop/source identity verified. Isolated batch vs H2737 Windows CPU64.88→66.66 (+2.7%), both CPU177.18→173.61, TCP49.93→49.93, UDP .1973→.1742% unseeded; no performance PASS at capped load. Keep batch for higher-load comparison. H2740 fixture-only selector 3 P2-only uncapped duplex 120s plus UDP, old vs new Windows same Linux peer; new source native/business tests triggered, unverified. P2 retention separate from optimization, no new default/wire/defensive layer, physical/NPF/Game/rotation/long-cycle separate."
+  "partial_summary": "H2740 native and governance PASS; three business ZIP SHA256/CRC and 12 raw client/origin receipts checked, 11/12 crossed exact TCP/UDP/Stop; clean C2 actual RX rc3 then TX and reset ~114s, client Stop false; Linux ingress167972, Windows33835, XDP RX2551, exact cause unknown. Fixed GE20 B/C TCP128.36/146.16, Win CPU/GiB62.73/51.23, UDP14.89/11.88%; Auto77.73/74.74,93.95/101.24,16.57/21.40%. P2 retained. H2741 known Wintun ring refusal incorrectly fatal in active dual TCP corrected to single datagram loss; no new queue/retry/outer change. New SOURCE unverified, Actions in progress."
 }
