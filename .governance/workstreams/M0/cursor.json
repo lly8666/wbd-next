@@ -4,22 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2742,
-  "checkpoint_sha": "ab1e6465d3a06f3022f5decad5a9472d6f5f917e",
+  "sequence": 2743,
+  "checkpoint_sha": "33ad3d638613d045dee72248f7ebafb395d37804",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2741 Windows native individual tunnel datagram delivery and saturated P2 qualification",
+  "current_task": "H2743 Windows post-Detach independent authenticated record gap recovery",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Review exact SOURCE e84971b4457bdddfebe4f68d4958233ab2deee90 Action47526546787 native dual ISA/Windows rust_tcp regression, 3 same-host CBBC P2-only 120s clean/GE20 Fixed and Auto GE20. H2740 frozen Windows B artifact15927737818 vs current C same Linux peer. Preserve actual errors, crossed TCP/hash/EOF, UDP sets/offer, Stop, M4 and directional CPU/goodput. If actual rc3 recurs inspect exact first failure; ring overflow source defect not proven H2740 incident. Then common ingress service saturation and Auto actual grade/evidence, not further blind buffers/copy tuning. No duplicate dispatch, physical/NPF/Game/rotation/default/main promotion.",
+  "next_action": "Collect exact H2743 native dual ISA and Windows regression + one same-host P2-only Fixed GE20 120s CBBC vs H2741 Windows B artifact15934884626 same Linux peer. Confirm real >4MiB authenticated gap regression, wrap/half-space, no auth/replay change. Inspect first fatal TX stage/M1 count if rc3; separate rc6 and delivery; compare crossed TCP/hash/EOF, UDP sets and offer, Stop, directional CPU/goodput and ingress/driver receipts. Then decide owner service bottleneck; no larger ring, timeout, duplicate dispatch, or promotion.",
   "unverified": true,
-  "last_tested_source": "9db22fb4614f64baeefaa50ac435d48699731b00",
+  "last_tested_source": "e84971b4457bdddfebe4f68d4958233ab2deee90",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261205-H2740-WINDOWS-P2-SATURATION-RESULT.json",
-    "docs/devlog/M0/20261205-M0-H2741-WINDOWS-TUNNEL-DATAGRAM-DELIVERY.md",
-    "docs/devlog/M0/20261205-H2741-NORMAL-OFF-FEATURE-CARD-HISTORY.md"
+    "docs/evidence/M0/20261205-H2741-WINDOWS-DATAGRAM-AND-SATURATION-RESULT.json",
+    "docs/devlog/M0/20261205-M0-H2743-WINDOWS-AUTHENTICATED-GAP-RECOVERY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2740 native and governance PASS; three business ZIP SHA256/CRC and 12 raw client/origin receipts checked, 11/12 crossed exact TCP/UDP/Stop; clean C2 actual RX rc3 then TX and reset ~114s, client Stop false; Linux ingress167972, Windows33835, XDP RX2551, exact cause unknown. Fixed GE20 B/C TCP128.36/146.16, Win CPU/GiB62.73/51.23, UDP14.89/11.88%; Auto77.73/74.74,93.95/101.24,16.57/21.40%. P2 retained. H2741 known Wintun ring refusal incorrectly fatal in active dual TCP corrected to single datagram loss; no new queue/retry/outer change. New SOURCE unverified, Actions in progress. H2741 governance feature card size FAIL; H2742 archived exact historical Normal/off card and reduced current card; unchanged e84971b native run."
+  "partial_summary": "H2741 native builds PASS, independently audited 3 ZIPs, business 10/12: clean/Auto each 4/4, Fixed GE20 2/4. C1 TX rc3 XDP all completed, zero credit limit/RX drop; B2 TX rc6 no authenticated inbound 91.403s, Linux still sent and Windows rejects rose while delivered stayed fixed. Exact roots unknown. H2743 deletes post-Detach 4MiB pre-AEAD sequence gap gate using same Linux extend_seq32, preserves cold boundary/AEAD/PN; genuine long-gap regression and fatal-only TX phase context. P2 retained, source NOT_RUN, no promotion."
 }
