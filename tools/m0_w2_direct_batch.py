@@ -21,6 +21,7 @@ if WEAK_MATRIX:assert SATURATE and WEAK_LOSS in ((1,3,5,10,20) if PLATFORM_AB el
 REPAIR_PAIR=os.environ.get("WBD_W3_REPAIR_PAIR")=="1"
 WIN_READY=os.environ.get("WBD_W3_WIN_READY")=="1"
 WIN_P2=os.environ.get("WBD_W3_WIN_P2")=="1"
+WIN_P2_TUNE=os.environ.get("WBD_W3_WIN_P2_TUNE")=="1"
 PAIR_REPEAT=os.environ.get("WBD_W3_PAIR_REPEAT","0")=="1"
 PAIR_REVERSE=os.environ.get("WBD_W3_PAIR_REVERSE","0")=="1"
 COLD_STOP=os.environ.get("WBD_W3_COLD_STOP")=="1"
@@ -212,7 +213,7 @@ def guest():
     if WIN_P2:
         for c,arm in zip(b.CASES,["C","B","B","C"]):
             c["server_variant"]="candidate"
-            c["fec_pipeline"]="2" if arm=="C" else "0"
+            c["fec_pipeline"]="2" if WIN_P2_TUNE or arm=="C" else "0"
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
     if SATURATE and MODE.startswith("game"):
         os.environ["WBD_GAME_TX_SAMPLE"]="1"
@@ -452,7 +453,8 @@ def evaluate(row,peers,physical):
                 and u.get("offer_qualified")
                 and ((row.get("rotation_promoted",0)>0 and row.get("rotation_retired",0)>0) if STRESS_ROTATE else row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0)
                 and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
-                and all(q["packets"]>0 and q["drops"]>0 for q in row["netem_delta"].values()))
+                and all(q["packets"]>0 and (q["drops"]>0 if WEAK_MATRIX else q["drops"]==0)
+                        for q in row["netem_delta"].values()))
         if row["direction"] in ("up","down"):
             flow=data["long"]["flows"][0]
             if not (flow["sent"]>0 and flow["received"]==0 if row["direction"]=="up" else flow["received"]>0 and flow["sent"]==0):return False
@@ -512,7 +514,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -543,7 +545,7 @@ def windows():
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     if WIN_P2:
-                        row["pipeline_depth"]=2 if arm=="C" else 0
+                        row["pipeline_depth"]=2 if WIN_P2_TUNE or arm=="C" else 0
                         env["WBD_FEC_MAX_PIPELINE"]=str(row["pipeline_depth"])
                     env.pop("WBD_M0_ACK_PROBE",None);env.pop("WBD_M0_TRACE_RETRANS",None)
                     if WEAK_MATRIX:

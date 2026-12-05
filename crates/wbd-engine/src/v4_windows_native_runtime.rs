@@ -675,11 +675,11 @@ fn stage_sources(
                      total+=1;
                      if pipeline{
                          // Same proportional row quota and two-flight scheduler
-                         // as Linux. Preserve all remaining ready fresh slots
-                         // and one feedback slot; never wait for a full batch.
+                         // as Linux. Windows feedback is submitted separately,
+                         // so every available slot here serves source or parity.
                          let mut stream=e.fec2_tx.take().ok_or(BAD_STAGE)?;
                          let quota=stream.pipeline_source_quota();
-                         let room=credit.saturating_sub(total+count-i-1+1);
+                         let room=credit.saturating_sub(total+count-i-1);
                          if quota==0||room==0{e.fec2_tx=Some(stream);continue}
                          let revision=stream.revision();
                          let previous=stream.prior_parity_revision();
@@ -1243,7 +1243,7 @@ fn stage_sources(
                  if let Some(stream)=e.fec2_tx.as_ref(){
                      pipeline=stream.pipeline_enabled();
                      if pipeline&&stream.pipeline_has_work(){
-                         source_cap=stream.pipeline_source_cap_for_slots(BATCH-1).max(1);
+                         source_cap=stream.pipeline_source_cap_for_slots(BATCH).max(1);
                      }
                  }
                  // One Rust authenticated clock decides dead90. Keep the
@@ -1400,9 +1400,10 @@ fn stage_sources(
                  fresh_direct_ingress|=staged.direct>0;
                  direct_progress|=staged.direct>0||staged.tcp>0;
                  // Exact exhaustion is a conservative next-turn hint.
-                 let full=staged.quantum_full()||(pipeline&&staged.tunnel==source_cap);
-                 still_ready|=full;
-                 if !full{break}
+                 still_ready|=staged.quantum_full();
+                 let pipeline_full=pipeline&&staged.tunnel==source_cap;
+                 still_ready|=pipeline_full;
+                 if !staged.quantum_full()&&!pipeline_full{break}
              }
              if let Some(t)=tcp.as_mut(){
                  direct_progress|=t.flush_local(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)?;

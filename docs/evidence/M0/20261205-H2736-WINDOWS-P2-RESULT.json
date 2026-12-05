@@ -1,0 +1,374 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "45a2e555ce7f075d669e77c502d4452e6610d9c8",
+  "run_id": 47465115028,
+  "result": "FAIL_OVERALL_SCOPED_WEAK_FUNCTIONAL_PASS",
+  "artifact_verified": true,
+  "scope": "Three business ZIPs independently downloaded; SHA256 matches Actions metadata and ZIP CRC all entries pass. Parsed original client summary plus independent peer long-flow records; all 12 crossed bytes/hash/EOF, UDP exact accounting, source identity and bilateral Stop. Rounded extracted metrics. Windows/WSL same-host per scenario, no fixed random seed, not physical/NPF/rotation/Game or default qualification.",
+  "native": {
+    "x86_64": "PASS",
+    "aarch64": "PASS",
+    "windows_ready_build": "PASS",
+    "windows_test_counts": [
+      392,
+      1,
+      8,
+      2,
+      1
+    ]
+  },
+  "business": [
+    {
+      "scenario": "fixed-clean",
+      "artifact_id": 15909387869,
+      "sha256": "210609b3f24a8f60e3746d3d6ab5e42781719d13444ce5347aa3eb6a1dec7ce2",
+      "job": 145501924379,
+      "rows": [
+        {
+          "arm": "C",
+          "depth": 2,
+          "status": "INCOMPLETE",
+          "tcp_mbps": 50.002,
+          "up_mbps": 25.011,
+          "down_mbps": 24.991,
+          "windows_cpu_s_per_gib": 52.3184,
+          "both_cpu_s_per_gib": 137.2375,
+          "udp_roundtrip_loss_pct": 0,
+          "udp_p99_ms": 428.4519,
+          "outer_up_mbps": 77.4045,
+          "outer_down_mbps": 75.7903,
+          "netem_drops": [
+            0,
+            0
+          ],
+          "windows_pipeline_copied_source_repair_mixed": [
+            495058,
+            611591,
+            136394
+          ],
+          "linux_pipeline_copied_source_repair_mixed": [
+            388458,
+            490169,
+            120548
+          ],
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        },
+        {
+          "arm": "B",
+          "depth": 0,
+          "status": "INCOMPLETE",
+          "tcp_mbps": 49.998,
+          "up_mbps": 25.001,
+          "down_mbps": 24.997,
+          "windows_cpu_s_per_gib": 51.0882,
+          "both_cpu_s_per_gib": 136.2649,
+          "udp_roundtrip_loss_pct": 0,
+          "udp_p99_ms": 403.4951,
+          "outer_up_mbps": 77.9174,
+          "outer_down_mbps": 75.2283,
+          "netem_drops": [
+            0,
+            0
+          ],
+          "windows_pipeline_copied_source_repair_mixed": null,
+          "linux_pipeline_copied_source_repair_mixed": null,
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        },
+        {
+          "arm": "B",
+          "depth": 0,
+          "status": "INCOMPLETE",
+          "tcp_mbps": 49.999,
+          "up_mbps": 24.998,
+          "down_mbps": 25.001,
+          "windows_cpu_s_per_gib": 41.5371,
+          "both_cpu_s_per_gib": 122.6626,
+          "udp_roundtrip_loss_pct": 0,
+          "udp_p99_ms": 416.9195,
+          "outer_up_mbps": 77.6986,
+          "outer_down_mbps": 74.8969,
+          "netem_drops": [
+            0,
+            0
+          ],
+          "windows_pipeline_copied_source_repair_mixed": null,
+          "linux_pipeline_copied_source_repair_mixed": null,
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        },
+        {
+          "arm": "C",
+          "depth": 2,
+          "status": "INCOMPLETE",
+          "tcp_mbps": 49.997,
+          "up_mbps": 24.996,
+          "down_mbps": 25.001,
+          "windows_cpu_s_per_gib": 45.6975,
+          "both_cpu_s_per_gib": 126.5796,
+          "udp_roundtrip_loss_pct": 0,
+          "udp_p99_ms": 403.8918,
+          "outer_up_mbps": 77.4008,
+          "outer_down_mbps": 75.9101,
+          "netem_drops": [
+            0,
+            0
+          ],
+          "windows_pipeline_copied_source_repair_mixed": [
+            495421,
+            612311,
+            127144
+          ],
+          "linux_pipeline_copied_source_repair_mixed": [
+            388915,
+            491690,
+            106967
+          ],
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        }
+      ]
+    },
+    {
+      "scenario": "fixed-GE20",
+      "artifact_id": 15909778727,
+      "sha256": "0fc162b0350297a39db8fb93effdf7044450bf549c1ab845a1b7c6a92cd776a5",
+      "job": 145501924346,
+      "rows": [
+        {
+          "arm": "C",
+          "depth": 2,
+          "status": "MEASURED_EXACT",
+          "tcp_mbps": 50.0988,
+          "up_mbps": 25.1035,
+          "down_mbps": 24.9953,
+          "windows_cpu_s_per_gib": 75.6257,
+          "both_cpu_s_per_gib": 223.3465,
+          "udp_roundtrip_loss_pct": 0.303258,
+          "udp_p99_ms": 447.7883,
+          "outer_up_mbps": 64.8997,
+          "outer_down_mbps": 67.7552,
+          "netem_drops": [
+            250155,
+            242088
+          ],
+          "windows_pipeline_copied_source_repair_mixed": [
+            515540,
+            646427,
+            184108
+          ],
+          "linux_pipeline_copied_source_repair_mixed": [
+            519329,
+            636534,
+            131916
+          ],
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        },
+        {
+          "arm": "B",
+          "depth": 0,
+          "status": "MEASURED_EXACT",
+          "tcp_mbps": 49.6812,
+          "up_mbps": 25.0435,
+          "down_mbps": 24.6377,
+          "windows_cpu_s_per_gib": 74.5073,
+          "both_cpu_s_per_gib": 203.3747,
+          "udp_roundtrip_loss_pct": 1.73486,
+          "udp_p99_ms": 477.0115,
+          "outer_up_mbps": 64.3575,
+          "outer_down_mbps": 67.2826,
+          "netem_drops": [
+            224532,
+            228079
+          ],
+          "windows_pipeline_copied_source_repair_mixed": null,
+          "linux_pipeline_copied_source_repair_mixed": null,
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        },
+        {
+          "arm": "B",
+          "depth": 0,
+          "status": "MEASURED_EXACT",
+          "tcp_mbps": 50.1188,
+          "up_mbps": 25.0329,
+          "down_mbps": 25.0859,
+          "windows_cpu_s_per_gib": 72.2929,
+          "both_cpu_s_per_gib": 203.3649,
+          "udp_roundtrip_loss_pct": 1.849428,
+          "udp_p99_ms": 473.2887,
+          "outer_up_mbps": 64.3764,
+          "outer_down_mbps": 67.346,
+          "netem_drops": [
+            229603,
+            228147
+          ],
+          "windows_pipeline_copied_source_repair_mixed": null,
+          "linux_pipeline_copied_source_repair_mixed": null,
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        },
+        {
+          "arm": "C",
+          "depth": 2,
+          "status": "MEASURED_EXACT",
+          "tcp_mbps": 46.7049,
+          "up_mbps": 25.0026,
+          "down_mbps": 21.7024,
+          "windows_cpu_s_per_gib": 78.931,
+          "both_cpu_s_per_gib": 228.7183,
+          "udp_roundtrip_loss_pct": 0.329764,
+          "udp_p99_ms": 448.8633,
+          "outer_up_mbps": 64.2963,
+          "outer_down_mbps": 63.7229,
+          "netem_drops": [
+            244242,
+            234153
+          ],
+          "windows_pipeline_copied_source_repair_mixed": [
+            500226,
+            627878,
+            173966
+          ],
+          "linux_pipeline_copied_source_repair_mixed": [
+            507553,
+            619926,
+            133093
+          ],
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        }
+      ]
+    },
+    {
+      "scenario": "auto-GE20",
+      "artifact_id": 15909573993,
+      "sha256": "a83748658d9047e98273fa5e01ee3e0eed4c267d224c540c1475ad5ec1a0b363",
+      "job": 145501924443,
+      "rows": [
+        {
+          "arm": "C",
+          "depth": 2,
+          "status": "MEASURED_EXACT",
+          "tcp_mbps": 50.1343,
+          "up_mbps": 24.9963,
+          "down_mbps": 25.138,
+          "windows_cpu_s_per_gib": 50.1711,
+          "both_cpu_s_per_gib": 137.3949,
+          "udp_roundtrip_loss_pct": 0.168368,
+          "udp_p99_ms": 440.8517,
+          "outer_up_mbps": 65.2224,
+          "outer_down_mbps": 68.6651,
+          "netem_drops": [
+            266994,
+            253959
+          ],
+          "windows_pipeline_copied_source_repair_mixed": [
+            541685,
+            674394,
+            199204
+          ],
+          "linux_pipeline_copied_source_repair_mixed": [
+            549287,
+            678099,
+            148571
+          ],
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        },
+        {
+          "arm": "B",
+          "depth": 0,
+          "status": "MEASURED_EXACT",
+          "tcp_mbps": 49.843,
+          "up_mbps": 24.8711,
+          "down_mbps": 24.9719,
+          "windows_cpu_s_per_gib": 42.3423,
+          "both_cpu_s_per_gib": 121.8502,
+          "udp_roundtrip_loss_pct": 3.085241,
+          "udp_p99_ms": 510.5611,
+          "outer_up_mbps": 60.8553,
+          "outer_down_mbps": 60.2218,
+          "netem_drops": [
+            196555,
+            215644
+          ],
+          "windows_pipeline_copied_source_repair_mixed": null,
+          "linux_pipeline_copied_source_repair_mixed": null,
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        },
+        {
+          "arm": "B",
+          "depth": 0,
+          "status": "MEASURED_EXACT",
+          "tcp_mbps": 49.8101,
+          "up_mbps": 24.9454,
+          "down_mbps": 24.8647,
+          "windows_cpu_s_per_gib": 44.0647,
+          "both_cpu_s_per_gib": 116.9874,
+          "udp_roundtrip_loss_pct": 2.421259,
+          "udp_p99_ms": 475.8813,
+          "outer_up_mbps": 64.1591,
+          "outer_down_mbps": 67.6336,
+          "netem_drops": [
+            236185,
+            226534
+          ],
+          "windows_pipeline_copied_source_repair_mixed": null,
+          "linux_pipeline_copied_source_repair_mixed": null,
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        },
+        {
+          "arm": "C",
+          "depth": 2,
+          "status": "MEASURED_EXACT",
+          "tcp_mbps": 49.9582,
+          "up_mbps": 24.9617,
+          "down_mbps": 24.9965,
+          "windows_cpu_s_per_gib": 47.8896,
+          "both_cpu_s_per_gib": 129.3157,
+          "udp_roundtrip_loss_pct": 0.162745,
+          "udp_p99_ms": 437.017,
+          "outer_up_mbps": 64.7623,
+          "outer_down_mbps": 68.2895,
+          "netem_drops": [
+            258785,
+            253822
+          ],
+          "windows_pipeline_copied_source_repair_mixed": [
+            546809,
+            671213,
+            201759
+          ],
+          "linux_pipeline_copied_source_repair_mixed": [
+            532128,
+            658219,
+            178130
+          ],
+          "crossed_tcp_bytes_hash_eof": true,
+          "udp_exact_accounting": true,
+          "bilateral_stop": true
+        }
+      ]
+    }
+  ],
+  "qualification": "8/12 MEASURED_EXACT. Clean four INCOMPLETE because ROTATION_STRESS branch incorrectly required positive drops on both zero-loss netem interfaces; actual drops both zero all four. Do not relabel original result. Maintenance failed old IPv6 source-string assertion; cursor governance failed mixed-source evidence_refs.",
+  "decision": "P2 Fixed UDP residual -82.3%, Auto -94.0%, both-direction real copied mixed receipts. Fixed second P2 download 21.70Mbps, combined CPU/GiB +11.1% Fixed/+11.7% Auto; Windows CPU +5.3%/+13.5%. Not performance/default promotion. H2737 test full 16 slots vs previous 15 with same Linux peer, and repeat original clean/GE qualification."
+}
