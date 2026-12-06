@@ -273,8 +273,7 @@ impl NativeSplitWorker {
         if self.tcp_enabled||self.tcp.is_some(){return Err(())}
         let plan=self.tcp_plan.ok_or(())?;
         let actor=NativeTcpActor::new(plan.lease,plan.synthetic,
-            plan.physical,plan.ifindex,plan.hard,plan.fake_range,
-            false)?;
+            plan.physical,plan.ifindex,plan.hard,plan.fake_range)?;
         let port=actor.listener_port()?;
         if port==0{return Err(())}
         self.tcp=Some(actor);
@@ -325,10 +324,6 @@ impl NativeSplitWorker {
         self.udp.as_ref().is_some_and(|u|u.has_unwatched_flows())||
             self.dns.has_work()||
             self.tcp.as_ref().is_some_and(|t|t.has_dns_sessions())
-    }
-    /// Signed original TX boundary-only map; no per-packet lookup in product.
-    pub(crate) fn original_tcp_source_for_proxy(&self,p:u16)->Option<u16>{
-        self.tcp.as_ref()?.original_source_for_proxy(p)
     }
     pub(crate) fn tcp_socket_wait_handles(&self)->Option<&[usize]>{
         if !self.tcp_enabled{return None}
@@ -510,20 +505,12 @@ impl NativeSplitWorker {
             self.dns.poll(now_ms);
         }
         // The original Rust TX bounded scheduler already owns this call.
-        // Service max 8 kernel accepts/active native TCP relays each turn,
+        // Service max 8 kernel DNS/TCP accepts each turn,
         // while cold-only expiry remains on the existing 1-second sweep.
         if self.tcp_enabled && self.tcp.as_ref()
             .is_some_and(|tcp|tcp.needs_service(now_ms)){
          if let Some(tcp)=self.tcp.as_mut(){
-            let service=tcp.tick(now_ms);
-            progressed|=service.advanced;
-            for key in service.retired{
-                self.retire_flow(FlowKey{
-                    source:key.client,destination:key.presented,
-                    source_port:key.source_port,destination_port:key.target_port,
-                    protocol:6,
-                });
-            }
+            progressed|=tcp.tick(now_ms);
          }
         }
         // DNS/TCP shares the previously authorized Windows kernel listener
