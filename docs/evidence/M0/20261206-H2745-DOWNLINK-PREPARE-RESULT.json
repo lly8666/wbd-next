@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "5de5d93afcadf122c71c0cd8c424bb257c07a689",
+  "product_source": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
+  "run_id": 47595698745,
+  "result": "FIXTURE_PREPARE_FAIL_NO_BUSINESS",
+  "jobs": [
+    {
+      "isa": "aarch64",
+      "id": 145912043381,
+      "artifact": 15964068847,
+      "sha256": "9c6dbd78837fdbcd742e9fabf50d424012161a1dd2251192769a214e4c7b8b5e"
+    },
+    {
+      "isa": "x86_64",
+      "id": 145912043611,
+      "artifact": 15963604914,
+      "sha256": "ad96b86d2beaec96d49ceb7419fc4b9cd1b30105ba3f98feb4305a575803f8e7"
+    }
+  ],
+  "cause": "Both exact frozen source/binary verification, dependency install and python py_compile preceded failure at mandatory cat /sys/fs/cgroup/cpu.max: No such file or directory; business step skipped; no bare or product data. From original job logs; ZIPs not independently downloaded.",
+  "decision": "Fix fixture host metadata collection only. Preserve all business acceptance criteria. Rerun unexecuted two jobs with same exact H2744 artifacts. Separate core native run47595698651 remains untouched."
+}

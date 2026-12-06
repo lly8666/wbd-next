@@ -201,7 +201,12 @@ jobs:
           lscpu -J > dual-tcp-out/runner-lscpu.json
           uname -a > dual-tcp-out/runner-kernel.txt
           cat /proc/cpuinfo > dual-tcp-out/runner-cpuinfo.txt
-          cat /sys/fs/cgroup/cpu.max > dual-tcp-out/runner-cpu-max.txt
+          cat /proc/self/cgroup > dual-tcp-out/runner-cgroup.txt
+          cat /proc/self/mountinfo > dual-tcp-out/runner-mountinfo.txt
+          # Capture only present host CPU controller files; do not require v2.
+          for p in /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu/cpu.cfs_quota_us /sys/fs/cgroup/cpu/cpu.cfs_period_us /sys/fs/cgroup/cpu,cpuacct/cpu.cfs_quota_us /sys/fs/cgroup/cpu,cpuacct/cpu.cfs_period_us; do
+            if test -r "$p"; then printf '%s ' "$p"; cat "$p"; fi
+          done > dual-tcp-out/runner-cpu-max.txt
       - name: Same-host one-way exact TCP, clean RTT and flow-count contrast
         run: |
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" DUAL_MATRIX_DOWNLINK_CAPACITY=1 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-downlink-frozen" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_DIRECTION=down DUAL_MATRIX_LOSS=0 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
