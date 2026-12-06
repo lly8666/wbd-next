@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "game-lanes",
   "name": "Game2/Game4 多通道",
-  "summary": "H2777 cold Game server RAW sizing: dual ISA build PASS, Game2 OFF/Fixed and Game4 OFF exact, Game4 Fixed 5 upstream missing; all actual origin returns exact, no RAW rejects. No broad qualification.",
+  "summary": "H2777/H2778 Game2/4 OFF/Fixed scoped real mixed exact; earlier Game4 Fixed upstream gap not reproduced, no causal repair claim. Linux Game cold sizing retained.",
   "owner": "M0/M1/M4 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -61,7 +61,9 @@
     "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md",
     "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md"
+    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md",
+    "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md"
   ],
   "verification": [
     {
@@ -133,6 +135,13 @@
       "status": "FAIL",
       "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
       "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux x86_64 WSL2",
+      "scope": "H2778 Game4 Fixed 180s all112490 UDP exact, Wintun/offer/published/TUN/app identities, TCP hashes and Stop. Prior gap not reproduced; diagnostic source, no perf/physical claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
+      "evidence": "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json"
     }
   ],
   "limitations": [

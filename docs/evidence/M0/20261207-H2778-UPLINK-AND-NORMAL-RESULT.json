@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "run_id": 47682523969,
+  "windows_source": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
+  "linux_source": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+  "result": "GAME4_FIXED_EXACT_NORMAL_FIXED_AUTO_INCOMPLETE",
+  "scope": "Three original business ZIPs independently SHA256/CRC checked; each raw DLT_RAW pcap re-parsed, exact expected ID sets and actual crossed TCP bytes/hash/EOF verified; native Windows build PASS; overall run FAIL. No independent binary ZIP download; no physical/performance qualification; all CPU gates SKIPPED_CPU.",
+  "native": {
+    "job": 146186641945,
+    "artifact": 16000838887,
+    "status": "success"
+  },
+  "columns": [
+    "mode",
+    "artifact",
+    "sha256",
+    "job",
+    "status",
+    "sent",
+    "tun_up",
+    "origin",
+    "tun_down",
+    "app",
+    "missing_ranges",
+    "capture_packets",
+    "direct_tcp_bytes",
+    "direct_tcp_sha256",
+    "tunnel_tcp_bytes",
+    "tunnel_tcp_sha256",
+    "tunnel_rx_mbps",
+    "windows_product_cpu_s",
+    "rotation_promoted",
+    "rotation_retired"
+  ],
+  "rows": [
+    [
+      "fixed",
+      16002291165,
+      "e278ff6afdb6e46a3d5466f48ed9b32ebead6fb1145e5c584627f6293acfdb49",
+      146188325452,
+      "INCOMPLETE",
+      112491,
+      112491,
+      112491,
+      112491,
+      112485,
+      [
+        [
+          51074,
+          51079
+        ]
+      ],
+      224982,
+      2812870656,
+      "4b373ae1bf059b59c1c195c5aec993370c9a3c14e660b3932bb448c3cc601343",
+      2813460480,
+      "fbead499a1302733e06be1810d6ea0ad08a2296477a216ee2a118d7eb8043dff",
+      124.97182884848485,
+      66.40625,
+      6,
+      6
+    ],
+    [
+      "auto",
+      16001818693,
+      "43b96cf02bc303dfc3aa4bd91c56815dbae709f969946d50a9b8f31d94c9b347",
+      146188325456,
+      "INCOMPLETE",
+      112490,
+      112490,
+      112490,
+      112490,
+      112480,
+      [
+        [
+          30347,
+          30347
+        ],
+        [
+          58372,
+          58378
+        ],
+        [
+          74687,
+          74687
+        ],
+        [
+          78281,
+          78281
+        ]
+      ],
+      224980,
+      2812870656,
+      "4b373ae1bf059b59c1c195c5aec993370c9a3c14e660b3932bb448c3cc601343",
+      2813052032,
+      "fb3a57362de847f21c2a0070d016603744e553cd437091e491f0e4838eabdf08",
+      124.95749473939394,
+      88.859375,
+      6,
+      5
+    ],
+    [
+      "game4fixed",
+      16002041663,
+      "88942f6221edf2cf30359e64c020e3d74b1f6f72de738108e3ba29287a193af0",
+      146188325467,
+      "MEASURED_EXACT",
+      112490,
+      112490,
+      112490,
+      112490,
+      112490,
+      [],
+      224980,
+      2805377980,
+      "7b5bde993c4716bc5e9fda0977823ce108dbfb09c562891991dbeccaae6fc9b4",
+      1101594624,
+      "07b57b1faf5fac3e5efee94e3ace56dbbe94951183359549f781abd0b515ce92",
+      49.006795636363634,
+      129.046875,
+      6,
+      6
+    ]
+  ],
+  "all": {
+    "capture_drops": 0,
+    "both_stop": true,
+    "direct_udp_exact": true,
+    "shared_tun_full": 0
+  },
+  "game4": {
+    "read": 112490,
+    "offer_seen": 112490,
+    "offered": 112490,
+    "m4_attempted": 112490,
+    "m4_published": 112490,
+    "lane_copied": [
+      112490,
+      112283,
+      112183,
+      112178
+    ],
+    "first_copy_expired": 0,
+    "server_raw_reject": 0,
+    "server_offer_reject": 0,
+    "identity_ranges": [
+      [
+        0,
+        112489
+      ]
+    ],
+    "prior_uplink_missing_reproduced": false
+  },
+  "normal": {
+    "fixed_adapt": [
+      {
+        "client_port": 41031,
+        "generation": 1,
+        "old": 212992,
+        "effective": 2097152
+      }
+    ],
+    "auto_adapt": [
+      {
+        "client_port": 41035,
+        "generation": 5,
+        "old": 212992,
+        "effective": 2097152
+      }
+    ],
+    "adapt_causal_missing_identity": "NOT_MEASURED",
+    "notes": "Both modes have actual existing eight consecutive EAGAIN cold resource adaptation. Missing IDs after full TUN down; no exact M4 or Wintun identity."
+  },
+  "decision": "Accept Game4 Fixed scope; no reproduction of H2777 five upstream missing, no causal fix claim. Remove temporary probe. Fixed/Auto actual downstream residual, test existing cold TX capacity with same binaries and same-host paired rotation workload; no new runtime behavior."
+}

@@ -106,60 +106,6 @@ struct LaneConfig{
     local_port:u16,peer_port:u16,
     rx_capture:usize,tx_capture:usize,npcap:CaptureFns,
 }
-#[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-#[derive(Default)]
-struct FixtureUplink{
-    read:Vec<u64>,
-    rows:Vec<(u64,Option<u64>,u8,u8)>,
-    logical:std::collections::HashMap<u64,usize>,
-}
-#[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-fn fixture_uplink_id(frame:&[u8])->Option<u64>{
-    // Existing 1000-byte numbered UDP fixture, not a production parser.
-    if frame.len()!=1028||frame[0]!=0x45||frame[9]!=17||
-        frame[12..20]!=[10,66,0,2,192,0,2,2]||
-        frame[22..24]!=5403u16.to_be_bytes()||
-        frame[24..26]!=1008u16.to_be_bytes(){return None}
-    Some(u64::from_be_bytes(frame[28..36].try_into().unwrap()))
-}
-#[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-impl FixtureUplink{
-    fn offer(&mut self,frame:&[u8],logical:Option<u64>){
-        if let Some(id)=fixture_uplink_id(frame){
-            if let Some(key)=logical{self.logical.insert(key,self.rows.len());}
-            self.rows.push((id,logical,0,0));
-        }
-    }
-    fn m4(&mut self,logical:u64,lane:usize,attempted:bool,copied:bool){
-        if let Some(&i)=self.logical.get(&logical){
-            if attempted{self.rows[i].2|=1u8<<lane;}
-            if copied{self.rows[i].3|=1u8<<lane;}
-        }
-    }
-    fn report(&self){
-        fn ranges(name:&str,mut ids:Vec<u64>){
-            let count=ids.len();ids.sort_unstable();ids.dedup();
-            let mut out:Vec<[u64;2]>=Vec::new();
-            for &id in &ids{
-                if let Some(last)=out.last_mut(){
-                    if last[1].checked_add(1)==Some(id){last[1]=id;continue}
-                }
-                out.push([id,id]);
-            }
-            eprintln!("WBD_GAME_FIXTURE_UPLINK_IDS stage={} count={} unique={} ranges={:?}",name,count,ids.len(),out);
-        }
-        ranges("wintun_read",self.read.clone());
-        for (name,select) in [("offer_seen",0u8),("offered",1),("offer_rejected",2),("m4_attempted",3),("m4_copied",4),("offered_no_m4",5),("attempted_no_copy",6)]{
-            ranges(name,self.rows.iter().filter(|r|match select{
-                0=>true,1=>r.1.is_some(),2=>r.1.is_none(),3=>r.2!=0,4=>r.3!=0,
-                5=>r.1.is_some()&&r.2==0,_=>r.2!=0&&r.3==0,
-            }).map(|r|r.0).collect());
-        }
-        for lane in 0..4{
-            ranges(&format!("m4_lane{}_copied",lane+1),self.rows.iter().filter(|r|r.3&(1u8<<lane)!=0).map(|r|r.0).collect());
-        }
-    }
-}
 struct GameCounters{
     lane_activity:GameLaneActivity,
     stop:AtomicBool,err:AtomicI32,tx:AtomicU64,
@@ -172,8 +118,6 @@ struct GameCounters{
     download_diag:bool,
     #[cfg(feature="winxdp_native_trial")]
     download_bp:[AtomicU64;6],
-    #[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-    fixture_uplink:Option<Mutex<FixtureUplink>>,
 }
 impl GameCounters{
     fn new(lanes:&[LaneConfig],clock:Instant)->Self{
@@ -190,8 +134,6 @@ impl GameCounters{
             download_diag:std::env::var_os("WBD_XDP_GAME_DOWNLOAD_DIAG").is_some(),
             #[cfg(feature="winxdp_native_trial")]
             download_bp:std::array::from_fn(|_|AtomicU64::new(0)),
-            #[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-            fixture_uplink:std::env::var_os("WBD_XDP_GAME_UPLINK_IDENTITY").map(|_|Mutex::new(FixtureUplink::default())),
         }
     }
     fn snapshot(&self)->WbdWinNativeStatsV1{
@@ -520,13 +462,6 @@ fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
                 Some(result)
             }else{None};
             let copied_prefix=outcome.as_ref().map_or(0,|x|x.accepted_prefix);
-            #[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-            if let Some(p)=c.fixture_uplink.as_ref(){
-                let mut p=p.lock().unwrap();
-                for (i,r) in selected[..count].iter().enumerate(){
-                    p.m4(r.unwrap().logical_id,idx,outcome.is_some(),i<copied_prefix);
-                }
-            }
             if outcome.is_some(){
                 for (i,r) in selected[..count].iter().enumerate(){
                     let id=r.unwrap().logical_id;
@@ -768,10 +703,6 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             let bytes=&mut sources[count];
             match tun.read(bytes){
                 Ok(ReadResult::Frame(n))=>{
-                    #[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-                    if let Some(p)=c.fixture_uplink.as_ref(){
-                        if let Some(id)=fixture_uplink_id(&bytes[..n]){p.lock().unwrap().read.push(id);}
-                    }
                     captured+=1;
                     if let Some(actor)=split.as_mut(){
                         if actor.real_direct_tcp(&bytes[..n]){
@@ -825,11 +756,6 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 },
                 Err(_)=>return BAD_STAGE,
             };
-            #[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-            if let Some(p)=c.fixture_uplink.as_ref(){
-                let mut p=p.lock().unwrap();
-                for i in 0..count{p.offer(ready[i],ids[i]);}
-            }
             if accepted<count{c.rejected.fetch_add((count-accepted) as u64,Ordering::Relaxed);}
             let mut clocks:Vec<(u64,Option<(Instant,bool)>)>=ids[..count].iter().enumerate()
                 .filter_map(|(i,id)|if generated[order[i]].is_some(){id.map(|id|(id,None))}else{None}).collect();
@@ -2139,8 +2065,6 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
     // their owning sessions were removed from the single original registry.
     let tx=session.tx.join().unwrap_or(STOP_INCOMPLETE);
     let rx=session.rx.join().unwrap_or(STOP_INCOMPLETE);
-    #[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-    if let Some(p)=counters.fixture_uplink.as_ref(){p.lock().unwrap().report();}
     #[cfg(feature="winxdp_native_trial")]
     if counters.download_diag{
         let v=counters.download_bp.each_ref().map(|x|x.load(Ordering::Relaxed));
@@ -2159,21 +2083,6 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
 #[cfg(test)]
 mod tests{
     use super::*;
-    #[cfg(all(feature="winxdp_native_trial",feature="m0_v4_probe"))]
-    #[test]
-    fn rust_tcp_game_fixture_uplink_identity(){
-        let mut frame=vec![0u8;1028];
-        frame[0]=0x45;frame[9]=17;
-        frame[12..20].copy_from_slice(&[10,66,0,2,192,0,2,2]);
-        frame[22..24].copy_from_slice(&5403u16.to_be_bytes());
-        frame[24..26].copy_from_slice(&1008u16.to_be_bytes());
-        frame[28..36].copy_from_slice(&23639u64.to_be_bytes());
-        assert_eq!(fixture_uplink_id(&frame),Some(23639));
-        let mut p=FixtureUplink::default();p.offer(&frame,Some(90));
-        p.m4(90,0,true,false);p.m4(90,3,true,true);p.m4(91,1,true,true);
-        assert_eq!(p.rows,vec![(23639,Some(90),9,8)]);
-        frame[19]=3;assert_eq!(fixture_uplink_id(&frame),None);
-    }
     #[test]
     fn rust_tcp_game4_off_physical_source_credit(){
         assert_eq!(game_source_limit(0,4,false),0);

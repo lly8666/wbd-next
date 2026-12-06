@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice retired; Windows real-IP GUI436 PASS; H2777 Game2 OFF/Fixed and Game4 OFF exact, Game4 Fixed five upstream UDP missing, all downlink exact. H2778 Fixed/Auto and upstream identity pending.",
+  "summary": "Linux splice retired; Windows real-IP GUI436 PASS; four Game modes scoped exact across H2777/H2778, prior upstream gap not reproduced. Current Fixed/Auto residual downstream 6/10 IDs; H2779 cold resource comparison pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -56,7 +56,9 @@
     "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md",
     "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md"
+    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md",
+    "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md"
   ],
   "verification": [
     {
@@ -198,6 +200,20 @@
       "status": "FAIL",
       "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
       "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux x86_64 WSL2",
+      "scope": "H2778 Game4 Fixed 180s all112490 UDP exact, Wintun/offer/published/TUN/app identities, TCP hashes and Stop. Prior gap not reproduced; diagnostic source, no perf/physical claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
+      "evidence": "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux x86_64 WSL2",
+      "scope": "H2778 Fixed/Auto 6/10 downstream UDP missing after complete TUN; TCP exact and Stop. Original overall FAIL.",
+      "status": "FAIL",
+      "source_sha": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
+      "evidence": "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json"
     }
   ],
   "limitations": [
