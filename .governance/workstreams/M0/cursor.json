@@ -4,22 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2748,
-  "checkpoint_sha": "e952adb279607ed2c855ca506d86e328294829ad",
+  "sequence": 2749,
+  "checkpoint_sha": "13d5804fdfe45770cb2f4c5383c8492801d48d5f",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2748 exact frozen native downlink profile fixture and whole-product throughput research",
+  "current_task": "H2749 native same-binary existing record cipher ABBA and throughput bottleneck separation",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect run47606555002 exact two native jobs; verify perf binary, actual profile sample counts/TID/DSO/symbols, bare directional reference, application hashes/EOF/Stop and zero netem drops. Preserve H2747 prepare failure. Select dominant serial service cost and implement one complete product improvement, then same-host native ABBA and Windows download; preserve P2, inner 500M selected ceiling and existing outer wire/handshake/no-HOL. If profiler remains blocked, use existing independent owner and native service evidence instead of repeated fixture churn. No broad matrix or speculative mailbox/grade/ACK tuning, no main merge or physical claim until applicable gates.",
+  "next_action": "Collect exact run47610699025 native dual ISA ABBA. Verify artifacts, actual authenticated cipher IDs 1/2/2/1, profile6/depth2 and actual source/repair copied, exact app bytes/hash/EOF/Stop, zero netem drops and bare brackets. Compare unprofiled same-host useful Mbps and both product and TX CPU/GiB, directional packet/byte counts; choose existing suite only on demonstrated benefit, no default change. Then address dominant actual kernel/native service cost and reverse packet work; differentiate same-host veth/netem softirq from RAW syscall using existing evidence, no blind carrier rewrite or repeated profiling. Keep P2, selected pacing, MTU and external protocol/handshake/no-HOL. Old splice retirement, physical qualification and whole-package integration still open.",
   "unverified": true,
   "last_tested_source": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2746-NATIVE-DOWNLINK-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2747-DOWNLINK-SERIAL-OWNER-PROFILE.md",
-    "docs/devlog/M0/20261206-M0-H2748-DOWNLINK-PROFILE-PREPARE.md"
+    "docs/evidence/M0/20261206-H2748-NATIVE-DOWNLINK-PROFILE-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2749-DOWNLINK-EXISTING-CIPHER-ABBA.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2747 run47597877825 both ISA prepare exit1 after linux-tools installation, before perf version/business/profile. H2748 only correct versioned perf path and record historical failure/whole-product priorities; frozen 5c94961 product unchanged. Run47606555002 queued; governance/maintenance in progress when checked. Native diagnostic NOT_RUN, no throughput claim."
+  "partial_summary": "H2748 original two ZIPs independently SHA256/CRC/raw exact business 4/4, zero netem, profile all rc0, bare 2.9–3.1Gbps. x86 Fixed TX 3044/4199 kernel.kallsyms, ARM 1861/3769; named ChaCha/Poly1305 218/754, GF71/219. Diagnostic only. H2749 fixture and evidence only, same frozen product 5c94961, existing ChaCha/AES128 ABBA; run47610699025 two ISA jobs running; Windows workflow actual jobs skipped, no duplicate broad matrix. No product or default change."
 }
