@@ -4,24 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2779,
-  "checkpoint_sha": "0d50723d5d747e3f14cc1d7402afb0b18f09b41f",
+  "sequence": 2780,
+  "checkpoint_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2779 accept Game4 scoped exact; Fixed/Auto existing cold RAW capacity paired discriminator",
+  "current_task": "H2780 direct cold Normal Fixed/Auto server RAW capacity, replace late server adaptation",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive run47696567195 once. No new build: frozen H2777 Linux x86 artifact16000569846 and H2772 Windows15993468829. Fixed AB and Auto BA independent runners, same-host per mode, two real mixed180s rotation legs. Verify actual per-generation RAW readback/EAGAIN/stop diagnostics, TUN/app exact sets, TCP hashes/EOF, CPU/goodput and owned Stop. If no demonstrated capacity benefit do not promote, remove fixture and inspect actual Normal M4/Wintun boundary. If replicated delivery with acceptable performance consider direct cold sizing replacing existing late adaptation for server FEC only. No new controller or retry. H2778 Game4 gap not reproduced, scoped PASS, probe removed; no duplicate Game or GUI/Normal OFF. Check source maintenance47696567164/governance47696567117. No main/physical promotion.",
+  "next_action": "Receive H2780 run47719198782 once: dual native ISA builds, frozen c3006 Windows qualified, independent Fixed/Auto 180s exact real mixed rotation cases. Verify original source and manifest, actual cold per-generation capacity, no server late adaptation, TUN/app exact IDs, TCP crossed bytes/hash/EOF, DNS/echo and bilateral Stop. Client existing adaptation unchanged; no new capacity sweep, Game/GUI/Normal OFF no repeat. Source governance47719198812 maintenance47719198757. H2779 two cold arms exact, default arms incomplete; all original failures retained. On acceptance review full L/W gates and main divergence for selective integration plan; no unconditional performance claim or physical deployment. Prior Game4 upstream five not reproduced, no causal fix claim.",
   "unverified": true,
-  "last_tested_source": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
+  "last_tested_source": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
   "evidence_refs": [],
   "context_refs": [
     "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
     "docs/evidence/M0/20261206-H2775-GAME4-SOURCE-IDENTITY-AND-GUI-RESULT.json",
     "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
     "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md"
+    "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2778 3 original ZIP SHA256/CRC and raw TUN pcaps independently audited; Windows native build PASS. Game4 Fixed all112490 Wintun read/offer/M4 published/TUN/app exact, first copy expiry0; earlier five upstream missing not reproduced, no causal fix claim. Fixed6 missing51074–51079, Auto10 missing30347,58372–58378,74687,78281 all after exact TUN down; TCP hashes/EOF, bilateral Stop pass, overall FAIL. All SKIPPED_CPU. Existing Normal FEC 8 consecutive EAGAIN adaptation actually triggered Fixed gen1 and Auto gen5, 212992->2097152; exact missing cause unproven. H2779 removes Game uplink probe, reuses both frozen native binaries, two paired Fixed/Auto runs with existing capacity lab setting; no product change or new builds. Strict two-row gate. W2/W3/physical remain open."
+  "partial_summary": "H2779 independently audited two original ZIP digests/CRC and four TUN pcaps, actual crossed TCP hashes/EOF, DNS10/echo14 and bilateral Stop. Fixed AB default34 missing/237 EAGAIN -> cold0/0, TCP124.928->124.903M; Auto BA default19/185 -> cold0/0, TCP124.915->124.921M. All seven initial sockets each leg actual212992/2097152, default5/4 late adaptations vs cold0. Both cold112491/112491 exact, default incomplete; both AMD7763 SKIPPED_CPU, no broad perf PASS or exact per-ID M4 attribution. H2780 only production diff vs H2777 in v4_embedded_go.rs (35 changed lines), direct authenticated server FEC cold request1MiB and existing raw route reopen, server late adaptation removed, client unchanged. Restore original one-row fixture, historical lab knob retained. Dual ISA plus two affected modes in progress; no main merge or deployment."
 }
