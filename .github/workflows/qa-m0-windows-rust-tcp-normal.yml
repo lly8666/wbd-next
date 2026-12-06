@@ -557,8 +557,8 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      RETIREMENT_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && '47663474101' || '47658487608' }}
-      RETIREMENT_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && 'd098554920a1df91c599d4bc0b67294ccc8b219d' || 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' }}
+      RETIREMENT_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && '47663758350' || '47658487608' }}
+      RETIREMENT_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' }}
     outputs:
       windows_artifact: ${{ steps.source.outputs.artifact }}
     steps:
@@ -596,8 +596,8 @@ jobs:
       H2478_REPLICA: DIP
       WBD_DIRECT_BATCH: ${{ (contains(github.event.head_commit.message, '[w3-focus]') || (contains(github.event.head_commit.message, '[w2-retirement]') && matrix.scenario != 'dns' && matrix.scenario != 'lifecycle')) && 'mixed' || matrix.scenario }}
       WBD_W3_MODE: ${{ (contains(github.event.head_commit.message, '[w3-focus]') || (contains(github.event.head_commit.message, '[w2-retirement]') && matrix.scenario != 'dns' && matrix.scenario != 'lifecycle')) && matrix.scenario || '' }}
-      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && 'd098554920a1df91c599d4bc0b67294ccc8b219d' || contains(github.event.head_commit.message, '[w2-retirement]') && 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' || github.sha }}
-      RETIREMENT_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && '47663474101' || '47658487608' }}
+      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || contains(github.event.head_commit.message, '[w2-retirement]') && 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' || github.sha }}
+      RETIREMENT_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && '47663758350' || '47658487608' }}
       WBD_COLD_ABI_GAME_DIAG: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed' && '1' || '0' }}
       WBD_RETIREMENT_QUAL: ${{ contains(github.event.head_commit.message, '[w2-retirement]') && '1' || '0' }}
       RETIREMENT_WINDOWS_ARTIFACT: ${{ needs.w2-retirement-source.outputs.windows_artifact }}
@@ -854,7 +854,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && 'h2771-cold-abi' || contains(github.event.head_commit.message, '[game4-return-boundary]') && 'h2767-game4-boundary' || contains(github.event.head_commit.message, '[w2-retirement]') && 'h2763-retirement' || 'h2619-mode' }}-${{ matrix.scenario }}
+          name: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && 'h2773-cold-abi' || contains(github.event.head_commit.message, '[game4-return-boundary]') && 'h2767-game4-boundary' || contains(github.event.head_commit.message, '[w2-retirement]') && 'h2763-retirement' || 'h2619-mode' }}-${{ matrix.scenario }}
           path: |
             h2442-out/cpu-gate.json
             h2439-out/dual-server-manifest.json

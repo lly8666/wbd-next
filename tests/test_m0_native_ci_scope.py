@@ -128,8 +128,10 @@ class NativeSmokeScopeTests(unittest.TestCase):
         self.assertIn("PLAN029B_B4_GO_THREE_GENERATIONS_COLD_UNIT_PASS_NO_OS",workflow)
         self.assertIn("func "+name+"(t *testing.T)",go)
         self.assertIn("TEST_ONLY_PREVIOUS_GENERATION_DO_NOT_REBIND",go)
-        self.assertIn("len(second.FakeJournalPath)!=0",go)
-        self.assertIn("len(third.FakeJournalPath)!=0",go)
+        self.assertIn("second.RouteMode!=2||len(second.Domains)!=0",go)
+        self.assertIn("third.RouteMode!=0||len(third.CN)!=0||len(third.Domains)!=0",go)
+        self.assertIn('got,err:=os.ReadFile(previousJournal)',go)
+        self.assertNotIn("FakeJournalPath",go)
 
     def test_plan029b_b2_alias_has_exact_owned_tcp_acl(self):
         # H2093's original Linux client binds the real guest TUN /32
