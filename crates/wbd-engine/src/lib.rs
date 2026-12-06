@@ -81,21 +81,9 @@ mod v4_client_startup_padding;
 mod v4_client_dns_answer;
 #[cfg(any(target_os="windows", test))]
 mod v4_client_dns_pending;
-// Separate DNS-only TTL/LRU cache; full is never a query-admission failure.
-#[cfg(any(target_os="windows", test))]
-mod v4_client_dns_cache;
-// PLAN029 one-generation selective FakeIP allocation, quarantine/ref and
-// portable durable-snapshot candidate (no DATA-time disk read/write).
-#[cfg(any(target_os="windows", test))]
-mod v4_client_fake_pool;
-// Canonical client-visible DNS synthesis (only CN QNAME success after
-// exact acknowledged FakeIP identity, not a resolver or second Wintun RX).
+// Local managed DNS empty response; no synthetic A publication.
 #[cfg(any(target_os="windows", test))]
 mod v4_client_dns_wire;
-// Single cold/sparse DNS worker portable FakeIP append journal. Real
-// filesystem sync precedes all client-visible fake announcement.
-#[cfg(any(target_os="windows", test))]
-mod v4_client_fake_journal;
 // PLAN029 one native Windows-kernel TCP listener NAT rewrite/tuple pin.
 // Still needs live Wintun RX→local kernel listener and Rust physical socket
 // readiness worker; never terminates original Tunnel TCP.
@@ -144,12 +132,6 @@ mod v4_windows_plan029_udp_gate;
 // TCP two-leg real-gateway probe, explicitly test-only, NOT product Ready.
 #[cfg(all(feature = "m0_v4_probe", target_os = "windows"))]
 mod v4_windows_plan029_tcp_gate;
-// PLAN029 H1713: only one explicit diagnostic signed Wintun original
-// Windows app DNS53→physical Linux resolver→durable local FakeIP→Direct
-// UDP guest roundtrip. No second Wintun reader or product TLS Ready.
-#[cfg(all(feature = "m0_v4_probe", target_os = "windows"))]
-mod v4_windows_plan029_dns_gate;
-
 use std::sync::{Mutex, OnceLock};
 use wbd_types::next_generation;
 

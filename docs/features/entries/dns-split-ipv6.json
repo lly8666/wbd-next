@@ -2,23 +2,15 @@
   "schema_version": 1,
   "id": "dns-split-ipv6",
   "name": "中国IP＋域名分流、单DNS和IPv6接线",
-  "summary": "Windows real IPv4 split: live FakeIP producer and legacy kernel business relay retired. H2762 native build PASS, H2763 DNS/lifecycle/Normal real mixed accepted from frozen artifacts; Game4 Fixed mixed Tunnel UDP deficit remains open.",
+  "summary": "Windows real IPv4 split; H2762/H2763 native build and scoped real DNS/lifecycle/Normal mixed accepted. H2768 deletes obsolete FakeIP allocator/journal/cache/probe and synthetic mapping dispatch; cold range/ABI remains; new native qualification pending. Game4 return diagnostic independent.",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "main",
   "available_on": [
     "integration/w168-freeze-windows-adapter-20261026"
   ],
-  "defaults": {
-    "linux": "IPv4-only",
-    "windows": "局部DNS/MTU WAL，分流待验",
-    "plan029_design": "Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch."
-  },
-  "usage": {
-    "cli": "无独立DNS/IPv6设置",
-    "config": "H2378 CN内置/手动更新候选待验。",
-    "gui": "网络页分流、DNS；H2760 Windows 原生资格待验。"
-  },
+  "defaults": {"linux":"IPv4-only","windows":"局部DNS/MTU WAL，分流待验","plan029_design":"Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch."},
+  "usage": {"cli":"无独立DNS/IPv6设置","config":"H2378 CN内置/手动更新候选待验。","gui":"网络页分流、DNS；H2763真实IP业务已分范围验收，H2768新源码待验。"},
   "code_refs": [
     "r0/go_overlay/internal/v4productcli/linux.go",
     "r0/go_overlay/internal/windowsclient/native_unified_network_transaction.go",
@@ -26,10 +18,7 @@
     "crates/wbd-platform/src/windows_direct_udp.rs",
     "crates/wbd-engine/src/v4_client_dns_answer.rs",
     "crates/wbd-engine/src/v4_client_dns_pending.rs",
-    "crates/wbd-engine/src/v4_client_fake_pool.rs",
     "crates/wbd-engine/src/v4_client_dns_wire.rs",
-    "crates/wbd-engine/src/v4_client_fake_journal.rs",
-    "crates/wbd-engine/src/v4_client_dns_cache.rs",
     "crates/wbd-engine/src/v4_windows_native_split.rs",
     "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows.go",
     "crates/wbd-engine/src/v4_windows_native_dns_direct.rs",
@@ -58,86 +47,22 @@
     "docs/devlog/M0/20261206-M0-H2762-ROTATION-RETIRED-COUNTER.md",
     "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json",
     "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md"
+    "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md",
+    "docs/devlog/M0/20261206-M0-H2768-FAKEIP-MODULE-RETIREMENT.md"
   ],
   "verification": [
-    {
-      "platform": "Win Go/Rust + Linux Rust CI",
-      "scope": "H1979 QPC 8/8、编译治理PASS；native NOT_RUN",
-      "status": "BUILD_PASS",
-      "source_sha": "b7a3339f9b31074486310ce5f794022f152afb13",
-      "evidence": "docs/evidence/M0/PLAN029-H1980-H1979-SOURCE-RECOVERY-PREFLIGHT-20261116.json"
-    },
-    {
-      "platform": "Win Go/Rust e0a3f444",
-      "scope": "H2042–44 TC/FakeIP writer 编译PASS，实网未验",
-      "status": "BUILD_PASS",
-      "source_sha": "c7c3054579f9db9bac07bdbeccef44ca3ac01fe5",
-      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/43992993306"
-    },
-    {
-      "platform": "Win25/WSL2",
-      "scope": "H2056 物理UDP TC→同端点TCP53",
-      "status": "PHYSICAL_PASS",
-      "source_sha": "17ebe7e91830595d6083dd8314716f99e8c99918",
-      "evidence": "docs/evidence/M0/PLAN029-H2058-GUI-DNS-TC-REAL-FAKEABORT-20261117.json"
-    },
-    {
-      "platform": "Win25 Wintun/WSL2",
-      "scope": "H2101高级CN CNAME→2FakeIP Direct UDP/TCP32K/Stop PASS，GUI未验",
-      "status": "PHYSICAL_PASS",
-      "source_sha": "b7bbec854c0926c6003dd369f3195b8b73374d31",
-      "evidence": "docs/evidence/M0/PLAN029B-H2103-B2-ADVANCED-20261117.json"
-    },
-    {
-      "platform": "Win25 Wintun+Npcap/WSL2 Ubuntu real TUN",
-      "scope": "H2112 AF_INET6发16、IPv4回12、Rust跳52(含背景)、Wintun /128清理及双Stop PASS；非全宿主",
-      "status": "PHYSICAL_PASS",
-      "source_sha": "417e0e069659ff392d53ce0343c383fee7ae2915",
-      "evidence": "docs/evidence/M0/PLAN029B-H2113-H2112-B3-REAL-SIGNED-IPV6-MIX-PASS-20261117.json"
-    },
-    {
-      "platform": "Windows native",
-      "scope": "H2758 original Go assembly failed before compile: changed cold bridge blob not updated in manifest. Rust tests and real business NOT_RUN.",
-      "status": "FAIL",
-      "source_sha": "b5f058d62b7ab94e780d05c037493b61fb705428",
-      "evidence": "docs/evidence/M0/20261206-H2758-REAL-IP-DNS-BUILD-RESULT.json"
-    },
-    {
-      "platform": "Windows native",
-      "scope": "H2759 Go assembly/tests/client build PASS; Rust test compile FAIL E0433 stale DnsAnswerStatus import; business NOT_RUN.",
-      "status": "FAIL",
-      "source_sha": "eacb8eb8aebee568bd23bf59276b0a6b9b9c0852",
-      "evidence": "docs/evidence/M0/20261206-H2759-REAL-IP-BUILD-RESULT.json"
-    },
-    {
-      "platform": "Windows native",
-      "scope": "H2760 Go assembly/test/client build PASS; Rust compile FAIL E0609: rotation still aggregates removed post_ingress_direct_to_rx. No business qualification.",
-      "status": "FAIL",
-      "source_sha": "73d7d88674d1b7dd24baa861a2f5e977f727964e",
-      "evidence": "docs/evidence/M0/20261206-H2760-DNS-TCP-ONLY-BUILD-RESULT.json"
-    },
-    {
-      "platform": "Windows native",
-      "scope": "H2762 433 accumulated Rust test executions, Go build, release DLL, independently verified binary manifest and governance PASS.",
-      "status": "BUILD_PASS",
-      "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
-      "evidence": "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json"
-    },
-    {
-      "platform": "WinXDP + WSL2 Linux",
-      "scope": "H2763 DNS 10/10 real A/CNAME/TTL, 14/14 real sockets, lifecycle RST/75 same socket, Normal mixed exact TCP/UDP/DNS and Stop PASS; independent original artifacts. Original CI red due wrong postcheck path.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
-      "evidence": "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"
-    },
-    {
-      "platform": "WinXDP Game4 Fixed + WSL2 Linux",
-      "scope": "H2763 Game4 Fixed TCP/DNS/Direct UDP/Stop complete, actual Tunnel UDP 438/112490 missing; whole mixed exact gate FAIL; no causal regression claim.",
-      "status": "FAIL",
-      "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
-      "evidence": "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"
-    }
+    {"platform":"Win Go/Rust + Linux Rust CI","scope":"H1979 QPC 8/8、编译治理PASS；native NOT_RUN","status":"BUILD_PASS","source_sha":"b7a3339f9b31074486310ce5f794022f152afb13","evidence":"docs/evidence/M0/PLAN029-H1980-H1979-SOURCE-RECOVERY-PREFLIGHT-20261116.json"},
+    {"platform":"Win Go/Rust e0a3f444","scope":"H2042–44 TC/FakeIP writer 编译PASS，实网未验","status":"BUILD_PASS","source_sha":"c7c3054579f9db9bac07bdbeccef44ca3ac01fe5","evidence":"https://github.com/lly8666/wbd-next/actions/runs/43992993306"},
+    {"platform":"Win25/WSL2","scope":"H2056 物理UDP TC→同端点TCP53","status":"PHYSICAL_PASS","source_sha":"17ebe7e91830595d6083dd8314716f99e8c99918","evidence":"docs/evidence/M0/PLAN029-H2058-GUI-DNS-TC-REAL-FAKEABORT-20261117.json"},
+    {"platform":"Win25 Wintun/WSL2","scope":"H2101高级CN CNAME→2FakeIP Direct UDP/TCP32K/Stop PASS，GUI未验","status":"PHYSICAL_PASS","source_sha":"b7bbec854c0926c6003dd369f3195b8b73374d31","evidence":"docs/evidence/M0/PLAN029B-H2103-B2-ADVANCED-20261117.json"},
+    {"platform":"Win25 Wintun+Npcap/WSL2 Ubuntu real TUN","scope":"H2112 AF_INET6发16、IPv4回12、Rust跳52(含背景)、Wintun /128清理及双Stop PASS；非全宿主","status":"PHYSICAL_PASS","source_sha":"417e0e069659ff392d53ce0343c383fee7ae2915","evidence":"docs/evidence/M0/PLAN029B-H2113-H2112-B3-REAL-SIGNED-IPV6-MIX-PASS-20261117.json"},
+    {"platform":"Windows native","scope":"H2758 original Go assembly failed before compile: changed cold bridge blob not updated in manifest. Rust tests and real business NOT_RUN.","status":"FAIL","source_sha":"b5f058d62b7ab94e780d05c037493b61fb705428","evidence":"docs/evidence/M0/20261206-H2758-REAL-IP-DNS-BUILD-RESULT.json"},
+    {"platform":"Windows native","scope":"H2759 Go assembly/tests/client build PASS; Rust test compile FAIL E0433 stale DnsAnswerStatus import; business NOT_RUN.","status":"FAIL","source_sha":"eacb8eb8aebee568bd23bf59276b0a6b9b9c0852","evidence":"docs/evidence/M0/20261206-H2759-REAL-IP-BUILD-RESULT.json"},
+    {"platform":"Windows native","scope":"H2760 Go assembly/test/client build PASS; Rust compile FAIL E0609: rotation still aggregates removed post_ingress_direct_to_rx. No business qualification.","status":"FAIL","source_sha":"73d7d88674d1b7dd24baa861a2f5e977f727964e","evidence":"docs/evidence/M0/20261206-H2760-DNS-TCP-ONLY-BUILD-RESULT.json"},
+    {"platform":"Windows native","scope":"H2762 433 accumulated Rust test executions, Go build, release DLL, independently verified binary manifest and governance PASS.","status":"BUILD_PASS","source_sha":"e29e65cd9f982a5daf61b5e0c0f367f24363e5d7","evidence":"docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json"},
+    {"platform":"WinXDP + WSL2 Linux","scope":"H2763 DNS 10/10 real A/CNAME/TTL, 14/14 real sockets, lifecycle RST/75 same socket, Normal mixed exact TCP/UDP/DNS and Stop PASS; independent original artifacts. Original CI red due wrong postcheck path.","status":"FUNCTIONAL_PASS","source_sha":"e29e65cd9f982a5daf61b5e0c0f367f24363e5d7","evidence":"docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"},
+    {"platform":"WinXDP Game4 Fixed + WSL2 Linux","scope":"H2763 Game4 Fixed TCP/DNS/Direct UDP/Stop complete, actual Tunnel UDP 438/112490 missing; whole mixed exact gate FAIL; no causal regression claim.","status":"FAIL","source_sha":"e29e65cd9f982a5daf61b5e0c0f367f24363e5d7","evidence":"docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"},
+    {"platform":"Windows native","scope":"H2768 deletes inactive FakeIP modules and mapping path; actual native build/test pending.","status":"NOT_RUN","source_sha":null,"evidence":null}
   ],
   "limitations": [
     "Linux主动入站TCP未测；Game填充未接线；全宿主IPv6、P-B2和小TCP p99未验。",

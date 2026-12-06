@@ -1,8 +1,7 @@
 //! PLAN029 Windows client split decision core: one cold immutable policy for
 //! Normal/Game ingress. No socket, Wintun, Go per-packet callback or TLS/SNI
 //! parsing here. This module MUST NOT grant Direct product readiness alone.
-//! Raw observed IPs and selective FakeIP are distinct: never infer domain
-//! identity from a shared real CDN address.
+//! Business routes use only real destination IPs.
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -15,7 +14,6 @@ pub(crate) enum SplitError {
     InvalidCidr,
     InvalidDomain,
     UnsupportedDomainRule,
-    FakeIPConflict,
 }
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Ranges(Vec<(u32,u32)>);
@@ -80,24 +78,10 @@ pub(crate) struct SplitPolicy {
     cn:Ranges,
     direct4:Ranges,
     fake_pool:Ranges,
-    // Cold-issued, persisted before DNS reply. No DATA-time DNS string
-    // parsing; these are finite integer lookups. Missing FakeIP rejects.
-    fake_to_real:HashMap<u32,u32>,
 }
 impl SplitPolicy {
     pub fn new(mode:Mode,lan:Ranges,cn:Ranges,direct4:Ranges,fake_pool:Ranges)->Self{
-        Self{mode,lan,cn,direct4,fake_pool,fake_to_real:HashMap::new()}
-    }
-    /// Only CN union mode may turn an announced FakeIP into a Direct
-    /// business target. The DNS worker must have durable-journaled the
-    /// mapping before passing it to this cold/first-flow admission method.
-    /// Never infer hostname from the real shared CDN address.
-    pub fn announced_fake_target(&self,fake:u32,real:u32)->Option<Egress>{
-        if self.mode!=Mode::BypassLanCn || !self.fake_pool.contains(fake) ||
-           real==0 || real==u32::MAX || self.fake_pool.contains(real){
-            return None
-        }
-        Some(Egress::Direct{real_dst:real,presented_dst:fake})
+        Self{mode,lan,cn,direct4,fake_pool}
     }
     pub fn dns_egress(&self,purpose:DnsUse)->DnsEgress{
         match purpose {
@@ -106,20 +90,6 @@ impl SplitPolicy {
             DnsUse::Ordinary{china_domain:true} if self.mode==Mode::BypassLanCn=>DnsEgress::Direct,
             DnsUse::Ordinary{..}=>DnsEgress::Tunnel,
         }
-    }
-    pub fn remember_announced_fake(&mut self,fake:u32,real:u32)->Result<(),SplitError>{
-        // The cold restore of a durable DNS A must enforce the SAME
-        // admission bounds as a newly issued synthetic DNS response:
-        // never resurrect zero/broadcast/another FakeIP as physical Direct.
-        if self.announced_fake_target(fake,real).is_none(){
-            return Err(SplitError::FakeIPConflict);
-        }
-        if let Some(old)=self.fake_to_real.get(&fake) {
-            if *old!=real{return Err(SplitError::FakeIPConflict)}
-            return Ok(());
-        }
-        self.fake_to_real.insert(fake,real);
-        Ok(())
     }
     /// Exact cold all-mode fast admission for a complete, non-DNS IPv4
     /// datagram. Never bypass reject-unknown-FakeIP even in Tunnel-only
@@ -130,13 +100,7 @@ impl SplitPolicy {
     }
     #[inline]
     pub fn destination(&self,ip:u32)->Egress{
-        if self.fake_pool.contains(ip){
-            if self.mode!=Mode::BypassLanCn{return Egress::RejectUnknownFakeIP}
-            return match self.fake_to_real.get(&ip){
-                Some(&real)=>Egress::Direct{real_dst:real,presented_dst:ip},
-                None=>Egress::RejectUnknownFakeIP,
-            };
-        }
+        if self.fake_pool.contains(ip){return Egress::RejectUnknownFakeIP}
         if self.mode!=Mode::All &&
             (self.lan.contains(ip)||self.direct4.contains(ip)||
              (self.mode==Mode::BypassLanCn&&self.cn.contains(ip))) {
@@ -340,80 +304,18 @@ mod tests {
         assert_eq!(only_lan.dns_egress(DnsUse::Ordinary{china_domain:true}),DnsEgress::Tunnel);
     }
     #[test]
-    fn plan029_split_selective_fake_cdn_isolation_and_unknown_fake_drop(){
-        let real_cdn=ip(198,51,100,77);
-        let fake=ip(198,18,2,5);
-        let mut split=make(Mode::BypassLanCn);
-        assert_eq!(split.destination(real_cdn),Egress::Tunnel);
-        assert_eq!(split.destination(fake),Egress::RejectUnknownFakeIP);
-        split.remember_announced_fake(fake,real_cdn).unwrap();
-        assert_eq!(split.destination(fake),Egress::Direct{real_dst:real_cdn,presented_dst:fake});
-        assert_eq!(split.destination(real_cdn),Egress::Tunnel); // shared CDN non-CN unaffected
-        assert_eq!(split.remember_announced_fake(fake,ip(203,0,113,12)),Err(SplitError::FakeIPConflict));
-        assert_eq!(split.remember_announced_fake(real_cdn,real_cdn),Err(SplitError::FakeIPConflict));
-    }
-    #[test]
-    fn plan029_h1959_fake_restored_zero_broadcast_cannot_be_direct(){
-        let fake=ip(198,18,12,27);
-        let valid=ip(198,51,100,77);
-        let mut policy=make(Mode::BypassLanCn);
-        for bad in [0,u32::MAX,ip(198,18,20,1)]{
-            assert_eq!(policy.announced_fake_target(fake,bad),None);
-            assert_eq!(policy.remember_announced_fake(fake,bad),
-                Err(SplitError::FakeIPConflict));
-            assert_eq!(policy.destination(fake),Egress::RejectUnknownFakeIP);
-        }
-        // A corrupt historical target cannot poison a valid new binding.
-        assert_eq!(policy.remember_announced_fake(fake,valid),Ok(()));
-        assert_eq!(policy.destination(fake),Egress::Direct{
-            real_dst:valid,presented_dst:fake});
-        for bad in [0,u32::MAX,ip(198,18,20,1)]{
-            assert_eq!(policy.remember_announced_fake(fake,bad),
-                Err(SplitError::FakeIPConflict));
-            assert_eq!(policy.destination(fake),Egress::Direct{
-                real_dst:valid,presented_dst:fake});
-        }
-    }
-    #[test]
-    fn plan029_split_fake_never_activates_in_other_modes(){
-        for mode in [Mode::All,Mode::BypassLan]{
-            let mut policy=make(mode);
-            assert_eq!(policy.remember_announced_fake(ip(198,18,1,9),ip(198,51,100,77)),
-                Err(SplitError::FakeIPConflict));
-            assert_eq!(policy.destination(ip(198,18,1,9)),
-                Egress::RejectUnknownFakeIP);
-        }
-    }
-    #[test]
-    fn plan029b_b4_fresh_generations_drop_stale_fake_even_when_all_tunnels(){
-        // Simulate three independent Rust policy generations. The first
-        // advanced CN table may have published a FakeIP for an overseas A.
-        let fake=ip(198,18,7,9);
+    fn plan029_real_ip_three_modes_no_synthetic_mapping(){
+        let reserved=ip(198,18,7,9);
         let overseas=ip(198,51,100,77);
         let cn=ip(203,0,113,8);
-        let mut advanced=make(Mode::BypassLanCn);
-        advanced.remember_announced_fake(fake,overseas).unwrap();
-        assert_eq!(advanced.destination(fake),Egress::Direct{
-            real_dst:overseas,presented_dst:fake});
-        assert_eq!(advanced.destination(overseas),Egress::Tunnel);
-        // A reconnect always constructs a new generation: ordinary CN
-        // still sends CN-domain DNS direct, but no old FakeIP lookup survives.
-        let ordinary=make(Mode::BypassLanCn);
-        assert_eq!(ordinary.dns_egress(DnsUse::Ordinary{china_domain:true}),
-            DnsEgress::Direct);
-        assert_eq!(ordinary.destination(fake),Egress::RejectUnknownFakeIP);
-        assert_eq!(ordinary.destination(overseas),Egress::Tunnel);
-        assert_eq!(ordinary.destination(cn),Egress::Direct{
-            real_dst:cn,presented_dst:cn});
-        drop(advanced);
-        // Split-off/All keeps the Rust data-plane/Tunnel, but must reject
-        // 198.18/16 even in its fast all-tunnel branch, never leak it.
-        let all=make(Mode::All);
-        assert!(all.plain_all_tunnel(overseas));
-        assert!(!all.plain_all_tunnel(fake));
-        assert_eq!(all.destination(fake),Egress::RejectUnknownFakeIP);
-        assert_eq!(all.destination(overseas),Egress::Tunnel);
-        assert_eq!(all.destination(cn),Egress::Tunnel);
+        for mode in [Mode::All,Mode::BypassLan,Mode::BypassLanCn]{
+            let policy=make(mode);
+            assert_eq!(policy.destination(reserved),Egress::RejectUnknownFakeIP);
+            assert_eq!(policy.destination(overseas),Egress::Tunnel);
+            assert_eq!(policy.destination(cn),if mode==Mode::BypassLanCn{
+                Egress::Direct{real_dst:cn,presented_dst:cn}
+            }else{Egress::Tunnel});
+        }
     }
     #[test]
     fn plan029_split_domain_trie_exact_and_boundary_no_guess_sni(){
@@ -488,7 +390,7 @@ mod tests {
         assert_eq!(cache.direct_len(),1);
     }
 
-    /// Five quota classes are independent. This is a bounded pure component
+    /// Real flow and DNS pending quotas are independent. This is a bounded pure component
     /// oracle, not a claim about real Windows Wintun/WSL2 scheduling or RSS.
     /// The kernel TCP buffer class has its own Windows socket test.
     #[test]
@@ -496,9 +398,6 @@ mod tests {
         use crate::v4_client_dns_pending::{
             DnsPending,DnsPendingError,DnsClient,QueryKey,ResolverLane
         };
-        use crate::v4_client_dns_cache::DnsAnswerCache;
-        use crate::v4_client_dns_answer::{DnsAResolution,DnsAnswerStatus,ResolvedA};
-        use crate::v4_client_fake_pool::{FakeAllocator,FakeError,FakeKey};
         // Direct flow hard=1 cannot steal the one Tunnel pin, and a
         // saturated Tunnel pin *cache* still forwards by generation policy.
         let mut flows=FlowPin::with_limits(1,1);
@@ -550,47 +449,7 @@ mod tests {
             vec![client(23001,4)]);
         assert!(ticket_cap.begin(k("new.example",ResolverLane::Direct),
             client(23002,5),102,1000).is_ok());
-        // DNS cache max_entries=1 is an LRU bypass/eviction, not a DNS
-        // transport admission wait or cross-direction answer leak.
-        let mut cache=DnsAnswerCache::new(1,4096);
-        let response=|value|DnsAResolution{
-            status:DnsAnswerStatus::Answered,canonical:"cdn.example".into(),
-            cname_chain:vec![],candidates:vec![ResolvedA{address:value,ttl:10}]};
-        let cd=k("one.cn.example",ResolverLane::Direct);
-        let ct=k("outside.example",ResolverLane::Tunnel);
-        assert!(cache.insert(cd.clone(),response(7),100));
-        assert!(cache.insert(ct.clone(),response(8),101));
-        assert_eq!(cache.get(&cd,102),None);
-        assert_eq!(cache.get(&ct,102).unwrap().candidates[0].address,8);
-        assert_eq!(flows.first(d,Egress::Tunnel),Some(direct));
-        assert_eq!(flows.first(t,Egress::Direct{real_dst:9,presented_dst:9}),
-            Some(Egress::Tunnel));
-        cache.clear();
-        assert!(cache.insert(cd.clone(),response(9),103));
-        assert_eq!(cache.get(&cd,104).unwrap().candidates[0].address,9);
-        // FakeIP hard=1 protects the existing durable pinned Direct map:
-        // refuse a second CN answer rather than hijack existing identity.
-        let mut fake=FakeAllocator::new(ip(198,18,1,1),ip(198,18,1,4),
-            &[],1,4096).unwrap();
-        let fk=|name:&str,value|FakeKey{qname:name.into(),
-            canonical:"cdn.example".into(),real4:value,
-            policy_rev:1,resolver_rev:1};
-        let old=fake.prepare(fk("one.cn.example",ip(198,51,100,7)),0,100).unwrap();
-        fake.acknowledge_durable(old.fake4).unwrap();
-        assert_eq!(fake.pin_first_flow(old.fake4),Ok(ip(198,51,100,7)));
-        assert_eq!(fake.prepare(fk("new.cn.example",ip(198,51,100,8)),10,101),
-            Err(FakeError::PoolCapacity));
-        assert_eq!(fake.announced_real(old.fake4),Some(ip(198,51,100,7)));
-        assert_eq!(flows.first(d,Egress::Tunnel),Some(direct));
-        assert_eq!(flows.first(t,Egress::Tunnel),Some(Egress::Tunnel));
-        fake.release_flow(old.fake4,600_101).unwrap();
-        assert_eq!(fake.reap_due(660_102,8),1);
-        let fresh=fake.prepare(fk("new.cn.example",ip(198,51,100,8)),
-            10,660_103).unwrap();
-        assert_eq!(fake.announced_real(fresh.fake4),None);
-        fake.acknowledge_durable(fresh.fake4).unwrap();
-        assert_eq!(fake.announced_real(fresh.fake4),Some(ip(198,51,100,8)));
-        // Direct cap recovery is independent of all DNS/FakeIP operations.
+        // DNS transaction capacity is independent of real Direct flow pins.
         flows.end(&d);
         assert!(flows.first(overflow,Egress::Direct{
             real_dst:ip(203,0,113,9),

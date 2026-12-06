@@ -35,14 +35,12 @@ pub(crate) enum IngressAction {
     Direct { real_dst:u32, presented_dst:u32 },
     DropUnknownFake,
     /// Ordinary captured UDP/53: upstream chosen from QNAME, not resolver IP.
-    /// The resolver worker owns all actual async upstream traffic and FakeIP
-    /// synthesis; returning this never writes a DNS response or sends a socket.
+    /// The resolver worker owns the actual upstream traffic and response.
     DnsUdp {
         egress:DnsEgress,
         name:String,
         qtype:u16,
         id:u16,
-        fake_eligible:bool,
     },
     /// A TCP/53 stream must first reconstruct length-prefixed DNS questions.
     /// Its physical/tunnel resolver direction is not guessed from dst IPv4.
@@ -201,17 +199,6 @@ impl PacketIngress{
     pub fn fragment_count(&self)->usize{self.fragment_pins.len()}
     pub fn on_ipv4(&mut self,packet:&[u8],now_ms:u64)
         ->Result<IngressAction,IngressWireError>{
-        self.on_ipv4_with_announced_fake(packet,now_ms,|_|None)
-    }
-    /// The genuine DNS worker may publish a FakeIP only AFTER a durable
-    /// FakeAllocator journal receipt. This optional integer lookup lives
-    /// in the SAME native Rust TX scheduler: no shared CDN reverse table,
-    /// no Arc mutation, no DNS trie or OS syscall on ordinary DATA. An
-    /// already-pinned flow stays fixed even if its DNS TTL expires.
-    pub fn on_ipv4_with_announced_fake<F>(&mut self,packet:&[u8],
-        now_ms:u64,announced:F)->Result<IngressAction,IngressWireError>
-        where F:Fn(u32)->Option<u32>
-    {
         let view=parse_ipv4(packet)?;
         // The current Rust owner still performs its authenticated IPv4
         // source lease check. Here additionally reject foreign Wintun
@@ -314,7 +301,6 @@ impl PacketIngress{
             let egress=self.policy.dns_egress(DnsUse::Ordinary{china_domain:china});
             return Ok(IngressAction::DnsUdp{
                 egress,name,qtype,id,
-                fake_eligible:china&&egress==DnsEgress::Direct&&qtype==1,
             })
         }
         let key=FlowKey{
@@ -329,16 +315,7 @@ impl PacketIngress{
             return Err(IngressWireError::FragmentCapacity)
         }
         let prior=self.pins.get(&key);
-        let preliminary=prior.unwrap_or_else(||{
-            let decision=self.policy.destination(view.dst);
-            if decision!=Egress::RejectUnknownFakeIP{return decision}
-            // Only an already-announced, journaled fake from this owner
-            // may restore a real overseas target. Real IP fallback never
-            // gets an implicit CN name and cannot be polluted by CDN reuse.
-            announced(view.dst).and_then(|real|
-                self.policy.announced_fake_target(view.dst,real))
-                .unwrap_or(Egress::RejectUnknownFakeIP)
-        });
+        let preliminary=prior.unwrap_or_else(||self.policy.destination(view.dst));
         // The chosen Windows kernel TCP NAT can only create a local
         // listener association from a fresh SYN (without ACK). Do not
         // consume the shared Direct quota on an orphan ACK/data segment:
@@ -359,8 +336,7 @@ impl PacketIngress{
         // H1952: immutable first-flow route was already looked up above.
         // Re-querying the same HashMap for every CN-mode DATA packet
         // added a second hash/probe despite no intervening pin mutation.
-        // The stable old Direct/Fake association still wins over a
-        // refreshed DNS TTL; only a genuinely new flow calls first().
+        // Only a genuinely new flow calls first().
         let decision=if let Some(old)=prior{old}else{
             self.pins.first(key,preliminary).ok_or(IngressWireError::NoDirectFlowCapacity)?
         };
@@ -390,12 +366,9 @@ mod tests{
         Ranges::compile(&[Ipv4Cidr{network,bits}]).unwrap()
     }
     fn ingress(mode:Mode,direct_hard:usize,tunnel_soft:usize)->PacketIngress{
-        let mut policy=SplitPolicy::new(mode,
+        let policy=SplitPolicy::new(mode,
             range(ip(192,168,0,0),16),range(ip(203,0,113,0),24),
             range(ip(172,16,0,0),12),range(ip(198,18,0,0),16));
-        if mode==Mode::BypassLanCn {
-            policy.remember_announced_fake(ip(198,18,1,9),ip(198,51,100,77)).unwrap();
-        }
         let mut domains=DomainIndex::default();
         domains.insert("cn.example",DomainRuleType::Suffix).unwrap();
         PacketIngress::new(Arc::new(policy),Arc::new(domains),ip(10,234,12,34),
@@ -447,19 +420,14 @@ mod tests{
         let mut s=ingress(Mode::BypassLanCn,4,2);
         let cn_dns=udp(ip(8,8,8,8),45001,53,&dns("WWW.CN.EXAMPLE",1));
         assert_eq!(s.on_ipv4(&cn_dns,1),Ok(IngressAction::DnsUdp{
-            egress:DnsEgress::Direct,name:"www.cn.example".into(),qtype:1,id:0x4321,
-            fake_eligible:true}));
-        let overseas_fake=ip(198,18,1,9);
-        assert_eq!(s.on_ipv4(&tcp(overseas_fake,45001,443),2),
-            Ok(IngressAction::Direct{
-                real_dst:ip(198,51,100,77),presented_dst:overseas_fake}));
-        // The SAME real CDN IP without the fake association stays Tunnel.
+            egress:DnsEgress::Direct,name:"www.cn.example".into(),qtype:1,id:0x4321}));
+        assert_eq!(s.on_ipv4(&tcp(ip(198,18,1,9),45001,443),2),
+            Ok(IngressAction::DropUnknownFake));
         assert_eq!(s.on_ipv4(&tcp(ip(198,51,100,77),45002,443),3),
             Ok(IngressAction::Tunnel));
         let noncn_dns=udp(ip(203,0,113,5),45003,53,&dns("global.example",1));
         assert_eq!(s.on_ipv4(&noncn_dns,4),Ok(IngressAction::DnsUdp{
-            egress:DnsEgress::Tunnel,name:"global.example".into(),qtype:1,id:0x4321,
-            fake_eligible:false}));
+            egress:DnsEgress::Tunnel,name:"global.example".into(),qtype:1,id:0x4321}));
         // A subsequent non-CN domain answer can still be a CN real IP.
         assert_eq!(s.on_ipv4(&tcp(ip(203,0,113,5),45004,443),5),
             Ok(IngressAction::Direct{
@@ -482,7 +450,7 @@ mod tests{
         let dns_q=udp(ip(8,8,8,8),34001,53,&dns("www.cn.example",1));
         assert_eq!(all.on_ipv4(&dns_q,513),Ok(IngressAction::DnsUdp{
             egress:DnsEgress::Tunnel,name:"www.cn.example".into(),
-            qtype:1,id:0x4321,fake_eligible:false
+            qtype:1,id:0x4321
         }));
         assert_eq!(all.on_ipv4(&tcp(ip(198,18,1,2),34002,443),514),
             Ok(IngressAction::DropUnknownFake));
@@ -509,7 +477,7 @@ mod tests{
             let q=udp(ip(203,0,113,4),50333,53,&dns("www.cn.example",28));
             assert_eq!(s.on_ipv4(&q,1),Ok(IngressAction::DnsUdp{
                 egress:DnsEgress::Tunnel,name:"www.cn.example".into(),qtype:28,
-                id:0x4321,fake_eligible:false}));
+                id:0x4321}));
             assert_eq!(s.on_ipv4(&tcp(ip(203,0,113,4),50334,443),2),
                 Ok(IngressAction::Tunnel));
         }
@@ -568,33 +536,6 @@ mod tests{
         assert!(matches!(s.on_ipv4(&b,3),Ok(IngressAction::Direct{..})));
     }
     #[test]
-    fn plan029_dynamic_durable_fake_cdn_lookup_only_first_direct_flow_and_cn_mode(){
-        let fake=ip(198,18,5,9);
-        let cdn=ip(198,51,100,77);
-        let mut cn=ingress(Mode::BypassLanCn,2,2);
-        let app=tcp(fake,31001,443);
-        assert_eq!(cn.on_ipv4(&app,1),Ok(IngressAction::DropUnknownFake));
-        assert_eq!(cn.flow_count(),0);
-        assert_eq!(cn.on_ipv4_with_announced_fake(&app,2,|ip|{
-            (ip==fake).then_some(cdn)
-        }),Ok(IngressAction::Direct{real_dst:cdn,presented_dst:fake}));
-        // Original pinned Direct flow stays fixed after the DNS worker's
-        // announced TTL entry disappears; explicit flow close owns release.
-        assert_eq!(cn.on_ipv4_with_announced_fake(&app,3,|_|None),
-            Ok(IngressAction::Direct{real_dst:cdn,presented_dst:fake}));
-        assert_eq!(cn.on_ipv4(&tcp(cdn,31002,443),4),
-            Ok(IngressAction::Tunnel)); // unrelated overseas CDN remains Tunnel
-        let mut all=ingress(Mode::All,2,2);
-        assert_eq!(all.on_ipv4_with_announced_fake(&app,1,|_|Some(cdn)),
-            Ok(IngressAction::DropUnknownFake));
-        let mut lan=ingress(Mode::BypassLan,2,2);
-        assert_eq!(lan.on_ipv4_with_announced_fake(&app,1,|_|Some(cdn)),
-            Ok(IngressAction::DropUnknownFake));
-        let mut cn_bad=ingress(Mode::BypassLanCn,2,2);
-        assert_eq!(cn_bad.on_ipv4_with_announced_fake(&app,1,|_|Some(fake)),
-            Ok(IngressAction::DropUnknownFake));
-    }
-    #[test]
     fn plan029_real_ingress_fragment_pin_ttl_and_unassociated_reject(){
         let mut s=ingress(Mode::BypassLanCn,2,2);
         let target=ip(203,0,113,9);
@@ -645,7 +586,7 @@ mod tests{
     #[test]
     fn plan029_first_fragment_id_collision_cannot_replace_another_exit(){
         let mut s=ingress(Mode::BypassLanCn,4,4);
-        let dest=ip(198,18,1,9); // announced FakeIP -> CDN direct
+        let dest=ip(203,0,113,9); // real CN direct
         let mut first=udp(dest,34511,34512,&[1,2,3,4,5,6,7,8]);
         first[6..8].copy_from_slice(&0x2000u16.to_be_bytes());
         assert!(matches!(s.on_ipv4(&first,100),
@@ -676,20 +617,17 @@ mod tests{
         assert_eq!(s.flow_count(),previous);
     }
     #[test]
-    fn plan029_h1952_cn_one_prior_lookup_preserves_old_fake_and_tunnel_admission(){
+    fn plan029_h1952_cn_one_prior_lookup_preserves_real_direct_and_tunnel_admission(){
         let mut s=ingress(Mode::BypassLanCn,1,1);
-        let fake=ip(198,18,1,9);
-        let real=ip(198,51,100,77);
-        let direct=tcp(fake,42000,443);
-        let pinned=IngressAction::Direct{real_dst:real,presented_dst:fake};
-        assert_eq!(s.on_ipv4_with_announced_fake(&direct,1,|x|
-            (x==fake).then_some(real)),Ok(pinned.clone()));
+        let real=ip(203,0,113,9);
+        let direct=tcp(real,42000,443);
+        let pinned=IngressAction::Direct{real_dst:real,presented_dst:real};
+        assert_eq!(s.on_ipv4(&direct,1),Ok(pinned.clone()));
         let mut established=direct.clone();
         established[20+13]=0x10;
-        // Even if journal TTL expires after an actual first SYN, the
-        // frozen original Direct route persists for every subsequent ACK.
+        // The existing real Direct pin persists for subsequent ACKs.
         for i in 0..128{
-            assert_eq!(s.on_ipv4_with_announced_fake(&established,i+2,|_|None),
+            assert_eq!(s.on_ipv4(&established,i+2),
                 Ok(pinned.clone()));
         }
         let overseas=udp(ip(8,8,4,4),42001,9000,b"tunnel");
