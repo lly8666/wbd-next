@@ -17,8 +17,6 @@ use wbd_platform::windows_direct_tcp::{
 use crate::v4_client_direct_tcp_nat::{DirectTcpNat,TcpNatKey};
 use crate::v4_windows_native_dns_client_tcp::{ClientDnsTcp,NativeTcpDnsEndpoints};
 use crate::v4_client_split::DnsEgress;
-use crate::v4_client_fake_pool::FakeAllocator;
-use crate::v4_client_fake_journal::FakeJournal;
 
 // H1945 signed-test QPC: Win32 time base is shared with Python clients
 // in this SAME Windows VM. Never compare it with the Linux guest clock.
@@ -1247,8 +1245,7 @@ impl NativeTcpActor{
     /// One bounded 8-client readiness turn, no flow thread and no extra
     /// Wintun/NPF ring reader. One stalled resolver only holds its ticket.
     pub(crate) fn tick_dns<F>(&mut self,now_ms:u64,ep:NativeTcpDnsEndpoints,
-        route:&F,mut pool:Option<&mut FakeAllocator>,
-        mut journal:Option<&mut FakeJournal>)
+        route:&F)
         where F:Fn(&str)->Option<DnsEgress>
     {
         let count=self.dns_active.len();
@@ -1258,8 +1255,7 @@ impl NativeTcpActor{
             let idx=(self.dns_cursor+step)%count;
             let free=self.dns_tunnel_sources.len()<64;
             let flow=&mut self.dns_active[idx];
-            match flow.stream.step(now_ms,ep,route,
-                pool.as_deref_mut(),journal.as_deref_mut(),free){
+            match flow.stream.step(now_ms,ep,route,free){
                 Ok(tick)=>{
                     if let Some(port)=tick.new_tunnel_port{
                         if !self.dns_tunnel_sources.insert(port){

@@ -1,24 +1,19 @@
 //! PLAN029 selected Direct branch in the ORIGINAL authenticated Rust
 //! Wintun TX worker. This is NOT a separate Wintun RX or Go packet pump.
-//! The versioned cold attach is probe-scoped until TCP, both DNS exits,
-//! durable FakeIP publication, owned Defender/route and recovery are wired.
+//! Real-IP business and DNS exits share the original native owner.
 //! Unsupported Direct TCP / DNS cannot silently leak as Tunnel traffic.
 //! Every physical socket is opened lazily and bound to source+ifindex.
 use std::net::Ipv4Addr;
-use std::collections::HashMap;
 use std::sync::Arc;
 use crate::v4_client_split::{Ipv4Cidr,Ranges,Mode,SplitPolicy,
     DomainIndex,DomainRuleType};
 use crate::v4_client_split_wire::{PacketIngress,IngressAction};
 use crate::v4_client_direct_udp_actor::{DirectUdpActor,NativeUdpBudget,NativeUdpFault};
-use crate::v4_client_fake_pool::FakeAllocator;
-use crate::v4_client_fake_journal::FakeJournal;
 use crate::v4_windows_native_dns_direct::DirectDns;
-use std::path::PathBuf;
 use std::sync::Mutex;
 use crate::v4_windows_native_dns_tunnel::TunnelDnsMap;
 use crate::v4_windows_native_tcp_direct::{
-    NativeTcpActor,safe_synthetic,reply_qpc_now,reply_qpc_frequency,
+    NativeTcpActor,safe_synthetic,
 };
 use crate::v4_windows_native_dns_client_tcp::NativeTcpDnsEndpoints;
 use crate::v4_client_split::FlowKey;
@@ -28,37 +23,7 @@ const MAX_PREFIXES:usize=32_768;
 const MAX_DOMAIN_BYTES:usize=4<<20;
 const MAX_DOMAIN_RULES:usize=100_000;
 const DEFAULT_SOFT_FLOWS:usize=4_096;
-const STEADY_TCP_DST_PORT:u16=46119;
-const STEADY_INGRESS_MAX:usize=8192;
-#[derive(Clone,Copy,Debug,Eq,PartialEq)]
-struct SteadyIngressRow{
-    source_port:u16,seq:u32,payload_bytes:usize,
-    entry_qpc:i64,class_qpc:i64,nat_queued_qpc:i64,
-}
-struct SteadyIngressQpc{
-    frequency:i64,rows:Vec<SteadyIngressRow>,dropped:u64,
-}
-/// Do not equate kernel TCP segments with application messages.
-/// The signed analyzer matches an exact per-flow SEQUENCE / payload range.
-fn steady_payload_tcp(packet:&[u8])->Option<(u16,u32,usize)>{
-    if packet.len()<40||packet[0]>>4!=4||packet[9]!=6{return None}
-    let ihl=usize::from(packet[0]&15)*4;
-    if ihl<20||ihl+20>packet.len(){return None}
-    let total=usize::from(u16::from_be_bytes([packet[2],packet[3]]));
-    if total!=packet.len(){return None}
-    let port=u16::from_be_bytes([packet[ihl+2],packet[ihl+3]]);
-    if port!=STEADY_TCP_DST_PORT{return None}
-    let tcp=usize::from(packet[ihl+12]>>4)*4;
-    if tcp<20||ihl+tcp>=total{return None}
-    let src=u16::from_be_bytes([packet[ihl],packet[ihl+1]]);
-    let seq=u32::from_be_bytes(packet[ihl+4..ihl+8].try_into().ok()?);
-    Some((src,seq,total-ihl-tcp))
-}
 const MAX_HARD_FLOWS:usize=16_384;
-// Independent from live Direct flow hard cap. No eager socket or table slab.
-const MAX_FAKE_IDENTITIES:usize=60_000;
-const MAX_FAKE_BYTES:usize=16*1024*1024;
-
 #[repr(C)]
 #[derive(Clone,Copy)]
 pub(crate) struct ColdCidrV1 {
@@ -114,24 +79,18 @@ impl UdpEmptyPollTurn{
 struct PendingKernelTcp {
     lease:Ipv4Addr,synthetic:Ipv4Addr,
     physical:Ipv4Addr,ifindex:u32,hard:usize,
-    fake_range:(u32,u32),business_direct:bool,
+    fake_range:(u32,u32),
 }
 pub(crate) struct NativeSplitWorker {
     ingress:PacketIngress,
     // B1: no Direct socket actor for all/off, even before OS Apply.
     udp:Option<DirectUdpActor>,
-    fakes:Option<FakeAllocator>,
-    // Exactly one generation-owned FakeIP reference per active actual
-    // Direct 5tuple (TCP/UDP), independently of DNS TTL and DNS cache.
-    fake_refs:HashMap<FlowKey,u32>,
-    journal:Option<FakeJournal>,
     dns:DirectDns,
     tunnel_dns:Ipv4Addr,
     tunnel_map:Arc<Mutex<TunnelDnsMap>>,
     tcp:Option<NativeTcpActor>,
     tcp_plan:Option<PendingKernelTcp>,
     tcp_enabled:bool,
-    rust_direct:bool,
     dns_tcp_endpoints:NativeTcpDnsEndpoints,
     // Tunnel-only original M1 LINK padding; OFF is a no-parse fast branch.
     startup_padding:TunnelStartupPadding,
@@ -141,8 +100,6 @@ pub(crate) struct NativeSplitWorker {
     // most one full rotating socket sweep per TX turn if no UDP arrived.
     udp_empty_poll:UdpEmptyPollTurn,
     last_tick_ms:u64,
-    // Signed original Windows/WSL2 probe only; no always-on tracing.
-    steady_qpc:Option<SteadyIngressQpc>,
 }
 unsafe fn compiled_cidrs(ptr:*const ColdCidrV1,n:u32)
     ->Result<(Vec<Ipv4Cidr>,Ranges),()>{
@@ -167,7 +124,7 @@ impl NativeSplitWorker {
     /// SAFETY: the original owner must keep these cold pointers alive only
     /// for this synchronous call. This does not acquire any Wintun ring.
     pub(crate) unsafe fn new(c:&ColdSplitSourceV1)->Result<Self,()>{
-        if c.version!=2 || c.policy_flags&!1!=0 ||
+        if c.version!=2 || c.policy_flags!=0 ||
            c.size as usize!=
             std::mem::size_of::<ColdSplitSourceV1>() ||
            c.physical_ifindex==0 || c.direct_hard==0 ||
@@ -175,8 +132,7 @@ impl NativeSplitWorker {
            !(576..=1500).contains(&c.inner_mtu) ||
            c.domains_length as usize>MAX_DOMAIN_BYTES ||
            (c.domains_length>0 && c.domains.is_null()) ||
-           c.tcp_owned!=0 || c.journal_length>4096 ||
-           (c.journal_length>0 && c.journal_path.is_null()){
+           c.tcp_owned!=0 || c.journal_length!=0{
             return Err(())
         }
         let mode=match c.route_mode{
@@ -238,34 +194,6 @@ impl NativeSplitWorker {
             Some(DirectUdpActor::new(underlay,c.physical_ifindex,lease,
                 (start,end),budget).map_err(|_|())?)
         }else{None};
-        let advanced=mode==Mode::BypassLanCn && c.policy_flags&1!=0;
-        let fakes=if advanced{
-            // An advanced smaller FakeIP pool is legitimate. Limit the
-            // independent identity table by its exact inclusive width,
-            // NOT the unrelated Direct socket/flow hard cap.
-            let pool_width=u64::from(end)-u64::from(start)+1;
-            let max_identities=MAX_FAKE_IDENTITIES.min(pool_width as usize);
-            Some(FakeAllocator::new(start,end,
-                &[(u32::from(lease),u32::from(lease)),
-                  (u32::from(underlay),u32::from(underlay))],
-                max_identities,MAX_FAKE_BYTES)
-                .map_err(|_|())?)
-        }else{None};
-        let (journal,fakes)=if advanced && c.journal_length>0 {
-            let raw=unsafe{std::slice::from_raw_parts(
-                c.journal_path,c.journal_length as usize)};
-            let path=std::str::from_utf8(raw).map_err(|_|())?;
-            if path.contains('\0'){return Err(())}
-            let (journal,recovered)=FakeJournal::open_async(&PathBuf::from(path))
-                .map_err(|_|())?;
-            let mut pool=fakes.ok_or(())?;
-            let now=std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH).map_err(|_|())?
-                .as_millis();
-            pool.restore(&recovered,u64::try_from(now).map_err(|_|())?)
-                .map_err(|_|())?;
-            (Some(journal),Some(pool))
-        }else{(None,fakes)};
         let dns=DirectDns::new(underlay,c.physical_ifindex,lease,
             direct_dns,c.inner_mtu as usize);
         let tunnel_map=Arc::new(Mutex::new(TunnelDnsMap::new(
@@ -285,21 +213,12 @@ impl NativeSplitWorker {
             }
             Some(PendingKernelTcp{lease,synthetic,physical:underlay,
                 ifindex:c.physical_ifindex,hard:c.direct_hard as usize,
-                fake_range:(start,end),business_direct:mode!=Mode::All})
+                fake_range:(start,end)})
         };
-        let steady_signed=cfg!(feature="m0_v4_probe") &&
-            std::env::var("GITHUB_ACTIONS").ok().as_deref()==Some("true") &&
-            std::env::var("WBD_PLAN029_NATIVE_V3_TRIAL").ok().as_deref()==Some("1") &&
-            std::env::var("WBD_PLAN029_P2_MIXED_SCENE").ok().as_deref()==Some("1") &&
-            std::env::var("WBD_PLAN029_P2_STEADY_QPC_SCENE").ok().as_deref()==Some("1");
-        let steady_qpc=if steady_signed{
-            Some(SteadyIngressQpc{frequency:reply_qpc_frequency().ok_or(())?,
-                rows:Vec::with_capacity(STEADY_INGRESS_MAX),dropped:0})
-        }else{None};
         Ok(Self{ingress:PacketIngress::new(policy,Arc::new(domains),
             u32::from(lease),c.direct_hard as usize,DEFAULT_SOFT_FLOWS,1024),
-            udp,fakes,fake_refs:HashMap::new(),journal,dns,tunnel_dns,tunnel_map,
-            tcp:None,tcp_plan,tcp_enabled:false,rust_direct:false,
+            udp,dns,tunnel_dns,tunnel_map,
+            tcp:None,tcp_plan,tcp_enabled:false,
             dns_tcp_endpoints:NativeTcpDnsEndpoints{
                 physical:underlay,physical_ifindex:c.physical_ifindex,
                 lease,wintun_ifindex:0,direct:direct_dns,tunnel:tunnel_dns,
@@ -307,7 +226,7 @@ impl NativeSplitWorker {
             startup_padding:TunnelStartupPadding::new(StartupMode::Off,1),
             padding_enabled:false,
             next_reverse_lane:0,udp_empty_poll:UdpEmptyPollTurn::default(),
-            last_tick_ms:0,steady_qpc})
+            last_tick_ms:0})
     }
     /// Called exactly once from authenticated V3 cold attach. The
     /// generation's authenticated epoch seeds a NON-cryptographic window
@@ -337,16 +256,8 @@ impl NativeSplitWorker {
         self.dns_tcp_endpoints.wintun_ifindex=ifindex;
         Ok(())
     }
-    /// Normal business TCP uses the shared Rust endpoint. Keep the
-    /// original DNS-only listener until W2 DNS/TCP migration is verified.
-    pub(crate) fn select_rust_direct(&mut self){
-        if let Some(plan)=self.tcp_plan.as_mut(){
-            self.rust_direct=plan.business_direct;
-            plan.business_direct=false;
-        }
-    }
     pub(crate) fn real_direct_tcp(&self,packet:&[u8])->bool{
-        if !self.rust_direct||packet.get(9)!=Some(&6){return false}
+        if packet.get(9)!=Some(&6){return false}
         if self.tcp_plan.is_some_and(|plan|packet.get(16..20)==Some(plan.synthetic.octets().as_slice())){return false}
         self.ingress.real_direct_tcp(packet)
     }
@@ -363,7 +274,7 @@ impl NativeSplitWorker {
         let plan=self.tcp_plan.ok_or(())?;
         let actor=NativeTcpActor::new(plan.lease,plan.synthetic,
             plan.physical,plan.ifindex,plan.hard,plan.fake_range,
-            plan.business_direct)?;
+            false)?;
         let port=actor.listener_port()?;
         if port==0{return Err(())}
         self.tcp=Some(actor);
@@ -440,46 +351,7 @@ impl NativeSplitWorker {
     pub(crate) fn next_tcp_cleanup_due_ms(&self)->Option<u64>{
         self.tcp.as_ref().and_then(|t|t.next_close_due_ms())
     }
-    /// Obtain one identity for the first announced FakeIP BUSINESS flow.
-    /// The ordinary real-IP/Tunnel hot path has no FakeIP hash lookup.
-    /// This happens only after PacketIngress made the first policy pin.
-    fn hold_fake_first_flow(&mut self,packet:&[u8],presented:u32,
-        real:u32)->Result<Option<FlowKey>,()>{
-        if presented==real{return Ok(None)}
-        let key=Self::flow_key(packet).ok_or(())?;
-        if let Some(&existing)=self.fake_refs.get(&key){
-            return if existing==presented{Ok(None)}else{Err(())}
-        }
-        let pool=self.fakes.as_mut().ok_or(())?;
-        if pool.announced_real(presented)!=Some(real){return Err(())}
-        let pinned=pool.pin_first_flow(presented).map_err(|_|())?;
-        if pinned!=real{
-            let _=pool.release_flow(presented,0);
-            return Err(())
-        }
-        self.fake_refs.insert(key,presented);
-        Ok(Some(key))
-    }
-    fn flow_key(packet:&[u8])->Option<FlowKey>{
-        if packet.len()<28||packet[0]>>4!=4{return None}
-        let ihl=usize::from(packet[0]&15)*4;
-        if ihl<20||ihl+4>packet.len(){return None}
-        let protocol=packet[9];
-        if protocol!=6&&protocol!=17{return None}
-        Some(FlowKey{
-            source:u32::from_be_bytes(packet[12..16].try_into().ok()?),
-            destination:u32::from_be_bytes(packet[16..20].try_into().ok()?),
-            source_port:u16::from_be_bytes(packet[ihl..ihl+2].try_into().ok()?),
-            destination_port:u16::from_be_bytes(packet[ihl+2..ihl+4].try_into().ok()?),
-            protocol,
-        })
-    }
     fn retire_flow(&mut self,key:FlowKey){
-        if let Some(fake)=self.fake_refs.remove(&key){
-            if let Some(pool)=self.fakes.as_mut(){
-                let _=pool.release_flow(fake,0);
-            }
-        }
         self.ingress.end_flow(&key);
     }
     pub(crate) fn on_packet(&mut self,packet:&[u8],now_ms:u64)
@@ -520,90 +392,27 @@ impl NativeSplitWorker {
                 return NativeDecision::Tunnel
             }
         }
-        let probe=self.steady_qpc.as_ref()
-            .and_then(|_|steady_payload_tcp(packet));
-        let qpc_in=if probe.is_some(){reply_qpc_now().unwrap_or(0)}else{0};
-        let fakes=&self.fakes;
-        let action=self.ingress.on_ipv4_with_announced_fake(packet,now_ms,
-            |ip|fakes.as_ref().and_then(|pool|pool.announced_real(ip)));
-        let qpc_class=if probe.is_some(){reply_qpc_now().unwrap_or(0)}else{0};
-        match action{
+        match self.ingress.on_ipv4(packet,now_ms){
             Ok(IngressAction::Tunnel)=>NativeDecision::Tunnel,
             Ok(IngressAction::Direct{real_dst,presented_dst})=>{
-                // The DNS journal must have acknowledged this exact
-                // FakeIP->real candidate. Pin it independently of DNS TTL
-                // before attempting either physical TCP or UDP backend.
-                let newly_held=match self.hold_fake_first_flow(
-                    packet,presented_dst,real_dst){
-                    Ok(key)=>key,
-                    Err(())=>{
-                        self.ingress.rollback_unserved_direct(packet);
-                        return NativeDecision::LocalDrop
-                    }
-                };
-                // TCP uses native Windows kernel's OWN retransmission,
-                // handshake and FIN. The selected actor exists only
-                // AFTER the original Go owner has an exact current
-                // generation synthetic route plus Defender Allow receipt.
-                if packet.get(9)==Some(&6){
-                    let ok=self.tcp_enabled&&self.tcp.as_mut()
-                        .is_some_and(|tcp|tcp.direct(packet,real_dst,now_ms).is_ok());
-                    if ok{
-                        if let (Some((source_port,seq,payload_bytes)),Some(s))=
-                            (probe,self.steady_qpc.as_mut()){
-                            let end=reply_qpc_now().unwrap_or(0);
-                            if qpc_in>0&&qpc_class>=qpc_in&&end>=qpc_class{
-                                if s.rows.len()<STEADY_INGRESS_MAX{
-                                    s.rows.push(SteadyIngressRow{
-                                        source_port,seq,payload_bytes,
-                                        entry_qpc:qpc_in,class_qpc:qpc_class,
-                                        nat_queued_qpc:end,
-                                    });
-                                }else{s.dropped+=1;}
-                            }
-                        }
-                    }
-                    if !ok{
-                        if let Some(key)=newly_held{self.retire_flow(key);}
-                        else if presented_dst==real_dst{
-                            self.ingress.rollback_unserved_direct(packet);
-                        }
-                        // An existing fake-backed NAT flow retains its
-                        // original identity until the actual kernel relay
-                        // retires; backend pressure never rebases its exit.
-                    }
-                    return if ok{NativeDecision::DirectHandled}
-                        else{NativeDecision::LocalDrop}
-                }
+                // Shared Rust owns business TCP before this UDP/DNS dispatch.
                 if packet.get(9)!=Some(&17){
-                    if let Some(key)=newly_held{self.retire_flow(key);}
-                    else if presented_dst==real_dst{
-                        self.ingress.rollback_unserved_direct(packet);
-                    }
+                    self.ingress.rollback_unserved_direct(packet);
                     return NativeDecision::LocalDrop
                 }
-                let result=self.udp.as_mut().map(|udp|udp.send_direct_datagram(
+                match self.udp.as_mut().map(|udp|udp.send_direct_datagram(
                     packet,Ipv4Addr::from(presented_dst),
-                    Ipv4Addr::from(real_dst),now_ms));
-                match result{
-                    None=>{
-                        if let Some(key)=newly_held{self.retire_flow(key);}
-                        NativeDecision::LocalDrop
-                    },
+                    Ipv4Addr::from(real_dst),now_ms)){
+                    None=>NativeDecision::LocalDrop,
                     Some(Ok(()))=>NativeDecision::DirectHandled,
                     Some(Err(NativeUdpFault::Capacity|
                         NativeUdpFault::Socket(_)|
                         NativeUdpFault::InvalidOriginal|
                         NativeUdpFault::DatagramTooLarge|
                         NativeUdpFault::BadUnderlay))=>{
-                        if let Some(key)=newly_held{self.retire_flow(key);}
-                        else if presented_dst==real_dst{
-                            self.ingress.rollback_unserved_direct(packet);
-                        }
+                        self.ingress.rollback_unserved_direct(packet);
                         NativeDecision::LocalDrop
                     },
-                    // A locally congested existing socket gets only a
-                    // datagram drop; never forcibly move the pinned flow.
                     Some(Err(_))=>NativeDecision::LocalDrop,
                 }
             }
@@ -612,14 +421,12 @@ impl NativeSplitWorker {
                 // non-CN Tunnel DNS. No physical/TUN upstream query or
                 // DNS cache/pool/journal mutation is permitted.
                 if qtype==28{
-                    return if self.dns.submit(packet,name,qtype,id,now_ms,
-                        None,None){NativeDecision::DirectHandled}
+                    return if self.dns.submit(packet,name,qtype,id,now_ms){NativeDecision::DirectHandled}
                         else{NativeDecision::LocalDrop}
                 }
                 match egress{
                     crate::v4_client_split::DnsEgress::Direct=>{
-                        if self.dns.submit(packet,name,qtype,id,now_ms,
-                            self.fakes.as_mut(),self.journal.as_mut()){
+                        if self.dns.submit(packet,name,qtype,id,now_ms){
                             NativeDecision::DirectHandled
                         }else{NativeDecision::LocalDrop}
                     },
@@ -695,20 +502,12 @@ impl NativeSplitWorker {
         // queued physical response will be checked on the next wake.
         self.udp_empty_poll.reset();
         let mut progressed=false;
-        // DNS filesystem completion is a bounded, nonblocking mailbox
-        // operation on this TX turn. The exact durable journal writer
-        // runs on one independent blocking thread, never under M2/NPF,
-        // Wintun ring borrowing or the original Tunnel send lock.
-        if let (Some(pool),Some(journal))=
-            (self.fakes.as_mut(),self.journal.as_mut()){
-            journal.poll_completed(pool,8);
-        }
         // One DNS network poll per original TX turn, independent of how
         // many Direct TCP/UDP/DNS returns the fair 32-packet RX handoff
         // drains. This removes repeated WSAPoll and Vec allocations from
         // other flows' latency path without a timer or new socket worker.
         if self.dns.needs_poll(){
-            self.dns.poll(now_ms,self.fakes.as_mut(),self.journal.as_mut());
+            self.dns.poll(now_ms);
         }
         // The original Rust TX bounded scheduler already owns this call.
         // Service max 8 kernel accepts/active native TCP relays each turn,
@@ -734,8 +533,7 @@ impl NativeSplitWorker {
             let ingress=&self.ingress;
             if let Some(tcp)=self.tcp.as_mut(){
                 tcp.tick_dns(now_ms,self.dns_tcp_endpoints,
-                    &|name|ingress.tcp_dns_egress(name),
-                    self.fakes.as_mut(),self.journal.as_mut());
+                    &|name|ingress.tcp_dns_egress(name));
             }
         }
         // Per-owner retirement backlog is drained each bounded TX turn,
@@ -755,78 +553,15 @@ impl NativeSplitWorker {
         if self.padding_enabled{self.startup_padding.expire_coarse(now_ms);}
         self.last_tick_ms=now_ms;
         if let Some(udp)=self.udp.as_mut(){udp.expire_some(now_ms,64);}
-        // FakeIP quarantine and address reuse use UNIX epoch ms, NOT
-        // the monotonic Rust TLS health clock. Only this coarse tick
-        // touches the bounded expiry wheel; never DATA or socket IO.
-        if self.journal.is_some(){
-            if let (Some(pool),Ok(elapsed))=(self.fakes.as_mut(),
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)){
-                if let Ok(wall)=u64::try_from(elapsed.as_millis()){
-                    pool.reap_due(wall,64);
-                }
-            }
-        }
-        // Only once per coarse expiry turn and only above the WAL
-        // high-water mark. The full snapshot is prepared in cold/sparse
-        // code; disk flush/atomic replacement runs on the same isolated
-        // blocking writer as new DNS FakeIP allocations.
-        if let (Some(pool),Some(journal))=
-            (self.fakes.as_ref(),self.journal.as_mut()){
-            journal.maybe_compact(pool,now_ms);
-        }
         self.ingress.on_expiry_tick(now_ms);
         if let Ok(mut map)=self.tunnel_map.lock(){map.expire(now_ms)}
-        // FakeIP journal and ref expiry require the separate DNS worker
-        // before any synthesized mapping can be exposed.
         progressed
-    }
-}
-
-impl Drop for NativeSplitWorker{
-    fn drop(&mut self){
-        let Some(trace)=self.steady_qpc.as_ref()else{return};
-        // Original owner Stop only. Strictly <=96 records per line, no
-        // app content, DNS, IPs or per-packet printf in the hot path.
-        let total=trace.rows.len();
-        for (index,part) in trace.rows.chunks(96).enumerate(){
-            let rows=part.iter().map(|r|format!(
-                "{}:{}:{}:{}:{}:{}",
-                r.source_port,r.seq,r.payload_bytes,
-                r.entry_qpc,r.class_qpc,r.nat_queued_qpc
-            )).collect::<Vec<_>>().join(",");
-            eprintln!("PLAN029_H1966_STEADY_INGRESS_QPC_FINAL frequency={} total={} dropped={} chunk={} count={} rows={} source=original_rust_wintun_tx_test_only",
-                trace.frequency,total,trace.dropped,index,part.len(),rows);
-        }
-        if total==0{
-            eprintln!("PLAN029_H1966_STEADY_INGRESS_QPC_FINAL frequency={} total=0 dropped={} chunk=0 count=0 rows= source=original_rust_wintun_tx_test_only",
-                trace.frequency,trace.dropped);
-        }
     }
 }
 
 #[cfg(test)]
 mod tests{
     use super::*;
-    #[test]
-    fn plan029_h1966_steady_probe_accepts_only_genuine_tcp_payload_and_seq(){
-        let mut wire=vec![0u8;40+1024];
-        wire[0]=0x45;wire[9]=6;
-        let total=wire.len() as u16;
-        wire[2..4].copy_from_slice(&total.to_be_bytes());
-        wire[20..22].copy_from_slice(&41231u16.to_be_bytes());
-        wire[22..24].copy_from_slice(&STEADY_TCP_DST_PORT.to_be_bytes());
-        wire[24..28].copy_from_slice(&0xfedcba98u32.to_be_bytes());
-        wire[32]=0x50; // real 20-byte TCP header
-        assert_eq!(steady_payload_tcp(&wire),Some((41231,0xfedcba98,1024)));
-        wire[23]=0x20;
-        assert_eq!(steady_payload_tcp(&wire),None); // foreign target port
-        wire[23]=0x27;
-        wire[32]=0x40;
-        assert_eq!(steady_payload_tcp(&wire),None); // malformed TCP header
-        wire[32]=0x50;
-        wire[2..4].copy_from_slice(&40u16.to_be_bytes());
-        assert_eq!(steady_payload_tcp(&wire),None); // forged L3 length
-    }
     #[test]
     fn plan029_owned_reverse_reuses_exact_vec_allocation(){
         let packet=vec![0x45,1,2,3,4,5];let ptr=packet.as_ptr();
@@ -855,7 +590,7 @@ mod tests{
             direct:std::ptr::null(),domains_length:domains.len() as u32,
             domains:domains.as_ptr(),
             journal_length:0,journal_path:std::ptr::null(),
-            tcp_synthetic4:[0;4],tcp_owned:0,policy_flags:1,
+            tcp_synthetic4:[0;4],tcp_owned:0,policy_flags:0,
         }
     }
     fn packet(dst:[u8;4],port:u16,body:&[u8])->Vec<u8>{
@@ -884,12 +619,11 @@ mod tests{
         dns[2..4].copy_from_slice(&0x0100u16.to_be_bytes());
         dns[4..6].copy_from_slice(&1u16.to_be_bytes());
         dns.extend_from_slice(b"\x02cn\x07example\0");
-        dns.extend_from_slice(&1u16.to_be_bytes());
+        dns.extend_from_slice(&28u16.to_be_bytes());
         dns.extend_from_slice(&1u16.to_be_bytes());
         assert_eq!(s.on_packet(&packet([8,8,8,8],53,&dns),2),
             NativeDecision::DirectHandled);
-        // Without a cold durable journal: one local SERVFAIL, no physical
-        // socket and no real overseas CDN A response.
+        // Managed AAAA returns local NODATA without a physical resolver socket.
         assert_eq!(s.dns.counts(),(0,0,1));
         let mut scratch=[0u8;2048];
         // A finished DNS reply already owns a Vec. Native TX passes it
@@ -899,7 +633,7 @@ mod tests{
             NativeReverse::InScratch(_)=>panic!("DNS reply lost owned Vec"),
         };
         assert_eq!(owned[20..22],[0,53]);
-        assert_eq!(owned[31]&0xf,2); // DNS RCODE at IPv4(20)+UDP(8)+flags byte1(3)
+        assert_eq!(owned[31]&0xf,0); // managed AAAA NODATA
         assert!(owned.len()>=40);
         assert!(!s.has_udp_flows());
         s.tick(1001);
@@ -1011,61 +745,6 @@ mod tests{
         assert!(unsafe{NativeSplitWorker::new(&cold)}.is_err());
     }
     #[test]
-    fn plan029_native_fakeip_real_business_ref_survives_ttl_and_retires_exactly_once(){
-        use crate::v4_client_fake_pool::FakeKey;
-        let mut native=unsafe{NativeSplitWorker::new(
-            &config(&[],&[],b"cn.example\n"))}.unwrap();
-        let real=0xc633644d; // overseas CDN, must remain Tunnel as real IP
-        let now=1000u64;
-        let proposal=native.fakes.as_mut().unwrap().prepare(FakeKey{
-            qname:"cn.example".into(),canonical:"edge.example".into(),
-            real4:real,policy_rev:1,resolver_rev:1,
-        },1,now).unwrap();
-        // Test only: simulate a completed durable journal ACK; actual
-        // production may only call this inside FakeJournal::persist_batch.
-        native.fakes.as_mut().unwrap()
-            .acknowledge_durable(proposal.fake4).unwrap();
-        let fake=proposal.fake4;
-        let frame=packet(fake.to_be_bytes(),443,b"payload");
-        let key=NativeSplitWorker::flow_key(&frame).unwrap();
-        assert_eq!(native.hold_fake_first_flow(&frame,fake,real),Ok(Some(key)));
-        assert_eq!(native.hold_fake_first_flow(&frame,fake,real),Ok(None));
-        assert_eq!(native.fake_refs.len(),1);
-        // TTL1 + 10-minute quarantine: even after both expire, the actual
-        // active Direct flow reference MUST prevent address reissue.
-        assert_eq!(native.fakes.as_mut().unwrap().reap_due(602_100,64),0);
-        assert_eq!(native.fakes.as_ref().unwrap().announced_real(fake),Some(real));
-        native.retire_flow(key);
-        assert!(native.fake_refs.is_empty());
-        native.retire_flow(key); // late duplicate Stop/UDP retirement no underflow
-        // The first held-flow expiry rescheduled this exact identity for
-        // 602100+60000=662100, not the original DNS TTL/quarantine date.
-        assert_eq!(native.fakes.as_mut().unwrap().reap_due(662_099,64),0);
-        assert_eq!(native.fakes.as_mut().unwrap().reap_due(662_101,64),1);
-        assert_eq!(native.fakes.as_ref().unwrap().announced_real(fake),None);
-        assert_eq!(native.hold_fake_first_flow(&frame,fake,real),Err(()));
-    }
-    #[test]
-    fn plan029_native_fakeip_quota_not_tied_to_direct_flow_quota(){
-        use crate::v4_client_fake_pool::FakeKey;
-        let mut c=config(&[],&[],b"cn.example\n");
-        c.direct_hard=1;
-        let mut native=unsafe{NativeSplitWorker::new(&c)}.unwrap();
-        let fake=native.fakes.as_mut().unwrap();
-        for n in 0..17u32{
-            let slot=fake.prepare(FakeKey{
-                qname:format!("cn{n}.example"),
-                canonical:"edge.example".into(),
-                real4:0xcb007109,policy_rev:1,resolver_rev:1,
-            },30,1000).unwrap();
-            // A reservation is NEVER a client-published FakeIP before
-            // the separate real durable DNS journal acknowledges it.
-            assert_eq!(fake.announced_real(slot.fake4),None);
-        }
-        assert_eq!(fake.counts().0,17);
-        assert_eq!(native.udp.as_ref().unwrap().max_flows(),1);
-    }
-    #[test]
     fn plan029_native_cold_startup_padding_off_and_generation_seed_no_direct_side_effect(){
         let mut c=config(&[],&[],b"cn.example\n");
         c.route_mode=2;
@@ -1092,8 +771,6 @@ mod tests{
         cfg.route_mode=0;cfg.policy_flags=0;
         let mut owner=unsafe{NativeSplitWorker::new(&cfg)}.unwrap();
         assert!(owner.udp.is_none(),"split-off must not install Direct UDP");
-        assert!(owner.fakes.is_none());
-        assert!(owner.journal.is_none());
         assert!(owner.tcp_plan.is_none());
         assert!(!owner.has_udp_flows());
         assert_eq!(owner.on_packet(&packet([8,8,8,8],443,b"old"),1),
@@ -1129,13 +806,10 @@ mod tests{
         cfg.route_mode=0;cfg.policy_flags=0;
         cfg.tcp_synthetic4=[198,19,66,4];
         let mut worker=unsafe{NativeSplitWorker::new(&cfg)}.unwrap();
-        let deferred=worker.tcp_plan.expect("one post-OS DNS TCP listener");
-        assert!(!deferred.business_direct);
+        assert!(worker.tcp_plan.is_some(),"one post-OS DNS TCP listener");
         assert!(!worker.tcp_enabled,"no listener before OS Apply + Defender");
         assert!(worker.tcp.is_none());
         assert!(worker.udp.is_none());
-        assert!(worker.fakes.is_none());
-        assert!(worker.journal.is_none());
         assert_eq!(worker.on_packet(&packet([198,19,66,4],443,b"x"),12),
             NativeDecision::Tunnel);
         assert!(worker.tcp.is_none());
@@ -1145,16 +819,13 @@ mod tests{
         let mut config=config(&[],&[],b"cn.example\n");
         config.policy_flags=0;
         let owner=unsafe{NativeSplitWorker::new(&config)}.unwrap();
-        assert!(owner.fakes.is_none());
-        assert!(owner.journal.is_none());
         assert!(owner.udp.is_some());
         assert_eq!(owner.ingress.tcp_dns_egress("cn.example"),
             Some(crate::v4_client_split::DnsEgress::Direct));
         assert_eq!(owner.ingress.tcp_dns_egress("global.example"),
             Some(crate::v4_client_split::DnsEgress::Tunnel));
         config.policy_flags=1;
-        let advanced=unsafe{NativeSplitWorker::new(&config)}.unwrap();
-        assert!(advanced.fakes.is_some(),"explicit advanced CN only");
+        assert!(unsafe{NativeSplitWorker::new(&config)}.is_err(),"retired advanced CN mode is not selectable");
         config.policy_flags=2;
         assert!(unsafe{NativeSplitWorker::new(&config)}.is_err(),
             "unknown versioned ABI policy bits must fail closed");
@@ -1167,7 +838,6 @@ mod tests{
         assert!(!owner.has_udp_flows());
         c.route_mode=0; // 'all': no domain tracking or FakeIP allocator.
         let all=unsafe{NativeSplitWorker::new(&c)}.unwrap();
-        assert!(all.fakes.is_none());
     }
     #[test]
     fn plan029_native_cold_policy_rejects_fake_range_overlap_or_wrong_dns(){
@@ -1177,23 +847,7 @@ mod tests{
         let mut c=config(&[],&[],b"cn.example");
         c.fake_start=[198,18,1,4];
         c.fake_end=[198,18,1,44];
-        let mut small=unsafe{NativeSplitWorker::new(&c)}.unwrap();
-        // Exactly 41 addresses; the independent 60k upper ceiling must
-        // not reject this valid advanced pool or steal a live mapping.
-        use crate::v4_client_fake_pool::{FakeKey,FakeError};
-        let fakes=small.fakes.as_mut().unwrap();
-        for n in 0..41u32{
-            fakes.prepare(FakeKey{
-                qname:format!("pool{n}.example"),
-                canonical:"edge.example".into(),
-                real4:0xcb007109,policy_rev:1,resolver_rev:1,
-            },30,1_000).unwrap();
-        }
-        assert_eq!(fakes.counts().0,41);
-        assert_eq!(fakes.prepare(FakeKey{
-            qname:"beyond.example".into(),canonical:"edge.example".into(),
-            real4:0xcb007109,policy_rev:1,resolver_rev:1,
-        },30,1_000),Err(FakeError::PoolCapacity));
+        assert!(unsafe{NativeSplitWorker::new(&c)}.is_ok());
         let mut c=config(&[],&[],b"cn.example");
         c.direct_hard=16_385;
         assert!(unsafe{NativeSplitWorker::new(&c)}.is_err());

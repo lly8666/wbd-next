@@ -3,6 +3,13 @@ on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
     paths:
+      - 'crates/wbd-engine/src/v4_windows_native_dns_direct.rs'
+      - 'crates/wbd-engine/src/v4_windows_native_dns_client_tcp.rs'
+      - 'crates/wbd-engine/src/v4_windows_native_tcp_direct.rs'
+      - 'crates/wbd-engine/src/v4_windows_native_split.rs'
+      - 'crates/wbd-engine/src/v4_windows_native_runtime.rs'
+      - 'crates/wbd-engine/src/v4_windows_game_native_runtime.rs'
+      - 'r0/go_overlay/internal/realityfront/bridge_v4_windows_native_split_probe.go'
       - 'crates/wbd-engine/src/v4_rust_tcp/**'
       - 'crates/wbd-codec/src/path_budget.rs'
       - 'crates/wbd-engine/src/v4_embedded_go.rs'
@@ -37,7 +44,7 @@ permissions:
   actions: read
 jobs:
   native:
-    if: ${{ !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -173,7 +180,7 @@ jobs:
           if-no-files-found: error
 
   windows-ready-build:
-    if: ${{ !contains(github.event.head_commit.message, '[w3-linux-fec-credit]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && contains(github.event.head_commit.message, '[w3-win-ready]')) }}
+    if: ${{ contains(github.event.head_commit.message, '[w3-retire-fakeip]') || !contains(github.event.head_commit.message, '[w3-linux-fec-credit]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && contains(github.event.head_commit.message, '[w3-win-ready]')) }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -251,7 +258,7 @@ jobs:
           $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           New-Item -ItemType Directory -Force xdp-build | Out-Null
           $env:WBD_XDP_PRESSURE_LAB='0'
-          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' rust_tcp && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_native_fec2_original_owner_aead_first_delivery_rs16_and_stop && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_tcp_sequence_unwrap_gap_wrap_and_halfspace && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_fixed6_frozen_linux_stream_same_block_parity_npf_maturity_fence && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h2739_windows_fixed_mixed_m1_loan_preserves_source_pending_and_wire_order && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' auto_native::tests && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' game_pending_delivery && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_game4_native_stagger_first_then_delayed_no_group_hol && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' rust_tcp && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_windows_native_split && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_windows_native_dns_direct && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_windows_native_dns_client_tcp && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_native_fec2_original_owner_aead_first_delivery_rs16_and_stop && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_tcp_sequence_unwrap_gap_wrap_and_halfspace && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_fixed6_frozen_linux_stream_same_block_parity_npf_maturity_fence && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h2739_windows_fixed_mixed_m1_loan_preserves_source_pending_and_wire_order && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' auto_native::tests && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' game_pending_delivery && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_game4_native_stagger_first_then_delayed_no_group_hol && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
           cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'native ISA-L A/B build failed'}
           [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
@@ -288,7 +295,7 @@ jobs:
 
   w3-static:
     needs: [native, windows-ready-build, wsl-prereq-bundle]
-    if: ${{ !contains(github.event.head_commit.message, '[w3-retire-splice]') && !contains(github.event.head_commit.message, '[fec-pipeline]') && always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-retire-splice]') && !contains(github.event.head_commit.message, '[fec-pipeline]') && always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
     strategy:
       fail-fast: false
       max-parallel: ${{ (contains(github.event.head_commit.message, '[w3-lifecycle-focus]') || contains(github.event.head_commit.message, '[w3-udp-static-short]')) && 4 || 10 }}

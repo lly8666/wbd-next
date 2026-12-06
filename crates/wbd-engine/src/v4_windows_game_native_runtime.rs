@@ -1720,7 +1720,6 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     let split_clock=Instant::now();
     let counters=Arc::new(GameCounters::new(&lanes,split_clock));
     let early=Arc::new(Mutex::new(VecDeque::with_capacity(EARLY_CAP)));
-    if let Some(s)=split.as_mut(){s.select_rust_direct();}
     let mtu=match group.lock().map_err(|_|BAD_STAGE).and_then(|g|game::game_effective_payload_mtu(&g,cfg.group)){
         Ok(v)=>v as u16,Err(e)=>return e,
     };

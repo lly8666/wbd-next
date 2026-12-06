@@ -62,7 +62,7 @@ func(c *V4WindowsColdSplitConfig)wire()(v4WindowsColdSplitWireV1,error){
   c.InnerMTU<576||c.InnerMTU>1500||c.DirectHard==0||
   c.DirectHard>16384||len(c.CN)>32768||len(c.LAN)>32768||
   len(c.Direct)>32768||len(c.Domains)>4<<20||
-  len(c.FakeJournalPath)>4096||c.PolicyFlags&^uint32(1)!=0||
+  len(c.FakeJournalPath)!=0||c.PolicyFlags!=0||
   c.TCPOwned{ // NEVER arm before OS Apply and exact Defender proof.
   return w,errV4WindowsOwner
  }

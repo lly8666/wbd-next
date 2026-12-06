@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "cc4e5d0b9753349a004afb92dfeefc06fbde8f41",
+  "run_id": 47654052381,
+  "result": "PASS_SCOPED_LINUX_RETIREMENT",
+  "native": [
+    {
+      "isa": "x86_64",
+      "job": 146096310119,
+      "artifact": 15989239313,
+      "zip_sha256": "41d61d2ea4289b1332bd05ec75b2086152e3d70dbd9082388ad1d99d355135e0"
+    },
+    {
+      "isa": "aarch64",
+      "job": 146096310299,
+      "artifact": 15989004023,
+      "zip_sha256": "cf8683edcac66402fdbdfb58efb0a332e3fb7f4a664e6e5d3589125a66fd4565"
+    }
+  ],
+  "normal": {
+    "both": true,
+    "upload": 2097152,
+    "download": 3145728,
+    "upload_sha256": "794ef28c10ca06191a3c7682e15668ab8c0dc13d3d11809535018667664f65d8",
+    "download_sha256": "c28e4d075c2da32b38414976bfe8c8a3f9b44c80341b246049afb3ee46eb4ac8",
+    "eight_concurrent": true,
+    "udp": true,
+    "bilateral_stop": true
+  },
+  "fixed_arm": {
+    "profile": 6,
+    "rtt_added_ms": 400,
+    "loss": "GE5",
+    "seconds": 120,
+    "bytes": 5540872192,
+    "sha256": "c1244d3daed56eeffa1f8c9fe79100186b4a34fc6006e46d1b456e87d5c85ec2",
+    "down_mbps": 381.94976106666667,
+    "cpu_s_per_business_gib": 41.68911871503424,
+    "status": "MEASURED_EXACT"
+  },
+  "scope": "Both exact native jobs passed. Original evidence ZIPs matched API SHA256/CRC; Normal summaries and ARM Fixed original result checked. Single Fixed functionality observation, not causal performance or Windows/physical qualification. H2755/H2756 failures retained."
+}

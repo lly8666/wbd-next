@@ -2149,7 +2149,6 @@ fn stage_sources(
  )->i32{
      if let Some(owner)=split.as_mut(){
          if owner.set_wintun_ifindex(config.ifindex).is_err(){return INVALID}
-         owner.select_rust_direct();
      }
      if config.version!=1||config.size as usize!=std::mem::size_of::<WbdWinNativeAttachV1>()
          ||config.owner==0||config.local_port==0||config.peer_port==0
