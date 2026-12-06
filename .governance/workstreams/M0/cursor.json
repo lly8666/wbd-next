@@ -4,28 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2764,
-  "checkpoint_sha": "b5904590ee8f23157a7e2a2b3622f9a9427bde06",
+  "sequence": 2766,
+  "checkpoint_sha": "98ee90ee10c8e942f02f3794e83cb69c201e0f5d",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "H2764 accept frozen Windows scoped retirement evidence; Game4 Fixed residual UDP and remaining FakeIP probe/ABI cleanup",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Do not rerun accepted DNS/lifecycle/Normal scenes or old splice comparisons. H2763 Game4 Fixed actual return UDP 438/112490 missing; independently localize first-delivery boundary and compare existing matched historical Game4 mixed evidence before any causal change. Continue dead FakeIP probe/module/ABI retirement separately; native build after source changes, physical qualification and explicit main delta remain open.",
+  "next_action": "No rerun of accepted DNS/lifecycle/Normal. Game4 Fixed 438 return UDP deficit: origin saw all, Windows XDP reported zero drops, server queue_full_drops zero, server raw TX backpressure present; counters are not packet identities. Reuse existing boundary fixture for only Game4 Fixed to discriminate source admission/copy vs post-decode delivery; H2698 ready-copy candidate rejected, do not repeat. Dead FakeIP probe/module/ABI retirement separate. Physical and explicit main delta open.",
   "unverified": true,
   "last_tested_source": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
   "evidence_refs": [],
   "context_refs": [
     "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2758-REAL-IP-DNS-RETIREMENT.md",
-    "docs/evidence/M0/20261206-H2758-REAL-IP-DNS-BUILD-RESULT.json",
-    "docs/evidence/M0/20261206-H2759-REAL-IP-BUILD-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2760-DNS-TCP-ONLY-ACTOR.md",
-    "docs/devlog/M0/20261206-M0-H2761-RETIRED-RELAY-GOVERNANCE.md",
     "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json",
     "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md"
+    "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md",
+    "docs/devlog/M0/20261206-M0-H2765-CATALOG-HISTORY.md",
+    "docs/devlog/M0/20261206-M0-H2766-GAME4-RETURN-BOUNDARY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2757 Linux x86_64/ARM64 scoped retirement PASS. H2762 Windows native source e29e65cd: 433 accumulated Rust test passes, Go/ISA-L release and exact ZIP + binary SHA256 verified; governance PASS. H2763 harness b5904590 frozen Windows/Linux real business: DNS 10/10 and 14 real sockets, lifecycle 75 same socket 2 MBB, Normal 180s mixed TCP exact 5.626GB, both UDP112501/112501, DNS and 6 MBB, bilateral Stop, route absence PASS; original postcheck path FAIL independently adjudicated; path corrected H2764. Game4 Fixed TCP 125.003/107.568 Mbps exact, DNS/Direct UDP/Stop PASS, Tunnel UDP return 438/112490 missing, incomplete. No causality claim. Historical pure FakeIP/probe/ABI remnants still present."
+  "partial_summary": "H2757 Linux x86_64/ARM64 scoped retirement PASS. H2762 Windows native source e29e65cd: 433 accumulated Rust test passes, Go/ISA-L release and exact ZIP + binary SHA256 verified; governance PASS. H2763 harness b5904590 frozen Windows/Linux real business: DNS 10/10 and 14 real sockets, lifecycle 75 same socket 2 MBB, Normal 180s mixed TCP exact 5.626GB, both UDP112501/112501, DNS and 6 MBB, bilateral Stop, route absence PASS; original postcheck path FAIL independently adjudicated; path corrected H2764. Game4 Fixed TCP 125.003/107.568 Mbps exact, DNS/Direct UDP/Stop PASS, Tunnel UDP return 438/112490 missing, incomplete. No causality claim. Historical pure FakeIP/probe/ABI remnants still present. H2765 exact preceding feature card archived; H2766 bounded cursor refs, records existing Game4 counters and H2695/H2698 nonmatched historical evidence. No new product mechanism."
 }
