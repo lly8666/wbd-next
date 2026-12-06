@@ -32,11 +32,12 @@ class EventClassFairness(unittest.TestCase):
   self.assertIn("native_tx_wait_order(1,true)",s)
   self.assertIn("native_tx_wait_order(2,true)",s)
   self.assertIn("assert_eq!(&no[..3],&[0,1,2]);",s)
- def test_no_second_wait_or_thread_or_existing_progress_ticket_change(self):
+ def test_no_second_wait_or_retired_relay_progress_ticket(self):
   s=(R/"crates/wbd-engine/src/v4_windows_native_runtime.rs").read_text()
   self.assertNotIn("io::wait_ready(&handles[..count],timeout)",s)
   d=(R/"crates/wbd-engine/src/v4_windows_native_tcp_direct.rs").read_text()
-  self.assertIn("schedule_connected_first_relay_tick(",d)
-  self.assertIn("if relay_needs_continuation(",d)
-  self.assertIn("buffered!=0 || bytes_read!=0 || bytes_written!=0 || close_probe_due",d)
+  self.assertNotIn("schedule_connected_first_relay_tick(",d)
+  self.assertNotIn("relay_needs_continuation(",d)
+  self.assertIn("self.socket_events.take(",d)
+  self.assertIn("SocketReadiness::is_accept(mask)",d)
 if __name__=="__main__":unittest.main()

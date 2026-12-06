@@ -4,16 +4,13 @@ import unittest
 R=pathlib.Path(__file__).resolve().parents[1]
 
 class ReplyTicketDiagnostics(unittest.TestCase):
-    def test_reply_outer_read_and_inner_write_are_distinct(self):
+    def test_historical_business_diagnostics_no_longer_in_live_actor(self):
         src=(R/"crates/wbd-engine/src/v4_windows_native_tcp_direct.rs").read_text()
-        self.assertIn("fn note_reply_service(",src)
-        self.assertIn("note_reply_service(d,ready_age_ms,",src)
-        self.assertIn("tick.outer_read,tick.inner_write",src)
-        self.assertIn("plan029_h1943_real_outer_reply_ticket_age_is_separate_from_generic_queue",src)
-        self.assertIn("reply_outer_ready_wait_ge16_ms={}",src)
-        self.assertIn("reply_outer_read_inner_write_same_turn={}",src)
-        self.assertIn("relay_needs_continuation(",src)
-        self.assertIn("to_requeue.push(port)",src)
+        runtime=(R/"crates/wbd-engine/src/v4_windows_native_runtime.rs").read_text()
+        for token in ("fn note_reply_service(", "TcpLegDiagnosis", "reply_outer_ready_wait_ge16_ms={}", "relay_needs_continuation("):
+            self.assertNotIn(token,src)
+        self.assertNotIn("BoundaryQpcTrace",runtime)
+        self.assertNotIn("WBD_PLAN029_P2_POST_INGRESS_FLUSH_SCENE",runtime)
 
     def test_only_source_locked_short_real_original_and_strict_parser(self):
         workflow=(R/".github/workflows/m0-wl-public-normal-full.yml").read_text()
