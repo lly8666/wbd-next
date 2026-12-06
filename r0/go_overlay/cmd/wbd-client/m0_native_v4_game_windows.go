@@ -266,16 +266,15 @@ func runM0NativeV4WindowsGame(
  }
  // All three route modes are admitted for Game2 and Game4.
  // In all/off synthetic is ONLY an owned DNS-TCP return listener;
- // ordinary CN uses real A and advanced CN alone gets FakeIP journal.
+ // CN domain DNS returns real A.
  synthetic:=netip.AddrFrom4(gameSplit.TCPSynthetic4)
  if gameSplit.RouteMode==0&&(len(gameSplit.Direct)!=0||
-   len(gameSplit.CN)!=0||len(gameSplit.Domains)!=0||
-   len(gameSplit.FakeJournalPath)!=0||gameSplit.PolicyFlags!=0){
+   len(gameSplit.CN)!=0||len(gameSplit.Domains)!=0){
   return fmt.Errorf("PLAN029B Game%d all/off allocated business Direct",count)
  }
  fmt.Printf("WBD_PLAN029B_GAME_V3_COLD_EFFECTIVE lanes=%d requested_route_mode=%s route_mode=%d requested_split=%t business_split=%t cn_domain_fakeip=%t direct_dns=%v tunnel_dns=%v cn_rows=%d domain_bytes=%d single_original_owner=1\n",
   count,o.RouteMode,gameSplit.RouteMode,o.SplitEnable,gameSplit.RouteMode!=0,
-  gameSplit.PolicyFlags&1!=0,gameSplit.DirectDNS,gameSplit.TunnelDNS,
+  false,gameSplit.DirectDNS,gameSplit.TunnelDNS,
   len(gameSplit.CN),len(gameSplit.Domains))
  fmt.Println("M0_GAME_COLD_STAGE WINTUN_OPEN_ENTER")
  tun,err:=windowsclient.OpenTUN(o.AdapterAlias)

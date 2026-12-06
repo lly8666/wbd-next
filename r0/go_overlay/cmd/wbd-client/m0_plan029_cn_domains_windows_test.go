@@ -11,7 +11,7 @@ func TestH2378EmbeddedGeolocationCNAndColdDefault(t *testing.T){
  if e!=nil||string(canon)!="cn.example\n=exact.example\nkeyword:example\nregexp:^a[0-9]+\\.example$\n"{t.Fatal(string(canon),e)}
  o:=plan029Options("all");o.CNDomainDirect=true
  c,e:=m0Plan029RealIPCold(o,netip.MustParseAddr("10.1.0.7"),14,netip.MustParseAddr("10.234.12.34"),1280,[16]byte{2})
- if e!=nil||c==nil||!bytes.Equal(c.Domains,rules)||c.RouteMode!=2||c.PolicyFlags!=0||len(c.FakeJournalPath)!=0{t.Fatal("offline default CN snapshot did not reach cold Rust input",e)}
+ if e!=nil||c==nil||!bytes.Equal(c.Domains,rules)||c.RouteMode!=2{t.Fatal("offline default CN snapshot did not reach cold Rust input",e)}
  if path:=os.Getenv("WBD_H2378_CN_TEST_EXPORT");path!=""{if e=os.WriteFile(path,rules,0600);e!=nil{t.Fatal(e)}}
  t.Logf("H2378_EMBEDDED_CN_RULES count=%d bytes=%d sha256=%x",bytes.Count(rules,[]byte{'\n'}),len(rules),sha256.Sum256(rules))
 }

@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "d098554920a1df91c599d4bc0b67294ccc8b219d",
+  "run_id": 47663474101,
+  "job_id": 146126060657,
+  "result": "FAIL_GO_COMPILE",
+  "scope": "Exact overlay assembly lock passed. Go compilation failed at m0_native_v4_game_windows.go:273/278 and m0_plan029_cn_domains_windows_test.go:14 because removed FakeJournalPath/PolicyFlags still referenced. Rust native tests/build and real business NOT_RUN. H2771 run47663627672 frozen source dependency cannot pass. Governance47663474176 PASS. Remove stale calls and explicitly execute matching Rust layout test."
+}
