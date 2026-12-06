@@ -4,21 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2754,
-  "checkpoint_sha": "bc09062a5f098c4b971fc2620e1acbc33c270034",
+  "sequence": 2755,
+  "checkpoint_sha": "47ec85a4ca6f77bba5412a8fae9bd16d708a5ad3",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2754 final representative weak directional L2 parity and concurrent short-flow latency",
+  "current_task": "H2755 retire old Linux business splice; converge to one public Rust TCP product",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect H2754 run47635382469 four native same-host jobs, exact frozen manifests H2753 A/B, 400ms IID1% actual loss, 75s single saturated up/down plus 16 distinct 4KiB short echoes per arm. Verify crossed bytes/hash/EOF, actual small origin/client hashes and latency samples, qdisc, both Stop, old bulk copy, current owner/final flows. Compare useful throughput and endpoint/host CPU/GiB and small-flow latency within each job. H2753 clean dual ISA within approximate engineering band (90.19/92.10% throughput,90.88/90.17% endpoint CPU); do not retune marginal clean gap. If weak broadly comparable and no material functional/latency regression, inspect all Linux old business splice callers/config/FFI/assembly/cards and retire, preserve old binary/history and decoy/other legitimate splice. Else isolate clear loss mechanism or document tradeoff before deletion. No new hosted ACK/cipher/BBR work. Windows cleanup/affected mode qualification separate. No physical/main promotion. No obsolete wrapper runs triggered by H2754.",
+  "next_action": "Accept H2755 actual post-delete native run47648129119 both ISAs, exact assembly/native build, symbol and CLI absence, default Normal real TCP UDP concurrent connections/Stop, ARM Fixed weak actual business. H2754 four original ZIPs SHA256/CRC and 16/16 bulk +256/256 short exact, current weak throughput greatly higher; user explicitly requests immediate retirement. No further old comparison. H2755 product removed Linux splice Rust/Go owner and old CLI config, explicit false rejected, existing true retained for current callers; lower-level handoff/test paths and shared historical frozen fixtures remain. H2755 triggered W1 historical workflow47648129090 via shared product paths, not selected acceptance; check status, do not repeat. After native qualification, inspect actual Windows FakeIP/redirect and remove old unused code/assembly in focused whole increment; primary FEC end-to-end service/CPU and small-flow tail using real evidence, not ACK/BBR/cipher/runner churn. No outer TCP-like/TLS-like/HOL/TLS1.3 change, no physical deployment or main merge.",
   "unverified": true,
   "last_tested_source": "068970293b66ef15686c367270d42ecd3b5bc01c",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2753-CURRENT-SPLICE-PARITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2754-SPLICE-WEAK-COVERAGE.md"
+    "docs/evidence/M0/20261206-H2754-SPLICE-WEAK-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2755-RETIRE-LINUX-SPLICE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2753 two original ZIPs SHA256/CRC and eight 1GiB exact hashes/EOF/Stop, zero actual netem drops, four current natural retirement/zero Middle retrans/timeouts. x86 old/current418.23/377.20M CPU/GiB29.235/26.57, ARM422.57/389.20M CPU16.38/14.77; first arrival ~802ms unchanged. Old TUN fq600 vs current fq_codel and kernel BBR vs BBR1/cap500 distinct. Clean scoped engineering parity only. Old unintended x86 historical runs completed success excluded. H2754 frozen current vs original weak both directions with 16 concurrent short flows, four jobs run47635382469 started; no new product/rebuild/obsolete runs, not yet measured."
+  "partial_summary": "H2754 independent four ZIP SHA256/CRC and raw 16/16 bulk crossed exact, 256/256 short echoes exact, bilateral Stop. x86 down5.57->145.11M/up35.36->113.47M, ARM down5.62->187.83M/up37.57->179.14M. Small median .802s; ARM down new max3.405s vs old1.405s, x86 up unit CPU +10%. User instructs rapid retirement; H2755 source47ec85a4 actual dedicated old owner, CLI/config, assembly and 86 obsolete dedicated workflows/fixtures removed, source-level not yet validated. No outer changes, no old public false selection. Native run47648129119 started; W1 historical auto-trigger47648129090 excluded. Old branch and frozen artifacts intact. No main merge or physical qualification."
 }
