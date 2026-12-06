@@ -4,25 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2773,
-  "checkpoint_sha": "bc54419692bf941504829516787a92f4df094aa3",
+  "sequence": 2774,
+  "checkpoint_sha": "d8034ce2e954e6bd3d38e8264867d5e71758008a",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2772 exact new private real-IP cold ABI build and H2773 two real business cases/maintenance",
+  "current_task": "H2774 exact Game4 successful Wintun handoff identity; recover H2773 cold ABI results",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept H2772 native run47663758350 source c3006cf3; H2773 run47663845622 uses only its exact successful DLL/exe + frozen H2757 Linux cc4e5d0b. DNS and Game4 Fixed with original TUN IDs and existing Wintun backpressure counters. H2773 maintenance47663845591/governance47663845582. Fix concrete failure only. H2767 38 exact missing after TUN, no shared queue full; no same-host performance claim; if no recorded RX pressure distinguish actual source/copy vs decode before tuning. Preserve prior accepted scopes, no old architecture comparison, no queue inflation, no new outer/TLS/HOL mechanism. Remaining reserved-address semantics and old GUI/fixture references to review, no main merge or physical claim.",
+  "next_action": "Receive exact H2774 run47670948730 once. Compare successful Wintun ID ranges with actual Linux TUN/origin and app IDs, require joined Stop and unchanged exact application gate. If Wintun contains missing IDs inspect Windows OS/app delivery; if absent inspect actual source/copy/decode, not aggregate RAW counts. If no gap observed no causal fix claim. Remove temporary probe after attribution; no repeat DNS or splice comparison, no queue inflation/outer change. Complete residual real-IP GUI/config retirement after actual dependency review. No main merge/physical claim. Check maintenance47670948528/governance47670948642; preserve incidental native run47670846156.",
   "unverified": true,
-  "last_tested_source": "d098554920a1df91c599d4bc0b67294ccc8b219d",
+  "last_tested_source": "bc54419692bf941504829516787a92f4df094aa3",
   "evidence_refs": [],
   "context_refs": [
+    "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
     "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
     "docs/evidence/M0/20261206-H2767-GAME4-FROZEN-RETURN-RESULT.json",
-    "docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2770-REAL-IP-COLD-ABI.md",
-    "docs/evidence/M0/20261206-H2770-COLD-ABI-BUILD-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2773-EXACT-COLD-ABI-QUALIFICATION.md"
+    "docs/evidence/M0/20261206-H2773-COLD-ABI-BUSINESS-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2774-GAME4-WINTUN-IDENTITY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2757 Linux dual ISA retirement PASS; H2762/H2763 Windows native and frozen DNS/lifecycle/Normal mixed accepted. H2767 exact frozen Game4 INCOMPLETE: 112491 app/origin/TUN up/down IDs, 112453 app RX, 38 missing after TUN; capture224982/kernel drops0, shared queue full/backpressure0, TCP crossed hashes/EOF and both Stop. No exact substage/causal performance claim. H2768 native module retirement build PASS, 456 accumulated Rust test executions, original artifact hashes verified; H2769 full maintenance/governance PASS. H2770 removes cold fake range/journal/flags, v3/104 matching Go/Rust, fixed current reserved interval preserved; native Go compile failed residual Game entry and CN test. H2772 removes both, syncs blobs, explicit Rust ABI test; run47663758350 active. H2771 source dependency failed, real business NOT_RUN; H2773 exact updated source selector and obsolete maintenance check, run47663845622 and maintenance47663845591 pending. No new FEC code or defense."
+  "partial_summary": "Linux scoped retirement PASS; Windows H2772 corrected real-IP cold ABI native PASS, H2773 DNS exact (10 DNS/14 echo) and both Stops/routes, Game4 INCOMPLETE (18 actual missing after Linux TUN; pcap re-parsed, original ZIP SHA256/CRC independently verified). No XDP drop or Wintun full, RAW rejects aggregate not UDP identities. H2774 test-only existing diagnostic records exact successful Wintun writes incl deferred completion, no product behavior change. First W1 workflow invalid expression run47670844004 zero jobs, corrected d8034ce2 now run47670948730. Incidental dual ISA build on first source is separate. Remaining W2/W3/GUI and physical qualification open."
 }
