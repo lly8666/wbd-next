@@ -4,21 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2752,
-  "checkpoint_sha": "9518aad55ef966a5f8376990c8bb0ae01b7626ba",
+  "sequence": 2753,
+  "checkpoint_sha": "c8a08ee7a8b6f967840e0986c63cedcee9b4b967",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2752 final hosted directional and shaping capacity discrimination; preserve whole-package priority",
+  "current_task": "H2753 return to L2 current dual-ISA native product vs original splice",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact H2752 run47625822284 one Windows/WSL job. Verify all eight same-frozen H2750 product identities, P2 grade6, direction down/up/up/down at actual400ms clean, up/down/down/up actual no netem/IFB, exact crossed TCP bytes/hash/EOF/Stop, actual per-stage RX/TX CPU counters, source/repair copied and BBR1 actual windows and pace. Compare same-host direction ratios and absolute throughput in each condition; unshaped eth0 counters include all interface traffic, not exact per-flow. If gap absent/collapses stop treating runner as product defect; if persistent with TX owner bottleneck require independent native evidence before carrier restructure. H2751 shared service ceiling audited, not BBR-alone. No repeated ACK/cipher/BBR/runner tuning. Resume whole-package Linux parity/retirement, affected Normal/Auto/Game/NPF and Windows real-IP cleanup after justified throughput conclusion; physical qualification separate, no main merge yet.",
+  "next_action": "Collect H2753 run47630442148 actual current Rust vs original splice native x86_64 ABBA/aarch64 BAAB, original A26b11e2da vs B068970293b66e exact bundles, Normal repair ON 1460, 400ms clean, 1GiB app hash/EOF and actual zero netem drop, real owner Stop/natural retirement, throughput/endpoint and host CPU/GiB/first data. Compare to task L2 ~90% throughput/~110% CPU engineering band, current 500M selected ceiling and old kernel BBR differ. If significant gap investigate actual L2 cost or explicit user tradeoff before deleting old proxy; if credible proceed representative weak/up/small flow and retirement. H2752 direction gap largely shaping-dependent (2.134->1.322), stop hosted tuning, physical qualification separate. Unintentionally triggered old x86 historical wrapper runs47630442164/47630442112 by editing shared tools/m0_dual_tcp_perf.py; connector has no cancel action; not part of H2753, do not use as current result or repeat; inspect their status next takeover. No product/outer/default/main change.",
   "unverified": true,
   "last_tested_source": "068970293b66ef15686c367270d42ecd3b5bc01c",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2751-DOWNLINK-HEADROOM-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2752-DIRECTION-BOUNDARY.md"
+    "docs/evidence/M0/20261206-H2752-DIRECTION-BOUNDARY-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2753-CURRENT-SPLICE-PARITY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2751 original ZIP SHA256/CRC/raw app receipts exact 4/4, same H2750 product, two C legs all 1,833,712/1,803,392 real UDP packets received; TCP249.55->96.43M, added UDP145.81M, aggregate249.55->242.24M, outer down574.11->557.83M. Shared service bound; not BBR alone or proof of physical RAW limit. C metadata artifact_run stale but actual bytes identical, corrected next fixture. Historical H2637 mode2 Linux vs mode0 Windows; actual defaults shared BBR1, 500M, native feedback mode0 unless explicit service. H2752 same host frozen direction pairs 400ms and unshaped, existing external CPU samples, no rebuild. run47625822284 one job in progress, no result yet. No product/default/wire/main/physical change."
+  "partial_summary": "H2752 original ZIP SHA256/CRC/8 exact crossed TCP+EOF+Stop and matching frozen identity. 400ms down212.57/up453.68M, no netem down337.32/up445.98M; direction ratio2.134->1.322. Linux TX worker80.4%->96.1% down, unshaped real nonzero TX errors/backpressure; shape changes RTT and path, fixed-order blocks, no physical claim. CPU gate EPYC9V74 SKIPPED_CPU but all eight actually ran same host. End hosted ACK/BBR/cipher/direction tuning, keep H2750. H2753 exact old/current dual ISA parity run47630442148 started, no result yet. Two old x86 historical jobs mistakenly triggered by shared fixture path, no cancellation tool, excluded. No product code change or merge."
 }
