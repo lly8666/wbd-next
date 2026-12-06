@@ -4,24 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2776,
-  "checkpoint_sha": "6383e6dd51d47039ec32524bcab4aeca2e5f533a",
+  "sequence": 2777,
+  "checkpoint_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2776 Game4 local M4 noncopy resource attribution; existing cold RAW capacity paired experiment",
+  "current_task": "H2777 direct Game server cold RAW capacity candidate, remove diagnostic probes and qualify all affected Game modes",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive exact H2776 run47675469792: one new native Linux x86 diagnostic build, two independent same-runner A/B and B/A existing Game4 mixed 180s legs, frozen H2774 Windows. Confirm four actual cold RAW socket effective readbacks per arm and exact identities, same TUN/origin/offer/M4/Wintun/app sets, TCP hashes/EOF and owned Stops, compare CPU/goodput and application missing within each pair only. If clamped, incomplete comparison, or no replicated joint improvement, do not promote larger buffer; next locate real native service bottleneck, no blind buffer sweep, no suffix replay, no outer HOL/protocol change. If meaningful replicated resource benefit decide direct cold sizing; remove temporary probes after attribution. H2775 genuine GUI 436 PASS, no duplicate GUI or DNS standalone. Check source maintenance47675469754/governance47675469749. Initial parser failure47675394880 + governance/maintenance errors confirmed YAML line656, corrected before first executed job. No main/physical promotion.",
+  "next_action": "Receive run47680784715 once; native x86 and ARM actual builds, exact frozen c3006 Windows build qualification, four independent Game2/4 OFF/Fixed 180s real mixed rotation jobs. Verify actual per-lane cold capacity readbacks (kernel cap), app/TUN exact IDs, crossed TCP bytes/SHA/EOF, DNS/echo and bilateral Stop, actual RAW/offer rejects. No matched performance or physical claim. If remaining Game residual locate actual stage before further product change, no buffer sweep, no extra controller. H2776 two paired adjusted arms exact and both default incomplete; historical failure and postcheck mismatch retained. Verify maintenance47680784756 and governance47680784767; no duplicate GUI/Normal or old splice comparison. After scoped acceptance inspect current W2/W3 remaining gates and main registry before integration. No physical deployment.",
   "unverified": true,
-  "last_tested_source": "6fa94e258c2a521c614f71025f356005dc6a07e4",
+  "last_tested_source": "6383e6dd51d47039ec32524bcab4aeca2e5f533a",
   "evidence_refs": [],
   "context_refs": [
     "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
-    "docs/evidence/M0/20261206-H2773-COLD-ABI-BUSINESS-RESULT.json",
-    "docs/evidence/M0/20261206-H2774-GAME4-WINTUN-IDENTITY-RESULT.json",
     "docs/evidence/M0/20261206-H2775-GAME4-SOURCE-IDENTITY-AND-GUI-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2776-GAME4-RAW-TX-CAPACITY.md"
+    "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2775 exact native Linux x86 build and real WinForms/CLI 436 checks PASS. Game4 112491 TUN/offer/attempt, 112481 M4 copied, 112483 Wintun/app; eight missing all within ten M4 noncopy IDs, two recovered; pcap 224982 zero capture drop, ZIP hashes/CRC independently verified. No exact per-ID kernel errno; aggregate backpressure38393/raw45381. No app post-handoff loss. H2776 reuse existing developer-only cold raw capacity helper under probe in Game server; two counterbalanced pairs, same binaries, actual buffer readback; no production default or protocol change. Initial source workflow YAML parse fail zero jobs, corrected 6383e6dd. W2/W3/physical remain open; GUI exact scope accepted."
+  "partial_summary": "H2776 two independently checked original ZIPs and four raw pcaps. AMD AB default missing226->0, RAW36228->0, offer8128->0, tunnel96.23->95.13M, gap47->16ms. Intel BA missing4267->0, RAW41093->0, offer8863->0, tunnel61.77->73.03M, gap282->109ms (SKIPPED_CPU). Both per-lane actual 212992->2097152; all copied IDs delivered, exact TCP/Stop. Not overall perf PASS; original run FAIL. H2777 direct existing cold request 1MiB on each Game server RAW TX (Game2/4), no dynamic controller, Linux client/Normal/FEC-only unchanged. Both identity probes and paired fixture removed; compared to c3006 production diff only 10 lines in v4_game_public_kernel.rs, restored Windows source exact and reuse accepted frozen artifact. Feature card histories preserved. Dual ISA/four-mode run in progress; H2775 GUI436 PASS, W2/W3/physical remain open."
 }
