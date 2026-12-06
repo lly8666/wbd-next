@@ -4,21 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2744,
-  "checkpoint_sha": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
+  "sequence": 2745,
+  "checkpoint_sha": "5de5d93afcadf122c71c0cd8c424bb257c07a689",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2744 same-binary P2 Strong versus Maximum saturated GE20 grade value",
+  "current_task": "H2745 native FEC download capacity vs single-flow supply separation",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact H2744 one same-host CBBC Fixed GE20 120s P2 saturation, C Strong grade5 vs B Maximum grade6, same Windows binary and Linux source both arms. Verify actual installed grade both sides, depth2 copied/mixed, crossed app bytes/hash/EOF, UDP sets/offer/directional loss/P99, Stop, throughput, CPU and ingress both hosts, M4. Preserve random impairment and failed rows; no default or grade promotion from single draw. If lower grade improves joint cost/delivery examine existing Auto grade decisions; otherwise prioritize actual dual TCP owner service. No larger ring, timeout, duplicate dispatch or re-test rejected H2636/H2641/H2643.",
+  "next_action": "Collect H2745 exact same-host native ARM64/x86 six 120s one-way legs + two bare reverse brackets, frozen H2744 native bundles. Read real source/profile, actual netem zero, individual app bytes/hash/EOF/Stop, host process and matched thread CPU, Middle cwnd/flight/rwnd/pacing/delivery/relay, actual P2 source/parity and outer PPS/bytes, ingress/M4. Compare fixed 400ms single baseline with 20ms and four-flow diagnostic (not single-flow acceptance), Normal OFF 400ms control, within each host only. Then choose mechanism from evidence; avoid repeated blind queue/batch/grade tweaks. Windows corroborate selected structural result. No protocol/handshake/outer HOL/FEC P2/MTU/repair changes; no main merge or physical promotion.",
   "unverified": true,
-  "last_tested_source": "33ad3d638613d045dee72248f7ebafb395d37804",
+  "last_tested_source": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261205-H2743-WINDOWS-GAP-RECOVERY-RESULT.json",
-    "docs/devlog/M0/20261205-M0-H2744-P2-SATURATION-GRADE-VALUE.md"
+    "docs/evidence/M0/20261205-H2744-P2-SATURATION-GRADE-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2745-DOWNLINK-CAPACITY-SEPARATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2743 native dual ISA/Windows regression/governance PASS; original ZIP SHA256/CRC and TCP/UDP receipts independently verified, Fixed GE20 4/4 exact and both Stop. C/B TCP155.285/159.140M, Win CPU/GiB47.941/44.567, no performance qualification. Gap correctness fix retained; exact previous incidents unknown. Linux ingress full8–13%, sampled dwell15–23ms, Win ingress full75410–126288; UDP losses mostly return leg. H2744 fixture-only same-binary Strong vs Maximum both P2 at actual saturated GE20, no product change/default promotion, NOT_RUN."
+  "partial_summary": "H2744 native/governance PASS and four exact app legs; ZIP independently SHA256/CRC, raw crossed bytes/hash/EOF, UDP sets, installed profile and same binary receipts checked. Strong P2 TCP127.38 vs Maximum137.49M, Win CPU/GiB59.83 vs56.62, outer278.33 vs321.83M: no joint gain. Middle sender downlink median pacing4.79–7.47MB/s vs62.5MB/s ceiling, actual relay pending131072, flight1.65–1.94MB, symptom not proven cause. H2681/H2682 prior comparable Win/Linux Fixed downloads; no Win-specific dominant gap. H2745 frozen source fixture only: clean single downlink vs low RTT and multiple flows plus same-host bare capacity; two native ISAs, NOT_RUN."
 }
