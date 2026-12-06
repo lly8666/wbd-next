@@ -1,0 +1,253 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "run_id": 47696567195,
+  "linux_source": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+  "windows_source": "c3006cf35a5ff716d0817528e0cac80e1973facb",
+  "harness_source": "0d50723d5d747e3f14cc1d7402afb0b18f09b41f",
+  "result": "REPLICATED_SCOPED_NORMAL_FEC_COLD_RESOURCE_BENEFIT",
+  "scope": "Both original business ZIP SHA256 match API and CRC pass; four raw DLT_RAW TUN captures independently parsed, actual crossed TCP byte/hash/EOF and application sequence ranges inspected. Both job conclusions FAIL because default legs incomplete. Both AMD EPYC7763 SKIPPED_CPU. No independent binary download, exact M4 missing identity or physical/performance PASS.",
+  "columns": [
+    "case",
+    "requested",
+    "initial_each_of_7",
+    "status",
+    "udp_sent",
+    "tun_up",
+    "origin",
+    "tun_down",
+    "udp_return",
+    "missing_ranges",
+    "pcap_count",
+    "eagain_turns_each_generation_stop",
+    "adapt_generations",
+    "direct_tcp_bytes",
+    "direct_tcp_sha256",
+    "tunnel_tcp_bytes",
+    "tunnel_tcp_sha256",
+    "tunnel_mbps",
+    "max_gap_ms",
+    "windows_cpu_s",
+    "promoted",
+    "retired"
+  ],
+  "pairs": [
+    {
+      "mode": "fixed",
+      "artifact": 16007404939,
+      "sha256": "864b4a6dc1b96ea000693c2662758707e2adb50bc59d9da81991b3d90d7252cf",
+      "job": 146230812567,
+      "rows": [
+        [
+          0,
+          "default",
+          212992,
+          "INCOMPLETE",
+          112491,
+          112491,
+          112491,
+          112491,
+          112457,
+          [
+            [
+              1898,
+              1899
+            ],
+            [
+              13819,
+              13821
+            ],
+            [
+              28506,
+              28510
+            ],
+            [
+              34240,
+              34243
+            ],
+            [
+              53272,
+              53274
+            ],
+            [
+              56309,
+              56316
+            ],
+            [
+              80313,
+              80316
+            ],
+            [
+              84917,
+              84921
+            ]
+          ],
+          224982,
+          [
+            23,
+            26,
+            88,
+            25,
+            46,
+            11,
+            18
+          ],
+          [
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          2812346368,
+          "e93ef0faaa32b18ce188e6632de9e022aade03bcc94dc7b223adea31887bfa2d",
+          2813001728,
+          "49c80b9a415c00665dc244151d56b91281da0b484596e84d305ac6883b596838",
+          124.92830487272728,
+          47,
+          87.9375,
+          6,
+          6
+        ],
+        [
+          1,
+          "1048576",
+          2097152,
+          "MEASURED_EXACT",
+          112491,
+          112491,
+          112491,
+          112491,
+          112491,
+          [],
+          224982,
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [],
+          2812280832,
+          "54dc17004ffa0455ecdf18975c39103b35c68a501fb411d3b6eec8466c41910c",
+          2812149760,
+          "0ec84625c26d0574c4b97694c4dceebfd44c463cb5e81ce567b536a011355bf8",
+          124.90284072727273,
+          31,
+          91.828125,
+          6,
+          5
+        ]
+      ]
+    },
+    {
+      "mode": "auto",
+      "artifact": 16007517286,
+      "sha256": "74cc5b5bcb7ca15af75675d8213022a9c8248f96ad3aa45fbc0dedf90054df42",
+      "job": 146230812639,
+      "rows": [
+        [
+          0,
+          "1048576",
+          2097152,
+          "MEASURED_EXACT",
+          112491,
+          112491,
+          112491,
+          112491,
+          112491,
+          [],
+          224982,
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [],
+          2807365632,
+          "c578bdcb2d2acfcdef1d1d6a5f5c7c4dd1c932a13f5328b62b8fa4ece9392748",
+          2810627200,
+          "e3efaf75321c583350e3347e2a9c2b2c7dc50fd726d868411624fd487b8c4ff8",
+          124.92058172121212,
+          31,
+          89.75,
+          6,
+          5
+        ],
+        [
+          1,
+          "default",
+          212992,
+          "INCOMPLETE",
+          112500,
+          112500,
+          112500,
+          112500,
+          112481,
+          [
+            [
+              19454,
+              19463
+            ],
+            [
+              41896,
+              41896
+            ],
+            [
+              47409,
+              47411
+            ],
+            [
+              74758,
+              74760
+            ],
+            [
+              82130,
+              82131
+            ]
+          ],
+          225000,
+          [
+            23,
+            42,
+            43,
+            10,
+            37,
+            14,
+            16
+          ],
+          [
+            2,
+            4,
+            6,
+            7
+          ],
+          2812411904,
+          "22a2814bcc0963ff911d862cc21ab6fb408cea0a00665969ab2875f9cfb2e18e",
+          2813000976,
+          "129f27a39b407d54f6e0cafa2e4b3200b52d7e8f616d7241958a7514d92e0f38",
+          124.91469905454545,
+          31,
+          96.1875,
+          6,
+          6
+        ]
+      ]
+    }
+  ],
+  "all": {
+    "capture_kernel_drops": 0,
+    "both_stop": true,
+    "dns": 10,
+    "echo": 14
+  },
+  "decision": "Fixed default 34 missing/237 EAGAIN turns vs cold zero; Auto default19/185 vs cold zero. All initial seven sockets each per arm actual 212992/2097152; default five/four adapt; cold zero. Both tuned exact, TCP at offered ceiling; Windows CPU mixed and ineligible. Use direct cold server FEC resource and retire server's late adaptation, retain client scope unchanged. No exact per-ID errno or universal zero loss claim."
+}

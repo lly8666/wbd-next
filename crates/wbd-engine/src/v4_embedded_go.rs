@@ -5966,6 +5966,18 @@ fn loop_now()->MonoNs{
     static START:OnceLock<Instant>=OnceLock::new();
     MonoNs(START.get_or_init(Instant::now).elapsed().as_nanos().min(u64::MAX as u128) as u64)
 }
+// H2779: actual Fixed/Auto server loss and EAGAIN disappeared when
+// every owned generation started with the proven cold RAW capacity.
+// Use the existing authenticated FEC selection, not a second controller.
+#[cfg(feature="fec2_product_record")]
+fn configure_server_fec_raw_capacity(tx:&mut ScopedRawIpv4Tx,e:&Entry)->Result<(),i32>{
+    if e.server_side && e.protected_features==7 &&
+        (e.fixed_pending.is_some()||e.fixed_applied.is_some()){
+        let state=tx.configure_cold_tx_sndbuf(1_048_576).map_err(|_|INVALID)?;
+        eprintln!("V4_PUBLIC_RAW_TX_SOCKET_OPEN role=server mode=normal-fec requested_bytes=1048576 effective_bytes={}",state.sndbuf_effective_bytes);
+    }
+    Ok(())
+}
 /// Developer original-Go/Rust Linux Normal/FEC cold socket A/B only.
 /// An effective buffer must be read from the SAME raw TX fd; Linux wmem_max
 /// may clamp a request. This never changes FEC, PN or sendmmsg retry policy.
@@ -7368,6 +7380,12 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             if must_reopen{
                 let fresh=ScopedRawIpv4Tx::open(ifname,ifindex,e.generation)
                     .map_err(|_|INVALID)?;
+                #[cfg(feature="fec2_product_record")]
+                let fresh={
+                    let mut fresh=fresh;
+                    configure_server_fec_raw_capacity(&mut fresh,&e)?;
+                    fresh
+                };
                 if native_edt_owner.is_some(){fresh.configure_txtime().map_err(|_|INVALID)?;}
                 let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
                 // One unique active TX loop: no asynchronous kernel data
@@ -8394,7 +8412,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         let Ok(mut tx)=ScopedRawIpv4Tx::open(&ifname,ifindex,(handle>>32) as u32)
         else{return INVALID};
         #[cfg(feature="fec2_product_record")]
-        if configure_original_raw_tx_ab(&mut tx,e.server_side).is_err(){
+        if configure_server_fec_raw_capacity(&mut tx,&e).is_err() ||
+            configure_original_raw_tx_ab(&mut tx,e.server_side).is_err(){
             return INVALID
         }
         let Ok(observed)=wbd_platform::linux_packet_preflight::observe_interface_mtu(
@@ -8850,6 +8869,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tun_for_ingress=Arc::clone(&tun);
     #[cfg(feature="fec2_product_record")]
     let raw_socket_diag_port=e.flow.client_port;
+    #[cfg(feature="fec2_product_record")]
+    let client_fec_sndbuf_adapt=fec_ingress_on&&!e.server_side;
     #[cfg(feature="fec2_product_record")]
     let raw_socket_diag_generation=e.generation;
     #[cfg(feature="fec2_product_record")]
@@ -9466,13 +9487,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         stats.tx_uncertain.fetch_add(u64::from(done.uncertain),Ordering::Relaxed);
                         if done.backpressure{
                             stats.tx_backpressure.fetch_add(1,Ordering::Relaxed);
-                            // Only an authenticated FEC2 owner's eight
-                            // CONSECUTIVE genuine M4 sendmmsg EAGAIN turns
-                            // can grow its own kernel socket once. This is
-                            // an exceptional cold resource adaptation, not
-                            // per-packet polling, retry, PN reseal or sysctl.
+                            // Preserve the existing client-only adaptation.
+                            // H2779 server Fixed/Auto uses the cold capacity
+                            // instead of losing records before eight EAGAINs.
                             #[cfg(feature="fec2_product_record")]
-                            if fec_ingress_on && !owned_sndbuf_attempted {
+                            if client_fec_sndbuf_adapt && !owned_sndbuf_attempted {
                                 confirmed_eagain_streak=confirmed_eagain_streak.saturating_add(1);
                                 if confirmed_eagain_streak>=8{
                                     owned_sndbuf_attempted=true;
@@ -9515,7 +9534,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             }
                         }
                         #[cfg(feature="fec2_product_record")]
-                        if !done.backpressure {confirmed_eagain_streak=0;}
+                        if client_fec_sndbuf_adapt && !done.backpressure {confirmed_eagain_streak=0;}
                         if done.failed{stats.tx_error.fetch_add(1,Ordering::Relaxed);}
                     }
                     Err(code)=>{

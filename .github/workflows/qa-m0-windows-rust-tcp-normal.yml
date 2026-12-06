@@ -552,7 +552,7 @@ jobs:
           sys.exit(0 if len(direct)==1 and all(rows for rows in valid.values()) and all(len(rows)==4 for name,rows in valid.items() if "jitter20" in name) else 2)
 
   linux-game-source:
-    if: ${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') }}
+    if: ${{ (contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -585,8 +585,8 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      RETIREMENT_BUILD_RUN: ${{ (contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') || contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[w2-cold-abi]')) && '47663758350' || '47658487608' }}
-      RETIREMENT_BUILD_SHA: ${{ (contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') || contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[w2-cold-abi]')) && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' }}
+      RETIREMENT_BUILD_RUN: ${{ ((contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) || contains(github.event.head_commit.message, '[w2-cold-abi]')) && '47663758350' || '47658487608' }}
+      RETIREMENT_BUILD_SHA: ${{ ((contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) || contains(github.event.head_commit.message, '[w2-cold-abi]')) && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' }}
     outputs:
       windows_artifact: ${{ steps.source.outputs.artifact }}
     steps:
@@ -606,12 +606,12 @@ jobs:
 
   w2-direct:
     needs: [build, w2-retirement-source, linux-game-source]
-    if: ${{ always() && (!contains(github.event.head_commit.message, '[game-raw-capacity-default]') || needs.linux-game-source.result == 'success') && ((contains(github.event.head_commit.message, '[w2-retirement]') && needs.w2-retirement-source.result == 'success') || (!contains(github.event.head_commit.message, '[w2-retirement]') && needs.build.result == 'success' && (contains(github.event.head_commit.message, '[w2-focus]') || contains(github.event.head_commit.message, '[w3-focus]')))) }}
+    if: ${{ always() && (!(contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) || needs.linux-game-source.result == 'success') && ((contains(github.event.head_commit.message, '[w2-retirement]') && needs.w2-retirement-source.result == 'success') || (!contains(github.event.head_commit.message, '[w2-retirement]') && needs.build.result == 'success' && (contains(github.event.head_commit.message, '[w2-focus]') || contains(github.event.head_commit.message, '[w3-focus]')))) }}
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') && '["fixed","auto"]' || contains(github.event.head_commit.message, '[game-raw-capacity-default]') && '["game2off","game2fixed","game4off","game4fixed"]' || contains(github.event.head_commit.message, '[w2-cold-abi]') && '["dns","game4fixed"]' || contains(github.event.head_commit.message, '[game4-return-boundary]') && '["game4fixed"]' || contains(github.event.head_commit.message, '[w2-retirement]') && '["dns","lifecycle","normal","game4fixed"]' || contains(github.event.head_commit.message, '[w3-focus]') && '["fixed","auto","game2off","game2fixed","game4off","game4fixed"]' || '["dns","lifecycle"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && '["fixed","auto"]' || contains(github.event.head_commit.message, '[game-raw-capacity-default]') && '["game2off","game2fixed","game4off","game4fixed"]' || contains(github.event.head_commit.message, '[w2-cold-abi]') && '["dns","game4fixed"]' || contains(github.event.head_commit.message, '[game4-return-boundary]') && '["game4fixed"]' || contains(github.event.head_commit.message, '[w2-retirement]') && '["dns","lifecycle","normal","game4fixed"]' || contains(github.event.head_commit.message, '[w3-focus]') && '["fixed","auto","game2off","game2fixed","game4off","game4fixed"]' || '["dns","lifecycle"]') }}
     runs-on: windows-2025
     timeout-minutes: 45
     env:
@@ -624,15 +624,14 @@ jobs:
       H2478_REPLICA: DIP
       WBD_DIRECT_BATCH: ${{ (contains(github.event.head_commit.message, '[w3-focus]') || (contains(github.event.head_commit.message, '[w2-retirement]') && matrix.scenario != 'dns' && matrix.scenario != 'lifecycle')) && 'mixed' || matrix.scenario }}
       WBD_W3_MODE: ${{ (contains(github.event.head_commit.message, '[w3-focus]') || (contains(github.event.head_commit.message, '[w2-retirement]') && matrix.scenario != 'dns' && matrix.scenario != 'lifecycle')) && matrix.scenario || '' }}
-      EXPECTED_PRODUCT_SHA: ${{ (contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') || contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[w2-cold-abi]')) && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || contains(github.event.head_commit.message, '[w2-retirement]') && 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' || github.sha }}
-      RETIREMENT_BUILD_RUN: ${{ (contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') || contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[w2-cold-abi]')) && '47663758350' || '47658487608' }}
+      EXPECTED_PRODUCT_SHA: ${{ ((contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) || contains(github.event.head_commit.message, '[w2-cold-abi]')) && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || contains(github.event.head_commit.message, '[w2-retirement]') && 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' || github.sha }}
+      RETIREMENT_BUILD_RUN: ${{ ((contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) || contains(github.event.head_commit.message, '[w2-cold-abi]')) && '47663758350' || '47658487608' }}
       WBD_COLD_ABI_GAME_DIAG: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed' && '1' || '0' }}
       WBD_RETIREMENT_QUAL: ${{ contains(github.event.head_commit.message, '[w2-retirement]') && '1' || '0' }}
       RETIREMENT_WINDOWS_ARTIFACT: ${{ needs.w2-retirement-source.outputs.windows_artifact }}
-      EXPECTED_RETIREMENT_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') && 'bcdc97ef5c566aaa8b32e4d391c083bd8e806034' || contains(github.event.head_commit.message, '[game-raw-capacity-default]') && github.sha || 'cc4e5d0b9753349a004afb92dfeefc06fbde8f41' }}
+      EXPECTED_RETIREMENT_LINUX_SHA: ${{ (contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) && github.sha || 'cc4e5d0b9753349a004afb92dfeefc06fbde8f41' }}
       WBD_W2_REAL_IP_SMOKE: '1'
-      WBD_W3_RAW_TX_AB: ${{ contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') && (matrix.scenario == 'fixed' && 'AB' || 'BA') || '' }}
-      WBD_W3_BOUNDARY: ${{ (contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') || contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[game4-return-boundary]') || (contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed')) && '1' || '0' }}
+      WBD_W3_BOUNDARY: ${{ ((contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) || contains(github.event.head_commit.message, '[game4-return-boundary]') || (contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed')) && '1' || '0' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -666,10 +665,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if test "${{ contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') }}" = true; then
-            run=47680784715; artifact=16000569846; source="$EXPECTED_RETIREMENT_LINUX_SHA"
-            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/146181081052" --jq '.head_sha+" "+.conclusion')" = "$source success"
-          elif test "${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') }}" = true; then
+          if test "${{ (contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) }}" = true; then
             run="$GITHUB_RUN_ID"; source="$GITHUB_SHA"
             artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')"
           elif test "$WBD_RETIREMENT_QUAL" = 1; then
@@ -677,7 +673,7 @@ jobs:
           else
             run=46265376707; artifact=15312585131; source=f3cbdccc9b66d3df109d0374fa2be85946b873ea
           fi
-          if test "${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') }}" != true; then
+          if test "${{ (contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[normal-fec-capacity-default]')) }}" != true; then
             test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source success"
           fi
           [[ "$artifact" =~ ^[0-9]+$ ]]
@@ -836,8 +832,7 @@ jobs:
             $rst=$true
             # Same configured source port for all modes. Original persisted
             # cold tuple ordinal reserves successive lane/retry slots.
-            $lastPort=if($env:WBD_W3_RAW_TX_AB){41126}else{41094}
-            $ports=@(41031..$lastPort | ForEach-Object {[string]$_})
+            $ports=@(41031..41094 | ForEach-Object {[string]$_})
             $appPorts=@('5202')
             New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $guestIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('443') -RemotePorts $ports | Out-Null
             New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort $appPorts | Out-Null
@@ -888,8 +883,14 @@ jobs:
         if: ${{ contains(github.event.head_commit.message, '[w2-retirement]') }}
         shell: pwsh
         run: |
-          python -c 'import json,os; r=json.load(open("h2476-out/client/direct-batch-summary.json")); rows=r["rows"]; pair=os.environ.get("WBD_W3_RAW_TX_AB",""); assert r["order"]==["B"]*(2 if pair else 1) and len(rows)==len(r["order"]); assert not pair or [x["raw_tx_requested"] for x in rows]==[{"A":"default","B":"1048576"}[v] for v in pair]; assert all(x["status"]=="MEASURED_EXACT" and x["identity"]["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"] and x["server_source_sha"]==os.environ["EXPECTED_RETIREMENT_LINUX_SHA"] and x["retired_policy"] and x["new_rust"] and x["stop"] and x["server"]["stop"] for x in rows),rows'
+          python -c 'import json,os; r=json.load(open("h2476-out/client/direct-batch-summary.json")); rows=r["rows"]; assert r["order"]==["B"] and len(rows)==1; x=rows[0]; assert x["status"]=="MEASURED_EXACT" and x["identity"]["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"] and x["server_source_sha"]==os.environ["EXPECTED_RETIREMENT_LINUX_SHA"] and x["retired_policy"] and x["new_rust"] and x["stop"] and x["server"]["stop"],x'
           if($LASTEXITCODE -ne 0){throw 'retirement exact case receipt failed'}
+      - name: Verify actual cold Normal FEC RAW resource readback
+        if: ${{ contains(github.event.head_commit.message, '[normal-fec-capacity-default]') }}
+        shell: pwsh
+        run: |
+          python -c 'import re,pathlib; p=pathlib.Path("h2476-out/server/case-0/server.log"); log=p.read_text(errors="replace"); rows=re.findall(r"V4_PUBLIC_RAW_TX_SOCKET_OPEN role=server mode=normal-fec requested_bytes=1048576 effective_bytes=(\d+)",log); assert len(rows)>=7 and all(int(v)>0 for v in rows),rows; assert "RAW_TX_PRESSURE_BOUNDED_ADAPT role=server" not in log; print("NORMAL_FEC_RAW_CAPACITY_ACTUAL",rows)'
+          if($LASTEXITCODE -ne 0){throw 'cold Normal FEC socket readback absent'}
       - name: Verify actual cold Game RAW resource readback
         if: ${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') }}
         shell: pwsh
@@ -899,7 +900,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ${{ contains(github.event.head_commit.message, '[normal-fec-cold-capacity]') && 'h2779-normal-fec-cold-capacity' || contains(github.event.head_commit.message, '[game-raw-capacity-default]') && 'h2777-game-raw-capacity' || contains(github.event.head_commit.message, '[w2-cold-abi]') && 'h2773-cold-abi' || contains(github.event.head_commit.message, '[game4-return-boundary]') && 'h2767-game4-boundary' || contains(github.event.head_commit.message, '[w2-retirement]') && 'h2763-retirement' || 'h2619-mode' }}-${{ matrix.scenario }}
+          name: ${{ contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && 'h2780-normal-fec-capacity' || contains(github.event.head_commit.message, '[game-raw-capacity-default]') && 'h2777-game-raw-capacity' || contains(github.event.head_commit.message, '[w2-cold-abi]') && 'h2773-cold-abi' || contains(github.event.head_commit.message, '[game4-return-boundary]') && 'h2767-game4-boundary' || contains(github.event.head_commit.message, '[w2-retirement]') && 'h2763-retirement' || 'h2619-mode' }}-${{ matrix.scenario }}
           path: |
             h2442-out/cpu-gate.json
             h2439-out/dual-server-manifest.json

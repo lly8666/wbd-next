@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice retired; Windows real-IP GUI436 PASS; four Game modes scoped exact across H2777/H2778, prior upstream gap not reproduced. Current Fixed/Auto residual downstream 6/10 IDs; H2779 cold resource comparison pending.",
+  "summary": "Linux splice retired; Windows real-IP GUI436 PASS; four Game modes scoped exact. H2779 Fixed/Auto cold capacity both exact vs default 34/19 UDP missing. H2780 direct cold server resource candidate, verification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -18,7 +18,8 @@
     "native-M4": "Normal/Fixed/Auto actual attempt and train8 EDT; Game same-turn logical-ID first copied attempt, no credit for stagger/parity copies",
     "local-ready-GSO": "client on, no join required",
     "--tun-fq-maxrate-mbps": "0",
-    "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting"
+    "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting",
+    "Linux Normal FEC server RAW TX": "H2780 candidate: cold request1MiB per owned socket, actual kernel cap; replaces late server adaptation, client unchanged"
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -42,13 +43,7 @@
     "crates/wbd-engine/src/v4_rust_tcp/windows_direct_owner.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261206-H2777-dual-rust-tcp-CARD-HISTORY.md",
-    "docs/evidence/M0/20261206-H2755-RETIRE-SPLICE-BUILD-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2756-RETIRE-SPLICE-QUALIFICATION.md",
-    "docs/evidence/M0/20261206-H2756-RETIRE-SPLICE-NATIVE-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2757-RETIRE-SPLICE-FIXTURE.md",
-    "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
-    "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json",
+    "docs/devlog/M0/20261207-H2780-dual-rust-tcp-CARD-HISTORY.md",
     "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md",
     "docs/devlog/M0/20261206-H2764-DUAL-RUST-TCP-FEATURE-CARD-HISTORY.md",
@@ -58,100 +53,11 @@
     "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md",
     "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md"
+    "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md",
+    "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md"
   ],
   "verification": [
-    {
-      "platform": "Linux native x86_64/ARM64",
-      "scope": "H2733 ordinary F2Control PASS; added tagged test compile fails in historical RAW probe fixture; full native qualification FAIL, 660s business NOT_RUN",
-      "status": "FAIL",
-      "source_sha": "703b4dd094b4bb1c4b724e56c2f51703cffd395c",
-      "evidence": "docs/evidence/M0/20261204-H2733-AUTO-LONG-CYCLE-RESULT.json"
-    },
-    {
-      "platform": "Windows native build/test",
-      "scope": "H2733 392 TCP and AEAD pass, Auto 6/7; worst-target fixture partial overlaps definite slow loss; release qualification FAIL",
-      "status": "FAIL",
-      "source_sha": "703b4dd094b4bb1c4b724e56c2f51703cffd395c",
-      "evidence": "docs/evidence/M0/20261204-H2733-AUTO-LONG-CYCLE-RESULT.json"
-    },
-    {
-      "platform": "Linux ARM64 native namespaces",
-      "scope": "H2734 original job JSON 4/4 exact TCP and UDP accounting/Stop; first rise +4–8s, both client recovery down absent within240s; no independent ZIP audit",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "6edd4b1b42628a0fc0c8c5442104d6d0de3b437e",
-      "evidence": "docs/evidence/M0/20261205-H2734-AUTO-LONG-CYCLE-RESULT.json"
-    },
-    {
-      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
-      "scope": "H2736 Fixed/Auto GE20 same-host P2/P0 8/8 exact; both-end copied mixed P2, exact TCP and UDP accounting/Stop. Clean and overall FAIL; no performance/default promotion.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "45a2e555ce7f075d669e77c502d4452e6610d9c8",
-      "evidence": "docs/evidence/M0/20261205-H2736-WINDOWS-P2-RESULT.json"
-    },
-    {
-      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
-      "scope": "H2737 16/16 exact same-host original business, SHA256/CRC audited; Fixed clean and Fixed/Auto GE20, isolated 16-slot P2 vs prior P2. No broad performance/default promotion.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "e40baf056281ca9f08db513c767b956b01161677",
-      "evidence": "docs/evidence/M0/20261205-H2737-WINDOWS-P2-SLOT-TUNE-RESULT.json"
-    },
-    {
-      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
-      "scope": "H2738 16/16 exact actual business, four ZIP SHA256/CRC and independent TCP/UDP accounting audited. Direct-source tune Windows CPU +6.4%, rejected. No performance promotion.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "7210bca487d1582deaefb38c9ec0296e1efe2723",
-      "evidence": "docs/evidence/M0/20261205-H2738-WINDOWS-FEC-DIRECT-SOURCE-RESULT.json"
-    },
-    {
-      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
-      "scope": "H2739 16/16 actual business, independently audited business ZIPs and crossed TCP/UDP/Stop. M1 batch isolated Windows CPU +2.7% at capped 50Mbps; no performance promotion.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "08921b16ef4385198e399dcc813fc493fbc41a3d",
-      "evidence": "docs/evidence/M0/20261205-H2739-WINDOWS-FEC-M1-BATCH-RESULT.json"
-    },
-    {
-      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
-      "scope": "H2740 P2-only saturation 11/12 exact; clean C2 actual RX rc3/connection reset/Stop failure; three ZIP SHA256/CRC and TCP/UDP accounting audited. No performance promotion.",
-      "status": "FAIL",
-      "source_sha": "9db22fb4614f64baeefaa50ac435d48699731b00",
-      "evidence": "docs/evidence/M0/20261205-H2740-WINDOWS-P2-SATURATION-RESULT.json"
-    },
-    {
-      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
-      "scope": "H2741 P2-only saturation 10/12; Fixed GE20 C1 TX rc3 and B2 TX rc6, clean/Auto 4/4 each. Native builds pass. No promotion.",
-      "status": "FAIL",
-      "source_sha": "e84971b4457bdddfebe4f68d4958233ab2deee90",
-      "evidence": "docs/evidence/M0/20261205-H2741-WINDOWS-DATAGRAM-AND-SATURATION-RESULT.json"
-    },
-    {
-      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
-      "scope": "H2743 long-gap native unit and Fixed GE20 P2-only saturation 4/4 exact; no throughput/CPU promotion, historical failures remain.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "33ad3d638613d045dee72248f7ebafb395d37804",
-      "evidence": "docs/evidence/M0/20261205-H2743-WINDOWS-GAP-RECOVERY-RESULT.json"
-    },
-    {
-      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
-      "scope": "H2744 same-binary Fixed Strong vs Maximum P2, saturation GE20 exact 4/4; Strong no joint gain, no default promotion.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
-      "evidence": "docs/evidence/M0/20261205-H2744-P2-SATURATION-GRADE-RESULT.json"
-    },
-    {
-      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
-      "scope": "H2750 exact 12/12 same-host per-scene C/B/B/C, clean Fixed P2 down +10.9% throughput/-8.98% combined CPU/GiB, ACK density 49.44→12.16%; GE5 small change; clean upload -1.77%. No full directional, physical or default qualification.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "068970293b66ef15686c367270d42ecd3b5bc01c",
-      "evidence": "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json"
-    },
-    {
-      "platform": "Linux native x86_64/ARM64",
-      "scope": "H2754 16/16 crossed weak bulk, 256/256 exact short echoes and bilateral Stop. 400ms IID1%, current Rust up/down faster in all four same-host comparisons; ARM down short max3.405s vs1.405s, retained limitation.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "068970293b66ef15686c367270d42ecd3b5bc01c",
-      "evidence": "docs/evidence/M0/20261206-H2754-SPLICE-WEAK-RESULT.json"
-    },
     {
       "platform": "Linux native x86_64/ARM64",
       "scope": "H2755 post-retirement build failed in Go test compilation: stale cfg.dualRustTCP references; native business NOT_RUN.",
@@ -214,10 +120,17 @@
       "status": "FAIL",
       "source_sha": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
       "evidence": "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux WSL2 x86_64",
+      "scope": "H2779 same-host Fixed AB/Auto BA cold capacity both exact180s, EAGAIN0 vs237/185; defaults incomplete. No performance/physical qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+      "evidence": "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json"
     }
   ],
   "limitations": [
-    "Earlier limitations retained verbatim in docs/devlog/M0/20261206-H2777-dual-rust-tcp-CARD-HISTORY.md; H2777 scope only, not physical/performance promotion.",
+    "Earlier exact history retained in docs/devlog/M0/20261207-H2780-dual-rust-tcp-CARD-HISTORY.md",
     "H2733 business NOT_RUN; H2734 test-scope/timing corrections only pending. Historical tagged RAW tests not qualified. No global default or physical promotion.",
     "H2735 matched partial evidence 120s interval candidate NOT_RUN; no default/physical/Windows dynamic promotion.",
     "H2736 Windows same-source P0/P2 original native carrier candidate NOT_RUN; NPF and physical qualification separate; defaults and Game unchanged.",

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2777 cold Game server RAW sizing: dual ISA build PASS, Game2 OFF/Fixed and Game4 OFF exact, Game4 Fixed 5 upstream missing; all actual origin returns exact, no RAW rejects. No broad qualification.",
+  "summary": "H2777 cold Game server RAW sizing: dual ISA build PASS, Game2 OFF/Fixed and Game4 OFF exact, Game4 Fixed 5 upstream missing; all actual origin returns exact, no RAW rejects. No broad qualification. H2780 Normal FEC server direct cold RAW sizing candidate; H2779 paired exact delivery benefit.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -16,7 +16,8 @@
     "IPv6": "在owned Linux V4 TUN禁用",
     "--tun-txqlen-packets": "2048（只对本进程原始 Go 新建 Linux V4 TUN 生效；显式 500 回退）",
     "Normal/Game 客户端与服务端 M1 inbox": "128；同一满队列五元组公平准入，H2397已合main",
-    "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting"
+    "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting",
+    "Linux Normal FEC server RAW TX": "H2780 candidate: cold request1MiB per owned socket, actual kernel cap; replaces late server adaptation, client unchanged"
   },
   "usage": {
     "cli": "Linux --raw-interface --local-ip --tun-ipv4 --tun-name；需要CAP_NET_RAW和/dev/net/tun；Linux --tun-txqlen-packets 2048|500：只修改已绑定的自身 TUN H2206 server --raw-interface eth0 --local-ip 0.0.0.0（或省略本参数）从网卡冷解析唯一IPv4；NAT网关TCP443映射需手动配置。多个IPv4要求显式地址，客户端拒绝零地址。",
@@ -49,7 +50,9 @@
     "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md",
     "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md"
+    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md",
+    "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md"
   ],
   "verification": [
     {
@@ -121,6 +124,13 @@
       "status": "FAIL",
       "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
       "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux WSL2 x86_64",
+      "scope": "H2779 same-host Fixed AB/Auto BA cold capacity both exact180s, EAGAIN0 vs237/185; defaults incomplete. No performance/physical qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+      "evidence": "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json"
     }
   ],
   "limitations": [
