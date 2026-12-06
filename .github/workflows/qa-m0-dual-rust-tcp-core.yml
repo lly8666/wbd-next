@@ -3,6 +3,7 @@ on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
     paths:
+      - 'crates/wbd-engine/src/v4_windows_normal_rotation.rs'
       - 'crates/wbd-engine/src/v4_windows_native_dns_direct.rs'
       - 'crates/wbd-engine/src/v4_windows_native_dns_client_tcp.rs'
       - 'crates/wbd-engine/src/v4_windows_native_tcp_direct.rs'

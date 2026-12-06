@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "73d7d88674d1b7dd24baa861a2f5e977f727964e",
+  "run_id": 47656769043,
+  "job_id": 146104905976,
+  "result": "FAIL_RUST_TEST_COMPILE",
+  "first_failure": "E0609 v4_windows_normal_rotation.rs:204 removed field post_ingress_direct_to_rx, two macro-expanded references",
+  "scope": "Go assembly, tests and original client build passed; Rust test binary did not compile; no release artifact. H2761 governance on 044a36f9 run47657000294 PASS. Remove stale aggregation only."
+}

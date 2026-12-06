@@ -53,7 +53,9 @@
     "docs/evidence/M0/20261206-H2758-REAL-IP-DNS-BUILD-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2759-REAL-IP-ASSEMBLY.md",
     "docs/evidence/M0/20261206-H2759-REAL-IP-BUILD-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2760-DNS-TCP-ONLY-ACTOR.md"
+    "docs/devlog/M0/20261206-M0-H2760-DNS-TCP-ONLY-ACTOR.md",
+    "docs/evidence/M0/20261206-H2760-DNS-TCP-ONLY-BUILD-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2762-ROTATION-RETIRED-COUNTER.md"
   ],
   "verification": [
     {
@@ -107,7 +109,14 @@
     },
     {
       "platform": "Windows native",
-      "scope": "H2760 fixes test import, removes inactive business actor/QPC, DNS/TCP qualification pending.",
+      "scope": "H2760 Go assembly/test/client build PASS; Rust compile FAIL E0609: rotation still aggregates removed post_ingress_direct_to_rx. No business qualification.",
+      "status": "FAIL",
+      "source_sha": "73d7d88674d1b7dd24baa861a2f5e977f727964e",
+      "evidence": "docs/evidence/M0/20261206-H2760-DNS-TCP-ONLY-BUILD-RESULT.json"
+    },
+    {
+      "platform": "Windows native",
+      "scope": "H2762 deletes stale rotation aggregation reference; native build/tests and real business pending.",
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null

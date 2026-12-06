@@ -201,7 +201,7 @@ impl NormalRotation{
             self.root.$f.fetch_add(c.$f.load(Ordering::Relaxed),Ordering::Relaxed);
         )*}}
         add!(tx_copied,cipher_outside_lock,rx_delivered,rx_tx_notify_attempts,
-            post_ingress_direct_to_rx,tx_after_rx,rejected,skipped_ipv6,fresh_outer_bytes,
+            tx_after_rx,rejected,skipped_ipv6,fresh_outer_bytes,
             startup_pad_npf_bytes,startup_pad_npf_records,feedback_outer_bytes,
             repair_outer_bytes,repair_uncertain_bytes,pure_ack_outer_bytes,repair_packets);
     }
