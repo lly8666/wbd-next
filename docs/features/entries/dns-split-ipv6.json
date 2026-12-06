@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dns-split-ipv6",
   "name": "中国IP＋域名分流、单DNS和IPv6接线",
-  "summary": "Windows real IPv4 split; H2758 retires live FakeIP DNS publication/state, H2760 removes unreachable kernel business TCP relay and old QPC hooks. DNS/TCP listener and exact reverse NAT retained; native qualification pending.",
+  "summary": "Windows real IPv4 split: live FakeIP producer and legacy kernel business relay retired. H2762 native build PASS, H2763 DNS/lifecycle/Normal real mixed accepted from frozen artifacts; Game4 Fixed mixed Tunnel UDP deficit remains open.",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "main",
@@ -55,7 +55,10 @@
     "docs/evidence/M0/20261206-H2759-REAL-IP-BUILD-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2760-DNS-TCP-ONLY-ACTOR.md",
     "docs/evidence/M0/20261206-H2760-DNS-TCP-ONLY-BUILD-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2762-ROTATION-RETIRED-COUNTER.md"
+    "docs/devlog/M0/20261206-M0-H2762-ROTATION-RETIRED-COUNTER.md",
+    "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json",
+    "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md"
   ],
   "verification": [
     {
@@ -116,10 +119,24 @@
     },
     {
       "platform": "Windows native",
-      "scope": "H2762 deletes stale rotation aggregation reference; native build/tests and real business pending.",
-      "status": "NOT_RUN",
-      "source_sha": null,
-      "evidence": null
+      "scope": "H2762 433 accumulated Rust test executions, Go build, release DLL, independently verified binary manifest and governance PASS.",
+      "status": "BUILD_PASS",
+      "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
+      "evidence": "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json"
+    },
+    {
+      "platform": "WinXDP + WSL2 Linux",
+      "scope": "H2763 DNS 10/10 real A/CNAME/TTL, 14/14 real sockets, lifecycle RST/75 same socket, Normal mixed exact TCP/UDP/DNS and Stop PASS; independent original artifacts. Original CI red due wrong postcheck path.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
+      "evidence": "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"
+    },
+    {
+      "platform": "WinXDP Game4 Fixed + WSL2 Linux",
+      "scope": "H2763 Game4 Fixed TCP/DNS/Direct UDP/Stop complete, actual Tunnel UDP 438/112490 missing; whole mixed exact gate FAIL; no causal regression claim.",
+      "status": "FAIL",
+      "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
+      "evidence": "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"
     }
   ],
   "limitations": [

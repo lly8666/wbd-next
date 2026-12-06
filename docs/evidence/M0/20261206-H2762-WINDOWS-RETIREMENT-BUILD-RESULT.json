@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
+  "run_id": 47658487608,
+  "job_id": 146110354188,
+  "result": "PASS_SCOPED_NATIVE_BUILD",
+  "go_assembly": true,
+  "go_cold_tests": true,
+  "go_client_build": true,
+  "rust_release": true,
+  "rust_test_executions": [
+    394,
+    12,
+    3,
+    3,
+    5,
+    2,
+    1,
+    1,
+    1,
+    8,
+    2,
+    1
+  ],
+  "rust_total_executions": 433,
+  "rust_failed": 0,
+  "governance_run": 47658487577,
+  "governance": "PASS",
+  "artifact": {
+    "id": 15990569824,
+    "sha256": "f709b769d21095926462ee23dc6f47ec6bc86dd4c05bbc197707d68d0d5f8a6b",
+    "crc_ok": true,
+    "independent_manifest_hashes_match": true,
+    "dll_sha256": "a40049efa05c5bb6bf1110b28668ef6a3c7616e132589557767cdce12100d109",
+    "exe_sha256": "eef70388cd08a76709cf69d895effece06b7fb15d36a905a2572f9e9d4f1d4d7",
+    "dll_bytes": 3774464,
+    "exe_bytes": 21450752
+  },
+  "scope": "Rust test execution count includes possible overlapping filters; release and actual source verified. Not physical NIC or performance qualification."
+}

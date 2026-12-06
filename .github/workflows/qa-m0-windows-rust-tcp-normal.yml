@@ -839,7 +839,7 @@ jobs:
         if: ${{ contains(github.event.head_commit.message, '[w2-retirement]') }}
         shell: pwsh
         run: |
-          python -c 'import json,os; r=json.load(open("h2476-out/direct-batch-summary.json")); rows=r["rows"]; assert r["order"]==["B"] and len(rows)==1; x=rows[0]; assert x["status"]=="MEASURED_EXACT" and x["identity"]["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"] and x["server_source_sha"]==os.environ["EXPECTED_RETIREMENT_LINUX_SHA"] and x["retired_policy"] and x["new_rust"] and x["stop"] and x["server"]["stop"],x'
+          python -c 'import json,os; r=json.load(open("h2476-out/client/direct-batch-summary.json")); rows=r["rows"]; assert r["order"]==["B"] and len(rows)==1; x=rows[0]; assert x["status"]=="MEASURED_EXACT" and x["identity"]["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"] and x["server_source_sha"]==os.environ["EXPECTED_RETIREMENT_LINUX_SHA"] and x["retired_policy"] and x["new_rust"] and x["stop"] and x["server"]["stop"],x'
           if($LASTEXITCODE -ne 0){throw 'retirement exact case receipt failed'}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
