@@ -4,23 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2777,
-  "checkpoint_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+  "sequence": 2778,
+  "checkpoint_sha": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2777 direct Game server cold RAW capacity candidate, remove diagnostic probes and qualify all affected Game modes",
+  "current_task": "H2778 accept H2777 three exact Game modes; Game4 Fixed uplink identity plus current Fixed/Auto qualification",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive run47680784715 once; native x86 and ARM actual builds, exact frozen c3006 Windows build qualification, four independent Game2/4 OFF/Fixed 180s real mixed rotation jobs. Verify actual per-lane cold capacity readbacks (kernel cap), app/TUN exact IDs, crossed TCP bytes/SHA/EOF, DNS/echo and bilateral Stop, actual RAW/offer rejects. No matched performance or physical claim. If remaining Game residual locate actual stage before further product change, no buffer sweep, no extra controller. H2776 two paired adjusted arms exact and both default incomplete; historical failure and postcheck mismatch retained. Verify maintenance47680784756 and governance47680784767; no duplicate GUI/Normal or old splice comparison. After scoped acceptance inspect current W2/W3 remaining gates and main registry before integration. No physical deployment.",
+  "next_action": "Receive run47682523969 once; one new native Windows build; exact H2777 Linux x86 successful artifact reuse; three independent jobs Fixed, Auto, Game4 Fixed. Verify source, native unit, actual TCP crossed bytes/hash/EOF, DNS/echo, UDP/app/TUN sets, route cleanup, owned Stop. In Game4 compare exact Wintun read -> offer -> each lane M4 published -> Linux TUN/application. Missing before read means Windows app/OS; absent offer/copy inspect actual sender; all copied inspect path or RX/FEC (not proven from copied). If no gap, no causal fix claim. Remove temporary uplink probe after attribution. No more Linux TX capacity sweep, no duplicate three passed Game modes/GUI/Normal OFF. Check maintenance47682523907/governance47682523940. Before integration inspect remaining W2/W3 gates, no physical claim.",
   "unverified": true,
-  "last_tested_source": "6383e6dd51d47039ec32524bcab4aeca2e5f533a",
+  "last_tested_source": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
   "evidence_refs": [],
   "context_refs": [
     "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
     "docs/evidence/M0/20261206-H2775-GAME4-SOURCE-IDENTITY-AND-GUI-RESULT.json",
     "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md"
+    "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2776 two independently checked original ZIPs and four raw pcaps. AMD AB default missing226->0, RAW36228->0, offer8128->0, tunnel96.23->95.13M, gap47->16ms. Intel BA missing4267->0, RAW41093->0, offer8863->0, tunnel61.77->73.03M, gap282->109ms (SKIPPED_CPU). Both per-lane actual 212992->2097152; all copied IDs delivered, exact TCP/Stop. Not overall perf PASS; original run FAIL. H2777 direct existing cold request 1MiB on each Game server RAW TX (Game2/4), no dynamic controller, Linux client/Normal/FEC-only unchanged. Both identity probes and paired fixture removed; compared to c3006 production diff only 10 lines in v4_game_public_kernel.rs, restored Windows source exact and reuse accepted frozen artifact. Feature card histories preserved. Dual ISA/four-mode run in progress; H2775 GUI436 PASS, W2/W3/physical remain open."
+  "partial_summary": "H2777 x86/ARM native builds PASS, original four-mode run FAIL with three exact business passes (Game2 OFF/Fixed and Game4 OFF). Four original ZIP hashes/CRC and raw TUN pcaps independently audited. All actual Linux server RAW2MiB per lane and RAW/offer rejects0. Game4 Fixed only five IDs23639–23643 absent before Linux TUN up; origin/TUN down/app identical112486, all actual returns exact. All eight TCP hashes/EOF, DNS10/echo14/routes7, both Stop pass. All CPU gates SKIPPED_CPU; no performance qualification. Preserve H2777 direct sizing. H2778 temporary Windows probe exact Wintun read/offer/M4 published IDs, no product behavior change. Reuse accepted H2777 Linux x86 build, one Windows build and three independent remaining modes. Old GUI436 and splice results accepted scope; no main/physical promotion."
 }
