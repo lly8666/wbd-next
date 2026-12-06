@@ -6,11 +6,13 @@ ROOTS={k:pathlib.Path("bundles",k).resolve() for k in ("A","B")}
 SOURCES={"A":"26b11e2da236e909b73f461964c52d5a86d42dca","B":"86e3ec30010a59cbb60539b902cb96dc21e04d6a"}
 COMPARE=os.environ.get("DUAL_TCP_COMPARE","splice")
 ARCH=os.environ.get("DUAL_TCP_ARCH","x86_64")
+CURRENT_SPLICE=os.environ.get("DUAL_TCP_CURRENT_SPLICE")=="1"
+MTU=1460 if CURRENT_SPLICE or COMPARE!="c-splice" else 1160
 CC="cubic" if COMPARE=="cubic-splice" else "bbr"
 if COMPARE=="toolchain":
     SOURCES={k:os.environ["GITHUB_SHA"] for k in ROOTS}
 elif COMPARE=="c-splice":
-    SOURCES["B"]="12b17ccfd4dc3354fa7dddecd0450bd1552cc540"
+    SOURCES["B"]="068970293b66ef15686c367270d42ecd3b5bc01c" if CURRENT_SPLICE else "12b17ccfd4dc3354fa7dddecd0450bd1552cc540"
 elif COMPARE=="cubic-splice":
     SOURCES["B"]=os.environ["GITHUB_SHA"]
 elif COMPARE=="bbr-splice":
@@ -111,7 +113,7 @@ def manifest(k):
     for name in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
         assert hashlib.sha256((root/name).read_bytes()).hexdigest()==m["sha256"][name]
     digest=hashlib.sha256((root/"manifest.json").read_bytes()).hexdigest()
-    if COMPARE=="c-splice":assert digest=={"A":"eee5c3b559e4d61c4acb880b32fd845f2fdf82eb6e314c3b64694a1241aa45c4","B":"03801dfeffc36d8a7615b2b63b02920a1c12c73c0b1384a446c2d6497bd45241"}[k]
+    if COMPARE=="c-splice" and not CURRENT_SPLICE:assert digest=={"A":"eee5c3b559e4d61c4acb880b32fd845f2fdf82eb6e314c3b64694a1241aa45c4","B":"03801dfeffc36d8a7615b2b63b02920a1c12c73c0b1384a446c2d6497bd45241"}[k]
     return {"manifest":m,"manifest_sha256":digest}
 
 def leg(i,k):
@@ -119,14 +121,14 @@ def leg(i,k):
     root=ROOTS[k];port=5300+i;server=client=app=profile=None
     splice=(k=="A" and COMPARE in ("splice","cubic-splice","bbr-splice","ack-splice","c-splice"))
     common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",O/"route-key.hex",
-            "--mode","normal","--outer-repair","on","--outer-mtu","1160" if COMPARE=="c-splice" else "1460"]
+            "--mode","normal","--outer-repair","on","--outer-mtu",str(MTU)]
     server_flags=["--tcp-proxy-cc",CC,"--tcp-proxy-port","46180"] if splice else ["--dual-rust-tcp"]
     client_flags=[] if splice else ["--dual-rust-tcp"]
     begin=time.monotonic_ns()
     try:
         if COMPARE=="c-splice":shape(False)
-        b_env=["WBD_M0_ACK_PROBE=2","WBD_M0_RX_PACKET_STATS=1"] if COMPARE=="c-splice" and k=="B" else []
-        server=spawn(S,d/"server.log","env",*b_env,*(["WBD_M0_NATIVE_FEEDBACK=service"] if b_env else []),"LD_LIBRARY_PATH="+str(root),root/"wbd-v4-server",
+        b_env=(["WBD_M0_ACK_PROBE=2"] if CURRENT_SPLICE else ["WBD_M0_ACK_PROBE=2","WBD_M0_RX_PACKET_STATS=1"]) if COMPARE=="c-splice" and k=="B" else []
+        server=spawn(S,d/"server.log","env",*b_env,*(["WBD_M0_NATIVE_FEEDBACK=service"] if b_env and not CURRENT_SPLICE else []),"LD_LIBRARY_PATH="+str(root),root/"wbd-v4-server",
             "--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443",
             "--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",O/"users.json",
             "--lease-pool","10.66.0.128/25","--tls-cert",O/"cert.pem","--tls-key",O/"key.pem",*common,*server_flags)
@@ -185,6 +187,15 @@ def leg(i,k):
         if COMPARE=="c-splice":
             row.update(app_hash_match=True,eof=True,sha256=data["sha256"],first_data_from_connect_seconds=data["first_data_from_connect_seconds"],application_result=data,origin_result=origin)
         snap(d/"after-netem.json")
+        if CURRENT_SPLICE:
+            before=json.loads((d/"before-netem.json").read_text());after=json.loads((d/"after-netem.json").read_text())
+            row["netem_delta"]={}
+            for dev in ("rc0","rs0"):
+                x=next(q for q in before[dev] if q["kind"]=="netem");y=next(q for q in after[dev] if q["kind"]=="netem")
+                assert abs(x["options"]["delay"]["delay"]-.2)<1e-8 and abs(y["options"]["delay"]["delay"]-.2)<1e-8
+                row["netem_delta"][dev]={f:int(y[f])-int(x[f]) for f in ("bytes","packets","drops")}
+                assert row["netem_delta"][dev]["packets"]>0 and row["netem_delta"][dev]["drops"]==0
+            row["endpoint_cpu_s_per_gib"]=row["server_cpu_s_per_gib"]+row["client_cpu_s_per_gib"]
         if COMPARE=="c-splice" and k=="B":
             deadline=time.monotonic()+15
             while time.monotonic()<deadline:
@@ -209,7 +220,7 @@ def leg(i,k):
             if COMPARE=="c-splice":
                 si=[l for l in sl.splitlines() if "WBD_M0_TCP_INFO " in l and "leg=server-middle " in l]
                 ci=[l for l in cl.splitlines() if "WBD_M0_TCP_INFO " in l and "leg=client-middle " in l]
-                assert si and ci and all(" native_feedback_mode=2 " in l and " ack3=false " in l and 'congestion: "bbr1"' in l for l in si) and all(" native_feedback_mode=0 " in l and " ack3=false " in l for l in ci)
+                assert si and ci and all((" native_feedback_mode=0 " if CURRENT_SPLICE else " native_feedback_mode=2 ") in l and " ack3=false " in l and 'congestion: "bbr1"' in l for l in si) and all(" native_feedback_mode=0 " in l and " ack3=false " in l for l in ci)
                 bulk={}
                 for l in si:
                     fields={k:int(m.group(1)) for k in ("bytes_sent","bytes_retrans","timeouts") if (m:=re.search(r"\b"+k+r": (\d+)\b",l))}
@@ -253,7 +264,7 @@ try:
     assert all(a["end_monotonic_ns"]<=b["start_monotonic_ns"] for a,b in zip(rows,rows[1:]))
     fields=("mbps","server_cpu_s_per_gib","client_cpu_s_per_gib","host_cpu_s_per_gib")
     means={k:{f:statistics.mean(r[f] for r in rows if r["leg"]==k) for f in fields} for k in ROOTS}
-    save(O/"summary.json",{"status":"DIAGNOSTIC_ONLY" if COMPARE=="profile" else "MEASURED_NOT_PROMOTED","comparison":COMPARE,"scenario":"clean-1stream-download-1GiB-600M-offer" if COMPARE=="c-splice" else "clean-1stream-download-25s","order":ORDER,"loss_pct":LOSS,"added_rtt_ms":2*DELAY,"outer_mtu":1160 if COMPARE=="c-splice" else 1460,"outer_repair":"on","seed":0,"source_sha":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"rows":rows,"means":means,"builds":MANIFESTS})
+    save(O/"summary.json",{"status":"DIAGNOSTIC_ONLY" if COMPARE=="profile" else "MEASURED_NOT_PROMOTED","comparison":COMPARE,"scenario":"clean-1stream-download-1GiB-600M-offer" if COMPARE=="c-splice" else "clean-1stream-download-25s","order":ORDER,"loss_pct":LOSS,"added_rtt_ms":2*DELAY,"outer_mtu":MTU,"current_splice":CURRENT_SPLICE,"outer_repair":"on","seed":0,"source_sha":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"rows":rows,"means":means,"builds":MANIFESTS})
 finally:
     for name in ("route-key.hex","users.json","key.pem","cert.pem"):(O/name).unlink(missing_ok=True)
     for n in reversed(N):subprocess.run(["ip","netns","del",n],check=False)
