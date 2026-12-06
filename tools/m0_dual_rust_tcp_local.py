@@ -192,7 +192,7 @@ def functional():
     server=client=app=None
     port=5300
     common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",O/"route-key.hex",
-        "--mode","normal","--outer-repair","on","--outer-mtu","1460","--dual-rust-tcp"]
+        "--mode","normal","--outer-repair","on","--outer-mtu","1460"]
     try:
         server=spawn(S,d/"server.log","env","LD_LIBRARY_PATH="+str(ROOT),ROOT/"wbd-v4-server",
             "--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443",

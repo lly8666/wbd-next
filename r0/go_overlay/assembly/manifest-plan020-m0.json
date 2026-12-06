@@ -1854,7 +1854,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "ffd440ba0b4a8df774e56d42438788c96cfa69ad"
+      "result_blob": "0cd505dc5e84f235c45d26df550e86bb6130c7b3"
     },
     {
       "kind": "replace",
@@ -2186,12 +2186,6 @@
           "replace": "   if recovery && observed!=guid {continue}\n   hit:=observed==guid || row.IfIndex==id.WintunIndex ||"
         }
       ]
-    },
-    {
-      "kind": "create",
-      "path": "internal/v4productcli/tcp_splice_linux.go",
-      "overlay_path": "r0/go_overlay/internal/v4productcli/tcp_splice_linux.go",
-      "result_blob": "3c3469cea5d894a458236c690710377158048b7a"
     },
     {
       "kind": "replace",

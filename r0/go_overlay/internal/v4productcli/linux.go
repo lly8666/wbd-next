@@ -130,9 +130,6 @@ type config struct{
     // Transient generation safety: a pending new-path TLS session cannot
     // mutate an active generation's authenticated inner IPv4 address.
     leaseMustStay bool
-    dualRustTCP bool // default paired Rust TCP; old Normal comparison is explicit
-    tcpProxyCC string // empty keeps original NAT
-    tcpProxyPort int
     tunFqMaxrateMbps int
     tunTxQLenPackets int
 }
@@ -231,13 +228,11 @@ func parse(role string,args []string)(config,error){
     outerMTU:=flags.Int("outer-mtu",1460,"outer complete IPv4 IP-packet MTU in bytes (576..1500, no L2); inner TUN MTU automatic/read-only")
     rotateInterval:=flags.Duration("rotation-interval",0,"client: cold authenticated lane/group rotation on unchanged physical network (e.g. 5m); 0 disables")
     rotateJitter:=flags.Duration("rotation-jitter",0,"client: bounded random ±jitter for each rotation (e.g. 3s with --rotation-interval 18s); 0 preserves exact interval")
-    dualTCP:=flags.Bool("dual-rust-tcp",true,"native Rust TCP default; false only for explicit historical non-Game comparison")
-    proxyCC:=flags.String("tcp-proxy-cc","","server-only transparent TCP splice; kernel CC name, empty keeps NAT")
-    proxyPort:=flags.Int("tcp-proxy-port",46180,"server-only transparent listener port")
+    dualTCP:=flags.Bool("dual-rust-tcp",true,"native Rust TCP (always enabled)")
     tunFqRate:=flags.Int("tun-fq-maxrate-mbps",0,"owned Linux TUN per-flow fq maxrate Mbps: default 0 (H2586); 600 historical comparison")
     tunTxQLen:=flags.Int("tun-txqlen-packets",2048,"owned original Linux TUN TX queue: 2048 bounded default, 500 explicit rollback")
     if err:=flags.Parse(args);err!=nil{return c,err}
-    if *proxyCC!="" {if role!="server"||*proxyPort<1024||*proxyPort>65535||len(*proxyCC)>15{return c,fmt.Errorf("invalid server TCP proxy configuration")}; c.tcpProxyCC=*proxyCC; c.tcpProxyPort=*proxyPort}
+    if !*dualTCP{return c,fmt.Errorf("legacy TCP path retired; native Rust TCP is required")}
     modeGiven,autoGiven:=false,false
     flags.Visit(func(f *flag.Flag){if f.Name=="mode"{modeGiven=true};if f.Name=="auto-ip"{autoGiven=true}})
     if role=="server"&&*manualLease!=""&&!modeGiven{*mode="normal"}
@@ -511,8 +506,6 @@ func parse(role string,args []string)(config,error){
             return c,fmt.Errorf("server tun-ipv4 must route the whole client pool but reserve its own IP outside the pool")
         }
     }
-    // The mode only selects the carrier. Game cannot select a legacy TCP path.
-    c.dualRustTCP=*dualTCP||c.gameLanes!=0
     return c,nil
 }
 func runIP(args ...string)error{
@@ -900,17 +893,12 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     cfg.management=management
     // Native owner already requires the original authenticated shared /32.
     // Validate the selected actual launch topology, not unrelated parse-only tests.
-    if cfg.dualRustTCP && (cfg.tcpProxyCC!="" || (role=="client"&&!cfg.autoIP) ||
-        (role=="server"&&!cfg.leasePool.IsValid()&&!cfg.manualClientLease4.IsValid()&&len(cfg.manualClientLeases4)==0)){
-        return fmt.Errorf("default Rust TCP requires client auto-IP, server verified lease routing; old TCP splice is not a native TCP path")
+    if (role=="client"&&!cfg.autoIP) ||
+        (role=="server"&&!cfg.leasePool.IsValid()&&!cfg.manualClientLease4.IsValid()&&len(cfg.manualClientLeases4)==0){
+        return fmt.Errorf("Rust TCP requires client auto-IP and server verified lease routing")
     }
-    // One process-scoped cold selection; no per-packet Go calls.
-    if cfg.dualRustTCP {
-        if err=os.Setenv("WBD_M0_DUAL_RUST_TCP","1");err!=nil{return err}
-        log.Printf("WBD_DUAL_RUST_TCP_SELECTED role=%s paired=1",role)
-    } else {
-        if err=os.Unsetenv("WBD_M0_DUAL_RUST_TCP");err!=nil{return err}
-    }
+    if err=os.Setenv("WBD_M0_DUAL_RUST_TCP","1");err!=nil{return err}
+    log.Printf("WBD_DUAL_RUST_TCP_SELECTED role=%s paired=1",role)
     iface,err:=net.InterfaceByName(cfg.rawInterface)
     if err!=nil{return err}
     if role=="server"&&cfg.localIP.IsUnspecified(){
@@ -942,7 +930,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         uint16(publicMSS),0,cfg.fecMode,cfg.gameLanes!=0,cfg.gameFecEnabled)
     if err!=nil{return err}
     log.Printf("V4_PUBLIC_MTU_PREPARE role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d record_offer=%d tun_planned=%d",cfg.role,cfg.outerMTU,iface.MTU,publicMSS,cfg.recordLimit,cfg.innerMTU)
-    localGSO:=(cfg.dualRustTCP||cfg.gameLanes!=0)&&role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
+    localGSO:=role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
     tun,err:=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO)
     if err!=nil{return err}
     // The Go cold lifetime owns TUN; each Rust generation Stop joins and
@@ -955,7 +943,6 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         nat,e:=installOwnedServerMasquerade(cfg,linuxMasqueradeCommand)
         if e!=nil{return e}
         defer func(){retErr=errors.Join(retErr,nat.Close())}()
-        if cfg.tcpProxyCC!=""{ proxy,e:=startOwnedTCPSplice(cfg); if e!=nil{return e}; defer func(){retErr=errors.Join(retErr,proxy.Close())}() }
     }
     if err=setOwnedTunTxQueue(tun.name,cfg.tunTxQLenPackets);err!=nil{return err}
     log.Printf("V4_PUBLIC_TUN_TXQLEN role=%s interface=%s packets=%d readback=REAL_ORIGINAL_LINUX_TUN",cfg.role,tun.name,cfg.tunTxQLenPackets)

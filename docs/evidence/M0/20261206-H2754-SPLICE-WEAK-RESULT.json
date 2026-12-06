@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "bc09062a5f098c4b971fc2620e1acbc33c270034",
+  "product_source": "068970293b66ef15686c367270d42ecd3b5bc01c",
+  "baseline_source": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "run_id": 47635382469,
+  "result": "SCOPED_16_OF_16_BULK_256_OF_256_SHORT_EXACT_WEAK_DIRECTIONAL_ADVANTAGE",
+  "scope": "Independently downloaded original four business ZIPs, verified API SHA256/CRC, summary equals all case result.json, raw last app/origin/small-client/small-origin JSON equals receipts, actual bulk crossed byte/hash/EOF/errors, sixteen distinct short identities per case, bilateral original shared TUN Stop/reader_joined. Job exact native manifest verification, no separate binary bundle redownload. Actual 400ms, IID1% qdisc observed ~0.947–1.082%, 75s bulk and 16 short 4KiB echoes, same-host ABBA/BAAB per ISA/direction. Different offered load from old weak behavior, not identical wire throughput; no physical extrapolation. Max small latency outlier ARM download new3.405s vs old1.405s, user chooses retirement; retain as new architecture issue.",
+  "columns": [
+    "arm",
+    "business_mbps",
+    "endpoint_cpu_s_per_gib",
+    "host_cpu_s_per_gib",
+    "small_median_s",
+    "small_max_s",
+    "rc0_loss_pct",
+    "rs0_loss_pct"
+  ],
+  "artifacts": [
+    {
+      "id": 15980894372,
+      "isa": "x86_64",
+      "direction": "down",
+      "sha256": "f7bc57d6bc05c267606c33f53fe99364a27ad9237ece41a680935f25ee8bd804",
+      "rows": [
+        [
+          "A",
+          5.441,
+          73.328,
+          96.284,
+          0.8012,
+          2.7648,
+          0.947,
+          1.019
+        ],
+        [
+          "B",
+          64.778,
+          39.222,
+          46.72,
+          0.80116,
+          2.204,
+          0.998,
+          1.01
+        ],
+        [
+          "B",
+          225.442,
+          28.354,
+          34.602,
+          0.80215,
+          1.311,
+          1.009,
+          1.016
+        ],
+        [
+          "A",
+          5.7,
+          72.998,
+          100.575,
+          0.80122,
+          1.3098,
+          0.966,
+          1.026
+        ]
+      ],
+      "means": {
+        "A": [
+          5.571,
+          73.163,
+          98.429
+        ],
+        "B": [
+          145.11,
+          33.788,
+          40.661
+        ]
+      }
+    },
+    {
+      "id": 15981597293,
+      "isa": "x86_64",
+      "direction": "up",
+      "sha256": "8617edcdbc73f3859cdb2ec9e2774eb8b1ba2a126c28748cf7f3404ec2c552db",
+      "rows": [
+        [
+          "B",
+          117.981,
+          37.362,
+          44.894,
+          0.80118,
+          0.80279,
+          1.017,
+          0.977
+        ],
+        [
+          "A",
+          41.039,
+          32.274,
+          42.726,
+          0.80116,
+          2.2496,
+          0.968,
+          1.006
+        ],
+        [
+          "A",
+          29.674,
+          37.938,
+          49.376,
+          0.80122,
+          2.2184,
+          1.082,
+          1.017
+        ],
+        [
+          "B",
+          108.955,
+          39.873,
+          48.895,
+          0.80115,
+          1.3023,
+          1.081,
+          1.002
+        ]
+      ],
+      "means": {
+        "A": [
+          35.356,
+          35.106,
+          46.051
+        ],
+        "B": [
+          113.468,
+          38.617,
+          46.894
+        ]
+      }
+    },
+    {
+      "id": 15980904436,
+      "isa": "aarch64",
+      "direction": "down",
+      "sha256": "da9817349cbb6a8fa2ae02e4beca48eee433cb036794b1c9360120749308fea4",
+      "rows": [
+        [
+          "B",
+          144.083,
+          25.634,
+          31.329,
+          0.80145,
+          1.3015,
+          0.992,
+          0.974
+        ],
+        [
+          "A",
+          5.515,
+          62.995,
+          95.495,
+          0.80124,
+          1.3071,
+          1.015,
+          1.007
+        ],
+        [
+          "A",
+          5.723,
+          59.758,
+          85.614,
+          0.80135,
+          1.4047,
+          1.002,
+          1.01
+        ],
+        [
+          "B",
+          231.574,
+          20.354,
+          24.48,
+          0.80132,
+          3.4048,
+          0.99,
+          0.967
+        ]
+      ],
+      "means": {
+        "A": [
+          5.619,
+          61.376,
+          90.554
+        ],
+        "B": [
+          187.828,
+          22.994,
+          27.905
+        ]
+      }
+    },
+    {
+      "id": 15982006034,
+      "isa": "aarch64",
+      "direction": "up",
+      "sha256": "ba0bed0cda1e46e802113ccacfc557e534eaacd655a64f5fbb9a8a9aa787b25b",
+      "rows": [
+        [
+          "A",
+          46.067,
+          26.872,
+          36.339,
+          0.80141,
+          2.2625,
+          1.005,
+          1.022
+        ],
+        [
+          "B",
+          213.547,
+          27.145,
+          32.341,
+          0.80145,
+          1.2018,
+          0.996,
+          0.998
+        ],
+        [
+          "B",
+          144.735,
+          29.704,
+          35.859,
+          0.80142,
+          1.2301,
+          1.022,
+          0.984
+        ],
+        [
+          "A",
+          29.072,
+          33.704,
+          45.058,
+          0.80139,
+          2.2466,
+          1.065,
+          1.01
+        ]
+      ],
+      "means": {
+        "A": [
+          37.569,
+          30.288,
+          40.698
+        ],
+        "B": [
+          179.141,
+          28.425,
+          34.1
+        ]
+      }
+    }
+  ],
+  "means_columns": [
+    "business_mbps",
+    "endpoint_cpu_s_per_gib",
+    "host_cpu_s_per_gib"
+  ],
+  "decision": "H2753 clean both ISA ~90% throughput with lower CPU, H2754 weak delivered much more on current Rust all four directions, 16/16 exact and 256/256 small exact. User explicitly asks rapid retirement now and primary bottleneck thereafter; select single public Rust path, do not defer on isolated tail. x86 up CPU/GiB +10.0% approximate; ARM down tail, residual service throughput variation remain, not broad all-mode/physical claims."
+}

@@ -2,28 +2,27 @@
   "schema_version": 1,
   "id": "linux-tcp-splice-proxy",
   "name": "Linux TCP splice transparent acceleration",
-  "summary": "Opt-in TCP split at Linux TUN egress with native splice and selectable tunnel-side kernel CC.",
+  "summary": "Historical original Linux business TCP splice; removed from dual-Rust workstream by H2755. Independent original splice branch and immutable evidence remain.",
   "owner": "M0",
-  "stage": "experimental",
+  "stage": "retired",
   "development_branch": "experiment/m0-linux-tcp-splice",
   "available_on": [
     "experiment/m0-linux-tcp-splice"
   ],
-  "defaults": {
-    "tcp-proxy-cc": "",
-    "tcp-proxy-port": 46180
-  },
+  "defaults": {},
   "usage": {
-    "cli": "wbd-v4-server --tcp-proxy-cc bbr --tcp-proxy-port 46180 (omit cc for original NAT)",
-    "config": "Experimental server CLI only",
+    "cli": "Retired on experiment/m0-dual-rust-tcp; --tcp-proxy-cc and --tcp-proxy-port removed. Use native Rust TCP.",
+    "config": "No old proxy configuration on replacement branch.",
     "gui": "Not applicable"
   },
   "code_refs": [
-    "crates/wbd-engine/src/v4_linux_tcp_splice.rs",
-    "r0/go_overlay/internal/v4productcli/tcp_splice_linux.go"
+    "https://github.com/lly8666/wbd-next/blob/4344657320c80d39612fb80dd34f6d6b945709d2/crates/wbd-engine/src/v4_linux_tcp_splice.rs",
+    "https://github.com/lly8666/wbd-next/blob/4344657320c80d39612fb80dd34f6d6b945709d2/r0/go_overlay/internal/v4productcli/tcp_splice_linux.go"
   ],
   "doc_refs": [
-    "docs/decisions/M0-LINUX-TCP-SPLICE-20261125.md"
+    "docs/decisions/M0-LINUX-TCP-SPLICE-20261125.md",
+    "docs/evidence/M0/20261206-H2754-SPLICE-WEAK-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2755-RETIRE-LINUX-SPLICE.md"
   ],
   "verification": [
     {
@@ -37,7 +36,8 @@
   "limitations": [
     "IPv4 forwarded TCP only; local server services and UDP unchanged",
     "End-to-end TCP acknowledgement becomes two real TCP segments",
-    "No custom CC algorithm implemented; old-kernel and physical paths not verified"
+    "No custom CC algorithm implemented; old-kernel and physical paths not verified",
+    "H2753 clean native parity and H2754 real weak directional results support replacement. User explicitly prioritizes rapid retirement over further pre-removal performance matrices. H2755 post-removal verification NOT_RUN; no main promotion. Historical experiment/m0-linux-tcp-splice remains independent and unmodified."
   ],
   "promotion": null
 }

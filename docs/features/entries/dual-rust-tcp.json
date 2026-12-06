@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "P2 retained. H2743 long-gap regression PASS; H2744 grade contrast exact 4/4, no Strong joint gain. H2746 12/12 native product download exact; bare reference failed. H2747 serial owner CPU sampling NOT_RUN.",
+  "summary": "H2755 removes old Linux business splice and public legacy TCP selection; current Rust default retained. H2753 clean scoped parity and H2754 weak directional throughput gains; post-delete native qualification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -10,7 +10,7 @@
     "experiment/m0-dual-rust-tcp"
   ],
   "defaults": {
-    "--dual-rust-tcp": "true; mandatory Game; existing false only explicit non-Game comparison",
+    "--dual-rust-tcp": "always enabled; explicit true remains accepted, false rejected as retired",
     "middle-cc": "BBR1; initial 600Mbps model seed; 500Mbps native pacing ceiling per Middle flow",
     "local-cc": "CUBIC",
     "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit; native feedback mode0 both Middle endpoints (existing service lab override); both Linux endpoints bounded ingress-first",
@@ -20,7 +20,7 @@
     "--tun-fq-maxrate-mbps": "0"
   },
   "usage": {
-    "cli": "Linux client auto-IP, server verified lease routing. Default Rust TCP in Normal/fec-fixed/fec-auto/game2/game4 and shared server; no --dual-rust-tcp flag needed. Existing false only explicit historical non-Game comparisons.",
+    "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
     "config": "H2649 candidate common Middle profile and 500M ceiling; historical explicit lab overrides retained; no new product flags. Original MTU1460, no outer change.",
     "gui": "Not exposed"
   },
@@ -66,7 +66,9 @@
     "docs/evidence/M0/20261205-H2744-P2-SATURATION-GRADE-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2745-DOWNLINK-CAPACITY-SEPARATION.md",
     "docs/evidence/M0/20261206-H2746-NATIVE-DOWNLINK-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2747-DOWNLINK-SERIAL-OWNER-PROFILE.md"
+    "docs/devlog/M0/20261206-M0-H2747-DOWNLINK-SERIAL-OWNER-PROFILE.md",
+    "docs/evidence/M0/20261206-H2754-SPLICE-WEAK-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2755-RETIRE-LINUX-SPLICE.md"
   ],
   "verification": [
     {
@@ -208,6 +210,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "068970293b66ef15686c367270d42ecd3b5bc01c",
       "evidence": "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json"
+    },
+    {
+      "platform": "Linux native x86_64/ARM64",
+      "scope": "H2754 16/16 crossed weak bulk, 256/256 exact short echoes and bilateral Stop. 400ms IID1%, current Rust up/down faster in all four same-host comparisons; ARM down short max3.405s vs1.405s, retained limitation.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "068970293b66ef15686c367270d42ecd3b5bc01c",
+      "evidence": "docs/evidence/M0/20261206-H2754-SPLICE-WEAK-RESULT.json"
+    },
+    {
+      "platform": "Linux native x86_64/ARM64",
+      "scope": "H2755 actual post-retirement native build and Normal default/Fixed Maximum representative business; pending",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
     }
   ],
   "limitations": [
@@ -218,7 +234,8 @@
     "H2736 Windows same-source P0/P2 original native carrier candidate NOT_RUN; NPF and physical qualification separate; defaults and Game unchanged.",
     "Older exact verification and limitations archived at docs/devlog/M0/20261205-H2737-FEATURE-CARD-HISTORY.md",
     "P2 retained by user; H2740 saturated P2-only comparison NOT_RUN. Physical, NPF, Game, rotation, long-cycle Auto and product default remain separate.",
-    "H2750 Windows existing ready FIFO same-flow DATA relay-read grouping candidate, exact product source 068970293b66ef15686c367270d42ecd3b5bc01c, native run47619173231 pending. No wire/default changes; initial Fixed P2 clean/GE5 download and clean upload only; Normal OFF, Game, NPF, physical and wider qualification remain NOT_RUN for this change."
+    "H2750 Windows existing ready FIFO same-flow DATA relay-read grouping candidate, exact product source 068970293b66ef15686c367270d42ecd3b5bc01c, native run47619173231 pending. No wire/default changes; initial Fixed P2 clean/GE5 download and clean upload only; Normal OFF, Game, NPF, physical and wider qualification remain NOT_RUN for this change.",
+    "H2755 removes old Linux business splice implementation and CLI, no public false selection. Existing lower-level non-product test/handoff branches and historical frozen fixture code not represented as retired product. No whole-package or physical promotion."
   ],
   "promotion": null
 }
