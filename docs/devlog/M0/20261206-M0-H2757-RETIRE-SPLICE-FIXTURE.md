@@ -6,6 +6,8 @@ Use existing WBD_M0_ACK_PROBE=2 only in retirement Normal test to enable its req
 
 Parallel caller inventory: Windows single-lane start_native and Game start_game_native both select_rust_direct; production Go m0Plan029RealIPCold sets policy_flags=0 and journal empty. NativeSplitWorker still contains old FakeAllocator/FakeJournal and dispatch to old NativeTcpActor.direct, but actual NativeTcpActor DNS/TCP listener, dns_nat, ClientDnsTcp and internal tunnel DNS source port tracking remain live. Remove old business NAT/relay and FakeIP producer/consumer chain, not DNS/TCP service, raw faketcp/TLS cold code or shared physical socket/UDP. No Windows code change in this fixture SOURCE. No old splice comparison, no main merge/physical deployment.
 
+H2757 SOURCE governance run47654052338 FAIL: feature card exceeded existing 16KiB bound after retaining history. Compact JSON formatting only; all fields/verification history preserved. No native retrigger; actual run47654052381 remains source cc4e5d0b.
+
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"H2756 raw post-delete Normal/native evidence with real fixture failure retained; H2757 uses existing research probe for the selected fixture and requalifies unchanged product."}
 ```
