@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2766,
-  "checkpoint_sha": "98ee90ee10c8e942f02f3794e83cb69c201e0f5d",
+  "sequence": 2768,
+  "checkpoint_sha": "7d50d1b89b615993debc15ca0f6931443aa145b5",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2764 accept frozen Windows scoped retirement evidence; Game4 Fixed residual UDP and remaining FakeIP probe/ABI cleanup",
+  "current_task": "H2768 native qualification of FakeIP module retirement; H2767 exact frozen Game4 return identity",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "No rerun of accepted DNS/lifecycle/Normal. Game4 Fixed 438 return UDP deficit: origin saw all, Windows XDP reported zero drops, server queue_full_drops zero, server raw TX backpressure present; counters are not packet identities. Reuse existing boundary fixture for only Game4 Fixed to discriminate source admission/copy vs post-decode delivery; H2698 ready-copy candidate rejected, do not repeat. Dead FakeIP probe/module/ABI retirement separate. Physical and explicit main delta open.",
+  "next_action": "Accept H2767 run47661004793 exact frozen Windows e29e65cd / Linux cc4e5d0b; compare origin/TUN/client sequence sets and capture loss, do not infer unobserved boundary. Accept H2768 native run47661237145 exact source 7d50d1b8, governance run47661237160. Fix actual defects only; remaining cold ABI/Go config/GUI and retired fixtures must be removed coherently, preserving current DNS/TCP listener and real-IP behavior. No repeat of accepted earlier scopes, no outer wire/TLS/HOL change, no new defense. Main integration only explicit validated delta.",
   "unverified": true,
   "last_tested_source": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
   "evidence_refs": [],
@@ -19,10 +19,10 @@
     "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
     "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json",
     "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md",
-    "docs/devlog/M0/20261206-M0-H2765-CATALOG-HISTORY.md",
-    "docs/devlog/M0/20261206-M0-H2766-GAME4-RETURN-BOUNDARY.md"
+    "docs/devlog/M0/20261206-M0-H2766-GAME4-RETURN-BOUNDARY.md",
+    "docs/devlog/M0/20261206-M0-H2767-GAME4-FROZEN-RETURN-IDENTITY.md",
+    "docs/devlog/M0/20261206-M0-H2768-FAKEIP-MODULE-RETIREMENT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2757 Linux x86_64/ARM64 scoped retirement PASS. H2762 Windows native source e29e65cd: 433 accumulated Rust test passes, Go/ISA-L release and exact ZIP + binary SHA256 verified; governance PASS. H2763 harness b5904590 frozen Windows/Linux real business: DNS 10/10 and 14 real sockets, lifecycle 75 same socket 2 MBB, Normal 180s mixed TCP exact 5.626GB, both UDP112501/112501, DNS and 6 MBB, bilateral Stop, route absence PASS; original postcheck path FAIL independently adjudicated; path corrected H2764. Game4 Fixed TCP 125.003/107.568 Mbps exact, DNS/Direct UDP/Stop PASS, Tunnel UDP return 438/112490 missing, incomplete. No causality claim. Historical pure FakeIP/probe/ABI remnants still present. H2765 exact preceding feature card archived; H2766 bounded cursor refs, records existing Game4 counters and H2695/H2698 nonmatched historical evidence. No new product mechanism."
+  "partial_summary": "H2757 scoped Linux retirement PASS dual ISA. H2762 Windows native 433 accumulated tests/build and H2763 frozen DNS/lifecycle/Normal exact business accepted; Game4 Fixed 438/112490 return UDP missing. H2766 governance PASS. H2767 single exact frozen Game4 diagnostic, existing TUN sequence and peer receipts, run47661004793 active; no product code or performance claims. H2768 removes independent FakeIP allocator/journal/cache, synthetic DNS A, mapping dispatch and H1713 fixture, 2834 deleted/67 added; cold range/ABI remains. Native run47661237145 pending, source feature catalog PASS. No repeated old architecture comparison, no new outer mechanism."
 }
