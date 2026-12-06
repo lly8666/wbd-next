@@ -24,6 +24,9 @@ WIN_P2=os.environ.get("WBD_W3_WIN_P2")=="1"
 WIN_P2_TUNE=os.environ.get("WBD_W3_WIN_P2_TUNE")=="1"
 WIN_P2_GRADE=os.environ.get("WBD_W3_WIN_P2_GRADE")=="1"
 DOWNLINK_HEADROOM=os.environ.get("WBD_W3_DOWNLINK_HEADROOM")=="1"
+DIRECTION_BOUNDARY=os.environ.get("WBD_W3_DIRECTION_BOUNDARY")=="1"
+DIRECTION_CASES=(("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
+def case_direction(i):return DIRECTION_CASES[i][0] if DIRECTION_BOUNDARY else (SAT_DIRECTION or ("up" if i==0 else "down"))
 HEADROOM_SIZE=1200
 HEADROOM_PPS=15625
 PAIR_REPEAT=os.environ.get("WBD_W3_PAIR_REPEAT","0")=="1"
@@ -227,7 +230,7 @@ def service(host,kind):
 def guest():
     import http.server
     import m0_winxdp_pressure_server as b
-    b.CASES=[dict(b.CASES[0]) for _ in range(4 if PAIR_REPEAT else 3)]
+    b.CASES=[dict(b.CASES[0]) for _ in range(len(DIRECTION_CASES) if DIRECTION_BOUNDARY else (4 if PAIR_REPEAT else 3))]
     if TARGET:
         if PAIR and PAIR_REPEAT:
             arm_order=["B","C"] if PAIR_REVERSE else ["C","B"]
@@ -240,11 +243,12 @@ def guest():
     if COLD_STOP:
         for c in b.CASES:c["server_variant"]="candidate"
     if WIN_P2:
-        for c,arm in zip(b.CASES,["C","B","B","C"]):
+        for c,arm in zip(b.CASES,["C","B","B","C"]*(2 if DIRECTION_BOUNDARY else 1)):
             c["server_variant"]="candidate"
             c["fec_pipeline"]="2" if WIN_P2_TUNE or arm=="C" else "0"
             if WIN_P2_GRADE:c["fixed_grade"]=5 if arm=="C" else 6
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
+    if DIRECTION_BOUNDARY:os.environ["WBD_PLAN028_EXTERNAL_STAGE_DIAG"]="1"
     if SATURATE and MODE.startswith("game"):
         os.environ["WBD_GAME_TX_SAMPLE"]="1"
         os.environ["WBD_GAME_RX_LOCK_SAMPLE"]="1"
@@ -277,7 +281,7 @@ def guest():
         hosts=[TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+((SAT_DIRECTION or ("up" if i==0 else "down"))),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+case_direction(i),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if ROTATION_STRESS:
             b.spawn("batch-stress-udp",b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_dual_tcp_lane_stress_udp.py","origin",TUNNEL,UPORT],b.folder)
@@ -525,8 +529,9 @@ def evaluate(row,peers,physical):
         return (exact_long(data["long"],[p for p in tunnel if p.get("kind")=="long"]) and bool(tunnel)
                 and all(p.get("peer")!=physical for p in tunnel) and not direct
                 and row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0
-                and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
-                and all(q["packets"]>0 and (WEAK_MATRIX and q["drops"]>0 or not WEAK_MATRIX and (not SAT_CLEAN or q["drops"]==0)) for q in row["netem_delta"].values()))
+                and (row.get("unshaped_receipt") is True if DIRECTION_BOUNDARY and row["added_rtt_ms"]==0 else
+                     set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
+                     and all(q["packets"]>0 and (WEAK_MATRIX and q["drops"]>0 or not WEAK_MATRIX and (not SAT_CLEAN or q["drops"]==0)) for q in row["netem_delta"].values())))
     if SCENE in LONG:ok=exact_long(data["long"],[p for p in direct if p.get("kind")=="long"])
     elif SCENE.startswith("short"):ok=all(g["complete"]==512 and echoes(g["rows"]) for g in data["short"])
     elif SCENE=="mixed":
@@ -558,6 +563,7 @@ def windows():
         order=["B","C"] if PAIR_REVERSE else ["C","B"]
         if PAIR_REPEAT:
             order=order+order[::-1]
+        if DIRECTION_BOUNDARY:order=["C","B","B","C"]*2
         rotations=[STRESS_ROTATE if COLD_STOP else False]*len(order)
     elif SATURATE:
         order=["B","B"] if PAIR or not SAT_DIRECTION else ["B"];rotations=[False]*len(order)
@@ -578,7 +584,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -589,7 +595,9 @@ def windows():
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
-            if SATURATE:row.update(dns_required=False,direction=SAT_DIRECTION or ("up" if i==0 else "down"),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
+            if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
+            if DIRECTION_BOUNDARY:row["added_rtt_ms"]=DIRECTION_CASES[i][1]
+            unshaped=DIRECTION_BOUNDARY and row["added_rtt_ms"]==0
             try:
                 h.control("server","/start",{"case":i});started=True
                 idx=h.pin_underlay(d,owned)
@@ -687,8 +695,8 @@ def windows():
                 if SATURATE:
                     assert h.route_for(TUNNEL)["InterfaceAlias"]=="WBDH2442"
                     shape_attempted=True
-                    row["shape"]=h.guest_shape(d/"netem",200)
-                    if SAT_CLEAN:
+                    row["shape"]={"delay_ms":0,"loss_pct":0} if unshaped else h.guest_shape(d/"netem",200)
+                    if SAT_CLEAN and not unshaped:
                         # Test network delay storage, NOT any product queue. At
                         # 200ms this holds 1.31M packets/s per direction before
                         # queue overflow; verify actual kernel configuration.
@@ -711,7 +719,10 @@ def windows():
                             row["shape_readback"]={dev:h.wsl("tc","-s","qdisc","show","dev",dev) for dev in ("eth0","ifbwlm0")}
                             assert all("200ms" in v and f"{WEAK_JITTER}ms" in v and ("gemodel" in v if (PLATFORM_AB or INTERNET_DAMAGE) else f"loss {WEAK_LOSS}%" in v) and "limit "+str(SAT_NETEM_LIMIT) in v for v in row["shape_readback"].values()),row["shape_readback"]
                     row["netem_before"]=h.snapshot()
-                    if SAT_CLEAN:
+                    if unshaped:
+                        before=row["netem_before"]
+                        assert "ifbwlm0" not in before["links"] and not any(q["kind"]=="netem" for q in before["qdiscs"].values()),before
+                    elif SAT_CLEAN:
                         actual=[q for q in row["netem_before"]["qdiscs"].values() if q.get("kind")=="netem" and q.get("dev") in ("eth0","ifbwlm0")]
                         assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-.2)<.000001 and abs(q["options"]["delay"].get("jitter",0)-WEAK_JITTER/1000)<.000001 for q in actual),actual
                 if SATURATE:row["server_cpu_before"]=h.control("server","/cpu")
@@ -765,13 +776,18 @@ def windows():
                     try:
                         if "netem_before" in row:
                             before=row["netem_before"];after=h.snapshot();row["netem_after"]=after
-                            delta={}
-                            for dev in ("eth0","ifbwlm0"):
-                                key=next(k for k,v in after["qdiscs"].items() if v.get("dev")==dev and v.get("kind")=="netem")
-                                delta[dev]={k:int(after["qdiscs"][key][k])-int(before["qdiscs"][key][k]) for k in ("bytes","packets","drops")}
-                            row["netem_delta"]=delta
-                            if WEAK_MATRIX:
-                                row["netem_observed_drop_pct"]={dev:100*q["drops"]/(q["packets"]+q["drops"]) for dev,q in delta.items() if q["packets"]+q["drops"]>0}
+                            if DIRECTION_BOUNDARY:
+                                row["eth0_link_delta"]={side:{k:int(after["links"]["eth0"][side][k])-int(before["links"]["eth0"][side][k]) for k in ("bytes","packets","drops","errors") if k in before["links"]["eth0"][side] and k in after["links"]["eth0"][side]} for side in ("rx","tx")}
+                            if unshaped:
+                                row["unshaped_receipt"]="ifbwlm0" not in after["links"] and not any(q["kind"]=="netem" for q in after["qdiscs"].values())
+                            else:
+                                delta={}
+                                for dev in ("eth0","ifbwlm0"):
+                                    key=next(k for k,v in after["qdiscs"].items() if v.get("dev")==dev and v.get("kind")=="netem")
+                                    delta[dev]={k:int(after["qdiscs"][key][k])-int(before["qdiscs"][key][k]) for k in ("bytes","packets","drops")}
+                                row["netem_delta"]=delta
+                                if WEAK_MATRIX:
+                                    row["netem_observed_drop_pct"]={dev:100*q["drops"]/(q["packets"]+q["drops"]) for dev,q in delta.items() if q["packets"]+q["drops"]>0}
                     except Exception as e:row["netem_snapshot_error"]=repr(e)
                 # The local app's receive EOF does not prove the opposite
                 # FIN reached origin. Preserve the original measurement
@@ -784,7 +800,7 @@ def windows():
                         if not row["peer_drain"]["receipt_present"]:row["peer_drain_error"]="origin exchange receipt missing"
                     except Exception as e:row["peer_drain_error"]=repr(e)
                     row["peer_drain_seconds"]=time.monotonic()-t
-                if shape_attempted and not COLD_STOP:
+                if shape_attempted and not COLD_STOP and not unshaped:
                     try:h.guest_shape(d/"netem",0)
                     except Exception as e:row["shape_clear_error"]=repr(e)
                 # In the lifecycle arm leave the owned app route in place until
