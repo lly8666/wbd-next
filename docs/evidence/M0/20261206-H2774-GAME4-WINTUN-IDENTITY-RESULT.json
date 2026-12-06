@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "d8034ce2e954e6bd3d38e8264867d5e71758008a",
+  "linux_source": "cc4e5d0b9753349a004afb92dfeefc06fbde8f41",
+  "run_id": 47670948730,
+  "result": "INCOMPLETE_EXACT_PRE_WINTUN_BOUNDARY",
+  "scope": "Original seven business ZIPs SHA256 and CRC checked, H2774 raw Linux pcap independently parsed; exact Wintun/app sequence ranges identical; no performance/physical or new product qualification. Static six scenarios used historical Windows binary 6c2aff0c, different Linux sources and runners; not matched current product or causal comparison. No independent native binary ZIP redownload.",
+  "native_build": {
+    "job": 146149671686,
+    "artifact": 15996244140,
+    "conclusion": "success"
+  },
+  "game4": {
+    "artifact": 15997042506,
+    "sha256": "d7dda9df2f3a2c400a9d777eb0a21d17bc543b5b8661f95cec0c86f4dd45a792",
+    "app_sent": 112501,
+    "origin_echo": 112501,
+    "tun_up": 112501,
+    "tun_down": 112501,
+    "wintun_copied": 112456,
+    "app_received": 112456,
+    "missing": 45,
+    "missing_ranges": [
+      [
+        14257,
+        14257
+      ],
+      [
+        15638,
+        15642
+      ],
+      [
+        42854,
+        42854
+      ],
+      [
+        47412,
+        47416
+      ],
+      [
+        50174,
+        50175
+      ],
+      [
+        63655,
+        63661
+      ],
+      [
+        68966,
+        68966
+      ],
+      [
+        79466,
+        79472
+      ],
+      [
+        92377,
+        92382
+      ],
+      [
+        111114,
+        111123
+      ]
+    ],
+    "capture_packets": 225002,
+    "capture_kernel_drops": 0,
+    "direct_udp_exact": 112501,
+    "direct_tcp_bytes": 2813242300,
+    "direct_tcp_rx_sha256": "ac13aff07a48a91965e5ba7d918a5630a0b62844567e289d76b3525c4403717f",
+    "tunnel_tcp_bytes": 1733805184,
+    "tunnel_tcp_rx_sha256": "d4419ffeaf4b9e2dd28273b63701e77167d6c418d72b542bb4f2f21482e4c5b3",
+    "both_stop": true,
+    "rotation_promoted": 6,
+    "rotation_retired": 5,
+    "client_xdp_rx_dropped": 0,
+    "client_xdp_rx_truncated": 0,
+    "wintun_full": 0,
+    "deferred_created": 0,
+    "deferred_retry_full": 0,
+    "deferred_finished": 0,
+    "deferred_early_queued": 0,
+    "deferred_early_full": 0,
+    "server_offer_reject": 1611,
+    "server_raw_reject": 29748,
+    "server_raw_backpressure": 24101,
+    "server_shared_tun_full": 0,
+    "server_shared_tun_backpressure": 0
+  },
+  "incidental_static": {
+    "run": 47670846156,
+    "windows_source": "6c2aff0c14be467146de78e39b5719a5f2097542",
+    "native_x86": "success",
+    "native_arm": "success",
+    "columns": [
+      "mode",
+      "artifact",
+      "sha256",
+      "linux_source",
+      "udp_sent",
+      "udp_returned",
+      "status"
+    ],
+    "rows": [
+      [
+        "fixed",
+        15997570491,
+        "7c4b3fdd19a803728233d1684e050592316578b22309d29c1f4176dd3e8b7e0a",
+        "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+        112491,
+        112437,
+        "INCOMPLETE"
+      ],
+      [
+        "auto",
+        15996822543,
+        "4a531818bfb1a57e662d3a2c78316dff6c4ad8e82545b9f2001141aaa5ab32da",
+        "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+        112491,
+        112365,
+        "INCOMPLETE"
+      ],
+      [
+        "game2off",
+        15996848232,
+        "eb50ad0d1b560d9eab9c10fe1b03015d402ee534fd921d846141c59c33d41dfb",
+        "56bfbf20b47c5dbd37be267c4b04acc447072a28",
+        112491,
+        112491,
+        "MEASURED_EXACT"
+      ],
+      [
+        "game2fixed",
+        15997211906,
+        "44bb6647dd0f2051eae95124d3218df9dd93c7b1953f92cafb93b15b80b73cea",
+        "56bfbf20b47c5dbd37be267c4b04acc447072a28",
+        112491,
+        112476,
+        "INCOMPLETE"
+      ],
+      [
+        "game4off",
+        15995974353,
+        "d0dedd642d9cebf85d48ce60f8660d9c2fdb42d69640a2cdb5bd537810de4b57",
+        "56bfbf20b47c5dbd37be267c4b04acc447072a28",
+        112491,
+        112421,
+        "INCOMPLETE"
+      ],
+      [
+        "game4fixed",
+        15997515028,
+        "929da9343f1d6e5361dafa50375427bcff48f0b5f454f6816053a89f1cf624ea",
+        "56bfbf20b47c5dbd37be267c4b04acc447072a28",
+        112491,
+        112479,
+        "INCOMPLETE"
+      ]
+    ]
+  },
+  "decision": "All 45 actual missing IDs absent at successful Wintun handoff; no evidence of post-handoff application loss in this case. Static misses also occur without FEC/rotation on historical product. Need exact Linux offer/M4 source identities before changing data path."
+}

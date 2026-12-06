@@ -551,14 +551,38 @@ jobs:
               sys.exit(0 if all(valid.values()) and weak_ok else 2)
           sys.exit(0 if len(direct)==1 and all(rows for rows in valid.values()) and all(len(rows)==4 for name,rows in valid.items() if "jitter20" in name) else 2)
 
+  linux-game-source:
+    if: ${{ contains(github.event.head_commit.message, '[game4-source-identity]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Exact native Linux diagnostic product
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          bash tools/m0_plan029_linux_dual_native_build.sh >dual-tcp-build.log 2>&1 || { tail -n 180 dual-tcp-build.log; exit 2; }
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record,m0_v4_probe game_fixture_tx_identity_tracks_actual_copy
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: dual-tcp-native-build-x86_64, path: bundle.tar, if-no-files-found: error}
+
   w2-retirement-source:
     if: ${{ contains(github.event.head_commit.message, '[w2-retirement]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      RETIREMENT_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && '47663758350' || '47658487608' }}
-      RETIREMENT_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' }}
+      RETIREMENT_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[game4-source-identity]') && '47670948730' || contains(github.event.head_commit.message, '[w2-cold-abi]') && '47663758350' || '47658487608' }}
+      RETIREMENT_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[game4-source-identity]') && 'd8034ce2e954e6bd3d38e8264867d5e71758008a' || contains(github.event.head_commit.message, '[w2-cold-abi]') && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' }}
     outputs:
       windows_artifact: ${{ steps.source.outputs.artifact }}
     steps:
@@ -570,20 +594,26 @@ jobs:
           run="$RETIREMENT_BUILD_RUN"
           source="$RETIREMENT_BUILD_SHA"
           test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$source"
-          gh run watch "$run" -R "$GITHUB_REPOSITORY" --exit-status --interval 10
-          test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source success"
+          if test "${{ contains(github.event.head_commit.message, '[game4-source-identity]') }}" = true; then
+            # H2774 business failed, its exact build job succeeded.
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/146149671686" --jq '.head_sha+" "+.conclusion')" = "$source success"
+          else
+            gh run watch "$run" -R "$GITHUB_REPOSITORY" --exit-status --interval 10
+            test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source success"
+          fi
           artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="winxdp-current-ab-build" and .expired==false) | .id')"
           [[ "$artifact" =~ ^[0-9]+$ ]]
+          if test "${{ contains(github.event.head_commit.message, '[game4-source-identity]') }}" = true; then test "$artifact" = 15996244140; fi
           echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
 
   w2-direct:
-    needs: [build, w2-retirement-source]
-    if: ${{ always() && ((contains(github.event.head_commit.message, '[w2-retirement]') && needs.w2-retirement-source.result == 'success') || (!contains(github.event.head_commit.message, '[w2-retirement]') && needs.build.result == 'success' && (contains(github.event.head_commit.message, '[w2-focus]') || contains(github.event.head_commit.message, '[w3-focus]') || contains(github.event.head_commit.message, '[game4-wintun-identity]')))) }}
+    needs: [build, w2-retirement-source, linux-game-source]
+    if: ${{ always() && (!contains(github.event.head_commit.message, '[game4-source-identity]') || needs.linux-game-source.result == 'success') && ((contains(github.event.head_commit.message, '[w2-retirement]') && needs.w2-retirement-source.result == 'success') || (!contains(github.event.head_commit.message, '[w2-retirement]') && needs.build.result == 'success' && (contains(github.event.head_commit.message, '[w2-focus]') || contains(github.event.head_commit.message, '[w3-focus]') || contains(github.event.head_commit.message, '[game4-wintun-identity]')))) }}
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[game4-wintun-identity]') && '["game4fixed"]' || contains(github.event.head_commit.message, '[w2-cold-abi]') && '["dns","game4fixed"]' || contains(github.event.head_commit.message, '[game4-return-boundary]') && '["game4fixed"]' || contains(github.event.head_commit.message, '[w2-retirement]') && '["dns","lifecycle","normal","game4fixed"]' || contains(github.event.head_commit.message, '[w3-focus]') && '["fixed","auto","game2off","game2fixed","game4off","game4fixed"]' || '["dns","lifecycle"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[game4-source-identity]') && '["game4fixed"]' || contains(github.event.head_commit.message, '[game4-wintun-identity]') && '["game4fixed"]' || contains(github.event.head_commit.message, '[w2-cold-abi]') && '["dns","game4fixed"]' || contains(github.event.head_commit.message, '[game4-return-boundary]') && '["game4fixed"]' || contains(github.event.head_commit.message, '[w2-retirement]') && '["dns","lifecycle","normal","game4fixed"]' || contains(github.event.head_commit.message, '[w3-focus]') && '["fixed","auto","game2off","game2fixed","game4off","game4fixed"]' || '["dns","lifecycle"]') }}
     runs-on: windows-2025
     timeout-minutes: 45
     env:
@@ -596,14 +626,14 @@ jobs:
       H2478_REPLICA: DIP
       WBD_DIRECT_BATCH: ${{ (contains(github.event.head_commit.message, '[game4-wintun-identity]') || contains(github.event.head_commit.message, '[w3-focus]') || (contains(github.event.head_commit.message, '[w2-retirement]') && matrix.scenario != 'dns' && matrix.scenario != 'lifecycle')) && 'mixed' || matrix.scenario }}
       WBD_W3_MODE: ${{ (contains(github.event.head_commit.message, '[game4-wintun-identity]') || contains(github.event.head_commit.message, '[w3-focus]') || (contains(github.event.head_commit.message, '[w2-retirement]') && matrix.scenario != 'dns' && matrix.scenario != 'lifecycle')) && matrix.scenario || '' }}
-      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || contains(github.event.head_commit.message, '[w2-retirement]') && 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' || github.sha }}
-      RETIREMENT_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && '47663758350' || '47658487608' }}
+      EXPECTED_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[game4-source-identity]') && 'd8034ce2e954e6bd3d38e8264867d5e71758008a' || contains(github.event.head_commit.message, '[w2-cold-abi]') && 'c3006cf35a5ff716d0817528e0cac80e1973facb' || contains(github.event.head_commit.message, '[w2-retirement]') && 'e29e65cd9f982a5daf61b5e0c0f367f24363e5d7' || github.sha }}
+      RETIREMENT_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[game4-source-identity]') && '47670948730' || contains(github.event.head_commit.message, '[w2-cold-abi]') && '47663758350' || '47658487608' }}
       WBD_COLD_ABI_GAME_DIAG: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed' && '1' || '0' }}
       WBD_RETIREMENT_QUAL: ${{ (contains(github.event.head_commit.message, '[game4-wintun-identity]') || contains(github.event.head_commit.message, '[w2-retirement]')) && '1' || '0' }}
       RETIREMENT_WINDOWS_ARTIFACT: ${{ needs.w2-retirement-source.outputs.windows_artifact }}
-      EXPECTED_RETIREMENT_LINUX_SHA: cc4e5d0b9753349a004afb92dfeefc06fbde8f41
+      EXPECTED_RETIREMENT_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[game4-source-identity]') && github.sha || 'cc4e5d0b9753349a004afb92dfeefc06fbde8f41' }}
       WBD_W2_REAL_IP_SMOKE: '1'
-      WBD_W3_BOUNDARY: ${{ (contains(github.event.head_commit.message, '[game4-wintun-identity]') || contains(github.event.head_commit.message, '[game4-return-boundary]') || (contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed')) && '1' || '0' }}
+      WBD_W3_BOUNDARY: ${{ (contains(github.event.head_commit.message, '[game4-source-identity]') || contains(github.event.head_commit.message, '[game4-wintun-identity]') || contains(github.event.head_commit.message, '[game4-return-boundary]') || (contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed')) && '1' || '0' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -637,12 +667,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if test "$WBD_RETIREMENT_QUAL" = 1; then
+          if test "${{ contains(github.event.head_commit.message, '[game4-source-identity]') }}" = true; then
+            run="$GITHUB_RUN_ID"; source="$GITHUB_SHA"
+            artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')"
+          elif test "$WBD_RETIREMENT_QUAL" = 1; then
             run=47654052381; artifact=15989961728; source="$EXPECTED_RETIREMENT_LINUX_SHA"
           else
             run=46265376707; artifact=15312585131; source=f3cbdccc9b66d3df109d0374fa2be85946b873ea
           fi
-          test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source success"
+          if test "${{ contains(github.event.head_commit.message, '[game4-source-identity]') }}" != true; then
+            test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source success"
+          fi
+          [[ "$artifact" =~ ^[0-9]+$ ]]
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = "$artifact"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-dual-download
           mkdir -p linux-dual-tcp-bundle h2439-out
@@ -769,7 +805,7 @@ jobs:
           [ordered]@{source_sha=$b.source_sha;artifact_run=$artifactRun;carrier='WinXDP';exe=$go.exe;dll=$b.dll;features=$b.features;lab=$b.lab} | ConvertTo-Json | Set-Content carrier-ab/B/identity.json
           "WBD_XDP_TESTED_DLL_SHA=$($b.source_sha)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Select existing Game download receive-boundary diagnostic
-        if: ${{ (contains(github.event.head_commit.message, '[game4-wintun-identity]') || contains(github.event.head_commit.message, '[w2-cold-abi]')) && matrix.scenario == 'game4fixed' }}
+        if: ${{ (contains(github.event.head_commit.message, '[game4-source-identity]') || contains(github.event.head_commit.message, '[game4-wintun-identity]') || contains(github.event.head_commit.message, '[w2-cold-abi]')) && matrix.scenario == 'game4fixed' }}
         shell: pwsh
         run: |
           "WBD_XDP_GAME_DOWNLOAD_DIAG=1" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -854,7 +890,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ${{ contains(github.event.head_commit.message, '[game4-wintun-identity]') && 'h2774-game4-wintun-identity' || contains(github.event.head_commit.message, '[w2-cold-abi]') && 'h2773-cold-abi' || contains(github.event.head_commit.message, '[game4-return-boundary]') && 'h2767-game4-boundary' || contains(github.event.head_commit.message, '[w2-retirement]') && 'h2763-retirement' || 'h2619-mode' }}-${{ matrix.scenario }}
+          name: ${{ contains(github.event.head_commit.message, '[game4-source-identity]') && 'h2775-game4-source-identity' || contains(github.event.head_commit.message, '[game4-wintun-identity]') && 'h2774-game4-wintun-identity' || contains(github.event.head_commit.message, '[w2-cold-abi]') && 'h2773-cold-abi' || contains(github.event.head_commit.message, '[game4-return-boundary]') && 'h2767-game4-boundary' || contains(github.event.head_commit.message, '[w2-retirement]') && 'h2763-retirement' || 'h2619-mode' }}-${{ matrix.scenario }}
           path: |
             h2442-out/cpu-gate.json
             h2439-out/dual-server-manifest.json
@@ -867,13 +903,16 @@ jobs:
           retention-days: 30
 
   w2-gui:
-    needs: build
-    if: ${{ contains(github.event.head_commit.message, '[w2-focus]') }}
+    needs: [build, w2-retirement-source]
+    if: ${{ always() && ((contains(github.event.head_commit.message, '[game4-source-identity]') && needs.w2-retirement-source.result == 'success') || (contains(github.event.head_commit.message, '[w2-focus]') && needs.build.result == 'success')) }}
     runs-on: windows-2025
     timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_GUI_SOURCE: ${{ contains(github.event.head_commit.message, '[game4-source-identity]') && 'd8034ce2e954e6bd3d38e8264867d5e71758008a' || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {persist-credentials: false, fetch-depth: 0}
+        with: {persist-credentials: false, fetch-depth: 0, ref: '${{ env.EXPECTED_GUI_SOURCE }}'}
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: lly8666/wobuzhidao
@@ -883,11 +922,20 @@ jobs:
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: "1.23.12", cache: false}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ !contains(github.event.head_commit.message, '[game4-source-identity]') }}
         with: {name: winxdp-current-ab-build, path: current-ab}
+      - name: Fetch exact frozen GUI client from accepted H2774 build
+        if: ${{ contains(github.event.head_commit.message, '[game4-source-identity]') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ needs.w2-retirement-source.outputs.windows_artifact }}" = 15996244140
+          gh run download 47670948730 -R "$GITHUB_REPOSITORY" -n winxdp-current-ab-build -D current-ab
       - name: Real source-locked WinForms and retired settings self-test
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
+          $env:GITHUB_SHA=$env:EXPECTED_GUI_SOURCE
           python tools/prepare_windows_wiring.py
           if($LASTEXITCODE -ne 0){throw 'GUI source assembly failed'}
           $b=Get-Content current-ab/current-dll-manifest.json -Raw | ConvertFrom-Json

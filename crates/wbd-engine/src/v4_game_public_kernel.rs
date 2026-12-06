@@ -42,6 +42,69 @@ fn unpack_game_sack(packed:u64)->Option<SackRange32>{
 }
 use wbd_platform::r1::StopResult;
 
+// Temporary exact fixture identity observation; no production scheduling.
+#[cfg(feature="m0_v4_probe")]
+#[derive(Default)]
+struct FixtureGameTx {
+    rows:Vec<(u64,u8,u8,u8)>, // sequence, offered, attempted lanes, copied lanes
+    by_logical:std::collections::HashMap<u64,usize>,
+}
+#[cfg(feature="m0_v4_probe")]
+impl FixtureGameTx{
+    fn offer(&mut self,frame:&[u8],logical:Option<u64>){
+        if frame.len()!=1028||frame[0]!=0x45||frame[9]!=17||
+            frame[12..20]!=[192,0,2,2,10,66,0,2]||
+            frame[20..22]!=5403u16.to_be_bytes()||
+            frame[24..26]!=1008u16.to_be_bytes(){return}
+        let id=u64::from_be_bytes(frame[28..36].try_into().unwrap());
+        if let Some(logical)=logical{self.by_logical.insert(logical,self.rows.len());}
+        self.rows.push((id,u8::from(logical.is_some()),0,0));
+    }
+    fn m4(&mut self,logical:u64,lane:usize,copied:bool){
+        if let Some(&i)=self.by_logical.get(&logical){
+            let row=&mut self.rows[i];
+            row.2|=1u8<<lane;
+            if copied{row.3|=1u8<<lane;}
+        }
+    }
+    fn report(&self){
+        for (name,select) in [
+            ("seen",0u8),("offered",1),("offer_rejected",2),("m4_attempted",3),
+            ("m4_copied",4),("m4_attempted_no_copy",5),("offered_no_m4",6)]{
+            let mut ids:Vec<u64>=self.rows.iter().filter(|r|match select{
+                0=>true,1=>r.1!=0,2=>r.1==0,3=>r.2!=0,4=>r.3!=0,
+                5=>r.2!=0&&r.3==0,_=>r.1!=0&&r.2==0,
+            }).map(|r|r.0).collect();
+            let count=ids.len();
+            ids.sort_unstable();ids.dedup();
+            let mut ranges:Vec<[u64;2]>=Vec::new();
+            for &id in &ids{
+                if let Some(last)=ranges.last_mut(){
+                    if last[1].checked_add(1)==Some(id){last[1]=id;continue}
+                }
+                ranges.push([id,id]);
+            }
+            eprintln!("WBD_GAME_FIXTURE_TX_IDS stage={} count={} unique={} ranges={:?}",name,count,ids.len(),ranges);
+        }
+    }
+}
+#[cfg(all(test,feature="m0_v4_probe"))]
+#[test]
+fn game_fixture_tx_identity_tracks_actual_copy(){
+    let mut p=FixtureGameTx::default();
+    let mut frame=vec![0u8;1028];
+    frame[0]=0x45;frame[9]=17;
+    frame[12..20].copy_from_slice(&[192,0,2,2,10,66,0,2]);
+    frame[20..22].copy_from_slice(&5403u16.to_be_bytes());
+    frame[24..26].copy_from_slice(&1008u16.to_be_bytes());
+    for (id,logical) in [(45u64,Some(90)),(46,Some(91)),(47,None)]{
+        frame[28..36].copy_from_slice(&id.to_be_bytes());p.offer(&frame,logical);
+    }
+    p.m4(90,0,false);p.m4(90,1,true);p.m4(91,2,false);p.m4(92,0,true);
+    assert_eq!(p.rows,vec![(45,1,3,2),(46,1,4,0),(47,0,0,0)]);
+    frame[15]=3;p.offer(&frame,Some(93));assert_eq!(p.rows.len(),3);
+}
+
 struct TxLane{
     key:LaneKey,flow:GoFlow,seq:u64,raw:Arc<ScopedRawIpv4Tx>,
     last_initial_id:Option<u64>
@@ -381,6 +444,9 @@ impl GameKernelOwner{
                 let mut observed_future=vec![0u64;n];
                 let mut ack_sent=tx_ack_initial;
                 let mut ack_last_ns=vec![0u64;n];
+                #[cfg(feature="m0_v4_probe")]
+                let mut fixture_tx=(server&&std::env::var_os("WBD_W3_BOUNDARY").as_deref()==Some(std::ffi::OsStr::new("1")))
+                    .then(FixtureGameTx::default);
                 let mut observed_offers=0u64;
                 let mut observed_polls=0u64;
                 while !tx_stop.load(Ordering::Acquire){
@@ -498,6 +564,8 @@ impl GameKernelOwner{
                                     let sampled=(tx_sample_enabled&&observed_offers%128==0).then(Instant::now);
                                     let at=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
                                     let sent=game.offer(bytes,at);
+                                    #[cfg(feature="m0_v4_probe")]
+                                    if let Some(p)=fixture_tx.as_mut(){p.offer(bytes,sent.as_ref().ok().map(|id|id.0));}
                                     if let Some(t)=sampled{tx_sample_worker.observe(t.elapsed(),true);}
                                     if sent.is_ok(){did_business=true;extra_accepted+=u64::from(turn!=0);}
                                     else{tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);}
@@ -638,6 +706,10 @@ impl GameKernelOwner{
                             let report=item.raw.send_game_multimsg(generation,
                                 records.as_slice(),tuple,presentations.as_slice());
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            #[cfg(feature="m0_v4_probe")]
+                            if let Some(p)=fixture_tx.as_mut(){
+                                for (i,(id,_)) in ids.iter().enumerate(){p.m4(id.0,index,i<copied);}
+                            }
                             // Same-turn receipts for the existing ready TCP source quantum.
                             // No new logical job, no waiting for delayed copies or parity.
                             if !native_clocks.is_empty(){
@@ -936,6 +1008,8 @@ impl GameKernelOwner{
                             output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                #[cfg(feature="m0_v4_probe")]
+                if let Some(p)=fixture_tx.as_ref(){p.report();}
                 eprintln!("WBD_M0_TCP_M4_CLOCK carrier=game copied={} not_proven_copied={} no_same_turn_m4={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);
                 eprintln!("WBD_M0_GAME_TCP_OWNER admitted_middle={} source_admitted={} source_rejected={} local_gso_groups={} local_gso_segments={}",native_admitted,source_admitted,source_rejected,local_gso.0,local_gso.1);
                 eprintln!("WBD_GAME_IPV4_MTU_EXCEPTION df0_ip_fragments={} icmp3_code4_kernel_sent={} icmp3_code4_rejected={} NOT_REMOTE_APPLIED=1",
