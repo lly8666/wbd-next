@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "b5f058d62b7ab94e780d05c037493b61fb705428",
+  "run_id": 47655559888,
+  "job_id": 146101035489,
+  "result": "FAIL_ASSEMBLY_BLOB_MISMATCH",
+  "first_failure": "tools/prepare_windows_wiring.py:72 assembly blob mismatch: r0/go_overlay/internal/realityfront/bridge_v4_windows_native_split_probe.go",
+  "expected": "3569a107d40f753608cfaf1d090758dcc6a58d1e",
+  "actual": "3e9029975b9d28fd659b093d952fb60c2963668f",
+  "scope": "Original Go assembly failed before compilation. No native Windows Rust build/test, business or Stop. Governance run47655559960 PASS. Correct source manifest only, same native intent."
+}

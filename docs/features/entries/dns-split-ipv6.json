@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dns-split-ipv6",
   "name": "中国IP＋域名分流、单DNS和IPv6接线",
-  "summary": "Windows real IPv4 split: CN domain selects Direct DNS and enables CN IPv4 split. H2758 removes live FakeIP publication/state and disconnects old business TCP relay ingress; native qualification pending.",
+  "summary": "Windows real IPv4 split: CN domain chooses Direct DNS, CN IPv4 split. H2758 removes live FakeIP publication/state and old business relay ingress; H2759 corrects assembly lock, native qualification pending.",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "main",
@@ -41,7 +41,9 @@
     "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md",
     "docs/evidence/M0/20261130-H2619-NORMAL-FINAL-REVIEW.json",
     "docs/devlog/M0/20261130-M0-H2619-W3-WINDOWS-ALL-MODES.md",
-    "docs/devlog/M0/20261206-M0-H2758-REAL-IP-DNS-RETIREMENT.md"
+    "docs/devlog/M0/20261206-M0-H2758-REAL-IP-DNS-RETIREMENT.md",
+    "docs/evidence/M0/20261206-H2758-REAL-IP-DNS-BUILD-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2759-REAL-IP-ASSEMBLY.md"
   ],
   "verification": [
     {"platform":"Win Go/Rust + Linux Rust CI","scope":"H1979 QPC 8/8、编译治理PASS；native NOT_RUN","status":"BUILD_PASS","source_sha":"b7a3339f9b31074486310ce5f794022f152afb13","evidence":"docs/evidence/M0/PLAN029-H1980-H1979-SOURCE-RECOVERY-PREFLIGHT-20261116.json"},
@@ -49,7 +51,8 @@
     {"platform":"Win25/WSL2","scope":"H2056 物理UDP TC→同端点TCP53","status":"PHYSICAL_PASS","source_sha":"17ebe7e91830595d6083dd8314716f99e8c99918","evidence":"docs/evidence/M0/PLAN029-H2058-GUI-DNS-TC-REAL-FAKEABORT-20261117.json"},
     {"platform":"Win25 Wintun/WSL2","scope":"H2101高级CN CNAME→2FakeIP Direct UDP/TCP32K/Stop PASS，GUI未验","status":"PHYSICAL_PASS","source_sha":"b7bbec854c0926c6003dd369f3195b8b73374d31","evidence":"docs/evidence/M0/PLAN029B-H2103-B2-ADVANCED-20261117.json"},
     {"platform":"Win25 Wintun+Npcap/WSL2 Ubuntu real TUN","scope":"H2112 AF_INET6发16、IPv4回12、Rust跳52(含背景)、Wintun /128清理及双Stop PASS；非全宿主","status":"PHYSICAL_PASS","source_sha":"417e0e069659ff392d53ce0343c383fee7ae2915","evidence":"docs/evidence/M0/PLAN029B-H2113-H2112-B3-REAL-SIGNED-IPV6-MIX-PASS-20261117.json"},
-    {"platform":"Windows native","scope":"H2758 real DNS UDP/TCP and shared Rust business ingress after removing FakeIP publication/state; native build/tests pending; actual business NOT_RUN.","status":"NOT_RUN","source_sha":null,"evidence":null}
+    {"platform":"Windows native","scope":"H2758 original Go assembly failed before compile: changed cold bridge blob not updated in manifest. Rust tests and real business NOT_RUN.","status":"FAIL","source_sha":"b5f058d62b7ab94e780d05c037493b61fb705428","evidence":"docs/evidence/M0/20261206-H2758-REAL-IP-DNS-BUILD-RESULT.json"},
+    {"platform":"Windows native","scope":"H2759 fixes exact Go overlay blob in manifest; original H2758 native test scope retained.","status":"NOT_RUN","source_sha":null,"evidence":null}
   ],
   "limitations": [
     "Linux主动入站TCP未测；Game填充未接线；全宿主IPv6、P-B2和小TCP p99未验。",
