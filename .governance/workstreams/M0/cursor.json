@@ -4,21 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2747,
-  "checkpoint_sha": "aaf9429892db694c26281d47d595ccfe7c106fa6",
+  "sequence": 2748,
+  "checkpoint_sha": "e952adb279607ed2c855ca506d86e328294829ad",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2747 native common FEC download serial owner CPU profile and bare host reference",
+  "current_task": "H2748 exact frozen native downlink profile fixture and whole-product throughput research",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact H2747 per-ISA profile jobs; verify artifact/source and raw app hashes/EOF/Stop, netem actual zero, same profile/depth. Verify bare reference and actual perf sample counts, DSO and symbols/TID; resolve hottest server M4 thread role and dominant costs. If sampler denied report blocker and use remaining independent evidence; do not treat diagnostic profiled rate as performance promotion. Choose concrete service optimization from actual hot cost, then native same-host ABBA and Windows download verification with P2 and same repair/wire/CC settings. No main merge, no physical claim, no defensive development, no unrelated repeated rotation dispatch.",
+  "next_action": "Collect run47606555002 exact two native jobs; verify perf binary, actual profile sample counts/TID/DSO/symbols, bare directional reference, application hashes/EOF/Stop and zero netem drops. Preserve H2747 prepare failure. Select dominant serial service cost and implement one complete product improvement, then same-host native ABBA and Windows download; preserve P2, inner 500M selected ceiling and existing outer wire/handshake/no-HOL. If profiler remains blocked, use existing independent owner and native service evidence instead of repeated fixture churn. No broad matrix or speculative mailbox/grade/ACK tuning, no main merge or physical claim until applicable gates.",
   "unverified": true,
   "last_tested_source": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
   "evidence_refs": [],
   "context_refs": [
     "docs/evidence/M0/20261206-H2746-NATIVE-DOWNLINK-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2747-DOWNLINK-SERIAL-OWNER-PROFILE.md"
+    "docs/devlog/M0/20261206-M0-H2747-DOWNLINK-SERIAL-OWNER-PROFILE.md",
+    "docs/devlog/M0/20261206-M0-H2748-DOWNLINK-PROFILE-PREPARE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2746 both ZIP SHA256/CRC independently verified, 12/12 product cases exact raw app bytes/hash/EOF/Stop with zero netem drops; overall FAIL bare iperf forced16M buffer rejected. ARM Fixed400ms mean312.91 vs Normal453.00M, lowRTT332.65, four-flow352.07; x86 345.61/470.03/395.20/381.07. Fixed hottest server M4 thread 89–98% core, name alone not TX/RX proof; host idle+iowait41–45%, single ingress full0, cwnd/window not binding evidence. H2745 accidental core nine lane jobs incomplete old PAWS assertion, native passes; preserve without product verdict. H2747 same frozen binaries, two one-way profiles per ISA and corrected auto-tuned bare brackets, no product change."
+  "partial_summary": "H2747 run47597877825 both ISA prepare exit1 after linux-tools installation, before perf version/business/profile. H2748 only correct versioned perf path and record historical failure/whole-product priorities; frozen 5c94961 product unchanged. Run47606555002 queued; governance/maintenance in progress when checked. Native diagnostic NOT_RUN, no throughput claim."
 }
