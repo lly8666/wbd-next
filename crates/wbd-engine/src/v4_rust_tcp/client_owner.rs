@@ -1,6 +1,6 @@
 //! Shared native client flow owner. Linux and Windows drive the same
 //! TCP endpoints, ready deadlines, real admission receipts and wire counters.
-use std::{collections::{BTreeSet,HashMap},io,net::{Ipv4Addr,SocketAddrV4},time::{Duration,Instant}};
+use std::{collections::{BTreeSet,HashMap,VecDeque},io,net::{Ipv4Addr,SocketAddrV4},time::{Duration,Instant}};
 use super::{flow::{ClientFlow,ClientOutput},ipv4::{self,Packet,Tuple},pktkit::vtcp::{flags,Segment}};
 // Count real TCP at the already parsed ingress and serialized egress.
 // No new parser, packet logging, worker or wake.
@@ -79,21 +79,73 @@ impl ClientOwner{
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
         Ok(Some(out))
     }
-    pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
-        let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Err(io::ErrorKind::InvalidData.into())};
+    fn middle_parsed(&mut self,p:&Packet,out:&mut ClientOutput,defer_relay:bool)->io::Result<Option<u64>>{
         self.middle_in.add(p.segment.flags,p.segment.payload.len());
-        let mut out=ClientOutput::default();
         let tuple=p.tuple.reverse();
         if let Some(&id)=self.keys.get(&tuple){
-            out=self.flows.get_mut(&id).unwrap().flow.on_middle(&p)?;
+            let f=&mut self.flows.get_mut(&id).unwrap().flow;
+            if defer_relay{
+                f.receive_middle_ready(p,out)?;
+                return Ok(Some(id))
+            }
+            *out=f.on_middle(p)?;
             self.refresh(id)?;
         }else if !p.segment.has_flag(flags::RST){
             if self.parity{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=middle tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
-            out.tunnel.push(ipv4::reset_for(&p,self.middle_mtu)?);
+            out.tunnel.push(ipv4::reset_for(p,self.middle_mtu)?);
         }
+        Ok(None)
+    }
+    pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
+        let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Err(io::ErrorKind::InvalidData.into())};
+        let mut out=ClientOutput::default();
+        let result=self.middle_parsed(&p,&mut out,false);
         self.parse_scratch=p.segment;
+        result?;
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
         Ok(out)
+    }
+    // Existing ready FIFO only. Same-flow ordinary DATA can share a relay
+    // read, like ServerFlow's socket-ready read_to. No wait for more DATA,
+    // no ACK discard and no postponement across a different flow/control.
+    pub(crate) fn middle_ready_run(&mut self,ready:&mut VecDeque<Vec<u8>>,limit:usize,tunnel_room:usize)
+        ->(ClientOutput,usize,u64){
+        fn key(ip:&[u8])->Option<[u8;12]>{
+            if ip.len()<40||ip[0]!=0x45||ip[9]!=6||!matches!(ip[33],0x10|0x18)||
+                20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
+            Some(ip[12..24].try_into().unwrap())
+        }
+        let Some(first)=ready.front()else{return (ClientOutput::default(),0,0)};
+        let group=key(first);
+        if group.is_none()||limit==1||ready.get(1).and_then(|ip|key(ip))!=group{
+            let ip=ready.pop_front().unwrap();
+            return match self.middle(&ip){Ok(out)=>(out,1,0),Err(_)=>(ClientOutput::default(),1,1)}
+        }
+        let mut out=ClientOutput::default();
+        let mut consumed=0;
+        let mut errors=0;
+        let mut flow=None;
+        while consumed<limit&&out.tunnel.len()<tunnel_room&&ready.front().and_then(|ip|key(ip))==group{
+            let ip=ready.pop_front().unwrap();
+            consumed+=1;
+            match Packet::parse_reuse(&ip,&mut self.parse_scratch){
+                Ok(Some(p))=>{
+                    match self.middle_parsed(&p,&mut out,true){
+                        Ok(Some(id))=>flow=Some(id),
+                        Ok(None)=>{},
+                        Err(_)=>errors+=1,
+                    }
+                    self.parse_scratch=p.segment;
+                }
+                _=>errors+=1,
+            }
+        }
+        if let Some(id)=flow{
+            if self.flows.get_mut(&id).unwrap().flow.finish_middle_ready(&mut out).is_err(){errors+=1}
+            if self.refresh(id).is_err(){errors+=1}
+        }
+        self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
+        (out,consumed,errors)
     }
     /// Receipt for a generated inner DATA datagram at the actual TUN
     /// write attempt or original M1 slab acceptance boundary.
@@ -163,6 +215,44 @@ impl Drop for ClientOwner{
 mod tests{
     use super::*;
     use super::super::pktkit::vtcp::ecn::IpEcn;
+    #[test]
+    fn ready_middle_run_delivers_same_flow_without_consuming_following_control(){
+        use super::super::pktkit::vtcp::{Conn,ConnConfig};
+        let tuple=Tuple{src:"10.66.0.2:40002".parse().unwrap(),dst:"192.0.2.1:443".parse().unwrap()};
+        let mut owner=ClientOwner::new(1300,1300);
+        let peer=|t:Tuple|Conn::new(ConnConfig{local_port:t.src.port(),remote_port:t.dst.port(),mss:1200,pacing:false,nodelay:true,..ConnConfig::default()});
+        let mut app=peer(tuple);
+        let mut middle=peer(tuple.reverse());
+        let encode=|t,p|ipv4::encode(t,p,IpEcn::NOT_ECT,1300).unwrap();
+        let syn=app.connect().remove(0);
+        let opened=owner.local(&encode(tuple,syn)).unwrap().unwrap();
+        for p in opened.local{
+            for ack in app.handle_segment(&Packet::parse(&p).unwrap().unwrap().segment){
+                owner.local(&encode(tuple,ack)).unwrap();
+            }
+        }
+        let syn=Packet::parse(&opened.tunnel[0]).unwrap().unwrap();
+        let reply=middle.accept_syn(&syn.segment);
+        let control=encode(tuple.reverse(),reply[0].clone());
+        for p in reply{
+            let o=owner.middle(&encode(tuple.reverse(),p)).unwrap();
+            for p in o.tunnel{middle.handle_segment(&Packet::parse(&p).unwrap().unwrap().segment);}
+        }
+        assert!(app.is_established()&&middle.is_established());
+        let bytes=vec![0x59;3600];
+        let (accepted,segments)=middle.write(&bytes);
+        assert_eq!(accepted,bytes.len());
+        assert!(segments.len()>1);
+        let n=segments.len();
+        let mut ready:VecDeque<_>=segments.into_iter().map(|p|encode(tuple.reverse(),p)).collect();
+        ready.push_back(control.clone());
+        let (out,consumed,errors)=owner.middle_ready_run(&mut ready,32,16);
+        assert_eq!((consumed,errors),(n,0));
+        assert_eq!(ready.front(),Some(&control));
+        assert_eq!(ready.len(),1);
+        let delivered:Vec<_>=out.local.iter().flat_map(|p|Packet::parse(p).unwrap().unwrap().segment.payload).collect();
+        assert_eq!(delivered,bytes);
+    }
     #[test]
     fn common_client_splits_syn_and_owns_both_sequence_spaces(){
         let mut owner=ClientOwner::new(1300,1300);

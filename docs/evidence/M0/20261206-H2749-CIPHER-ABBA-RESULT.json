@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "13d5804fdfe45770cb2f4c5383c8492801d48d5f",
+  "product_source": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
+  "run_id": 47610699025,
+  "result": "SCOPED_SAME_HOST_ABBA_PASS_8_OF_8_EXISTING_CIPHER_GAIN",
+  "scope": "Both ZIPs independently SHA256/CRC, summary equals all case JSON; raw app and origin last JSON exact bytes/hash/EOF and inactive payload, both owner Stop/reader_joined, netem drops zero, server cipher IDs 1/2/2/1, actual pipeline source/repair copied and same frozen source. Not independently redownloaded binary bundles. Same host per ISA; no physical/default/whole-package qualification.",
+  "columns": [
+    "cipher",
+    "business_mbps",
+    "cpu_s_per_business_gib",
+    "combined_outer_tx_mbps",
+    "received_bytes",
+    "client_source_repair",
+    "server_source_repair",
+    "client_tx_packets",
+    "server_tx_packets"
+  ],
+  "artifacts": [
+    {
+      "id": 15971427869,
+      "isa": "x86_64",
+      "sha256": "5f8bcc330b4e9270d6a5d31567a6978ba69520cb7681e039068fa5c9c1b48817",
+      "bare_mbps": [
+        3054.78,
+        3096.13
+      ],
+      "rows": [
+        [
+          1,
+          386.58005,
+          43.18373,
+          957.37705,
+          5631311872,
+          [
+            2206007,
+            2757711
+          ],
+          [
+            4256600,
+            5089738
+          ],
+          4974582,
+          9357225
+        ],
+        [
+          2,
+          423.31738,
+          39.92563,
+          1046.77958,
+          6171262976,
+          [
+            2430068,
+            3037686
+          ],
+          [
+            4664742,
+            5541052
+          ],
+          5478823,
+          10216876
+        ],
+        [
+          2,
+          416.83841,
+          40.38838,
+          1030.23729,
+          6081413120,
+          [
+            2389803,
+            2987365
+          ],
+          [
+            4596833,
+            5450210
+          ],
+          5388161,
+          10058057
+        ],
+        [
+          1,
+          389.51833,
+          43.62047,
+          960.3584,
+          5649268736,
+          [
+            2207751,
+            2759829
+          ],
+          [
+            4270165,
+            5100628
+          ],
+          4978507,
+          9381736
+        ]
+      ]
+    },
+    {
+      "id": 15971925741,
+      "isa": "aarch64",
+      "sha256": "ef7796f572ee1940af91034eb82981c2450dc4532e12627a68b5b458361bff30",
+      "bare_mbps": [
+        3091.26,
+        3052.96
+      ],
+      "rows": [
+        [
+          1,
+          328.94526,
+          55.96564,
+          825.29226,
+          4806410240,
+          [
+            1823893,
+            2279238
+          ],
+          [
+            3633006,
+            4444613
+          ],
+          4114270,
+          8088729
+        ],
+        [
+          2,
+          349.48043,
+          50.86802,
+          871.40699,
+          5118361600,
+          [
+            1944768,
+            2430043
+          ],
+          [
+            3868861,
+            4657885
+          ],
+          4385871,
+          8537766
+        ],
+        [
+          2,
+          365.85491,
+          49.87382,
+          906.65291,
+          5325455360,
+          [
+            2020522,
+            2524758
+          ],
+          [
+            4025400,
+            4842137
+          ],
+          4556491,
+          8878724
+        ],
+        [
+          1,
+          317.99186,
+          56.66733,
+          798.2379,
+          4652531712,
+          [
+            1766362,
+            2207184
+          ],
+          [
+            3516688,
+            4296368
+          ],
+          3984529,
+          7823999
+        ]
+      ]
+    }
+  ],
+  "decision": "Existing AES128 improves mean useful throughput x86 388.05->420.08 (+8.25%), CPU43.40->40.16 (-7.48%); ARM323.47->357.67 (+10.57%), CPU56.32->50.37 (-10.56%). Keep existing explicit option; no default change or more cipher profiling. Cannot explain historical directional factor two."
+}

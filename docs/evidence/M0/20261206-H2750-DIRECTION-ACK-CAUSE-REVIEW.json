@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "ccefe9aaf050055440713d1c37af9a44cc7cf7f4",
+  "run_id": 46703807592,
+  "result": "HISTORICAL_MECHANISM_DISCRIMINATOR_NOT_DIRECTIONAL_CAUSAL_ABBA",
+  "scope": "Re-downloaded two H2682 EPYC9V45 clean direction ZIPs and checked API digest/CRC; previously qualified business. Different directional jobs, same CPU model not same host, same Windows/Linux within each direction. Last TCP_OWNER and TCP_DETAIL/ACK2 raw log snapshots; generated owner counts not physical wire counts; do not infer ACK coverage distribution from ratios alone.",
+  "columns": [
+    "artifact",
+    "client",
+    "direction",
+    "business_mbps",
+    "receiver_middle_data",
+    "receiver_middle_ack_only",
+    "read_drain_ack_causes",
+    "sender_median_pacing_Bps",
+    "sender_median_inflight_bytes",
+    "sender_median_cwnd_bytes",
+    "sender_median_pending_bytes"
+  ],
+  "rows": [
+    [
+      15518986556,
+      "Windows",
+      "up",
+      464.401,
+      5129396,
+      414944,
+      399134,
+      62500000,
+      25078788,
+      52380060,
+      131072
+    ],
+    [
+      15518986556,
+      "Linux",
+      "up",
+      213.231,
+      2380473,
+      459231,
+      349222,
+      36215455,
+      11356632,
+      23885820,
+      131072
+    ],
+    [
+      15520390713,
+      "Windows",
+      "down",
+      250.319,
+      2760841,
+      1379964,
+      1379787,
+      45892871,
+      13236710,
+      30996030,
+      131072
+    ],
+    [
+      15520390713,
+      "Linux",
+      "down",
+      242.869,
+      2704565,
+      1371197,
+      1285727,
+      42291250,
+      13173206,
+      28179180,
+      131072
+    ]
+  ],
+  "artifact_sha256": {
+    "15518986556": "0f5854608ffa857841f2a627c1c30cc6e6d1116ca42a3f19bddb2a616bd98ba7",
+    "15520390713": "2413fbeac540fd6b9242d6905083d3b2954ed230d195408bad60be2ff7c92a19"
+  },
+  "decision": "Actual ACK causes show per-packet client relay read vs server ready socket drain asymmetry. Windows down read_drain 1379787/1379964, up receiver read_drain399134/414944; Linux same direction behavior also asymmetric. Reverse source FEC amplifies packet work. Sender pending full both directions; no evidence that blind larger credit fixes. Candidate group already-ready same-flow ordinary DATA before client relay read; maintain per-segment TCP handling and existing output bounds, no extra ACK suppression or outer behavior. This does not prove the size of throughput benefit or rule out RAW/virtual host service cost."
+}

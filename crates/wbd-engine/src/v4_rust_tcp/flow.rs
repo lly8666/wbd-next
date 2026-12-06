@@ -199,10 +199,19 @@ impl ClientFlow {
         Ok(out)
     }
     pub(crate) fn on_middle(&mut self, p: &Packet) -> io::Result<ClientOutput> {
-        self.begin_turn();let mut out = ClientOutput::default();
-        self.middle.receive(p, &mut out.tunnel)?;
-        self.drive(&mut out)?;
+        let mut out = ClientOutput::default();
+        self.receive_middle_ready(p,&mut out)?;
+        self.finish_middle_ready(&mut out)?;
         Ok(out)
+    }
+    // Receive each TCP segment normally, including immediate ACK/SACK.
+    // Only the relay read is moved to the end of the already-ready run.
+    pub(crate) fn receive_middle_ready(&mut self,p:&Packet,out:&mut ClientOutput)->io::Result<()>{
+        self.begin_turn();
+        self.middle.receive(p,&mut out.tunnel)
+    }
+    pub(crate) fn finish_middle_ready(&mut self,out:&mut ClientOutput)->io::Result<()>{
+        self.drive(out)
     }
     pub(crate) fn tick(&mut self, now: Instant) -> io::Result<ClientOutput> {
         self.begin_turn();let mut out = ClientOutput::default();

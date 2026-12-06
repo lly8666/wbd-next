@@ -174,13 +174,12 @@ impl NormalTcp{
             if !direct{self.owner.admit_header(true,&a.header,a.len,a.at).map_err(|_|BAD_STAGE)?;}
             progressed=true;
         }
-        for _ in 0..INPUT_TURN{
-            if !self.can_accept(){break}
-            let Some(ip)=self.middle_ready.pop_front()else{break};
-            match self.owner.middle(&ip){
-                Ok(out)=>self.output(out),
-                Err(_)=>self.parse_errors+=1,
-            }
+        let mut consumed=0;
+        while consumed<INPUT_TURN&&self.can_accept()&&!self.middle_ready.is_empty(){
+            let (out,n,errors)=self.owner.middle_ready_run(&mut self.middle_ready,INPUT_TURN-consumed,BATCH-self.tunnel_ready.len());
+            self.parse_errors+=errors;
+            self.output(out);
+            consumed+=n;
             progressed=true;
         }
         if self.can_accept(){
