@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "068970293b66ef15686c367270d42ecd3b5bc01c",
+  "baseline_source": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
+  "run_id": 47619173231,
+  "result": "SCOPED_FUNCTIONAL_PASS_12_OF_12_CLEAN_DOWNLINK_GAIN_NOT_FULL_DIRECTIONAL_RESOLUTION",
+  "scope": "Three independent business ZIPs SHA256/API and CRC checked; all summary/case and raw server result objects equal, crossed TCP application bytes/hash/EOF/errors, bilateral original owner Stop and server reader_joined, real depth2 both ends and actual FEC grade6 logs, clean zero netem drops. All builds passed; did not independently redownload binary bundles or native unit receipts. All hosts EPYC7763 2c/4t; within each direction C/B/B/C, NOT same runner across directions. Read-drain snapshot may be per-flow before final tail; counts from final owner wire receipt.",
+  "artifacts": [
+    {
+      "id": 15975092789,
+      "job": 145987680995,
+      "sha256": "aa420f782bb4be209d5385660b6055bad2c0f21549c781d54987b0deac0c4b19",
+      "scene": "clean_down"
+    },
+    {
+      "id": 15975995377,
+      "job": 145987680961,
+      "sha256": "6ac909816584631e5f287f50c3db0291f89bdb695d6ae175edc1c63cf433275d",
+      "scene": "ge5_down"
+    },
+    {
+      "id": 15975496461,
+      "job": 145987681018,
+      "sha256": "cad1d202c52c03ff5ea4d93d6ae82bea19384ec082071853d9941ce5d9d2e9d4",
+      "scene": "clean_up"
+    }
+  ],
+  "order": [
+    "C",
+    "B",
+    "B",
+    "C"
+  ],
+  "columns": [
+    "business_mbps",
+    "combined_cpu_s_per_gib",
+    "receiver_middle_data",
+    "receiver_middle_ack",
+    "largest_read_drain_snapshot_cause",
+    "business_bytes",
+    "eth0_drops",
+    "ifb_drops",
+    "outer_down_mbps",
+    "outer_up_mbps",
+    "server_source_copied",
+    "server_repair_copied"
+  ],
+  "rows": {
+    "clean_down": [
+      [
+        159.59,
+        90.226,
+        1778145,
+        214319,
+        213281,
+        2352349184,
+        0,
+        0,
+        366.38,
+        5.12,
+        1778213,
+        2029331
+      ],
+      [
+        153.106,
+        99.002,
+        1709849,
+        854168,
+        854086,
+        2262040576,
+        0,
+        0,
+        null,
+        null,
+        1709932,
+        1950078
+      ],
+      [
+        135.315,
+        99.999,
+        1527665,
+        747471,
+        745063,
+        2021064704,
+        0,
+        0,
+        null,
+        null,
+        1529523,
+        1737244
+      ],
+      [
+        160.259,
+        90.901,
+        1798294,
+        220468,
+        220433,
+        2379022336,
+        0,
+        0,
+        370.79,
+        5.29,
+        1798377,
+        2054203
+      ]
+    ],
+    "ge5_down": [
+      [
+        87.221,
+        160.565,
+        1485306,
+        594611,
+        0,
+        1964703744,
+        169343,
+        70733,
+        203.178,
+        9.89,
+        1487695,
+        1711629
+      ],
+      [
+        86.376,
+        161.38,
+        1470008,
+        590966,
+        0,
+        1944584192,
+        168966,
+        70629,
+        203.199,
+        9.922,
+        1472320,
+        1698402
+      ],
+      [
+        75.77,
+        172.163,
+        1289873,
+        526894,
+        0,
+        1706033152,
+        147758,
+        62095,
+        177.712,
+        8.828,
+        1292029,
+        1477664
+      ],
+      [
+        80.813,
+        166.287,
+        1378926,
+        559917,
+        1,
+        1824063488,
+        157615,
+        65401,
+        189.763,
+        9.372,
+        1381108,
+        1585440
+      ]
+    ],
+    "clean_up": [
+      [
+        335.367,
+        54.844,
+        3732194,
+        265768,
+        262941,
+        4937613312,
+        0,
+        0,
+        5.733,
+        795.71,
+        265836,
+        321989
+      ],
+      [
+        339.964,
+        54.225,
+        3723530,
+        260245,
+        252588,
+        4926144512,
+        0,
+        0,
+        5.636,
+        797.93,
+        260343,
+        313319
+      ],
+      [
+        343.217,
+        54.354,
+        3775726,
+        278306,
+        276429,
+        4995219456,
+        0,
+        0,
+        6.064,
+        812.168,
+        278392,
+        338251
+      ],
+      [
+        335.697,
+        54.728,
+        3708460,
+        268220,
+        264059,
+        4906221568,
+        0,
+        0,
+        5.842,
+        797.203,
+        268304,
+        325404
+      ]
+    ]
+  },
+  "means": {
+    "clean_down": {
+      "baseline": [
+        144.2102,
+        99.5003,
+        49.4424,
+        332.8321,
+        17.7635
+      ],
+      "candidate": [
+        159.9243,
+        90.5638,
+        12.1564,
+        368.587,
+        5.2042
+      ]
+    },
+    "ge5_down": {
+      "baseline": [
+        81.0734,
+        166.7714,
+        40.525,
+        190.4551,
+        9.3748
+      ],
+      "candidate": [
+        84.0169,
+        163.4258,
+        40.3191,
+        196.4708,
+        9.6309
+      ]
+    },
+    "clean_up": {
+      "baseline": [
+        341.5901,
+        54.289,
+        7.1801,
+        5.8499,
+        805.049
+      ],
+      "candidate": [
+        335.5318,
+        54.7861,
+        7.1768,
+        5.7876,
+        796.4564
+      ]
+    }
+  },
+  "mean_columns": [
+    "business_mbps",
+    "combined_cpu_s_per_gib",
+    "ack_per_100_data",
+    "outer_down_mbps",
+    "outer_up_mbps"
+  ],
+  "decision": "Keep candidate in workstream for clear clean download joint gain (+10.9% throughput, -8.98% CPU/GiB, -75.4% ACK density); weak GE5 unchanged ACK density and +3.63% throughput, not strong causal gain. Clean up -1.77%, CPU/GiB +0.92%, no broad claim. Residual >2x directional gap cannot be explained by reverse ACK alone; separate jobs only. No additional ACK tuning. Actual Linux server source pending ~120–131KiB, cwnd/sndwnd often spare in clean download, M4 copied all DATA, zero send errors/backpressure; does not prove sender saturated or underfed. Next same-binary additional UDP downstream capacity vs TCP alone same host. Retain exact product wire/defaults. Physical and Normal/Auto/Game/NPF scope still open."
+}

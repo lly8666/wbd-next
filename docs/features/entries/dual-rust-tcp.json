@@ -201,6 +201,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
       "evidence": "docs/evidence/M0/20261205-H2744-P2-SATURATION-GRADE-RESULT.json"
+    },
+    {
+      "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
+      "scope": "H2750 exact 12/12 same-host per-scene C/B/B/C, clean Fixed P2 down +10.9% throughput/-8.98% combined CPU/GiB, ACK density 49.44→12.16%; GE5 small change; clean upload -1.77%. No full directional, physical or default qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "068970293b66ef15686c367270d42ecd3b5bc01c",
+      "evidence": "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json"
     }
   ],
   "limitations": [
