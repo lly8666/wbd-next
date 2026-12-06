@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "47ec85a4ca6f77bba5412a8fae9bd16d708a5ad3",
+  "run_id": 47648129119,
+  "result": "FAIL_NATIVE_BUILD_STALE_RETIRED_TEST_REFERENCES",
+  "jobs": [
+    {
+      "id": 146077735670,
+      "isa": "x86_64",
+      "conclusion": "failure"
+    },
+    {
+      "id": 146077735800,
+      "isa": "aarch64",
+      "conclusion": "failure"
+    }
+  ],
+  "scope": "Both native jobs failed Build original product on exact native ISA. Job log reports outer_repair_default_linux_test.go:26/28 cfg.dualRustTCP/old.dualRustTCP undefined. Native business and retirement symbol/CLI qualification NOT_RUN. Historical W1 run47648129090 skipped. Governance run47648129079 and checkpoint47648209000 success. No independent artifact ZIP audit.",
+  "decision": "Update stale test, retain default repair ON/explicit OFF and MTU/fq checks, assert retired false selector rejected. Reuse existing retirement intent; do not restore deleted owner/config. No external protocol change."
+}

@@ -23,9 +23,9 @@ func TestPublicOuterDataRepairDefaultsOnAcrossAllModes(t *testing.T) {
             cfg,err:=parse("client",args)
             if err!=nil{t.Fatalf("parse default: %v",err)}
             if cfg.disableOuterRepair{t.Fatal("outer DATA repair must default ON")}
-            if !cfg.dualRustTCP||cfg.tunFqMaxrateMbps!=0||cfg.outerMTU!=1460{t.Fatal("H2586 native profile and original MTU must be default")}
-            old,e:=parse("client",append(append([]string{},args...),"--dual-rust-tcp=false"))
-            if e!=nil||old.dualRustTCP!=(cfg.gameLanes!=0){t.Fatal("only explicit non-Game comparison may select old TCP")}
+            if cfg.tunFqMaxrateMbps!=0||cfg.outerMTU!=1460{t.Fatal("H2586 native profile and original MTU must be default")}
+            _,e:=parse("client",append(append([]string{},args...),"--dual-rust-tcp=false"))
+            if e==nil{t.Fatal("retired TCP path must not be selectable")}
             disabled,err:=parse("client",append(append([]string{},args...),"--outer-repair","off"))
             if err!=nil{t.Fatalf("parse manual OFF rollback: %v",err)}
             if !disabled.disableOuterRepair{t.Fatal("explicit outer-repair off must stay off")}

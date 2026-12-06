@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2755 removes old Linux business splice and public legacy TCP selection; current Rust default retained. H2753 clean scoped parity and H2754 weak directional throughput gains; post-delete native qualification pending.",
+  "summary": "H2755 removes old Linux business splice and public legacy TCP selection. H2753/H2754 support replacement; H2755 build failed on retired config test references. H2756 corrects test and requalifies, pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -68,7 +68,9 @@
     "docs/evidence/M0/20261206-H2746-NATIVE-DOWNLINK-CAPACITY-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2747-DOWNLINK-SERIAL-OWNER-PROFILE.md",
     "docs/evidence/M0/20261206-H2754-SPLICE-WEAK-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2755-RETIRE-LINUX-SPLICE.md"
+    "docs/devlog/M0/20261206-M0-H2755-RETIRE-LINUX-SPLICE.md",
+    "docs/evidence/M0/20261206-H2755-RETIRE-SPLICE-BUILD-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2756-RETIRE-SPLICE-QUALIFICATION.md"
   ],
   "verification": [
     {
@@ -220,7 +222,14 @@
     },
     {
       "platform": "Linux native x86_64/ARM64",
-      "scope": "H2755 actual post-retirement native build and Normal default/Fixed Maximum representative business; pending",
+      "scope": "H2755 post-retirement build failed in Go test compilation: stale cfg.dualRustTCP references; native business NOT_RUN.",
+      "status": "FAIL",
+      "source_sha": "47ec85a4ca6f77bba5412a8fae9bd16d708a5ad3",
+      "evidence": "docs/evidence/M0/20261206-H2755-RETIRE-SPLICE-BUILD-RESULT.json"
+    },
+    {
+      "platform": "Linux native x86_64/ARM64",
+      "scope": "H2756 updates stale test to single public Rust TCP, preserves repair/MTU assertions; repeat exact retirement qualification after build correction.",
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null
