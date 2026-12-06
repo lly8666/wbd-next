@@ -7,3 +7,5 @@ Single diagnostic increment: existing m0_v4_probe + WinXDP and existing WBD_XDP_
 ```feature-impact
 {"kind":"none","ids":[],"reason":"Recover actual H2773 partial result and add temporary test-only identity observation at existing successful Wintun boundary; no product feature or wire change."}
 ```
+
+Initial source 56bfbf20 W1 run47670844004 failed workflow parsing (extra closing parenthesis in w2-direct selector; zero jobs). Correct that exact expression, no product change; first actual targeted build/business remains NOT_RUN. Core run47670846156 automatically started two unrelated native jobs due source path filter; retain its actual outcome, do not trigger them again. No duplicate executed Game4 or Windows build.

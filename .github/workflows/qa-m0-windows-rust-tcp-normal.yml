@@ -578,7 +578,7 @@ jobs:
 
   w2-direct:
     needs: [build, w2-retirement-source]
-    if: ${{ always() && ((contains(github.event.head_commit.message, '[w2-retirement]') && needs.w2-retirement-source.result == 'success') || (!contains(github.event.head_commit.message, '[w2-retirement]') && needs.build.result == 'success' && (contains(github.event.head_commit.message, '[w2-focus]') || contains(github.event.head_commit.message, '[w3-focus]') || contains(github.event.head_commit.message, '[game4-wintun-identity]'))))) }}
+    if: ${{ always() && ((contains(github.event.head_commit.message, '[w2-retirement]') && needs.w2-retirement-source.result == 'success') || (!contains(github.event.head_commit.message, '[w2-retirement]') && needs.build.result == 'success' && (contains(github.event.head_commit.message, '[w2-focus]') || contains(github.event.head_commit.message, '[w3-focus]') || contains(github.event.head_commit.message, '[game4-wintun-identity]')))) }}
     strategy:
       fail-fast: false
       max-parallel: 6
