@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2760,
-  "checkpoint_sha": "73d7d88674d1b7dd24baa861a2f5e977f727964e",
+  "sequence": 2761,
+  "checkpoint_sha": "044a36f9b75ec86744f3db263aab9e1b5e32ab23",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2760 native Windows qualification after live FakeIP and unreachable kernel business relay retirement",
+  "current_task": "H2760 native Windows qualification and H2761 retirement governance checks",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept exact H2760 Windows run47656769043; fix concrete failures only. Reuse resulting frozen Windows DLL/client plus accepted H2757 Linux bundle run47654052381/artifact15989961728 for real DNS/Direct business and Stop. Delete remaining pure FakeIP modules/cold ABI/GUI and old fixture references with explicit current evidence. Do not rerun retired splice comparisons; prioritize shared FEC service costs and small-flow tail. Main advanced to 849631e; explicit validated delta only, never wholesale PR80 merge.",
+  "next_action": "Accept exact H2760 native run47656769043 (73d7d886) and H2761 governance run47657000294 (044a36f9); no duplicate native rerun for test-only change. Fix concrete failures; reuse exact successful Windows and frozen H2757 Linux bundle for real DNS/Direct/Stop. Remove remaining pure FakeIP modules/cold ABI/GUI and obsolete fixture refs; then FEC service cost and small-flow tail. Main 849631e; explicit validated delta, never wholesale PR80 ancestry.",
   "unverified": true,
   "last_tested_source": "cc4e5d0b9753349a004afb92dfeefc06fbde8f41",
   "evidence_refs": [],
@@ -20,8 +20,9 @@
     "docs/devlog/M0/20261206-M0-H2758-REAL-IP-DNS-RETIREMENT.md",
     "docs/evidence/M0/20261206-H2758-REAL-IP-DNS-BUILD-RESULT.json",
     "docs/evidence/M0/20261206-H2759-REAL-IP-BUILD-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2760-DNS-TCP-ONLY-ACTOR.md"
+    "docs/devlog/M0/20261206-M0-H2760-DNS-TCP-ONLY-ACTOR.md",
+    "docs/devlog/M0/20261206-M0-H2761-RETIRED-RELAY-GOVERNANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2757 both ISA Linux retirement functional PASS, independently verified ZIP; ARM Fixed Maximum GE5 400ms 120s exact 5,540,872,192 bytes 381.95 Mbps. H2758 live FakeIP producer/state and legacy business dispatch removed; native assembly failed stale overlay manifest. H2759 manifest corrected, Go assembly/tests/client build PASS, Rust tests E0433 stale enum import FAIL. H2760 fixes import and replaces 1629-line legacy TCP actor with 423-line DNS-only actor, deletes 174 lines legacy runtime trace/probe. Exact native run47656769043 active; Windows business/Stop NOT_RUN. No outer protocol/TLS/FEC change."
+  "partial_summary": "H2757 both ISA Linux retirement functional PASS, independently verified ZIP; ARM Fixed Maximum GE5 400ms 120s exact 5,540,872,192 bytes 381.95 Mbps. H2758 live FakeIP producer/state and legacy business dispatch removed; native assembly failed stale overlay manifest. H2759 manifest corrected, Go assembly/tests/client build PASS, Rust tests E0433 stale enum import FAIL. H2760 fixes import and replaces 1629-line legacy TCP actor with 423-line DNS-only actor, deletes 174 lines legacy runtime trace/probe. Exact native run47656769043 active; Windows business/Stop NOT_RUN. No outer protocol/TLS/FEC change. H2760 governance run47656769074 failed 3 assertions/1 error because H1938/H1940/H1943 source checks mandated retired relay. H2761 updates these checks to DNS-owned accept/retirement, preserves fairness and historical parser; governance run47657000294 active, native exact source unchanged."
 }
