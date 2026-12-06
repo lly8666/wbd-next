@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2775,
-  "checkpoint_sha": "6fa94e258c2a521c614f71025f356005dc6a07e4",
+  "sequence": 2776,
+  "checkpoint_sha": "6383e6dd51d47039ec32524bcab4aeca2e5f533a",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2775 parallel exact Game4 Linux offer/M4 identities and real-IP GUI acceptance",
+  "current_task": "H2776 Game4 local M4 noncopy resource attribution; existing cold RAW capacity paired experiment",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2775 run47673644354: frozen H2774 Windows build plus single new native Linux x86 diagnostic and parallel real GUI selftest. Compare exact Linux TUN, offer/reject, M4 attempted/copied, Wintun and application ID sets. If missing IDs not offered or not copied, inspect actual admission/service cause; if copied inspect decode/path with actual identity evidence. No causal fix claim on a no-gap case; remove temporary probes after attribution. Accept GUI only exact source/bytes/actual CLI. Check source maintenance47673644304/governance47673644457, preserve failure evidence; no repeat old comparison/matrix or main/physical promotion.",
+  "next_action": "Receive exact H2776 run47675469792: one new native Linux x86 diagnostic build, two independent same-runner A/B and B/A existing Game4 mixed 180s legs, frozen H2774 Windows. Confirm four actual cold RAW socket effective readbacks per arm and exact identities, same TUN/origin/offer/M4/Wintun/app sets, TCP hashes/EOF and owned Stops, compare CPU/goodput and application missing within each pair only. If clamped, incomplete comparison, or no replicated joint improvement, do not promote larger buffer; next locate real native service bottleneck, no blind buffer sweep, no suffix replay, no outer HOL/protocol change. If meaningful replicated resource benefit decide direct cold sizing; remove temporary probes after attribution. H2775 genuine GUI 436 PASS, no duplicate GUI or DNS standalone. Check source maintenance47675469754/governance47675469749. Initial parser failure47675394880 + governance/maintenance errors confirmed YAML line656, corrected before first executed job. No main/physical promotion.",
   "unverified": true,
-  "last_tested_source": "d8034ce2e954e6bd3d38e8264867d5e71758008a",
+  "last_tested_source": "6fa94e258c2a521c614f71025f356005dc6a07e4",
   "evidence_refs": [],
   "context_refs": [
     "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
-    "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
     "docs/evidence/M0/20261206-H2773-COLD-ABI-BUSINESS-RESULT.json",
     "docs/evidence/M0/20261206-H2774-GAME4-WINTUN-IDENTITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2775-GAME4-SOURCE-IDENTITY-AND-GUI.md"
+    "docs/evidence/M0/20261206-H2775-GAME4-SOURCE-IDENTITY-AND-GUI-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2776-GAME4-RAW-TX-CAPACITY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2774 native Windows PASS, exact Game4 INCOMPLETE: 45 actual UDP IDs absent before Wintun, Wintun/app sets identical, raw TUN pcap independently verified zero capture drops; 7 ZIP SHA256/CRC verified. Static historical six modes 1/6 exact, different Windows/Linux sources; no performance or current qualification. H2775 server-only fixture probe maps actual offers to M4 copied IDs, reuses H2774 Windows successful build; separate GUI job uses same frozen source. Effective assembled CN domain setting is functional real DNS/IP split, not FakeIP; docs PARAMETERS replay incomplete. Core unrelated native/static jobs skipped, no six-mode rerun. H2775 new source unverified, W2/W3/physical remain open."
+  "partial_summary": "H2775 exact native Linux x86 build and real WinForms/CLI 436 checks PASS. Game4 112491 TUN/offer/attempt, 112481 M4 copied, 112483 Wintun/app; eight missing all within ten M4 noncopy IDs, two recovered; pcap 224982 zero capture drop, ZIP hashes/CRC independently verified. No exact per-ID kernel errno; aggregate backpressure38393/raw45381. No app post-handoff loss. H2776 reuse existing developer-only cold raw capacity helper under probe in Game server; two counterbalanced pairs, same binaries, actual buffer readback; no production default or protocol change. Initial source workflow YAML parse fail zero jobs, corrected 6383e6dd. W2/W3/physical remain open; GUI exact scope accepted."
 }
