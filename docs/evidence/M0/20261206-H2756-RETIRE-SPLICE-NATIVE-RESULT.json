@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "b1e1a43f8500c023b3d325986b73d4a4f0b705a5",
+  "run_id": 47653248034,
+  "result": "NATIVE_BUILD_AND_RAW_NORMAL_BUSINESS_BOTH_ISAS_PASS_FIXTURE_FAIL_FIXED_NOT_RUN",
+  "scope": "Both native builds and complete core step passed. Both native qualification jobs failed only after Normal app and owner Stop, at functional() line250 relay samples assertion; no WBD_M0_ACK_PROBE selected, zero WBD_M0_TCP_INFO in both client/server logs on both ISA. Independently downloaded both original evidence ZIPs, SHA256 matches API digest and CRC verified; raw application, origin and Stop records checked. No summary.json due failure; no binary bundle upload because previous workflow ordered it after qualification. ARM Fixed NOT_RUN. No physical/performance qualification.",
+  "artifacts": [
+    {
+      "isa": "x86_64",
+      "id": 15989571483,
+      "job": 146093805131,
+      "sha256": "307ecbcd7f95058ea911c67f34143e9cebdaabc796e49aa046c4dbc22d308999",
+      "first_response_after_connect_ns": 37203691,
+      "m4_copied": {
+        "client": 3145,
+        "server": 8658
+      }
+    },
+    {
+      "isa": "aarch64",
+      "id": 15989565995,
+      "job": 146093805340,
+      "sha256": "2d329ab7852275bb03d69b961db67c6c47f1a2167d0cf1255b4bd5e0a1001cac",
+      "first_response_after_connect_ns": 38706191,
+      "m4_copied": {
+        "client": 3145,
+        "server": 8664
+      }
+    }
+  ],
+  "both": {
+    "upload_bytes": 2097152,
+    "download_bytes": 3145728,
+    "upload_sha256": "794ef28c10ca06191a3c7682e15668ab8c0dc13d3d11809535018667664f65d8",
+    "download_sha256": "c28e4d075c2da32b38414976bfe8c8a3f9b44c80341b246049afb3ee46eb4ac8",
+    "concurrent_connections": 8,
+    "concurrent_upload_bytes": 2097152,
+    "concurrent_download_bytes": 8388608,
+    "tcp_halfclose": true,
+    "udp_nat_echo": true,
+    "owner_stop": true,
+    "shared_tun_reader_joined": true,
+    "old_splice_symbol_matches": 0,
+    "old_cli_flag_matches": 0
+  },
+  "decision": "Keep Action FAIL, accept raw scoped Normal business evidence and native builds; missing explicit research snapshot is fixture mismatch. Existing WBD_M0_ACK_PROBE=2 retains selected default parity ACK profile (flow.rs middle_ack_three false, ratio0, ACK2 true) and enables Linux owner probe_next. Apply only to existing retirement test invocation, no production instrumentation added. Retain same native binary before subsequent business gate for reuse. Repeat existing H2755 exact retirement intent; no additional matrix."
+}

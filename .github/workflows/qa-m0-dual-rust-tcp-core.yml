@@ -81,19 +81,6 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib runtime::fec2_owner
           cargo +1.85.1 test --locked -p wbd-recovery --lib quality_window
           cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record --lib plan027_linux_auto_sender_window
-      - name: H2755 actual native product after Linux business splice removal
-        if: ${{ contains(github.event.head_commit.message, '[w3-retire-splice]') }}
-        run: |
-          set -euo pipefail
-          export LD_LIBRARY_PATH="$PWD/linux-plan029-public-bundle"
-          nm -D linux-plan029-public-bundle/libwbd_engine.so > dual-tcp-out/native-symbols.txt
-          ! grep -E 'wbd_linux_tcp_splice_(start|stop)' dual-tcp-out/native-symbols.txt
-          linux-plan029-public-bundle/wbd-v4-server --help > dual-tcp-out/server-help.txt 2>&1 || true
-          ! grep -E -- 'tcp-proxy-(cc|port)' dual-tcp-out/server-help.txt
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="$PWD/dual-tcp-out/retired-normal" python3 -u tools/m0_dual_rust_tcp_local.py
-          if test "$(uname -m)" = aarch64; then
-            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-plan029-public-bundle" DUAL_TCP_OUT="$PWD/dual-tcp-out/retired-fixed" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_DIRECTION=down DUAL_MATRIX_LOSS=5 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
-          fi
       - name: Retain exact native binary for performance jobs
         run: |
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
@@ -103,6 +90,19 @@ jobs:
           name: dual-tcp-native-build-${{ matrix.arch }}
           path: bundle.tar
           if-no-files-found: error
+      - name: H2755 actual native product after Linux business splice removal
+        if: ${{ contains(github.event.head_commit.message, '[w3-retire-splice]') }}
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$PWD/linux-plan029-public-bundle"
+          nm -D linux-plan029-public-bundle/libwbd_engine.so > dual-tcp-out/native-symbols.txt
+          ! grep -E 'wbd_linux_tcp_splice_(start|stop)' dual-tcp-out/native-symbols.txt
+          linux-plan029-public-bundle/wbd-v4-server --help > dual-tcp-out/server-help.txt 2>&1 || true
+          ! grep -E -- 'tcp-proxy-(cc|port)' dual-tcp-out/server-help.txt
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_M0_ACK_PROBE=2 DUAL_TCP_OUT="$PWD/dual-tcp-out/retired-normal" python3 -u tools/m0_dual_rust_tcp_local.py
+          if test "$(uname -m)" = aarch64; then
+            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-plan029-public-bundle" DUAL_TCP_OUT="$PWD/dual-tcp-out/retired-fixed" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_DIRECTION=down DUAL_MATRIX_LOSS=5 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          fi
       - name: Preserve owned evidence
         if: always()
         run: |

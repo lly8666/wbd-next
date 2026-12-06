@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2755 removes old Linux business splice and public legacy TCP selection. H2753/H2754 support replacement; H2755 build failed on retired config test references. H2756 corrects test and requalifies, pending.",
+  "summary": "H2755 removes old Linux business splice; H2756 post-delete native builds/core and raw Normal business both ISAs pass, overall fixture FAIL, ARM Fixed NOT_RUN. H2757 corrects fixture selection.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -70,7 +70,9 @@
     "docs/evidence/M0/20261206-H2754-SPLICE-WEAK-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2755-RETIRE-LINUX-SPLICE.md",
     "docs/evidence/M0/20261206-H2755-RETIRE-SPLICE-BUILD-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2756-RETIRE-SPLICE-QUALIFICATION.md"
+    "docs/devlog/M0/20261206-M0-H2756-RETIRE-SPLICE-QUALIFICATION.md",
+    "docs/evidence/M0/20261206-H2756-RETIRE-SPLICE-NATIVE-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2757-RETIRE-SPLICE-FIXTURE.md"
   ],
   "verification": [
     {
@@ -229,7 +231,14 @@
     },
     {
       "platform": "Linux native x86_64/ARM64",
-      "scope": "H2756 updates stale test to single public Rust TCP, preserves repair/MTU assertions; repeat exact retirement qualification after build correction.",
+      "scope": "H2756 exact builds and core step PASS; raw Normal bidirectional TCP/UDP/eight concurrent and bilateral Stop on both ISA, no old symbols/CLI. Overall FAIL because fixture expects absent research snapshots; ARM Fixed NOT_RUN.",
+      "status": "FAIL",
+      "source_sha": "b1e1a43f8500c023b3d325986b73d4a4f0b705a5",
+      "evidence": "docs/evidence/M0/20261206-H2756-RETIRE-SPLICE-NATIVE-RESULT.json"
+    },
+    {
+      "platform": "Linux native x86_64/ARM64",
+      "scope": "H2757 same retirement qualification; existing ACK2 probe enabled only for Normal fixture, actual native binaries retained before business gate.",
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null
