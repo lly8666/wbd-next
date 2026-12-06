@@ -4,21 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2755,
-  "checkpoint_sha": "47ec85a4ca6f77bba5412a8fae9bd16d708a5ad3",
+  "sequence": 2756,
+  "checkpoint_sha": "b1e1a43f8500c023b3d325986b73d4a4f0b705a5",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2755 retire old Linux business splice; converge to one public Rust TCP product",
+  "current_task": "H2756 complete native Linux retirement qualification; inventory Windows real-IP legacy callers",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept H2755 actual post-delete native run47648129119 both ISAs, exact assembly/native build, symbol and CLI absence, default Normal real TCP UDP concurrent connections/Stop, ARM Fixed weak actual business. H2754 four original ZIPs SHA256/CRC and 16/16 bulk +256/256 short exact, current weak throughput greatly higher; user explicitly requests immediate retirement. No further old comparison. H2755 product removed Linux splice Rust/Go owner and old CLI config, explicit false rejected, existing true retained for current callers; lower-level handoff/test paths and shared historical frozen fixtures remain. H2755 triggered W1 historical workflow47648129090 via shared product paths, not selected acceptance; check status, do not repeat. After native qualification, inspect actual Windows FakeIP/redirect and remove old unused code/assembly in focused whole increment; primary FEC end-to-end service/CPU and small-flow tail using real evidence, not ACK/BBR/cipher/runner churn. No outer TCP-like/TLS-like/HOL/TLS1.3 change, no physical deployment or main merge.",
+  "next_action": "Accept exact H2756 run47653248034 on both ISA (original H2755 run47648129119 build FAIL retained). No repeated old comparison. Independently map Windows actual final assembly, FakeIP producer/consumer and business TCP redirect vs still-live DNS/TCP/UDP, then retire obsolete complete dependency chains with original native verification; prioritize FEC shared service/CPU and small-flow tail. No outer changes, physical deployment or main merge.",
   "unverified": true,
-  "last_tested_source": "068970293b66ef15686c367270d42ecd3b5bc01c",
+  "last_tested_source": "47ec85a4ca6f77bba5412a8fae9bd16d708a5ad3",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2754-SPLICE-WEAK-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2755-RETIRE-LINUX-SPLICE.md"
+    "docs/evidence/M0/20261206-H2755-RETIRE-SPLICE-BUILD-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2756-RETIRE-SPLICE-QUALIFICATION.md",
+    "docs/evidence/M0/20261206-H2754-SPLICE-WEAK-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2754 independent four ZIP SHA256/CRC and raw 16/16 bulk crossed exact, 256/256 short echoes exact, bilateral Stop. x86 down5.57->145.11M/up35.36->113.47M, ARM down5.62->187.83M/up37.57->179.14M. Small median .802s; ARM down new max3.405s vs old1.405s, x86 up unit CPU +10%. User instructs rapid retirement; H2755 source47ec85a4 actual dedicated old owner, CLI/config, assembly and 86 obsolete dedicated workflows/fixtures removed, source-level not yet validated. No outer changes, no old public false selection. Native run47648129119 started; W1 historical auto-trigger47648129090 excluded. Old branch and frozen artifacts intact. No main merge or physical qualification."
+  "partial_summary": "H2755 Linux source retirement build FAIL both native ISA stale Go test cfg.dualRustTCP; no business run. H2756 removes obsolete references, validates current retired false rejection, retains repair and MTU assertions, exact existing qualification triggered run47653248034. No production hot path or protocol change. Windows source inventory: real-IP cold policy active, old FakeIP and synthetic TCP relay still present, DNS/TCP shares listener and cannot be deleted blindly."
 }
