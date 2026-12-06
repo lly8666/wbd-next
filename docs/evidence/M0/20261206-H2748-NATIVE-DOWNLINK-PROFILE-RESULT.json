@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "e952adb279607ed2c855ca506d86e328294829ad",
+  "product_source": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
+  "run_id": 47606555002,
+  "result": "SCOPED_DIAGNOSTIC_PASS_4_OF_4_BARE_AND_PROFILE_EXACT",
+  "artifact_verified": true,
+  "scope": "Both ZIPs downloaded independently; API SHA256 and CRC verified, summary equals case JSON, raw app/origin last JSON equals receipt, crossed bytes/hash/EOF/errors and zero inactive payload, bilateral Stop/reader_joined, actual netem drops zero, actual source manifests identical within ISA; no independent binary bundle download. Bare before/after raw iperf JSON and receipt matched; actual zero netem drops. All four profile record/report/script return codes zero; parsed every perf-script sample, counted by TID/DSO and leaf symbol. CPU-clock samples, not causal call stacks; thread names truncated, TX identified by seal/encoder/transmit vs RX open/receive symbols. Different hosts, profile overhead and no ABBA: not a performance promotion.",
+  "artifacts": [
+    {
+      "isa": "x86_64",
+      "id": 15969692406,
+      "job": 145946359557,
+      "sha256": "2b44cc511174067b774f108dd186c4a888d51035280cfa66bd04391849ee2376",
+      "bare_mbps": [
+        3049.984979572887,
+        2920.128864859099
+      ]
+    },
+    {
+      "isa": "aarch64",
+      "id": 15969905814,
+      "job": 145946359769,
+      "sha256": "5650e623f2e3a0ff9ccd4b18bd143aac9ea9ac7d6f2eb6630f1330e6c1acbc1a",
+      "bare_mbps": [
+        3034.49,
+        3072.06
+      ]
+    }
+  ],
+  "columns": [
+    "mode",
+    "down_mbps",
+    "combined_cpu_s_per_gib",
+    "combined_outer_tx_mbps",
+    "app_bytes",
+    "all_samples",
+    "tx_tid",
+    "tx_samples",
+    "tx_cpu_s",
+    "kernel_kallsyms_samples",
+    "engine_samples",
+    "other_dso_samples",
+    "chacha_or_poly1305_named_samples",
+    "gf_or_ec_encode_named_samples",
+    "server_source_copied",
+    "server_repair_copied"
+  ],
+  "rows": {
+    "x86_64": [
+      [
+        "fixed",
+        203.56456,
+        89.65943,
+        495.87595,
+        2986999808,
+        4995,
+        3594,
+        4199,
+        110.46,
+        3044,
+        905,
+        250,
+        218,
+        71,
+        2257930,
+        2633930
+      ],
+      [
+        "normal",
+        387.13083,
+        44.31292,
+        427.58231,
+        5661065216,
+        4455,
+        3762,
+        3786,
+        99.64,
+        2714,
+        828,
+        244,
+        168,
+        0,
+        null,
+        null
+      ]
+    ],
+    "aarch64": [
+      [
+        "fixed",
+        467.96,
+        35.02,
+        1175.11,
+        6776946688,
+        4452,
+        3413,
+        3769,
+        97.64,
+        1861,
+        1548,
+        360,
+        754,
+        219,
+        5122428,
+        6376972
+      ],
+      [
+        "normal",
+        480.1851,
+        17.4136,
+        527.53361,
+        6942425088,
+        1939,
+        3578,
+        1533,
+        40.71,
+        603,
+        724,
+        206,
+        329,
+        0,
+        null,
+        null
+      ]
+    ]
+  },
+  "decision": "H2748 exact diagnostic only. Bare four-stream ~2.9–3.1Gbps, not equivalent to product per-packet RAW capacity. x86 Fixed TX 72.5% kernel kallsyms (includes fixture veth, forwarding, netem, softirq, conntrack); ARM Fixed 49.4% kernel kallsyms, 20.0% identifiable ChaCha/Poly1305, 5.8% GF. x86 GF 1.7%, not main bottleneck. Both actual CPUs advertise AES acceleration (x86 aes/pclmulqdq, ARM aes/pmull). Current shared server ready confirms cipher1. Next same frozen product existing cipher1 vs cipher2, no new product cipher or default, unprofiled same-host ABBA. Do not optimize RS quantum blindly or change external record semantics. Kernel attribution requires distinguishing host topology from product syscall path before replacing carrier."
+}

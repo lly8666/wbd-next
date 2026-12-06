@@ -111,6 +111,8 @@ def main():
     downlink_profile=os.environ.get("DUAL_MATRIX_DOWNLINK_PROFILE")=="1"
     if downlink_capacity:assert platform and not rotation and not loss and direction=="down" and not pipeline
     if downlink_profile:assert downlink_capacity
+    downlink_cipher=os.environ.get("DUAL_MATRIX_DOWNLINK_CIPHER")=="1"
+    if downlink_cipher:assert downlink_capacity and not downlink_profile
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
@@ -239,6 +241,7 @@ def main():
             order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
         if pipeline:order=["B","C","C","B"]
         capacity_cases=([("fixed",400,1),("normal",400,1)] if downlink_profile else [("fixed",400,1),("normal",400,1),("fixed",20,1),("fixed",400,4),("normal",400,1),("fixed",400,1)]) if downlink_capacity else []
+        if downlink_cipher:capacity_cases=[("fixed",400,1)]*4
         bare=[]
         if downlink_capacity:
             order=["B"]*len(capacity_cases)
@@ -263,6 +266,8 @@ def main():
             row["fec_trace"]=trace and arm=="C"
             if downlink_capacity:
                 row.update(capacity_case=f"{mode}-{2*delay_ms}ms-{streams}flow",added_rtt_ms=2*delay_ms,streams=streams,fec_pipeline=2 if mode=="fixed" else 0)
+            if downlink_cipher:
+                row["record_cipher"]=("chacha20-poly1305","aes-128-gcm","aes-128-gcm","chacha20-poly1305")[i]
             if pipeline:row["fec_pipeline"]=depths[arm=="C"] if quality else (pipeline if reuse or arm=="C" else 0)
             if reuse:row["pipeline_workspace_reuse"]=arm=="C"
             if quality:
@@ -301,6 +306,7 @@ def main():
                     row["scope"]="historical hosted WSL2 Linux rotation after Windows arm; diagnostic only" if platform else "frozen identical shared-server Linux x86 native; static B vs rotate C; diagnostic only, not WSL or physical parity"
                 base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460"]
                 common=[*base_common,*flags]
+                if downlink_cipher:common.extend(["--record-cipher",row["record_cipher"]])
                 server_common=[*base_common,"--mode","shared","--peer-persona","windows11"] if shared_fixture else common
                 server=h.spawn(h.S,d/"server.log","env",*env,root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",o/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",o/"cert.pem","--tls-key",o/"key.pem",*server_common)
                 ready="V4_PUBLIC_MIXED_MULTI_SERVER_READY" if shared_fixture else ("V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443")
@@ -498,6 +504,11 @@ def main():
                 for role in ("client","server"):
                     log=(d/(role+".log")).read_text()
                     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
+                    if downlink_cipher and role=="server":
+                        negotiated=[x for x in log.splitlines() if "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY " in x]
+                        cipher_id=1 if row["record_cipher"]=="chacha20-poly1305" else 2
+                        assert negotiated and all(f"cipher={cipher_id} " in x and "authenticated_TLS=1" in x and "original_Rust_M4=1" in x for x in negotiated),negotiated
+                        row["actual_cipher_receipt"]=negotiated
                     if pipeline or downlink_capacity:
                         starts=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in x]
                         stops=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in x]
