@@ -4,22 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2757,
-  "checkpoint_sha": "efc21230f7b6336e2d1c53b6da554968fbcd371e",
+  "sequence": 2758,
+  "checkpoint_sha": "b5f058d62b7ab94e780d05c037493b61fb705428",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2757 actual post-retirement Linux native product qualification and Windows real-IP retirement inventory",
+  "current_task": "H2758 accept Linux retirement and delete live Windows FakeIP producer/state and legacy business TCP ingress",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept original H2757 native run47654052381 exact source cc4e5d0b; H2756 both native builds and raw Normal business exact, fixture overall FAIL retained; ARM Fixed NOT_RUN until original intent passes. No more old comparison. Windows all public native entrypoints select shared Rust Direct; retire actual old FakeIP producer/consumer and old business TCP NAT/relay with DNS/TCP service kept, then FEC end-to-end shared service and tail; no outer changes, physical deployment/main merge.",
+  "next_action": "Accept H2758 native Windows run47655559888 exact source b5f058d6; fix concrete compile/test defects only. Reuse frozen Windows result with accepted H2757 Linux bundle run47654052381/artifact15989961728 for real DNS/Direct and Stop; remove now-unused old business TCP actor implementation, pure FakeIP components and cold ABI/fixture remnants. No old splice comparison or extra outer mechanism. Then prioritize shared FEC service costs and small-flow tail.",
   "unverified": true,
-  "last_tested_source": "b1e1a43f8500c023b3d325986b73d4a4f0b705a5",
+  "last_tested_source": "cc4e5d0b9753349a004afb92dfeefc06fbde8f41",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2755-RETIRE-SPLICE-BUILD-RESULT.json",
-    "docs/evidence/M0/20261206-H2756-RETIRE-SPLICE-NATIVE-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2757-RETIRE-SPLICE-FIXTURE.md"
+    "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2758-REAL-IP-DNS-RETIREMENT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2756 dual ISA native builds/core PASS, raw post-delete Normal business 2/2 exact, 2 MiB up/3 MiB down, 8 concurrent TCP/UDP/Stop, symbol/CLI absence independently ZIP audited; both qualification FAIL due missing research probe, no Fixed. H2757 source cc4e5d0b enables existing ACK2 probe for test only, retains native bundle before gate. Run47654052381 active. Feature card size governance failure archived, JSON history compacted S efc2123 without rebuild. Windows single lane/Game use shared real IP; DNS/TCP actor remains live, old business NAT and FakeIP writer branches still present."
+  "partial_summary": "H2757 exact Linux retirement PASS both native ISA: Normal TCP/UDP/8 concurrent/Stop, ARM Fixed Maximum GE5 400ms 120s exact 5,540,872,192 bytes 381.95Mbps; independent original ZIP SHA256/CRC verified. H2758 removes live FakeIP DNS UDP/TCP producer, durable phase/cache, native split allocator/journal/ref/tick and old business dispatch, selects shared Rust directly on both native entrypoints. Native Windows run47655559888 active. Old actor body, pure FakeIP components and cold ABI/fixtures remain; no outer wire/handshake change, no new performance claim."
 }
