@@ -5970,7 +5970,7 @@ fn loop_now()->MonoNs{
 /// An effective buffer must be read from the SAME raw TX fd; Linux wmem_max
 /// may clamp a request. This never changes FEC, PN or sendmmsg retry policy.
 #[cfg(feature="fec2_product_record")]
-pub(crate) fn configure_original_raw_tx_ab(tx:&mut ScopedRawIpv4Tx,server:bool)
+fn configure_original_raw_tx_ab(tx:&mut ScopedRawIpv4Tx,server:bool)
     ->Result<(),i32>
 {
     let enabled=std::env::var("WBD_M0_RAW_TX_SOCKET_DIAG")
