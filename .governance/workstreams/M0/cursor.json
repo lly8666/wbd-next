@@ -4,21 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2749,
-  "checkpoint_sha": "13d5804fdfe45770cb2f4c5383c8492801d48d5f",
+  "sequence": 2750,
+  "checkpoint_sha": "d8bec2611d4dc65b71cc6e2a7168f4df5cdb2339",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2749 native same-binary existing record cipher ABBA and throughput bottleneck separation",
+  "current_task": "H2750 isolate directional Middle receive/relay read-drain ACK work with Windows ready-run candidate",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact run47610699025 native dual ISA ABBA. Verify artifacts, actual authenticated cipher IDs 1/2/2/1, profile6/depth2 and actual source/repair copied, exact app bytes/hash/EOF/Stop, zero netem drops and bare brackets. Compare unprofiled same-host useful Mbps and both product and TX CPU/GiB, directional packet/byte counts; choose existing suite only on demonstrated benefit, no default change. Then address dominant actual kernel/native service cost and reverse packet work; differentiate same-host veth/netem softirq from RAW syscall using existing evidence, no blind carrier rewrite or repeated profiling. Keep P2, selected pacing, MTU and external protocol/handshake/no-HOL. Old splice retirement, physical qualification and whole-package integration still open.",
+  "next_action": "Collect exact product source 068970293b66ef15686c367270d42ecd3b5bc01c run47619173231. Verify native dual ISA and Windows build/unit, same-host C/B/B/C Fixed P2 clean download, GE5 download, clean upload, actual source/repair/grade/depth and copied, real app bytes/hash/EOF/Stop, netem and CPU/GiB. Compare ACK cause/read-drain and actual delivered business/CPU; if ACK reduction not useful stop ACK tuning, move to actual Linux RAW service/forwarding and sender CPU pipeline; if useful extend to existing Linux client ready path and qualify affected modes. No default/wire/physical/main promotion. Feature card correction docs-only d8bec2611d4dc65b71cc6e2a7168f4df5cdb2339; original governance failure retained.",
   "unverified": true,
   "last_tested_source": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2748-NATIVE-DOWNLINK-PROFILE-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2749-DOWNLINK-EXISTING-CIPHER-ABBA.md"
+    "docs/evidence/M0/20261206-H2749-CIPHER-ABBA-RESULT.json",
+    "docs/evidence/M0/20261206-H2750-DIRECTION-ACK-CAUSE-REVIEW.json",
+    "docs/devlog/M0/20261206-M0-H2750-DIRECTIONAL-READY-RELAY.md",
+    "docs/devlog/M0/20261206-M0-H2750-FEATURE-CARD-SYNC.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2748 original two ZIPs independently SHA256/CRC/raw exact business 4/4, zero netem, profile all rc0, bare 2.9–3.1Gbps. x86 Fixed TX 3044/4199 kernel.kallsyms, ARM 1861/3769; named ChaCha/Poly1305 218/754, GF71/219. Diagnostic only. H2749 fixture and evidence only, same frozen product 5c94961, existing ChaCha/AES128 ABBA; run47610699025 two ISA jobs running; Windows workflow actual jobs skipped, no duplicate broad matrix. No product or default change."
+  "partial_summary": "H2749 exact native 8/8 original ZIP CRC/SHA256 and application hash/EOF/Stop, AES128 +8.25% x86/+10.57% ARM throughput, CPU/GiB -7.48/-10.56%; retain existing option, no default. H2682 raw historical Windows up464.40M ACK8.09% vs down250.32M ACK49.98%, read-drain causes399134 vs1379787; separate runner jobs, no causal performance claim. H2750 Windows already-ready same-flow ordinary DATA consumption candidate no new wait/queue/flag; run47619173231 in progress. Feature declaration correction documentation only. Prior failures and physical qualification separate."
 }
