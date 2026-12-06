@@ -39,17 +39,12 @@ pub(crate) struct ColdSplitSourceV1 {
     pub physical_ifindex:u32,
     pub physical_source:[u8;4],pub lease4:[u8;4],
     pub direct_dns:[u8;4],pub tunnel_dns:[u8;4],
-    pub fake_start:[u8;4],pub fake_end:[u8;4],
     pub inner_mtu:u32,pub direct_hard:u32,
     pub cn_count:u32,pub lan_count:u32,pub direct_count:u32,
     pub cn:*const ColdCidrV1,pub lan:*const ColdCidrV1,
     pub direct:*const ColdCidrV1,
     pub domains_length:u32,pub domains:*const u8,
-    pub journal_length:u32,pub journal_path:*const u8,
     pub tcp_synthetic4:[u8;4],pub tcp_owned:u32,
-    // PLAN029B V2 cold ABI: bit0 enables advanced CN FakeIP publication.
-    // Route-mode All is the business-off state; public DNS/padding survive.
-    pub policy_flags:u32,
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) enum NativeDecision {
@@ -124,7 +119,7 @@ impl NativeSplitWorker {
     /// SAFETY: the original owner must keep these cold pointers alive only
     /// for this synchronous call. This does not acquire any Wintun ring.
     pub(crate) unsafe fn new(c:&ColdSplitSourceV1)->Result<Self,()>{
-        if c.version!=2 || c.policy_flags!=0 ||
+        if c.version!=3 ||
            c.size as usize!=
             std::mem::size_of::<ColdSplitSourceV1>() ||
            c.physical_ifindex==0 || c.direct_hard==0 ||
@@ -132,7 +127,7 @@ impl NativeSplitWorker {
            !(576..=1500).contains(&c.inner_mtu) ||
            c.domains_length as usize>MAX_DOMAIN_BYTES ||
            (c.domains_length>0 && c.domains.is_null()) ||
-           c.tcp_owned!=0 || c.journal_length!=0{
+           c.tcp_owned!=0{
             return Err(())
         }
         let mode=match c.route_mode{
@@ -143,15 +138,16 @@ impl NativeSplitWorker {
         let lease=Ipv4Addr::from(c.lease4);
         let direct_dns=Ipv4Addr::from(c.direct_dns);
         let tunnel_dns=Ipv4Addr::from(c.tunnel_dns);
-        let start=u32::from_be_bytes(c.fake_start);
-        let end=u32::from_be_bytes(c.fake_end);
+        // Preserve the existing real-IP product's reserved address interval.
+        let start=u32::from_be_bytes([198,18,0,1]);
+        let end=u32::from_be_bytes([198,18,255,254]);
         if underlay.is_unspecified()||underlay.is_loopback()||
            underlay.is_multicast()||underlay.is_broadcast()||
            lease.is_unspecified()||lease.is_loopback()||
            lease==underlay||direct_dns.is_unspecified()||
            tunnel_dns.is_unspecified()||direct_dns.is_multicast()||
            tunnel_dns.is_multicast() ||
-           start>=end || (start..=end).contains(&u32::from(lease)) ||
+           (start..=end).contains(&u32::from(lease)) ||
            (start..=end).contains(&u32::from(underlay)){
             return Err(())
         }
@@ -165,8 +161,7 @@ impl NativeSplitWorker {
             let first=cidr.network&mask;let last=first|!mask;
             if first<=end && last>=start{return Err(())}
         }
-        // The owned candidate pool may be any exact contiguous advanced
-        // range. Never approximate it using just its two endpoint /32s.
+        // Existing reserved address interval, no configurable FakeIP pool.
         let fake_range=Ranges::interval(start,end).map_err(|_|())?;
         let mut domains=DomainIndex::default();
         if mode==Mode::BypassLanCn && c.domains_length>0{
@@ -566,18 +561,16 @@ mod tests{
     fn config<'a>(cn:&'a [ColdCidrV1],lan:&'a [ColdCidrV1],
         domains:&'a [u8])->ColdSplitSourceV1{
         ColdSplitSourceV1{
-            version:2,size:std::mem::size_of::<ColdSplitSourceV1>() as u32,
+            version:3,size:std::mem::size_of::<ColdSplitSourceV1>() as u32,
             route_mode:2,physical_ifindex:14,
             physical_source:[10,1,0,7],lease4:[10,234,12,34],
             direct_dns:[223,5,5,5],tunnel_dns:[1,1,1,1],
-            fake_start:[198,18,0,1],fake_end:[198,18,255,254],
             inner_mtu:1280,direct_hard:16,
             cn_count:cn.len() as u32,lan_count:lan.len() as u32,
             direct_count:0,cn:cn.as_ptr(),lan:lan.as_ptr(),
             direct:std::ptr::null(),domains_length:domains.len() as u32,
             domains:domains.as_ptr(),
-            journal_length:0,journal_path:std::ptr::null(),
-            tcp_synthetic4:[0;4],tcp_owned:0,policy_flags:0,
+            tcp_synthetic4:[0;4],tcp_owned:0,
         }
     }
     fn packet(dst:[u8;4],port:u16,body:&[u8])->Vec<u8>{
@@ -755,7 +748,7 @@ mod tests{
     #[test]
     fn plan029b_all_has_no_direct_socket_actor_and_both_dns_names_get_local_aaaa(){
         let mut cfg=config(&[],&[],b"cn.example\n");
-        cfg.route_mode=0;cfg.policy_flags=0;
+        cfg.route_mode=0;
         let mut owner=unsafe{NativeSplitWorker::new(&cfg)}.unwrap();
         assert!(owner.udp.is_none(),"split-off must not install Direct UDP");
         assert!(owner.tcp_plan.is_none());
@@ -790,7 +783,7 @@ mod tests{
     #[test]
     fn plan029b_all_dns_only_tcp_plan_has_no_business_direct_nat(){
         let mut cfg=config(&[],&[],b"");
-        cfg.route_mode=0;cfg.policy_flags=0;
+        cfg.route_mode=0;
         cfg.tcp_synthetic4=[198,19,66,4];
         let mut worker=unsafe{NativeSplitWorker::new(&cfg)}.unwrap();
         assert!(worker.tcp_plan.is_some(),"one post-OS DNS TCP listener");
@@ -803,19 +796,13 @@ mod tests{
     }
     #[test]
     fn plan029b_ordinary_cn_keeps_domain_dns_but_never_allocates_fake_writer(){
-        let mut config=config(&[],&[],b"cn.example\n");
-        config.policy_flags=0;
+        let config=config(&[],&[],b"cn.example\n");
         let owner=unsafe{NativeSplitWorker::new(&config)}.unwrap();
         assert!(owner.udp.is_some());
         assert_eq!(owner.ingress.tcp_dns_egress("cn.example"),
             Some(crate::v4_client_split::DnsEgress::Direct));
         assert_eq!(owner.ingress.tcp_dns_egress("global.example"),
             Some(crate::v4_client_split::DnsEgress::Tunnel));
-        config.policy_flags=1;
-        assert!(unsafe{NativeSplitWorker::new(&config)}.is_err(),"retired advanced CN mode is not selectable");
-        config.policy_flags=2;
-        assert!(unsafe{NativeSplitWorker::new(&config)}.is_err(),
-            "unknown versioned ABI policy bits must fail closed");
     }
     #[test]
     fn plan029_native_same_dns_ip_is_two_explicit_directions_not_a_rejection(){
@@ -831,10 +818,6 @@ mod tests{
         let bad=[cidr([0,0,0,0],0)];
         let c=config(&bad,&[],b"cn.example");
         assert!(unsafe{NativeSplitWorker::new(&c)}.is_err());
-        let mut c=config(&[],&[],b"cn.example");
-        c.fake_start=[198,18,1,4];
-        c.fake_end=[198,18,1,44];
-        assert!(unsafe{NativeSplitWorker::new(&c)}.is_ok());
         let mut c=config(&[],&[],b"cn.example");
         c.direct_hard=16_385;
         assert!(unsafe{NativeSplitWorker::new(&c)}.is_err());

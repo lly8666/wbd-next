@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "harness_sha": "58796fe01b1b0764dc9625a7778d5d457fafdf3b",
+  "run_id": 47661004793,
+  "job_id": 146118322659,
+  "artifact": 15993086162,
+  "zip_sha256": "333bf067e8663988aec287f74d535db533f3d09571465a5c262d7884a0381300",
+  "windows_source": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
+  "linux_source": "cc4e5d0b9753349a004afb92dfeefc06fbde8f41",
+  "result": "INCOMPLETE_EXACT_RETURN_BOUNDARY",
+  "app_sent": 112491,
+  "tun_up": 112491,
+  "origin_echo": 112491,
+  "tun_down": 112491,
+  "app_received": 112453,
+  "missing": 38,
+  "missing_ranges": [
+    [
+      2329,
+      2334
+    ],
+    [
+      11583,
+      11591
+    ],
+    [
+      62137,
+      62146
+    ],
+    [
+      65391,
+      65400
+    ],
+    [
+      80225,
+      80225
+    ],
+    [
+      105929,
+      105930
+    ]
+  ],
+  "capture_packets": 224982,
+  "capture_kernel_drops": 0,
+  "all_other_sets_identical": true,
+  "direct_udp_exact": 112491,
+  "direct_tcp_bytes": 2794695612,
+  "tunnel_tcp_bytes": 1032120296,
+  "direct_tcp_rx_sha256": "befd34eeb8c4bc9586242d5d72cc6c420763097be1dba896e7e5a6fe5634a373",
+  "tunnel_tcp_rx_sha256": "9d99d796ecd9679752d3c9fc10e99cd701496ff6b9d3489c6beaf2216b2bd615",
+  "both_stop": true,
+  "rotation_promoted": 6,
+  "rotation_retired": 6,
+  "route_absence": 7,
+  "server_queue_full_drops": 0,
+  "server_queue_backpressure": 0,
+  "server_raw_backpressure": 43036,
+  "scope": "Original ZIP SHA256/CRC and sequence ranges recomputed, actual app/origin crossed TCP bytes/hash/EOF, no capture drops. All 38 missing after Linux TUN capture before Windows app; not proof of exact substage. H2763 438 not same-host paired; throughput not comparable (capture cost/host conditions). No performance PASS or retirement causal claim."
+}

@@ -1516,7 +1516,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "fcaf50803c5b08053dcc12a40cc5ecd1fc8e8ba0"
+      "result_blob": "9a094a9fa62edd222caa8592b7d2ff1290754893"
     },
     {
       "kind": "create",
@@ -1726,7 +1726,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_cold_handoff_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_cold_handoff_windows_test.go",
-      "result_blob": "68a290d31394f3108e797ae4eef21ad40bc70a3e"
+      "result_blob": "c3314090274b58bab704b937f00b9349d29487ad"
     },
     {
       "kind": "create",
@@ -2043,25 +2043,25 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cold_split_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows.go",
-      "result_blob": "40dce4c2fc1bc37233048177b72a7842abaaafd5"
+      "result_blob": "73a214a70a2a545b2c5c056a3ace01721432310d"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cold_split_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows_test.go",
-      "result_blob": "ba4ce0545593500b2c8ae645bf39fc1e7947b42a"
+      "result_blob": "7a82eda6d333a8d1fe74a8cd392cf4553853e3d0"
     },
     {
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_native_split_probe.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_split_probe.go",
-      "result_blob": "3e9029975b9d28fd659b093d952fb60c2963668f"
+      "result_blob": "8c5252154329b37ee47e1adefb1c37c44b47fe6c"
     },
     {
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_native_split_probe_test.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_split_probe_test.go",
-      "result_blob": "873cbd30b81dca4cdf4ef4b79ce8b3cecee80f30"
+      "result_blob": "26ebd6555a384d7c084a8674cf193124447fa18e"
     },
     {
       "kind": "create",

@@ -81,15 +81,15 @@ func TestM0PLAN029BGame2Game4ThreeRouteModesColdV4(t *testing.T){
    t.Setenv("WBD_PLAN029_NATIVE_V3_TRIAL","")
    cold,err:=m0Plan029RealIPCold(o,physical,14,lease,1389,[16]byte{2})
    if err!=nil||cold==nil||cold.RouteMode!=tc.wantRoute||
-     cold.PolicyFlags!=0||cold.TCPSynthetic4==[4]byte{}{
+     cold.TCPSynthetic4==[4]byte{}{
     t.Fatalf("Game %s route=%s split=%t got=%+v err=%v",
      mode,tc.route,tc.split,cold,err)
    }
    if tc.wantRoute==0&&(len(cold.Direct)>0||len(cold.CN)>0||
-      len(cold.Domains)>0||len(cold.FakeJournalPath)>0){
+      len(cold.Domains)>0){
     t.Fatalf("Game %s all/off allocated business resources",mode)
    }
-   if len(cold.Domains)!=0||len(cold.FakeJournalPath)!=0{t.Fatal("retired FakeIP/domain state allocated")}
+   if len(cold.Domains)!=0{t.Fatal("inactive domain state allocated")}
 
   }
  }

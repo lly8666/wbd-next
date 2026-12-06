@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dns-split-ipv6",
   "name": "中国IP＋域名分流、单DNS和IPv6接线",
-  "summary": "Windows real IPv4 split; H2762/H2763 native build and scoped real DNS/lifecycle/Normal mixed accepted. H2768 deletes obsolete FakeIP allocator/journal/cache/probe and synthetic mapping dispatch; cold range/ABI remains; new native qualification pending. Game4 return diagnostic independent.",
+  "summary": "H2763 scoped real DNS/lifecycle/Normal accepted. H2768 FakeIP modules deleted and native build PASS. H2770 deletes obsolete cold FakeIP fields, retains current reserved address semantics and DNS listener; new native qualification pending. Game4 H2767 38 missing after TUN, exact substage unresolved.",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "main",
@@ -48,7 +48,10 @@
     "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json",
     "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md",
-    "docs/devlog/M0/20261206-M0-H2768-FAKEIP-MODULE-RETIREMENT.md"
+    "docs/devlog/M0/20261206-M0-H2768-FAKEIP-MODULE-RETIREMENT.md",
+    "docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json",
+    "docs/evidence/M0/20261206-H2767-GAME4-FROZEN-RETURN-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2770-REAL-IP-COLD-ABI.md"
   ],
   "verification": [
     {"platform":"Win Go/Rust + Linux Rust CI","scope":"H1979 QPC 8/8、编译治理PASS；native NOT_RUN","status":"BUILD_PASS","source_sha":"b7a3339f9b31074486310ce5f794022f152afb13","evidence":"docs/evidence/M0/PLAN029-H1980-H1979-SOURCE-RECOVERY-PREFLIGHT-20261116.json"},
@@ -62,7 +65,8 @@
     {"platform":"Windows native","scope":"H2762 433 accumulated Rust test executions, Go build, release DLL, independently verified binary manifest and governance PASS.","status":"BUILD_PASS","source_sha":"e29e65cd9f982a5daf61b5e0c0f367f24363e5d7","evidence":"docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json"},
     {"platform":"WinXDP + WSL2 Linux","scope":"H2763 DNS 10/10 real A/CNAME/TTL, 14/14 real sockets, lifecycle RST/75 same socket, Normal mixed exact TCP/UDP/DNS and Stop PASS; independent original artifacts. Original CI red due wrong postcheck path.","status":"FUNCTIONAL_PASS","source_sha":"e29e65cd9f982a5daf61b5e0c0f367f24363e5d7","evidence":"docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"},
     {"platform":"WinXDP Game4 Fixed + WSL2 Linux","scope":"H2763 Game4 Fixed TCP/DNS/Direct UDP/Stop complete, actual Tunnel UDP 438/112490 missing; whole mixed exact gate FAIL; no causal regression claim.","status":"FAIL","source_sha":"e29e65cd9f982a5daf61b5e0c0f367f24363e5d7","evidence":"docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"},
-    {"platform":"Windows native","scope":"H2768 deletes inactive FakeIP modules and mapping path; actual native build/test pending.","status":"NOT_RUN","source_sha":null,"evidence":null}
+    {"platform":"Windows native","scope":"H2768 native build and 456 accumulated test executions PASS, exact original binary hashes independently checked; real business NOT_RUN.","status":"BUILD_PASS","source_sha":"7d50d1b89b615993debc15ca0f6931443aa145b5","evidence":"docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json"},
+    {"platform":"Windows native","scope":"H2770 removes obsolete journal, policy and range fields from matching private cold Go/Rust ABI; native build and business pending.","status":"NOT_RUN","source_sha":null,"evidence":null}
   ],
   "limitations": [
     "Linux主动入站TCP未测；Game填充未接线；全宿主IPv6、P-B2和小TCP p99未验。",

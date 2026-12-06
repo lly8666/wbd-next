@@ -11,33 +11,27 @@ type V4WindowsColdCIDR struct{
 }
 type V4WindowsColdSplitConfig struct{
  RouteMode,PhysicalIfIndex uint32
- PhysicalSource,Lease4,DirectDNS,TunnelDNS,FakeStart,FakeEnd [4]byte
+ PhysicalSource,Lease4,DirectDNS,TunnelDNS [4]byte
  InnerMTU,DirectHard uint32
  StartupPaddingMode string // V3 reserved bits, no cold C ABI mutation
  CN,LAN,Direct []V4WindowsColdCIDR
  Domains []byte
- FakeJournalPath []byte
  // Cold deferred kernel TCP plan. This never implies OS Applied or grants
  // the listener any ingress permission before exact Defender receipt.
  TCPSynthetic4 [4]byte
  TCPOwned bool
- // 029B frozen V2 cold ABI, bit0: advanced CN FakeIP.
- PolicyFlags uint32
 }
 type v4WindowsColdSplitWireV1 struct{
  Version,Size uint32
  RouteMode,PhysicalIfIndex uint32
- PhysicalSource,Lease4,DirectDNS,TunnelDNS,FakeStart,FakeEnd [4]byte
+ PhysicalSource,Lease4,DirectDNS,TunnelDNS [4]byte
  InnerMTU,DirectHard uint32
  CNCount,LANCount,DirectCount uint32
  CN,LAN,Direct uintptr
  DomainsLength uint32
  Domains uintptr
- JournalLength uint32
- JournalPath uintptr
  TCPSynthetic4 [4]byte
  TCPOwned uint32
- PolicyFlags uint32
 }
 type v4WindowsNativeIOV3Probe struct{
  Version,Size uint32
@@ -62,28 +56,24 @@ func(c *V4WindowsColdSplitConfig)wire()(v4WindowsColdSplitWireV1,error){
   c.InnerMTU<576||c.InnerMTU>1500||c.DirectHard==0||
   c.DirectHard>16384||len(c.CN)>32768||len(c.LAN)>32768||
   len(c.Direct)>32768||len(c.Domains)>4<<20||
-  len(c.FakeJournalPath)!=0||c.PolicyFlags!=0||
   c.TCPOwned{ // NEVER arm before OS Apply and exact Defender proof.
   return w,errV4WindowsOwner
  }
  w=v4WindowsColdSplitWireV1{
-  Version:2,Size:uint32(unsafe.Sizeof(w)),
+  Version:3,Size:uint32(unsafe.Sizeof(w)),
   RouteMode:c.RouteMode,PhysicalIfIndex:c.PhysicalIfIndex,
   PhysicalSource:c.PhysicalSource,Lease4:c.Lease4,
   DirectDNS:c.DirectDNS,TunnelDNS:c.TunnelDNS,
-  FakeStart:c.FakeStart,FakeEnd:c.FakeEnd,
   InnerMTU:c.InnerMTU,DirectHard:c.DirectHard,
   CNCount:uint32(len(c.CN)),LANCount:uint32(len(c.LAN)),
   DirectCount:uint32(len(c.Direct)),DomainsLength:uint32(len(c.Domains)),
-  JournalLength:uint32(len(c.FakeJournalPath)),
-  TCPSynthetic4:c.TCPSynthetic4,PolicyFlags:c.PolicyFlags,
+  TCPSynthetic4:c.TCPSynthetic4,
  }
  if c.TCPOwned{w.TCPOwned=1}
  if len(c.CN)>0{w.CN=uintptr(unsafe.Pointer(&c.CN[0]))}
  if len(c.LAN)>0{w.LAN=uintptr(unsafe.Pointer(&c.LAN[0]))}
  if len(c.Direct)>0{w.Direct=uintptr(unsafe.Pointer(&c.Direct[0]))}
  if len(c.Domains)>0{w.Domains=uintptr(unsafe.Pointer(&c.Domains[0]))}
- if len(c.FakeJournalPath)>0{w.JournalPath=uintptr(unsafe.Pointer(&c.FakeJournalPath[0]))}
  return w,nil
 }
 // ProductApplied in OriginalOwnerReadback is a legacy device field that

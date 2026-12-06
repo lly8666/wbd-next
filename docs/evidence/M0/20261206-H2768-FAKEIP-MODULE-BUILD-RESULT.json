@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "7d50d1b89b615993debc15ca0f6931443aa145b5",
+  "run_id": 47661237145,
+  "job_id": 146119021536,
+  "artifact": 15993081490,
+  "zip_sha256": "885f219cc39cebf9eb30c1565ec890fff5b953439c93763a6146c301b893f971",
+  "dll_sha256": "0ee5c941d012171d19a74d768c6a66d831c7b59eb588e11c7e8487e2be19d061",
+  "exe_sha256": "eef70388cd08a76709cf69d895effece06b7fb15d36a905a2572f9e9d4f1d4d7",
+  "test_executions": 456,
+  "result": "BUILD_PASS",
+  "scope": "Original ZIP SHA256/CRC and both binary hashes verified against manifests, native Go/Rust and release DLL PASS. H2769 maintenance47661484079 and governance47661484024 PASS. Real business on H2768 binary NOT_RUN."
+}
