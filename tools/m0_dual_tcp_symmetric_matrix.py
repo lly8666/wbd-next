@@ -108,7 +108,9 @@ def main():
     cold_ab=os.environ.get("DUAL_FEC_COLD_SNDBUF_AB")=="1"
     if cold_ab:assert quality=="cap-ge20-high" and not reuse and depths==(0,0) and profiles==(4,4)
     downlink_capacity=os.environ.get("DUAL_MATRIX_DOWNLINK_CAPACITY")=="1"
+    downlink_profile=os.environ.get("DUAL_MATRIX_DOWNLINK_PROFILE")=="1"
     if downlink_capacity:assert platform and not rotation and not loss and direction=="down" and not pipeline
+    if downlink_profile:assert downlink_capacity
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
@@ -196,9 +198,16 @@ def main():
             shape(True);row["qdisc_before"]=qdisc()
             p=h.spawn(h.S,d/"server.log","iperf3","-s","-1","-p","5201")
             h.until(p,lambda:":5201 " in h.ns(h.S,"ss","-ltn"))
-            raw=h.ns(h.C,"iperf3","-c","10.248.82.2","-p","5201","-R","-P","4","-w","16M","-t","25","-O","3","-J")
-            (d/"iperf.json").write_text(raw)
-            result=json.loads(raw);p.wait(timeout=10)
+            # Use the original namespace TCP autotuning. H2746 iperf
+            # rejected the forced 16M socket option before any transfer.
+            # Preserve raw stdout/stderr even if the reference fails.
+            cmd=["ip","netns","exec",h.C,"iperf3","-c","10.248.82.2","-p","5201","-R","-P","4","-t","30","-O","5","-J"]
+            run=subprocess.run(cmd,capture_output=True,text=True,timeout=60)
+            (d/"iperf.json").write_text(run.stdout)
+            (d/"iperf.stderr").write_text(run.stderr)
+            row["iperf_rc"]=run.returncode
+            assert run.returncode==0
+            result=json.loads(run.stdout);p.wait(timeout=10)
             row["qdisc_after"]=qdisc()
             row["received_mbps"]=result["end"]["sum_received"]["bits_per_second"]/1e6
             row["netem_drops"]={dev:row["qdisc_after"][dev]["drops"]-row["qdisc_before"][dev]["drops"] for dev in row["qdisc_after"]}
@@ -229,7 +238,7 @@ def main():
             assert rotation and mode==reference_mode=="auto" and direction=="duplex" and loss==20
             order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
         if pipeline:order=["B","C","C","B"]
-        capacity_cases=[("fixed",400,1),("normal",400,1),("fixed",20,1),("fixed",400,4),("normal",400,1),("fixed",400,1)] if downlink_capacity else []
+        capacity_cases=([("fixed",400,1),("normal",400,1)] if downlink_profile else [("fixed",400,1),("normal",400,1),("fixed",20,1),("fixed",400,4),("normal",400,1),("fixed",400,1)]) if downlink_capacity else []
         bare=[]
         if downlink_capacity:
             order=["B"]*len(capacity_cases)
@@ -273,6 +282,7 @@ def main():
                 row["client_platform"]=("Linux "+os.uname().machine+" native namespaces" if os.environ.get("DUAL_MATRIX_NATIVE_HOST")=="1" else "Linux x86_64 in WSL2 native namespaces")
             if rotation:row["rate_mbps"]=int(os.environ.get("WBD_W3_STRESS_TCP_MBPS","25"))
             client=server=origin=app=udp_origin=udp_app=None
+            profile_process=None;profile_log=None
             sampler=None;sample_stop=threading.Event()
             blackout_worker=None;blackout_stop=threading.Event();blackout_errors=[];blackout_edges=[]
             damage_worker=None;damage_stop=threading.Event();damage_errors=[];damage_edges=[]
@@ -369,6 +379,13 @@ def main():
                     damage_worker.start()
                 if blackout_worker is not None:blackout_worker.start()
                 app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
+                if downlink_profile:
+                    # Diagnostic-only sampling of the running original server.
+                    # Start 20s into the existing application, sample for 45s.
+                    # No new product instrumentation or source change.
+                    perf=os.environ["DUAL_MATRIX_PERF_BIN"]
+                    profile_log=(d/"perf-record.log").open("w")
+                    profile_process=subprocess.Popen(["sh","-c",'sleep 20; exec "$@"',"profile",perf,"record","-e","cpu-clock","-F","99","-p",str(server.pid),"-o",str(d/"perf.data"),"--","sleep","45"],stdout=profile_log,stderr=subprocess.STDOUT)
                 if rotation:udp_app=h.spawn(h.C,d/"udp-client.json",sys.executable,udp_script,"client",HOST,5403,"0.0.0.0",seconds)
                 app.wait(timeout=seconds+100)
                 if rotation:
@@ -380,6 +397,19 @@ def main():
                     row["rotation_promoted"]=sum(("V4_PUBLIC_GAME_SINGLE_LANE_READY role=client" in line) if game else ("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client" in line and "old_generation=true" in line) for line in (d/"client.log").read_text().splitlines())
                     row["rotation_retired"]=sum(("V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED" if game else "V4_PUBLIC_PATH_OLD_EXACT_STOP role=client") in line for line in (d/"client.log").read_text().splitlines())
                 origin.wait(timeout=20)
+                if profile_process is not None:
+                    profile_process.wait(timeout=10)
+                    profile_log.close();profile_log=None
+                    row["profile_record_rc"]=profile_process.returncode
+                    if profile_process.returncode==0:
+                        # Leaf symbols separated by actual PID/TID; report
+                        # unresolved addresses explicitly, no inferred stacks.
+                        for name,args in (("report",["report","--stdio","--no-children","--sort","pid,comm,dso,symbol","--percent-limit","0.1"]),("script",["script","-F","comm,pid,tid,time,event,ip,sym,dso"])):
+                            result=subprocess.run([perf,*args,"-i",str(d/"perf.data")],capture_output=True,text=True,timeout=60)
+                            (d/("perf-"+name+".txt")).write_text(result.stdout)
+                            (d/("perf-"+name+".stderr")).write_text(result.stderr)
+                            row["profile_"+name+"_rc"]=result.returncode
+                    profile_process=None
                 if damage_worker is not None:
                     damage_stop.set();damage_worker.join();damage_worker=None
                     row["damage_edges"]=damage_edges;row["damage_errors"]=damage_errors
@@ -530,6 +560,9 @@ def main():
                     h.ns(h.R,"iptables","-F","WBD_QUALITY_BLACKOUT")
                     h.ns(h.R,"iptables","-X","WBD_QUALITY_BLACKOUT")
                 if sampler is not None:sample_stop.set();sampler.join()
+                if profile_process is not None and profile_process.poll() is None:
+                    profile_process.terminate();profile_process.wait(timeout=10)
+                if profile_log is not None:profile_log.close()
                 for p in (app,origin,udp_app,udp_origin,client,server):
                     if p and p.poll() is None:h.stop(p)
                 wire_shaper(False)
@@ -548,6 +581,7 @@ def main():
         h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**({"bare_downlink":bare} if downlink_capacity else {})})
         if downlink_capacity:assert all(x["status"]=="MEASURED_EXACT" for x in bare),bare
         assert len(rows)==len(order) and all(r["status"]=="MEASURED_EXACT" for r in rows)
+        if downlink_profile:assert all(r.get("profile_record_rc")==r.get("profile_report_rc")==r.get("profile_script_rc")==0 for r in rows),"native CPU profile incomplete"
     finally:
         for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)
         for n in reversed(h.N):subprocess.run(["ip","netns","del",n],check=False)
