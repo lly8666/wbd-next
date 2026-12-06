@@ -653,7 +653,7 @@ jobs:
           python tools/m0_h2476_gate.py h2442-out/cpu-names.json h2442-out/cpu-gate.json
           if($LASTEXITCODE -ne 0){throw 'CPU gate receipt failed'}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with: {name: 'h2619-cpu-${{ matrix.scenario }}${{ contains(github.event.head_commit.message, '[game4-tx-capacity]') && format('-r{0}', matrix.replica) || '' }}', path: h2442-out/cpu-gate.json, if-no-files-found: error, retention-days: 14}
+        with: {name: "h2619-cpu-${{ matrix.scenario }}${{ contains(github.event.head_commit.message, '[game4-tx-capacity]') && format('-r{0}', matrix.replica) || '' }}", path: h2442-out/cpu-gate.json, if-no-files-found: error, retention-days: 14}
       - name: Fetch pinned driver installer package only
         shell: bash
         run: |

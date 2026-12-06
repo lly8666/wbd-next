@@ -7,3 +7,5 @@ Actual flush commits definite prefix and clears rest; same-scope reobservation a
 ```feature-impact
 {"kind":"none","ids":[],"reason":"Exact H2775 GUI and local noncopy acceptance; reuse existing developer-only cold RAW capacity A/B for Game server to discriminate resource mechanism, no product default or protocol change."}
 ```
+
+Initial source 069d97e7 W1 run47675394880 failed before job creation (zero jobs); CPU artifact name used outer YAML single quotes with inner Actions single-quoted format strings. Correct exact YAML quoting; product/fixture unchanged. No executed Game4 or duplicate build. First actual paired experiment remains NOT_RUN. Core and ARM historical jobs skipped.
