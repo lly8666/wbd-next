@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "harness_sha": "bc54419692bf941504829516787a92f4df094aa3",
+  "windows_source": "c3006cf35a5ff716d0817528e0cac80e1973facb",
+  "linux_source": "cc4e5d0b9753349a004afb92dfeefc06fbde8f41",
+  "run_id": 47663845622,
+  "result": "PARTIAL_DNS_EXACT_GAME4_INCOMPLETE",
+  "scope": "Recovered independent original ZIP SHA256/CRC and raw pcap sequence parse; original run FAIL retained. DNS and Game4 both exact DNS/echo and Stop; Game4 TCP bytes/hash/EOF crosschecked, actual missing UDP after server TUN. No physical or performance claim. No independent binary bundle redownload.",
+  "dns": {
+    "artifact": 15994076004,
+    "sha256": "702bb179cb749ce6ee9b353b2e60e2d7b7c96b7dd2f1c94061da9e608a620372",
+    "status": "MEASURED_EXACT",
+    "dns_exact": 10,
+    "echo_exact": 14,
+    "route_absence": 7,
+    "both_stop": true
+  },
+  "game4": {
+    "artifact": 15993933426,
+    "sha256": "878d92262b28d3536dce096acefb1188789963d6ef91944d8423496093e3bcb7",
+    "job_id": 146128850705,
+    "status": "INCOMPLETE",
+    "app_sent": 112491,
+    "origin_echo": 112491,
+    "tun_up": 112491,
+    "tun_down": 112491,
+    "app_received": 112473,
+    "missing": 18,
+    "missing_ranges": [
+      [
+        6309,
+        6316
+      ],
+      [
+        33112,
+        33120
+      ],
+      [
+        86357,
+        86357
+      ]
+    ],
+    "capture_packets": 224982,
+    "capture_kernel_drops": 0,
+    "direct_udp_exact": 112491,
+    "direct_tcp_bytes": 2800091136,
+    "direct_tcp_rx_sha256": "58b7324acfa7585cf6eed1dfd7b4221b5389fae2f154f403e929f4adcb3ac9de",
+    "tunnel_tcp_bytes": 1120796672,
+    "tunnel_tcp_rx_sha256": "cc6b61726bdf5dea353af9df8c2417c1244de0861b74658a7d1c11c9ee9bbec7",
+    "both_stop": true,
+    "dns_exact": 10,
+    "echo_exact": 14,
+    "route_absence": 7,
+    "rotation_promoted": 6,
+    "rotation_retired": 5,
+    "client_udp_rcvbuf": 131072,
+    "client_xdp_rx_dropped": 0,
+    "client_xdp_rx_truncated": 0,
+    "wintun_full": 0,
+    "deferred_created": 0,
+    "deferred_retry_full": 0,
+    "deferred_finished": 0,
+    "deferred_early_queued": 0,
+    "deferred_early_full": 0,
+    "server_raw_reject": 40638,
+    "server_raw_backpressure": 34274,
+    "server_shared_tun_full": 0,
+    "server_shared_tun_backpressure": 0
+  },
+  "decision": "Accept new cold ABI DNS and scoped exact receipts; Game4 remains incomplete. Aggregate RAW noncopy cannot identify these UDP IDs; zero Wintun full does not show exact delivery to Windows application. Next capture exact successful Wintun handoff IDs in existing m0_v4_probe diagnostic only, no product behavior or outer changes."
+}
