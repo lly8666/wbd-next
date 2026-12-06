@@ -165,3 +165,57 @@ jobs:
           path: dual-tcp-out/
           if-no-files-found: error
 
+
+  downlink-capacity:
+    if: ${{ contains(github.event.head_commit.message, '[w3-downlink-capacity]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: aarch64, artifact: '15939786156'}
+          - {runner: ubuntu-24.04, arch: x86_64, artifact: '15939706175'}
+    runs-on: ${{ matrix.runner }}
+    name: Native ${{ matrix.arch }} same-host downlink capacity separation
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_SOURCE: '5c94961dfc36611deaf3ec79d1ed614d02d45b84'
+      FROZEN_RUN: '47536302190'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Reuse exact H2744 native product, no rebuild
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(gh run view "$FROZEN_RUN" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$CANDIDATE_SOURCE"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$FROZEN_RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-${{ matrix.arch }}" and .expired==false) | .id')" = "${{ matrix.artifact }}"
+          gh run download "$FROZEN_RUN" -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-${{ matrix.arch }}" -D frozen
+          mkdir -p linux-downlink-frozen dual-tcp-out
+          tar -xf frozen/bundle.tar -C linux-downlink-frozen
+          (cd linux-downlink-frozen && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; m=json.load(open("linux-downlink-frozen/manifest.json")); assert m["source_sha"]==os.environ["CANDIDATE_SOURCE"] and m["architecture"]==platform.machine() and m["rust_native_fec_acceleration"]'
+          cp linux-downlink-frozen/manifest.json dual-tcp-out/
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod iperf3
+          python3 -m py_compile tools/m0_dual_tcp_symmetric_matrix.py
+          lscpu -J > dual-tcp-out/runner-lscpu.json
+          uname -a > dual-tcp-out/runner-kernel.txt
+          cat /proc/cpuinfo > dual-tcp-out/runner-cpuinfo.txt
+          cat /sys/fs/cgroup/cpu.max > dual-tcp-out/runner-cpu-max.txt
+      - name: Same-host one-way exact TCP, clean RTT and flow-count contrast
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" DUAL_MATRIX_DOWNLINK_CAPACITY=1 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-downlink-frozen" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_DIRECTION=down DUAL_MATRIX_LOSS=0 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+      - name: Preserve all business and host capacity receipts
+        if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2745-downlink-capacity-${{ matrix.arch }}
+          path: dual-tcp-out/
+          if-no-files-found: error
+          retention-days: 30

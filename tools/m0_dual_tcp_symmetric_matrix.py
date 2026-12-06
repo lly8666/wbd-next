@@ -5,7 +5,43 @@ from m0_winxdp_pressure_tcp import active,exchange
 
 HOST="198.18.77.2"
 PORT=5402
-def peer(role,direction,seconds):
+def peer(role,direction,seconds,streams=1):
+    if streams!=1:
+        # Diagnostic-only independent TCP flows. Each flow keeps its own
+        # exact bytes/hash/EOF. This is not single-flow acceptance.
+        from concurrent.futures import ThreadPoolExecutor
+        rows=[None]*streams
+        def exchange_one(s,index):
+            with s:
+                s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
+                s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
+                s.settimeout(40)
+                if role=="origin":
+                    index=s.recv(1)[0]
+                    assert 0<=index<streams
+                    s.sendall(b"R")
+                else:
+                    s.sendall(bytes([index]))
+                    assert s.recv(1)==b"R"
+                rows[index]=exchange(s,seconds,0,*active(direction,role=="client"),False)
+        os.environ["WBD_W3_WEAK_MATRIX"]="1"
+        with ThreadPoolExecutor(max_workers=streams) as pool:
+            if role=="origin":
+                with socket.socket() as listener:
+                    listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+                    listener.bind((HOST,PORT));listener.listen(streams);listener.settimeout(90)
+                    print("SOURCE_READY",flush=True)
+                    jobs=[pool.submit(exchange_one,listener.accept()[0],None) for _ in range(streams)]
+                    for job in jobs:job.result()
+            else:
+                def connect_one(index):
+                    exchange_one(socket.create_connection((HOST,PORT),timeout=40),index)
+                jobs=[pool.submit(connect_one,i) for i in range(streams)]
+                for job in jobs:job.result()
+        assert all(r is not None for r in rows)
+        print(json.dumps({"flows":rows}),flush=True)
+        assert all(r["rx_end"]=="eof" and not r["errors"] for r in rows)
+        return
     def work(s):
         s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
         s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
@@ -71,12 +107,15 @@ def main():
     if pipeline:assert pipeline in (1,2) and platform and mode in ("fixed","auto") and rotation and not rotate and direction=="duplex" and (quality or loss==20)
     cold_ab=os.environ.get("DUAL_FEC_COLD_SNDBUF_AB")=="1"
     if cold_ab:assert quality=="cap-ge20-high" and not reuse and depths==(0,0) and profiles==(4,4)
+    downlink_capacity=os.environ.get("DUAL_MATRIX_DOWNLINK_CAPACITY")=="1"
+    if downlink_capacity:assert platform and not rotation and not loss and direction=="down" and not pipeline
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
     if quality:assert pipeline and len(depths)==2 and (reuse or depths[0]!=depths[1] or profiles[0]!=profiles[1] or cold_ab or reference_mode!=candidate_mode)
     auto_reference=reference_mode=="auto" and bool(pipeline)
-    outer_profile=bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
+    outer_profile=downlink_capacity or bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
+    delay_ms=200
     o=h.O;rows=[]
     def qdisc():
         return {dev:next(q for q in json.loads(h.ns(h.R,"tc","-s","-j","qdisc","show","dev",dev)) if q["kind"]=="netem") for dev in ("rc0","rs0")}
@@ -111,7 +150,7 @@ def main():
         return snapshot
     def shape(on, dynamic_loss=None):
         for dev in ("rc0","rs0"):
-            args=["tc","qdisc","change" if dynamic_loss is not None else "replace","dev",dev,"root","netem","delay","200ms" if on else "0ms"]
+            args=["tc","qdisc","change" if dynamic_loss is not None else "replace","dev",dev,"root","netem","delay",str(delay_ms)+"ms" if on else "0ms"]
             scene_loss=5 if quality=="asymmetric" and dev=="rc0" else loss
             if quality=="auto-dynamic":scene_loss=0 if dynamic_loss is None else dynamic_loss
             if on and quality=="auto-dynamic" and scene_loss==0:
@@ -136,6 +175,41 @@ def main():
     def cpu(p):
         stat=pathlib.Path(f"/proc/{p.pid}/stat").read_text().split(") ",1)[1].split()
         return {"start_ticks":int(stat[19]),"ticks":int(stat[11])+int(stat[12]),"hz":os.sysconf("SC_CLK_TCK"),"exe":os.readlink(f"/proc/{p.pid}/exe")}
+    def thread_cpu(p):
+        # Fixture boundary snapshots only; exited threads are not included.
+        tasks={}
+        for task in pathlib.Path(f"/proc/{p.pid}/task").iterdir():
+            try:
+                stat=(task/"stat").read_text()
+                prefix,rest=stat.rsplit(") ",1)
+                a=rest.split()
+                tasks[task.name]={"name":prefix.split(" (",1)[1],"start_ticks":int(a[19]),"ticks":int(a[11])+int(a[12])}
+            except FileNotFoundError:
+                continue
+        return tasks
+    def bare_downlink(label):
+        # Same WAN veth/router, bypass product and origin TCP proxy.
+        # This is a host/fixture reference, not a FEC physical-rate promise.
+        d=o/("bare-"+label);d.mkdir()
+        p=None;row={"label":label,"added_rtt_ms":2*delay_ms,"status":"INCOMPLETE"}
+        try:
+            shape(True);row["qdisc_before"]=qdisc()
+            p=h.spawn(h.S,d/"server.log","iperf3","-s","-1","-p","5201")
+            h.until(p,lambda:":5201 " in h.ns(h.S,"ss","-ltn"))
+            raw=h.ns(h.C,"iperf3","-c","10.248.82.2","-p","5201","-R","-P","4","-w","16M","-t","25","-O","3","-J")
+            (d/"iperf.json").write_text(raw)
+            result=json.loads(raw);p.wait(timeout=10)
+            row["qdisc_after"]=qdisc()
+            row["received_mbps"]=result["end"]["sum_received"]["bits_per_second"]/1e6
+            row["netem_drops"]={dev:row["qdisc_after"][dev]["drops"]-row["qdisc_before"][dev]["drops"] for dev in row["qdisc_after"]}
+            assert p.returncode==0 and row["received_mbps"]>0 and all(v==0 for v in row["netem_drops"].values())
+            row["status"]="MEASURED_EXACT"
+        except Exception as ex:row["error"]=repr(ex)
+        finally:
+            if p and p.poll() is None:h.stop(p)
+            shape(False)
+            h.save(d/"result.json",row)
+        return row
     try:
         h.make()
         for space in (h.C,h.S):h.ns(space,"tc","qdisc","replace","dev","wan0","root","fq")
@@ -155,9 +229,19 @@ def main():
             assert rotation and mode==reference_mode=="auto" and direction=="duplex" and loss==20
             order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
         if pipeline:order=["B","C","C","B"]
+        capacity_cases=[("fixed",400,1),("normal",400,1),("fixed",20,1),("fixed",400,4),("normal",400,1),("fixed",400,1)] if downlink_capacity else []
+        bare=[]
+        if downlink_capacity:
+            order=["B"]*len(capacity_cases)
+            delay_ms=200
+            bare.append(bare_downlink("before"))
         for i,arm in enumerate(order):
             if auto_gap and not platform:rotate=arm=="C"
             mode=reference_mode if arm=="B" else candidate_mode
+            streams=1
+            if downlink_capacity:
+                mode,rtt,streams=capacity_cases[i]
+                delay_ms=rtt//2
             game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
             profile=profiles[arm=="C"]
             flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile",str(profile)] if mode=="fixed" else [])
@@ -168,6 +252,8 @@ def main():
             assert identity["source_sha"]==expected
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
+            if downlink_capacity:
+                row.update(capacity_case=f"{mode}-{2*delay_ms}ms-{streams}flow",added_rtt_ms=2*delay_ms,streams=streams,fec_pipeline=2 if mode=="fixed" else 0)
             if pipeline:row["fec_pipeline"]=depths[arm=="C"] if quality else (pipeline if reuse or arm=="C" else 0)
             if reuse:row["pipeline_workspace_reuse"]=arm=="C"
             if quality:
@@ -194,7 +280,7 @@ def main():
                 shape(False)
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
                 if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
-                if pipeline:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
+                if pipeline or downlink_capacity:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
                 if fec_diag:env.append("WBD_FEC_EGRESS_DIAG=1")
                 if cold_ab:
                     row["cold_sndbuf_request"]="1048576" if arm=="C" else "default"
@@ -216,7 +302,7 @@ def main():
                 h.ns(h.C,"ip","route","replace",HOST+"/32","dev","wbdc0")
                 row["route"]=h.ns(h.C,"ip","route","get",HOST);assert "dev wbdc0" in row["route"]
                 script=pathlib.Path(__file__).resolve()
-                origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds)
+                origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds,streams)
                 h.until(origin,lambda:"SOURCE_READY" in (d/"origin.log").read_text())
                 if rotation:
                     udp_script=pathlib.Path("tools/m0_dual_tcp_lane_stress_udp.py").resolve()
@@ -228,6 +314,7 @@ def main():
                 row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 if outer_profile:row["outer_link_before"]=outer_link()
                 before={r:cpu(p) for r,p in (("client",client),("server",server))}
+                if downlink_capacity:row["thread_cpu_before"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
                 if auto_gap:
                     # Fixture-only one-second boundary snapshots. Existing
                     # per-generation product FEC diagnostics remain unmodified.
@@ -281,7 +368,7 @@ def main():
                     damage_worker=threading.Thread(target=dynamic_damage,name="fixture-auto-dynamic")
                     damage_worker.start()
                 if blackout_worker is not None:blackout_worker.start()
-                app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds)
+                app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
                 if rotation:udp_app=h.spawn(h.C,d/"udp-client.json",sys.executable,udp_script,"client",HOST,5403,"0.0.0.0",seconds)
                 app.wait(timeout=seconds+100)
                 if rotation:
@@ -308,6 +395,7 @@ def main():
                 row["seconds_wall"]=time.monotonic()-start
                 if sampler is not None:sample_stop.set();sampler.join();sampler=None
                 after={r:cpu(p) for r,p in (("client",client),("server",server))}
+                if downlink_capacity:row["thread_cpu_after"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
                 row["runner_stat_after"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 row["cpu_before"]=before;row["cpu_after"]=after
                 for r in before:assert before[r]["start_ticks"]==after[r]["start_ticks"] and before[r]["exe"]==after[r]["exe"]
@@ -336,11 +424,21 @@ def main():
                     for line in reversed(path.read_text().splitlines()):
                         if line.startswith("{"):
                             value=json.loads(line)
-                            if "tx_sha256" in value and "rx_sha256" in value:return value
+                            if ("tx_sha256" in value and "rx_sha256" in value) or (downlink_capacity and streams>1 and "flows" in value):return value
                     raise RuntimeError("missing business JSON: "+str(path))
                 c=business_receipt(d/"app.log");s=business_receipt(d/"origin.log")
                 row["client"]=c;row["origin"]=s
-                assert c["sent"]==s["received"] and s["sent"]==c["received"] and c["tx_sha256"]==s["rx_sha256"] and s["tx_sha256"]==c["rx_sha256"] and c["rx_end"]==s["rx_end"]=="eof" and not c["errors"] and not s["errors"]
+                def crossed(c,s):
+                    assert c["sent"]==s["received"] and s["sent"]==c["received"] and c["tx_sha256"]==s["rx_sha256"] and s["tx_sha256"]==c["rx_sha256"] and c["rx_end"]==s["rx_end"]=="eof" and not c["errors"] and not s["errors"]
+                    if downlink_capacity:assert s["received"]==c["sent"]==0 and c["received"]>0
+                if downlink_capacity and streams>1:
+                    assert len(c["flows"])==len(s["flows"])==streams
+                    for cf,sf in zip(c["flows"],s["flows"]):crossed(cf,sf)
+                    def aggregate(x):
+                        return {k:sum(f[k] for f in x["flows"]) for k in ("sent","received","steady_rx_bytes")}
+                    c,s=aggregate(c),aggregate(s)
+                else:crossed(c,s)
+                if downlink_capacity:assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
                 rx=s if direction=="up" else c
                 row["up_mbps"]=s["steady_rx_bytes"]*8/(seconds-15)/1e6;row["down_mbps"]=c["steady_rx_bytes"]*8/(seconds-15)/1e6
                 row["business_mbps"]=row["up_mbps"]+row["down_mbps"] if shared_fixture else rx["steady_rx_bytes"]*8/(seconds-15)/1e6
@@ -370,7 +468,7 @@ def main():
                 for role in ("client","server"):
                     log=(d/(role+".log")).read_text()
                     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
-                    if pipeline:
+                    if pipeline or downlink_capacity:
                         starts=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in x]
                         stops=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in x]
                         row.setdefault("pipeline_receipts",{})[role]={"start":starts,"stop":stops}
@@ -378,6 +476,10 @@ def main():
                         if selected:
                             assert starts and stops and all("depth="+str(selected)+" " in x for x in starts+stops)
                             if not quality:assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
+                            if downlink_capacity:
+                                marker="V4_PUBLIC_FEC2_READBACK" if role=="client" else "V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"
+                                readbacks=[x for x in log.splitlines() if marker in x]
+                                assert readbacks and all("profile=6 " in x and "applied=1" in x for x in readbacks),readbacks
                         else:assert not starts and not stops
                     if quality:
                         row.setdefault("fec_stop_receipts",{})[role]=[x for x in log.splitlines() if any(k in x for k in ("FEC2_TX","FEC_TX","V4_PUBLIC_SHARED_TUN_STOP","V4_PUBLIC_FEC2_FAILURE","V4_PUBLIC_FEC2_RX_CAP","V4_PUBLIC_RAW_TX_PRESSURE_BOUNDED_ADAPT","WBD_M0_RAW_RX_PACKET_STATS","WBD_M0_TCP_M4_CLOCK","V4_PUBLIC_FEC2_READBACK","V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"))]
@@ -440,12 +542,16 @@ def main():
                 (d/"install").unlink(missing_ok=True)
                 h.save(d/"result.json",row);rows.append(row)
                 print("H2649_LINUX_MATRIX "+json.dumps(row),flush=True)
-        h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence"})
+        if downlink_capacity:
+            delay_ms=200
+            bare.append(bare_downlink("after"))
+        h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**({"bare_downlink":bare} if downlink_capacity else {})})
+        if downlink_capacity:assert all(x["status"]=="MEASURED_EXACT" for x in bare),bare
         assert len(rows)==len(order) and all(r["status"]=="MEASURED_EXACT" for r in rows)
     finally:
         for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)
         for n in reversed(h.N):subprocess.run(["ip","netns","del",n],check=False)
 
 if __name__=="__main__":
-    if len(sys.argv)>1:peer(sys.argv[2],sys.argv[3],int(sys.argv[4]))
+    if len(sys.argv)>1:peer(sys.argv[2],sys.argv[3],int(sys.argv[4]),int(sys.argv[5]) if len(sys.argv)>5 else 1)
     else:main()
