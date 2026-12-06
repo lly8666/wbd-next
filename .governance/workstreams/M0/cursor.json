@@ -4,21 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2753,
-  "checkpoint_sha": "c8a08ee7a8b6f967840e0986c63cedcee9b4b967",
+  "sequence": 2754,
+  "checkpoint_sha": "bc09062a5f098c4b971fc2620e1acbc33c270034",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2753 return to L2 current dual-ISA native product vs original splice",
+  "current_task": "H2754 final representative weak directional L2 parity and concurrent short-flow latency",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect H2753 run47630442148 actual current Rust vs original splice native x86_64 ABBA/aarch64 BAAB, original A26b11e2da vs B068970293b66e exact bundles, Normal repair ON 1460, 400ms clean, 1GiB app hash/EOF and actual zero netem drop, real owner Stop/natural retirement, throughput/endpoint and host CPU/GiB/first data. Compare to task L2 ~90% throughput/~110% CPU engineering band, current 500M selected ceiling and old kernel BBR differ. If significant gap investigate actual L2 cost or explicit user tradeoff before deleting old proxy; if credible proceed representative weak/up/small flow and retirement. H2752 direction gap largely shaping-dependent (2.134->1.322), stop hosted tuning, physical qualification separate. Unintentionally triggered old x86 historical wrapper runs47630442164/47630442112 by editing shared tools/m0_dual_tcp_perf.py; connector has no cancel action; not part of H2753, do not use as current result or repeat; inspect their status next takeover. No product/outer/default/main change.",
+  "next_action": "Collect H2754 run47635382469 four native same-host jobs, exact frozen manifests H2753 A/B, 400ms IID1% actual loss, 75s single saturated up/down plus 16 distinct 4KiB short echoes per arm. Verify crossed bytes/hash/EOF, actual small origin/client hashes and latency samples, qdisc, both Stop, old bulk copy, current owner/final flows. Compare useful throughput and endpoint/host CPU/GiB and small-flow latency within each job. H2753 clean dual ISA within approximate engineering band (90.19/92.10% throughput,90.88/90.17% endpoint CPU); do not retune marginal clean gap. If weak broadly comparable and no material functional/latency regression, inspect all Linux old business splice callers/config/FFI/assembly/cards and retire, preserve old binary/history and decoy/other legitimate splice. Else isolate clear loss mechanism or document tradeoff before deletion. No new hosted ACK/cipher/BBR work. Windows cleanup/affected mode qualification separate. No physical/main promotion. No obsolete wrapper runs triggered by H2754.",
   "unverified": true,
   "last_tested_source": "068970293b66ef15686c367270d42ecd3b5bc01c",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2752-DIRECTION-BOUNDARY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2753-CURRENT-SPLICE-PARITY.md"
+    "docs/evidence/M0/20261206-H2753-CURRENT-SPLICE-PARITY-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2754-SPLICE-WEAK-COVERAGE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2752 original ZIP SHA256/CRC/8 exact crossed TCP+EOF+Stop and matching frozen identity. 400ms down212.57/up453.68M, no netem down337.32/up445.98M; direction ratio2.134->1.322. Linux TX worker80.4%->96.1% down, unshaped real nonzero TX errors/backpressure; shape changes RTT and path, fixed-order blocks, no physical claim. CPU gate EPYC9V74 SKIPPED_CPU but all eight actually ran same host. End hosted ACK/BBR/cipher/direction tuning, keep H2750. H2753 exact old/current dual ISA parity run47630442148 started, no result yet. Two old x86 historical jobs mistakenly triggered by shared fixture path, no cancellation tool, excluded. No product code change or merge."
+  "partial_summary": "H2753 two original ZIPs SHA256/CRC and eight 1GiB exact hashes/EOF/Stop, zero actual netem drops, four current natural retirement/zero Middle retrans/timeouts. x86 old/current418.23/377.20M CPU/GiB29.235/26.57, ARM422.57/389.20M CPU16.38/14.77; first arrival ~802ms unchanged. Old TUN fq600 vs current fq_codel and kernel BBR vs BBR1/cap500 distinct. Clean scoped engineering parity only. Old unintended x86 historical runs completed success excluded. H2754 frozen current vs original weak both directions with 16 concurrent short flows, four jobs run47635382469 started; no new product/rebuild/obsolete runs, not yet measured."
 }
