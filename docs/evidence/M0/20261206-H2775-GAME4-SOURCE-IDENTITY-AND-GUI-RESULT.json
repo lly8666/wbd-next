@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "run_id": 47673644354,
+  "linux_source": "6fa94e258c2a521c614f71025f356005dc6a07e4",
+  "windows_source": "d8034ce2e954e6bd3d38e8264867d5e71758008a",
+  "result": "GAME4_INCOMPLETE_EXACT_M4_NONCOPY_GUI_PASS",
+  "scope": "Both original business/GUI ZIP SHA256 and CRC checked. Raw Linux TUN pcap independently parsed DLT_RAW IPv4 UDP exact numbered sets; application and actual Wintun and M4 ranges from joined Stop. No native binary ZIP independent download, no physical/performance qualification.",
+  "game4": {
+    "artifact": 15997409507,
+    "sha256": "2e078903c2d3ae1b73703ebd73644f57de6eb10ffaef8d91babc891f8102052b",
+    "job": 146159386209,
+    "app_sent": 112491,
+    "origin_echo": 112491,
+    "tun_up": 112491,
+    "tun_down": 112491,
+    "tun_capture": 224982,
+    "tun_capture_kernel_drops": 0,
+    "seen": 112491,
+    "offered": 112491,
+    "offer_rejected": 0,
+    "m4_attempted": 112491,
+    "m4_copied": 112481,
+    "m4_noncopy": 10,
+    "m4_noncopy_ranges": [
+      [
+        40805,
+        40806
+      ],
+      [
+        66739,
+        66741
+      ],
+      [
+        66743,
+        66744
+      ],
+      [
+        66931,
+        66933
+      ]
+    ],
+    "noncopy_but_delivered": [
+      40805,
+      40806
+    ],
+    "wintun_copied": 112483,
+    "app_received": 112483,
+    "missing": 8,
+    "missing_ranges": [
+      [
+        66739,
+        66741
+      ],
+      [
+        66743,
+        66744
+      ],
+      [
+        66931,
+        66933
+      ]
+    ],
+    "offered_no_m4": 0,
+    "server_offer_reject_all": 105,
+    "server_raw_reject_all": 45381,
+    "server_raw_backpressure_all": 38393,
+    "first_kernel_fault_all_lanes": "PartialErrnoUnavailable",
+    "exact_signal_per_missing_id": "NOT_MEASURED",
+    "direct_udp_exact": 112491,
+    "direct_tcp_bytes": 2798256128,
+    "direct_tcp_rx_sha256": "46a92121209067549aa2a4f6fb05be551ebf3fada3af1a59538706806a1996fd",
+    "tunnel_tcp_bytes": 1096345200,
+    "tunnel_tcp_rx_sha256": "0ef4db0f571c17c61b4153008ec080ffadc0a2047c955cda81862a2421bb9971",
+    "both_stop": true,
+    "dns_exact": 10,
+    "echo_exact": 14,
+    "rotation_promoted": 6,
+    "rotation_retired": 6,
+    "wintun_full": 0,
+    "deferred_created": 0
+  },
+  "gui": {
+    "artifact": 15996884642,
+    "sha256": "93b400a69bade98b6cbda81b0ba99904d0f00d9ac0a0716a513373ba1b220078",
+    "job": 146158368078,
+    "source_sha": "d8034ce2e954e6bd3d38e8264867d5e71758008a",
+    "result": "PASS",
+    "checks": 436,
+    "cn_assertions": [
+      "CN domain DNS implies China IPv4 split",
+      "CN domain DNS setting retained",
+      "actual CLI domain split implies IP split"
+    ],
+    "physical": "NOT_RUN",
+    "driver_install": "NOT_RUN"
+  },
+  "decision": "Exact H2775 missing set subset of noncopy set, all copied source IDs delivered; 2 noncopy recovered. Do not identify exact kernel errno from aggregate. Accept GUI scope. Source/M4 local service is next focus; no outer retry, no buffer default promotion."
+}

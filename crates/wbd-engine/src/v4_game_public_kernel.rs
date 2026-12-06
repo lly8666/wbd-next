@@ -264,8 +264,14 @@ impl GameKernelOwner{
         let mut rx=Vec::with_capacity(n);
         let mut carrier_wire_mtu=usize::MAX;
         for i in 0..n{
-            tx.push(Arc::new(ScopedRawIpv4Tx::open(ifname,ifindex,generation)
-                .map_err(|_|())?));
+            let raw_tx=ScopedRawIpv4Tx::open(ifname,ifindex,generation).map_err(|_|())?;
+            #[cfg(all(feature="m0_v4_probe",feature="fec2_product_record"))]
+            let raw_tx={
+                let mut raw_tx=raw_tx;
+                if server{crate::v4_embedded_go::configure_original_raw_tx_ab(&mut raw_tx,true).map_err(|_|())?;}
+                raw_tx
+            };
+            tx.push(Arc::new(raw_tx));
             let f=flows[i];
             // One cold route observation per original lane; no per-record
             // budget probe and no independent TCP MSS calculation.
