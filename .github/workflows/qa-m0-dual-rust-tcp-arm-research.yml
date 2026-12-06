@@ -199,8 +199,8 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod iperf3
           if test "${{ contains(github.event.head_commit.message, '[w3-downlink-profile]') }}" = true; then
             sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linux-tools-generic
-            perf_bin="$(find /usr/lib/linux-tools -type f -name perf | sort | tail -1)"
-            test -n "$perf_bin"
+            perf_bin="$(find /usr/lib -maxdepth 3 -type f -path '/usr/lib/linux-tools-*/perf' | sort -V | tail -1)"
+            test -x "$perf_bin"
             "$perf_bin" --version | tee dual-tcp-out/perf-version.txt
             printf '%s\n' "DUAL_MATRIX_PERF_BIN=$perf_bin" >> "$GITHUB_ENV"
             cat /proc/sys/kernel/perf_event_paranoid > dual-tcp-out/perf-event-paranoid.txt
