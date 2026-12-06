@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "c8a08ee7a8b6f967840e0986c63cedcee9b4b967",
+  "baseline_source": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "product_source": "068970293b66ef15686c367270d42ecd3b5bc01c",
+  "run_id": 47630442148,
+  "result": "SCOPED_CLEAN_DOWNLOAD_PARITY_ENGINEERING_BAND_8_OF_8",
+  "scope": "Independent ZIP SHA256 and CRC, each summary row equals case result and raw origin/application JSON, all eight exact 1GiB SHA256 EOF, both Stop/reader_joined and zero actual netem drop; all four B natural bulk retirement and zero Middle retrans bytes/timeouts in final raw snapshot. Manifest identities checked; no independent binary bundle redownload. Native x86 EPYC9V74 ABBA and ARM Neoverse-V3 BAAB, same host within each ISA. Actual old TUN fq maxrate600 vs current fq_codel, old kernel BBR vs Rust BBR1 current500M cap; product default comparison, not algorithm-only. Fixed finite 1GiB at600M offered, Normal repair ON, 1460,400ms. No weak/upload/small-flow/physical retirement claim. Accidentally triggered two historical x86 C runs completed success but excluded.",
+  "columns": [
+    "arm",
+    "mbps",
+    "endpoint_cpu_s_per_gib",
+    "host_cpu_s_per_gib",
+    "first_data_from_connect_s",
+    "outer_down_packets",
+    "outer_up_packets",
+    "middle_retrans_bytes_if_B"
+  ],
+  "artifacts": [
+    {
+      "id": 15978969772,
+      "isa": "x86_64",
+      "sha256": "64859654645206b81d10a6f4dd3812480f89fa4703aa25a90667890589dd84eb",
+      "rows": [
+        [
+          "A",
+          422.52183986,
+          29.76,
+          39.15,
+          0.802207663,
+          804858,
+          246181,
+          null
+        ],
+        [
+          "B",
+          383.9962548,
+          26.42,
+          34.05,
+          0.802349771,
+          804823,
+          402479,
+          0
+        ],
+        [
+          "B",
+          370.39687378,
+          26.72,
+          34.53,
+          0.802206832,
+          804833,
+          403549,
+          0
+        ],
+        [
+          "A",
+          413.9297453,
+          28.71,
+          37.58,
+          0.802217079,
+          804861,
+          240453,
+          null
+        ]
+      ],
+      "means": {
+        "A": [
+          418.22579258,
+          29.235,
+          38.365
+        ],
+        "B": [
+          377.19656429,
+          26.57,
+          34.29
+        ]
+      }
+    },
+    {
+      "id": 15979412285,
+      "isa": "aarch64",
+      "sha256": "7ab0ad20d6b5e467812862f327a41a5d5d2fa4ccf0a8c0fd2f3e2c74d39595ad",
+      "rows": [
+        [
+          "B",
+          388.90324411,
+          14.73,
+          20.78,
+          0.801660912,
+          804794,
+          400488,
+          0
+        ],
+        [
+          "A",
+          422.2901301,
+          16.46,
+          22.84,
+          0.801333205,
+          804851,
+          284028,
+          null
+        ],
+        [
+          "A",
+          422.85189213,
+          16.3,
+          22.54,
+          0.801383876,
+          804847,
+          275712,
+          null
+        ],
+        [
+          "B",
+          389.49027983,
+          14.81,
+          20.93,
+          0.801573944,
+          804784,
+          400375,
+          0
+        ]
+      ],
+      "means": {
+        "A": [
+          422.57101111,
+          16.38,
+          22.69
+        ],
+        "B": [
+          389.19676197,
+          14.77,
+          20.855
+        ]
+      }
+    }
+  ],
+  "means_columns": [
+    "mbps",
+    "endpoint_cpu_s_per_gib",
+    "host_cpu_s_per_gib"
+  ],
+  "decision": "x86 throughput90.19% endpoint CPU90.88% host89.38%, ARM throughput92.10% endpoint CPU90.17% host91.91%; clean download meets engineering band (x86 near lower edge), first data ~802ms equal. No pursuit of remaining 8-10% by speculative tuning. Proceed focused weak both directions and small-flow latency dual ISA with frozen products; no retirement before complete evidence."
+}

@@ -290,3 +290,64 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: "h2753-current-splice-${{ matrix.arch }}", path: dual-tcp-perf-out/, retention-days: 30, if-no-files-found: warn}
+
+  current-splice-weak:
+    if: ${{ contains(github.event.head_commit.message, '[current-splice-weak]') }}
+    name: Current Rust vs original splice ${{ matrix.arch }} weak ${{ matrix.direction }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64, direction: down, order: ABBA, old_run: '45810506381', old_artifact: '15112597057', old_name: dual-tcp-build-A, current_artifact: '15974862797'}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, direction: down, order: BAAB, old_run: '45821912542', old_artifact: '15117998615', old_name: dual-tcp-old-arm-build, current_artifact: '15975012358'}
+          - {runner: ubuntu-24.04, arch: x86_64, direction: up, order: BAAB, old_run: '45810506381', old_artifact: '15112597057', old_name: dual-tcp-build-A, current_artifact: '15974862797'}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, direction: up, order: ABBA, old_run: '45821912542', old_artifact: '15117998615', old_name: dual-tcp-old-arm-build, current_artifact: '15975012358'}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OLD_RUN: ${{ matrix.old_run }}
+      OLD_ARTIFACT: ${{ matrix.old_artifact }}
+      OLD_NAME: ${{ matrix.old_name }}
+      CURRENT_ARTIFACT: ${{ matrix.current_artifact }}
+      DUAL_TCP_ARCH: ${{ matrix.arch }}
+      DUAL_TCP_SPLICE_ORDER: ${{ matrix.order }}
+      DUAL_TCP_DIRECTION: ${{ matrix.direction }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Verify exact frozen original splice and current native bundles
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$DUAL_TCP_ARCH"
+          test "$(gh run view 47619173231 -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "068970293b66ef15686c367270d42ecd3b5bc01c success"
+          for leg in A B; do
+            if test "$leg" = A; then
+              run="$OLD_RUN"; artifact="$OLD_ARTIFACT"; name="$OLD_NAME"; source=26b11e2da236e909b73f461964c52d5a86d42dca
+            else
+              run=47619173231; artifact="$CURRENT_ARTIFACT"; name="dual-tcp-native-build-$DUAL_TCP_ARCH"; source=068970293b66ef15686c367270d42ecd3b5bc01c
+            fi
+            test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[] | select(.name==\"$name\" and .expired==false) | .id")" = "$artifact"
+            mkdir -p "bundles/$leg"
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$name" -D "bundles/$leg"
+            tar -C "bundles/$leg" -xf "bundles/$leg/bundle.tar"
+            test "$(jq -r .source_sha "bundles/$leg/manifest.json")" = "$source"
+            test "$(jq -r .architecture "bundles/$leg/manifest.json")" = "$DUAL_TCP_ARCH"
+            (cd "bundles/$leg" && sha256sum -c SHA256SUMS)
+          done
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iperf3 openssl kmod
+          python3 -m py_compile tools/m0_current_splice_weak.py tools/m0_dual_tcp_symmetric_matrix.py tools/m0_dual_rust_tcp_local.py
+      - name: Actual weak same-host TCP with concurrent small flows
+        run: |
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" RUNNER_NAME="$RUNNER_NAME" DUAL_TCP_ARCH="$DUAL_TCP_ARCH" DUAL_TCP_DIRECTION="$DUAL_TCP_DIRECTION" DUAL_TCP_SPLICE_ORDER="$DUAL_TCP_SPLICE_ORDER" DUAL_TCP_OUT="$PWD/dual-tcp-perf-out" python3 -u tools/m0_current_splice_weak.py
+      - name: Preserve owned evidence
+        if: always()
+        run: |
+          if test -d dual-tcp-perf-out; then
+            sudo find dual-tcp-perf-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-perf-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2754-current-splice-${{ matrix.arch }}-${{ matrix.direction }}", path: dual-tcp-perf-out/, retention-days: 30, if-no-files-found: warn}
