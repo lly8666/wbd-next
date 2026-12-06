@@ -20,9 +20,9 @@ class NativeDirectOrder(unittest.TestCase):
         self.assertIn('PLAN029_H1762_PHYSICAL_TCP_FIN_RECEIVED',guest)
         self.assertIn('pub fn half_close_state(&self)->[bool;4]',platform)
         self.assertIn('assert_eq!(relay.half_close_state(),[true,true,true,true]',platform)
-        self.assertIn('d.half_close_transitions[state].saturating_add(1)',actor)
-        self.assertIn('PLAN029_H1906_TCP_FIN_FINAL',actor)
-        self.assertIn('source=original_rust_kernel_tcp_local',actor)
+        # Historic two-kernel-leg parser remains, but its product actor was retired.
+        self.assertNotIn('PLAN029_H1906_TCP_FIN_FINAL',actor)
+        self.assertIn('DirectTcpNat::new_dns(',actor)
 
 
     def test_signed_direct_before_inbound_tcp_comparator_but_after_udp(self):
@@ -665,8 +665,8 @@ class NativeDirectOrder(unittest.TestCase):
         self.assertIn('tunnel_udp_covers_all_128',p2)
         self.assertIn('WBD_PLAN029_TCP128_SCENE:',workflow)
         self.assertIn("'[plan029-v3-real-tcp128]'",workflow)
-        self.assertIn("PLAN029_H1892_WINTUN_TCP_ADMITTED",actor)
-        self.assertIn("PLAN029_H1892_TCP128_FINAL",actor)
+        self.assertNotIn("PLAN029_H1892_WINTUN_TCP_ADMITTED",actor)
+        self.assertNotIn("PLAN029_H1892_TCP128_FINAL",actor)
         self.assertIn("PLAN029_H1892_SIGNED_128_REAL_WINTUN_TCP_SAME_SHARD_AND_IDLE_CPU_BOTH_STOP_PASS_SCOPED",workflow)
 
     def test_h1888_kernel_io_parser_is_strict_and_never_infers_driver_cpu(self):

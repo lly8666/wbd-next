@@ -41,28 +41,13 @@ class PostIngressSteady(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"frequency"):
             analyze(log,steady,SRC)
 
-    def test_original_wintun_rx_ownership_and_signed_only(self):
+    def test_current_owner_has_no_retired_post_ingress_relay_probe(self):
         src=(ROOT/"crates/wbd-engine/src/v4_windows_native_runtime.rs").read_text()
         a=src.index("if owner.has_udp_flows(){")
         b=src.index("let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,")
-        c=src.index("if same_turn_direct && fresh_direct_ingress{")
-        d=src.index("// At most 10 already-due four-row quanta",c)
-        self.assertLess(a,b);self.assertLess(b,c);self.assertLess(c,d)
-        code=src[c:d]
-        for guard in ("POST_INGRESS_RETURN_QUANTUM",
-                      "owner.requeue_tcp_reverse(packet)",
-                      "TrySendError::Full(packet)",
-                      "TrySendError::Disconnected",
-                      "direct_notify.wake()"):
-            self.assertIn(guard,code)
-        before=src[src.index("let same_turn_direct="):src.index("loop {",src.index("let same_turn_direct="))]
-        for gate in ("GITHUB_ACTIONS","WBD_PLAN029_NATIVE_V3_TRIAL",
-                     "WBD_PLAN029_P2_MIXED_SCENE",
-                     "WBD_PLAN029_P2_STEADY_QPC_SCENE",
-                     "WBD_PLAN029_P2_POST_INGRESS_FLUSH_SCENE"):
-            self.assertIn(gate,before)
-        self.assertNotIn("thread::spawn",code)
-        self.assertNotIn("split_borrowed_wintun",code)
-        self.assertNotIn("deliver_native_direct_response",code)
+        self.assertLess(a,b)
+        for retired in ("same_turn_direct","fresh_direct_ingress",
+                        "POST_INGRESS_RETURN_QUANTUM","WBD_PLAN029_P2_POST_INGRESS_FLUSH_SCENE"):
+            self.assertNotIn(retired,src)
 
 if __name__=="__main__":unittest.main()
