@@ -18,7 +18,7 @@ on:
 permissions: {contents: read, actions: read}
 jobs:
   build:
-    if: ${{ !contains(github.event.head_commit.message, '[w3-static]') && !(contains(github.event.head_commit.message, '[feedback-reuse]') || contains(github.event.head_commit.message, '[native-fs-reuse]')) }}
+    if: ${{ (contains(github.event.head_commit.message, '[game4-uplink-identity]') || !contains(github.event.head_commit.message, '[w3-static]')) && !(contains(github.event.head_commit.message, '[feedback-reuse]') || contains(github.event.head_commit.message, '[native-fs-reuse]')) }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -611,7 +611,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[game-raw-capacity-default]') && '["game2off","game2fixed","game4off","game4fixed"]' || contains(github.event.head_commit.message, '[w2-cold-abi]') && '["dns","game4fixed"]' || contains(github.event.head_commit.message, '[game4-return-boundary]') && '["game4fixed"]' || contains(github.event.head_commit.message, '[w2-retirement]') && '["dns","lifecycle","normal","game4fixed"]' || contains(github.event.head_commit.message, '[w3-focus]') && '["fixed","auto","game2off","game2fixed","game4off","game4fixed"]' || '["dns","lifecycle"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[game4-uplink-identity]') && '["fixed","auto","game4fixed"]' || contains(github.event.head_commit.message, '[game-raw-capacity-default]') && '["game2off","game2fixed","game4off","game4fixed"]' || contains(github.event.head_commit.message, '[w2-cold-abi]') && '["dns","game4fixed"]' || contains(github.event.head_commit.message, '[game4-return-boundary]') && '["game4fixed"]' || contains(github.event.head_commit.message, '[w2-retirement]') && '["dns","lifecycle","normal","game4fixed"]' || contains(github.event.head_commit.message, '[w3-focus]') && '["fixed","auto","game2off","game2fixed","game4off","game4fixed"]' || '["dns","lifecycle"]') }}
     runs-on: windows-2025
     timeout-minutes: 45
     env:
@@ -629,9 +629,9 @@ jobs:
       WBD_COLD_ABI_GAME_DIAG: ${{ contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed' && '1' || '0' }}
       WBD_RETIREMENT_QUAL: ${{ contains(github.event.head_commit.message, '[w2-retirement]') && '1' || '0' }}
       RETIREMENT_WINDOWS_ARTIFACT: ${{ needs.w2-retirement-source.outputs.windows_artifact }}
-      EXPECTED_RETIREMENT_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') && github.sha || 'cc4e5d0b9753349a004afb92dfeefc06fbde8f41' }}
+      EXPECTED_RETIREMENT_LINUX_SHA: ${{ contains(github.event.head_commit.message, '[game4-uplink-identity]') && 'bcdc97ef5c566aaa8b32e4d391c083bd8e806034' || contains(github.event.head_commit.message, '[game-raw-capacity-default]') && github.sha || 'cc4e5d0b9753349a004afb92dfeefc06fbde8f41' }}
       WBD_W2_REAL_IP_SMOKE: '1'
-      WBD_W3_BOUNDARY: ${{ (contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[game4-return-boundary]') || (contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed')) && '1' || '0' }}
+      WBD_W3_BOUNDARY: ${{ (contains(github.event.head_commit.message, '[game4-uplink-identity]') || contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[game4-return-boundary]') || (contains(github.event.head_commit.message, '[w2-cold-abi]') && matrix.scenario == 'game4fixed')) && '1' || '0' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -665,7 +665,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if test "${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') }}" = true; then
+          if test "${{ contains(github.event.head_commit.message, '[game4-uplink-identity]') }}" = true; then
+            run=47680784715; artifact=16000569846; source="$EXPECTED_RETIREMENT_LINUX_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/146181081052" --jq '.head_sha+" "+.conclusion')" = "$source success"
+          elif test "${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') }}" = true; then
             run="$GITHUB_RUN_ID"; source="$GITHUB_SHA"
             artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')"
           elif test "$WBD_RETIREMENT_QUAL" = 1; then
@@ -673,7 +676,7 @@ jobs:
           else
             run=46265376707; artifact=15312585131; source=f3cbdccc9b66d3df109d0374fa2be85946b873ea
           fi
-          if test "${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') }}" != true; then
+          if test "${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') || contains(github.event.head_commit.message, '[game4-uplink-identity]') }}" != true; then
             test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source success"
           fi
           [[ "$artifact" =~ ^[0-9]+$ ]]
@@ -807,6 +810,11 @@ jobs:
         shell: pwsh
         run: |
           "WBD_XDP_GAME_DOWNLOAD_DIAG=1" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Select temporary exact Windows Game uplink fixture identity
+        if: ${{ contains(github.event.head_commit.message, '[game4-uplink-identity]') && matrix.scenario == 'game4fixed' }}
+        shell: pwsh
+        run: |
+          "WBD_XDP_GAME_UPLINK_IDENTITY=1" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Real Direct reset or retired DNS smoke
         id: native_pressure
         shell: pwsh
@@ -880,7 +888,7 @@ jobs:
             if($rst){& wsl.exe -d Ubuntu -u root -- iptables -D OUTPUT -p tcp --tcp-flags RST RST --sport 443 -j DROP}
           }
       - name: Verify actual retirement case identities and exact business receipt
-        if: ${{ contains(github.event.head_commit.message, '[w2-retirement]') }}
+        if: ${{ contains(github.event.head_commit.message, '[game4-uplink-identity]') || contains(github.event.head_commit.message, '[w2-retirement]') }}
         shell: pwsh
         run: |
           python -c 'import json,os; r=json.load(open("h2476-out/client/direct-batch-summary.json")); rows=r["rows"]; assert r["order"]==["B"] and len(rows)==1; x=rows[0]; assert x["status"]=="MEASURED_EXACT" and x["identity"]["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"] and x["server_source_sha"]==os.environ["EXPECTED_RETIREMENT_LINUX_SHA"] and x["retired_policy"] and x["new_rust"] and x["stop"] and x["server"]["stop"],x'
@@ -894,7 +902,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ${{ contains(github.event.head_commit.message, '[game-raw-capacity-default]') && 'h2777-game-raw-capacity' || contains(github.event.head_commit.message, '[w2-cold-abi]') && 'h2773-cold-abi' || contains(github.event.head_commit.message, '[game4-return-boundary]') && 'h2767-game4-boundary' || contains(github.event.head_commit.message, '[w2-retirement]') && 'h2763-retirement' || 'h2619-mode' }}-${{ matrix.scenario }}
+          name: ${{ contains(github.event.head_commit.message, '[game4-uplink-identity]') && 'h2778-uplink-and-normal' || contains(github.event.head_commit.message, '[game-raw-capacity-default]') && 'h2777-game-raw-capacity' || contains(github.event.head_commit.message, '[w2-cold-abi]') && 'h2773-cold-abi' || contains(github.event.head_commit.message, '[game4-return-boundary]') && 'h2767-game4-boundary' || contains(github.event.head_commit.message, '[w2-retirement]') && 'h2763-retirement' || 'h2619-mode' }}-${{ matrix.scenario }}
           path: |
             h2442-out/cpu-gate.json
             h2439-out/dual-server-manifest.json

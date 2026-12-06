@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice retired, Windows real-IP GUI/CLI H2775 PASS. H2776 Game4 capacity A/B 2/2 tuned vs 0/2 default; H2777 direct cold Game server sizing candidate, four-mode qualification pending.",
+  "summary": "Linux splice retired; Windows real-IP GUI436 PASS; H2777 Game2 OFF/Fixed and Game4 OFF exact, Game4 Fixed five upstream UDP missing, all downlink exact. H2778 Fixed/Auto and upstream identity pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -54,7 +54,9 @@
     "docs/devlog/M0/20261206-H2764-DUAL-RUST-TCP-FEATURE-CARD-HISTORY.md",
     "docs/devlog/M0/20261206-M0-H2765-CATALOG-HISTORY.md",
     "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md"
+    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md",
+    "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md"
   ],
   "verification": [
     {
@@ -182,6 +184,20 @@
       "status": "FAIL",
       "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
       "evidence": "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux x86_64 WSL2",
+      "scope": "H2777 Game2 OFF/Fixed and Game4 OFF 180s real mixed exact UDP/TCP/DNS/rotation/Stop; each server RAW effective2MiB. All CPU gates skipped, no perf/physical claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux x86_64 WSL2",
+      "scope": "H2777 Game4 Fixed five exact upstream missing before Linux TUN; all origin returns received, crossed TCP and Stop pass, original job FAIL. No exact missing cause.",
+      "status": "FAIL",
+      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
     }
   ],
   "limitations": [

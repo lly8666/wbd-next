@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "game-lanes",
   "name": "Game2/Game4 多通道",
-  "summary": "H2703 Game2 OFF scoped cold-cancel unit and four real Stop passes; baseline also passes, historic Stop timeout not reproduced. Game4 capacity boundary unchanged. H2777 Game server cold RAW capacity candidate; H2776 paired Game4 delivery gain, new source unverified.",
+  "summary": "H2777 cold Game server RAW sizing: dual ISA build PASS, Game2 OFF/Fixed and Game4 OFF exact, Game4 Fixed 5 upstream missing; all actual origin returns exact, no RAW rejects. No broad qualification.",
   "owner": "M0/M1/M4 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -59,7 +59,9 @@
     "docs/evidence/M0/20261202-H2703-COLD-CANCEL-RESULT.json",
     "docs/devlog/M0/20261202-M0-H2704-NORMAL-GE20-REFERENCE.md",
     "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md"
+    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md",
+    "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md"
   ],
   "verification": [
     {
@@ -117,6 +119,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
       "evidence": "docs/evidence/M0/20261202-H2703-COLD-CANCEL-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux x86_64 WSL2",
+      "scope": "H2777 Game2 OFF/Fixed and Game4 OFF 180s real mixed exact UDP/TCP/DNS/rotation/Stop; each server RAW effective2MiB. All CPU gates skipped, no perf/physical claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux x86_64 WSL2",
+      "scope": "H2777 Game4 Fixed five exact upstream missing before Linux TUN; all origin returns received, crossed TCP and Stop pass, original job FAIL. No exact missing cause.",
+      "status": "FAIL",
+      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
     }
   ],
   "limitations": [

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "game-fixed-fec",
   "name": "Game内层固定FEC2",
-  "summary": "H2700 Game4 Maximum light GE20 5M TCP each/5M UDP near-zero loss and no queue drop; high25M each capacity-limited; no full performance PASS. H2777 Game server cold RAW capacity candidate; H2776 paired Game4 delivery gain, new source unverified.",
+  "summary": "H2777 cold Game server RAW sizing: dual ISA build PASS, Game2 OFF/Fixed and Game4 OFF exact, Game4 Fixed 5 upstream missing; all actual origin returns exact, no RAW rejects. No broad qualification.",
   "owner": "M0/M3 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -55,7 +55,9 @@
     "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json",
     "docs/devlog/M0/20261202-M0-H2702-COLD-CANCEL.md",
     "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md"
+    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md",
+    "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md"
   ],
   "verification": [
     {
@@ -99,6 +101,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "e174235872d32cca69bf921fb59904f9bcaee889",
       "evidence": "docs/evidence/M0/PLAN029-H2186-LINUX-X86-ARM64-EIGHT-CROSSPLATFORM-NATIVE-PASS-20261118.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux x86_64 WSL2",
+      "scope": "H2777 Game2 OFF/Fixed and Game4 OFF 180s real mixed exact UDP/TCP/DNS/rotation/Stop; each server RAW effective2MiB. All CPU gates skipped, no perf/physical claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux x86_64 WSL2",
+      "scope": "H2777 Game4 Fixed five exact upstream missing before Linux TUN; all origin returns received, crossed TCP and Stop pass, original job FAIL. No exact missing cause.",
+      "status": "FAIL",
+      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
     }
   ],
   "limitations": [
