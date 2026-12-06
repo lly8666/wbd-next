@@ -4,21 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2751,
-  "checkpoint_sha": "d842f3242687f25ebca23d47185132affe3c1610",
+  "sequence": 2752,
+  "checkpoint_sha": "9518aad55ef966a5f8376990c8bb0ae01b7626ba",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2751 frozen H2750 downstream service headroom discrimination",
+  "current_task": "H2752 final hosted directional and shaping capacity discrimination; preserve whole-package priority",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept exact H2751 run47622575046 one Windows/WSL job. Verify same frozen H2750 Windows/Linux identities all four legs, actual P2/grade6, clean 400ms/MTU1460 and zero netem drops, crossed TCP bytes/hash/EOF/Stop, added one-way UDP actual offer >=95% and unique receive/accounted loss. Compare total first useful Mbps, TCP displacement, actual directional outer packet counts, existing TUN/FEC/M4 copied and local drops/CPU. If residual service exists target Middle TCP supply/feedback, else locate stage or classify WSL fixture bound, do not infer physical RAW limitation or endlessly tune ACK/runner. H2750 kept as scoped functional clean download gain; Normal/Auto/Game/NPF and physical qualification pending. No default/outer protocol/main change.",
+  "next_action": "Collect exact H2752 run47625822284 one Windows/WSL job. Verify all eight same-frozen H2750 product identities, P2 grade6, direction down/up/up/down at actual400ms clean, up/down/down/up actual no netem/IFB, exact crossed TCP bytes/hash/EOF/Stop, actual per-stage RX/TX CPU counters, source/repair copied and BBR1 actual windows and pace. Compare same-host direction ratios and absolute throughput in each condition; unshaped eth0 counters include all interface traffic, not exact per-flow. If gap absent/collapses stop treating runner as product defect; if persistent with TX owner bottleneck require independent native evidence before carrier restructure. H2751 shared service ceiling audited, not BBR-alone. No repeated ACK/cipher/BBR/runner tuning. Resume whole-package Linux parity/retirement, affected Normal/Auto/Game/NPF and Windows real-IP cleanup after justified throughput conclusion; physical qualification separate, no main merge yet.",
   "unverified": true,
   "last_tested_source": "068970293b66ef15686c367270d42ecd3b5bc01c",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2751-DOWNLINK-HEADROOM.md"
+    "docs/evidence/M0/20261206-H2751-DOWNLINK-HEADROOM-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2752-DIRECTION-BOUNDARY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2750 original three ZIPs CRC/API SHA256 checked, 12/12 exact TCP/Stop; clean down 144.21->159.92Mbps, ACK/Data49.44->12.16%, combined CPU/GiB99.50->90.56; GE5 81.07->84.02Mbps ACK density little changed; clean up341.59->335.53Mbps. Different direction jobs same CPU model, not same host. Keep source; no broader perf promotion, stop ACK tuning. H2751 fixture-only frozen H2750, same-host C/B/B/C extra downstream UDP150M vs TCP only; run47622575046 one job in progress, all builds skipped; NOT_RUN performance result. Original H2750 governance failure retained, corrected feature cards/governance succeeded."
+  "partial_summary": "H2751 original ZIP SHA256/CRC/raw app receipts exact 4/4, same H2750 product, two C legs all 1,833,712/1,803,392 real UDP packets received; TCP249.55->96.43M, added UDP145.81M, aggregate249.55->242.24M, outer down574.11->557.83M. Shared service bound; not BBR alone or proof of physical RAW limit. C metadata artifact_run stale but actual bytes identical, corrected next fixture. Historical H2637 mode2 Linux vs mode0 Windows; actual defaults shared BBR1, 500M, native feedback mode0 unless explicit service. H2752 same host frozen direction pairs 400ms and unshaped, existing external CPU samples, no rebuild. run47625822284 one job in progress, no result yet. No product/default/wire/main/physical change."
 }
