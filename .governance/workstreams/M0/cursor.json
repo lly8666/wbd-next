@@ -4,23 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2750,
-  "checkpoint_sha": "d8bec2611d4dc65b71cc6e2a7168f4df5cdb2339",
+  "sequence": 2751,
+  "checkpoint_sha": "d842f3242687f25ebca23d47185132affe3c1610",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2750 isolate directional Middle receive/relay read-drain ACK work with Windows ready-run candidate",
+  "current_task": "H2751 frozen H2750 downstream service headroom discrimination",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Collect exact product source 068970293b66ef15686c367270d42ecd3b5bc01c run47619173231. Verify native dual ISA and Windows build/unit, same-host C/B/B/C Fixed P2 clean download, GE5 download, clean upload, actual source/repair/grade/depth and copied, real app bytes/hash/EOF/Stop, netem and CPU/GiB. Compare ACK cause/read-drain and actual delivered business/CPU; if ACK reduction not useful stop ACK tuning, move to actual Linux RAW service/forwarding and sender CPU pipeline; if useful extend to existing Linux client ready path and qualify affected modes. No default/wire/physical/main promotion. Feature card correction docs-only d8bec2611d4dc65b71cc6e2a7168f4df5cdb2339; original governance failure retained.",
+  "next_action": "Accept exact H2751 run47622575046 one Windows/WSL job. Verify same frozen H2750 Windows/Linux identities all four legs, actual P2/grade6, clean 400ms/MTU1460 and zero netem drops, crossed TCP bytes/hash/EOF/Stop, added one-way UDP actual offer >=95% and unique receive/accounted loss. Compare total first useful Mbps, TCP displacement, actual directional outer packet counts, existing TUN/FEC/M4 copied and local drops/CPU. If residual service exists target Middle TCP supply/feedback, else locate stage or classify WSL fixture bound, do not infer physical RAW limitation or endlessly tune ACK/runner. H2750 kept as scoped functional clean download gain; Normal/Auto/Game/NPF and physical qualification pending. No default/outer protocol/main change.",
   "unverified": true,
-  "last_tested_source": "5c94961dfc36611deaf3ec79d1ed614d02d45b84",
+  "last_tested_source": "068970293b66ef15686c367270d42ecd3b5bc01c",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2749-CIPHER-ABBA-RESULT.json",
-    "docs/evidence/M0/20261206-H2750-DIRECTION-ACK-CAUSE-REVIEW.json",
-    "docs/devlog/M0/20261206-M0-H2750-DIRECTIONAL-READY-RELAY.md",
-    "docs/devlog/M0/20261206-M0-H2750-FEATURE-CARD-SYNC.md"
+    "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2751-DOWNLINK-HEADROOM.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2749 exact native 8/8 original ZIP CRC/SHA256 and application hash/EOF/Stop, AES128 +8.25% x86/+10.57% ARM throughput, CPU/GiB -7.48/-10.56%; retain existing option, no default. H2682 raw historical Windows up464.40M ACK8.09% vs down250.32M ACK49.98%, read-drain causes399134 vs1379787; separate runner jobs, no causal performance claim. H2750 Windows already-ready same-flow ordinary DATA consumption candidate no new wait/queue/flag; run47619173231 in progress. Feature declaration correction documentation only. Prior failures and physical qualification separate."
+  "partial_summary": "H2750 original three ZIPs CRC/API SHA256 checked, 12/12 exact TCP/Stop; clean down 144.21->159.92Mbps, ACK/Data49.44->12.16%, combined CPU/GiB99.50->90.56; GE5 81.07->84.02Mbps ACK density little changed; clean up341.59->335.53Mbps. Different direction jobs same CPU model, not same host. Keep source; no broader perf promotion, stop ACK tuning. H2751 fixture-only frozen H2750, same-host C/B/B/C extra downstream UDP150M vs TCP only; run47622575046 one job in progress, all builds skipped; NOT_RUN performance result. Original H2750 governance failure retained, corrected feature cards/governance succeeded."
 }
