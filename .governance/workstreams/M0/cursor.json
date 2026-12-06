@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2774,
-  "checkpoint_sha": "d8034ce2e954e6bd3d38e8264867d5e71758008a",
+  "sequence": 2775,
+  "checkpoint_sha": "6fa94e258c2a521c614f71025f356005dc6a07e4",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2774 exact Game4 successful Wintun handoff identity; recover H2773 cold ABI results",
+  "current_task": "H2775 parallel exact Game4 Linux offer/M4 identities and real-IP GUI acceptance",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive exact H2774 run47670948730 once. Compare successful Wintun ID ranges with actual Linux TUN/origin and app IDs, require joined Stop and unchanged exact application gate. If Wintun contains missing IDs inspect Windows OS/app delivery; if absent inspect actual source/copy/decode, not aggregate RAW counts. If no gap observed no causal fix claim. Remove temporary probe after attribution; no repeat DNS or splice comparison, no queue inflation/outer change. Complete residual real-IP GUI/config retirement after actual dependency review. No main merge/physical claim. Check maintenance47670948528/governance47670948642; preserve incidental native run47670846156.",
+  "next_action": "Receive H2775 run47673644354: frozen H2774 Windows build plus single new native Linux x86 diagnostic and parallel real GUI selftest. Compare exact Linux TUN, offer/reject, M4 attempted/copied, Wintun and application ID sets. If missing IDs not offered or not copied, inspect actual admission/service cause; if copied inspect decode/path with actual identity evidence. No causal fix claim on a no-gap case; remove temporary probes after attribution. Accept GUI only exact source/bytes/actual CLI. Check source maintenance47673644304/governance47673644457, preserve failure evidence; no repeat old comparison/matrix or main/physical promotion.",
   "unverified": true,
-  "last_tested_source": "bc54419692bf941504829516787a92f4df094aa3",
+  "last_tested_source": "d8034ce2e954e6bd3d38e8264867d5e71758008a",
   "evidence_refs": [],
   "context_refs": [
     "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
     "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
-    "docs/evidence/M0/20261206-H2767-GAME4-FROZEN-RETURN-RESULT.json",
     "docs/evidence/M0/20261206-H2773-COLD-ABI-BUSINESS-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2774-GAME4-WINTUN-IDENTITY.md"
+    "docs/evidence/M0/20261206-H2774-GAME4-WINTUN-IDENTITY-RESULT.json",
+    "docs/devlog/M0/20261206-M0-H2775-GAME4-SOURCE-IDENTITY-AND-GUI.md"
   ],
   "open_requests": [],
-  "partial_summary": "Linux scoped retirement PASS; Windows H2772 corrected real-IP cold ABI native PASS, H2773 DNS exact (10 DNS/14 echo) and both Stops/routes, Game4 INCOMPLETE (18 actual missing after Linux TUN; pcap re-parsed, original ZIP SHA256/CRC independently verified). No XDP drop or Wintun full, RAW rejects aggregate not UDP identities. H2774 test-only existing diagnostic records exact successful Wintun writes incl deferred completion, no product behavior change. First W1 workflow invalid expression run47670844004 zero jobs, corrected d8034ce2 now run47670948730. Incidental dual ISA build on first source is separate. Remaining W2/W3/GUI and physical qualification open."
+  "partial_summary": "H2774 native Windows PASS, exact Game4 INCOMPLETE: 45 actual UDP IDs absent before Wintun, Wintun/app sets identical, raw TUN pcap independently verified zero capture drops; 7 ZIP SHA256/CRC verified. Static historical six modes 1/6 exact, different Windows/Linux sources; no performance or current qualification. H2775 server-only fixture probe maps actual offers to M4 copied IDs, reuses H2774 Windows successful build; separate GUI job uses same frozen source. Effective assembled CN domain setting is functional real DNS/IP split, not FakeIP; docs PARAMETERS replay incomplete. Core unrelated native/static jobs skipped, no six-mode rerun. H2775 new source unverified, W2/W3/physical remain open."
 }
