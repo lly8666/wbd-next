@@ -771,7 +771,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ${{ contains(github.event.head_commit.message, '[w3-direction-placement]') && 'h2788-delay-placement' || 'h2621-static-mode' }}-${{ matrix.scenario }}${{ contains(github.event.head_commit.message, '[w3-fixed-platform-down]') && format('-r{0}', matrix.replica) || '' }}
+          name: ${{ contains(github.event.head_commit.message, '[w3-direction-placement]') && 'h2789-delay-placement' || 'h2621-static-mode' }}-${{ matrix.scenario }}${{ contains(github.event.head_commit.message, '[w3-fixed-platform-down]') && format('-r{0}', matrix.replica) || '' }}
           path: |
             h2442-out/cpu-gate.json
             h2442-out/cpu-details.json

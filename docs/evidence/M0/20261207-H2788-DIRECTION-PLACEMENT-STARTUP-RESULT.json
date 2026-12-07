@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+  "windows_source_sha": "195ad737199456f8f5a660c3fb1706873e8123a2",
+  "fixture_sha": "2c8d5cbfcecae0f4e581b68f2e98e0281d9c59b2",
+  "run_id": 47739877133,
+  "job_id": 146368395440,
+  "artifact_id": 16024798763,
+  "artifact_sha256": "8752f2e322a77de3d3b8bed44e23125fb9e879ead544955a1798f398fb6c1a7a",
+  "artifact_verified": true,
+  "result": "FAIL_FIXTURE_STARTUP_BUSINESS_NOT_RUN",
+  "scope": "Original ZIP CRC/API SHA256 checked. Contains server-control.log AssertionError line31: fixture-only import guard demanded Windows SAT_CLEAN in WSL guest env. No case result or business started. Exact frozen product manifests staged; no inference about product throughput.",
+  "decision": "Move existing scenario assertion into windows() where SAT_CLEAN belongs. No product source or scenario/readback change. One corrected fixture execution; original failure retained."
+}
