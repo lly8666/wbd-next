@@ -4,29 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2787,
-  "checkpoint_sha": "8945f054e7a20ddd3e00c3f0c36c4776668277f4",
+  "sequence": 2789,
+  "checkpoint_sha": "e681d5d0f35f21f9697cddb0cb00ddce65565de4",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2787 retired business path scoped live qualification accepted; native same-host Fixed direction ABBA; defer main",
+  "current_task": "H2789 Windows/WSL same-added-RTT delay placement diagnostic after native direction PASS; defer main",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2787 one x86 Fixed native direction ABBA run47737587849 once, plus maintenance47737587589/governance47737587480. Audit exact crossed TCP/hash/EOF, P2 grade6, no netem drops and Stop, per-role M4 thread deltas, outer source/parity and packets/s. If native gap persists distinguish actual sender-role service vs receive/feedback; if not, focus Windows/WSL/physical. No repeated historical parameter scans, no new outer semantics, no main integration. H2781 rare loss historical FAIL and cause open, H2784 exact replay not a fix.",
+  "next_action": "Receive corrected H2789 run47740203329 once. H2788 original47739877133 fixture startup FAIL, no business; ZIP confirms SAT_CLEAN Windows-only assert. Compare four exact downlink cases 200/200,1/399,1/399,200/200 ms at total400ms, both qdiscs and actual P2 grade6, TCP/Stop and CPU/packets; no product changes. If no meaningful repeatable difference, stop hosted delay experiments and focus actual physical/other measured service cost; no ACK/cipher/buffer scans. H2781 historical six missing not reproduced; no causal fix. Keep PR80 draft.",
   "unverified": true,
-  "last_tested_source": "195ad737199456f8f5a660c3fb1706873e8123a2",
+  "last_tested_source": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
   "evidence_refs": [
-    "docs/evidence/M0/20261207-H2786-DNS-NAT-FUNCTIONAL-RESULT.json",
-    "docs/evidence/M0/20261207-H2785-DNS-TCP-NAT-BUILD-RESULT.json"
+    "docs/evidence/M0/20261207-H2787-NATIVE-DIRECTION-ABBA-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261207-M0-H2787-NATIVE-DIRECTION-ABBA.md",
-    "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
-    "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json",
-    "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json",
-    "docs/evidence/M0/20261206-H2751-DOWNLINK-HEADROOM-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2789-DIRECTION-FIXTURE-SCOPE.md",
+    "docs/devlog/M0/20261207-M0-H2788-DIRECTION-DELAY-PLACEMENT.md",
+    "docs/evidence/M0/20261207-H2788-DIRECTION-PLACEMENT-STARTUP-RESULT.json",
     "docs/evidence/M0/20261206-H2752-DIRECTION-BOUNDARY-RESULT.json",
-    "docs/evidence/M0/20261206-H2748-NATIVE-DOWNLINK-PROFILE-RESULT.json"
+    "docs/evidence/M0/20261207-H2786-DNS-NAT-FUNCTIONAL-RESULT.json",
+    "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
+    "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2786 exact H2785 Windows and H2780 Linux DNS/lifecycle PASS, 10 DNS+14 IP echoes exact, 75 same-socket exchanges, 2 rotations, Reset/Abort/Stop route cleanup. Both ZIPs audited; scoped retired business path qualified. Prior H2786 governance/maintenance red cursor errors preserved, corrected cursor governance PASS. H2787 exact H2780 frozen native x86 Fixed Maximum P2 400ms down/up/up/down started; no product modification, performance/physical open. H2781 original six missing not reproduced in H2784; no causal fix. No main integration."
+  "partial_summary": "H2787 exact frozen native Linux x86 Fixed Maximum P2 400ms four120s legs, down389.66/up370.66 Mbps (+5.13% down), both sender top M4 ~107CPU-s, down more reverse FEC records; no native intrinsic server-role deficit shown, no general physical proof. Original ZIP SHA/CRC and raw app receipts audited. H2788 same-total-RTT placement first fixture failed before business due SAT_CLEAN import assertion in WSL guest, original ZIP verified; maintenance/governance PASS. H2789 moved assertion to Windows entry only, corrected single frozen run started. Retirement H2786 scope accepted; no product or main changes."
 }
