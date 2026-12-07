@@ -1,0 +1,412 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "94d5cbc51cacd817efb8276ee5fe37fc4f564aeb",
+  "run_id": 47787875884,
+  "result": "SCOPED_L5_AND_L4_DOWN_POSITIVE_W1Q_FIXED_CONTINUE_NORMAL_NOT_PROMOTED",
+  "artifact_verified": true,
+  "scope": "Seven business ZIPs independently SHA256 and CRC checked, 28 measured arms. Windows crossed TCP hashes/bytes and EOF rechecked, actual offered UDP and summary sequence accounting; Linux receiver summary and local loss counts; not independent reconstruction of every packet. Diagnostic source sequence joins independent. No physical or default qualification.",
+  "linux_columns": [
+    "arm",
+    "business_mbps",
+    "combined_cpu_s_GiB",
+    "missing",
+    "sample_owd_p99_ms",
+    "host_cpu_pct",
+    "sender_shared_tun_full",
+    "xsk_published"
+  ],
+  "linux": {
+    "x86_l5": {
+      "artifact": 16044749761,
+      "sha256": "b1d8beab95063867caaf75f3e8f4fbb0d038cd74a07b19567c6c808b77c8d7e1",
+      "rows": [
+        [
+          "B",
+          399.999622,
+          16.975858,
+          0,
+          200.331289,
+          30.1,
+          0,
+          5625010
+        ],
+        [
+          "C",
+          399.999623,
+          15.673051,
+          0,
+          200.295849,
+          28.5,
+          0,
+          5625010
+        ],
+        [
+          "C",
+          399.999555,
+          15.522728,
+          0,
+          200.300882,
+          28.2,
+          0,
+          5624969
+        ],
+        [
+          "B",
+          399.999561,
+          16.915013,
+          0,
+          200.316482,
+          29.9,
+          0,
+          5625003
+        ]
+      ]
+    },
+    "arm_l5": {
+      "artifact": 16046336294,
+      "sha256": "724f6341091710f806816d02562b415d45ce939d2569f854fe5b330a417b1c01",
+      "rows": [
+        [
+          "C",
+          400,
+          32.703,
+          0,
+          203.259465,
+          45.9,
+          0,
+          5589587
+        ],
+        [
+          "B",
+          400,
+          33.29,
+          0,
+          202.610227,
+          48.7,
+          0,
+          5598777
+        ],
+        [
+          "B",
+          400,
+          33.261,
+          0,
+          202.466151,
+          48.9,
+          0,
+          5597022
+        ],
+        [
+          "C",
+          400,
+          32.441,
+          0,
+          202.762131,
+          45.8,
+          0,
+          5587914
+        ]
+      ]
+    },
+    "x86_down": {
+      "artifact": 16046526638,
+      "sha256": "88482d623f597dcc10f91a508f57a0dfcedb36a37be977b773c5db177d63f479",
+      "rows": [
+        [
+          "B",
+          231.900515,
+          62.643212,
+          1050620,
+          256.461958,
+          61.6,
+          1050387,
+          0
+        ],
+        [
+          "C",
+          324.071292,
+          46.319724,
+          474552,
+          246.149154,
+          63.6,
+          474545,
+          4242824
+        ],
+        [
+          "C",
+          323.400692,
+          46.477742,
+          478743,
+          243.211188,
+          63.6,
+          478711,
+          4227904
+        ],
+        [
+          "B",
+          233.417791,
+          62.242148,
+          1041137,
+          252.858126,
+          61.2,
+          1041137,
+          0
+        ]
+      ]
+    },
+    "arm_down": {
+      "artifact": 16045147968,
+      "sha256": "ab47a130f301f422a4c053477b5a765e99f9afe49e2be835ca05b9fd705fafb6",
+      "rows": [
+        [
+          "C",
+          399.997332,
+          32.165906,
+          14,
+          202.405707,
+          49.5,
+          0,
+          5601257
+        ],
+        [
+          "B",
+          399.997801,
+          34.850234,
+          11,
+          204.763967,
+          51.1,
+          0,
+          0
+        ],
+        [
+          "B",
+          399.992231,
+          34.890093,
+          46,
+          204.375199,
+          51.2,
+          0,
+          0
+        ],
+        [
+          "C",
+          399.998097,
+          31.682656,
+          9,
+          202.358193,
+          48.6,
+          0,
+          5602109
+        ]
+      ]
+    },
+    "note": "All XSK markers published=completed, full0, pending0. L5 both arms XSK, C only direct reader. All offer 2500000 packets, receiver socket drops0. x86 L5 faster host than H2802, no cross-host causal attribution."
+  },
+  "windows_columns": [
+    "arm",
+    "business_mbps",
+    "win_cpu_s_GiB",
+    "combined_cpu_s_GiB",
+    "host_cpu_pct",
+    "up_missing",
+    "down_missing",
+    "rtt_p99_ms"
+  ],
+  "windows": {
+    "normal_iid1": {
+      "artifact": 16046857205,
+      "sha256": "642339e4f2a896a50e1709b63c5bd4768ca4378d3dd74cb11abae74460e47757",
+      "rows": [
+        [
+          "B",
+          131.31743,
+          53.110905,
+          124.89563,
+          77.7,
+          675,
+          5101,
+          955.1806
+        ],
+        [
+          "C",
+          138.200646,
+          48.652937,
+          110.592323,
+          72.3,
+          655,
+          4587,
+          1227.3936
+        ],
+        [
+          "C",
+          128.741671,
+          49.638042,
+          119.60266,
+          73.6,
+          684,
+          8293,
+          1042.7197
+        ],
+        [
+          "B",
+          149.629208,
+          50.890561,
+          116.093581,
+          78.7,
+          709,
+          4638,
+          978.8411
+        ]
+      ]
+    },
+    "fixed_ge5": {
+      "artifact": 16046123304,
+      "sha256": "979e21517dbf8fd711c57bafd8ef266a0e98dae1027dd5c4521b7c494c456ff8",
+      "rows": [
+        [
+          "B",
+          25.003,
+          94.608,
+          216.965,
+          43.2,
+          3,
+          0,
+          411.34
+        ],
+        [
+          "C",
+          24.904,
+          80.517,
+          202.13,
+          41,
+          5,
+          1,
+          410.03
+        ],
+        [
+          "C",
+          25.001,
+          76.312,
+          196.179,
+          40.4,
+          4,
+          0,
+          409.02
+        ],
+        [
+          "B",
+          25.012,
+          95.055,
+          220.075,
+          47.7,
+          0,
+          2,
+          409.37
+        ]
+      ]
+    },
+    "trace_up": {
+      "artifact": 16046417712,
+      "sha256": "7cd1c0ca52cb39929de0ef34e4a7ea5bfa799ad84d8246e832fd5da654a0c26f",
+      "rows": [
+        [
+          "B",
+          301.327,
+          10.075,
+          38.707,
+          39,
+          0,
+          0,
+          424.0281
+        ],
+        [
+          "C",
+          301.748,
+          9.239,
+          37.38,
+          39.8,
+          0,
+          0,
+          417.1998
+        ],
+        [
+          "C",
+          302.396,
+          10.47,
+          38.835,
+          50.1,
+          3,
+          0,
+          431.13
+        ],
+        [
+          "B",
+          300.874,
+          8.699,
+          37.431,
+          39.9,
+          0,
+          0,
+          418.49
+        ]
+      ],
+      "sample_columns": [
+        "arm",
+        "idle_samples",
+        "steady_samples",
+        "app_to_read_p99_ms",
+        "read_to_submit_p99_ms",
+        "submit_to_origin_raw_p99_ms",
+        "submit_to_origin_idle_median_ms",
+        "all_udp_relative_up_p99_ms"
+      ],
+      "sample_rows": [
+        [
+          "B",
+          6,
+          82,
+          9.664,
+          0.184,
+          293.275,
+          198.919,
+          98.681
+        ],
+        [
+          "C",
+          6,
+          82,
+          9.851,
+          0.127,
+          260.478,
+          191.137,
+          72.165
+        ],
+        [
+          "C",
+          6,
+          82,
+          15.923,
+          0.171,
+          260.98,
+          203.268,
+          68.847
+        ],
+        [
+          "B",
+          6,
+          82,
+          8.77,
+          0.081,
+          212.378,
+          198.732,
+          18.89
+        ]
+      ],
+      "note": "Stage sample quantile order statistic floor(.99*(n-1)), 125 accepted-prefix trace lines each arm; one-second phenomenon not reproduced. Cross-OS raw timestamp offset not absolute physical OWD. Windows wall drift 1.8–8.9ms."
+    },
+    "note": "All twelve crossed TCP hash bytes EOF verified; all measured exact, all Stop; all XDP RX driver drops0. Normal IID1 duplex down loss worsened and P99 increased, no default. Fixed GE5 25M CPU gains with small residual loss; higher load needed."
+  },
+  "decision": "L5 and L4 server positive pure UDP, next same-binary TCP plus small UDP. W1Q Normal no promotion, test directional weak down independently; Fixed GE5 higher load; diagnostic uncapped upload plus Linux TUN timestamp boundary."
+}

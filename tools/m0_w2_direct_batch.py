@@ -74,16 +74,17 @@ def seq_ranges(values):
 
 def tun_udp_receipt(path):
     """Decode only the test UDP sequence prefix from the actual TUN capture."""
-    seen={"up":set(),"down":set()};counts={"up":0,"down":0}
+    seen={"up":set(),"down":set()};counts={"up":0,"down":0};samples={"up":{},"down":{}}
     with path.open("rb") as f:
         header=f.read(24)
         endian="<" if header[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1") else ">"
         assert header[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\xc3\xd4",b"\xa1\xb2\x3c\x4d")
+        scale=1e9 if header[:4] in (b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\x3c\x4d") else 1e6
         link=struct.unpack_from(endian+"I",header,20)[0]&0xffff
         offset={12:0,101:0,228:0,1:14,113:16,276:20}[link]
         while record:=f.read(16):
             assert len(record)==16
-            _,_,cap,_=struct.unpack(endian+"IIII",record)
+            sec,frac,cap,_=struct.unpack(endian+"IIII",record)
             packet=f.read(cap);assert len(packet)==cap
             ip=packet[offset:]
             if len(ip)<28 or ip[0]>>4!=4 or ip[9]!=17:continue
@@ -94,7 +95,8 @@ def tun_udp_receipt(path):
             if direction is None:continue
             seq=struct.unpack_from("!Q",ip,ihl+8)[0]
             counts[direction]+=1;seen[direction].add(seq)
-    return {"linktype":link,"counts":counts,"unique":{k:len(v) for k,v in seen.items()},"seq_ranges":{k:seq_ranges(v) for k,v in seen.items()}}
+            if WIN_ARCH_TRACE and WIN_ARCH_UP_PROBE and seq%128==0:samples[direction].setdefault(seq,sec+frac/scale)
+    return {"linktype":link,"counts":counts,"unique":{k:len(v) for k,v in seen.items()},"seq_ranges":{k:seq_ranges(v) for k,v in seen.items()},"sample_wall":{k:list(v.items()) for k,v in samples.items()}}
 
 def recv(s,n):
     out=bytearray()
@@ -289,7 +291,7 @@ def guest():
             b.spawn("batch-route-events",b.NODE,["stdbuf","-oL","ip","-ts","monitor","link","route","neigh"],b.folder)
             route_snapshot(b.folder/"underlay-before.json")
         b.stop("probe");b.stop("source")
-        if BOUNDARY:
+        if BOUNDARY or (WIN_ARCH_TRACE and WIN_ARCH_UP_PROBE):
             b.spawn("batch-tun-capture",b.NODE,["tcpdump","-n","-p","-i","wbds0","-s","96","-B","4096","-w",b.folder/"tun-udp.pcap","udp and port 5403 and host 192.0.2.2"],b.folder)
             b.waitmark("batch-tun-capture","listening on")
         hosts=[TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
@@ -315,7 +317,7 @@ def guest():
         folder=b.folder
         if FOLLOW:route_snapshot(folder/"underlay-after.json")
         boundary=None
-        if BOUNDARY:
+        if BOUNDARY or (WIN_ARCH_TRACE and WIN_ARCH_UP_PROBE):
             cap=b.procs["batch-tun-capture"]
             if cap.poll() is None:cap.send_signal(signal.SIGINT)
             cap.wait(10);b.stop("batch-tun-capture")

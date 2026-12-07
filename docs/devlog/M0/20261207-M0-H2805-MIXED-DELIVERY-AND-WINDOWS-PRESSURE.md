@@ -1,0 +1,11 @@
+# H2805 — mixed delivery qualification and Windows pressure boundary
+
+H2804 run47787875884 all 3 builds/7 business jobs PASS, 7 ZIP SHA256/CRC independently verified, 28 measured arms. H2804 cursor governance PASS (SOURCE-time governance failures retained). L5 both ISA 400M exact zero missing, combined unit CPU x86 -7.95%, ARM -2.11%. L4 server x86 232.66 ->323.74M (+39.15%), unit CPU -25.69%, loss principally Shared-TUN; ARM near 400M, unit CPU -8.45%. All XSK actual COPY CQ returned, full0 pending0. No full-ring wait or physical claim. W1Q Normal IID1 duplex throughput -4.98%, client unit CPU -5.49%, down UDP conditional missing 6.56 ->8.67%, RTT P99 worsened; not promoted. Fixed GE5 25M unit CPU -17.31%, delivery comparable, residual few packets. Trace 300M up host 39–50% (earlier 66–72%), prior ~1s not reproduced; 82 matched steady samples per arm, app->Wintun read P99 8.8–15.9ms, read->accepted prefix P99 .08–.18ms. Cannot rule out pressured Wintun or downstream. See exact receipt.
+
+H2805 independent native mixed jobs: Fixed P2, 400ms, no injected loss; actual uncapped single TCP up L5 vs L4 or down L4 server vs RAW, both ISA, same binary and frozen H2780 peer, EDT off both. Ordinary separate UDP echo 128B 100pps idle 10s, 120s TCP, 40s extra total UDP; retain both directional first receipt, actual UDP accounting, crossed TCP hashes, CPU/GiB (TCP bytes denominator), host capacity, actual XSK CQ and Stop. Same native time namespace, no assumed physical send timestamp. No pure UDP repeat.
+
+Windows fixed GE5 down 75M offer; Normal IID1 down 100M offer (directional discrimination, not repeating duplex); Fixed uncapped up diagnostic with prior 128B/100pps, same binary W1Q vs dual and frozen H2780 server. Extend existing guest TUN UDP-only pcap fixture to preserve low-frequency sample timestamps at actual Linux TUN observation; join with app seq, Wintun read/M4 submit and origin. Pcap loss/drops and clock anchors must be evaluated; no absolute cross-OS latency or physical send claim. Diagnostic not performance promotion. No new product code, no new controller or default change, no main/physical/outer change.
+
+```feature-impact
+{"kind":"none","ids":[],"reason":"Fixture-only mixed TCP+UDP qualification and existing TUN capture timestamp extension; no product code or configuration change."}
+```
