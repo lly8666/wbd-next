@@ -4,29 +4,30 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2791,
-  "checkpoint_sha": "82431396a75d29e3c060affa1ecc0484357768a2",
+  "sequence": 2792,
+  "checkpoint_sha": "243bb1aa02e3b300ba6d0f5de67c1209a84fd8c3",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2791 user-directed Windows uplink sender discrimination, one-way UDP Win/Linux same hosted machine; no main",
+  "current_task": "H2792 parallel frozen UDP direction and FEC cost discrimination; independent architecture candidate design; no main",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2791 run47747735701/job146393297335 once; audit both actual Windows H2785+Linux H2780 and Linux/Linux H2780 source manifests, actual numbered pure UDP sender offer and origin unique received/missing/duplicate, receiver socket drops, FEC grade6/P2 sender mixed source+parity, qdisc drops, product vs app CPU and Stop. MEASURED_UDP_ACCOUNTED is diagnostic not zero-loss pass. If both deliver offer400M, no peak comparison established; if offer not qualified or app drops, do not infer product deficit. Compare client sender path separately from topology, reverse feedback and TCP supply. H2790 old A RX rc=3 reset, exact artifact audited, B NOT_RUN; retain FAIL and old/current W3 gap, no blind repeat. H2789 delay-placement negative. H2781 original six missing not reproduced H2784, root cause open. Keep PR80 draft, no main or physical deployment.",
+  "next_action": "Receive H2792 run47751562911 once. Audit all actual Normal/off up/down and Fixed Maximum P2 down per-job Windows H2785 + Linux H2780 / Linux namespaces manifests, unique numbered offer/delivery, receiver socket drops (Windows unknown), raw/TUN drops, sender P2 mixed copied, actual profile, CPU vs outer packets, bilateral Stop, and actual job outcomes. Do not repeat H2791 Fixed upload. If result missing/failed preserve; diagnostic not zero loss or physical parity. Then implement independently measurable W1/W2 Windows owner and L1/L2 Linux intake/carrier architecture candidates based on measured bottleneck and actual source dependencies, same-host ABBA with separate jobs in parallel; retain winning candidates only. No main, no physical deployment, no outer change or defense. H2790 original A failed, B NOT_RUN, no blind repeat. H2781 rare loss open.",
   "unverified": true,
   "last_tested_source": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
   "evidence_refs": [
+    "docs/evidence/M0/20261207-H2791-UDP-UP-RESULT.json",
     "docs/evidence/M0/20261207-H2789-DIRECTION-PLACEMENT-RESULT.json",
     "docs/evidence/M0/20261207-H2787-NATIVE-DIRECTION-ABBA-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261207-M0-H2792-ARCHITECTURE-DIRECTION-DISCRIMINATION.md",
     "docs/devlog/M0/20261207-M0-H2791-WINDOWS-UPLINK-SENDER-DISCRIMINATION.md",
     "docs/evidence/M0/20261207-H2790-W3-250-OLD-A-FAIL-RESULT.json",
     "docs/evidence/M0/20261202-H2682-CLIENT-PLATFORM-GRID-RESULT.json",
     "docs/evidence/M0/20261206-H2750-DIRECTION-ACK-CAUSE-REVIEW.json",
     "docs/evidence/M0/20261207-H2786-DNS-NAT-FUNCTIONAL-RESULT.json",
-    "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
-    "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json"
+    "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2790 original old A Windows569b51a+Linux26b11e2 failed actual RX worker rc=3 and reset around41s, bytes1129921052 vs1256384112, B NOT_RUN; exact ZIP/manifest checked, 9V45 eligible, no paired perf. User asks if Windows unusually fast uploader, UDP vs TCP and specific sender differences. H2682 10/10 Win Fixed uplink faster/lower CPU, topology confounded. Current Windows stage_sources credit-before-Wintun, generated ready Vec first, XDP UMEM16 L2 ring publish; Linux shared TUN queue/M1 slab, generated TCP copy to slab, RAW32 sendmmsg L3 path and optional actual TCP SCM_TXTIME. Shared FEC P2, no identical scheduler or zero-copy claim. H2791 one-way UDP1200 bytes/400M offered/60s Fixed Maximum P2 clean400ms Windows and Linux same hosted host diagnostic started; no production changes. H2789 negative placement, H2787 native down389.66/up370.66. Old retirement scope accepted, rare H2781 root cause open; no main."
+  "partial_summary": "H2791 exact ZIP d6111d7c CRC/digest verified: Win 2499456/2499456 399.913M client CPU6.75s; Linux 1944773/2500000 311.163M client59.12s (TX49.287s), Shared-TUN full554733, receiver RAW drops1876, origin socket drops0, qdisc drops0. Linux final INCOMPLETE passive receiver no TX pipeline/applied0; real loss retained. H2792 frozen new direction contrasts 3 independent jobs, no production change. Architecture hypotheses W1/W2 and L1/L2 not implemented/tested. H2790 old A RX failure B NOT_RUN. PR80 draft, no main. User authorized architecture changes with original outer red lines; no defensive development."
 }
