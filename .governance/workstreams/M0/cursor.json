@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2794,
-  "checkpoint_sha": "9cb99527cb79517598b89785394c05c5ab139a28",
+  "sequence": 2795,
+  "checkpoint_sha": "c2b1421b51fe3b14dae5a472ecf66576fe3e6d32",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2794 four independently selectable owner/carrier architecture candidates implemented; shared builds and same-host experiments submitted",
+  "current_task": "H2795 Windows-only build correction and eight pending owner ABBA trials; H2794 Linux actual evidence settled",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2795 Windows-only corrected source and eight W1/W2 ABBA jobs; preserve compile/fixture failure and no repeat H2794 Linux. Compare actual throughput/hash/Stop, CPU and owner TIDs. Linux deeper intake/actual TX service research separately; no automatic ring adoption, no main/physical/outer changes.",
+  "next_action": "Receive H2795 run47760992030 once; verify Windows build, all eight W1/W2 same-host ABBA and exact original server + frozen Windows baseline hashes, real TCP byte/hash/EOF/Stop, owner TIDs, FEC receipts and CPU with bidirectional denominator counted once. Preserve failures/NOT_RUN. Receive governance source run47760992014 and maintenance47760992026. H2794 Linux 48 arms audited, no repeat; L1 shallow input copy mostly flat; L2 x86 scoped Fixed benefit but ARM regression. Deeper L1 direct TX owner/credit and L2 native TX cost research remain open. No main/physical/outer change or default promotion.",
   "unverified": true,
   "last_tested_source": "9cb99527cb79517598b89785394c05c5ab139a28",
   "evidence_refs": [
@@ -26,5 +26,5 @@
     "docs/devlog/M0/20261207-M0-H2791-WINDOWS-UPLINK-SENDER-DISCRIMINATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2794 48 measured native UDP arms, L1 mostly flat ARM up +1.12% delivery; L2 x86 Fixed up/down +3.87/+8.64% delivery, -2.84/-5.89% unit CPU, ARM up regression. Windows compile E0308 two test fixtures; 8 jobs NOT_RUN. No promotion, H2795 Windows correction pending. Cursor exact evidence source restored."
+  "partial_summary": "H2794 12 actual ZIP digest/CRC checked, 48 native UDP accounted arms, exact sender/receiver sources and qualified offer, socket/qdisc drops0; residual product losses retained. L1 mostly flat, ARM Fixed up +1.12% delivery. L2 x86 Fixed up/down +3.87/+8.64% delivery, -2.84/-5.89% unit CPU; ARM up regression. Windows E0308 two test initializers; 8 NOT_RUN. H2795 fixes and actual Windows build running; native builds/jobs skipped intentionally. Cursor exact evidence source restored; no promotion. PR80 draft, no main/physical."
 }
