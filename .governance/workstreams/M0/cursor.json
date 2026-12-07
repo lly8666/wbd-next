@@ -4,25 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2781,
-  "checkpoint_sha": "93d861f988c78d509bc8899a09c5667501a8c026",
+  "sequence": 2782,
+  "checkpoint_sha": "bcf199cec6784e007d7a6634f2e40df5474ba258",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2781 receive H2780 exact scoped PASS; final frozen native dual ISA seven-mode runtime and selective integration inventory",
+  "current_task": "H2782 user-authorized M0 ownership; finish legacy retirement, then resolve FEC directional throughput gap; defer main integration",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2781 run47720980541 once; H2780 frozen exact x86/ARM artifacts reused, 14 native matrix cases, 180s 400ms nominal zero injected loss rotating duplex25M each + UDP5M, actual crossed TCP hash/EOF, zero UDP missing, owned Stops and exact source. Check source maintenance47720980459/governance47720980498. Accept scoped evidence, do not mechanically repeat failures or conflate clean functional with performance. Review inventory full four trees (1482 differing paths, only 12 both-changed all docs/governance; 167 main-only docs), select eligible production closure with explicit dependencies and reject abandoned research opt-ins; preserve main-only history and feature/governance state; no wholesale merge. W3 old/current matched250/650 and physical remain open, prior H2750/H2752 scoped boundary accepted. No more capacity sweep, no Windows/GUI repeats. No main deployment.",
+  "next_action": "Receive exact H2782 Windows native build47733202772 and governance47733202831/maintenance47733202854 once. Verify old two-kernel relay and probe removed, shared physical TCP/DNS/readiness retained; finish remaining old business NAT-only surface/caller and obsolete fixture closure without deleting active DNS NAT. Then resume FEC direction root-cause work from H2750/H2751/H2752 with current frozen products, no repeated ACK4/8/P0-P2/cipher/capacity sweeps or whole H2781 matrix. H2781 x86 Game4 OFF six missing remains open, no aggregate causal attribution. Keep PR80 draft; do not integrate main before user-directed retirement and direction work.",
   "unverified": true,
   "last_tested_source": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
-    "docs/evidence/M0/20261206-H2775-GAME4-SOURCE-IDENTITY-AND-GUI-RESULT.json",
-    "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
+    "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2782-RETIRE-KERNEL-RELAY.md",
+    "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json",
+    "docs/evidence/M0/20261206-H2751-DOWNLINK-HEADROOM-RESULT.json",
+    "docs/evidence/M0/20261206-H2752-DIRECTION-BOUNDARY-RESULT.json",
     "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
-    "docs/evidence/M0/20261207-H2781-INTEGRATION-TREE-INVENTORY.json",
-    "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md"
+    "docs/evidence/M0/20261207-H2781-INTEGRATION-TREE-INVENTORY.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2780 run47719198782 PASS both ISA builds and actual Fixed/Auto. Both original ZIP SHA256/CRC and raw pcaps independently audited; each112491 full TUN/origin/app and Direct UDP, both TCP crossed hashes/EOF, DNS10/echo14, routes7, Stop, shared TUN full0. 14/14 server cold2MiB actual, no late adaptation. CPU gates SKIPPED_CPU. Accept direct cold resource and finish capacity topic. H2781 four complete tree SHA inventory main/merge base/authorized start/experiment, 1482 differing paths, 12 both-changed docs/governance, no production overlap; PR80 dirty ahead785/behind318, no wholesale merge. H2781 exact frozen H2780 native dual endpoint seven modes per ISA, 14 independent cases no new build, strict actual zero UDP loss and TCP/Stop. No production changes in H2781. W3 performance and selective integration open, physical NOT_RUN."
+  "partial_summary": "H2781 13/14 jobs success; failing x86 Game4 OFF ZIP audited SHA256/CRC and raw TCP/UDP identities. 5 up +1 down missing, local Shared-TUN full265/1, raw reject0, both Stop, no exact loss attribution. H2782 removes residual TcpDirectRelay and H1706 diagnostic workflow/Go fixture/FFI; physical socket/DNS/readiness retained, existing Windows test job started, NOT_RUN result pending. User grants write and directs retirement before further direction optimization, no rush main. No product wire change."
 }
