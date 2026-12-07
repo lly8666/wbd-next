@@ -19,7 +19,8 @@ def exchange(sock,seconds,rate,send,receive,windows):
         result["first_rx_elapsed_s"]=None
     start=time.monotonic();errors=[]
     rotation=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
-    if rotation:result.update(window_start_unix=time.time(),window_seconds=seconds,max_full_window_rx_gap_s=0.0,rx_gaps_ge_1s=0,rx_gaps_ge_3s=0,rx_gaps_ge_10s=0)
+    result.update(window_start_unix=time.time(),window_seconds=seconds)
+    if rotation:result.update(max_full_window_rx_gap_s=0.0,rx_gaps_ge_1s=0,rx_gaps_ge_3s=0,rx_gaps_ge_10s=0)
     def tx():
         h=hashlib.sha256()
         try:

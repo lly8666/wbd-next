@@ -1,0 +1,408 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "c0e29bc79317d3a591ab6a227f6e2ab66c3a4314",
+  "run_id": 47792369629,
+  "result": "PARTIAL_LINUX_MIXED_FIXTURE_ERROR_WINDOWS_EXACT",
+  "artifact_verified": true,
+  "scope": "Seven ZIP SHA256 and CRC independently verified. Linux 16/16 INCOMPLETE after exact crossed TCP receipt due to missing window_start_unix, original failures retained. Recomputed full-window UDP first arrival by matched seq, CPU/GiB using process CPU and crossed actual TCP bytes; actual Stop/CQ from logs, no exact steady phase or formal final gate. Windows 12/12 MEASURED_EXACT crossed TCP bytes/hash/EOF checked; diagnostic sampled stage join separately.",
+  "linux_columns": [
+    "arm",
+    "tcp_mbps",
+    "cpu_s_per_tcp_gib",
+    "up_missing",
+    "down_missing",
+    "host_cpu_pct",
+    "all_window_up_p99_ms",
+    "all_window_down_p99_ms",
+    "published_equals_completed"
+  ],
+  "linux": {
+    "x86_l5": {
+      "artifact": 16046549865,
+      "rows": [
+        [
+          "B",
+          213.129,
+          77.519,
+          0,
+          0,
+          41,
+          203.23,
+          200.76,
+          5128270
+        ],
+        [
+          "C",
+          216.453,
+          74.897,
+          4,
+          0,
+          39.8,
+          315.54,
+          200.61,
+          5167735
+        ],
+        [
+          "C",
+          217.04,
+          74.261,
+          0,
+          0,
+          40.2,
+          312.31,
+          200.57,
+          5192914
+        ],
+        [
+          "B",
+          215.29,
+          76.38,
+          0,
+          0,
+          41.2,
+          202.83,
+          200.71,
+          5168376
+        ]
+      ]
+    },
+    "arm_l5": {
+      "artifact": 16048262204,
+      "rows": [
+        [
+          "C",
+          305.992,
+          51.179,
+          0,
+          0,
+          38.4,
+          269.95,
+          200.7,
+          7375208
+        ],
+        [
+          "B",
+          311.277,
+          53.373,
+          0,
+          0,
+          40.2,
+          201.81,
+          200.63,
+          7531527
+        ],
+        [
+          "B",
+          305.295,
+          54.043,
+          0,
+          0,
+          40.2,
+          202.15,
+          200.7,
+          7387547
+        ],
+        [
+          "C",
+          310.874,
+          49.977,
+          0,
+          0,
+          37.7,
+          269.18,
+          200.54,
+          7440050
+        ]
+      ]
+    },
+    "x86_l4_down": {
+      "artifact": 16048173260,
+      "rows": [
+        [
+          "B",
+          430.043,
+          39.182,
+          0,
+          0,
+          40.3,
+          200.89,
+          202.98,
+          0
+        ],
+        [
+          "C",
+          473.569,
+          36.622,
+          0,
+          0,
+          42.6,
+          201.15,
+          202.58,
+          11625191
+        ],
+        [
+          "C",
+          465.262,
+          36.865,
+          0,
+          0,
+          41.9,
+          201.15,
+          202.73,
+          11415457
+        ],
+        [
+          "B",
+          426.279,
+          40.08,
+          0,
+          0,
+          40.9,
+          200.85,
+          202.96,
+          0
+        ]
+      ]
+    },
+    "arm_l4_down": {
+      "artifact": 16048966766,
+      "rows": [
+        [
+          "C",
+          371.653,
+          50.089,
+          0,
+          0,
+          44.2,
+          201.38,
+          202.23,
+          8902861
+        ],
+        [
+          "B",
+          331.444,
+          53.835,
+          0,
+          0,
+          42.6,
+          201.29,
+          202.46,
+          0
+        ],
+        [
+          "B",
+          330.966,
+          53.496,
+          0,
+          0,
+          42.3,
+          201.25,
+          202.64,
+          0
+        ],
+        [
+          "C",
+          373.299,
+          49.933,
+          0,
+          0,
+          43.9,
+          201.49,
+          202.37,
+          8895926
+        ]
+      ]
+    },
+    "note": "All 16 crossed TCP bytes/hash and no exchange errors, netem zero loss. Raw logs bilateral owner Stop and reader joined. Every active XSK full0 pending0 and published==completed. Same native clocks; full-window P99 from actual timestamps, no fabricated TCP start."
+  },
+  "windows_columns": [
+    "arm",
+    "tcp_mbps",
+    "windows_cpu_s_per_gib",
+    "combined_cpu_s_per_tcp_udp_gib",
+    "host_cpu_pct",
+    "up_missing",
+    "down_missing"
+  ],
+  "windows": {
+    "fixed_ge5": {
+      "artifact": 16048152706,
+      "rows": [
+        [
+          "B",
+          81.38,
+          42.321,
+          108.166,
+          57.2,
+          4,
+          20
+        ],
+        [
+          "C",
+          75.016,
+          38.355,
+          100.76,
+          56.1,
+          0,
+          10
+        ],
+        [
+          "C",
+          74.818,
+          38.205,
+          105.102,
+          65.6,
+          3,
+          11
+        ],
+        [
+          "B",
+          74.975,
+          45.617,
+          115.567,
+          59.5,
+          4,
+          27
+        ]
+      ]
+    },
+    "normal_iid1": {
+      "artifact": 16048312014,
+      "rows": [
+        [
+          "B",
+          102.773,
+          37.814,
+          98.674,
+          62.3,
+          695,
+          641
+        ],
+        [
+          "C",
+          101.225,
+          32.77,
+          90.034,
+          56.9,
+          633,
+          670
+        ],
+        [
+          "C",
+          104.374,
+          31.305,
+          88.913,
+          56,
+          655,
+          683
+        ],
+        [
+          "B",
+          105.441,
+          36.64,
+          100.335,
+          66.5,
+          634,
+          645
+        ]
+      ]
+    },
+    "trace_up": {
+      "artifact": 16049575123,
+      "rows": [
+        [
+          "B",
+          457.987,
+          12.601,
+          35.6,
+          62,
+          0,
+          0
+        ],
+        [
+          "C",
+          459.829,
+          11.631,
+          33.664,
+          60.2,
+          18,
+          0
+        ],
+        [
+          "C",
+          463.634,
+          11.691,
+          33.754,
+          61.2,
+          5,
+          0
+        ],
+        [
+          "B",
+          467.198,
+          12.555,
+          35.061,
+          62.7,
+          0,
+          0
+        ]
+      ],
+      "sample_columns": [
+        "arm",
+        "matched_steady",
+        "matched_idle",
+        "app_read_p99_ms",
+        "read_submit_p99_ms",
+        "submit_tun_relative_p99_ms",
+        "tun_app_p99_ms",
+        "all_udp_up_relative_p99_ms"
+      ],
+      "sample_rows": [
+        [
+          "B",
+          82,
+          7,
+          6.313,
+          0.16,
+          91,
+          5.04,
+          95.31
+        ],
+        [
+          "C",
+          82,
+          7,
+          5.586,
+          0.247,
+          84.667,
+          8.06,
+          74.916
+        ],
+        [
+          "C",
+          82,
+          7,
+          5.639,
+          0.087,
+          49.75,
+          7.349,
+          54.868
+        ],
+        [
+          "B",
+          82,
+          7,
+          6.011,
+          0.182,
+          61.954,
+          6.545,
+          68.166
+        ]
+      ],
+      "note": "TUN pcap no kernel drops all four, 125 accepted-source traces each. Relative cross-OS interval uses same-arm idle median (7 samples), not physical send. One-second anomaly not reproduced; measured residual concentrated after M4 submit before Linux TUN, not exact substage. C 23 total upstream missing vs B0, not ignored."
+    }
+  },
+  "decision": "L4 down positive diagnostic, repair fixture and formally receive; L5 upstream tail regression on both ISAs, test L6 bounded direct ready first. W1Q Fixed GE5 lower unit CPU and residual loss but rate imbalance; next saturated weak and Normal clean down only, no blanket promotion. Real XSK credit before source and RAW FD readiness mechanism gap confirmed, all full0: no new product backpressure controller or speculative wait."
+}

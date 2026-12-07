@@ -8973,6 +8973,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut direct_buffers:[Vec<u8>;4]=std::array::from_fn(|_|if direct_tun.is_some(){vec![0;M0_TUN_IPV4_MAX]}else{Vec::new()});
             let mut direct_loans=Vec::<crate::memory::UniqueBuffer>::with_capacity(if direct_tun.is_some(){4}else{0});
             let mut direct_raw_blocked=false;
+            let direct_ready_first=direct_tun.is_some()&&std::env::var_os("WBD_M0_ARCH_L6").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut direct_with_output=0u64;
+            if direct_ready_first{eprintln!("WBD_M0_ARCH_L6 active=1 first_ready_source_quantum=4");}
             let mut direct_reads=0u64;let mut direct_turns=0u64;let mut direct_no_credit=0u64;
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3 active=1 client_tx_owned_read=1 raw_sendmmsg=1");}
             let mut active_jumbo=None::<PendingOriginalJumbo>;
@@ -9161,7 +9164,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             // filtering, queue enlargement or wait-to-fill.
                             !fair_native_turn||input_empty||input_turns>=32||tcp_out.len()>=64
                         };
-                        if let Some(frame)=tcp_out.front().filter(|_|output_first){
+                        // L6: one existing ready TUN quantum at the start
+                        // of the owner turn, even with generated TCP output.
+                        // Do not create a queue or wait for a packet. An empty
+                        // read falls straight through to the existing owner.
+                        let direct_source_due=direct_ready_first&&input_turns==0&&!direct_empty&&!direct_raw_blocked;
+                        if let Some(frame)=tcp_out.front().filter(|_|output_first&&!direct_source_due){
                             let loan=if let Some(slab)=tx_prefetched.pop(){Ok(slab)}else{let Ok(mut e)=tx_cell.lock()else{break};
                                 if e.phase!=PH_ACTIVE{break}
                                 #[cfg(feature="fec2_product_record")]
@@ -9205,27 +9213,27 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             }
                             break
                         }
-                        let next=if let Some(buf)=deferred_shared.take(){
-                            Ok(OriginalTunIngress::Shared(buf))
+                        let next=if direct_source_due{None}else if let Some(buf)=deferred_shared.take(){
+                            Some(Ok(OriginalTunIngress::Shared(buf)))
                         }else if let Some(packet)=wakeup_shared.take(){
-                            Ok(packet)
-                        }else{ingress_recv.as_ref().unwrap().try_recv()};
+                            Some(Ok(packet))
+                        }else{Some(ingress_recv.as_ref().unwrap().try_recv())};
                         input_turns+=1;
-                        if next.is_ok(){
+                        if matches!(&next,Some(Ok(_))){
                             ingress_turn_peak=ingress_turn_peak.max(input_turns);
                             ingress_with_pending+=u64::from(!tcp_out.is_empty());
                         }
                         let group=if local_ready_group{
-                            match &next{Ok(OriginalTunIngress::MiddleTcp(frame,_))=>native_ready_data_key(frame),_=>None}
+                            match &next{Some(Ok(OriginalTunIngress::MiddleTcp(frame,_)))=>native_ready_data_key(frame),_=>None}
                         }else{None};
                         if !local_ready.is_empty()&&group!=native_ready_data_key(&local_ready[0]){
                             let owner=native_tcp_owner.as_mut().expect("native local ready owner");
                             publish_tcp(owner,NativeTcpOutput::default(),&mut tcp_out,&mut local_ready,None);
                         }
                         match next{
-                            Ok(OriginalTunIngress::Small(buf,n))=>tx_pending.push((buf,n)),
-                            Ok(OriginalTunIngress::Jumbo(buf))=>jumbo_queue.push_back(buf),
-                            Ok(OriginalTunIngress::MiddleTcp(frame,queued_at))=>{
+                            Some(Ok(OriginalTunIngress::Small(buf,n)))=>tx_pending.push((buf,n)),
+                            Some(Ok(OriginalTunIngress::Jumbo(buf)))=>jumbo_queue.push_back(buf),
+                            Some(Ok(OriginalTunIngress::MiddleTcp(frame,queued_at)))=>{
                                 let Some(owner)=native_tcp_owner.as_mut()else{continue};
                                 middle_dequeued+=1;
                                 if let Some(at)=queued_at{
@@ -9241,7 +9249,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 }
                                 match owner.middle(&frame){Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
                             },
-                            Ok(OriginalTunIngress::Shared(buf))=>{
+                            Some(Ok(OriginalTunIngress::Shared(buf)))=>{
                                 if let Some(owner)=native_tcp_owner.as_mut(){
                                     match owner.local(buf.as_slice()){
                                         Ok(Some(out))=>{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);continue},
@@ -9275,13 +9283,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     }
                                 }
                             },
-                            Err(_)=>{
+                            Some(Err(_))|None=>{
                                 // No dispatch queue for local client packets.
                                 // Preserve the existing middle-TCP inbox and
                                 // generated output priority. Reserve real M1
                                 // seats and the existing FEC source quota
                                 // before consuming any kernel TUN packet.
-                                if let Some(router)=direct_tun.as_ref().filter(|_|!direct_empty&&!direct_raw_blocked&&tcp_out.is_empty()){
+                                if let Some(router)=direct_tun.as_ref().filter(|_|!direct_empty&&!direct_raw_blocked&&(tcp_out.is_empty()||direct_source_due)){
                                     let max=4usize.min(33usize.saturating_sub(input_turns))
                                         .min(32usize.saturating_sub(tx_pending.len()+jumbo_queue.len()))
                                         .min(M0_MAX_PENDING_JUMBO.saturating_sub(jumbo_queue.len()));
@@ -9328,6 +9336,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                         match batch{
                                             Some(Ok(batch))=>{
                                                 direct_turns+=1;
+                                                if direct_source_due&&!tcp_out.is_empty(){direct_with_output+=batch.observed as u64;}
                                                 direct_empty=batch.observed<direct_loans.len();
                                                 input_turns+=batch.observed.saturating_sub(1);
                                                 for (i,mut slab) in direct_loans.drain(..).enumerate(){
@@ -9352,6 +9361,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                         direct_loans.clear();
                                     }
                                 }
+                                if direct_source_due{continue}
                                 if native_ingress_first&&!native_service_done&&tcp_out.is_empty(){
                                     native_service_done=true;
                                     ingress_first_service_turns+=1;
@@ -9700,6 +9710,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             }
             active_jumbo.take();
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
+            if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if dual_tcp{
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_edt{eprintln!("WBD_M0_TCP_EDT timed_copied={} max_delay_ns={} mode={} planned_copied={} group_heads={} max_group={}",edt_copied,edt_max_delay_ns,native_edt_mode,edt_planned,edt_group_heads,edt_group_max);}
