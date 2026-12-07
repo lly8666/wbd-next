@@ -4,31 +4,32 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2793,
-  "checkpoint_sha": "87d01b5298e04768031bca63de044b4958c53dc8",
+  "sequence": 2794,
+  "checkpoint_sha": "9cb99527cb79517598b89785394c05c5ab139a28",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2793 corrected shared UDP fixture; 3 hosted + 4 native directional controls; architecture candidates not yet implemented",
+  "current_task": "H2794 four independently selectable owner/carrier architecture candidates implemented; shared builds and same-host experiments submitted",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2793 run47752660082 once; first verify shared fixture-smoke, then all 3 hosted and 4 native jobs. Audit each exact source/hash, numbered offer/delivery, receiver app drops (Windows unknown), actual sender FEC profile/P2 mixed receipts, TUN/RAW/outer drops, product/host CPU and joined Stop. H2792 all six sender exits from negative sleep; preserve incomplete, no comparative throughput. H2791 fixed up real loss stays. Native ABBA/BAAB on same host; compare directional cost within job, not across ISA/runner. Independently prepare W1/W2 and L1/L2 candidates, use frozen same-host candidate-v-baseline ABBA, build shared once by platform/variant then fan out; only winning candidates combined. No repeat old A, no main/physical, no outer change/no defense.",
+  "next_action": "Receive run47756465606 once; verify exact source/artifact hashes for native x86/ARM and Windows builds, audit 12 native sender-only and 8 Windows TCP ABBA jobs. Compare each candidate only against its frozen same-host baseline; inspect actual receipts, loss, throughput, CPU, Stop, actual owner TIDs and ring/transfer markers. L1 does not remove final slab copy or shared reader; W1 keeps logical mailbox; L2 static route fixture only, EDT off both arms, raw control path unchanged; W2 Game wiring unqualified. Correct concrete build/fixture failures, keep failed artifacts, combine only measured winners. H2793 two hosted download underoffers unqualified; prior cursor-only catalog failure run47752746638 unresolved; no main/physical/outer change.",
   "unverified": true,
   "last_tested_source": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
   "evidence_refs": [
+    "docs/evidence/M0/20261207-H2793-UDP-DIRECTION-RESULT.json",
     "docs/evidence/M0/20261207-H2792-UDP-DIRECTION-INCOMPLETE.json",
     "docs/evidence/M0/20261207-H2791-UDP-UP-RESULT.json",
     "docs/evidence/M0/20261207-H2789-DIRECTION-PLACEMENT-RESULT.json",
     "docs/evidence/M0/20261207-H2787-NATIVE-DIRECTION-ABBA-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md",
     "docs/devlog/M0/20261207-M0-H2793-UDP-PACER-AND-NATIVE-PARALLEL.md",
     "docs/devlog/M0/20261207-M0-H2792-ARCHITECTURE-DIRECTION-DISCRIMINATION.md",
     "docs/devlog/M0/20261207-M0-H2791-WINDOWS-UPLINK-SENDER-DISCRIMINATION.md",
     "docs/evidence/M0/20261207-H2790-W3-250-OLD-A-FAIL-RESULT.json",
     "docs/evidence/M0/20261202-H2682-CLIENT-PLATFORM-GRID-RESULT.json",
-    "docs/evidence/M0/20261206-H2750-DIRECTION-ACK-CAUSE-REVIEW.json",
-    "docs/evidence/M0/20261207-H2786-DNS-NAT-FUNCTIONAL-RESULT.json"
+    "docs/evidence/M0/20261206-H2750-DIRECTION-ACK-CAUSE-REVIEW.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2792 all 3 actual original ZIP digest/CRC checked; all 6 senders failed original double-read sleep race, no valid sender receipts. Partial Fixed down server Shared TUN full 19927/13629, not measured loss ratio. H2793 single remaining calculation, shared cheap real socket preflight before 7 independent frozen jobs, 3 hosted direction contrasts plus 4 native x86/ARM Normal/Fixed direction ABBA/BAAB, 22 product arms. Same H2785 Windows/H2780 Linux, no product changes or builds. H2791 Win399.91 vs Linux311.16M, Linux source full554733, fixture INCOMPLETE preserved. W1/W2/L1/L2 architecture candidate implementations pending. PR80 draft, no main/physical; existing outer red lines unchanged."
+  "partial_summary": "H2793 audited seven ZIPs, native x86 Fixed local sender full loss matches missing; ARM near400M; hosted Normal up Windows399.918/Linux399.137M and product client4.25/31.79 CPU-s; hosted down Python underoffer, no qualified comparison. H2794 one SOURCE L1 owned TUN readv, L2 TPACKET_V2 TX ring, W2 ready batch transfer, W1 cooperative single executor; defaults unchanged, independent opt-in only. Three builds running at receipt, 20 four-arm performance jobs configured, results unverified. PR80 draft. No main/physical."
 }
