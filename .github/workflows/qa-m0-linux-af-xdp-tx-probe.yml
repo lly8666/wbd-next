@@ -1,0 +1,36 @@
+name: M0 Linux AF_XDP TX-only native capability
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths:
+      - 'tools/m0_linux_xsk_tx_probe.c'
+      - 'tools/m0_linux_xsk_tx_probe.py'
+      - '.github/workflows/qa-m0-linux-af-xdp-tx-probe.yml'
+permissions:
+  contents: read
+jobs:
+  tx-capability:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native libxdp build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxdp-dev libbpf-dev pkg-config iproute2 ethtool
+          mkdir -p artifacts/xsk-tx
+          uname -a > artifacts/xsk-tx/kernel.txt
+          dpkg-query -W libxdp-dev libbpf-dev > artifacts/xsk-tx/packages.txt
+          git rev-parse HEAD > artifacts/xsk-tx/source.txt
+          cc -O2 -Wall -Wextra tools/m0_linux_xsk_tx_probe.c $(pkg-config --cflags --libs libxdp) -o xsk-tx-probe
+      - name: Explicit copy and zero-copy on isolated veth
+        run: sudo python3 tools/m0_linux_xsk_tx_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xsk-tx-${{ matrix.runner }}
+          path: artifacts/xsk-tx
