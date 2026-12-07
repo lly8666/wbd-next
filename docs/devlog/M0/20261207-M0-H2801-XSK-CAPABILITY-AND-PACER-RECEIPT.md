@@ -1,0 +1,8 @@
+# H2801 native AF_XDP capability and Windows pacer partial receipt
+
+H2800 source 7355d2cb92f86623a1906888f0905b28c3d9046f, run 47778703772, both jobs completed success. Actual logs inspected:
+- x86_64 job 146492141227 artifact 16041483335, API SHA256 0ac89ca4fdc3d77c2c27fd8c08678cf52df983ba7b62aa78ef1d556e6b4bd41f.
+- aarch64 job 146492140716 artifact 16042056332, API SHA256 c5ef742cfd25b8a7333f1bb38e6f5953d2383e69bdd4620cc54767616282497c.
+- Both explicit COPY: actual_zerocopy=0, two rounds each credit_before=64 completed=64 credit_after=64, kicks=2, no_cq_samples=0, tx_invalid_descs=0, peer application received all IDs 0..127 exactly with expected payload and source. Both explicit ZEROCOPY rejected at bind rc=-95 EOPNOTSUPP, no packets. Logs are direct receipts; artifact contents not independently downloaded in this batch.
+- Functional isolated veth TX-only qualification, not product or physical performance; no completion-starvation sample exercised. COPY can be studied as product candidate. Do not imply physical driver ZEROCOPY unavailable, nor equate POLLOUT with completion.
+- H2799 source 114599e3f2a871049082dfb8ac58eafac9fc1b52 run 47777746078: UDP fixture preflight, native x86/ARM and Windows builds passed. Windows paced-up job 146492036283 failed before product setup/measurement: native 100pps preflight sent_slots 175, expected 200, existing +/-5% rule. Artifact 16042175831. Classify fixture/runner pacing not qualified; cause of scheduling slip not proven. No relaxed gate or product adjustment. Other seven jobs in progress at receipt. Do not rerun full matrix; receive remaining receipts, decide targeted qualified repeat of this one comparison. No product/default/wire/main/physical changes.
