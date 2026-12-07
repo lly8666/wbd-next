@@ -8,6 +8,84 @@ use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput,windows_direct_o
 const INGRESS_CAP:usize=1024;
 const LOCAL_SOFT:usize=256;
 const INPUT_TURN:usize=32;
+// W2 experiment: one transfer for a ready TCP return run. Existing
+// 256 packet credit includes the RX's temporarily borrowed batch.
+// No waiting for a full batch and no extra writer.
+const RETURN_CAP:usize=256;
+struct ReturnBatch{packets:VecDeque<Vec<u8>>,borrowed:usize}
+pub(crate) enum ReturnTx{Channel(SyncSender<Vec<u8>>),Batch(Arc<Mutex<ReturnBatch>>)}
+pub(crate) enum ReturnRx{
+    Channel(Receiver<Vec<u8>>),
+    Batch{shared:Arc<Mutex<ReturnBatch>>,ready:std::cell::RefCell<VecDeque<Vec<u8>>>,consumed:std::cell::Cell<usize>},
+}
+pub(crate) fn return_channel()->(ReturnTx,ReturnRx){
+    if std::env::var_os("WBD_M0_ARCH_WIN").as_deref()==Some(std::ffi::OsStr::new("w2")){
+        let q=Arc::new(Mutex::new(ReturnBatch{packets:VecDeque::with_capacity(RETURN_CAP),borrowed:0}));
+        eprintln!("WBD_M0_ARCH_WIN_RETURN mode=w2 capacity={}",RETURN_CAP);
+        (ReturnTx::Batch(q.clone()),ReturnRx::Batch{shared:q,ready:std::cell::RefCell::new(VecDeque::with_capacity(INPUT_TURN)),consumed:std::cell::Cell::new(0)})
+    }else{
+        let (s,r)=sync_channel(RETURN_CAP);
+        (ReturnTx::Channel(s),ReturnRx::Channel(r))
+    }
+}
+impl ReturnTx{
+    pub(crate) fn try_send(&self,p:Vec<u8>)->Result<(),TrySendError<Vec<u8>>>{
+        match self{
+            Self::Channel(s)=>s.try_send(p),
+            Self::Batch(q)=>{
+                let mut q=match q.lock(){Ok(q)=>q,Err(_)=>return Err(TrySendError::Disconnected(p))};
+                if q.packets.len()+q.borrowed==RETURN_CAP{return Err(TrySendError::Full(p))}
+                q.packets.push_back(p);Ok(())
+            }
+        }
+    }
+    fn move_ready(&self,source:&mut VecDeque<Vec<u8>>)->Result<usize,i32>{
+        match self{
+            Self::Channel(s)=>{
+                let mut n=0;
+                for _ in 0..INPUT_TURN{
+                    let Some(p)=source.pop_front()else{break};
+                    match s.try_send(p){
+                        Ok(())=>n+=1,
+                        Err(TrySendError::Full(p))=>{source.push_front(p);break},
+                        Err(TrySendError::Disconnected(_))=>return Err(BAD_STAGE),
+                    }
+                }
+                Ok(n)
+            },
+            Self::Batch(q)=>{
+                if source.is_empty(){return Ok(0)}
+                let mut q=q.lock().map_err(|_|BAD_STAGE)?;
+                let n=source.len().min(INPUT_TURN).min(RETURN_CAP-q.packets.len()-q.borrowed);
+                q.packets.extend(source.drain(..n));Ok(n)
+            }
+        }
+    }
+}
+impl ReturnRx{
+    pub(crate) fn try_recv(&self)->Result<Vec<u8>,TryRecvError>{
+        match self{
+            Self::Channel(r)=>r.try_recv(),
+            Self::Batch{shared,ready,consumed}=>{
+                let mut ready=ready.borrow_mut();
+                if ready.is_empty(){
+                    let mut q=shared.lock().map_err(|_|TryRecvError::Disconnected)?;
+                    let n=q.packets.len().min(INPUT_TURN);
+                    q.borrowed+=n;ready.extend(q.packets.drain(..n));
+                }
+                let p=ready.pop_front().ok_or(TryRecvError::Empty)?;
+                consumed.set(consumed.get()+1);Ok(p)
+            }
+        }
+    }
+    pub(crate) fn finish_turn(&self)->Result<(),i32>{
+        if let Self::Batch{shared,consumed,..}=self{
+            let n=consumed.replace(0);
+            if n!=0{shared.lock().map_err(|_|BAD_STAGE)?.borrowed-=n;}
+        }
+        Ok(())
+    }
+}
 struct Attempt{header:[u8;40],len:usize,at:Instant}
 fn attempt(packet:&[u8],at:Instant)->Option<Attempt>{
     if packet.len()<40||packet[0]!=0x45||packet[9]!=6{return None}
@@ -144,20 +222,12 @@ impl NormalTcp{
         }
         Ok(())
     }
-    pub(crate) fn flush_local(&mut self,send:&SyncSender<Vec<u8>>,wake:&WakeEvent)->Result<bool,i32>{
-        let mut moved=0;
-        for _ in 0..INPUT_TURN{
-            let Some(p)=self.local_ready.pop_front()else{break};
-            match send.try_send(p){
-                Ok(())=>moved+=1,
-                Err(TrySendError::Full(p))=>{self.local_ready.push_front(p);break},
-                Err(TrySendError::Disconnected(_))=>return Err(BAD_STAGE),
-            }
-        }
+    pub(crate) fn flush_local(&mut self,send:&ReturnTx,wake:&WakeEvent)->Result<bool,i32>{
+        let moved=send.move_ready(&mut self.local_ready)?;
         if moved!=0{wake.wake().map_err(|_|BAD_STAGE)?;}
         Ok(moved!=0)
     }
-    pub(crate) fn pump(&mut self,send:&SyncSender<Vec<u8>>,wake:&WakeEvent)->Result<bool,i32>{
+    pub(crate) fn pump(&mut self,send:&ReturnTx,wake:&WakeEvent)->Result<bool,i32>{
         let mut progressed=self.flush_local(send,wake)?;
         // One batch ownership transfer, not one lock/notification per packet.
         let (receipts,ingress_len,ingress_peak,ingress_full)={
@@ -280,6 +350,21 @@ fn tunnel_write_result(result:Result<(),io::NativeIoError>,dual_tcp:bool)->Resul
 mod tests{
     use super::*;
     #[test]
+    fn w2_ready_batch_preserves_credit_fifo(){
+        let q=Arc::new(Mutex::new(ReturnBatch{packets:VecDeque::new(),borrowed:0}));
+        let tx=ReturnTx::Batch(q.clone());
+        let rx=ReturnRx::Batch{shared:q.clone(),ready:std::cell::RefCell::new(VecDeque::new()),consumed:std::cell::Cell::new(0)};
+        let mut source:VecDeque<_>=(0..RETURN_CAP).map(|i|vec![i as u8]).collect();
+        for _ in 0..RETURN_CAP/INPUT_TURN{assert_eq!(tx.move_ready(&mut source),Ok(INPUT_TURN));}
+        assert_eq!(rx.try_recv().unwrap(),vec![0]);
+        assert!(matches!(tx.try_send(vec![9]),Err(TrySendError::Full(_))));
+        rx.finish_turn().unwrap();
+        tx.try_send(vec![9]).unwrap();
+        for i in 1..RETURN_CAP{assert_eq!(rx.try_recv().unwrap(),vec![i as u8]);}
+        assert_eq!(rx.try_recv().unwrap(),vec![9]);rx.finish_turn().unwrap();
+        assert_eq!(q.lock().unwrap().borrowed,0);
+    }
+    #[test]
     fn h2741_tunnel_datagram_ring_full_is_local_loss_not_worker_failure(){
         use io::NativeIoError;
         assert_eq!(tunnel_write_result(Ok(()),true),Ok(true));
@@ -304,7 +389,7 @@ mod tests{
         let ip=vec![69,0,0,40,0,0,64,0,64,6,110,138,192,0,2,2,10,66,0,2,21,24,156,65,0,0,0,10,0,0,0,20,80,16,255,255,50,23,0,0];
         let (mut owner,mut rx)=NormalTcp::new(1389,1).unwrap();
         let wake=WakeEvent::new_auto().unwrap();
-        let (send,_recv)=sync_channel(256);
+        let (send,_recv)=return_channel();
         for _ in 0..BATCH{rx.middle.push(ip.clone());}
         rx.publish(&wake).unwrap();
         assert!(owner.pump(&send,&wake).unwrap());
@@ -320,7 +405,7 @@ mod tests{
         let ip=vec![69,0,0,40,0,0,64,0,64,6,110,138,192,0,2,2,10,66,0,2,21,24,156,65,0,0,0,10,0,0,0,20,80,16,255,255,50,23,0,0];
         let (mut owner,mut rx)=NormalTcp::new(1389,1).unwrap();
         let wake=WakeEvent::new_auto().unwrap();
-        let (send,_recv)=sync_channel(256);
+        let (send,_recv)=return_channel();
         for _ in 0..INPUT_TURN+8{rx.middle.push(ip.clone());}
         rx.publish(&wake).unwrap();
         assert!(owner.pump(&send,&wake).unwrap());

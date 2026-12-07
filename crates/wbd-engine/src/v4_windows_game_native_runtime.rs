@@ -25,7 +25,7 @@ use wbd_platform::ipv4_tcp::{
 use wbd_platform::rx_ipv4_tcp::{parse_data_packet_fast,TrustedRx};
 #[cfg(test)]
 use wbd_platform::rx_ipv4_tcp::parse_data_packet;
-use super::native_runtime::{WbdWinNativeAttachV1,WbdWinNativeStatsV1,rust_tcp::{NormalTcp,TcpRx}};
+use super::native_runtime::{WbdWinNativeAttachV1,WbdWinNativeStatsV1,rust_tcp::{NormalTcp,TcpRx,ReturnTx,ReturnRx,return_channel}};
 const FRAME_CAP:usize=2304;
 #[cfg(feature="winxdp_native_trial")]
 use wbd_platform::{windows_xdp_tx::XdpTx,windows_xdp_rx::{XdpRx,RxTurn}};
@@ -597,7 +597,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     mut tun:WintunRx,mut npf:GameTx,stop:Arc<WakeEvent>,
     wake:Arc<WakeEvent>,c:Arc<GameCounters>,
     mut split:Option<NativeSplitWorker>,
-    direct_return:Option<SyncSender<Vec<u8>>>,
+    direct_return:Option<ReturnTx>,
     direct_wake:Arc<WakeEvent>,
     tcp_control:Option<Receiver<GameTcpColdCommand>>,
     split_clock:Instant,mut tcp:NormalTcp,
@@ -1303,7 +1303,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     outer:Arc<Mutex<outer::GameOuter>>,mut tun:WintunTx,
     mut npf:GameRx,stop:Arc<WakeEvent>,wake:Arc<WakeEvent>,
     tx_wake:Arc<WakeEvent>,early:Arc<Mutex<VecDeque<(usize,u32,Vec<u8>)>>>,
-    c:Arc<GameCounters>,direct_returns:Option<Receiver<Vec<u8>>>,
+    c:Arc<GameCounters>,direct_returns:Option<ReturnRx>,
     tunnel_dns:Option<Arc<Mutex<TunnelDnsMap>>>,split_clock:Instant,mut tcp_rx:TcpRx,
     #[cfg(feature="winxdp_native_trial")] cold_candidate:Option<Arc<GameColdCandidate>>,
 )->i32{
@@ -1370,7 +1370,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     Err(_)=>{c.rejected.fetch_add(1,Ordering::Relaxed);},
                 }
             }
-            if released{let _=tx_wake.wake();}
+            if released{if let Err(rc)=queue.finish_turn(){return rc}let _=tx_wake.wake();}
         }
         match flush_deferred_fec(&group,&mut tun,&c,&mut ledgers,&mut deferred,&mut tcp_rx){
             Ok(true)=>{let _=tx_wake.wake();},
@@ -1732,7 +1732,7 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
         (Some(tx),Some(rx))
     }else{(None,None)};
     let (direct_sender,direct_receiver)={
-        let (tx,rx)=sync_channel::<Vec<u8>>(256);
+        let (tx,rx)=return_channel();
         (Some(tx),Some(rx))
     };
     let mut sessions=match sessions().lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};

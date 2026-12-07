@@ -1,0 +1,245 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "87d01b5298e04768031bca63de044b4958c53dc8",
+  "run_id": 47752660082,
+  "result": "5_MEASURED_UDP_ACCOUNTED_JOBS_2_UNDEROFFER_INCOMPLETE",
+  "scope": "All seven actual ZIPs SHA256 API digest and CRC checked. 16 native arms on four distinct hosts, same-job ABBA/BAAB. Native all sent2.5M, socket and qdisc drops0; Windows Normal up exact, Linux Normal up missing5392 all queue full. Hosted down 400M underoffer sender Python CPU58-59s, no qualification.",
+  "columns": [
+    "arch",
+    "mode",
+    "direction",
+    "received",
+    "missing",
+    "client_cpu_s",
+    "server_cpu_s",
+    "sender_shared_tun_full"
+  ],
+  "rows": [
+    [
+      "x86_64",
+      "normal",
+      "down",
+      2500000,
+      0,
+      15.38,
+      39.49,
+      0
+    ],
+    [
+      "x86_64",
+      "normal",
+      "up",
+      2500000,
+      0,
+      17.3,
+      12.03,
+      0
+    ],
+    [
+      "x86_64",
+      "normal",
+      "up",
+      2500000,
+      0,
+      17.66,
+      12.35,
+      0
+    ],
+    [
+      "x86_64",
+      "normal",
+      "down",
+      2500000,
+      0,
+      15.98,
+      40.84,
+      0
+    ],
+    [
+      "x86_64",
+      "fixed",
+      "down",
+      1495916,
+      1004084,
+      26.8,
+      74,
+      1004084
+    ],
+    [
+      "x86_64",
+      "fixed",
+      "up",
+      1606925,
+      893075,
+      72.61,
+      32.21,
+      893075
+    ],
+    [
+      "x86_64",
+      "fixed",
+      "up",
+      1633990,
+      866010,
+      72.52,
+      32.14,
+      866010
+    ],
+    [
+      "x86_64",
+      "fixed",
+      "down",
+      1492555,
+      1007445,
+      26.65,
+      73.81,
+      1007445
+    ],
+    [
+      "aarch64",
+      "normal",
+      "up",
+      2500000,
+      0,
+      27.05,
+      20.97,
+      0
+    ],
+    [
+      "aarch64",
+      "normal",
+      "down",
+      2499996,
+      4,
+      19.56,
+      50.13,
+      0
+    ],
+    [
+      "aarch64",
+      "normal",
+      "down",
+      2500000,
+      0,
+      19.61,
+      50.1,
+      0
+    ],
+    [
+      "aarch64",
+      "normal",
+      "up",
+      2500000,
+      0,
+      27.41,
+      21.44,
+      0
+    ],
+    [
+      "aarch64",
+      "fixed",
+      "up",
+      2486816,
+      13184,
+      66.89,
+      34.58,
+      13175
+    ],
+    [
+      "aarch64",
+      "fixed",
+      "down",
+      2499568,
+      432,
+      28.77,
+      69.79,
+      352
+    ],
+    [
+      "aarch64",
+      "fixed",
+      "down",
+      2499322,
+      678,
+      28.71,
+      70.14,
+      483
+    ],
+    [
+      "aarch64",
+      "fixed",
+      "up",
+      2499391,
+      609,
+      66.47,
+      34.54,
+      609
+    ]
+  ],
+  "hosted_normal_up": {
+    "windows": {
+      "sent": 2499488,
+      "received": 2499488,
+      "offer": 399.91808,
+      "client_cpu_s": 4.25
+    },
+    "linux": {
+      "sent": 2500000,
+      "received": 2494608,
+      "offer": 399.99949317397545,
+      "client_cpu_s": 31.79,
+      "server_cpu_s": 32.3,
+      "shared_tun_full": 5392
+    }
+  },
+  "hosted_under_offer": {
+    "normal_down": [
+      366.10340809,
+      344.10702986
+    ],
+    "fixed_down": [
+      370.90143136,
+      326.20004977
+    ]
+  },
+  "artifacts": [
+    [
+      "x86-fixed",
+      16030542270,
+      "a828cc1035d2f787ab95fc645ef171ae67b4dc86da33ebb30dc1aedcf15077cd"
+    ],
+    [
+      "x86-normal",
+      16030751823,
+      "2f8e3370fb4bf1141300223f9dd6df97e85c48d216e9aaaf07d2e667bfcdc52c"
+    ],
+    [
+      "arm-fixed",
+      16031391041,
+      "d50e10cdc91835b4c0f35b0b69f71e05d1d30e31a27f763074cdeeb1e039d648"
+    ],
+    [
+      "arm-normal",
+      16031495624,
+      "5d8d767fdcde6cef7bc7f065a9da6a136a2ac5e25a13bfdad12c0dd0d950f515"
+    ],
+    [
+      "hosted-normal-up",
+      16030772807,
+      "7904c1c25e7e7d4d7b835a24be4e8f3a6003035df064099a9b9aeb64ec449424"
+    ],
+    [
+      "hosted-normal-down",
+      16031245831,
+      "b921964ffad7015465d6618b808a1563e0a3d5ecaeea80a4eadac9c2dafa1840"
+    ],
+    [
+      "hosted-fixed-down",
+      16030124154,
+      "e42d436592af6545e563d31449ac64b0662c61906100bd447b1197f5066a07ed"
+    ]
+  ],
+  "decision": "x86 Fixed local source saturation is real and all missing exactly equal sender full count, ARM mostly full offered delivery. Normal sender architecture cost persists without FEC. Product CPU not whole host. Start four independent candidate mechanisms now; no repeat hosted Python underoffer."
+}

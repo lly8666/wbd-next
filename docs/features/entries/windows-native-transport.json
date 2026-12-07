@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-native-transport",
   "name": "Windows WinXDP/Wintun 原生传输",
-  "summary": "WinXDP 1.4 多 RSS 原生 carrier：Normal/Fixed/Auto/Game2/4 共享冷热 owner；直接 UMEM 收发，Game 共享接口级资源。保留旧 Npcap 证据，不代表当前产品依赖。 H2743 long-gap regression PASS; H2744 grade contrast exact 4/4, no Strong joint gain. H2745 downlink separation NOT_RUN.",
+  "summary": "WinXDP 1.4 多 RSS 原生 carrier：Normal/Fixed/Auto/Game2/4 共享冷热 owner；直接 UMEM 收发，Game 共享接口级资源。保留旧 Npcap 证据，不代表当前产品依赖。 H2743 long-gap regression PASS; H2744 grade contrast exact 4/4, no Strong joint gain. H2745 downlink separation NOT_RUN. H2794 temporary W1 single event-driven owner and W2 bounded ready return batch experiments, default unchanged; qualification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -74,7 +74,8 @@
     "docs/evidence/M0/20261205-H2743-WINDOWS-GAP-RECOVERY-RESULT.json",
     "docs/devlog/M0/20261205-M0-H2744-P2-SATURATION-GRADE-VALUE.md",
     "docs/evidence/M0/20261205-H2744-P2-SATURATION-GRADE-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2745-DOWNLINK-CAPACITY-SEPARATION.md"
+    "docs/devlog/M0/20261206-M0-H2745-DOWNLINK-CAPACITY-SEPARATION.md",
+    "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md"
   ],
   "verification": [
     {

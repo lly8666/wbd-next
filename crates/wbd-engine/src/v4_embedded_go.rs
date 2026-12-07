@@ -5652,7 +5652,10 @@ fn h2372_shared_tun_flow_fair_full_only_preserves_fifo_and_equal_share(){
 fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u8>>){
     // Existing native nonblocking TUN batch API: at most 8 ready frames,
     // never wait to fill the batch. These kernel receive slots are reused.
-    let mut scratch:[Vec<u8>;8]=std::array::from_fn(|_|vec![0u8;M0_TUN_IPV4_MAX]);
+    let owned_ingress=std::env::var_os("WBD_M0_ARCH_L1").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let mut scratch:[Vec<u8>;8]=std::array::from_fn(|_|if owned_ingress{Vec::new()}else{vec![0u8;M0_TUN_IPV4_MAX]});
+    let mut spill=if owned_ingress{vec![0u8;M0_TUN_IPV4_MAX-2048]}else{Vec::new()};
+    if owned_ingress{eprintln!("WBD_M0_ARCH_L1 active=1 direct_owned_tun_read=1");}
     let mut pending=HashMap::<[u8;4],PendingSharedTunRoute>::new();
     // Cold diagnostic opt-in. This worker already owns the verified /32
     // route table: no new per-packet Go bridge, timer, mutex, or unbounded
@@ -5671,7 +5674,12 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
         }
         router.note_dispatch(flush_shared_tun(&mut pending));
         if !loop_readiness(fd,&router.stop,if pending.is_empty(){10}else{1}){continue}
-        let read={
+        let read=if owned_ingress{
+            for slot in &mut scratch{
+                if slot.capacity()==0{*slot=recycle_recv.try_recv().unwrap_or_default();}
+            }
+            router.tun.read_owned_ready_batch(router.generation,&mut scratch,&mut spill)
+        }else{
             let [a,b,c,d,e,f,g,h]=&mut scratch;
             let mut slots=[
                 a.as_mut_slice(),b.as_mut_slice(),c.as_mut_slice(),d.as_mut_slice(),
@@ -5698,17 +5706,31 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
                 router.unrouted.fetch_add(1,Ordering::Relaxed);
                 continue
             };
-            // Reject saturated/stale A BEFORE any Vec allocation or copy.
-            let fair_ip=route.flow_fair.then_some(&scratch[i][..len]);
-            let delta=enqueue_shared_tun_flow(&mut pending,key,route,len,fair_ip,||{
-                let mut bytes=recycle_recv.try_recv()
-                    .unwrap_or_else(|_|Vec::with_capacity(2048));
-                bytes.clear();
-                bytes.extend_from_slice(&scratch[i][..len]);
-                OriginalTunIngress::Shared(SharedTunPacket{
-                    bytes,recycle:router.recycle_send.clone(),
+            // Only the existing fair-flow identity is borrowed during admission.
+            // L1 transfers the buffer already filled by TUN; ordinary frames
+            // no longer copy from scratch to an intermediate Vec.
+            let delta=if owned_ingress{
+                let mut header=[0u8;64];
+                let hlen=len.min(header.len());
+                header[..hlen].copy_from_slice(&scratch[i][..hlen]);
+                let fair_ip=route.flow_fair.then_some(&header[..hlen]);
+                enqueue_shared_tun_flow(&mut pending,key,route,len,fair_ip,||{
+                    OriginalTunIngress::Shared(SharedTunPacket{
+                        bytes:std::mem::take(&mut scratch[i]),recycle:router.recycle_send.clone(),
+                    })
                 })
-            });
+            }else{
+                let fair_ip=route.flow_fair.then_some(&scratch[i][..len]);
+                enqueue_shared_tun_flow(&mut pending,key,route,len,fair_ip,||{
+                    let mut bytes=recycle_recv.try_recv()
+                        .unwrap_or_else(|_|Vec::with_capacity(2048));
+                    bytes.clear();
+                    bytes.extend_from_slice(&scratch[i][..len]);
+                    OriginalTunIngress::Shared(SharedTunPacket{
+                        bytes,recycle:router.recycle_send.clone(),
+                    })
+                })
+            };
             if lease_diag_enabled{
                 let stats=lease_diag.entry(key).or_default();
                 stats.offered+=1;

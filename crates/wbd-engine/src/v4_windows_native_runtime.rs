@@ -12,7 +12,7 @@
  use crate::v4_windows_native_dns_tunnel::TunnelDnsMap;
  #[path="v4_windows_rust_tcp.rs"]
  pub(super) mod rust_tcp;
- use self::rust_tcp::{NormalTcp,TcpRx};
+ use self::rust_tcp::{NormalTcp,TcpRx,ReturnTx,ReturnRx,return_channel};
  use crate::v4_client_startup_padding::StartupMode;
  use std::time::Duration;
  use std::ffi::c_void;
@@ -404,7 +404,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      early:Arc<Mutex<VecDeque<(u32,Vec<u8>)>>>,
      counters:Arc<Counters>,
      tx:JoinHandle<i32>,
-     rx:JoinHandle<i32>,
+     rx:Option<JoinHandle<i32>>,
      #[cfg(feature="winxdp_native_trial")]
      rotation:Option<Arc<rotation::NormalRotation>>,
  }
@@ -1120,10 +1120,10 @@ fn stage_sources(
      mut tun:WintunRx,mut npf:NativeTx,stop:Arc<WakeEvent>,
      notify:Arc<WakeEvent>,mut counters:Arc<Counters>,fixed:bool,auto:bool,
      mut sack_negotiated:bool,mut split:Option<NativeSplitWorker>,
-     direct_return:Option<SyncSender<Vec<u8>>>,
+     direct_return:Option<ReturnTx>,
      direct_notify:Arc<WakeEvent>,
      tcp_control:Option<Receiver<TcpColdCommand>>,
-     mut tcp:Option<NormalTcp>,
+     mut tcp:Option<NormalTcp>,mut cooperative_rx:Option<RxOwner>,
      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
      let root_counters=Arc::clone(&counters);
      let mut ip_id=1u16;
@@ -1159,6 +1159,13 @@ fn stage_sources(
              log_padding_driver_receipt(&split,&counters);
              return OK
          }
+         let (rx_progress,rx_wait)=if let Some(rx)=cooperative_rx.as_mut(){
+             match rx(RxCommand::Drive(true),&mut []){
+                 Ok(RxStep::Stop)=>return OK,
+                 Ok(RxStep::Progress{worked,wait_ms})=>(worked,wait_ms),
+                 Ok(_)=>unreachable!(),Err(e)=>return e,
+             }
+         }else{(false,u32::MAX)};
          #[cfg(feature="winxdp_native_trial")]
          let rotation_progress=if let Some(r)=rotation.as_ref(){
              match r.tx_turn(&mut npf,&mut ip_id,&direct_notify){
@@ -1389,7 +1396,7 @@ fn stage_sources(
              // Original authenticated Tunnel ACK semantics use Tunnel
              // work only. Direct socket progress keeps scheduling fair
              // without waiting for the 10ms poll; WouldBlock falls through.
-             if active||direct_progress||still_ready||rotation_progress{return Ok(false)}
+             if active||direct_progress||still_ready||rotation_progress||rx_progress{return Ok(false)}
              #[cfg(feature="winxdp_tx_trial")]
              let (carrier_blocked,parity_blocked,completion)={
                  let required=if fixed{4}else{1};
@@ -1496,7 +1503,7 @@ fn stage_sources(
              if base_n==19||udp_count>0{
                  wait_phase=(wait_phase+1)%3;
              }
-             let mut ordered=[0usize;53];
+             let mut ordered=[0usize;io::MAX_WAIT_HANDLES];
              // If no credits, a permanently ready Wintun event would
              // spin. Replace only that event; preserve Direct and Stop.
              if carrier_blocked{handles[1]=completion.unwrap();}
@@ -1517,7 +1524,18 @@ fn stage_sources(
                  let events=t.direct_wait_handles();
                  ordered[n..n+events.len()].copy_from_slice(events);n+=events.len();
              }
-             match io::wait_ready(&ordered[..n],timeout){
+             let rx_begin=n;
+             if let Some(rx)=cooperative_rx.as_mut(){
+                 match rx(RxCommand::Arm,&mut ordered[n..])?{
+                     RxStep::Armed(count)=>n+=count,_=>unreachable!(),
+                 }
+             }
+             match io::wait_ready(&ordered[..n],timeout.min(rx_wait)){
+                 Ok(WaitResult::Ready(index)) if index>=rx_begin=>{
+                     let rx=cooperative_rx.as_mut().expect("cooperative RX wait");
+                     rx(RxCommand::Signaled(index-rx_begin),&mut [])?;
+                     Ok(false)
+                 },
                  Ok(WaitResult::Ready(index)) if index>=direct_begin=>{
                      tcp.as_mut().ok_or(BAD_STAGE)?.direct_wake(index-direct_begin)?;
                      Ok(false)
@@ -1636,20 +1654,26 @@ fn stage_sources(
      counters.rx_tx_notify_attempts.fetch_add(1,Ordering::Relaxed);
      let _=tx_notify.wake();
  }
- fn rx_loop(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
+ // The original RX turn is reused in either the two-worker baseline or
+ // a single, event-driven executor. The cooperative path never waits inside
+ // a receive turn; XDP readiness joins the same native TX wait set.
+ enum RxCommand{Drive(bool),Arm,Signaled(usize)}
+ enum RxStep{Stop,Progress{worked:bool,wait_ms:u32},Armed(usize),Signaled}
+ type RxOwner=Box<dyn FnMut(RxCommand,&mut [usize])->Result<RxStep,i32>+Send>;
+ fn make_rx_owner(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunTx,mut npf:NativeRx,stop:Arc<WakeEvent>,
      tx_notify:Arc<WakeEvent>,early_notify:Arc<WakeEvent>,
      early:Arc<Mutex<VecDeque<(u32,Vec<u8>)>>>,
      mut counters:Arc<Counters>,fixed:bool,mut sack_negotiated:bool,
-     direct_returns:Option<Receiver<Vec<u8>>>,
+     direct_returns:Option<ReturnRx>,
      tunnel_dns:Option<Arc<Mutex<TunnelDnsMap>>>,
      mut tcp_rx:TcpRx,
-     #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
+     #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->Result<RxOwner,i32>{
      let root_counters=Arc::clone(&counters);
      #[cfg(feature="winxdp_native_trial")]
      let mut rotation_rx=rotation::RotationRx::default();
      #[cfg(not(feature="winxdp_native_trial"))]
-     let event=match npf.event(){Ok(e)=>e,Err(_)=>return BAD_STAGE};
+     let event=npf.event().map_err(|_|BAD_STAGE)?;
      #[cfg(not(feature="winxdp_native_trial"))]
      let mut frame=[0u8;MAX_NPF];
      let mut plain=[0u8;MAX_IPV4];
@@ -1659,19 +1683,43 @@ fn stage_sources(
      // No thread/worker per flow, no second Wintun writer, no unbounded
      // backlog. UDP may still be discarded when the Wintun ring is full.
      let mut deferred_direct_tcp:Option<Vec<u8>>=None;
-     loop{
-         if root_counters.stopping.load(Ordering::Acquire){return OK}
+     #[cfg(feature="winxdp_native_trial")]
+     let mut armed=0usize;
+     Ok(Box::new(move|command,handles|{
+         let cooperative=match command{
+             RxCommand::Arm=>{
+                 #[cfg(feature="winxdp_native_trial")]
+                 {
+                     let n=npf.arm_events(handles).map_err(|_|BAD_STAGE)?;
+                     if n==handles.len(){return Err(BAD_STAGE)}
+                     handles[n]=early_notify.handle();armed=n;
+                     return Ok(RxStep::Armed(n+1))
+                 }
+                 #[cfg(not(feature="winxdp_native_trial"))]
+                 {handles[..2].copy_from_slice(&[event,early_notify.handle()]);return Ok(RxStep::Armed(2))}
+             },
+             RxCommand::Signaled(i)=>{
+                 #[cfg(feature="winxdp_native_trial")]
+                 if i<armed{npf.note_event(i)}
+                 #[cfg(not(feature="winxdp_native_trial"))]
+                 let _=i;
+                 return Ok(RxStep::Signaled)
+             },
+             RxCommand::Drive(v)=>v,
+         };
+         let mut ready_work=false;
+         if root_counters.stopping.load(Ordering::Acquire){return Ok(RxStep::Stop)}
          #[cfg(feature="winxdp_native_trial")]
          if let Some(r)=rotation.as_ref(){
              match rotation_rx.turn(r,&mut cfg,&mut lane,&mut counters,&mut ack,&mut sack_negotiated,
                  &mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref(),&mut tcp_rx){
-                 Ok(true)=>last_sack_publish=Instant::now(),Ok(false)=>{},Err(e)=>return e,
+                 Ok(true)=>{last_sack_publish=Instant::now();ready_work=true;},Ok(false)=>{},Err(e)=>return Err(e),
              }
          }
          // Fast ready XDP turns may skip the kernel wait; the existing TX
          // worker-error state is the other producer of the shared Stop event.
          #[cfg(feature="winxdp_native_trial")]
-         if root_counters.worker_error.load(Ordering::Acquire)!=0{return OK}
+         if root_counters.worker_error.load(Ordering::Acquire)!=0{return Ok(RxStep::Stop)}
          // Both Tunnel and Direct packets have ONE native Wintun TX owner.
          // A TCP ACK/window-update or DATA must survive a transient full
          // Wintun ring; discarding it here incurs real kernel RTO stalls.
@@ -1685,7 +1733,7 @@ fn stage_sources(
                      match ready.try_recv(){
                          Ok(packet)=>{freed_mailbox=true;packet},
                          Err(TryRecvError::Empty)=>break,
-                         Err(TryRecvError::Disconnected)=>return BAD_STAGE,
+                         Err(TryRecvError::Disconnected)=>return Err(BAD_STAGE),
                      }
                  };
                  direct_processed+=1;
@@ -1705,13 +1753,15 @@ fn stage_sources(
                      Err(io::NativeIoError::BufferTooSmall)=>{
                          counters.rejected.fetch_add(1,Ordering::Relaxed);
                      },
-                     Err(_) if tcp=>return BAD_STAGE,
+                     Err(_) if tcp=>return Err(BAD_STAGE),
                      Err(_)=>{
                          counters.rejected.fetch_add(1,Ordering::Relaxed);
                      },
                  }
              }
              if freed_mailbox{
+                 ready_work=true;
+                 if let Err(rc)=ready.finish_turn(){return Err(rc)}
                  // One batched cross-worker wake on newly free mailbox
                  // space; TCP TX never needs to poll a FULL channel forever.
                  let _=tx_notify.wake();
@@ -1721,21 +1771,22 @@ fn stage_sources(
          // Only this RX worker ever calls the M3 opener after Start.
          let mut early_wakes=TxWakeBatch::default();
          loop{
-             if counters.stopping.load(Ordering::Acquire){return OK}
+             if counters.stopping.load(Ordering::Acquire){return Ok(RxStep::Stop)}
              let next=match early.lock(){
-                 Ok(mut q)=>q.pop_front(),Err(_)=>return BAD_STAGE
+                 Ok(mut q)=>q.pop_front(),Err(_)=>return Err(BAD_STAGE)
              };
              let Some((seq,record))=next else{break};
+             ready_work=true;
              let verified=match open_and_deliver(&cfg,&lane,&mut tun,
                  &counters,&mut ack,seq,&record,&mut plain,fixed,
                  tunnel_dns.as_ref(),&mut tcp_rx){
-                 Ok(v)=>v,Err(code)=>return code
+                 Ok(v)=>v,Err(code)=>return Err(code)
              };
              if verified&&early_wakes.note_verified(){
                  flush_tx_wake(&tx_notify,&counters);
              }
          }
-         if let Err(e)=tcp_rx.publish(&tx_notify){return e}
+         if let Err(e)=tcp_rx.publish(&tx_notify){return Err(e)}
          if early_wakes.finish(){flush_tx_wake(&tx_notify,&counters);}
          // Only a real TCP Wintun allocation refusal needs a bounded
          // 5ms retry. Otherwise preserve the original event-driven,
@@ -1752,19 +1803,25 @@ fn stage_sources(
      };
 
          #[cfg(feature="winxdp_native_trial")]
-         let batch=match npf.next_turn(stop.handle(),early_notify.handle(),wait_ms){
-             Ok(wbd_platform::windows_xdp_rx::RxTurn::Ready(b))=>b,
-             Ok(wbd_platform::windows_xdp_rx::RxTurn::Stop)=>return OK,
-             Ok(wbd_platform::windows_xdp_rx::RxTurn::Idle)=>continue,
-             Err(_)=>return BAD_STAGE,
+         let batch=if cooperative{
+             match npf.try_ready().map_err(|_|BAD_STAGE)?{
+                 Some(b)=>b,None=>return Ok(RxStep::Progress{worked:ready_work,wait_ms}),
+             }
+         }else{
+             match npf.next_turn(stop.handle(),early_notify.handle(),wait_ms){
+                 Ok(wbd_platform::windows_xdp_rx::RxTurn::Ready(b))=>b,
+                 Ok(wbd_platform::windows_xdp_rx::RxTurn::Stop)=>return Ok(RxStep::Stop),
+                 Ok(wbd_platform::windows_xdp_rx::RxTurn::Idle)=>return Ok(RxStep::Progress{worked:ready_work,wait_ms}),
+                 Err(_)=>return Err(BAD_STAGE),
+             }
          };
          #[cfg(not(feature="winxdp_native_trial"))]
-         match io::wait_ready(&[stop.handle(),event,early_notify.handle()],wait_ms){
-             Ok(WaitResult::Ready(0))=>return OK,
+         match io::wait_ready(&[stop.handle(),event,early_notify.handle()],if cooperative{0}else{wait_ms}){
+             Ok(WaitResult::Ready(0))=>return Ok(RxStep::Stop),
              Ok(WaitResult::Ready(1|2))=>{},
-             Ok(WaitResult::Timeout)=>continue,
-             Err(_)=>return BAD_STAGE,
-             _=>return BAD_STAGE,
+             Ok(WaitResult::Timeout)=>return Ok(RxStep::Progress{worked:ready_work,wait_ms}),
+             Err(_)=>return Err(BAD_STAGE),
+             _=>return Err(BAD_STAGE),
          }
          let mut npf_wakes=TxWakeBatch::default();
          let mut verified_batch=false;
@@ -1773,16 +1830,17 @@ fn stage_sources(
          let ready=batch.len();
          #[cfg(not(feature="winxdp_native_trial"))]
          let ready=RX_WAKE_BATCH;
+         ready_work|=ready>0;
          for _i in 0..ready{
-             if counters.stopping.load(Ordering::Acquire){return OK}
+             if counters.stopping.load(Ordering::Acquire){return Ok(RxStep::Stop)}
              #[cfg(not(feature="winxdp_native_trial"))]
              let frame_bytes={
                  let n=match npf.read(&mut frame){
                      Ok(ReadResult::Frame(n))=>n,
                      Ok(ReadResult::NoPacket)=>break,
                      Ok(ReadResult::Skipped|ReadResult::SkippedIpv6)=>continue,
-                     Ok(ReadResult::EndOfStream)=>return BAD_STAGE,
-                     Err(_)=>return BAD_STAGE,
+                     Ok(ReadResult::EndOfStream)=>return Err(BAD_STAGE),
+                     Err(_)=>return Err(BAD_STAGE),
                  };
                  &frame[..n]
              };
@@ -1792,7 +1850,7 @@ fn stage_sources(
              #[cfg(feature="winxdp_native_trial")]
              if let Some(r)=rotation.as_ref(){
                  match rotation_rx.other(r,cfg.local_port,packet,frame_bytes,&mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref(),&mut tcp_rx){
-                     Ok(true)=>continue,Ok(false)=>{},Err(e)=>return e,
+                     Ok(true)=>continue,Ok(false)=>{},Err(e)=>return Err(e),
                  }
              }
              // Optional SACK only after actual original Go protected
@@ -1814,7 +1872,7 @@ fn stage_sources(
              let verified=match open_and_deliver(&cfg,&lane,&mut tun,
                  &counters,&mut ack,sealed.seq32,sealed.ciphertext,&mut plain,fixed,
                  tunnel_dns.as_ref(),&mut tcp_rx){
-                 Ok(v)=>v,Err(code)=>return code
+                 Ok(v)=>v,Err(code)=>return Err(code)
              };
              if verified{
                   verified_batch=true;
@@ -1829,7 +1887,7 @@ fn stage_sources(
           }
           #[cfg(feature="winxdp_native_trial")]
           drop(batch); // recycle all driver chunks before taking the next Entry lock
-          if let Err(e)=tcp_rx.publish(&tx_notify){return e}
+          if let Err(e)=tcp_rx.publish(&tx_notify){return Err(e)}
           // Advance only on a genuine authenticated RX ready batch; this
           // cannot create a timer, extra DATA, or an inner delivery ACK.
           if sack_negotiated&&verified_batch&&ack.abandon_stalled(m2_clock().0){
@@ -1838,7 +1896,7 @@ fn stage_sources(
           }
           if let Some((ack32,blocks,n))=last_outer_ack{
               let mut e=match lock_owner(&lane,&counters,LockDirection::Rx){
-                  Ok(e)=>e,Err(code)=>return code
+                  Ok(e)=>e,Err(code)=>return Err(code)
               };
               let mut sacks=[wbd_recovery::outer_ack::SackRange32{
                   start:0,end:0};4];
@@ -1857,7 +1915,7 @@ fn stage_sources(
               last_sack_publish=Instant::now();
               let snapshot=ack.sacks();
               let mut current=match counters.sack_frame.lock(){
-                  Ok(s)=>s,Err(_)=>return BAD_STAGE
+                  Ok(s)=>s,Err(_)=>return Err(BAD_STAGE)
               };
               if *current!=snapshot{
                   *current=snapshot;
@@ -1868,7 +1926,8 @@ fn stage_sources(
           }
           // A partial ready batch must signal immediately on drain.
          if npf_wakes.finish(){flush_tx_wake(&tx_notify,&counters);}
-     }
+         Ok(RxStep::Progress{worked:ready_work,wait_ms})
+     }))
  }
 
  #[repr(C)]
@@ -2083,7 +2142,7 @@ fn stage_sources(
          }
      };
      let (direct_sender,direct_receiver)=if split.is_some()||tcp.is_some(){
-         let (tx,rx)=sync_channel::<Vec<u8>>(256);
+         let (tx,rx)=return_channel();
          (Some(tx),Some(rx))
      }else{(None,None)};
 
@@ -2100,17 +2159,28 @@ fn stage_sources(
          let Some(m)=e.m2.as_mut()else{return BAD_STAGE};
          m.health.arm_client_cold_ready(m2_clock().0);
      }
+     let cooperative=cfg!(feature="winxdp_native_trial")&&
+         std::env::var_os("WBD_M0_ARCH_WIN").as_deref()==Some(std::ffi::OsStr::new("w1"));
+     let rx_owner=match make_rx_owner(config,Arc::clone(&lane),wrx,capture,Arc::clone(&stop),
+         Arc::clone(&notify),Arc::clone(&rx_notify),Arc::clone(&early),Arc::clone(&counters),
+         fixed,sack_negotiated,direct_receiver,tunnel_dns_map,tcp_rx,
+         #[cfg(feature="winxdp_native_trial")] rx_rotation){
+         Ok(rx)=>rx,Err(rc)=>return rc,
+     };
+     let (cooperative_rx,separate_rx)=if cooperative{(Some(rx_owner),None)}else{(None,Some(rx_owner))};
+     if cooperative{eprintln!("WBD_M0_ARCH_WIN_OWNER mode=w1 single_bidirectional_worker=1");}
      let tx_lane=Arc::clone(&lane);let tx_stop=Arc::clone(&stop);
      let tx_notify=Arc::clone(&notify);let tx_counters=Arc::clone(&counters);
      let rx_notify_for_tx=Arc::clone(&rx_notify);
      let tx=thread::Builder::new().name("wbd-native-tx".into()).spawn(move||{
          set_native_thread_name(&NATIVE_TX_WIDE);
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={}",unsafe{GetCurrentThreadId()});
+         if cooperative{eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});}
          if tcp.is_some(){crate::v4_rust_tcp::monitor::begin();}
          let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
              Arc::clone(&tx_counters),fixed,auto_policy.is_some(),sack_negotiated,
              split,direct_sender,Arc::clone(&rx_notify_for_tx),
-             tcp_receiver,tcp,
+             tcp_receiver,tcp,cooperative_rx,
              #[cfg(feature="winxdp_native_trial")] tx_rotation);
          if rc!=OK{
              eprintln!("WBD_WINDOWS_NATIVE_WORKER_FAILURE role=TX rc={}",rc);
@@ -2120,23 +2190,24 @@ fn stage_sources(
          crate::v4_rust_tcp::monitor::finish();
          rc
      }).expect("Rust TX worker spawn");
-     let rx_lane=Arc::clone(&lane);let rx_stop=Arc::clone(&stop);
-     let rx_event=Arc::clone(&rx_notify);let rx_early=Arc::clone(&early);
-     let tx_notify_for_rx=Arc::clone(&notify);let rx_counters=Arc::clone(&counters);
-     let rx=thread::Builder::new().name("wbd-native-rx".into()).spawn(move||{
+     let rx_stop=Arc::clone(&stop);let rx_counters=Arc::clone(&counters);
+     let rx=separate_rx.map(|mut rx_owner|thread::Builder::new().name("wbd-native-rx".into()).spawn(move||{
          set_native_thread_name(&NATIVE_RX_WIDE);
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});
-         let rc=rx_loop(config,rx_lane,wrx,capture,Arc::clone(&rx_stop),tx_notify_for_rx,
-             rx_event,rx_early,Arc::clone(&rx_counters),fixed,sack_negotiated,
-             direct_receiver,tunnel_dns_map,tcp_rx,
-             #[cfg(feature="winxdp_native_trial")] rx_rotation);
+         let rc=loop{
+             match rx_owner(RxCommand::Drive(false),&mut []){
+                 Ok(RxStep::Stop)=>break OK,
+                 Ok(RxStep::Progress{..})=>{},
+                 Ok(_)=>unreachable!(),Err(rc)=>break rc,
+             }
+         };
          if rc!=OK{
              eprintln!("WBD_WINDOWS_NATIVE_WORKER_FAILURE role=RX rc={}",rc);
              rx_counters.worker_error.store(rc,Ordering::Release);
              let _=rx_stop.wake();
          }
          rc
-     }).expect("Rust RX worker spawn");
+     }).expect("Rust RX worker spawn"));
      guard.insert(config.owner,NativeSession{stop,tx_notify:notify,
          epoch:config.epoch,luid:config.luid,ifindex:config.ifindex,
          tcp_control:tcp_sender,rx_notify,early,counters,tx,rx,
@@ -2254,7 +2325,7 @@ fn stage_sources(
      if let Err(rc)=wait_normal_native_workers(||{
          let g=active().lock().map_err(|_|BAD_STAGE)?;
          let s=g.get(&h).ok_or(UNKNOWN)?;
-         Ok(s.tx.is_finished()&&s.rx.is_finished())
+         Ok(s.tx.is_finished()&&s.rx.as_ref().is_none_or(|rx|rx.is_finished()))
      },Duration::from_secs(12)){
          eprintln!("M0_PLAN027_NORMAL_NATIVE_STOP_NOT_DRAINED handle={h} rc={rc} retained_npfcapture_wintun_loan=1 retryable=1");
          return rc
@@ -2267,7 +2338,7 @@ fn stage_sources(
          s
      };
      let tx=session.tx.join().unwrap_or(STOP_INCOMPLETE);
-     let rx=session.rx.join().unwrap_or(STOP_INCOMPLETE);
+     let rx=session.rx.map_or(OK,|rx|rx.join().unwrap_or(STOP_INCOMPLETE));
      #[cfg(feature="winxdp_native_trial")]
      if let Some(r)=session.rotation.as_ref(){r.finish_stop();}
      if option_env!("WBD_XDP_PRESSURE_LAB")==Some("1"){

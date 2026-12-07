@@ -95,6 +95,12 @@ def main():
     if udp_up:
         assert platform and not rotation and not loss and mode in ("fixed","normal") and direction in ("up","down")
         seconds=UDP_SECONDS
+    arch_trial=os.environ.get("DUAL_ARCH_TRIAL","")
+    if arch_trial:
+        assert arch_trial in ("l1","l2") and platform and udp_up and not rotation and not loss
+        arch_base=pathlib.Path(os.environ["DUAL_ARCH_BASELINE_BUNDLE"]).resolve()
+        arch_base_identity=json.loads((arch_base/"manifest.json").read_text())
+        assert arch_base_identity["source_sha"]==os.environ["BASELINE_SOURCE"]
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
     udp_identity=os.environ.get("DUAL_GAME4_UDP_IDENTITY")=="1"
     internet=rotation or os.environ.get("DUAL_MATRIX_DAMAGE")=="internet"
@@ -249,6 +255,7 @@ def main():
             order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
         if pipeline:order=["B","C","C","B"]
         if native_direction:order=["B"]*4
+        if arch_trial:order=["C","B","B","C"] if os.uname().machine=="aarch64" else ["B","C","C","B"]
         capacity_cases=([("fixed",400,1),("normal",400,1)] if downlink_profile else [("fixed",400,1),("normal",400,1),("fixed",20,1),("fixed",400,4),("normal",400,1),("fixed",400,1)]) if downlink_capacity else []
         if downlink_cipher:capacity_cases=[("fixed",400,1)]*4
         bare=[]
@@ -269,8 +276,10 @@ def main():
             flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile",str(profile)] if mode=="fixed" else [])
             d=o/("case-"+str(i));d.mkdir()
             root=pathlib.Path(os.environ["DUAL_PIPELINE_BASELINE_BUNDLE"] if reuse and arm=="B" else os.environ["DUAL_PLATFORM_BUNDLE"] if platform else ("linux-matrix-baseline" if arm=="B" else "linux-matrix-candidate")).resolve()
+            if arch_trial and arm=="B":root=arch_base
             identity=json.loads((root/"manifest.json").read_text())
             expected=os.environ["BASELINE_SOURCE"] if reuse and arm=="B" else (os.environ["CANDIDATE_SOURCE"] if platform else (os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"])))
+            if arch_trial and arm=="B":expected=os.environ["BASELINE_SOURCE"]
             assert identity["source_sha"]==expected
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
@@ -317,14 +326,35 @@ def main():
                     env.append("WBD_FEC_EGRESS_DIAG=1")
                     row["rotation_required"]=rotate
                     row["scope"]="historical hosted WSL2 Linux rotation after Windows arm; diagnostic only" if platform else "frozen identical shared-server Linux x86 native; static B vs rotate C; diagnostic only, not WSL or physical parity"
+                server_root=client_root=root
+                server_env=list(env);client_env=list(env)
+                if arch_trial:
+                    row["arch_trial"]=arch_trial if arm=="C" else "baseline"
+                    if direction=="up":server_root=arch_base
+                    else:client_root=arch_base
+                    row["endpoint_identities"]={role:json.loads((path/"manifest.json").read_text()) for role,path in (("server",server_root),("client",client_root))}
+                    server_env=[x for x in env if not x.startswith("LD_LIBRARY_PATH=")]+["LD_LIBRARY_PATH="+str(server_root)]
+                    client_env=[x for x in env if not x.startswith("LD_LIBRARY_PATH=")]+["LD_LIBRARY_PATH="+str(client_root)]
+                    if arch_trial=="l2":
+                        server_env.append("WBD_M0_NATIVE_EDT=0");client_env.append("WBD_M0_NATIVE_EDT=0")
+                    if arm=="C":
+                        sender_env=client_env if direction=="up" else server_env
+                        if arch_trial=="l1":sender_env.append("WBD_M0_ARCH_L1=1")
+                        else:
+                            space,dev,peer,gateway=(h.C,"rc0","10.248.82.2","10.248.81.1") if direction=="up" else (h.S,"rs0","10.248.81.2","10.248.82.1")
+                            route=json.loads(h.ns(space,"ip","-j","route","get",peer))[0]
+                            assert route["dev"]=="wan0" and route["gateway"]==gateway,route
+                            mac=json.loads(h.ns(h.R,"ip","-j","link","show","dev",dev))[0]["address"]
+                            row["ring_route"]={"route":route,"next_hop_mac":mac}
+                            sender_env.extend(["WBD_M0_ARCH_RING_NEXT_HOP="+mac,"WBD_M0_ARCH_RING_PEER="+peer])
                 base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460"]
                 common=[*base_common,*flags]
                 if downlink_cipher:common.extend(["--record-cipher",row["record_cipher"]])
                 server_common=[*base_common,"--mode","shared","--peer-persona","windows11"] if shared_fixture else common
-                server=h.spawn(h.S,d/"server.log","env",*env,root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",o/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",o/"cert.pem","--tls-key",o/"key.pem",*server_common)
+                server=h.spawn(h.S,d/"server.log","env",*server_env,server_root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",o/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",o/"cert.pem","--tls-key",o/"key.pem",*server_common)
                 ready="V4_PUBLIC_MIXED_MULTI_SERVER_READY" if shared_fixture else ("V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443")
                 h.until(server,lambda:ready in (d/"server.log").read_text())
-                client=h.spawn(h.C,d/"client.log","env",*env,root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+i*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install","--rotation-interval","30s" if rotate else "0s",*(["--rotation-jitter","0s"] if rotation else []),*common)
+                client=h.spawn(h.C,d/"client.log","env",*client_env,client_root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+i*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",d/"install","--rotation-interval","30s" if rotate else "0s",*(["--rotation-jitter","0s"] if rotation else []),*common)
                 ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
                 h.until(client,lambda:ready in (d/"client.log").read_text())
                 h.until(server,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in (d/"server.log").read_text())
@@ -541,6 +571,15 @@ def main():
                 for role in ("client","server"):
                     log=(d/(role+".log")).read_text()
                     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
+                    if arch_trial:
+                        markers=[x for x in log.splitlines() if "WBD_M0_ARCH_L1 " in x or "WBD_M0_ARCH_L2 " in x or "WBD_M0_ARCH_L2_STOP " in x]
+                        row.setdefault("architecture_receipts",{})[role]=markers
+                        active=arm=="C" and role==("client" if direction=="up" else "server")
+                        if not active:assert not markers,markers
+                        elif arch_trial=="l1":assert any("direct_owned_tun_read=1" in x for x in markers),markers
+                        else:
+                            assert any("tpacket=2" in x for x in markers),markers
+                            assert any("WBD_M0_ARCH_L2_STOP" in x and int(re.search(r"copied=(\d+)",x)[1])>0 and "pending=0" in x for x in markers),markers
                     if downlink_cipher and role=="server":
                         negotiated=[x for x in log.splitlines() if "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY " in x]
                         cipher_id=1 if row["record_cipher"]=="chacha20-poly1305" else 2

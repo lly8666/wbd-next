@@ -27,6 +27,7 @@ DOWNLINK_HEADROOM=os.environ.get("WBD_W3_DOWNLINK_HEADROOM")=="1"
 DIRECTION_BOUNDARY=os.environ.get("WBD_W3_DIRECTION_BOUNDARY")=="1"
 DIRECTION_PLACEMENT=os.environ.get("WBD_W3_DIRECTION_PLACEMENT")=="1"
 UDP_UP=os.environ.get("WBD_W3_UDP_UP")=="1"
+WIN_ARCH=os.environ.get("WBD_W3_ARCH_TRIAL","")
 from m0_udp_up_capacity import send as udp_up_send, receive_from_origin as udp_down_receive, account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
 DIRECTION_CASES=((os.environ["WBD_W3_SAT_DIRECTION"],400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
 PLACEMENT_DELAYS=((200,200),(1,399),(1,399),(200,200))
@@ -244,6 +245,10 @@ def guest():
         else:
             for i,c in enumerate(b.CASES):
                 c["server_variant"]="frozen" if PAIR and i==BASELINE_INDEX else "candidate"
+    if WIN_ARCH:
+        for c in b.CASES:
+            c["server_variant"]="candidate"
+            if MODE=="fixed":c["fec_pipeline"]="2"
     if COLD_STOP:
         for c in b.CASES:c["server_variant"]="candidate"
     if WIN_P2:
@@ -601,7 +606,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -636,6 +641,11 @@ def windows():
                     env=os.environ.copy();env["WBD_PLAN029_NATIVE_V3_TRIAL"]="1";env["WBD_PLAN029_CN_RULES_FILE"]=str(domains)
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
+                    if WIN_ARCH:
+                        row["arch_trial"]=WIN_ARCH if arm=="C" else "baseline"
+                        if arm=="C":env["WBD_M0_ARCH_WIN"]=WIN_ARCH
+                        else:env.pop("WBD_M0_ARCH_WIN",None)
+                        if MODE=="fixed":env["WBD_FEC_MAX_PIPELINE"]="2";row["pipeline_depth"]=2
                     if WIN_P2:
                         row["pipeline_depth"]=2 if WIN_P2_TUNE or arm=="C" else 0
                         env["WBD_FEC_MAX_PIPELINE"]=str(row["pipeline_depth"])
@@ -862,7 +872,13 @@ def windows():
                     s=(d/"client.log").read_text(errors="replace")
                     game_mode=MODE.startswith("game")
                     row["stop"]=p.returncode==0 and ("WBD_WINDOWS_GAME_NATIVE_DISCONNECTED" if game_mode else "WBD_WINDOWS_NATIVE_DISCONNECTED_V1") in s
-                    if WIN_P2:
+                    if WIN_ARCH:
+                        row["architecture_receipts"]=[x for x in s.splitlines() if "WBD_M0_ARCH_WIN_" in x or "WBD_WINDOWS_RUST_NATIVE_WORKER_TID " in x]
+                        roles={k:int(v) for k,v in re.findall(r"role=(TX|RX) tid=(\d+)",s)}
+                        active=any("mode="+WIN_ARCH+" " in x for x in row["architecture_receipts"])
+                        if arm=="C" and (not active or set(roles)!={"TX","RX"} or (roles["TX"]==roles["RX"])!=(WIN_ARCH=="w1")):row["architecture_error"]="wrong actual owner receipt"
+                        if arm=="B" and (active or len(set(roles.values()))!=2):row["architecture_error"]="wrong baseline owner receipt"
+                    if WIN_P2 or WIN_ARCH and MODE=="fixed":
                         row["pipeline_start"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in l]
                         row["pipeline_stop"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]
                     if WIN_P2_GRADE:
@@ -931,7 +947,7 @@ def windows():
                         expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if baseline_arm else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
                         if (STATIC or TARGET) and row["server_source_sha"]!=expected:raise RuntimeError("actual server source mismatch")
                         if TARGET:row["server_variant"]="baseline" if baseline_arm else "candidate"
-                        if WIN_P2:
+                        if WIN_P2 or WIN_ARCH and MODE=="fixed":
                             depth=row["pipeline_depth"]
                             for side in (row,row["server"]):
                                 starts=side.get("pipeline_start",[]);stops=side.get("pipeline_stop",[])
@@ -967,6 +983,10 @@ def windows():
                                 delivered=l["bytes"]+u.get("received",0)*HEADROOM_SIZE
                                 if delivered and row.get("product_cpu_s") is not None and row.get("server_product_cpu_s") is not None:
                                     row["combined_cpu_s_per_total_delivered_gib"]=(row["product_cpu_s"]+row["server_product_cpu_s"])/(delivered/2**30)
+                            if WIN_ARCH:
+                                delivered=l["bytes"]+sum(x.get("received",0) for x in pr) if row["direction"]=="duplex" else l["bytes"]
+                                row["arch_total_delivered_bytes"]=delivered
+                                if delivered and row.get("product_cpu_s") is not None:row["arch_client_cpu_s_per_gib"]=row["product_cpu_s"]/(delivered/2**30)
                             if row.get("product_cpu_s") is not None and l["bytes"]:row["product_cpu_s_per_gib"]=row["product_cpu_s"]/(l["bytes"]/2**30)
                             if SATURATE and l["bytes"] and row.get("server_product_cpu_s") is not None:
                                 row["server_cpu_s_per_gib"]=row["server_product_cpu_s"]/(l["bytes"]/2**30)

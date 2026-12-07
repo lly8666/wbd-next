@@ -66,6 +66,22 @@ impl XdpRx{
         let owner=NonNull::new(raw as *mut c_void).ok_or(TxError::IoFailed)?;
         Ok(Self{owner,failed:false,signaled:0})
     }
+    /// W1: the shared bidirectional executor owns the actual wait set.
+    /// Borrow only already-ready descriptors; never wait inside its RX turn.
+    pub fn try_ready(&mut self)->Result<Option<RxBatch<'_>>,TxError>{
+        if self.failed{return Err(TxError::IoFailed)}
+        let mut frames=[Frame{data:std::ptr::null(),len:0};BATCH];
+        let count=unsafe{wbd_xdp_rx_borrow(self.owner.as_ptr(),frames.as_mut_ptr(),BATCH)};
+        if count==0{Ok(None)}else{Ok(Some(RxBatch{owner:self,frames,count}))}
+    }
+    pub fn arm_events(&mut self,out:&mut [usize])->Result<usize,TxError>{
+        let mut handles=[0usize;crate::windows_native_io::MAX_WAIT_HANDLES];
+        let signaled=std::mem::take(&mut self.signaled);
+        let n=unsafe{wbd_xdp_rx_events_after_wait(self.owner.as_ptr(),handles.as_mut_ptr(),signaled)};
+        if n<=0||n as usize>out.len(){return Err(TxError::IoFailed)}
+        out[..n as usize].copy_from_slice(&handles[..n as usize]);Ok(n as usize)
+    }
+    pub fn note_event(&mut self,index:usize){self.signaled=index as u32+1;}
     /// Service ready descriptors before arming a driver wait. Under load
     /// this avoids one notify IOCTL + wait syscall for every RX quantum.
     /// Empty rings still use the original event/deadline wait, never poll.

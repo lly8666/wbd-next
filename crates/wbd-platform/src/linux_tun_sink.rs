@@ -440,6 +440,48 @@ impl ScopedTunSink{
         }
         Ok(out)
     }
+    /// Architecture trial L1: read directly into the transferable Vec.
+    /// A shared overflow iovec preserves full IPv4/jumbo semantics without
+    /// allocating a 64KiB buffer for each ordinary packet.
+    pub fn read_owned_ready_batch(&self,generation:u32,slots:&mut [Vec<u8>],spill:&mut [u8])
+        ->Result<TunReadyReads,TunError>{
+        const SMALL:usize=2048;
+        if generation!=self.generation{return Err(TunError::InvalidScope)}
+        if self.is_stopping(){return Err(TunError::Stopped)}
+        let mut out=TunReadyReads::new(slots.len());
+        if out.attempted==0{return Ok(out)}
+        let _loan=self.fence.try_enter_ready().map_err(|e|match e{
+            BorrowError::Stopping=>TunError::Stopped,
+            BorrowError::TooManyLoans=>TunError::TooLarge,
+        })?;
+        let _lock=self.serialized.lock().map_err(|_|TunError::InvalidFd)?;
+        for (i,slot) in slots[..out.attempted].iter_mut().enumerate(){
+            slot.clear();slot.reserve(SMALL);
+            let mut hdr=[0u8;VNET_LEN];
+            let iov=[IoVec::writable(&mut hdr),
+                IoVec{base:slot.as_mut_ptr().cast(),len:SMALL},IoVec::writable(spill)];
+            let offset=usize::from(!self.vnet);
+            let n=unsafe{readv(self.fd.as_raw_fd(),iov[offset..].as_ptr(),(3-offset) as i32)};
+            if n<=0{
+                match if n==0{11}else{io::Error::last_os_error().raw_os_error().unwrap_or(5)}{
+                    11=>{out.status=TunReadyStatus::WouldBlock;break},
+                    4=>{out.status=TunReadyStatus::Interrupted;break},
+                    e=>return Err(TunError::Kernel(e)),
+                }
+            }
+            out.observed+=1;
+            let meta=if self.vnet{VNET_LEN}else{0};
+            if n<meta as isize||self.vnet&&(hdr[0]&1!=0||hdr[1]!=0){
+                out.entries[i]=TunReadyEntry::Rejected;continue
+            }
+            let size=n as usize-meta;
+            unsafe{slot.set_len(size.min(SMALL));}
+            if size>SMALL{slot.extend_from_slice(&spill[..size-SMALL]);}
+            out.entries[i]=if ipv4_contract(slot){TunReadyEntry::UntrustedIpv4{len:size}}else{TunReadyEntry::Rejected};
+        }
+        Ok(out)
+    }
+
     /// Only packets independently authenticated by the existing engine owner
     /// may be passed here. One owned FD, <=32 sync writes; never reseal data.
     /// A short TUN write has uncertain completion, not accepted packet.

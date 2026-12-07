@@ -181,7 +181,116 @@ pub enum RawTxError {
     InvalidScope,Stopped,InvalidInterface,Kernel(i32),InvalidPacket,
     BoundedMtu,PacketExceedsBudget,NoCapacity,RouteStale,RouteUnavailable,ShortSend,UnsupportedOptions,
 }
-pub struct ScopedRawIpv4Tx {
+// L2 experiment: actual kernel PACKET_TX_RING, SOCK_DGRAM L3 payload.
+ // Existing IPv4/TCP scatter headers, route/MTU gate and independent frozen
+ // records stay unchanged. The native fixture supplies its observed next-hop
+ // Ethernet address for this single static route; no general route bypass.
+ const RING_FRAME:usize=2048;
+ const RING_FRAMES:usize=256;
+ const RING_BYTES:usize=RING_FRAME*RING_FRAMES;
+ const RING_DATA:usize=32; // TPACKET2_HDRLEN - sizeof(sockaddr_ll)
+ unsafe extern "C"{
+     fn mmap(addr:*mut c_void,len:usize,prot:c_int,flags:c_int,fd:c_int,offset:i64)->*mut c_void;
+     fn munmap(addr:*mut c_void,len:usize)->c_int;
+ }
+ struct PacketTxRing{
+     fd:OwnedFd,base:std::ptr::NonNull<u8>,target:SockAddrLl,peer:Ipv4Addr,
+     head:usize,published:u64,copied:u64,full:u64,
+ }
+ // The sole scoped TX owner serializes all writes. Kernel retains only
+ // its mmap ring pages, not any Rust frozen-record allocation.
+ unsafe impl Send for PacketTxRing{}
+ impl PacketTxRing{
+     fn open(ifindex:u32,next_hop:&str,peer:Ipv4Addr)->Result<Self,RawTxError>{
+         let mac:Vec<u8>=next_hop.split(':').map(|x|u8::from_str_radix(x,16))
+             .collect::<Result<_,_>>().map_err(|_|RawTxError::InvalidInterface)?;
+         if mac.len()!=6{return Err(RawTxError::InvalidInterface)}
+         let raw=unsafe{socket(AF_PACKET,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0)};
+         if raw<0{return Err(RawTxError::Kernel(errno()))}
+         let fd=unsafe{OwnedFd::from_raw_fd(raw)};
+         let v:c_int=1; // TPACKET_V2
+         if unsafe{setsockopt(raw,263,10,(&v as *const c_int).cast(),4)}!=0{return Err(RawTxError::Kernel(errno()))}
+         // 64KiB blocks are page-aligned on both 4K and 64K native kernels.
+         let req=[65536u32,8,RING_FRAME as u32,RING_FRAMES as u32];
+         if unsafe{setsockopt(raw,263,13,req.as_ptr().cast(),16)}!=0{return Err(RawTxError::Kernel(errno()))}
+         let p=unsafe{mmap(std::ptr::null_mut(),RING_BYTES,3,1,raw,0)};
+         if p as isize == -1{return Err(RawTxError::Kernel(errno()))}
+         let base=std::ptr::NonNull::new(p.cast::<u8>()).ok_or(RawTxError::InvalidInterface)?;
+         let mut address=[0u8;8];address[..6].copy_from_slice(&mac);
+         let target=SockAddrLl{family:AF_PACKET as u16,protocol:ETH_P_IP.to_be(),ifindex:ifindex as c_int,
+             hatype:0,pkttype:0,halen:6,address};
+         eprintln!("WBD_M0_ARCH_L2 active=1 tpacket=2 slots={} ifindex={} peer={} next_hop={}",RING_FRAMES,ifindex,peer,next_hop);
+         Ok(Self{fd,base,target,peer,head:0,published:0,copied:0,full:0})
+     }
+     fn slot(&self,i:usize)->*mut u8{unsafe{self.base.as_ptr().add((i%RING_FRAMES)*RING_FRAME)}}
+     fn status(&self,i:usize)->&std::sync::atomic::AtomicU32{
+         unsafe{&*self.slot(i).cast::<std::sync::atomic::AtomicU32>()}
+     }
+     fn pending(&self)->usize{(0..RING_FRAMES).filter(|&i|self.status(i).load(Ordering::Acquire)&3!=0).count()}
+     fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],dest:Ipv4Addr)->KernelSendReport{
+         if dest!=self.peer{return raw_batch_failure(0,RawTxError::InvalidScope)}
+         let limit=records.len().min(MAX_READY_RAW);
+         let mut n=0;
+         let mut lens=[0usize;MAX_READY_RAW];
+         for i in 0..limit{
+             let payload=wbd_types::buffer_contract::driver_read(&records[i]);
+             let len=sizes[i]+payload.wire.len();
+             if len>RING_FRAME-RING_DATA{return raw_batch_failure(0,RawTxError::PacketExceedsBudget)}
+             lens[i]=len;
+         }
+         for i in 0..limit{
+             if self.status(self.head+i).load(Ordering::Acquire)!=0{break}
+             let p=self.slot(self.head+i);
+             let payload=wbd_types::buffer_contract::driver_read(&records[i]);
+             unsafe{
+                 // tpacket2_hdr.tp_len and tp_snaplen; payload at default TX offset.
+                 p.add(4).cast::<u32>().write(lens[i] as u32);
+                 p.add(8).cast::<u32>().write(lens[i] as u32);
+                 p.add(12).cast::<u16>().write(RING_DATA as u16);
+                 p.add(14).cast::<u16>().write(RING_DATA as u16);
+                 std::ptr::copy_nonoverlapping(headers[i].as_ptr(),p.add(RING_DATA),sizes[i]);
+                 std::ptr::copy_nonoverlapping(payload.wire.as_ptr(),p.add(RING_DATA+sizes[i]),payload.wire.len());
+             }
+             self.status(self.head+i).store(1,Ordering::Release);n+=1;
+         }
+         self.published+=n as u64;
+         if n==0{
+             self.full+=1;
+             return KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:0,uncertain_index:None,error:Some(TxError::WouldBlock)},signal:KernelSendSignal::Backpressure}
+         }
+         let rc=unsafe{sendto(self.fd.as_raw_fd(),std::ptr::null(),0,MSG_DONTWAIT,
+             (&self.target as *const SockAddrLl).cast(),std::mem::size_of::<SockAddrLl>() as u32)};
+         let err=if rc<0{errno()}else{0};
+         // tpacket_snd advances its private head only on consumed frames.
+         // The synchronous doorbell leaves the first unconsumed slot in
+         // SEND_REQUEST/WRONG_FORMAT; never submit that old PN again.
+         let mut copied=0;let mut bytes=0;
+         while copied<n && self.status(self.head+copied).load(Ordering::Acquire)&5==0{
+             bytes+=lens[copied];copied+=1;
+         }
+         for i in copied..n{self.status(self.head+i).store(0,Ordering::Release);}
+         self.head=(self.head+copied)%RING_FRAMES;
+         if rc>=0&&rc as usize!=bytes{
+             // Real incompatible kernel completion: do not mint a prefix.
+             return KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:0,uncertain_index:Some(0),error:Some(TxError::IoUncertain)},signal:KernelSendSignal::AmbiguousCompletion}
+         }
+         self.copied+=copied as u64;
+         if copied==limit{return KernelSendReport{outcome:TxBatchOutcome::copied_all(copied),signal:KernelSendSignal::None}}
+         if err==0||matches!(err,11|105){
+             self.full+=1;
+             KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:copied,uncertain_index:None,error:Some(TxError::WouldBlock)},signal:KernelSendSignal::Backpressure}
+         }else{
+             KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:copied,uncertain_index:None,error:Some(TxError::IoFailed)},signal:KernelSendSignal::OtherErrno(err)}
+         }
+     }
+ }
+ impl Drop for PacketTxRing{
+     fn drop(&mut self){
+         eprintln!("WBD_M0_ARCH_L2_STOP published={} copied={} full={} pending={}",self.published,self.copied,self.full,self.pending());
+         unsafe{munmap(self.base.as_ptr().cast(),RING_BYTES);}
+     }
+ }
+ pub struct ScopedRawIpv4Tx {
     fd:OwnedFd,
     ifindex:u32,
     ifname:String,
@@ -193,6 +302,7 @@ pub struct ScopedRawIpv4Tx {
     serialize:Mutex<()>,
     txtime_submitted:AtomicBool,
     game_fault_reported:AtomicBool,
+    packet_ring:Option<Mutex<PacketTxRing>>,
 }
 impl ScopedRawIpv4Tx {
     /// Open only after authenticated Go V4 Detach/Commit in the SAME
@@ -227,10 +337,16 @@ impl ScopedRawIpv4Tx {
         if rc!=0{return Err(RawTxError::Kernel(errno()))}
         let budget=ScopedRouteBudget::open(ifname,actual,generation,observed.kernel_mtu)
             .map_err(|_|RawTxError::InvalidInterface)?;
+        let packet_ring=match std::env::var("WBD_M0_ARCH_RING_NEXT_HOP"){
+            Ok(mac)=>{
+                let peer=std::env::var("WBD_M0_ARCH_RING_PEER").ok().and_then(|s|s.parse::<Ipv4Addr>().ok()).ok_or(RawTxError::InvalidInterface)?;
+                Some(Mutex::new(PacketTxRing::open(actual,&mac,peer)?))
+            },Err(_)=>None,
+        };
         Ok(Self{
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
-            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false)
+            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),packet_ring
         })
     }
     /// Cold explicit EDT candidate on the original owned RAW socket.
@@ -246,13 +362,13 @@ impl ScopedRawIpv4Tx {
     }
     /// No packet payload, owner or socket mutation.
     pub fn diagnostic_tx_socket(&self)->Result<RawTxSocketReadback,RawTxError>{
-        read_tx_socket_state(self.fd.as_raw_fd())
+        read_tx_socket_state(self.packet_ring.as_ref().map_or(self.fd.as_raw_fd(),|r|r.lock().unwrap().fd.as_raw_fd()))
     }
     /// Only called by the original owner before its raw TX is published.
     pub fn configure_cold_tx_sndbuf(&mut self,requested:i32)
         ->Result<RawTxSocketReadback,RawTxError>
     {
-        set_cold_tx_send_buffer(self.fd.as_raw_fd(),requested)
+        set_cold_tx_send_buffer(self.packet_ring.as_mut().map_or(self.fd.as_raw_fd(),|r|r.get_mut().unwrap().fd.as_raw_fd()),requested)
     }
     /// Called once by the exact original M4 TX worker on repeated actual
     /// EAGAIN only; never touches other sockets and never retransmits PN.
@@ -262,7 +378,7 @@ impl ScopedRawIpv4Tx {
         if self.is_stopping(){return Err(RawTxError::Stopped)}
         let _guard=self.serialize.lock().map_err(|_|RawTxError::InvalidInterface)?;
         if self.is_stopping(){return Err(RawTxError::Stopped)}
-        grow_tx_socket_after_confirmed_eagain(self.fd.as_raw_fd())
+        grow_tx_socket_after_confirmed_eagain(self.packet_ring.as_ref().map_or(self.fd.as_raw_fd(),|r|r.lock().unwrap().fd.as_raw_fd()))
     }
     pub fn generation(&self)->u32{self.generation}
     pub fn is_stopping(&self)->bool{self.stopped.load(Ordering::Acquire)}
@@ -273,7 +389,18 @@ impl ScopedRawIpv4Tx {
     pub fn stop_until(&self,deadline:Instant)->StopResult{
         self.begin_stop();
         let loans=self.borrow.wait_drained_until(deadline);
-        if loans!=StopResult::Drained||!self.txtime_submitted.load(Ordering::Acquire){return loans}
+        if loans!=StopResult::Drained{return loans}
+        if let Some(ring)=&self.packet_ring{
+            let ring=ring.lock().unwrap();
+            loop{
+                let pending=ring.pending();
+                if pending==0{break}
+                let left=deadline.saturating_duration_since(Instant::now());
+                if left.is_zero(){return StopResult::Pending{outstanding:pending}}
+                std::thread::sleep(left.min(Duration::from_millis(1)));
+            }
+        }
+        if !self.txtime_submitted.load(Ordering::Acquire){return loans}
         // Actual native evidence: closing an fd does not cancel an SKB
         // accepted with future eligibility. Cold Stop/route retirement only.
         loop{
@@ -1043,9 +1170,13 @@ impl ScopedRawIpv4Tx {
                 Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket)
             };
         }
-        let result=linux_batch::submit_scatter_fd(
-            self.fd.as_raw_fd(),std::net::SocketAddrV4::new(dest,0),
-            &headers,&sizes,records,txtimes);
+        let result=if let Some(ring)=&self.packet_ring{
+            if game||txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
+            ring.lock().unwrap().submit(&headers,&sizes,records,dest)
+        }else{
+            linux_batch::submit_scatter_fd(self.fd.as_raw_fd(),std::net::SocketAddrV4::new(dest,0),
+                &headers,&sizes,records,txtimes)
+        };
         if txtimes.is_some()&&result.outcome.accepted_prefix>0{self.txtime_submitted.store(true,Ordering::Release);}
         if result.signal.invalidates_path(){
             // A definite copied prefix earns exactly its existing credit.

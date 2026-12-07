@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2791 Fixed UDP up Win399.91/Linux311.16M, Linux source full554733; H2792 six senders fixture pacer failed. H2793 corrected frozen hosted and dual ISA native UDP direction controls pending. Old splice/FakeIP retired scoped; W3/physical and H2781 rare loss open.",
+  "summary": "H2793 native Fixed x86 source admission loss exact, ARM near400M; hosted Normal up Win399.92/Linux399.14M. H2794 four independently selected owner/carrier candidates implemented, tests pending; no default promotion. W3/physical and rare H2781 loss open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -77,7 +77,9 @@
     "docs/evidence/M0/20261207-H2791-UDP-UP-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2792-ARCHITECTURE-DIRECTION-DISCRIMINATION.md",
     "docs/evidence/M0/20261207-H2792-UDP-DIRECTION-INCOMPLETE.json",
-    "docs/devlog/M0/20261207-M0-H2793-UDP-PACER-AND-NATIVE-PARALLEL.md"
+    "docs/devlog/M0/20261207-M0-H2793-UDP-PACER-AND-NATIVE-PARALLEL.md",
+    "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md",
+    "docs/evidence/M0/20261207-H2793-UDP-DIRECTION-RESULT.json"
   ],
   "verification": [
     {
