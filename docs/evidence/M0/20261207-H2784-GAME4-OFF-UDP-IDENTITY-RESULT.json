@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+  "fixture_sha": "62b851dd356460d7edfcbe2c6c8f44d1afedc12c",
+  "run_id": 47734391544,
+  "job_id": 146350913671,
+  "artifact_id": 16022104569,
+  "artifact_sha256": "938ae94bea47f2b29f62597537d54b4f0758eddc2a5ae9d65c00a3c9b2d1177a",
+  "result": "FUNCTIONAL_PASS",
+  "scope": "x86_64 native 180s Game4 OFF 400ms added RTT zero injection loss, rotating duplex 25Mbps each, numbered UDP625pps; ZIP CRC and summary/case equality verified, independently parsed all 3 pcap sets and matched all four app sequence sets, capture drops0 each. Original H2781 intermittent six missing not reproduced; not a root-cause fix.",
+  "udp": {
+    "sent": 112497,
+    "seen": 112497,
+    "echoed": 112497,
+    "received": 112497,
+    "up_missing": 0,
+    "down_missing": 0,
+    "pcap_each_direction_each_interface": 112497,
+    "capture_drops": [
+      0,
+      0,
+      0
+    ]
+  },
+  "tcp": {
+    "bytes_each_direction": 562561024,
+    "sha256": "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+    "up_mbps": 25.00058312727273,
+    "down_mbps": 25.00059035151515,
+    "exact_eof": true
+  },
+  "netem_drops": [
+    0,
+    0
+  ],
+  "rotations": [
+    5,
+    5
+  ],
+  "stop": [
+    true,
+    true
+  ],
+  "maintenance": {
+    "run_id": 47734391476,
+    "result": "PASS"
+  },
+  "decision": "Accept scoped functional rerun, preserve original FAIL and unknown cause. No extra full matrix or speculative product change. Resume retirement and directional service research."
+}

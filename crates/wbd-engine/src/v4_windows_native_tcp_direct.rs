@@ -171,7 +171,7 @@ impl NativeTcpActor{
     }
     /// DNS TCP uses the exact same post-Apply owned listener and single
     /// Rust TX reverse mailbox. Source-port NAT has independent 256 hard
-    /// quota, never borrows the ordinary Direct hard16k table or Tunnel.
+    /// quota, independent of the shared Rust business TCP owner.
     pub(crate) fn dns_ingress(&mut self,packet:&[u8],now_ms:u64)
         ->Result<(),()>{
         if packet.len()<40||packet.len()>MAX_L3||self.ready.len()>=MAX_READY||
@@ -181,11 +181,9 @@ impl NativeTcpActor{
            u16::from_be_bytes([packet[ihl+2],packet[ihl+3]])!=53{
             return Err(())
         }
-        let presented=u32::from_be_bytes(packet[16..20].try_into().map_err(|_|())?);
         let prior=self.dns_nat.len();
         let mut rewritten=packet.to_vec();
-        let entry=self.dns_nat.to_listener_in_place(&mut rewritten,presented,
-            now_ms).map_err(|_|())?;
+        let entry=self.dns_nat.to_listener_in_place(&mut rewritten).map_err(|_|())?;
         if self.enqueue_owned(rewritten).is_err(){
             if self.dns_nat.len()>prior{self.dns_nat.retire(entry.key);}
             return Err(())
@@ -340,42 +338,35 @@ mod tests{
     #[test]
     fn plan029_close_retain_exact_nat_until_kernel_tcp_fin_retransmit_grace(){
         let lease=u32::from(Ipv4Addr::new(10,66,0,2));
-        let fake=u32::from(Ipv4Addr::new(198,18,0,1));
+        let resolver=u32::from(Ipv4Addr::new(8,8,8,8));
         let synthetic=u32::from(Ipv4Addr::new(198,19,118,116));
-        let real=u32::from(Ipv4Addr::new(172,19,17,54));
-        let mut nat=DirectTcpNat::new(lease,synthetic,56234,1).unwrap();
-        let mut out=[0u8;128];
-        let (_,entry)=nat.to_listener(&packet(lease,fake,56236,46112,2),
-            real,100,&mut out).unwrap();
+        let mut nat=DirectTcpNat::new_dns(lease,synthetic,56234).unwrap();
+        let mut query=packet(lease,resolver,56236,53,2);
+        let entry=nat.to_listener_in_place(&mut query).unwrap();
         let kernel_reply=packet(lease,synthetic,56234,entry.proxy_port,0x18);
         let mut closed=ClosedNatGrace::default();
         closed.defer(entry.proxy_port,entry.key,200);
         assert_eq!(closed.next_due(),Some(200+CLOSED_NAT_GRACE_MS));
-        // A fully read/written user-space relay can finish while the
-        // kernel still owns 32KiB of TCP data/retransmit/FIN to the app.
         assert_eq!(nat.len(),1);
-        assert!(nat.to_app(&kernel_reply,&mut out).is_ok());
+        assert!(nat.to_app_in_place(&mut kernel_reply.clone()).is_ok());
         let mut retired=Vec::new();
         closed.expire_some(200+CLOSED_NAT_GRACE_MS-1,
             &mut nat,&mut retired);
         assert_eq!(nat.len(),1);
         assert!(retired.is_empty());
-        assert_eq!(nat.to_listener(&packet(lease,fake,56237,46112,2),
-            real,100,&mut out).err(),Some(crate::v4_client_direct_tcp_nat::TcpNatError::Capacity));
         closed.expire_some(200+CLOSED_NAT_GRACE_MS,&mut nat,&mut retired);
         assert_eq!(retired,vec![entry.key]);
         assert_eq!(nat.len(),0);
         assert_eq!(closed.next_due(),None);
-        assert!(nat.to_app(&kernel_reply,&mut out).is_err());
-        assert!(nat.to_listener(&packet(lease,fake,56237,46112,2),
-            real,100,&mut out).is_ok());
+        assert!(nat.to_app_in_place(&mut kernel_reply.clone()).is_err());
+        assert!(nat.to_listener_in_place(&mut packet(lease,resolver,56237,53,2)).is_ok());
     }
     #[test]
     fn plan029_close_grace_bounded_expiration_no_busy_work(){
         let mut closed=ClosedNatGrace::default();
         let key=TcpNatKey{client:1,source_port:2,presented:3,target_port:4};
         closed.defer(32768,key,10);
-        let mut nat=DirectTcpNat::new(1,2,3,16).unwrap();
+        let mut nat=DirectTcpNat::new_dns(1,2,3).unwrap();
         let mut retired=Vec::new();
         closed.expire_some(10+CLOSED_NAT_GRACE_MS-1,&mut nat,&mut retired);
         assert_eq!(closed.by_port.len(),1);
@@ -393,7 +384,7 @@ mod tests{
                 client:1,source_port:10_000+i,presented:3,target_port:4,
             },now);
         }
-        let mut nat=DirectTcpNat::new(1,2,3,256).unwrap();
+        let mut nat=DirectTcpNat::new_dns(1,2,3).unwrap();
         let mut retired=Vec::new();
         closing.expire_some(now+CLOSED_NAT_GRACE_MS-1,&mut nat,&mut retired);
         assert_eq!(closing.by_port.len(),129);

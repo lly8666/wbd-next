@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice and Windows live FakeIP/business kernel relay retired; H2782 residual platform relay/probe removal BUILD_PASS; H2783 maintenance PASS. H2781 x86 Game4 OFF six actual UDP missing, scoped boundary qualification open; W3 performance/physical scope open.",
+  "summary": "Linux splice and Windows live FakeIP/business kernel relay retired; H2782 BUILD_PASS, H2783 maintenance PASS. H2784 frozen Game4 OFF exact112497 UDP and three interface captures PASS, original H2781 rare loss not reproduced/root cause open. H2785 removes unused business NAT constructor and copy APIs, native verification pending; W3/physical open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -61,7 +61,9 @@
     "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2782-RETIRE-KERNEL-RELAY.md",
     "docs/evidence/M0/20261207-H2782-H2783-RETIREMENT-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2784-GAME4-OFF-UDP-IDENTITY.md"
+    "docs/devlog/M0/20261207-M0-H2784-GAME4-OFF-UDP-IDENTITY.md",
+    "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2785-DNS-TCP-NAT-RETIREMENT.md"
   ],
   "verification": [
     {
@@ -154,6 +156,13 @@
       "status": "BUILD_PASS",
       "source_sha": "bcf199cec6784e007d7a6634f2e40df5474ba258",
       "evidence": "docs/evidence/M0/20261207-H2782-H2783-RETIREMENT-RESULT.json"
+    },
+    {
+      "platform": "Linux native x86_64",
+      "scope": "H2784 original H2780 frozen 180s Game4 OFF exact112497 UDP, all 3 pcap sets independently audited, TCP crossed hash/EOF, 5 rotations and Stop. H2781 loss not reproduced; not a fix or physical claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+      "evidence": "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json"
     }
   ],
   "limitations": [
