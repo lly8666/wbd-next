@@ -99,12 +99,14 @@ def main():
     arch_mixed=os.environ.get("DUAL_ARCH_MIXED")=="1"
     arch_l4_dual=os.environ.get("DUAL_ARCH_L4_DUAL")=="1"
     if arch_l4_dual:assert arch_trial=="l4" and arch_mixed and mode=="fixed" and direction in ("up","down")
+    arch_l4_dual_ge10=os.environ.get("DUAL_ARCH_L4_DUAL_GE10")=="1"
+    if arch_l4_dual_ge10:assert arch_l4_dual and loss==10 and not os.environ.get("DUAL_MATRIX_DAMAGE")
     xsk_slots=int(os.environ.get("DUAL_ARCH_XSK_SLOTS","256"))
     l7_l4=os.environ.get("DUAL_ARCH_L7_L4")=="1"
     if arch_trial=="l7":assert mode=="fixed" and direction=="up" and xsk_slots in (16,256)
-    if arch_mixed:assert arch_trial in ("l4","l5","l6","l7") and not udp_up and not rotation and not loss
+    if arch_mixed:assert arch_trial in ("l4","l5","l6","l7") and not udp_up and not rotation and (not loss or arch_l4_dual_ge10)
     if arch_trial:
-        assert arch_trial in ("l1","l2","l3","l4","l5","l6","l7") and platform and (udp_up or arch_trial in ("l3","l4","l5","l6","l7")) and not rotation and not loss
+        assert arch_trial in ("l1","l2","l3","l4","l5","l6","l7") and platform and (udp_up or arch_trial in ("l3","l4","l5","l6","l7")) and not rotation and (not loss or arch_l4_dual_ge10)
         if arch_trial in ("l3","l5","l6","l7"):assert direction=="up" and mode in ("normal","fixed")
         if arch_trial=="l4":assert mode in ("normal","fixed")
         arch_base=pathlib.Path(os.environ["DUAL_ARCH_BASELINE_BUNDLE"]).resolve()
@@ -568,6 +570,9 @@ def main():
                             "seconds":elapsed,"class_mbps":delta["bytes"]*8/elapsed/1e6,
                             "final_backlog":after_leaf["backlog"],"final_qlen":after_leaf["qlen"]}
                 row["netem_delta"]={dev:{k:row["qdisc_after"][dev][k]-row["qdisc_before"][dev][k] for k in ("bytes","packets","drops")} for dev in row["qdisc_after"]}
+                if arch_l4_dual_ge10:
+                    assert all(v["packets"]>0 and v["drops"]>0 for v in row["netem_delta"].values()),row["netem_delta"]
+                    row["observed_netem_drop_pct"]={dev:100*v["drops"]/(v["packets"]+v["drops"]) for dev,v in row["netem_delta"].items()}
                 def business_receipt(path):
                     # Preserve real business result even if the peer's
                     # subsequent exactness assertion printed a traceback.
@@ -602,7 +607,7 @@ def main():
                             return {k:sum(f[k] for f in x["flows"]) for k in ("sent","received","steady_rx_bytes")}
                         c,s=aggregate(c),aggregate(s)
                     else:crossed(c,s)
-                    if downlink_capacity or native_direction or arch_mixed:assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
+                    if downlink_capacity or native_direction or (arch_mixed and not arch_l4_dual_ge10):assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
                     rx=s if direction=="up" else c
                     row["up_mbps"]=s["steady_rx_bytes"]*8/(seconds-15)/1e6;row["down_mbps"]=c["steady_rx_bytes"]*8/(seconds-15)/1e6
                     row["business_mbps"]=row["up_mbps"]+row["down_mbps"] if shared_fixture else rx["steady_rx_bytes"]*8/(seconds-15)/1e6

@@ -1077,11 +1077,11 @@ jobs:
 
   arch-l4-dual-native:
     if: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native]') }}
-    name: H2814 native L4 both endpoints ${{ matrix.arch }} Fixed P2 mixed ${{ matrix.direction }}
+    name: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && 'H2815 GE10' || 'H2814' }} native L4 both endpoints ${{ matrix.arch }} Fixed P2 mixed ${{ matrix.direction }}
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86_64, aarch64]
+        arch: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && fromJSON('["x86_64"]') || fromJSON('["x86_64","aarch64"]') }}
         direction: [up, down]
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 18
@@ -1089,6 +1089,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PRODUCT_SOURCE: dbac3587406dab85eb9d555ed943fcdc9203998a
       PRODUCT_RUN: '47842200552'
+      DUAL_ARCH_L4_DUAL_GE10: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && '1' || '0' }}
+      DUAL_MATRIX_LOSS: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && '10' || '0' }}
       PRODUCT_JOB: ${{ matrix.arch == 'aarch64' && '146708495174' || '146708495559' }}
       PRODUCT_ARTIFACT: ${{ matrix.arch == 'aarch64' && '16070332269' || '16069679814' }}
     steps:
@@ -1113,8 +1115,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$PRODUCT_SOURCE" CANDIDATE_SOURCE="$PRODUCT_SOURCE" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/arch-product" DUAL_ARCH_BASELINE_BUNDLE="$PWD/arch-product" DUAL_ARCH_TRIAL=l4 DUAL_ARCH_L4_DUAL=1 DUAL_ARCH_MIXED=1 DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
-          python3 -c 'import json,os,platform; s=json.load(open("dual-tcp-out/summary.json")); assert s["source_sha"]==os.environ["PRODUCT_SOURCE"] and s["fixture_sha"]==os.environ["GITHUB_SHA"]; r=s["rows"]; assert [x["arm"] for x in r]==(["C","B","B","C"] if platform.machine()=="aarch64" else ["B","C","C","B"]); assert all(x["status"]=="MEASURED_EXACT" and all(p["source_sha"]==s["source_sha"] for p in x["endpoint_identities"].values()) for x in r)'
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$PRODUCT_SOURCE" CANDIDATE_SOURCE="$PRODUCT_SOURCE" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/arch-product" DUAL_ARCH_BASELINE_BUNDLE="$PWD/arch-product" DUAL_ARCH_TRIAL=l4 DUAL_ARCH_L4_DUAL=1 DUAL_ARCH_L4_DUAL_GE10="$DUAL_ARCH_L4_DUAL_GE10" DUAL_ARCH_MIXED=1 DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS="$DUAL_MATRIX_LOSS" DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json,os,platform; s=json.load(open("dual-tcp-out/summary.json")); assert s["source_sha"]==os.environ["PRODUCT_SOURCE"] and s["fixture_sha"]==os.environ["GITHUB_SHA"]; r=s["rows"]; assert [x["arm"] for x in r]==(["C","B","B","C"] if platform.machine()=="aarch64" else ["B","C","C","B"]); loss=int(os.environ["DUAL_MATRIX_LOSS"]); assert all(x["status"]=="MEASURED_EXACT" and x["loss_pct"]==loss and x["damage_profile"]==("platform-GE" if loss else "zero-loss") and all(p["source_sha"]==s["source_sha"] for p in x["endpoint_identities"].values()) for x in r)'
       - name: Preserve original evidence
         if: always()
         run: |
@@ -1124,4 +1126,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: "h2814-linux-l4-both-${{ matrix.arch }}-${{ matrix.direction }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: "${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && 'h2815-linux-l4-both-ge10' || 'h2814-linux-l4-both' }}-${{ matrix.arch }}-${{ matrix.direction }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
