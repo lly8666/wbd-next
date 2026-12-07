@@ -1077,11 +1077,11 @@ jobs:
 
   arch-l4-dual-native:
     if: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native]') }}
-    name: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && 'H2815 GE10' || 'H2814' }} native L4 both endpoints ${{ matrix.arch }} Fixed P2 mixed ${{ matrix.direction }}
+    name: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10-arm]') && 'H2816 GE10' || contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && 'H2815 GE10' || 'H2814' }} native L4 both endpoints ${{ matrix.arch }} Fixed P2 mixed ${{ matrix.direction }}
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && fromJSON('["x86_64"]') || fromJSON('["x86_64","aarch64"]') }}
+        arch: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10-arm]') && fromJSON('["aarch64"]') || contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && fromJSON('["x86_64"]') || fromJSON('["x86_64","aarch64"]') }}
         direction: [up, down]
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 18
@@ -1126,4 +1126,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: "${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && 'h2815-linux-l4-both-ge10' || 'h2814-linux-l4-both' }}-${{ matrix.arch }}-${{ matrix.direction }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: "${{ contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10-arm]') && 'h2816-linux-l4-both-ge10' || contains(github.event.head_commit.message, '[arch-l4-dual-native-ge10]') && 'h2815-linux-l4-both-ge10' || 'h2814-linux-l4-both' }}-${{ matrix.arch }}-${{ matrix.direction }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
