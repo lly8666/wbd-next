@@ -97,7 +97,8 @@ def main():
         seconds=UDP_SECONDS
     arch_trial=os.environ.get("DUAL_ARCH_TRIAL","")
     if arch_trial:
-        assert arch_trial in ("l1","l2") and platform and udp_up and not rotation and not loss
+        assert arch_trial in ("l1","l2","l3") and platform and (udp_up or arch_trial=="l3") and not rotation and not loss
+        if arch_trial=="l3":assert direction=="up" and mode in ("normal","fixed")
         arch_base=pathlib.Path(os.environ["DUAL_ARCH_BASELINE_BUNDLE"]).resolve()
         arch_base_identity=json.loads((arch_base/"manifest.json").read_text())
         assert arch_base_identity["source_sha"]==os.environ["BASELINE_SOURCE"]
@@ -276,10 +277,10 @@ def main():
             flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile",str(profile)] if mode=="fixed" else [])
             d=o/("case-"+str(i));d.mkdir()
             root=pathlib.Path(os.environ["DUAL_PIPELINE_BASELINE_BUNDLE"] if reuse and arm=="B" else os.environ["DUAL_PLATFORM_BUNDLE"] if platform else ("linux-matrix-baseline" if arm=="B" else "linux-matrix-candidate")).resolve()
-            if arch_trial and arm=="B":root=arch_base
+            if arch_trial and arch_trial!="l3" and arm=="B":root=arch_base
             identity=json.loads((root/"manifest.json").read_text())
             expected=os.environ["BASELINE_SOURCE"] if reuse and arm=="B" else (os.environ["CANDIDATE_SOURCE"] if platform else (os.environ["BASELINE_SOURCE"] if arm=="B" else os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"])))
-            if arch_trial and arm=="B":expected=os.environ["BASELINE_SOURCE"]
+            if arch_trial and arch_trial!="l3" and arm=="B":expected=os.environ["BASELINE_SOURCE"]
             assert identity["source_sha"]==expected
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
@@ -340,6 +341,7 @@ def main():
                     if arm=="C":
                         sender_env=client_env if direction=="up" else server_env
                         if arch_trial=="l1":sender_env.append("WBD_M0_ARCH_L1=1")
+                        elif arch_trial=="l3":sender_env.append("WBD_M0_ARCH_L3=1")
                         else:
                             space,dev,peer,gateway=(h.C,"rc0","10.248.82.2","10.248.81.1") if direction=="up" else (h.S,"rs0","10.248.81.2","10.248.82.1")
                             route=json.loads(h.ns(space,"ip","-j","route","get",peer))[0]
@@ -363,7 +365,7 @@ def main():
                 script=pathlib.Path(__file__).resolve()
                 if udp_up:
                     udp_script=script.with_name("m0_udp_up_capacity.py")
-                    origin=h.spawn(h.T,d/"origin.log",sys.executable,udp_script,"receiver" if direction=="up" else "download-origin",HOST)
+                    origin=h.spawn(h.T,d/"origin.log","env","WBD_UDP_SAMPLE_LATENCY="+("1" if arch_trial=="l3" else "0"),sys.executable,udp_script,"receiver" if direction=="up" else "download-origin",HOST)
                     h.until(origin,lambda:"UDP_READY" in (d/"origin.log").read_text())
                 else:
                     origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds,streams)
@@ -375,10 +377,16 @@ def main():
                 shape(True);wire_shaper(True);row["qdisc_before"]=qdisc()
                 if wire_cap:wire_shaper_snapshot(row,"before")
                 row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin))}
+                if arch_trial=="l3":
+                    def tun_receipt():
+                        return {"link":json.loads(h.ns(h.C,"ip","-s","-j","link","show","dev","wbdc0"))[0]["stats64"],
+                                "qdisc":json.loads(h.ns(h.C,"tc","-s","-j","qdisc","show","dev","wbdc0"))}
+                    row["client_tun_before"]=tun_receipt()
+                    assert row["time_namespaces"]["client"]==row["time_namespaces"]["origin"]
                 row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 if outer_profile:row["outer_link_before"]=outer_link()
                 before={r:cpu(p) for r,p in (("client",client),("server",server))}
-                if downlink_capacity or native_direction:row["thread_cpu_before"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
+                if downlink_capacity or native_direction or arch_trial=="l3":row["thread_cpu_before"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
                 if auto_gap:
                     # Fixture-only one-second boundary snapshots. Existing
                     # per-generation product FEC diagnostics remain unmodified.
@@ -436,7 +444,7 @@ def main():
                     damage_worker=threading.Thread(target=dynamic_damage,name="fixture-auto-dynamic")
                     damage_worker.start()
                 if blackout_worker is not None:blackout_worker.start()
-                app=h.spawn(h.C,d/"app.log",sys.executable,udp_script,"sender" if direction=="up" else "download-client",HOST,"0.0.0.0") if udp_up else h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
+                app=h.spawn(h.C,d/"app.log","env","WBD_UDP_SAMPLE_LATENCY="+("1" if arch_trial=="l3" else "0"),sys.executable,udp_script,"sender" if direction=="up" else "download-client",HOST,"0.0.0.0") if udp_up else h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
                 if downlink_profile:
                     # Diagnostic-only sampling of the running original server.
                     # Start 20s into the existing application, sample for 45s.
@@ -485,7 +493,10 @@ def main():
                 row["seconds_wall"]=time.monotonic()-start
                 if sampler is not None:sample_stop.set();sampler.join();sampler=None
                 after={r:cpu(p) for r,p in (("client",client),("server",server))}
-                if downlink_capacity or native_direction:row["thread_cpu_after"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
+                if downlink_capacity or native_direction or arch_trial=="l3":row["thread_cpu_after"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
+                if arch_trial=="l3":
+                    row["client_tun_after"]=tun_receipt()
+                    row["client_tun_delta"]={side:{k:row["client_tun_after"]["link"][side][k]-row["client_tun_before"]["link"][side][k] for k in ("packets","bytes","drops","errors")} for side in ("rx","tx")}
                 row["runner_stat_after"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 row["cpu_before"]=before;row["cpu_after"]=after
                 for r in before:assert before[r]["start_ticks"]==after[r]["start_ticks"] and before[r]["exe"]==after[r]["exe"]
@@ -521,6 +532,7 @@ def main():
                     b=json.loads((d/("origin.log" if direction=="up" else "app.log")).read_text().splitlines()[-1])
                     row["udp_sender"]=a;row["udp_receiver"]=b
                     row["udp_up"]=udp_up_account(a,b)
+                    if arch_trial=="l3":assert b["latency_sample_count"]>0 and b["sample_oneway_p99_ms"] is not None,b
                     if direction=="down":assert tuple(b["peer"])==tuple(a["local"])
                     assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
                     row[direction+"_mbps"]=row["udp_up"]["delivered_mbps"]
@@ -572,11 +584,14 @@ def main():
                     log=(d/(role+".log")).read_text()
                     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
                     if arch_trial:
-                        markers=[x for x in log.splitlines() if "WBD_M0_ARCH_L1 " in x or "WBD_M0_ARCH_L2 " in x or "WBD_M0_ARCH_L2_STOP " in x]
+                        markers=[x for x in log.splitlines() if any(k in x for k in ("WBD_M0_ARCH_L1 ","WBD_M0_ARCH_L2 ","WBD_M0_ARCH_L2_STOP ","WBD_M0_ARCH_L3 ","WBD_M0_ARCH_L3_READER ","WBD_M0_ARCH_L3_STOP "))]
                         row.setdefault("architecture_receipts",{})[role]=markers
                         active=arm=="C" and role==("client" if direction=="up" else "server")
                         if not active:assert not markers,markers
                         elif arch_trial=="l1":assert any("direct_owned_tun_read=1" in x for x in markers),markers
+                        elif arch_trial=="l3":
+                            assert any("no_dispatch_thread=1" in x for x in markers) and any("client_tx_owned_read=1" in x for x in markers),markers
+                            assert any("WBD_M0_ARCH_L3_STOP" in x and int(re.search(r"reads=(\d+)",x)[1])>0 for x in markers),markers
                         else:
                             assert any("tpacket=2" in x for x in markers),markers
                             assert any("WBD_M0_ARCH_L2_STOP" in x and int(re.search(r"copied=(\d+)",x)[1])>0 and "pending=0" in x for x in markers),markers

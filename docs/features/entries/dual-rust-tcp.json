@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2794 native L1 flat, L2 x86 Fixed scoped gain/ARM regression; H2795 32 exact Windows arms: W1 +1.48–11.45% throughput, client CPU/GiB −9.28–19.35% on non-9V45 hosts, W2 mixed. H2796 same-binary W1 qualification pending; no default promotion.",
+  "summary": "H2796 W1 same DLL mixed, clean gains/weak and saturated Fixed regressions; H2797 Linux client direct source owner L3 candidate pending, server multi-lease unchanged. L1/L2 and W2 scoped prior evidence retained.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -83,7 +83,9 @@
     "docs/devlog/M0/20261207-M0-H2795-WINDOWS-OWNER-BUILD-RECEIPT.md",
     "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2796-W1-SAME-BINARY-QUALIFICATION.md",
-    "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json"
+    "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
+    "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json"
   ],
   "verification": [
     {

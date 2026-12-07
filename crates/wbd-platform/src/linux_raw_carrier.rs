@@ -360,6 +360,14 @@ impl ScopedRawIpv4Tx {
         assert_eq!(unsafe{clock_gettime(1,&mut t)},0);
         (at,t.sec as u64*1_000_000_000+t.nsec as u64)
     }
+    // Readiness after real M4 backpressure, not a fabricated packet credit.
+    pub fn tx_readiness_fd(&self)->i32{self.fd.as_raw_fd()}
+    pub fn tx_is_writable(&self)->Result<bool,RawTxError>{
+        let mut p=PollFd{fd:self.fd.as_raw_fd(),events:POLLOUT,revents:0};
+        let n=unsafe{poll(&mut p,1,0)};
+        if n<0{return Err(RawTxError::Kernel(errno()))}
+        Ok(n>0&&p.revents&POLLOUT!=0)
+    }
     /// No packet payload, owner or socket mutation.
     pub fn diagnostic_tx_socket(&self)->Result<RawTxSocketReadback,RawTxError>{
         read_tx_socket_state(self.packet_ring.as_ref().map_or(self.fd.as_raw_fd(),|r|r.lock().unwrap().fd.as_raw_fd()))

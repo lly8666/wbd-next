@@ -1012,18 +1012,11 @@ jobs:
   arch-native:
     needs: native
     if: ${{ always() && contains(github.event.head_commit.message, '[arch-batch]') && !contains(github.event.head_commit.message, '[arch-win-only]') }}
-    name: H2794 native ${{ matrix.arch }} ${{ matrix.trial }} ${{ matrix.mode }} ${{ matrix.direction }}
+    name: ${{ contains(github.event.head_commit.message, '[arch-l3]') && 'H2797' || 'H2794' }} native ${{ matrix.arch }} ${{ matrix.trial }} ${{ matrix.mode }} ${{ matrix.direction }} ${{ matrix.protocol }}
     strategy:
       fail-fast: false
       max-parallel: 8
-      matrix:
-        arch: [x86_64, aarch64]
-        trial: [l1, l2]
-        mode: [fixed, normal]
-        direction: [up, down]
-        exclude:
-          - arch: aarch64
-            mode: normal
+      matrix: ${{ contains(github.event.head_commit.message, '[arch-l3]') && fromJSON('{"include":[{"arch":"x86_64","trial":"l3","mode":"normal","direction":"up","protocol":"udp"},{"arch":"x86_64","trial":"l3","mode":"normal","direction":"up","protocol":"tcp"},{"arch":"x86_64","trial":"l3","mode":"fixed","direction":"up","protocol":"udp"},{"arch":"x86_64","trial":"l3","mode":"fixed","direction":"up","protocol":"tcp"},{"arch":"aarch64","trial":"l3","mode":"normal","direction":"up","protocol":"udp"},{"arch":"aarch64","trial":"l3","mode":"normal","direction":"up","protocol":"tcp"},{"arch":"aarch64","trial":"l3","mode":"fixed","direction":"up","protocol":"udp"},{"arch":"aarch64","trial":"l3","mode":"fixed","direction":"up","protocol":"tcp"}]}') || fromJSON('{"include":[{"arch":"x86_64","trial":"l1","mode":"normal","direction":"up","protocol":"udp"},{"arch":"x86_64","trial":"l1","mode":"normal","direction":"down","protocol":"udp"},{"arch":"x86_64","trial":"l1","mode":"fixed","direction":"up","protocol":"udp"},{"arch":"x86_64","trial":"l1","mode":"fixed","direction":"down","protocol":"udp"},{"arch":"x86_64","trial":"l2","mode":"normal","direction":"up","protocol":"udp"},{"arch":"x86_64","trial":"l2","mode":"normal","direction":"down","protocol":"udp"},{"arch":"x86_64","trial":"l2","mode":"fixed","direction":"up","protocol":"udp"},{"arch":"x86_64","trial":"l2","mode":"fixed","direction":"down","protocol":"udp"},{"arch":"aarch64","trial":"l1","mode":"fixed","direction":"up","protocol":"udp"},{"arch":"aarch64","trial":"l1","mode":"fixed","direction":"down","protocol":"udp"},{"arch":"aarch64","trial":"l2","mode":"fixed","direction":"up","protocol":"udp"},{"arch":"aarch64","trial":"l2","mode":"fixed","direction":"down","protocol":"udp"}]}') }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 18
     env:
@@ -1059,8 +1052,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$BASELINE_SOURCE" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/arch-candidate" DUAL_ARCH_BASELINE_BUNDLE="$PWD/arch-base" DUAL_ARCH_TRIAL="${{ matrix.trial }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_UDP_UP=1 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
-          python3 -c 'import json,platform; s=json.load(open("dual-tcp-out/summary.json")); r=s["rows"]; assert [x["arm"] for x in r]==(["C","B","B","C"] if platform.machine()=="aarch64" else ["B","C","C","B"]); assert all(x["status"]=="MEASURED_UDP_ACCOUNTED" and x["udp_up"]["receiver_app_qualified"] for x in r),r'
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$BASELINE_SOURCE" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/arch-candidate" DUAL_ARCH_BASELINE_BUNDLE="$PWD/arch-base" DUAL_ARCH_TRIAL="${{ matrix.trial }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_UDP_UP="${{ matrix.protocol == 'udp' && '1' || '0' }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json,platform; s=json.load(open("dual-tcp-out/summary.json")); r=s["rows"]; assert [x["arm"] for x in r]==(["C","B","B","C"] if platform.machine()=="aarch64" else ["B","C","C","B"]); assert all((x["status"]=="MEASURED_UDP_ACCOUNTED" and x["udp_up"]["receiver_app_qualified"]) if "${{ matrix.protocol }}"=="udp" else x["status"]=="MEASURED_EXACT" for x in r),r'
       - name: Preserve evidence
         if: always()
         run: |
@@ -1070,4 +1063,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: "h2794-native-${{ matrix.arch }}-${{ matrix.trial }}-${{ matrix.mode }}-${{ matrix.direction }}", path: dual-tcp-out/, if-no-files-found: warn, retention-days: 30}
+        with: {name: "${{ contains(github.event.head_commit.message, '[arch-l3]') && 'h2797' || 'h2794' }}-native-${{ matrix.arch }}-${{ matrix.trial }}-${{ matrix.mode }}-${{ matrix.direction }}-${{ matrix.protocol }}", path: dual-tcp-out/, if-no-files-found: warn, retention-days: 30}

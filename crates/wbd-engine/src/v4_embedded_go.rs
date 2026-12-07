@@ -5791,6 +5791,14 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open(
         queue_age_drops:AtomicU64::new(0),retired_drops:AtomicU64::new(0),
         recycle_send,
     });
+    // L3 is a client-only experimental process: the authenticated TX
+    // generation consumes the original shared FD, not a second reader.
+    if std::env::var_os("WBD_M0_ARCH_L3").as_deref()==Some(std::ffi::OsStr::new("1")){
+        map.insert(handle,router);
+        unsafe{out.write(handle)};
+        eprintln!("WBD_M0_ARCH_L3_READER mode=direct no_dispatch_thread=1");
+        return OK
+    }
     let worker_router=Arc::clone(&router);
     let Ok(worker)=thread::Builder::new().name("wbd-v4-shared-tun-reader".into())
         .spawn(move||run_shared_tun_reader(worker_router,recycle_recv))
@@ -5862,6 +5870,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     // all destinations without a second destructive TUN reader.
     let Some(lease)=e.client_lease_ipv4 else{return BAD_STAGE};
     let ip=if e.server_side{lease}else{[0u8;4]};
+    if std::env::var_os("WBD_M0_ARCH_L3").as_deref()==Some(std::ffi::OsStr::new("1"))&&e.server_side{return BAD_STAGE}
     // Cold readback confirms the exact Normal client/server queue size once,
     // before native M4 activation; no per-DATA probe or heap growth loop.
     // H2437: 1024 on both Normal endpoints. Explicit paired-TCP
@@ -8471,6 +8480,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             Ok(tcp)=>Some(tcp),Err(e)=>return e,
         }
     }else{None};
+    let direct_tun=if std::env::var_os("WBD_M0_ARCH_L3").as_deref()==Some(std::ffi::OsStr::new("1")){
+        if !dual_tcp||e.server_side{return BAD_STAGE}
+        let Some(sh)=e.shared_tun.as_ref()else{return BAD_STAGE};
+        match shared_tun_reader(sh.router){Ok(r)=>Some(r),Err(rc)=>return rc}
+    }else{None};
     let native_tcp_rx=native_tcp_logical.as_ref().map(|tcp|(tcp.sender.clone(),Arc::clone(&tcp.wake)));
     let mut native_tcp_owner:Option<NativeTcpOwner>=None;
     // Build the independent RX arena and move the exact protected opener
@@ -8956,6 +8970,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // One reusable TUN read slot, not 128 enlarged M1 owner slabs.
             let mut jumbo_read=vec![0u8;M0_TUN_IPV4_MAX];
             let mut jumbo_queue=VecDeque::<Vec<u8>>::with_capacity(M0_MAX_PENDING_JUMBO);
+            let mut direct_buffers:[Vec<u8>;4]=std::array::from_fn(|_|if direct_tun.is_some(){vec![0;M0_TUN_IPV4_MAX]}else{Vec::new()});
+            let mut direct_loans=Vec::<crate::memory::UniqueBuffer>::with_capacity(if direct_tun.is_some(){4}else{0});
+            let mut direct_raw_blocked=false;
+            let mut direct_reads=0u64;let mut direct_turns=0u64;let mut direct_no_credit=0u64;
+            if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3 active=1 client_tx_owned_read=1 raw_sendmmsg=1");}
             let mut active_jumbo=None::<PendingOriginalJumbo>;
             let mut deferred_shared=None::<SharedTunPacket>;
             let mut wakeup_shared=None::<OriginalTunIngress>;
@@ -9104,6 +9123,17 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
                 let mut tcp_input_exhausted=false;
+                let mut direct_empty=false;
+                let mut direct_can_wait=true;
+                // RAW has no exact descriptor credit. Only an actual
+                // previous M4 EAGAIN invokes this real writable readback.
+                let blocked_raw=if direct_tun.is_some()&&direct_raw_blocked{
+                    let raw=tx_cell.lock().ok().and_then(|e|e.raw_tx.as_ref().cloned());
+                    match raw{
+                        Some(raw) if raw.tx_is_writable().unwrap_or(false)=>{direct_raw_blocked=false;None},
+                        other=>other,
+                    }
+                }else{None};
                 if split_ingress&&(!dual_tcp||native_tcp_owner.is_some()) {
                     // The per-client TX remains the SOLE consumer of its
                     // source ingress; shared packets take original M1 loans.
@@ -9246,6 +9276,82 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 }
                             },
                             Err(_)=>{
+                                // No dispatch queue for local client packets.
+                                // Preserve the existing middle-TCP inbox and
+                                // generated output priority. Reserve real M1
+                                // seats and the existing FEC source quota
+                                // before consuming any kernel TUN packet.
+                                if let Some(router)=direct_tun.as_ref().filter(|_|!direct_empty&&!direct_raw_blocked&&tcp_out.is_empty()){
+                                    let max=4usize.min(33usize.saturating_sub(input_turns))
+                                        .min(32usize.saturating_sub(tx_pending.len()+jumbo_queue.len()))
+                                        .min(M0_MAX_PENDING_JUMBO.saturating_sub(jumbo_queue.len()));
+                                    {
+                                        let Ok(mut e)=tx_cell.lock()else{break 'native_tx};
+                                        if e.phase!=PH_ACTIVE{break 'native_tx}
+                                        let event=tx_events.snapshot();
+                                        let defer=e.tx_route.as_ref().is_some_and(|cache|
+                                            wbd_platform::linux_route_events::classify(cache.route_event_revision,event.revision,cache.observed_at.elapsed())==
+                                            wbd_platform::linux_route_events::EventRefresh::Defer);
+                                        #[cfg(feature="fec2_product_record")]
+                                        let quota=if fec_ingress_on{
+                                            let stream=e.fec2_live_tx.as_ref();
+                                            if let Some(st)=stream.filter(|st|st.pipeline_has_work()){st.pipeline_source_cap()}
+                                            else{original_fec_tx_data_cap(true,stream.is_some_and(|st|st.immediate_parity()),stream.and_then(|st|st.next_deadline()),loop_now())}
+                                        }else{32};
+                                        #[cfg(not(feature="fec2_product_record"))]
+                                        let quota=32usize;
+                                        #[cfg(feature="fec2_product_record")]
+                                        let floor=if e.rx_feedback.is_some()&&e.fixed_pending.is_none()&&e.fixed_applied.is_none(){M0_NORMAL_FEEDBACK_SLAB_RESERVE}else{0};
+                                        #[cfg(not(feature="fec2_product_record"))]
+                                        let floor=0;
+                                        if !defer{
+                                            for _ in 0..max.min(quota.saturating_sub(tx_pending.len()+jumbo_queue.len())){
+                                                match e.arena.allocate_preserving(floor){Ok(s)=>direct_loans.push(s),Err(_)=>break}
+                                            }
+                                        }
+                                    }
+                                    if direct_loans.is_empty(){
+                                        direct_no_credit+=1;direct_empty=true;direct_can_wait=false;
+                                    }else{
+                                        // The route mutex is the existing
+                                        // authenticated generation publication
+                                        // fence, acquired once per ready batch.
+                                        // Never hold it across TCP/crypto/M4.
+                                        let batch={
+                                            let routes=router.routes.lock().unwrap();
+                                            if routes.get(&[0;4]).is_some_and(|r|r.generation==generation&&r.alive.load(Ordering::Acquire)){
+                                                let [a,b,c,d]=&mut direct_buffers;
+                                                let mut slots=[a.as_mut_slice(),b.as_mut_slice(),c.as_mut_slice(),d.as_mut_slice()];
+                                                Some(router.tun.read_ready_batch(router.generation,&mut slots[..direct_loans.len()]))
+                                            }else{None}
+                                        };
+                                        match batch{
+                                            Some(Ok(batch))=>{
+                                                direct_turns+=1;
+                                                direct_empty=batch.observed<direct_loans.len();
+                                                input_turns+=batch.observed.saturating_sub(1);
+                                                for (i,mut slab) in direct_loans.drain(..).enumerate(){
+                                                    let Some(TunReadyEntry::UntrustedIpv4{len})=batch.entry(i)else{continue};
+                                                    let frame=&direct_buffers[i][..len];
+                                                    direct_reads+=1;
+                                                    let owner=native_tcp_owner.as_mut().expect("active client source owner");
+                                                    match owner.local(frame){
+                                                        Ok(Some(out))=>{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);continue},
+                                                        Ok(None)=>{},
+                                                        Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);continue}
+                                                    }
+                                                    if len>M0_SMALL_ARENA_PAYLOAD{jumbo_queue.push_back(frame.to_vec());}
+                                                    else{slab.writable()[14..14+len].copy_from_slice(frame);tx_pending.push((slab,len));}
+                                                }
+                                                router.delivered.fetch_add(batch.observed as u64,Ordering::Relaxed);
+                                                if batch.observed!=0{continue}
+                                            },
+                                            Some(Err(_))=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);direct_empty=true;direct_can_wait=false;},
+                                            None=>{direct_empty=true;direct_can_wait=false;}
+                                        }
+                                        direct_loans.clear();
+                                    }
+                                }
                                 if native_ingress_first&&!native_service_done&&tcp_out.is_empty(){
                                     native_service_done=true;
                                     ingress_first_service_turns+=1;
@@ -9425,7 +9531,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             thread::sleep(Duration::from_millis(1));continue
                         }
                         let wait=wait_ns.clamp(1,10_000_000);
-                        match owner.service(Duration::from_nanos(wait)){
+                        let input=if let Some(raw)=blocked_raw.as_ref(){Some((raw.tx_readiness_fd(),4))}
+                            else if !direct_raw_blocked&&direct_can_wait{direct_tun.as_ref().map(|r|(r.tun.readiness_fd(),1))}
+                            else{None};
+                        match owner.service_with_input(Duration::from_nanos(wait),input){
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
                         }
@@ -9500,6 +9609,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }
                 match result{
                     Ok(done)=>{
+                        if direct_tun.is_some(){direct_raw_blocked=done.backpressure;}
                         #[cfg(feature="fec2_product_record")]
                         if egress_diag && done.failed {
                             diag_turn_err[0]=diag_turn_err[0].saturating_add(1);
@@ -9589,6 +9699,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let _=slice_start;
             }
             active_jumbo.take();
+            if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if dual_tcp{
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_edt{eprintln!("WBD_M0_TCP_EDT timed_copied={} max_delay_ns={} mode={} planned_copied={} group_heads={} max_group={}",edt_copied,edt_max_delay_ns,native_edt_mode,edt_planned,edt_group_heads,edt_group_max);}

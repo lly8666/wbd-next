@@ -204,15 +204,21 @@ impl Owner{
     /// Real readiness or earliest TCP/outer deadline. No per-flow scan.
     /// A zero duration services only already-ready work.
     pub(crate) fn service(&mut self,wait:Duration)->io::Result<ClientOutput>{
+        self.service_with_input(wait,None)
+    }
+    // The same owner waits for genuine TCP readiness/deadline or its
+    // source TUN (or confirmed blocked RAW socket) in one ppoll.
+    pub(crate) fn service_with_input(&mut self,wait:Duration,input:Option<(RawFd,i16)>)->io::Result<ClientOutput>{
         self.finish_middle_turn()?;
         let now=Instant::now();
         let deadline=self.client.as_ref().and_then(ClientOwner::next_deadline).or_else(||self.deadlines.first().map(|(d,_)|*d));
         if self.parity&&self.client.is_some()&&wait.is_zero()&&deadline.is_none_or(|d|d>now){return Ok(ClientOutput::default());}
         let wait=deadline.map_or(wait,|d|wait.min(d.saturating_duration_since(now)));
         if !wait.is_zero(){
-            let mut fd=PollFd{fd:self.ep.as_raw_fd(),events:1,revents:0};
+            let (source,interest)=input.unwrap_or((-1,0));
+            let mut fds=[PollFd{fd:self.ep.as_raw_fd(),events:1,revents:0},PollFd{fd:source,events:interest,revents:0}];
             let ts=Timespec{sec:wait.as_secs() as i64,nsec:wait.subsec_nanos() as i64};
-            let n=unsafe{ppoll(&mut fd,1,&ts,std::ptr::null())};
+            let n=unsafe{ppoll(fds.as_mut_ptr(),1+usize::from(input.is_some()),&ts,std::ptr::null())};
             if n<0&&io::Error::last_os_error().kind()!=io::ErrorKind::Interrupted{return Err(io::Error::last_os_error())}
         }
         let mut out=ClientOutput::default();

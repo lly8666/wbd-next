@@ -11,20 +11,20 @@
   "current_task": "H2796 frozen W1 same-binary clean/weak/mixed owner qualification; H2795 Windows evidence settled",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2796 run47764680744 once; eight same-binary W1 off/on pairs, actual H2795 c2b1421b artifact16034866241 same exe/dll, exact H2780 server, ABBA/BAAB. Check actual owner TIDs, all TCP bytes/hash/EOF, original Stop, Fixed P2, numbered UDP first delivery/offer/gaps, CPU incl both delivered directions and actual damage; preserve CPU gate and unseeded netem scope, failures/NOT_RUN. Governance source47764680705 and maintenance47764680765. If W1 isolated result supported, pursue actual logical handoff removal/qualification; W2 mixed, no independent promotion. H2794 L1 shallow mostly flat, L2 x86 scoped/ARM negative, no repeat. Full direct sender owner and further L2 study pending. No main, physical or outer changes.",
+  "next_action": "Receive H2797 build and 8 same-binary client-only L3 experiments, verify actual source owner receipts and exact server, UDP offer/delivery/socket loss and TUN link/qdisc drops/latency, TCP hashes/EOF/gaps, CPU process/thread/host and Stop. Check final blocked H2796 job separately once terminal; no repeat completed jobs. No default or server promotion.",
   "unverified": true,
-  "last_tested_source": "c2b1421b51fe3b14dae5a472ecf66576fe3e6d32",
+  "last_tested_source": "b750f8d93e863d7bad91280ecf1091731985421e",
   "evidence_refs": [
-    "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json"
+    "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
+    "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2796-W1-SAME-BINARY-QUALIFICATION.md",
     "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2795-WINDOWS-OWNER-BUILD-RECEIPT.md",
-    "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md",
-    "docs/evidence/M0/20261207-H2793-UDP-DIRECTION-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2793-UDP-PACER-AND-NATIVE-PARALLEL.md"
+    "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2795 all 32 exact Windows arms audited, W1 all four clean same-host diagnostic improvements +1.48–11.45% goodput and −9.28–19.35% client CPU/GiB; CPU gate SKIPPED_CPU all W1; W2 mixed, no promotion. H2796 exact same Windows DLL B/C, eight clean/weak/mixed independent frozen jobs, no rebuild. Linux prior 48 arms preserved. Governance prior pass."
+  "partial_summary": "H2796 seven original ZIP verified 28 same-binary exact arms, W1 clean gains but IID1 normal duplex -14.18% goodput, Fixed clean saturated mixed -15.11% and UDP loss variation; no global promotion. One WSL import in progress no receipt. H2797 client-only L3 direct TUN owner, existing slab/FEC quota and RAW backpressure, same binary native UDP/TCP x86/ARM controls pending. Server multi-lease unchanged."
 }

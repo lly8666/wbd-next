@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "b750f8d93e863d7bad91280ecf1091731985421e",
+  "product_source": "c2b1421b51fe3b14dae5a472ecf66576fe3e6d32",
+  "server_source": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+  "run_id": 47764680744,
+  "result": "28_MEASURED_EXACT_7_JOBS_W1_MIXED_1_WSL_IMPORT_STILL_RUNNING",
+  "artifact_verified": true,
+  "scope": "Seven original business ZIP SHA256 and CRC verified. All 28 same DLL/exe source, actual TX/RX TID, exact status and bilateral Stop; CPU gate 2 matched9V45, 5 skipped CPU. No same trace seed. One normal clean down job 146447009357 in progress at WSL stage 3 file-backed import, no business artifact. No cancellation API available in current connection. Preserve not run until actual result.",
+  "columns": [
+    "case",
+    "artifact",
+    "sha256",
+    "cpu_gate",
+    "B_mbps",
+    "C_mbps",
+    "B_client_cpu_gib",
+    "C_client_cpu_gib",
+    "B_combined_cpu_gib",
+    "C_combined_cpu_gib"
+  ],
+  "rows": [
+    [
+      "normal-iid1-duplex",
+      16037046312,
+      "045cef29d28955bfd721c9145438672e84eff209f0e1213b66937d9b7a8537a4",
+      "SKIPPED_CPU",
+      135.07484,
+      115.91926,
+      55.16847,
+      61.02254,
+      123.52443,
+      124.63052
+    ],
+    [
+      "fixed-mix-clean-duplex",
+      16036695601,
+      "25a87e0ef580aa9501b018a81b2aff6235ce28d7f8eeb0845d7e52036d013d30",
+      "SKIPPED_CPU",
+      301.59087,
+      256.0366,
+      22.61976,
+      29.25437,
+      59.04064,
+      66.18586
+    ],
+    [
+      "fixed-mix-ge5-duplex",
+      16036241823,
+      "5f0ac70d103a57e8f7bf30bb390f65c9e9c7aacf540875e2ce7932b804de5d58",
+      "MATCHED_9V45",
+      50.00085,
+      49.99705,
+      53.32251,
+      47.0955,
+      149.39628,
+      134.23347
+    ],
+    [
+      "fixed-clean-down",
+      16036201920,
+      "bf77f091806adcb659262a4b25478ede5443795f21eafa3a39ae92dc6517b248",
+      "SKIPPED_CPU",
+      158.88004,
+      167.77024,
+      30.5693,
+      24.99196,
+      89.53677,
+      78.74888
+    ],
+    [
+      "normal-mix-clean-duplex",
+      16036142044,
+      "835c70809c2f3ad6de3e6644fcdb3d7db239a93df98bdbf64598304c26158bd1",
+      "MATCHED_9V45",
+      734.50624,
+      754.66385,
+      7.84381,
+      6.77934,
+      22.63272,
+      20.19551
+    ],
+    [
+      "normal-clean-duplex",
+      16036044213,
+      "6bd2ed5d593d970d219c051775ef10845bd68a1251163459d3b6d51f360981af",
+      "SKIPPED_CPU",
+      500.08196,
+      545.17111,
+      12.89254,
+      10.93117,
+      35.5267,
+      30.35158
+    ],
+    [
+      "fixed-ge5-down",
+      16035838629,
+      "8ed37539c05da767aeb67af55b20a85cc6b56bd73a8bf509ccb6c80827912cf6",
+      "SKIPPED_CPU",
+      105.01135,
+      110.87785,
+      42.07583,
+      34.67838,
+      121.70527,
+      112.40147
+    ]
+  ],
+  "fixed_mix_clean_candidate_udp_loss_pct": [
+    4.801943198804185,
+    22.877896828593677
+  ],
+  "fixed_mix_clean_candidate_mbps": [
+    340.0609868190476,
+    172.01221295238093
+  ],
+  "decision": "W1 isolated clean benefits but weak Normal and saturated Fixed mixed regressions retained; no global promotion. H2797 separate client-only direct source owner hypothesis per user; no server changes or ring switch."
+}

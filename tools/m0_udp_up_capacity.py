@@ -8,6 +8,7 @@ COUNT=RATE*SECONDS//(8*SIZE)
 BURST=32
 PORT=5403
 PADDING=b"U"*(SIZE-8)
+SAMPLE_LATENCY=os.environ.get("WBD_UDP_SAMPLE_LATENCY")=="1"
 
 def send(host,local):
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
@@ -26,6 +27,9 @@ def send_connected(s,host):
         while count<COUNT and time.monotonic()<start+SECONDS:
             for _ in range(min(BURST,COUNT-count)):
                 struct.pack_into("!Q",packet,0,count)
+                if SAMPLE_LATENCY:
+                    if count%1024==0:struct.pack_into("!Q",packet,8,time.monotonic_ns())
+                    elif count%1024==1:packet[8:16]=PADDING[:8]
                 try:
                     if s.send(packet)!=SIZE:raise RuntimeError("short datagram send")
                 except (OSError,RuntimeError) as e:
@@ -60,6 +64,7 @@ def receive_bound(s,host):
         maximum=-1
         first=last=None
         peer=None
+        latency=[]
         start=time.monotonic()
         cpu=time.process_time()
         while True:
@@ -72,10 +77,12 @@ def receive_bound(s,host):
             if first is None:first=now
             last=now
             if peer is None:peer=src
-            if src!=peer or n!=SIZE or buf[8:SIZE]!=PADDING:
+            seq=struct.unpack_from("!Q",buf)[0] if n>=8 else -1
+            sampled=SAMPLE_LATENCY and seq>=0 and seq%1024==0
+            if src!=peer or n!=SIZE or (buf[16:SIZE]!=PADDING[8:] if sampled else buf[8:SIZE]!=PADDING):
                 bad+=1
                 continue
-            seq=struct.unpack_from("!Q",buf)[0]
+            if sampled:latency.append((time.monotonic_ns()-struct.unpack_from("!Q",buf,8)[0])/1e6)
             if seq>=COUNT:outside+=1;continue
             maximum=max(maximum,seq)
             if seen[seq]:duplicates+=1
@@ -86,7 +93,9 @@ def receive_bound(s,host):
             for line in pathlib.Path("/proc/net/udp").read_text().splitlines()[1:]:
                 fields=line.split()
                 if fields[9]==inode:drops=int(fields[-1]);break
+        latency.sort()
         return {"kind":"udp-up-receiver","host":host,"peer":peer,
+                "latency_sample_count":len(latency),"sample_oneway_p99_ms":latency[min(len(latency)-1,(99*len(latency)+99)//100-1)] if latency else None,
                 "received":unique,"max_seq":maximum,"duplicates":duplicates,
                 "bad":bad,"outside":outside,"size":SIZE,
                 "rcvbuf":s.getsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF),
