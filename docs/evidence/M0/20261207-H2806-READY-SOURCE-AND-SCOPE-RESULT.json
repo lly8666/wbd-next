@@ -1,0 +1,315 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "83892b6d34b0b1c4b734d9300ab6c288902000f1",
+  "run_id": 47797303496,
+  "result": "SCOPED_L4_DOWN_PASS_L6_STOP_W1Q_FIXED_POSITIVE",
+  "artifact_verified": true,
+  "scope": "6 ZIP SHA256 and CRC independently verified; 24 MEASURED_EXACT arms, crossed TCP bytes/sha256/EOF independently rechecked, UDP sequence accounting from actual fixture summary; not independent packet reconstruction. Native same clock namespace, steady first delivery. No physical qualification.",
+  "linux_columns": [
+    "arm",
+    "tcp_mbps",
+    "combined_cpu_s_GiB",
+    "host_cpu_pct",
+    "steady_up_p99_ms",
+    "steady_down_p99_ms",
+    "all_window_udp_missing",
+    "published_completed",
+    "l6_reads_with_generated_output"
+  ],
+  "linux": {
+    "x86_l6": {
+      "artifact": 16049249438,
+      "rows": [
+        [
+          "B",
+          460.25,
+          34.382,
+          39.1,
+          265.174,
+          200.398,
+          0,
+          11082696,
+          0
+        ],
+        [
+          "C",
+          466.132,
+          34.369,
+          39.3,
+          264.574,
+          200.375,
+          3,
+          11297107,
+          7364
+        ],
+        [
+          "C",
+          470.127,
+          33.691,
+          39.4,
+          259.677,
+          200.381,
+          2,
+          11613661,
+          9586
+        ],
+        [
+          "B",
+          471.337,
+          34.133,
+          39.5,
+          264.053,
+          200.36,
+          1,
+          11455326,
+          0
+        ]
+      ]
+    },
+    "arm_l6": {
+      "artifact": 16050787950,
+      "rows": [
+        [
+          "C",
+          309.41,
+          50.67,
+          39.3,
+          270.958,
+          200.695,
+          1,
+          7477182,
+          3264
+        ],
+        [
+          "B",
+          298.42,
+          52.656,
+          38.3,
+          272.855,
+          200.754,
+          0,
+          7214523,
+          0
+        ],
+        [
+          "B",
+          298.267,
+          51.933,
+          38.6,
+          273.53,
+          200.682,
+          1,
+          7164653,
+          0
+        ],
+        [
+          "C",
+          304.574,
+          51.388,
+          38.1,
+          270.256,
+          200.683,
+          0,
+          7344037,
+          2704
+        ]
+      ]
+    },
+    "x86_l4_down": {
+      "artifact": 16050698365,
+      "rows": [
+        [
+          "B",
+          421.231,
+          40.833,
+          40.8,
+          201.034,
+          203.692,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          464.232,
+          37.765,
+          41.9,
+          201.309,
+          203.545,
+          0,
+          11334962,
+          0
+        ],
+        [
+          "C",
+          472.563,
+          37.778,
+          43.3,
+          201.351,
+          203.833,
+          0,
+          11458720,
+          0
+        ],
+        [
+          "B",
+          421.697,
+          41.025,
+          41.5,
+          200.86,
+          203.851,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "arm_l4_down": {
+      "artifact": 16049654475,
+      "rows": [
+        [
+          "C",
+          372.67,
+          50.297,
+          45.2,
+          201.866,
+          202.713,
+          0,
+          8880455,
+          0
+        ],
+        [
+          "B",
+          320.434,
+          54.94,
+          41.9,
+          201.444,
+          202.821,
+          0,
+          0,
+          0
+        ],
+        [
+          "B",
+          322.892,
+          54.535,
+          42,
+          201.397,
+          202.921,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          373.352,
+          49.867,
+          44.7,
+          201.634,
+          202.671,
+          0,
+          8950661,
+          0
+        ]
+      ]
+    },
+    "note": "Every active XSK full0 pending0 published==completed; all exact Stop. L6 source quantum exercised but residual upstream tail ~60-70ms, x86 missing increased 1->5 across arms. Stop L6 tuning, L5 no promotion."
+  },
+  "windows_columns": [
+    "arm",
+    "tcp_mbps",
+    "win_cpu_s_GiB",
+    "combined_cpu_s_per_tcp_udp_GiB",
+    "host_cpu_pct",
+    "up_missing",
+    "down_missing"
+  ],
+  "windows": {
+    "fixed_ge5": {
+      "artifact": 16051381240,
+      "rows": [
+        [
+          "B",
+          100.322,
+          46.77,
+          128.267,
+          71.6,
+          0,
+          100
+        ],
+        [
+          "C",
+          103.726,
+          38.845,
+          117.802,
+          71.5,
+          2,
+          71
+        ],
+        [
+          "C",
+          106.512,
+          37.608,
+          116.688,
+          72.9,
+          2,
+          88
+        ],
+        [
+          "B",
+          95.899,
+          48.142,
+          129.917,
+          71.2,
+          0,
+          82
+        ]
+      ]
+    },
+    "normal_clean": {
+      "artifact": 16051700164,
+      "rows": [
+        [
+          "C",
+          150.066,
+          9.753,
+          27.241,
+          35.9,
+          0,
+          0
+        ],
+        [
+          "B",
+          149.971,
+          10.983,
+          26.954,
+          37.4,
+          0,
+          0
+        ],
+        [
+          "B",
+          149.996,
+          10.379,
+          26.289,
+          34.1,
+          0,
+          0
+        ],
+        [
+          "C",
+          149.961,
+          9.529,
+          25.77,
+          40.7,
+          0,
+          0
+        ]
+      ]
+    },
+    "note": "All crossed TCP bytes/hash/EOF, actual offer and Stop passed, same Windows binary, frozen H2780 server. Fixed saturated W1Q positive +7.1% throughput/-19.45% win unit CPU, 182->163 total roundtrip missing; Normal clean equal throughput -9.74% win unit CPU, combined essentially unchanged; earlier Normal weak duplex regression not superseded."
+  },
+  "decision": "L4 server mixed formal pass dual ISA. L6 not worth more microtuning; establish L4 client mixed against RAW and preserve shared ingress. W1Q enough directional evidence, not universal; W3 dual-worker ready Fixed RX batch opener targets concrete repeated owner lock, clean and GE5 saturation only."
+}

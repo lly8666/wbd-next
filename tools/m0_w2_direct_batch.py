@@ -962,9 +962,13 @@ def windows():
                         single=expected_arch in ("w1","w1d","w1q")
                         owner_markers=[x for x in row["architecture_receipts"] if "WBD_M0_ARCH_WIN_OWNER " in x or "WBD_M0_ARCH_WIN_RETURN " in x]
                         actual=any("mode="+expected_arch+" " in x for x in owner_markers) if expected_arch else not owner_markers
+                        if expected_arch=="w3":actual=not owner_markers
                         if not actual or set(roles)!={"TX","RX"} or (roles["TX"]==roles["RX"])!=single:row["architecture_error"]="wrong actual owner receipt"
                         if expected_arch=="w1d" and not any("WBD_M0_ARCH_WIN_DIRECT_STOP" in x and int(re.search(r"peak=(\d+)",x)[1])>0 for x in row["architecture_receipts"]):row["architecture_error"]="no actual direct transfer"
                         if expected_arch=="w1q":row["extra_rx_exercised"]=any("WBD_M0_ARCH_WIN_RX_EXTRA" in x for x in row["architecture_receipts"])
+                        if expected_arch=="w3":
+                            actual=any("WBD_M0_ARCH_WIN_RX_BATCH mode=w3 actual_group=" in x and int(re.search(r"actual_group=(\d+)",x)[1])>1 for x in row["architecture_receipts"])
+                            if not actual:row["architecture_error"]="no actual batch opening"
                         if WIN_ARCH_TRACE:
                             row["udp_stage_samples"]=[x for x in s.splitlines() if x.startswith("WBD_M0_ARCH_UDP_STAGE ")]
                             row["udp_tx_stage_samples"]=[x for x in s.splitlines() if x.startswith("WBD_M0_ARCH_UDP_TX_STAGE ")]

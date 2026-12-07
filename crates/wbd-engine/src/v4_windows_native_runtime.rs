@@ -1643,20 +1643,11 @@ fn stage_sources(
      let seq=u64::from_be_bytes(udp[8..16].try_into().ok()?);
      (seq%128==0).then_some(seq)
  }
- fn open_and_deliver(cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
-     tun:&mut WintunTx,counters:&Counters,
-     ack:&mut PresentationAck,seq:u32,wire:&[u8],
-     plain:&mut [u8;MAX_IPV4],fixed:bool,
-     tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
-     if fixed{
-         #[cfg(feature="fec2_product_record")]
-         {
-             let opened_at=tcp_rx.trace_udp().then(Instant::now);
-             let delivered={
-                 let mut e=lock_owner(lane,counters,LockDirection::Rx)?;
-                 fec2::open_symbol_frames_entry(&mut e,cfg.epoch,cfg.luid,
-                     cfg.ifindex,seq,wire)
-             };
+ #[cfg(feature="fec2_product_record")]
+ fn deliver_fixed_opened(tun:&mut WintunTx,counters:&Counters,ack:&mut PresentationAck,
+     seq:u32,wire_len:usize,delivered:Result<Vec<crate::v4_fec2_live_rx::FirstDelivery>,i32>,
+     tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx,
+     opened_at:Option<Instant>)->Result<bool,i32>{
              match delivered{
                  Ok(frames)=>{
                      let ready_at=opened_at.map(|_|Instant::now());
@@ -1671,7 +1662,7 @@ fn stage_sources(
                          if accepted{counters.rx_delivered.fetch_add(1,Ordering::Release);}
                          else{counters.rejected.fetch_add(1,Ordering::Relaxed);}
                      }
-                     counters.ack.store(ack.verified(seq,wire.len()),Ordering::Release);
+                     counters.ack.store(ack.verified(seq,wire_len),Ordering::Release);
                      return Ok(true)
                  },
                  Err(INVALID)=>{
@@ -1680,6 +1671,22 @@ fn stage_sources(
                  },
                  Err(code)=>return Err(code),
              }
+ }
+ fn open_and_deliver(cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
+     tun:&mut WintunTx,counters:&Counters,
+     ack:&mut PresentationAck,seq:u32,wire:&[u8],
+     plain:&mut [u8;MAX_IPV4],fixed:bool,
+     tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
+     if fixed{
+         #[cfg(feature="fec2_product_record")]
+         {
+             let opened_at=tcp_rx.trace_udp().then(Instant::now);
+             let delivered={
+                 let mut e=lock_owner(lane,counters,LockDirection::Rx)?;
+                 fec2::open_symbol_frames_entry(&mut e,cfg.epoch,cfg.luid,
+                     cfg.ifindex,seq,wire)
+             };
+             return deliver_fixed_opened(tun,counters,ack,seq,wire.len(),delivered,tunnel_dns,tcp_rx,opened_at);
          }
          #[cfg(not(feature="fec2_product_record"))]
          {return Err(BAD_STAGE)}
@@ -1743,6 +1750,16 @@ fn stage_sources(
      let mut plain=[0u8;MAX_IPV4];
      let mut ack=PresentationAck::new(cfg.initial_rx_seq);
      let mut last_sack_publish=Instant::now();
+     // W3: reuse one bounded ready-only Fixed opening run. No new
+     // queue/worker, no wait, no extra ciphertext copy, no lock held
+     // across business delivery. The original opener still admits
+     // every record individually and in wire order.
+     #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+     let batch_open=fixed&&!tcp_rx.trace_udp()&&std::env::var_os("WBD_M0_ARCH_WIN").as_deref()==Some(std::ffi::OsStr::new("w3"));
+     #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+     let mut opened_run=Vec::<(u32,u32,usize,Result<Vec<crate::v4_fec2_live_rx::FirstDelivery>,i32>)>::with_capacity(if batch_open{8}else{0});
+     #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+     let mut batch_witness=false;
      // At most ONE failed TCP return is held outside the 256-item mailbox.
      // No thread/worker per flow, no second Wintun writer, no unbounded
      // backlog. UDP may still be discarded when the Wintun ring is full.
@@ -1895,7 +1912,9 @@ fn stage_sources(
          #[cfg(not(feature="winxdp_native_trial"))]
          let ready=RX_WAKE_BATCH;
          ready_work|=ready>0;
-         for _i in 0..ready{
+         let mut next_i=0;
+         while next_i<ready{
+             let _i=next_i;next_i+=1;
              if counters.stopping.load(Ordering::Acquire){return Ok(RxStep::Stop)}
              #[cfg(not(feature="winxdp_native_trial"))]
              let frame_bytes={
@@ -1933,6 +1952,42 @@ fn stage_sources(
               let Ok(sealed)=parse_data_packet_fast(packet,trusted)else{
                  counters.rejected.fetch_add(1,Ordering::Relaxed);continue
              };
+             #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+             if batch_open{
+                 {
+                     let mut e=lock_owner(&lane,&counters,LockDirection::Rx)?;
+                     let result=fec2::open_symbol_frames_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,sealed.seq32,sealed.ciphertext);
+                     let mut fatal=matches!(&result,Err(code) if *code!=INVALID);
+                     opened_run.push((sealed.seq32,sealed.presentation_ack32,sealed.ciphertext.len(),result));
+                     // Only consecutive ready DATA for the authenticated
+                     // active tuple. ACK, cold/retiring tuple and malformed
+                     // packets remain in the original loop in original order.
+                     while !fatal&&opened_run.len()<8&&next_i<ready{
+                         let Some(ip)=io::ethernet_ipv4(batch.frame(next_i))else{break};
+                         let Ok(next)=parse_data_packet_fast(ip,trusted)else{break};
+                         let result=fec2::open_symbol_frames_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,next.seq32,next.ciphertext);
+                         fatal=matches!(&result,Err(code) if *code!=INVALID);
+                         opened_run.push((next.seq32,next.presentation_ack32,next.ciphertext.len(),result));
+                         next_i+=1;
+                     }
+                 }
+                 if !batch_witness&&opened_run.len()>1{
+                     batch_witness=true;
+                     eprintln!("WBD_M0_ARCH_WIN_RX_BATCH mode=w3 actual_group={} lock=1",opened_run.len());
+                 }
+                 // Preserve first-delivery order, per-record authenticated
+                 // ACK progress and the existing bounded wake semantics.
+                 for (seq,presentation,wire_len,frames) in opened_run.drain(..){
+                     if deliver_fixed_opened(&mut tun,&counters,&mut ack,seq,wire_len,frames,tunnel_dns.as_ref(),&mut tcp_rx,None)?{
+                         verified_batch=true;
+                         if !last_outer_ack.as_ref().is_some_and(|x|x.2>0){
+                             last_outer_ack=Some((presentation,[WireSack{start:0,end:0};4],0));
+                         }
+                         if npf_wakes.note_verified(){flush_tx_wake(&tx_notify,&counters);}
+                     }
+                 }
+                 continue
+             }
              let verified=match open_and_deliver(&cfg,&lane,&mut tun,
                  &counters,&mut ack,sealed.seq32,sealed.ciphertext,&mut plain,fixed,
                  tunnel_dns.as_ref(),&mut tcp_rx){

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-native-transport",
   "name": "Windows WinXDP/Wintun 原生传输",
-  "summary": "H2802 W1Q single executor with extra ready RX: scoped clean download CPU/GiB -13.6 to -18.6%; H2804 original dual weak-net and sampled source-stage qualification pending; no default change.",
+  "summary": "H2806 W1Q Fixed GE5 saturated down positive, Normal clean client CPU positive but weak duplex negative remains. H2807 W3 ready Fixed RX batch opening under existing owner lock, dual worker retained; qualification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -82,7 +82,9 @@
     "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2798-WINDOWS-DIRECT-READY-AND-RX-INTERLEAVE.md",
     "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2804-COMPOSE-XSK-AND-W1Q-WEAK.md"
+    "docs/devlog/M0/20261207-M0-H2804-COMPOSE-XSK-AND-W1Q-WEAK.md",
+    "docs/evidence/M0/20261207-H2806-READY-SOURCE-AND-SCOPE-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2807-WINDOWS-READY-RX-OPEN-RUN.md"
   ],
   "verification": [
     {
@@ -220,7 +222,8 @@
     "b3c74eb 安装发行版真实测试9/9通过，实体NIC Native、已有系统驱动升级/卸载、历史 NPF 源码裁剪及治理验收不在本次通过范围。",
     "真实Windows日志出现TX 1022/1024在途、Fixed四行申请失败rc3及RX 2902本地丢弃；旧包不得视为稳定。本候选以原16MiB NPF bulk容量计算RX每RSS 16384×2048、TX 2048×4096，先物理credit再stage并原WAIT_ANY等待completion；小包等价/物理NIC待测。",
     "H2750 Windows existing ready FIFO same-flow DATA relay-read grouping candidate, exact product source 068970293b66ef15686c367270d42ecd3b5bc01c, native run47619173231 pending. No wire/default changes; initial Fixed P2 clean/GE5 download and clean upload only; Normal OFF, Game, NPF, physical and wider qualification remain NOT_RUN for this change.",
-    "H2802 same-host clean directional only; 300M upload relative first-arrival p99 ~1s, weak/general/physical qualification pending. H2804 trace opt-in diagnostics only."
+    "H2802 same-host clean directional only; 300M upload relative first-arrival p99 ~1s, weak/general/physical qualification pending. H2804 trace opt-in diagnostics only.",
+    "H2807 W3 experimental only: no default change, no claim of universal W1Q improvement, no physical qualification."
   ],
   "promotion": null,
   "legacy_branch_reason": "旧M4/集成分支为冻结历史；M0现只在main接线和验收，旧SOURCE原始证据均保留。",
