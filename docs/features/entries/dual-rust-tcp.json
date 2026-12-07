@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2794 Linux 48 accounted UDP arms; L1 partial copy removal mostly flat; L2 x86 Fixed +3.87/+8.64% throughput, ARM mixed/regression. Windows test compile failure, W1/W2 NOT_RUN; H2795 targeted Windows correction pending. No default promotion.",
+  "summary": "H2794 native L1 flat, L2 x86 Fixed scoped gain/ARM regression; H2795 32 exact Windows arms: W1 +1.48–11.45% throughput, client CPU/GiB −9.28–19.35% on non-9V45 hosts, W2 mixed. H2796 same-binary W1 qualification pending; no default promotion.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -81,7 +81,9 @@
     "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md",
     "docs/evidence/M0/20261207-H2793-UDP-DIRECTION-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2795-WINDOWS-OWNER-BUILD-RECEIPT.md",
-    "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json"
+    "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2796-W1-SAME-BINARY-QUALIFICATION.md",
+    "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json"
   ],
   "verification": [
     {

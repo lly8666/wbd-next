@@ -28,6 +28,7 @@ DIRECTION_BOUNDARY=os.environ.get("WBD_W3_DIRECTION_BOUNDARY")=="1"
 DIRECTION_PLACEMENT=os.environ.get("WBD_W3_DIRECTION_PLACEMENT")=="1"
 UDP_UP=os.environ.get("WBD_W3_UDP_UP")=="1"
 WIN_ARCH=os.environ.get("WBD_W3_ARCH_TRIAL","")
+WIN_ARCH_SAME=os.environ.get("WBD_W3_ARCH_SAME")=="1"
 from m0_udp_up_capacity import send as udp_up_send, receive_from_origin as udp_down_receive, account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
 DIRECTION_CASES=((os.environ["WBD_W3_SAT_DIRECTION"],400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
 PLACEMENT_DELAYS=((200,200),(1,399),(1,399),(200,200))
@@ -576,6 +577,10 @@ def windows():
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
+    if WIN_ARCH_SAME:
+        assert WIN_ARCH=="w1" and WIN_READY and PAIR_REPEAT and SATURATE
+        base,candidate=(h.read(root/"carrier-ab"/arm/"identity.json") for arm in ("B","C"))
+        assert all(base[k]==candidate[k] for k in ("source_sha","exe","dll","features","lab","carrier")),(base,candidate)
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
     if SCENE in ("mixed","dns","lifecycle"):order=["B"]
     rotations=[True]*len(order)
@@ -643,6 +648,7 @@ def windows():
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     if WIN_ARCH:
                         row["arch_trial"]=WIN_ARCH if arm=="C" else "baseline"
+                        row["arch_same_binary"]=WIN_ARCH_SAME
                         if arm=="C":env["WBD_M0_ARCH_WIN"]=WIN_ARCH
                         else:env.pop("WBD_M0_ARCH_WIN",None)
                         if MODE=="fixed":env["WBD_FEC_MAX_PIPELINE"]="2";row["pipeline_depth"]=2
@@ -987,6 +993,14 @@ def windows():
                                 delivered=l["bytes"] # summarize already counts both sent and received; peer hashes crossed above
                                 row["arch_total_delivered_bytes"]=delivered
                                 if delivered and row.get("product_cpu_s") is not None:row["arch_client_cpu_s_per_gib"]=row["product_cpu_s"]/(delivered/2**30)
+                                if ROTATION_STRESS and row.get("udp_pair",{}).get("exact_sequence_accounting"):
+                                    from m0_dual_tcp_lane_stress_udp import SIZE as STRESS_UDP_SIZE
+                                    origin_udp=next(p for p in row["server"]["peers"] if p.get("kind")=="udp")
+                                    udp_bytes=(origin_udp["count"]+row["business"]["udp"]["received"])*STRESS_UDP_SIZE
+                                    row["arch_udp_first_delivery_bytes"]=udp_bytes
+                                    row["arch_tcp_udp_first_delivery_bytes"]=delivered+udp_bytes
+                                    if delivered+udp_bytes and row.get("product_cpu_s") is not None and row.get("server_product_cpu_s") is not None:
+                                        row["arch_combined_cpu_s_per_tcp_udp_gib"]=(row["product_cpu_s"]+row["server_product_cpu_s"])/((delivered+udp_bytes)/2**30)
                             if row.get("product_cpu_s") is not None and l["bytes"]:row["product_cpu_s_per_gib"]=row["product_cpu_s"]/(l["bytes"]/2**30)
                             if SATURATE and l["bytes"] and row.get("server_product_cpu_s") is not None:
                                 row["server_cpu_s_per_gib"]=row["server_product_cpu_s"]/(l["bytes"]/2**30)
