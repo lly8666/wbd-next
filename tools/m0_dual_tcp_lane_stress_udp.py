@@ -5,6 +5,7 @@ import collections,contextlib,json,os,signal,socket,struct,sys,threading,time,ma
 PPS=int(os.environ.get("WBD_W3_STRESS_UDP_PPS","625"))
 SIZE=int(os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"))
 BODY=b"x"*(SIZE-8)
+TRACE=os.environ.get("WBD_W3_ARCH_TRACE")=="1"
 def ranges(values):
     out=[]
     for i in sorted(values):
@@ -104,6 +105,7 @@ def client(host,local,port,seconds):
             "offer_qualified":.95*PPS*seconds<=len(sent)<=1.05*PPS*seconds,
             "pacer":"high-resolution-waitable-timer" if sys.platform=="win32" else "high-resolution-perf-counter-sleep",
             "clock":vars(time.get_clock_info("perf_counter")),"rtt_ms":{str(q):quantile(q) for q in (.5,.95,.99)},
+            "trace_samples": [{"seq":i,"send_unix":wall+sent[i]-start,"receive_unix":wall+received[i]-start if i in received else None,"rtt_ms":(received[i]-sent[i])*1000 if i in received else None} for i in sorted(sent) if i%128==0] if TRACE else [],
             "windows":windows,"tx_per_second":timing(list(sent.values()),start,seconds)["rx_per_second"],**timing(list(received.values()),start,seconds)}
 def origin(host,port):
     stop=False
@@ -111,7 +113,7 @@ def origin(host,port):
         nonlocal stop
         stop=True
     signal.signal(signal.SIGTERM,done)
-    seen={};echoed=set();duplicates=0;bad=0;errors=collections.Counter();peers=set()
+    seen={};echoed=set();duplicates=0;bad=0;errors=collections.Counter();peers=set();samples={}
     clock_start=time.perf_counter();wall_start=time.time()
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,1024*1024);s.bind((host,port));s.settimeout(.1)
@@ -126,7 +128,9 @@ def origin(host,port):
             if seq in seen:duplicates+=1
             else:seen[seq]=now
             try:
-                if s.sendto(packet,peer)==SIZE:echoed.add(seq)
+                if s.sendto(packet,peer)==SIZE:
+                    echoed.add(seq)
+                    if TRACE and seq%128==0:samples[seq]={"seq":seq,"receive_unix":wall_start+now-clock_start,"echo_submit_unix":wall_start+time.perf_counter()-clock_start}
                 else:errors["short UDP echo"]+=1
             except OSError as e:errors["tx:"+repr(e)]+=1
     ordered=sorted(seen.items(),key=lambda row:row[1]);times=[v for _,v in ordered];gaps=[b-a for a,b in zip(times,times[1:])]
@@ -134,7 +138,7 @@ def origin(host,port):
     gap_receipt=None if longest is None else {"before_seq":ordered[longest][0],"after_seq":ordered[longest+1][0],"before_unix":wall_start+times[longest]-clock_start,"after_unix":wall_start+times[longest+1]-clock_start}
     return {"kind":"udp","host":host,"count":len(seen),"echoed":len(echoed),"seen_ranges":ranges(seen),
             "echoed_ranges":ranges(echoed),"peers":sorted(peers),"duplicates":duplicates,"bad":bad,
-            "errors":dict(errors),"max_internal_gap_s":max(gaps,default=None),"max_internal_gap_receipt":gap_receipt,
+            "errors":dict(errors),"trace_samples":list(samples.values()),"max_internal_gap_s":max(gaps,default=None),"max_internal_gap_receipt":gap_receipt,
             "gaps_ge_1s":sum(g>=1 for g in gaps),"gaps_ge_3s":sum(g>=3 for g in gaps),"gaps_ge_10s":sum(g>=10 for g in gaps),
             "receive_span_s":times[-1]-times[0] if times else 0}
 def pair(c,s):

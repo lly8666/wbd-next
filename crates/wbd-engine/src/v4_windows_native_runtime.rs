@@ -1126,6 +1126,10 @@ fn stage_sources(
      mut tcp:Option<NormalTcp>,mut cooperative_rx:Option<RxOwner>,
      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
      let root_counters=Arc::clone(&counters);
+     let arch=std::env::var("WBD_M0_ARCH_WIN").unwrap_or_default();
+     let direct_rx=arch=="w1d";
+     let interleave_rx=arch=="w1q";
+     let mut extra_rx_used=false;
      let mut ip_id=1u16;
      // Genuine reverse ACK-only fallback, only when no piggybacked DATA
      // has settled current progress; never a periodic ACK/PTO generator.
@@ -1159,13 +1163,13 @@ fn stage_sources(
              log_padding_driver_receipt(&split,&counters);
              return OK
          }
-         let (rx_progress,rx_wait)=if let Some(rx)=cooperative_rx.as_mut(){
-             match rx(RxCommand::Drive(true),&mut []){
+         let (rx_progress,rx_wait,rx_full)=if let Some(rx)=cooperative_rx.as_mut(){
+             match rx(RxCommand::Drive(true,if direct_rx{tcp.as_mut()}else{None}),&mut []){
                  Ok(RxStep::Stop)=>return OK,
-                 Ok(RxStep::Progress{worked,wait_ms})=>(worked,wait_ms),
+                 Ok(RxStep::Progress{worked,wait_ms,full})=>(worked,wait_ms,full),
                  Ok(_)=>unreachable!(),Err(e)=>return e,
              }
-         }else{(false,u32::MAX)};
+         }else{(false,u32::MAX,false)};
          #[cfg(feature="winxdp_native_trial")]
          let rotation_progress=if let Some(r)=rotation.as_ref(){
              match r.tx_turn(&mut npf,&mut ip_id,&direct_notify){
@@ -1337,6 +1341,24 @@ fn stage_sources(
                  let pipeline_full=pipeline&&staged.tunnel==source_cap;
                  still_ready|=pipeline_full;
                  if !staged.quantum_full()&&!pipeline_full{break}
+             }
+             // W1Q: an actual full RX batch is evidence of remaining
+             // receive pressure. Service one more bounded RX turn before
+             // the existing parity service; retain every TX/FEC quota.
+             if interleave_rx&&rx_full{
+                 if let Some(rx)=cooperative_rx.as_mut(){
+                     match rx(RxCommand::Drive(true,None),&mut []){
+                         Ok(RxStep::Stop)=>return Ok(true),
+                         Ok(RxStep::Progress{worked,..})=>{
+                             direct_progress|=worked;
+                             if worked&&!extra_rx_used{
+                                 extra_rx_used=true;
+                                 eprintln!("WBD_M0_ARCH_WIN_RX_EXTRA mode=w1q ready_after_full=1");
+                             }
+                         },
+                         Ok(_)=>unreachable!(),Err(rc)=>return Err(rc),
+                     }
+                 }
              }
              if let Some(t)=tcp.as_mut(){
                  direct_progress|=t.flush_local(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)?;
@@ -1585,6 +1607,16 @@ fn stage_sources(
  }
  // Returns true only for authenticated DATA or CONTROL whose ACK/M2
  // state was updated. The RX worker performs the bounded TX notification.
+ // Diagnostic-only numbered UDP echo from fixture source port 5403.
+ // The triggering outer sequence is not necessarily the recovered source.
+ fn sampled_udp(ip:&[u8])->Option<u64>{
+     if ip.len()<36||ip[0]>>4!=4||ip[9]!=17{return None}
+     let h=usize::from(ip[0]&15)*4;
+     let udp=ip.get(h..)?;
+     if udp.len()!=1008||udp[..2]!=5403u16.to_be_bytes()||udp[16..24]!=[b'x';8]{return None}
+     let seq=u64::from_be_bytes(udp[8..16].try_into().ok()?);
+     (seq%128==0).then_some(seq)
+ }
  fn open_and_deliver(cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
      tun:&mut WintunTx,counters:&Counters,
      ack:&mut PresentationAck,seq:u32,wire:&[u8],
@@ -1593,6 +1625,7 @@ fn stage_sources(
      if fixed{
          #[cfg(feature="fec2_product_record")]
          {
+             let opened_at=tcp_rx.trace_udp().then(Instant::now);
              let delivered={
                  let mut e=lock_owner(lane,counters,LockDirection::Rx)?;
                  fec2::open_symbol_frames_entry(&mut e,cfg.epoch,cfg.luid,
@@ -1600,13 +1633,17 @@ fn stage_sources(
              };
              match delivered{
                  Ok(frames)=>{
+                     let ready_at=opened_at.map(|_|Instant::now());
                      for mut frame in frames{
-                         if owned_tunnel_dns_reply(&mut frame.frame,tunnel_dns)?&&
-                             tcp_rx.deliver_owned(tun,frame.frame)?{
-                             counters.rx_delivered.fetch_add(1,Ordering::Release);
-                         }else{
-                             counters.rejected.fetch_add(1,Ordering::Relaxed);
+                         let sample=opened_at.and_then(|_|sampled_udp(&frame.frame));
+                         let accepted=owned_tunnel_dns_reply(&mut frame.frame,tunnel_dns)?&&
+                             tcp_rx.deliver_owned(tun,frame.frame)?;
+                         if let (Some(id),Some(start),Some(ready))=(sample,opened_at,ready_at){
+                             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+                             eprintln!("WBD_M0_ARCH_UDP_STAGE seq={} trigger_outer_seq={} wall_ns={} open_us={} ready_to_write_us={} accepted={}",id,seq,wall_ns,ready.duration_since(start).as_micros(),ready.elapsed().as_micros(),u8::from(accepted));
                          }
+                         if accepted{counters.rx_delivered.fetch_add(1,Ordering::Release);}
+                         else{counters.rejected.fetch_add(1,Ordering::Relaxed);}
                      }
                      counters.ack.store(ack.verified(seq,wire.len()),Ordering::Release);
                      return Ok(true)
@@ -1658,9 +1695,9 @@ fn stage_sources(
  // The original RX turn is reused in either the two-worker baseline or
  // a single, event-driven executor. The cooperative path never waits inside
  // a receive turn; XDP readiness joins the same native TX wait set.
- enum RxCommand{Drive(bool),Arm,Signaled(usize)}
- enum RxStep{Stop,Progress{worked:bool,wait_ms:u32},Armed(usize),Signaled}
- type RxOwner=Box<dyn FnMut(RxCommand,&mut [usize])->Result<RxStep,i32>+Send>;
+ enum RxCommand<'a>{Drive(bool,Option<&'a mut NormalTcp>),Arm,Signaled(usize)}
+ enum RxStep{Stop,Progress{worked:bool,wait_ms:u32,full:bool},Armed(usize),Signaled}
+ type RxOwner=Box<dyn for<'a> FnMut(RxCommand<'a>,&mut [usize])->Result<RxStep,i32>+Send>;
  fn make_rx_owner(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunTx,mut npf:NativeRx,stop:Arc<WakeEvent>,
      tx_notify:Arc<WakeEvent>,early_notify:Arc<WakeEvent>,
@@ -1687,7 +1724,7 @@ fn stage_sources(
      #[cfg(feature="winxdp_native_trial")]
      let mut armed=0usize;
      Ok(Box::new(move|command,handles|{
-         let cooperative=match command{
+         let (cooperative,mut direct_owner)=match command{
              RxCommand::Arm=>{
                  #[cfg(feature="winxdp_native_trial")]
                  {
@@ -1706,7 +1743,7 @@ fn stage_sources(
                  let _=i;
                  return Ok(RxStep::Signaled)
              },
-             RxCommand::Drive(v)=>v,
+             RxCommand::Drive(v,owner)=>(v,owner),
          };
          let mut ready_work=false;
          if root_counters.stopping.load(Ordering::Acquire){return Ok(RxStep::Stop)}
@@ -1787,7 +1824,7 @@ fn stage_sources(
                  flush_tx_wake(&tx_notify,&counters);
              }
          }
-         if let Err(e)=tcp_rx.publish(&tx_notify){return Err(e)}
+         if let Err(e)=tcp_rx.publish_to(&tx_notify,direct_owner.as_deref_mut()){return Err(e)}
          if early_wakes.finish(){flush_tx_wake(&tx_notify,&counters);}
          // Only a real TCP Wintun allocation refusal needs a bounded
          // 5ms retry. Otherwise preserve the original event-driven,
@@ -1806,13 +1843,13 @@ fn stage_sources(
          #[cfg(feature="winxdp_native_trial")]
          let batch=if cooperative{
              match npf.try_ready().map_err(|_|BAD_STAGE)?{
-                 Some(b)=>b,None=>return Ok(RxStep::Progress{worked:ready_work,wait_ms}),
+                 Some(b)=>b,None=>return Ok(RxStep::Progress{worked:ready_work,wait_ms,full:false}),
              }
          }else{
              match npf.next_turn(stop.handle(),early_notify.handle(),wait_ms){
                  Ok(wbd_platform::windows_xdp_rx::RxTurn::Ready(b))=>b,
                  Ok(wbd_platform::windows_xdp_rx::RxTurn::Stop)=>return Ok(RxStep::Stop),
-                 Ok(wbd_platform::windows_xdp_rx::RxTurn::Idle)=>return Ok(RxStep::Progress{worked:ready_work,wait_ms}),
+                 Ok(wbd_platform::windows_xdp_rx::RxTurn::Idle)=>return Ok(RxStep::Progress{worked:ready_work,wait_ms,full:false}),
                  Err(_)=>return Err(BAD_STAGE),
              }
          };
@@ -1820,7 +1857,7 @@ fn stage_sources(
          match io::wait_ready(&[stop.handle(),event,early_notify.handle()],if cooperative{0}else{wait_ms}){
              Ok(WaitResult::Ready(0))=>return Ok(RxStep::Stop),
              Ok(WaitResult::Ready(1|2))=>{},
-             Ok(WaitResult::Timeout)=>return Ok(RxStep::Progress{worked:ready_work,wait_ms}),
+             Ok(WaitResult::Timeout)=>return Ok(RxStep::Progress{worked:ready_work,wait_ms,full:false}),
              Err(_)=>return Err(BAD_STAGE),
              _=>return Err(BAD_STAGE),
          }
@@ -1888,7 +1925,7 @@ fn stage_sources(
           }
           #[cfg(feature="winxdp_native_trial")]
           drop(batch); // recycle all driver chunks before taking the next Entry lock
-          if let Err(e)=tcp_rx.publish(&tx_notify){return Err(e)}
+          if let Err(e)=tcp_rx.publish_to(&tx_notify,direct_owner.as_deref_mut()){return Err(e)}
           // Advance only on a genuine authenticated RX ready batch; this
           // cannot create a timer, extra DATA, or an inner delivery ACK.
           if sack_negotiated&&verified_batch&&ack.abandon_stalled(m2_clock().0){
@@ -1927,7 +1964,7 @@ fn stage_sources(
           }
           // A partial ready batch must signal immediately on drain.
          if npf_wakes.finish(){flush_tx_wake(&tx_notify,&counters);}
-         Ok(RxStep::Progress{worked:ready_work,wait_ms})
+         Ok(RxStep::Progress{worked:ready_work,wait_ms,full:ready==RX_WAKE_BATCH})
      }))
  }
 
@@ -2160,8 +2197,13 @@ fn stage_sources(
          let Some(m)=e.m2.as_mut()else{return BAD_STAGE};
          m.health.arm_client_cold_ready(m2_clock().0);
      }
-     let cooperative=cfg!(feature="winxdp_native_trial")&&
-         std::env::var_os("WBD_M0_ARCH_WIN").as_deref()==Some(std::ffi::OsStr::new("w1"));
+     let arch=std::env::var("WBD_M0_ARCH_WIN").unwrap_or_default();
+     let cooperative=cfg!(feature="winxdp_native_trial")&&matches!(arch.as_str(),"w1"|"w1d"|"w1q");
+     let mut tcp=tcp;
+     if cooperative&&arch=="w1d"{
+         let Some(t)=tcp.as_mut()else{return BAD_STAGE};
+         t.enable_direct_rx();
+     }
      let rx_owner=match make_rx_owner(config,Arc::clone(&lane),wrx,capture,Arc::clone(&stop),
          Arc::clone(&notify),Arc::clone(&rx_notify),Arc::clone(&early),Arc::clone(&counters),
          fixed,sack_negotiated,direct_receiver,tunnel_dns_map,tcp_rx,
@@ -2169,7 +2211,7 @@ fn stage_sources(
          Ok(rx)=>rx,Err(rc)=>return rc,
      };
      let (cooperative_rx,separate_rx)=if cooperative{(Some(rx_owner),None)}else{(None,Some(rx_owner))};
-     if cooperative{eprintln!("WBD_M0_ARCH_WIN_OWNER mode=w1 single_bidirectional_worker=1");}
+     if cooperative{eprintln!("WBD_M0_ARCH_WIN_OWNER mode={} single_bidirectional_worker=1",arch);}
      let tx_lane=Arc::clone(&lane);let tx_stop=Arc::clone(&stop);
      let tx_notify=Arc::clone(&notify);let tx_counters=Arc::clone(&counters);
      let rx_notify_for_tx=Arc::clone(&rx_notify);
@@ -2196,7 +2238,7 @@ fn stage_sources(
          set_native_thread_name(&NATIVE_RX_WIDE);
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});
          let rc=loop{
-             match rx_owner(RxCommand::Drive(false),&mut []){
+             match rx_owner(RxCommand::Drive(false,None),&mut []){
                  Ok(RxStep::Stop)=>break OK,
                  Ok(RxStep::Progress{..})=>{},
                  Ok(_)=>unreachable!(),Err(rc)=>break rc,

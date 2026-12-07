@@ -29,6 +29,8 @@ DIRECTION_PLACEMENT=os.environ.get("WBD_W3_DIRECTION_PLACEMENT")=="1"
 UDP_UP=os.environ.get("WBD_W3_UDP_UP")=="1"
 WIN_ARCH=os.environ.get("WBD_W3_ARCH_TRIAL","")
 WIN_ARCH_SAME=os.environ.get("WBD_W3_ARCH_SAME")=="1"
+WIN_ARCH_BASE=os.environ.get("WBD_W3_ARCH_BASE","")
+WIN_ARCH_TRACE=os.environ.get("WBD_W3_ARCH_TRACE")=="1"
 from m0_udp_up_capacity import send as udp_up_send, receive_from_origin as udp_down_receive, account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
 DIRECTION_CASES=((os.environ["WBD_W3_SAT_DIRECTION"],400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
 PLACEMENT_DELAYS=((200,200),(1,399),(1,399),(200,200))
@@ -578,7 +580,7 @@ def windows():
     import m0_winxdp_pressure_client as h
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
     if WIN_ARCH_SAME:
-        assert WIN_ARCH=="w1" and WIN_READY and PAIR_REPEAT and SATURATE
+        assert WIN_ARCH in ("w1","w1d","w1q") and WIN_READY and PAIR_REPEAT and SATURATE
         base,candidate=(h.read(root/"carrier-ab"/arm/"identity.json") for arm in ("B","C"))
         assert all(base[k]==candidate[k] for k in ("source_sha","exe","dll","features","lab","carrier")),(base,candidate)
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
@@ -611,7 +613,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_ARCH_TRACE="+("1" if WIN_ARCH_TRACE else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -647,10 +649,13 @@ def windows():
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     if WIN_ARCH:
-                        row["arch_trial"]=WIN_ARCH if arm=="C" else "baseline"
+                        row["arch_trial"]=WIN_ARCH if arm=="C" else (WIN_ARCH_BASE or "baseline")
                         row["arch_same_binary"]=WIN_ARCH_SAME
+                        row["arch_trace"]=WIN_ARCH_TRACE
                         if arm=="C":env["WBD_M0_ARCH_WIN"]=WIN_ARCH
+                        elif WIN_ARCH_BASE:env["WBD_M0_ARCH_WIN"]=WIN_ARCH_BASE
                         else:env.pop("WBD_M0_ARCH_WIN",None)
+                        if WIN_ARCH_TRACE:env["WBD_M0_ARCH_UDP_TRACE"]="1"
                         if MODE=="fixed":env["WBD_FEC_MAX_PIPELINE"]="2";row["pipeline_depth"]=2
                     if WIN_P2:
                         row["pipeline_depth"]=2 if WIN_P2_TUNE or arm=="C" else 0
@@ -881,9 +886,16 @@ def windows():
                     if WIN_ARCH:
                         row["architecture_receipts"]=[x for x in s.splitlines() if "WBD_M0_ARCH_WIN_" in x or "WBD_WINDOWS_RUST_NATIVE_WORKER_TID " in x]
                         roles={k:int(v) for k,v in re.findall(r"role=(TX|RX) tid=(\d+)",s)}
-                        active=any("mode="+WIN_ARCH+" " in x for x in row["architecture_receipts"])
-                        if arm=="C" and (not active or set(roles)!={"TX","RX"} or (roles["TX"]==roles["RX"])!=(WIN_ARCH=="w1")):row["architecture_error"]="wrong actual owner receipt"
-                        if arm=="B" and (active or len(set(roles.values()))!=2):row["architecture_error"]="wrong baseline owner receipt"
+                        expected_arch=WIN_ARCH if arm=="C" else WIN_ARCH_BASE
+                        single=expected_arch in ("w1","w1d","w1q")
+                        owner_markers=[x for x in row["architecture_receipts"] if "WBD_M0_ARCH_WIN_OWNER " in x or "WBD_M0_ARCH_WIN_RETURN " in x]
+                        actual=any("mode="+expected_arch+" " in x for x in owner_markers) if expected_arch else not owner_markers
+                        if not actual or set(roles)!={"TX","RX"} or (roles["TX"]==roles["RX"])!=single:row["architecture_error"]="wrong actual owner receipt"
+                        if expected_arch=="w1d" and not any("WBD_M0_ARCH_WIN_DIRECT_STOP" in x and int(re.search(r"peak=(\d+)",x)[1])>0 for x in row["architecture_receipts"]):row["architecture_error"]="no actual direct transfer"
+                        if expected_arch=="w1q":row["extra_rx_exercised"]=any("WBD_M0_ARCH_WIN_RX_EXTRA" in x for x in row["architecture_receipts"])
+                        if WIN_ARCH_TRACE:
+                            row["udp_stage_samples"]=[x for x in s.splitlines() if x.startswith("WBD_M0_ARCH_UDP_STAGE ")]
+                            if not row["udp_stage_samples"]:row["architecture_error"]="missing sampled UDP stage"
                     if WIN_P2 or WIN_ARCH and MODE=="fixed":
                         row["pipeline_start"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in l]
                         row["pipeline_stop"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]

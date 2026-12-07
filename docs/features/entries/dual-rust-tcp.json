@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2796 W1 same DLL mixed, clean gains/weak and saturated Fixed regressions; H2797 Linux client direct source owner L3 candidate pending, server multi-lease unchanged. L1/L2 and W2 scoped prior evidence retained.",
+  "summary": "H2796 W1 same DLL mixed, clean gains/weak and saturated Fixed regressions; H2797 Linux client direct source owner L3 candidate pending, server multi-lease unchanged. L1/L2 and W2 scoped prior evidence retained. H2798 W1D direct same-thread TCP transfer and W1Q full-RX interleave experimental, independent same-binary comparisons pending; saturated Fixed H2796 driver pressure evidence retained.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -85,7 +85,8 @@
     "docs/devlog/M0/20261207-M0-H2796-W1-SAME-BINARY-QUALIFICATION.md",
     "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
-    "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json"
+    "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2798-WINDOWS-DIRECT-READY-AND-RX-INTERLEAVE.md"
   ],
   "verification": [
     {

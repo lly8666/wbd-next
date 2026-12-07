@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-native-transport",
   "name": "Windows WinXDP/Wintun 原生传输",
-  "summary": "H2795 W1 clean 4 same-host groups all improved delivery and unit CPU; W2 mixed; W1 formal CPU eligibility and isolated same-DLL weak/mixed qualification open. Defaults unchanged.",
+  "summary": "H2795 W1 clean 4 same-host groups all improved delivery and unit CPU; W2 mixed; W1 formal CPU eligibility and isolated same-DLL weak/mixed qualification open. Defaults unchanged. H2798 W1D direct same-thread TCP transfer and W1Q full-RX interleave experimental, independent same-binary comparisons pending; saturated Fixed H2796 driver pressure evidence retained.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -79,7 +79,8 @@
     "docs/devlog/M0/20261207-M0-H2795-WINDOWS-OWNER-BUILD-RECEIPT.md",
     "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2796-W1-SAME-BINARY-QUALIFICATION.md",
-    "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json"
+    "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2798-WINDOWS-DIRECT-READY-AND-RX-INTERLEAVE.md"
   ],
   "verification": [
     {

@@ -131,6 +131,7 @@ impl Drop for DeadlineTimer{fn drop(&mut self){unsafe{CloseHandle(self.0)};}}
 
 pub(crate) struct NormalTcp{
     owner:ClientOwner,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
+    direct_inbox:Option<Inbox>,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
     timer:DeadlineTimer,generation:u64,carrier:&'static str,
     local_attempts:u64,middle_attempts:u64,middle_copied:u64,parse_errors:u64,
@@ -148,11 +149,14 @@ impl NormalTcp{
         let timer=DeadlineTimer::new()?;
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier={}",generation,mtu,carrier);
         Ok((Self{owner:ClientOwner::new(mtu,mtu),direct:None,mtu,inbox:Arc::clone(&inbox),
-            middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
+            direct_inbox:None,middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
-            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now())},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new()}))
+            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now())},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
     }
+    // Same bounded FIFO and receipt order as the original inbox, now
+    // exclusively owned by the cooperative executor; no lock or wake.
+    pub(crate) fn enable_direct_rx(&mut self){self.direct_inbox=Some(Inbox::default());}
     fn output(&mut self,out:ClientOutput){
         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
         self.local_peak=self.local_peak.max(self.local_ready.len());
@@ -231,7 +235,10 @@ impl NormalTcp{
         let mut progressed=self.flush_local(send,wake)?;
         // One batch ownership transfer, not one lock/notification per packet.
         let (receipts,ingress_len,ingress_peak,ingress_full)={
-            let mut inq=self.inbox.lock().map_err(|_|BAD_STAGE)?;
+            let mut guard;
+            let inq=if let Some(q)=self.direct_inbox.as_mut(){q}else{
+                guard=self.inbox.lock().map_err(|_|BAD_STAGE)?;&mut *guard
+            };
             // Reuse all existing ready seats after a partial output-limited
             // turn. FIFO order and the same 32-entry capacity are preserved.
             let n=inq.middle.len().min(INPUT_TURN-self.middle_ready.len());
@@ -284,7 +291,9 @@ impl NormalTcp{
 }
 impl Drop for NormalTcp{
     fn drop(&mut self){
-        let q=self.inbox.lock().unwrap();
+        let guard;
+        let q=if let Some(q)=self.direct_inbox.as_ref(){q}else{guard=self.inbox.lock().unwrap();&*guard};
+        if self.direct_inbox.is_some(){eprintln!("WBD_M0_ARCH_WIN_DIRECT_STOP peak={} full={} pending={}",q.peak,q.dropped,q.middle.len());}
         eprintln!("WBD_WIN_RUST_TCP_STOP generation={} local_attempts={} middle_attempts={} middle_copied={} ingress_full={} parse_errors={} local_peak={} tunnel_peak={} pending_local={} pending_tunnel={} pending_middle={}",
             self.generation,self.local_attempts,self.middle_attempts,self.middle_copied,q.dropped,self.parse_errors,
             self.local_peak,self.tunnel_peak,self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len()+q.middle.len());
@@ -294,7 +303,7 @@ impl Drop for NormalTcp{
     }
 }
 #[derive(Default)]
-pub(crate) struct TcpRx{inbox:Option<SharedInbox>,middle:Vec<Vec<u8>>,local:Vec<Attempt>}
+pub(crate) struct TcpRx{inbox:Option<SharedInbox>,middle:Vec<Vec<u8>>,local:Vec<Attempt>,trace_udp:bool}
 impl TcpRx{
     pub(crate) fn deliver(&mut self,tun:&mut WintunTx,packet:&[u8])->Result<bool,i32>{
         if self.capture_middle(packet){return Ok(true)}
@@ -321,14 +330,27 @@ impl TcpRx{
             if let Some(a)=attempt(packet,at){self.local.push(a)}
         }
     }
-    pub(crate) fn publish(&mut self,wake:&WakeEvent)->Result<(),i32>{
-        if self.middle.is_empty()&&self.local.is_empty(){return Ok(())}
-        let mut q=self.inbox.as_ref().unwrap().lock().map_err(|_|BAD_STAGE)?;
+    pub(crate) fn trace_udp(&self)->bool{self.trace_udp}
+    fn transfer(&mut self,q:&mut Inbox){
         let n=self.middle.len().min(INGRESS_CAP.saturating_sub(q.middle.len()));
         let lost=self.middle.len()-n;
         q.dropped+=lost as u64;q.middle.extend(self.middle.drain(..n));self.middle.clear();
         q.peak=q.peak.max(q.middle.len());
-        q.local.append(&mut self.local);drop(q);
+        q.local.append(&mut self.local);
+    }
+    pub(crate) fn publish_to(&mut self,wake:&WakeEvent,owner:Option<&mut NormalTcp>)->Result<(),i32>{
+        if self.middle.is_empty()&&self.local.is_empty(){return Ok(())}
+        if let Some(t)=owner{
+            self.transfer(t.direct_inbox.as_mut().ok_or(BAD_STAGE)?);
+            return Ok(())
+        }
+        self.publish(wake)
+    }
+    pub(crate) fn publish(&mut self,wake:&WakeEvent)->Result<(),i32>{
+        if self.middle.is_empty()&&self.local.is_empty(){return Ok(())}
+        let inbox=self.inbox.as_ref().unwrap().clone();
+        let mut q=inbox.lock().map_err(|_|BAD_STAGE)?;
+        self.transfer(&mut q);drop(q);
         wake.wake().map_err(|_|BAD_STAGE)
     }
 }
@@ -399,6 +421,18 @@ mod tests{
         assert!(!owner.can_accept());
         assert!(owner.pop_tunnel().is_some());
         assert!(owner.can_accept());
+    }
+    #[test]
+    fn w1d_local_transfer_keeps_original_fifo_budget(){
+        let (mut owner,mut rx)=NormalTcp::new(1389,1).unwrap();
+        owner.enable_direct_rx();
+        let wake=WakeEvent::new_auto().unwrap();
+        for i in 0..INGRESS_CAP+3{rx.middle.push(vec![(i%251) as u8]);}
+        rx.publish_to(&wake,Some(&mut owner)).unwrap();
+        let q=owner.direct_inbox.as_ref().unwrap();
+        assert_eq!(q.middle.len(),INGRESS_CAP);assert_eq!(q.dropped,3);
+        assert_eq!(q.middle[0],vec![0]);assert_eq!(q.middle[INGRESS_CAP-1],vec![((INGRESS_CAP-1)%251) as u8]);
+        assert!(owner.inbox.lock().unwrap().middle.is_empty());
     }
     #[test]
     fn partial_ready_turn_refills_existing_seats(){
