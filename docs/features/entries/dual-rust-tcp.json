@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice and Windows live FakeIP/business kernel relay and obsolete business NAT APIs retired. H2786 exact real DNS/lifecycle qualification PASS on H2785 Windows and H2780 Linux. H2781 rare Game4 OFF loss not reproduced in H2784; cause open. Directional throughput, W3/physical open.",
+  "summary": "Linux splice, Windows FakeIP/business relay and business NAT retired with scoped live qualification. H2787 native Linux Fixed Maximum 400ms direction ABBA down389.66/up370.66Mbps; no inherent server-role deficit in this scope. Windows/WSL directional diagnosis and W3/physical open. H2781 rare loss not reproduced in H2784.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -67,7 +67,9 @@
     "docs/evidence/M0/20261207-H2785-DNS-TCP-NAT-BUILD-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2786-DNS-NAT-FUNCTIONAL-QUAL.md",
     "docs/evidence/M0/20261207-H2786-DNS-NAT-FUNCTIONAL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2787-NATIVE-DIRECTION-ABBA.md"
+    "docs/devlog/M0/20261207-M0-H2787-NATIVE-DIRECTION-ABBA.md",
+    "docs/evidence/M0/20261207-H2787-NATIVE-DIRECTION-ABBA-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2788-DIRECTION-DELAY-PLACEMENT.md"
   ],
   "verification": [
     {
@@ -181,6 +183,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "195ad737199456f8f5a660c3fb1706873e8123a2",
       "evidence": "docs/evidence/M0/20261207-H2786-DNS-NAT-FUNCTIONAL-RESULT.json"
+    },
+    {
+      "platform": "Linux native x86_64",
+      "scope": "H2787 same frozen H2780, 4/4 120s Fixed Maximum P2 400ms exact TCP, no actual qdisc or ingress/Shared-TUN full drops. Down389.66/up370.66Mbps; scoped same-host diagnostic not physical or promotion.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+      "evidence": "docs/evidence/M0/20261207-H2787-NATIVE-DIRECTION-ABBA-RESULT.json"
     }
   ],
   "limitations": [
