@@ -129,6 +129,10 @@ def start(i):
         dual=os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal"
         bundle=BUNDLE_ROOT/("linux-dual-tcp-candidate" if c.get("server_variant")=="candidate" else "linux-dual-tcp-bundle") if path=="rust" else BUNDLE
         pacing=(["WBD_M0_ACK_PROBE=2"] if path=="rust" else []) if dual or os.environ.get("WBD_XDP_SINGLE_WIDE")=="bbr-path" else ["WBD_M0_SPLICE_PACING_AB="+str(cap)]
+        if "joint_xsk" in c:
+            pacing.append("WBD_M0_NATIVE_EDT=0")
+            if c["joint_xsk"]:
+                pacing.extend(["WBD_M0_ARCH_XSK_NEXT_HOP="+os.environ["WBD_W3_ARCH_HOST_MAC"],"WBD_M0_ARCH_XSK_PEER="+os.environ["WBD_W3_HOST"]])
         if "fec_pipeline" in c:pacing.append("WBD_FEC_MAX_PIPELINE="+c["fec_pipeline"])
         if c.get("trace"):pacing.append("WBD_M0_TRACE_RETRANS=1")
         if c.get("native_pace_quantum8"):pacing.append("WBD_M0_NATIVE_PACE_QUANTUM8=1")
@@ -181,6 +185,8 @@ def close():
             result["tcp_ingress"]=receipt("WBD_M0_TCP_INGRESS offered=")
             result["tcp_ingress_service"]=receipt("WBD_M0_TCP_INGRESS_SERVICE_STOP ")
             result["cipher_receipt"]=[l for l in s.splitlines() if "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY " in l]
+        if "joint_xsk" in CASES[current]:
+            result["joint_xsk_receipt"]=[l for l in s.splitlines() if "WBD_M0_ARCH_L4" in l]
         if "fec_pipeline" in CASES[current]:
             result["pipeline_start"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in l]
             result["pipeline_stop"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]

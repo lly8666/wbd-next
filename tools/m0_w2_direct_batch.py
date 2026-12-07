@@ -29,13 +29,15 @@ DIRECTION_PLACEMENT=os.environ.get("WBD_W3_DIRECTION_PLACEMENT")=="1"
 UDP_UP=os.environ.get("WBD_W3_UDP_UP")=="1"
 WIN_ARCH=os.environ.get("WBD_W3_ARCH_TRIAL","")
 WIN_ARCH_CIPHER=os.environ.get("WBD_W3_ARCH_CIPHER")=="1"
+WIN_ARCH_JOINT=os.environ.get("WBD_W3_ARCH_JOINT")=="1"
+JOINT_XSK=(False,False,True,True,True,True,False,False)
 WIN_ARCH_SAME=os.environ.get("WBD_W3_ARCH_SAME")=="1"
 WIN_ARCH_BASE=os.environ.get("WBD_W3_ARCH_BASE","")
 WIN_ARCH_TRACE=os.environ.get("WBD_W3_ARCH_TRACE")=="1"
 WIN_ARCH_CAPACITY=os.environ.get("WBD_W3_ARCH_CAPACITY")=="1"
 WIN_ARCH_UP_PROBE=os.environ.get("WBD_W3_ARCH_UP_PROBE")=="1"
 from m0_udp_up_capacity import send as udp_up_send, receive_from_origin as udp_down_receive, account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
-DIRECTION_CASES=((os.environ["WBD_W3_SAT_DIRECTION"],400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
+DIRECTION_CASES=(("down",0),)*8 if WIN_ARCH_JOINT else ((os.environ["WBD_W3_SAT_DIRECTION"],400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
 PLACEMENT_DELAYS=((200,200),(1,399),(1,399),(200,200))
 def case_direction(i):return DIRECTION_CASES[i][0] if DIRECTION_BOUNDARY else (SAT_DIRECTION or ("up" if i==0 else "down"))
 HEADROOM_SIZE=1200
@@ -257,6 +259,9 @@ def guest():
         for c in b.CASES:
             c["server_variant"]="candidate"
             if MODE=="fixed":c["fec_pipeline"]="2"
+    if WIN_ARCH_JOINT:
+        for c,xsk in zip(b.CASES,JOINT_XSK):
+            c["joint_xsk"]=xsk
     if COLD_STOP:
         for c in b.CASES:c["server_variant"]="candidate"
     if WIN_P2:
@@ -551,9 +556,10 @@ def evaluate(row,peers,physical):
                 and not origin_udp["bad"] and not origin_udp["errors"]
                 and u.get("offer_qualified")
                 and ((row.get("rotation_promoted",0)>0 and row.get("rotation_retired",0)>0) if STRESS_ROTATE else row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0)
-                and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
-                and all(q["packets"]>0 and (q["drops"]>0 if WEAK_MATRIX else q["drops"]==0)
-                        for q in row["netem_delta"].values()))
+                and (row.get("unshaped_receipt") is True if WIN_ARCH_JOINT else
+                     set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"}
+                     and all(q["packets"]>0 and (q["drops"]>0 if WEAK_MATRIX else q["drops"]==0)
+                             for q in row["netem_delta"].values())))
         if row["direction"] in ("up","down"):
             flow=data["long"]["flows"][0]
             if not (flow["sent"]>0 and flow["received"]==0 if row["direction"]=="up" else flow["received"]>0 and flow["sent"]==0):return False
@@ -638,6 +644,7 @@ def windows():
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
+    if WIN_ARCH_JOINT:assert DIRECTION_BOUNDARY and WIN_ARCH=="w1q" and not WIN_ARCH_BASE and WIN_ARCH_SAME and SATURATE and ROTATION_STRESS and not WEAK_MATRIX
     if WIN_ARCH_CIPHER:assert WIN_ARCH==WIN_ARCH_BASE=="w1q" and WIN_ARCH_SAME and MODE=="fixed" and PAIR_REPEAT and SATURATE
     if WIN_ARCH_SAME:
         assert WIN_ARCH in ("w1","w1d","w1q","w3") and WIN_READY and PAIR_REPEAT and SATURATE
@@ -672,7 +679,7 @@ def windows():
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
-        "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
+        "WBD_H2476_PEER="+peer,"WBD_W3_ARCH_JOINT="+("1" if WIN_ARCH_JOINT else "0"),"WBD_W3_ARCH_HOST_MAC="+os.environ.get("WBD_W3_ARCH_HOST_MAC",""),"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_ARCH_TRACE="+("1" if WIN_ARCH_TRACE else "0"),"WBD_W3_ARCH_UP_PROBE="+("1" if WIN_ARCH_UP_PROBE else "0"),"WBD_W3_STRESS_UDP_PPS="+os.environ.get("WBD_W3_STRESS_UDP_PPS","625"),"WBD_W3_STRESS_UDP_SIZE="+os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
@@ -686,6 +693,7 @@ def windows():
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             if DIRECTION_BOUNDARY:row["added_rtt_ms"]=DIRECTION_CASES[i][1]
+            if WIN_ARCH_JOINT:row["server_carrier"]="l4" if JOINT_XSK[i] else "raw"
             if UDP_UP:row.update(seconds=UDP_SECONDS,rate_mbps=400,protocol="udp-"+row["direction"],payload_size=UDP_SIZE)
             delays=dict(zip(("eth0","ifbwlm0"),PLACEMENT_DELAYS[i] if DIRECTION_PLACEMENT else (200,200)))
             if DIRECTION_PLACEMENT:row["shape_delays_ms"]=delays
@@ -1050,6 +1058,14 @@ def windows():
                         row["server_source_sha"]=(row["server"].get("server_identity") or {}).get("source_sha")
                         baseline_arm=not COLD_STOP and PAIR and (arm=="B" if PAIR_REPEAT else i==BASELINE_INDEX)
                         expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if baseline_arm else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
+                        if WIN_ARCH_JOINT:
+                            expected=os.environ["EXPECTED_LINUX_SHA"]
+                            markers=row["server"]["joint_xsk_receipt"]
+                            if JOINT_XSK[i]:
+                                assert any("actual_zerocopy=0" in x for x in markers),markers
+                                stops=[dict(re.findall(r"(\w+)=(\d+)",x)) for x in markers if "WBD_M0_ARCH_L4_STOP " in x]
+                                assert stops and sum(int(x["published"]) for x in stops)>0 and all(x["published"]==x["completed"] and x["pending"]=="0" for x in stops),markers
+                            else:assert not markers,markers
                         if (STATIC or TARGET) and row["server_source_sha"]!=expected:raise RuntimeError("actual server source mismatch")
                         if TARGET:row["server_variant"]="baseline" if baseline_arm else "candidate"
                         if WIN_ARCH_CIPHER:
