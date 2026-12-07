@@ -4,27 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2783,
-  "checkpoint_sha": "2a2736cc56da727fcf74735ca9e149df14807f0a",
+  "sequence": 2784,
+  "checkpoint_sha": "62b851dd356460d7edfcbe2c6c8f44d1afedc12c",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2783 align historical source tests with H2782 retirement; retirement first, directional throughput next; no main integration",
+  "current_task": "H2784 H2781 Game4 OFF exact UDP boundary qualification; retirement first then directional throughput; no main integration",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive exact H2782 native Windows build47733202772 and H2783 maintenance47733462402/governance47733462311 once. H2782 original maintenance47733202854 FAIL from two obsolete assertions, H2783 changed tests only; retain result. Verify remaining business NAT-only surface/callers and legacy fixture closure, preserve active DNS NAT. Then resume FEC direction root-cause work from H2750/H2751/H2752 with frozen current products; do not repeat ACK4/8/P0-P2/cipher/capacity sweeps or whole H2781 matrix. H2781 x86 Game4 OFF six missing remains open. Keep PR80 draft, no main integration.",
+  "next_action": "Receive H2784 x86 Game4 OFF frozen identity run47734391544 job146350913671 and governance maintenance47734391476. Compare exact sent/TUN/origin/echo sets and capture drops; no clean-repeat fix claim. Complete remaining business NAT-only surface/callers and obsolete fixtures, preserve actual DNS/TCP. Then FEC directional research from H2750/H2751/H2752, no duplicate old experiments. Keep PR80 draft.",
   "unverified": true,
-  "last_tested_source": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
-  "evidence_refs": [],
+  "last_tested_source": "bcf199cec6784e007d7a6634f2e40df5474ba258",
+  "evidence_refs": [
+    "docs/evidence/M0/20261207-H2782-H2783-RETIREMENT-RESULT.json"
+  ],
   "context_refs": [
     "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2784-GAME4-OFF-UDP-IDENTITY.md",
     "docs/devlog/M0/20261207-M0-H2782-RETIRE-KERNEL-RELAY.md",
     "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json",
     "docs/evidence/M0/20261206-H2751-DOWNLINK-HEADROOM-RESULT.json",
     "docs/evidence/M0/20261206-H2752-DIRECTION-BOUNDARY-RESULT.json",
     "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
-    "docs/evidence/M0/20261207-H2781-INTEGRATION-TREE-INVENTORY.json",
-    "docs/devlog/M0/20261207-M0-H2783-RELAY-RETIREMENT-MAINTENANCE.md"
+    "docs/evidence/M0/20261207-H2781-INTEGRATION-TREE-INVENTORY.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2781 13/14 jobs success; failing x86 Game4 OFF ZIP audited SHA256/CRC and raw TCP/UDP identities. 5 up +1 down missing, local Shared-TUN full265/1, raw reject0, both Stop, no exact loss attribution. H2782 removes residual TcpDirectRelay and H1706 diagnostic workflow/Go fixture/FFI; physical socket/DNS/readiness retained, existing Windows test job started, NOT_RUN result pending. User grants write and directs retirement before further direction optimization, no rush main. No product wire change. H2782 governance PASS; maintenance ran833 tests FAIL exactly two historical source assertions referencing deleted relay/probe; H2783 aligns those tests only. New maintenance and governance in progress; original native build in progress. No new native dispatch."
+  "partial_summary": "H2782 Windows Go/Rust release build PASS, native business NOT_RUN; H2783 tests-only maintenance 833 PASS, governance PASS. H2781 x86 Game4 OFF strict gate still FAIL, 5 upstream and1 downstream missing, aggregate Shared-TUN full265/1 does not map to specific IDs. H2784 exact frozen one-case capture started, product source unchanged; qualification pending. Old platform business relay removed; NAT-only legacy constructor/copy APIs and obsolete fixture closure remain. No main changes."
 }
