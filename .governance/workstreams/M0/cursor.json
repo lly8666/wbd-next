@@ -4,20 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2797,
-  "checkpoint_sha": "aba2bbd000db0e75d31225d2122704a945bfb8f6",
+  "sequence": 2798,
+  "checkpoint_sha": "bf08b13eabdced0f6d2ce7d67dc5060231e81a2b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2797 Linux client direct source-owner L3 trial; H2796 seven same-binary W1 pairs verified, one WSL import still blocked",
+  "current_task": "H2798 Windows W1D/W1Q independent same-binary refinement; H2797 Linux L3 builds pass, fixture errors pending receipt",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2797 run47768668312 native x86/ARM builds and 8 L3 same-binary client-only Normal/Fixed UDP/TCP up ABBA/BAAB. Audit exact manifests, actual no-reader/client TX reads, TCP cross hashes/EOF, UDP offered/delivered/receiver socket drops and sampled one-way p99, TUN tx/rx drops/qdisc before/after, product/thread/host CPU, FEC P2, RAW pressure, joined Stop. No fake descriptor credit or server change. H2796 run47764680744 job146447009357 still WSL stage3 import at last check, no cancellation action exposed; only receive terminal state, no blanket rerun. H2796 28 crossed hashes/EOF/Stop, all exact, W1 weak/saturation regressions. Ancillary W1 source workflow47768667874 triggered by Linux owner source change; receive as regression not architecture proof. Feature catalog47768667753 success, maintenance47768667820 in progress. No main/physical/default promotion.",
+  "next_action": "Receive H2798 run47770137109 Windows build and eight same-binary ABBA jobs, exact frozen H2780 Linux server; compare W1D and W1Q separately with W1 and W1D with dual owner. Verify actual worker TIDs, direct transfer, extra ready RX exercised, hashes/EOF/Stop, UDP accounting RTT p99, XDP RX drops and CPU. Trace arm only: sampled app echo, Windows trigger-open/FEC-ready/Wintun result, no actual Linux M4 per-packet timestamp, no raw arrival clock or cross-clock exact attribution. H2797 run47768668312 x86/ARM builds succeeded, all four UDP jobs' 16 arms INCOMPLETE due fixture KeyError('drops') in TUN stats; raw before/after artifacts may recover business evidence, no blind rerun. Four TCP jobs in progress at receipt; nine unsolicited legacy lane smoke jobs failed (one inspected PAWS marker assertion), retain failures. Receive all actual artifacts before correcting exact fixture. H2796 one WSL import remains in progress. No default promotion/main/physical/outer changes.",
   "unverified": true,
   "last_tested_source": "b750f8d93e863d7bad91280ecf1091731985421e",
   "evidence_refs": [
     "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261207-M0-H2798-WINDOWS-DIRECT-READY-AND-RX-INTERLEAVE.md",
     "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
     "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2796-W1-SAME-BINARY-QUALIFICATION.md",
@@ -26,5 +27,5 @@
     "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2796 seven original ZIP verified 28 same-binary exact arms, W1 clean gains but IID1 normal duplex -14.18% goodput, Fixed clean saturated mixed -15.11% and UDP loss variation; no global promotion. One WSL import in progress no receipt. H2797 client-only L3 direct TUN owner, existing slab/FEC quota and RAW backpressure, same binary native UDP/TCP x86/ARM controls pending. Server multi-lease unchanged."
+  "partial_summary": "H2796 fixed saturated B/C/C/B UDP RTT p99 1540/4365/4304/1266ms; XDP RX drops0/106839/206708/0, server Shared-TUN full4302/2345/15848/7400. W1D removes local inbox lock/wake; W1Q one bounded RX after full turn before parity, original quotas retained. H2798 one Windows build/eight pairs submitted, not qualified. H2797 both Linux builds pass; UDP fixture KeyError drops, TCP running; no server promotion. H2796 WSL import stuck; no cancel available."
 }
