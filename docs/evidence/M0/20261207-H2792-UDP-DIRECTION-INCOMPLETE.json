@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "243bb1aa02e3b300ba6d0f5de67c1209a84fd8c3",
+  "run_id": 47751562911,
+  "result": "FAIL_FIXTURE_PACER_ALL_SIX_SENDERS_INCOMPLETE",
+  "scope": "All three original ZIPs downloaded and independently SHA256/API digest and CRC checked. Each raw sender execution fails same double clock read race ValueError sleep length must be non-negative, no complete sender receipt. Windows product joined Stop. Linux raw Stop logs exist; no full test receipt. Partial receives not comparable goodput, no performance promotion or product failure attribution.",
+  "artifacts": [
+    {
+      "case": "fixed-down",
+      "job": 146405331221,
+      "id": 16029489181,
+      "sha256": "456ab3665078b7a348a6ed1c2cb90ff6cd2f7d9317ae06cda9d1700f672b19f5",
+      "windows_received": 44937,
+      "linux_received": 35177,
+      "windows_receiver_span_s": 1.609,
+      "linux_receiver_span_s": 1.339764,
+      "windows_server_shared_tun_full": 19927,
+      "linux_server_shared_tun_full": 13629
+    },
+    {
+      "case": "normal-up",
+      "job": 146405331597,
+      "id": 16029549716,
+      "sha256": "d304aa28b9e7337f728c8901c345f1621df300b3ff6d5802ad31c0d9e9f0f7f8",
+      "windows_received": 788544,
+      "linux_received": 185563,
+      "windows_receiver_span_s": 18.956182,
+      "linux_receiver_span_s": 4.496441
+    },
+    {
+      "case": "normal-down",
+      "job": 146405331691,
+      "id": 16030249106,
+      "sha256": "1b79cd9deb5f7cc0f9193352620025b4923923f73eb0b6543db9b5e969c3146f",
+      "windows_received": 83040,
+      "linux_received": 151996,
+      "windows_receiver_span_s": 2,
+      "linux_receiver_span_s": 4.260025
+    }
+  ],
+  "decision": "Repair exact fixture pacer using single remaining-time read; no retry or production change. Preserve all failures. Real socket short preflight once before expensive fan-out. Repeat failed discriminators only, add native dual ISA Normal/Fixed directional ABBA jobs in parallel to separate topology and role. No old A retry."
+}

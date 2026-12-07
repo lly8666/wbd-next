@@ -34,9 +34,10 @@ def send_connected(s,host):
                 count+=1
             if error:break
             due=start+count*SIZE*8/RATE
-            if due>time.monotonic():time.sleep(due-time.monotonic())
+            remaining=due-time.monotonic()
+            if remaining>0:time.sleep(remaining)
         elapsed=time.monotonic()-start
-        return {"kind":"udp-up-sender","host":host,"local":s.getsockname(),
+        return {"kind":"udp-up-sender","host":host,"local":s.getsockname(),"remote":s.getpeername(),
                 "sent":count,"size":SIZE,"target_mbps":RATE/1e6,
                 "seconds":SECONDS,"elapsed_s":elapsed,
                 "offer_mbps":count*SIZE*8/elapsed/1e6,
@@ -132,8 +133,39 @@ def account(a,b):
             "sequence_accounted":True,
             "receiver_app_qualified":b["socket_drops"]==0}
 
+def fixture_smoke():
+    # One cheap real-socket qualification before fan-out, not a product or
+    # throughput gate. Both directions exercise the exact shared send loop.
+    import subprocess
+    code=("import m0_udp_up_capacity as u,sys,json;"
+          "u.RATE=9_600_000;u.SECONDS=1;u.COUNT=u.RATE*u.SECONDS//(8*u.SIZE);"
+          "op=sys.argv[1];h='127.0.0.1';"
+          "print(json.dumps({'receiver':lambda:u.receive(h),'sender':lambda:u.send(h,h),"
+          "'download-origin':lambda:u.send_after_request(h),'download-client':lambda:u.receive_from_origin(h,h)}[op]()),flush=True)")
+    for origin,client in (("receiver","sender"),("download-origin","download-client")):
+        with subprocess.Popen([sys.executable,"-u","-c",code,origin],
+                              cwd=pathlib.Path(__file__).resolve().parent,
+                              stdout=subprocess.PIPE,text=True) as p:
+            assert p.stdout.readline().strip()=="UDP_READY"
+            r=subprocess.run([sys.executable,"-u","-c",code,client],
+                             cwd=pathlib.Path(__file__).resolve().parent,
+                             capture_output=True,text=True,check=True,timeout=20)
+            a=json.loads(r.stdout.strip().splitlines()[-1])
+            out,_=p.communicate(timeout=20)
+            assert p.returncode==0
+            b=json.loads(out.strip().splitlines()[-1])
+            sender,receiver=(a,b) if client=="sender" else (b,a)
+            assert sender["offer_qualified"] and not sender["error"]
+            assert sender["sent"]==receiver["received"]==1000
+            assert not (receiver["duplicates"] or receiver["bad"] or receiver["outside"] or receiver["socket_drops"])
+            assert list(sender["local"])==list(receiver["peer"])
+            print(json.dumps({"direction":client,"sender":sender,"receiver":receiver}),flush=True)
+
 if __name__=="__main__":
     op=sys.argv[1]
+    if op=="fixture-smoke":
+        fixture_smoke()
+        sys.exit(0)
     if op=="receiver":result=receive(sys.argv[2])
     elif op=="sender":result=send(sys.argv[2],sys.argv[3])
     elif op=="download-origin":result=send_after_request(sys.argv[2])

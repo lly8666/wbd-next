@@ -114,7 +114,7 @@ def main():
     cold_ab=os.environ.get("DUAL_FEC_COLD_SNDBUF_AB")=="1"
     if cold_ab:assert quality=="cap-ge20-high" and not reuse and depths==(0,0) and profiles==(4,4)
     native_direction=os.environ.get("DUAL_MATRIX_NATIVE_DIRECTION_ABBA")=="1"
-    if native_direction:assert platform and not rotation and not loss and mode=="fixed" and not pipeline
+    if native_direction:assert platform and not rotation and not loss and (mode=="fixed" or (udp_up and mode=="normal")) and not pipeline
     downlink_capacity=os.environ.get("DUAL_MATRIX_DOWNLINK_CAPACITY")=="1"
     downlink_profile=os.environ.get("DUAL_MATRIX_DOWNLINK_PROFILE")=="1"
     if downlink_capacity:assert platform and not rotation and not loss and direction=="down" and not pipeline
@@ -257,7 +257,7 @@ def main():
             delay_ms=200
             bare.append(bare_downlink("before"))
         for i,arm in enumerate(order):
-            if native_direction:direction=("down","up","up","down")[i]
+            if native_direction:direction=(("up","down","down","up") if udp_up and os.uname().machine=="aarch64" else ("down","up","up","down"))[i]
             if auto_gap and not platform:rotate=arm=="C"
             mode=reference_mode if arm=="B" else candidate_mode
             streams=1
@@ -491,6 +491,7 @@ def main():
                     b=json.loads((d/("origin.log" if direction=="up" else "app.log")).read_text().splitlines()[-1])
                     row["udp_sender"]=a;row["udp_receiver"]=b
                     row["udp_up"]=udp_up_account(a,b)
+                    if direction=="down":assert tuple(b["peer"])==tuple(a["local"])
                     assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
                     row[direction+"_mbps"]=row["udp_up"]["delivered_mbps"]
                     row["business_mbps"]=row[direction+"_mbps"]
@@ -599,7 +600,10 @@ def main():
                 if outer_profile:
                     row["stage_receipts"]={role:[line for line in (d/(role+".log")).read_text().splitlines() if line.startswith(("WBD_M0_GAME_TCP_INGRESS ","M0_GAME_M4_RX_STAGE_BOUNDARY ","M0_GAME_M4_COPY_ABANDON_REASONS ","WBD_M0_TCP_INGRESS ","WBD_M0_TCP_M4_CLOCK ","WBD_M0_GAME_TCP_OWNER ","V4_PUBLIC_SHARED_TUN_STOP "))] for role in ("client","server")}
                 row["status"]="MEASURED_UDP_ACCOUNTED" if udp_up else "MEASURED_EXACT"
-            except Exception as ex:row["error"]=repr(ex)
+            except Exception as ex:
+                row["error"]=repr(ex)
+                import traceback
+                row["fixture_traceback"]=traceback.format_exc()
             finally:
                 if damage_worker is not None:
                     damage_stop.set();damage_worker.join()

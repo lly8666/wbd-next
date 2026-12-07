@@ -514,7 +514,7 @@ def evaluate(row,peers,physical):
             a,b=(data["udp_up"],next(p for p in peers if p.get("kind")=="udp-up-receiver")) if up else (next(p for p in peers if p.get("kind")=="udp-up-sender"),data["udp_up"])
             row["udp_sender"]=a;row["udp_receiver"]=b
             row["udp_up"]=udp_up_account(a,b)
-            route_peer=b["peer"][0] if up else b["peer"][0]==TUNNEL and a["local"][0]
+            route_peer=b["peer"][0] if up else a["remote"][0] if tuple(b["peer"])==tuple(a["local"]) and b["peer"][0]==TUNNEL else None
             return bool(route_peer) and route_peer!=physical and row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0 and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"} and all(q["drops"]==0 for q in row["netem_delta"].values()) and row["netem_delta"]["ifbwlm0" if up else "eth0"]["packets"]>0
         if DOWNLINK_HEADROOM and row["arm"]=="C":
             u=data.get("headroom");offered=next((p for p in peers if p.get("kind")=="udp-headroom"),None)

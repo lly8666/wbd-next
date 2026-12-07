@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice and Windows FakeIP/relay/NAT retired with scoped qualification. H2791 pure UDP Fixed up Win399.91/Linux311.16M, Linux 554733 Shared-TUN full drops; Linux fixture INCOMPLETE. H2792 frozen UDP direction/Normal-vs-Fixed contrasts pending. W3/physical and rare H2781 loss open.",
+  "summary": "H2791 Fixed UDP up Win399.91/Linux311.16M, Linux source full554733; H2792 six senders fixture pacer failed. H2793 corrected frozen hosted and dual ISA native UDP direction controls pending. Old splice/FakeIP retired scoped; W3/physical and H2781 rare loss open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -75,7 +75,9 @@
     "docs/evidence/M0/20261207-H2790-W3-250-OLD-A-FAIL-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2791-WINDOWS-UPLINK-SENDER-DISCRIMINATION.md",
     "docs/evidence/M0/20261207-H2791-UDP-UP-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2792-ARCHITECTURE-DIRECTION-DISCRIMINATION.md"
+    "docs/devlog/M0/20261207-M0-H2792-ARCHITECTURE-DIRECTION-DISCRIMINATION.md",
+    "docs/evidence/M0/20261207-H2792-UDP-DIRECTION-INCOMPLETE.json",
+    "docs/devlog/M0/20261207-M0-H2793-UDP-PACER-AND-NATIVE-PARALLEL.md"
   ],
   "verification": [
     {

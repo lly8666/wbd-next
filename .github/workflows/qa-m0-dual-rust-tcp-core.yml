@@ -49,6 +49,17 @@ permissions:
   contents: read
   actions: read
 jobs:
+  udp-fixture-preflight:
+    if: ${{ contains(github.event.head_commit.message, '[w3-udp-up]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Exercise both directions of the shared UDP fixture
+        run: |
+          python3 -m py_compile tools/m0_udp_up_capacity.py tools/m0_dual_tcp_symmetric_matrix.py tools/m0_w2_direct_batch.py
+          python3 -u tools/m0_udp_up_capacity.py fixture-smoke
   native:
     if: ${{ !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
     strategy:
@@ -300,8 +311,8 @@ jobs:
         with: {name: wsl-prereqs, path: wsl-prereqs, if-no-files-found: error, retention-days: 14}
 
   w3-static:
-    needs: [native, windows-ready-build, wsl-prereq-bundle]
-    if: ${{ !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-retire-splice]') && !contains(github.event.head_commit.message, '[fec-pipeline]') && always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
+    needs: [native, windows-ready-build, wsl-prereq-bundle, udp-fixture-preflight]
+    if: ${{ (needs.udp-fixture-preflight.result == 'success' || needs.udp-fixture-preflight.result == 'skipped') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-retire-splice]') && !contains(github.event.head_commit.message, '[fec-pipeline]') && always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
     strategy:
       fail-fast: false
       max-parallel: ${{ (contains(github.event.head_commit.message, '[w3-lifecycle-focus]') || contains(github.event.head_commit.message, '[w3-udp-static-short]')) && 4 || 10 }}
@@ -772,7 +783,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ${{ contains(github.event.head_commit.message, '[w3-udp-up]') && 'h2792-udp-direction' || contains(github.event.head_commit.message, '[w3-direction-placement]') && 'h2789-delay-placement' || 'h2621-static-mode' }}-${{ matrix.scenario }}${{ contains(github.event.head_commit.message, '[w3-fixed-platform-down]') && format('-r{0}', matrix.replica) || '' }}
+          name: ${{ contains(github.event.head_commit.message, '[w3-udp-up]') && 'h2793-udp-direction' || contains(github.event.head_commit.message, '[w3-direction-placement]') && 'h2789-delay-placement' || 'h2621-static-mode' }}-${{ matrix.scenario }}${{ contains(github.event.head_commit.message, '[w3-fixed-platform-down]') && format('-r{0}', matrix.replica) || '' }}
           path: |
             h2442-out/cpu-gate.json
             h2442-out/cpu-details.json
@@ -924,14 +935,15 @@ jobs:
         with: {name: h2734-long-cycle-auto-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
 
   final-native-frozen:
-    if: ${{ contains(github.event.head_commit.message, '[final-native-frozen]') }}
-    name: H2781 final native ${{ matrix.arch }} ${{ matrix.mode }}
+    needs: udp-fixture-preflight
+    if: ${{ always() && (needs.udp-fixture-preflight.result == 'success' || needs.udp-fixture-preflight.result == 'skipped') && (contains(github.event.head_commit.message, '[final-native-frozen]') || contains(github.event.head_commit.message, '[native-udp-direction]')) }}
+    name: ${{ contains(github.event.head_commit.message, '[native-udp-direction]') && 'H2793 native UDP direction' || 'H2781 final native' }} ${{ matrix.arch }} ${{ matrix.mode }}
     strategy:
       fail-fast: false
       max-parallel: 7
       matrix:
         arch: ${{ (contains(github.event.head_commit.message, '[game4-off-identity]') || contains(github.event.head_commit.message, '[native-direction-abba]')) && fromJSON('["x86_64"]') || fromJSON('["x86_64","aarch64"]') }}
-        mode: ${{ contains(github.event.head_commit.message, '[native-direction-abba]') && fromJSON('["fixed"]') || contains(github.event.head_commit.message, '[game4-off-identity]') && fromJSON('["game4off"]') || fromJSON('["normal","fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
+        mode: ${{ contains(github.event.head_commit.message, '[native-udp-direction]') && fromJSON('["normal","fixed"]') || contains(github.event.head_commit.message, '[native-direction-abba]') && fromJSON('["fixed"]') || contains(github.event.head_commit.message, '[game4-off-identity]') && fromJSON('["game4off"]') || fromJSON('["normal","fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     env:
@@ -961,7 +973,7 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
           if test "$DUAL_GAME4_UDP_IDENTITY" = 1; then sudo apt-get install -y -qq tcpdump; fi
       - name: Actual clean rotating full-duplex TCP and numbered UDP
-        if: ${{ !contains(github.event.head_commit.message, '[native-direction-abba]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[native-direction-abba]') && !contains(github.event.head_commit.message, '[native-udp-direction]') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -974,6 +986,13 @@ jobs:
           set -euo pipefail
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-final-native" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION=down DUAL_MATRIX_NATIVE_DIRECTION_ABBA=1 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
           python3 -c 'import json,os; s=json.load(open("dual-tcp-out/summary.json")); assert s["source_sha"]==os.environ["CANDIDATE_SOURCE"]; rows=s["rows"]; assert [r["direction"] for r in rows]==["down","up","up","down"]; assert all(r["status"]=="MEASURED_EXACT" and r["fec_pipeline"]==2 and r["added_rtt_ms"]==400 and all(v["drops"]==0 for v in r["netem_delta"].values()) for r in rows),rows'
+      - name: Same native host one-way UDP directional ABBA
+        if: ${{ contains(github.event.head_commit.message, '[native-udp-direction]') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-final-native" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION=down DUAL_MATRIX_NATIVE_DIRECTION_ABBA=1 DUAL_MATRIX_UDP_UP=1 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json,os,platform; s=json.load(open("dual-tcp-out/summary.json")); assert s["source_sha"]==os.environ["CANDIDATE_SOURCE"]; rows=s["rows"]; assert [r["direction"] for r in rows]==(["up","down","down","up"] if platform.machine()=="aarch64" else ["down","up","up","down"]); assert all(r["status"]=="MEASURED_UDP_ACCOUNTED" and r["udp_up"]["receiver_app_qualified"] and r["added_rtt_ms"]==400 and all(v["drops"]==0 for v in r["netem_delta"].values()) for r in rows),rows'
       - name: Preserve actual evidence, including failures
         if: always()
         run: |
@@ -983,4 +1002,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: "${{ contains(github.event.head_commit.message, '[native-direction-abba]') && 'h2787-native-direction-abba' || 'h2781-final-native' }}-${{ matrix.arch }}-${{ matrix.mode }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+        with: {name: "${{ contains(github.event.head_commit.message, '[native-udp-direction]') && 'h2793-native-udp-direction' || contains(github.event.head_commit.message, '[native-direction-abba]') && 'h2787-native-direction-abba' || 'h2781-final-native' }}-${{ matrix.arch }}-${{ matrix.mode }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
