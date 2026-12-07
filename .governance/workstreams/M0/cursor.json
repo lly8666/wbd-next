@@ -4,29 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2812,
-  "checkpoint_sha": "debc67351a5b8d4249f0a2a59ad3f602da25c543",
+  "sequence": 2813,
+  "checkpoint_sha": "dbac3587406dab85eb9d555ed943fcdc9203998a",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2812 corrected H2811 L4 × W1Q joint qualification fixture; same intent rerun in progress",
+  "current_task": "H2813 scoped L4 x W1Q: qualify real server XSK credit before M1/FEC admission",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive run 47833040017 exact source debc67351a5b8d4249f0a2a59ad3f602da25c543; H2811 joint run 47824630564 failed before business measurement because WBD_W3_DIRECTION_BOUNDARY was true instead of 1; fixture expression grouped, no product changes. Verify new run's actual eight-arm RAW/W1Q, RAW/dual, L4/dual, L4/W1Q and reverse, same host and binaries, actual guest/host MAC/IP, L4 COPY/CQ drain, crossed bytes/hash/EOF/UDP accounting, owners/Stop, unit CPU and latency, unshaped path. WSL AF_XDP availability still unknown, no fallback. Also settle complementary Normal native logs/ZIP and earlier pending H2809/H2810 evidence. No duplicate dispatch, no default/outer/physical promotion.",
+  "next_action": "Read existing run 47842200552 against exact SOURCE dbac3587406dab85eb9d555ed943fcdc9203998a, do not dispatch a duplicate. On one Windows/WSL host, compare L4/W1Q B/C/C/B with only existing server sender real credit disabled/enabled; verify credit exposure, XSK COPY/CQ and joined Stop, M4 short/backpressure and source_queued minus pipeline source_copied, exact TCP byte/hash/EOF, directional UDP missing and tail, throughput and combined CPU per business GiB. No default/outer/physical promotion.",
   "unverified": true,
-  "last_tested_source": "acf06c6dc389ce0891d85411131300184209f83a",
-  "evidence_refs": [
-    "docs/evidence/M0/20261207-H2808-XSK-CREDIT-AND-W3-RESULT.json"
-  ],
+  "last_tested_source": "debc67351a5b8d4249f0a2a59ad3f602da25c543",
+  "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261207-M0-H2813-L4-SERVER-ADMISSION.md",
     "docs/devlog/M0/20261207-M0-H2812-JOINT-FIXTURE-EXPRESSION-REPAIR.md",
     "docs/devlog/M0/20261207-M0-H2811-L4-W1Q-JOINT-QUALIFICATION.md",
     "docs/devlog/M0/20261207-M0-H2810-L4-INDEPENDENT-XSK-CREDIT.md",
     "docs/devlog/M0/20261207-M0-H2809-CIPHER-AND-NORMAL-L4-QUALIFICATION.md",
-    "docs/evidence/M0/20261207-H2807-L4-MIXED-UP-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2808-XSK-REAL-CREDIT-OWNER.md",
-    "docs/evidence/M0/20261207-H2806-READY-SOURCE-AND-SCOPE-RESULT.json",
-    "docs/evidence/M0/20261206-H2749-CIPHER-ABBA-RESULT.json"
+    "docs/evidence/M0/20261207-H2807-L4-MIXED-UP-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2811 exact 59844eb: Windows/native builds and two complementary native L4 Normal jobs succeeded, artifact audit outstanding; joint job 146650765667 FAIL before business (AssertionError at tools/m0_w2_direct_batch.py:647; env true, expected literal 1). H2812 fixes one workflow expression only; same prior intent triggered once as 47833040017, results pending. H2809/H2810 prior observations preserved, last_tested_source unchanged."
+  "partial_summary": "H2812 audit complete: 16 exact TCP arms; three original ZIPs CRC/API SHA verified. Four joint L4 arms had XSK full=server M4 backpressure 4061/1335/860/2464, downstream UDP missing 20/9/1/45; Windows XDP and server Shared-TUN drop zero, no per-packet causal claim. H2813 push run in progress; C uses existing real TX admission on L4 server only, W1Q constant. No outer wire/default change."
 }
