@@ -10,6 +10,15 @@ PORT=5403
 PADDING=b"U"*(SIZE-8)
 SAMPLE_LATENCY=os.environ.get("WBD_UDP_SAMPLE_LATENCY")=="1"
 
+def await_load_gate():
+    gate=os.environ.get("WBD_M0_FIXTURE_LOAD_GO")
+    if gate:
+        print("LOAD_READY",flush=True)
+        stop=time.monotonic()+90
+        while not pathlib.Path(gate).exists():
+            if time.monotonic()>=stop:raise TimeoutError("business load gate")
+            time.sleep(.02)
+
 def send(host,local):
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
@@ -19,6 +28,8 @@ def send(host,local):
         return send_connected(s,host)
 
 def send_connected(s,host):
+        await_load_gate()
+        window_start_unix=time.time()
         packet=bytearray(b"\0"*8+PADDING)
         count=0
         error=None
@@ -43,7 +54,7 @@ def send_connected(s,host):
         elapsed=time.monotonic()-start
         return {"kind":"udp-up-sender","host":host,"local":s.getsockname(),"remote":s.getpeername(),
                 "sent":count,"size":SIZE,"target_mbps":RATE/1e6,
-                "seconds":SECONDS,"elapsed_s":elapsed,
+                "seconds":SECONDS,"elapsed_s":elapsed,"window_start_unix":window_start_unix,
                 "offer_mbps":count*SIZE*8/elapsed/1e6,
                 "offer_qualified":count>=.95*COUNT and elapsed>=.95*SECONDS,
                 "sndbuf":s.getsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF),

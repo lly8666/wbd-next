@@ -52,6 +52,9 @@ def peer(role,direction,seconds,streams=1):
         else:
             s.sendall(b"L")
             assert s.recv(1)==b"R"
+        if os.environ.get("WBD_M0_FIXTURE_LOAD_GO"):
+            from m0_udp_up_capacity import await_load_gate
+            await_load_gate()
         os.environ["WBD_W3_WEAK_MATRIX"]="1"
         rotation=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
         result=exchange(s,seconds,int(os.environ.get("WBD_W3_STRESS_TCP_MBPS","25")) if rotation else 0,*active(direction,role=="client"),rotation)
@@ -91,9 +94,16 @@ def main():
     seconds=int(os.environ.get("WBD_W3_STRESS_SECONDS","360")) if rotation else (120 if platform or not loss else 180)
     from m0_dual_tcp_lane_stress_udp import pair as stress_udp_pair
     from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE, RATE as UDP_RATE
+    final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
+    final_udp=final_workload in ("udp","mixed")
     udp_up=os.environ.get("DUAL_MATRIX_UDP_UP")=="1"
+    udp_only=udp_up or final_workload=="udp"
     if udp_up:
         assert platform and not rotation and not loss and mode in ("fixed","normal") and direction in ("up","down")
+        seconds=UDP_SECONDS
+    if final_workload:
+        assert final_workload in ("tcp","udp","mixed") and platform and os.environ.get("DUAL_MATRIX_NATIVE_HOST")=="1" and not rotation and not udp_up
+        assert mode in ("normal","fixed","game2off","game2fixed","game4off","game4fixed") and direction in ("up","down") and loss in (0,5,10,20)
         seconds=UDP_SECONDS
     arch_trial=os.environ.get("DUAL_ARCH_TRIAL","")
     arch_mixed=os.environ.get("DUAL_ARCH_MIXED")=="1"
@@ -139,12 +149,13 @@ def main():
     if downlink_profile:assert downlink_capacity
     downlink_cipher=os.environ.get("DUAL_MATRIX_DOWNLINK_CIPHER")=="1"
     if downlink_cipher:assert downlink_capacity and not downlink_profile
+    if final_workload:assert not (arch_trial or native_direction or downlink_capacity or internet or wire_cap or auto_gap or pipeline)
     shared_fixture=platform or auto_gap
     candidate_mode=mode
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
     if quality:assert pipeline and len(depths)==2 and (reuse or depths[0]!=depths[1] or profiles[0]!=profiles[1] or cold_ab or reference_mode!=candidate_mode)
     auto_reference=reference_mode=="auto" and bool(pipeline)
-    outer_profile=arch_mixed or udp_up or native_direction or downlink_capacity or bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
+    outer_profile=final_workload or arch_mixed or udp_up or native_direction or downlink_capacity or bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
     delay_ms=200
     o=h.O;rows=[]
     def qdisc():
@@ -294,6 +305,8 @@ def main():
                 mode,rtt,streams=capacity_cases[i]
                 delay_ms=rtt//2
             game=mode.startswith("game");kind=mode[:5] if game else {"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]
+            final_copy=bool(final_workload and not game)
+            both_copy=final_copy or (arch_l4_dual and arm=="C")
             profile=profiles[arm=="C"]
             flags=["--mode",kind]+(["--game-fec","fixed6" if mode.endswith("fixed") else "off"] if game else ["--fec-profile",str(profile)] if mode=="fixed" else [])
             d=o/("case-"+str(i));d.mkdir()
@@ -305,7 +318,11 @@ def main():
             assert identity["source_sha"]==expected
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
-            if native_direction or udp_up or arch_mixed:row.update(added_rtt_ms=400,streams=1,fec_pipeline=2 if mode=="fixed" else 0)
+            if native_direction or udp_up or arch_mixed or final_workload:row.update(added_rtt_ms=400,streams=1,fec_pipeline=2 if mode=="fixed" else 0)
+            if final_workload:
+                assert mode==candidate_mode and profile==6
+                row.update(workload=final_workload,architecture=os.uname().machine,arch_scope="both-endpoint COPY" if final_copy else "RAW Game; L4 unsupported",
+                           udp_offer_target_mbps=UDP_RATE/1e6 if final_udp else None,damage_scope="steady-state business only")
             if arch_mixed:row.update(protocol="tcp-with-udp-echo",udp_pps=100,udp_payload_size=128,udp_probe_seconds=seconds+40)
             if udp_up:row.update(protocol="udp-"+direction,payload_size=UDP_SIZE,rate_mbps=UDP_RATE/1e6)
             if downlink_capacity:
@@ -340,7 +357,7 @@ def main():
                 shape(False)
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
                 if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
-                if pipeline or downlink_capacity or native_direction or udp_up or arch_mixed:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
+                if pipeline or downlink_capacity or native_direction or udp_up or arch_mixed or final_workload:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
                 if fec_diag:env.append("WBD_FEC_EGRESS_DIAG=1")
                 if cold_ab:
                     row["cold_sndbuf_request"]="1048576" if arm=="C" else "default"
@@ -351,30 +368,30 @@ def main():
                     row["scope"]="historical hosted WSL2 Linux rotation after Windows arm; diagnostic only" if platform else "frozen identical shared-server Linux x86 native; static B vs rotate C; diagnostic only, not WSL or physical parity"
                 server_root=client_root=root
                 server_env=list(env);client_env=list(env)
-                if arch_trial:
-                    row["arch_trial"]=arch_trial if arm=="C" else "baseline"
-                    if arch_l4_dual:
-                        row["arch_scope"]="both-endpoint COPY" if arm=="C" else "both-endpoint RAW"
-                    elif direction=="up":server_root=arch_base
-                    else:client_root=arch_base
+                if arch_trial or final_workload:
+                    if arch_trial:
+                        row["arch_trial"]=arch_trial if arm=="C" else "baseline"
+                        if arch_l4_dual:
+                            row["arch_scope"]="both-endpoint COPY" if arm=="C" else "both-endpoint RAW"
+                        elif direction=="up":server_root=arch_base
+                        else:client_root=arch_base
                     row["endpoint_identities"]={role:json.loads((path/"manifest.json").read_text()) for role,path in (("server",server_root),("client",client_root))}
                     server_env=[x for x in env if not x.startswith("LD_LIBRARY_PATH=")]+["LD_LIBRARY_PATH="+str(server_root)]
                     client_env=[x for x in env if not x.startswith("LD_LIBRARY_PATH=")]+["LD_LIBRARY_PATH="+str(client_root)]
-                    if arch_trial in ("l2","l4","l5","l6","l7"):
+                    if final_copy or arch_trial in ("l2","l4","l5","l6","l7"):
                         server_env.append("WBD_M0_NATIVE_EDT=0");client_env.append("WBD_M0_NATIVE_EDT=0")
-                    if arch_l4_dual:
-                        if arm=="C":
-                            row["ring_route"]={}
-                            for role,space,dev,peer,gateway,endpoint_env in (
-                                ("client",h.C,"rc0","10.248.82.2","10.248.81.1",client_env),
-                                ("server",h.S,"rs0","10.248.81.2","10.248.82.1",server_env),
-                            ):
-                                route=json.loads(h.ns(space,"ip","-j","route","get",peer))[0]
-                                assert route["dev"]=="wan0" and route["gateway"]==gateway,route
-                                mac=json.loads(h.ns(h.R,"ip","-j","link","show","dev",dev))[0]["address"]
-                                row["ring_route"][role]={"route":route,"next_hop_mac":mac}
-                                endpoint_env.extend(["WBD_M0_ARCH_XSK_NEXT_HOP="+mac,"WBD_M0_ARCH_XSK_PEER="+peer])
-                    elif arm=="C" or arch_trial in ("l5","l6","l7"):
+                    if both_copy:
+                        row["ring_route"]={}
+                        for role,space,dev,peer,gateway,endpoint_env in (
+                            ("client",h.C,"rc0","10.248.82.2","10.248.81.1",client_env),
+                            ("server",h.S,"rs0","10.248.81.2","10.248.82.1",server_env),
+                        ):
+                            route=json.loads(h.ns(space,"ip","-j","route","get",peer))[0]
+                            assert route["dev"]=="wan0" and route["gateway"]==gateway,route
+                            mac=json.loads(h.ns(h.R,"ip","-j","link","show","dev",dev))[0]["address"]
+                            row["ring_route"][role]={"route":route,"next_hop_mac":mac}
+                            endpoint_env.extend(["WBD_M0_ARCH_XSK_NEXT_HOP="+mac,"WBD_M0_ARCH_XSK_PEER="+peer])
+                    elif arch_trial and not arch_l4_dual and (arm=="C" or arch_trial in ("l5","l6","l7")):
                         sender_env=client_env if direction=="up" else server_env
                         if arch_trial=="l1":sender_env.append("WBD_M0_ARCH_L1=1")
                         elif arch_trial=="l3":sender_env.append("WBD_M0_ARCH_L3=1")
@@ -407,7 +424,24 @@ def main():
                 h.ns(h.C,"ip","route","replace",HOST+"/32","dev","wbdc0")
                 row["route"]=h.ns(h.C,"ip","route","get",HOST);assert "dev wbdc0" in row["route"]
                 script=pathlib.Path(__file__).resolve()
-                if udp_up:
+                if final_workload:
+                    # Install the real app flows before applying loss; send only after qdisc readback.
+                    gate=d/"load-go"
+                    load_env=["env","WBD_M0_FIXTURE_LOAD_GO="+str(gate)]
+                    if not udp_only:
+                        origin=h.spawn(h.T,d/"origin.log",*load_env,sys.executable,script,"peer","origin",direction,seconds)
+                        h.until(origin,lambda:"SOURCE_READY" in origin.fixture_log.read_text())
+                        app=h.spawn(h.C,d/"app.log",*load_env,sys.executable,script,"peer","client",direction,seconds)
+                        for proc in (origin,app):h.until(proc,lambda:"LOAD_READY" in proc.fixture_log.read_text())
+                    if final_udp:
+                        udp_tool=script.with_name("m0_udp_up_capacity.py")
+                        udp_env=[*load_env,"WBD_UDP_SAMPLE_LATENCY=1"]
+                        udp_origin=h.spawn(h.T,d/"udp-origin.log",*udp_env,sys.executable,udp_tool,"receiver" if direction=="up" else "download-origin",HOST)
+                        h.until(udp_origin,lambda:"UDP_READY" in udp_origin.fixture_log.read_text())
+                        udp_app=h.spawn(h.C,d/"udp-app.log",*udp_env,sys.executable,udp_tool,"sender" if direction=="up" else "download-client",HOST,"0.0.0.0")
+                        udp_sender,udp_receiver=(udp_app,udp_origin) if direction=="up" else (udp_origin,udp_app)
+                        h.until(udp_sender,lambda:"LOAD_READY" in udp_sender.fixture_log.read_text())
+                elif udp_up:
                     udp_script=script.with_name("m0_udp_up_capacity.py")
                     origin=h.spawn(h.T,d/"origin.log","env","WBD_UDP_SAMPLE_LATENCY="+("1" if arch_trial in ("l3","l4","l5","l6","l7") else "0"),sys.executable,udp_script,"receiver" if direction=="up" else "download-origin",HOST)
                     h.until(origin,lambda:"UDP_READY" in (d/"origin.log").read_text())
@@ -420,8 +454,16 @@ def main():
                     udp_origin=h.spawn(h.T,d/"udp-origin.log",*probe_env,sys.executable,udp_script,"origin",HOST,5403)
                     h.until(udp_origin,lambda:"UDP_READY" in (d/"udp-origin.log").read_text())
                 shape(True);wire_shaper(True);row["qdisc_before"]=qdisc()
+                if final_workload:
+                    for q in row["qdisc_before"].values():
+                        opts=q["options"]
+                        assert q["root"] and opts["delay"]["delay"]==0.2,q
+                        ge=opts.get("loss-gemodel")
+                        if loss:
+                            assert ge and opts["delay"]["jitter"]==0.02 and abs(100*(ge["p"]*ge["1-h"]+ge["r"]*ge["1-k"])/(ge["p"]+ge["r"])-loss)<.01,q
+                        else:assert ge is None,q
                 if wire_cap:wire_shaper_snapshot(row,"before")
-                row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin))}
+                row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin or udp_origin))}
                 if arch_trial in ("l3","l4","l5","l6","l7"):
                     def tun_receipt():
                         return {"link":json.loads(h.ns(h.C,"ip","-s","-j","link","show","dev","wbdc0"))[0]["stats64"],
@@ -493,7 +535,11 @@ def main():
                 if arch_mixed:
                     udp_app=h.spawn(h.C,d/"udp-client.json",*probe_env,sys.executable,udp_script,"client",HOST,5403,"0.0.0.0",seconds+40)
                     time.sleep(10)
-                app=h.spawn(h.C,d/"app.log","env","WBD_UDP_SAMPLE_LATENCY="+("1" if arch_trial in ("l3","l4","l5","l6","l7") else "0"),sys.executable,udp_script,"sender" if direction=="up" else "download-client",HOST,"0.0.0.0") if udp_up else h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
+                if final_workload:
+                    row["load_start_unix"]=time.time()
+                    gate.touch()
+                else:
+                    app=h.spawn(h.C,d/"app.log","env","WBD_UDP_SAMPLE_LATENCY="+("1" if arch_trial in ("l3","l4","l5","l6","l7") else "0"),sys.executable,udp_script,"sender" if direction=="up" else "download-client",HOST,"0.0.0.0") if udp_up else h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
                 if downlink_profile:
                     # Diagnostic-only sampling of the running original server.
                     # Start 20s into the existing application, sample for 45s.
@@ -502,7 +548,15 @@ def main():
                     profile_log=(d/"perf-record.log").open("w")
                     profile_process=subprocess.Popen(["sh","-c",'sleep 20; exec "$@"',"profile",perf,"record","-e","cpu-clock","-F","99","-p",str(server.pid),"-o",str(d/"perf.data"),"--","sleep","45"],stdout=profile_log,stderr=subprocess.STDOUT)
                 if rotation:udp_app=h.spawn(h.C,d/"udp-client.json",sys.executable,udp_script,"client",HOST,5403,"0.0.0.0",seconds)
-                app.wait(timeout=seconds+100)
+                if app:app.wait(timeout=seconds+100)
+                if final_udp:
+                    for proc in (udp_sender,udp_receiver):proc.wait(timeout=seconds+30)
+                    a,b=(json.loads(proc.fixture_log.read_text().splitlines()[-1]) for proc in (udp_sender,udp_receiver))
+                    row["udp_sender"]=a;row["udp_receiver"]=b
+                    row["udp_up"]=udp_up_account(a,b)
+                    assert udp_sender.returncode==udp_receiver.returncode==0 and row["udp_up"]["receiver_app_qualified"],row["udp_up"]
+                    if direction=="down":assert tuple(b["peer"])==tuple(a["local"])
+                    assert b["latency_sample_count"]>0 and len(set(row["time_namespaces"].values()))==1,b
                 if rotation or arch_mixed:
                     udp_app.wait(timeout=seconds+60 if arch_mixed else seconds+20)
                     h.stop(udp_origin)
@@ -513,7 +567,7 @@ def main():
                         row["udp_identity"]=udp_capture.finish(row["udp"],row["udp_origin"])
                     row["rotation_promoted"]=sum(("V4_PUBLIC_GAME_SINGLE_LANE_READY role=client" in line) if game else ("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client" in line and "old_generation=true" in line) for line in (d/"client.log").read_text().splitlines())
                     row["rotation_retired"]=sum(("V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED" if game else "V4_PUBLIC_PATH_OLD_EXACT_STOP role=client") in line for line in (d/"client.log").read_text().splitlines())
-                origin.wait(timeout=20)
+                if origin:origin.wait(timeout=20)
                 if profile_process is not None:
                     profile_process.wait(timeout=10)
                     profile_log.close();profile_log=None
@@ -538,7 +592,7 @@ def main():
                     h.ns(h.R,"iptables","-F","WBD_QUALITY_BLACKOUT")
                     h.ns(h.R,"iptables","-X","WBD_QUALITY_BLACKOUT")
                     assert not blackout_errors and blackout_edges
-                if not rotation:assert app.returncode==origin.returncode==0
+                if not rotation and app:assert app.returncode==origin.returncode==0
                 if arch_mixed:assert udp_app.returncode==0 and udp_origin.returncode==0
                 row["seconds_wall"]=time.monotonic()-start
                 if sampler is not None:sample_stop.set();sampler.join();sampler=None
@@ -573,6 +627,11 @@ def main():
                 if arch_l4_dual_ge10:
                     assert all(v["packets"]>0 and v["drops"]>0 for v in row["netem_delta"].values()),row["netem_delta"]
                     row["observed_netem_drop_pct"]={dev:100*v["drops"]/(v["packets"]+v["drops"]) for dev,v in row["netem_delta"].items()}
+                if final_workload:
+                    counters=row["netem_delta"]
+                    primary=counters["rs0" if direction=="up" else "rc0"]
+                    assert primary["packets"]>0 and (primary["drops"]>0 if loss else all(v["drops"]==0 for v in counters.values())),counters
+                    row["observed_netem_drop_pct"]={dev:100*v["drops"]/(v["packets"]+v["drops"]) if v["packets"]+v["drops"] else None for dev,v in counters.items()}
                 def business_receipt(path):
                     # Preserve real business result even if the peer's
                     # subsequent exactness assertion printed a traceback.
@@ -581,14 +640,17 @@ def main():
                             value=json.loads(line)
                             if ("tx_sha256" in value and "rx_sha256" in value) or (downlink_capacity and streams>1 and "flows" in value):return value
                     raise RuntimeError("missing business JSON: "+str(path))
-                if udp_up:
-                    a=json.loads((d/("app.log" if direction=="up" else "origin.log")).read_text().splitlines()[-1])
-                    b=json.loads((d/("origin.log" if direction=="up" else "app.log")).read_text().splitlines()[-1])
-                    row["udp_sender"]=a;row["udp_receiver"]=b
-                    row["udp_up"]=udp_up_account(a,b)
+                if udp_only:
+                    if final_udp:
+                        a,b=row["udp_sender"],row["udp_receiver"]
+                    else:
+                        a=json.loads((d/("app.log" if direction=="up" else "origin.log")).read_text().splitlines()[-1])
+                        b=json.loads((d/("origin.log" if direction=="up" else "app.log")).read_text().splitlines()[-1])
+                        row["udp_sender"]=a;row["udp_receiver"]=b
+                        row["udp_up"]=udp_up_account(a,b)
                     if arch_trial in ("l3","l4","l5","l6","l7"):assert b["latency_sample_count"]>0 and b["sample_oneway_p99_ms"] is not None,b
                     if direction=="down":assert tuple(b["peer"])==tuple(a["local"])
-                    assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
+                    if not final_workload:assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
                     row[direction+"_mbps"]=row["udp_up"]["delivered_mbps"]
                     row["business_mbps"]=row[direction+"_mbps"]
                     delivered=b["received"]*UDP_SIZE
@@ -607,6 +669,12 @@ def main():
                             return {k:sum(f[k] for f in x["flows"]) for k in ("sent","received","steady_rx_bytes")}
                         c,s=aggregate(c),aggregate(s)
                     else:crossed(c,s)
+                    if final_workload=="mixed":
+                        tcp_sender=c if direction=="up" else s
+                        tcp_start=tcp_sender["window_start_unix"];udp_start=row["udp_sender"]["window_start_unix"]
+                        overlap=min(tcp_start+seconds,udp_start+row["udp_sender"]["elapsed_s"])-max(tcp_start,udp_start)
+                        row["offered_load_overlap_s"]=overlap
+                        assert overlap>=.95*seconds,row
                     if downlink_capacity or native_direction or (arch_mixed and not arch_l4_dual_ge10):assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
                     rx=s if direction=="up" else c
                     row["up_mbps"]=s["steady_rx_bytes"]*8/(seconds-15)/1e6;row["down_mbps"]=c["steady_rx_bytes"]*8/(seconds-15)/1e6
@@ -650,19 +718,20 @@ def main():
                 for role in ("client","server"):
                     log=(d/(role+".log")).read_text()
                     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
-                    if arch_trial:
+                    if arch_trial or final_workload:
                         markers=[x for x in log.splitlines() if any(k in x for k in ("WBD_M0_ARCH_L1 ","WBD_M0_ARCH_L2 ","WBD_M0_ARCH_L2_STOP ","WBD_M0_ARCH_L3 ","WBD_M0_ARCH_L3_READER ","WBD_M0_ARCH_L3_STOP ","WBD_M0_ARCH_L4 ","WBD_M0_ARCH_L4_STOP ","WBD_M0_ARCH_L6 ","WBD_M0_ARCH_L6_STOP ","WBD_M0_ARCH_L7 ","WBD_M0_ARCH_L7_STOP "))]
                         row.setdefault("architecture_receipts",{})[role]=markers
-                        active=(arm=="C") if arch_l4_dual else (
-                            (arm=="C" or arch_trial in ("l5","l6","l7")) and role==("client" if direction=="up" else "server")
+                        primary_sender=role==("client" if direction=="up" else "server")
+                        active=both_copy if (arch_l4_dual or final_workload) else (
+                            (arm=="C" or arch_trial in ("l5","l6","l7")) and primary_sender
                         )
-                        if arch_l4_dual:assert all("WBD_M0_ARCH_L4" in x for x in markers),markers
+                        if arch_l4_dual or final_workload:assert all("WBD_M0_ARCH_L4" in x for x in markers),markers
                         if not active:assert not markers,markers
                         elif arch_trial=="l1":assert any("direct_owned_tun_read=1" in x for x in markers),markers
                         elif arch_trial=="l3":
                             assert any("no_dispatch_thread=1" in x for x in markers) and any("client_tx_owned_read=1" in x for x in markers),markers
                             assert any("WBD_M0_ARCH_L3_STOP" in x and int(re.search(r"reads=(\d+)",x)[1])>0 for x in markers),markers
-                        elif arch_trial in ("l4","l5","l6","l7"):
+                        elif final_copy or arch_trial in ("l4","l5","l6","l7"):
                             if arch_trial in ("l5","l6","l7"):
                                 direct=[x for x in markers if "WBD_M0_ARCH_L3" in x]
                                 if not l7_l4 and (arm=="C" or arch_trial in ("l6","l7")):
@@ -679,9 +748,12 @@ def main():
                                     assert any("real_xsk_credit=1" in x for x in credit) and any("WBD_M0_ARCH_L7_STOP" in x for x in credit),markers
                                 else:assert not credit,markers
                                 assert any("actual_zerocopy=0" in x and "slots="+str(xsk_slots)+" " in x for x in markers),markers
-                            assert any("actual_zerocopy=0" in x and (not arch_l4_dual or "slots=256 " in x) for x in markers),markers
+                            assert any("actual_zerocopy=0" in x and (not both_copy or "slots=256 " in x) for x in markers),markers
                             stops=[dict(re.findall(r"(\w+)=(\d+)",x)) for x in markers if "WBD_M0_ARCH_L4_STOP " in x]
-                            assert stops and sum(int(x["published"]) for x in stops)>0 and all(x["published"]==x["completed"] and x["pending"]=="0" for x in stops),markers
+                            assert stops and all(x["published"]==x["completed"] and x["pending"]=="0" for x in stops),markers
+                            published=sum(int(x["published"]) for x in stops)
+                            if not final_workload or primary_sender:assert published>0,markers
+                            if final_workload:row.setdefault("copy_published",{})[role]=published
                         else:
                             assert any("tpacket=2" in x for x in markers),markers
                             assert any("WBD_M0_ARCH_L2_STOP" in x and int(re.search(r"copied=(\d+)",x)[1])>0 and "pending=0" in x for x in markers),markers
@@ -690,13 +762,27 @@ def main():
                         cipher_id=1 if row["record_cipher"]=="chacha20-poly1305" else 2
                         assert negotiated and all(f"cipher={cipher_id} " in x and "authenticated_TLS=1" in x and "original_Rust_M4=1" in x for x in negotiated),negotiated
                         row["actual_cipher_receipt"]=negotiated
-                    if pipeline or downlink_capacity or native_direction or udp_up or arch_mixed:
+                    if final_workload:
+                        if game:
+                            marker=f"V4_PUBLIC_GAME_FEC_APPLIED role={role} lanes={mode[4]} mode="+("fixed profile=6" if mode.endswith("fixed") else "off profile=0")
+                        elif mode=="normal":
+                            marker="V4_PUBLIC_GO_RX_POST_HANDOFF role=client mode=off" if role=="client" else "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=off "
+                        else:
+                            marker="V4_PUBLIC_FEC2_READBACK role=client mode=fixed" if role=="client" else "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=fixed profile=6 "
+                        fec_lines=[x for x in log.splitlines() if marker in x]
+                        row.setdefault("effective_fec",{})[role]=fec_lines
+                        assert fec_lines and (mode!="fixed" or any("profile=6 " in x for x in fec_lines)),(marker,log[-4000:])
+                        if game and mode.endswith("fixed") and primary_sender:
+                            parity=[int(m[1]) for x in log.splitlines() if f"V4_PUBLIC_GAME_FEC_COUNTERS role={role} " in x and (m:=re.search(r"\brsent=(\d+)",x))]
+                            assert parity and max(parity)>0,parity
+                            row["game_fec_parity_copied"]=max(parity)
+                    if pipeline or downlink_capacity or native_direction or udp_up or arch_mixed or final_workload:
                         starts=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in x]
                         stops=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in x]
                         row.setdefault("pipeline_receipts",{})[role]={"start":starts,"stop":stops}
                         selected=row["fec_pipeline"]
                         if selected:
-                            sender=not udp_up or role==("client" if direction=="up" else "server")
+                            sender=primary_sender if final_workload else (not udp_up or role==("client" if direction=="up" else "server"))
                             if sender or starts or stops:
                                 assert starts and stops and all("depth="+str(selected)+" " in x for x in starts+stops)
                             if not quality and sender:assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
@@ -731,7 +817,7 @@ def main():
                             row.setdefault("quality_window_receipts",{})[role]=[x for x in log.splitlines() if "V4_PUBLIC_AUTO_QUALITY_" in x]
                         samples=[x for x in log.splitlines() if "V4_PUBLIC_FEC2_EGRESS_DIAG " in x and "side=tx " in x]
                         row.setdefault("fec_egress_diag",{})[role]={"count":len(samples),"first":samples[:1],"last":samples[-1:]}
-                    if not udp_up:
+                    if not udp_only:
                         middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
                         assert middle
                         expected_sack=True
@@ -743,7 +829,7 @@ def main():
                             assert "ingress_first="+str(True).lower()+" " in pub
                 if outer_profile:
                     row["stage_receipts"]={role:[line for line in (d/(role+".log")).read_text().splitlines() if line.startswith(("WBD_M0_GAME_TCP_INGRESS ","M0_GAME_M4_RX_STAGE_BOUNDARY ","M0_GAME_M4_COPY_ABANDON_REASONS ","WBD_M0_TCP_INGRESS ","WBD_M0_TCP_M4_CLOCK ","WBD_M0_GAME_TCP_OWNER ","V4_PUBLIC_SHARED_TUN_STOP "))] for role in ("client","server")}
-                row["status"]="MEASURED_UDP_ACCOUNTED" if udp_up else "MEASURED_EXACT"
+                row["status"]="MEASURED_UDP_ACCOUNTED" if udp_only else "MEASURED_EXACT"
             except Exception as ex:
                 row["error"]=repr(ex)
                 import traceback
@@ -781,7 +867,7 @@ def main():
             bare.append(bare_downlink("after"))
         h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**({"bare_downlink":bare} if downlink_capacity else {})})
         if downlink_capacity:assert all(x["status"]=="MEASURED_EXACT" for x in bare),bare
-        assert len(rows)==len(order) and all(r["status"]==("MEASURED_UDP_ACCOUNTED" if udp_up else "MEASURED_EXACT") for r in rows)
+        assert len(rows)==len(order) and all(r["status"]==("MEASURED_UDP_ACCOUNTED" if udp_only else "MEASURED_EXACT") for r in rows)
         if downlink_profile:assert all(r.get("profile_record_rc")==r.get("profile_report_rc")==r.get("profile_script_rc")==0 for r in rows),"native CPU profile incomplete"
     finally:
         for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)
