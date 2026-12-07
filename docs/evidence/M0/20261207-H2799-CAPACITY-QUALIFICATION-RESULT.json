@@ -1,4 +1,5 @@
 {
+  "schema_version": 1,
   "source_sha": "114599e3f2a871049082dfb8ac58eafac9fc1b52",
   "run_id": 47777746078,
   "scope": "Same host paired fixture measurement, not universal or physical qualification. Eight H2799 and two H2800 ZIPs matched API SHA256 and passed CRC; Windows crossed TCP bytes/hash rechecked. UDP missing calculated from summary counters; not all Linux packet identities independently reconstructed.",

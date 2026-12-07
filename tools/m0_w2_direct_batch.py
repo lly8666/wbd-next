@@ -965,7 +965,9 @@ def windows():
                         if expected_arch=="w1q":row["extra_rx_exercised"]=any("WBD_M0_ARCH_WIN_RX_EXTRA" in x for x in row["architecture_receipts"])
                         if WIN_ARCH_TRACE:
                             row["udp_stage_samples"]=[x for x in s.splitlines() if x.startswith("WBD_M0_ARCH_UDP_STAGE ")]
-                            if not row["udp_stage_samples"]:row["architecture_error"]="missing sampled UDP stage"
+                            row["udp_tx_stage_samples"]=[x for x in s.splitlines() if x.startswith("WBD_M0_ARCH_UDP_TX_STAGE ")]
+                            if not row["udp_stage_samples"] and not row["udp_tx_stage_samples"]:row["architecture_error"]="missing sampled UDP stage"
+                            if WIN_ARCH_UP_PROBE and row["direction"]=="up" and not row["udp_tx_stage_samples"]:row["architecture_error"]="missing source-stage witness"
                     if WIN_P2 or WIN_ARCH and MODE=="fixed":
                         row["pipeline_start"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in l]
                         row["pipeline_stop"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]

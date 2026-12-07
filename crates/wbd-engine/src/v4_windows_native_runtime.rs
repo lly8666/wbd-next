@@ -488,12 +488,13 @@ fn stage_sources(
      counters:&Counters,ip_id:&mut u16,fixed:bool,
      split:&mut Option<NativeSplitWorker>,now_ms:u64,
      sources:&mut [[u8;MAX_IPV4];BATCH],frames:&mut SourceFrames,
-     cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,pipeline:bool,source_cap:usize,
+     cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,pipeline:bool,source_cap:usize,trace_source:bool,
  )->Result<StageWork,i32>{
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
      // No Vec, Go call, thread pool or shared registry lookup per packet.
      let mut source_len=[0usize;BATCH];
+     let mut source_sample=[None;BATCH];
      let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
      let mut count=0;
      let mut captured=0usize;
@@ -555,6 +556,9 @@ fn stage_sources(
                  }
                  if tcp.as_mut().is_some_and(|t|t.local(&sources[count][..n])){
                      tcp_consumed+=1;continue
+                 }
+                 if trace_source{
+                     source_sample[count]=sampled_udp_source(&sources[count][..n]).map(|id|(id,trace_wall_ns()));
                  }
                  source_len[count]=n;
                  count+=1;
@@ -722,6 +726,15 @@ fn stage_sources(
      counters.tx_seq.store(last_seq.wrapping_add(last_used as u32),Ordering::Release);
      let attempt_at=tcp.as_ref().map(|_|Instant::now());
      let result=batch.submit(&lens[..total]);
+     if trace_source{
+         let at=trace_wall_ns();
+         for i in 0..count{
+             if let Some((id,read_at))=source_sample[order[i]]{
+                 let slot=source_slots[i];
+                 eprintln!("WBD_M0_ARCH_UDP_TX_STAGE seq={} outer_seq={} read_wall_ns={} submit_wall_ns={} accepted={}",id,meta[slot].1,read_at,at,u8::from(slot<result.accepted_prefix));
+             }
+         }
+     }
      if result.accepted_prefix>0{
          counters.ack_sent.store(ack,Ordering::Release);
      }
@@ -1129,6 +1142,7 @@ fn stage_sources(
      let arch=std::env::var("WBD_M0_ARCH_WIN").unwrap_or_default();
      let direct_rx=arch=="w1d";
      let interleave_rx=arch=="w1q";
+     let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
      let mut extra_rx_used=false;
      let mut ip_id=1u16;
      // Genuine reverse ACK-only fallback, only when no piggybacked DATA
@@ -1332,7 +1346,7 @@ fn stage_sources(
                  if counters.stopping.load(Ordering::Acquire){return Ok(true)}
                  let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,
                      &counters,&mut ip_id,fixed,&mut split,now_ms,
-                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap)
+                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap,trace_source)
                      .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=source rc={rc}");rc})?;
                  work+=staged.tunnel;
                  direct_progress|=staged.direct>0||staged.tcp>0;
@@ -1609,11 +1623,23 @@ fn stage_sources(
  // state was updated. The RX worker performs the bounded TX notification.
  // Diagnostic-only numbered UDP echo from fixture source port 5403.
  // The triggering outer sequence is not necessarily the recovered source.
+ // Fixture-only low-frequency source witness. Timestamp after Wintun
+ // read and after existing M4 accepted-prefix return, never a wire clock.
+ fn trace_wall_ns()->u128{
+     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()
+ }
+ fn sampled_udp_source(ip:&[u8])->Option<u64>{
+     if ip.len()<36||ip[0]>>4!=4||ip[9]!=17{return None}
+     let udp=ip.get(usize::from(ip[0]&15)*4..)?;
+     if udp.len()!=136||udp[2..4]!=5403u16.to_be_bytes()||udp[16..24]!=[b'x';8]{return None}
+     let seq=u64::from_be_bytes(udp[8..16].try_into().ok()?);
+     (seq%128==0).then_some(seq)
+ }
  fn sampled_udp(ip:&[u8])->Option<u64>{
      if ip.len()<36||ip[0]>>4!=4||ip[9]!=17{return None}
      let h=usize::from(ip[0]&15)*4;
      let udp=ip.get(h..)?;
-     if udp.len()!=1008||udp[..2]!=5403u16.to_be_bytes()||udp[16..24]!=[b'x';8]{return None}
+     if !matches!(udp.len(),136|1008)||udp[..2]!=5403u16.to_be_bytes()||udp[16..24]!=[b'x';8]{return None}
      let seq=u64::from_be_bytes(udp[8..16].try_into().ok()?);
      (seq%128==0).then_some(seq)
  }

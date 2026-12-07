@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "85f3a99da8e5327f9fe6a44336b2a5c8dee19c5a",
+  "run_id": 47782088344,
+  "result": "SCOPED_MEASUREMENTS_L4_AND_W1Q_CONTINUE",
+  "artifact_verified": true,
+  "scope": "Five business ZIPs SHA256 and CRC checked independently, 20 measured arms. Windows crossed TCP byte/hash equality rechecked, UDP summary account and Stop; Linux sequence-accounted UDP receiver summary and local drop counters, no independent per-packet capture. No default promotion, physical NIC or completion-wait qualification.",
+  "linux_columns": [
+    "arm",
+    "business_mbps",
+    "combined_cpu_s_GiB",
+    "missing",
+    "sample_owd_p99_ms",
+    "host_cpu_pct",
+    "shared_tun_full",
+    "xsk_published",
+    "xsk_completed"
+  ],
+  "linux": {
+    "x86": {
+      "artifact": 16044020282,
+      "sha256": "720e467c2e4c7a7da0355a8140643dcf17cce2493097bbc273e3de96595c99c2",
+      "rows": [
+        [
+          "B",
+          259.922,
+          57.845,
+          875483,
+          259.324,
+          57.8,
+          875483,
+          0,
+          0
+        ],
+        [
+          "C",
+          346.686,
+          44.141,
+          333208,
+          249.048,
+          60.83,
+          333208,
+          4458090,
+          4458090
+        ],
+        [
+          "C",
+          342.925,
+          44.671,
+          356719,
+          252.754,
+          60.35,
+          355166,
+          4411555,
+          4411555
+        ],
+        [
+          "B",
+          258.378,
+          58.224,
+          885136,
+          253.983,
+          57.3,
+          885136,
+          0,
+          0
+        ]
+      ]
+    },
+    "arm": {
+      "artifact": 16043796528,
+      "sha256": "8ada7cafae610dd41c7428ba9c62bed8633d8b0b132c35f5535c459f5459b514",
+      "rows": [
+        [
+          "C",
+          400,
+          33.59,
+          0,
+          202.609,
+          49.46,
+          0,
+          5600676,
+          5600676
+        ],
+        [
+          "B",
+          399.391,
+          36.627,
+          3805,
+          226.006,
+          51.11,
+          3805,
+          0,
+          0
+        ],
+        [
+          "B",
+          399.18,
+          36.561,
+          5123,
+          226.768,
+          51.01,
+          5123,
+          0,
+          0
+        ],
+        [
+          "C",
+          400,
+          33.383,
+          0,
+          203.012,
+          48.72,
+          0,
+          5597980,
+          5597980
+        ]
+      ]
+    },
+    "note": "All sent 2500000, receiver socket drops zero, client TUN dropped zero, netem drops zero. All C actual COPY, pending0/full0, published total20068301==completed. One x86 C has 1553 excess missing vs Shared-TUN full, no exact cause asserted. L4 reduces service cost; no full-ring behavior exercised."
+  },
+  "windows_columns": [
+    "arm",
+    "business_mbps",
+    "win_cpu_s_GiB",
+    "combined_cpu_s_GiB",
+    "host_cpu_pct",
+    "up_relative_p99_ms",
+    "down_relative_p99_ms"
+  ],
+  "windows": {
+    "paced_up": {
+      "artifact": 16043982116,
+      "rows": [
+        [
+          "B",
+          308.353,
+          22.38,
+          59.13,
+          67.01,
+          973.158,
+          16.248
+        ],
+        [
+          "C",
+          305.704,
+          19.602,
+          55.584,
+          72.04,
+          1165.089,
+          5.702
+        ],
+        [
+          "C",
+          307.597,
+          19.673,
+          55.194,
+          65.8,
+          888.077,
+          5.468
+        ],
+        [
+          "B",
+          309.813,
+          22.529,
+          59.845,
+          67.86,
+          1233.007,
+          8.301
+        ]
+      ]
+    },
+    "paced_down": {
+      "artifact": 16043979751,
+      "rows": [
+        [
+          "B",
+          149.996,
+          21.907,
+          57.411,
+          40.47,
+          89.824,
+          10.728
+        ],
+        [
+          "C",
+          150.036,
+          18.798,
+          51.047,
+          38.19,
+          63.157,
+          -2.535
+        ],
+        [
+          "C",
+          148.893,
+          18.835,
+          53.557,
+          47.31,
+          43.735,
+          10.975
+        ],
+        [
+          "B",
+          148.89,
+          21.661,
+          57.389,
+          40.31,
+          48.591,
+          15.194
+        ]
+      ]
+    },
+    "uncapped_down": {
+      "artifact": 16042859828,
+      "rows": [
+        [
+          "B",
+          152.953,
+          32.684,
+          95.904,
+          58.48,
+          86.389,
+          12.242
+        ],
+        [
+          "C",
+          165.529,
+          26.852,
+          84.117,
+          60.21,
+          63.558,
+          4.385
+        ],
+        [
+          "C",
+          154.903,
+          25.841,
+          85.674,
+          62.14,
+          69.859,
+          8.979
+        ],
+        [
+          "B",
+          150.592,
+          32.054,
+          95.328,
+          58.85,
+          81.311,
+          10.569
+        ]
+      ]
+    },
+    "note": "All 12 crossed TCP hashes/bytes and Stop true, no UDP missing either direction, all offer qualified. Same arm relative to idle median, not absolute one-way; negative relative value is retained, not clamped. 300M paced up ~1s relative upstream delay persists; reverse direction remains low. No claim of exact queue location."
+  },
+  "decision": "L4 meaningful x86 improvement and ARM zero missing, continue server TX and independent L3+L4; W1Q clean down CPU gains, weak net against original dual and source stage witness before further owner changes."
+}

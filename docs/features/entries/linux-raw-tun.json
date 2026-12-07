@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2802 temporary L4 explicit AF_XDP COPY TX-only native batch carrier; same frozen record, existing RAW control, static fixture scope. H2799 L3 reduces CPU at 200M but increases local TUN loss at 400M; neither promoted.",
+  "summary": "H2802 L4 AF_XDP COPY batch TX candidate: x86 +33% useful UDP, ARM 400M zero missing, all CQ returned; H2804 L3+L4 and server TX qualification pending; no default promotion.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -61,7 +61,9 @@
     "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
     "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2802-XSK-PRODUCT-TX-AND-WINDOWS-DIRECTION.md",
-    "docs/evidence/M0/20261207-H2799-CAPACITY-QUALIFICATION-RESULT.json"
+    "docs/evidence/M0/20261207-H2799-CAPACITY-QUALIFICATION-RESULT.json",
+    "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2804-COMPOSE-XSK-AND-W1Q-WEAK.md"
   ],
   "verification": [
     {
@@ -159,7 +161,8 @@
     "H2408 Normal OFF/Fixed/Auto 冷TLS最终ACK、Detach迟到报文及冷超时修复已进main；当前源码原生回归待验，未更改已有认证身份、NAT路由或稳态数据面。",
     "H2590 changes Linux default TUN fq fixed rate to off; new-source all-carrier qualification pending.",
     "H2721 original authenticated FEC positive partial requires existing fresh same-scope observation rather than permanent FD invalidation; actual MTU/device/route errors and Normal/off/Game rules unchanged, runtime qualification pending.",
-    "H2800 native veth AF_XDP COPY functional only; explicit zero-copy unsupported on veth, physical NIC and completion wait not qualified. H2802 L4 batch TX WIP; no CLI/GUI/default changes, no L3 coupling."
+    "H2800 native veth AF_XDP COPY functional only; explicit zero-copy unsupported on veth, physical NIC and completion wait not qualified. H2802 L4 batch TX WIP; no CLI/GUI/default changes, no L3 coupling.",
+    "H2802 isolated veth COPY, no full-ring wait, no physical zero-copy or route generalization; L5 is composition only."
   ],
   "promotion": null
 }
