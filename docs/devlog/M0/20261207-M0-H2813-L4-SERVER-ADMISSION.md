@@ -1,0 +1,11 @@
+# H2813 — L4 × W1Q: server sender admission against actual XSK credit
+
+H2812 run 47833040017, tested SOURCE debc67351a5b8d4249f0a2a59ad3f602da25c543: independently matched original ZIP API SHA256 and CRC for joint 16068211470, native x86 16067915767 and native ARM 16067355800; each summary matched case JSON. Crossed TCP bytes/hash/EOF, UDP sequence accounting and actual COPY/Stop receipts checked across all 16 exact TCP arms. H2811 joint pre-business failure retained.
+
+Joint clean Fixed P2 Windows/WSL mixed down, same toolchain/host: RAW/dual 213.01 Mbps and zero UDP missing, RAW/W1Q 234.68 and zero, L4/dual 308.53 and 65, L4/W1Q 343.78 and 10. All missing in downstream direction. In cases 2/3/4/5, server XSK short submissions = M4 backpressure events = 4061/1335/860/2464. Windows XDP driver drop/truncated and server Shared-TUN full drops zero; TX completed == published and pending zero at Stop. This is a verified sender backpressure point, not packet-level attribution for every missing datagram. The server seals fresh work before learning XSK capacity: the existing pre-seal real-credit path is client-only. The earlier client-side L7 pressure result does not qualify server admission.
+
+Exact one-variable intervention: enable the existing opt-in L7 credit path for the server TX owner. Four same-host arms L4/W1Q **B/C/C/B**, unchanged Windows W1Q executable/config, same Linux binary, same unshaped Fixed P2 workload, UDP offer, XSK COPY slots and owner, EDT off. B has original admission; C uses current ring slots and completed UMEM frames to cap existing M1/M4 turns before sealing. Verify actual credit and COPY receipts, exact identity, delivered bytes/hash/EOF, UDP loss/tail, M4 pressure, combined unit CPU and owner Stop. No speculative queue, fallback, retry, controller or timer added. Do not infer normal/weak/physical qualification or promote defaults. No external contract, TCP-like, TLS-like, outer HOL, existing TLS 1.3 establishment, MTU or FEC algorithm changes.
+
+```feature-impact
+{"kind":"updated","ids":["linux-raw-tun"],"reason":"Compare existing actual XSK credit at the scoped L4 server sender against the same L4/W1Q baseline; no default or wire change."}
+```

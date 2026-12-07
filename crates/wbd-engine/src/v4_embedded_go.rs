@@ -8982,8 +8982,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut direct_buffers:[Vec<u8>;4]=std::array::from_fn(|_|if direct_tun.is_some(){vec![0;M0_TUN_IPV4_MAX]}else{Vec::new()});
             let mut direct_loans=Vec::<crate::memory::UniqueBuffer>::with_capacity(if direct_tun.is_some(){4}else{0});
             let mut direct_raw_blocked=false;
-            // L7 carrier credit is independent of L3 direct TUN ownership.
-            let xsk_credit_enabled=dual_tcp&&!tx_server_side&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
+            // Each L4 sender has one TX owner. Apply the existing opt-in
+            // credit before M1/FEC admission on server downlink as on client uplink.
+            let xsk_credit_enabled=dual_tcp&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut credit_limited=0u64;let mut credit_zero=0u64;let mut credit_ring_wait=0u64;let mut credit_cq_wait=0u64;let mut credit_source_limited=0u64;let mut credit_min=32usize;
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7 active=1 real_xsk_credit=1");}
             let direct_ready_first=direct_tun.is_some()&&std::env::var_os("WBD_M0_ARCH_L6").as_deref()==Some(std::ffi::OsStr::new("1"));
@@ -9138,7 +9139,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }
                     }
                 }
-                // The client TX worker is the only publisher on this XSK.
+                // This TX worker is the only publisher on its XSK.
                 // Kernel completion can only increase these seats before
                 // this same owner's M4 turn. A route reopen has fresh seats.
                 let (carrier_slots,credit_fd)=if xsk_credit_enabled&&native_tcp_owner.is_some(){
