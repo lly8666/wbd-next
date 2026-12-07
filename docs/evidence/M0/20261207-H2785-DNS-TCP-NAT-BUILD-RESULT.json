@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "195ad737199456f8f5a660c3fb1706873e8123a2",
+  "result": "BUILD_PASS",
+  "run_id": 47735510681,
+  "job_id": 146354496151,
+  "artifact": {
+    "id": 16024470316,
+    "sha256": "1f7265f9035b9d1f47ee82e72996c5e609293895a03dc120cba20abebebf0b43",
+    "exe_sha256": "5e8ae720a088f5979ee7f86f61441e7e0efa54c81419866b2650f6e003d64196",
+    "dll_sha256": "b2cd755a6aaaa039d7ec60d5c5a57303eaac95c9edf766ca31200d297e81b7d7"
+  },
+  "scope": "Actual original Go build, native Windows tests including DNS NAT 3/3, actor5/5, shared Rust TCP394/394 and other selected tests, ISA-L release DLL. ZIP CRC and two manifests/source/binary SHA256 independently checked. Business NOT_RUN at this source until H2786.",
+  "maintenance": {
+    "run_id": 47735510682,
+    "result": "PASS"
+  },
+  "governance": {
+    "source": 47735510781,
+    "result": "PASS",
+    "cursor_run_id": 47735599975,
+    "cursor_result": "FAIL",
+    "reason": "structure.json BLOCKED: unbounded context_refs; feature-check PASS"
+  }
+}
