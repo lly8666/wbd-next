@@ -1,4 +1,4 @@
-"""Fixture-only one-way UDP offered-load probe. No echo, TCP or product changes."""
+"""Fixture-only one-way UDP offered-load probe in either direction. No echo, TCP or product changes."""
 import json, os, pathlib, socket, struct, sys, time
 
 SIZE=1200
@@ -15,6 +15,9 @@ def send(host,local):
         s.settimeout(2)
         s.bind((local,0))
         s.connect((host,PORT))
+        return send_connected(s,host)
+
+def send_connected(s,host):
         packet=bytearray(b"\0"*8+PADDING)
         count=0
         error=None
@@ -47,6 +50,9 @@ def receive(host):
         s.bind((host,PORT))
         s.settimeout(1)
         print("UDP_READY",flush=True)
+        return receive_bound(s,host)
+
+def receive_bound(s,host):
         seen=bytearray(COUNT)
         buf=bytearray(SIZE+1)
         unique=duplicates=bad=outside=0
@@ -86,6 +92,31 @@ def receive(host):
                 "socket_drops":drops,"app_cpu_s":time.process_time()-cpu,
                 "receive_span_s":None if first is None else last-first}
 
+# The download origin learns the real routed peer from one UDP request.
+# No reverse business stream or TCP connection participates in the sample.
+REQUEST=b"H2792-UDP-DOWN"
+
+def send_after_request(host):
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
+        s.bind((host,PORT))
+        s.settimeout(100)
+        print("UDP_READY",flush=True)
+        request,peer=s.recvfrom(64)
+        assert request==REQUEST
+        s.connect(peer)
+        s.settimeout(2)
+        return send_connected(s,host)
+
+def receive_from_origin(host,local):
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
+        s.bind((local,0))
+        s.connect((host,PORT))
+        s.settimeout(1)
+        s.send(REQUEST)
+        return receive_bound(s,host)
+
 def account(a,b):
     assert a["kind"]=="udp-up-sender" and b["kind"]=="udp-up-receiver"
     assert a["size"]==b["size"]==SIZE and a["seconds"]==SECONDS
@@ -102,5 +133,10 @@ def account(a,b):
             "receiver_app_qualified":b["socket_drops"]==0}
 
 if __name__=="__main__":
-    result=receive(sys.argv[2]) if sys.argv[1]=="receiver" else send(sys.argv[2],sys.argv[3])
+    op=sys.argv[1]
+    if op=="receiver":result=receive(sys.argv[2])
+    elif op=="sender":result=send(sys.argv[2],sys.argv[3])
+    elif op=="download-origin":result=send_after_request(sys.argv[2])
+    elif op=="download-client":result=receive_from_origin(sys.argv[2],sys.argv[3])
+    else:raise ValueError(op)
     print(json.dumps(result),flush=True)

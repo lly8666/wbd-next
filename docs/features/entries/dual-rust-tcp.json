@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Old Linux splice and Windows FakeIP/relay/NAT retired with scoped qualification. H2787 native Linux Fixed down389.66/up370.66Mbps. H2789 delay placement negative. H2790 old A RX failed, new B NOT_RUN. H2791 user-prioritized Win/Linux pure UDP uplink comparison pending; W3/physical and H2781 rare loss root cause open.",
+  "summary": "Linux splice and Windows FakeIP/relay/NAT retired with scoped qualification. H2791 pure UDP Fixed up Win399.91/Linux311.16M, Linux 554733 Shared-TUN full drops; Linux fixture INCOMPLETE. H2792 frozen UDP direction/Normal-vs-Fixed contrasts pending. W3/physical and rare H2781 loss open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -73,7 +73,9 @@
     "docs/evidence/M0/20261207-H2789-DIRECTION-PLACEMENT-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2790-W3-FINAL-250-PAIR.md",
     "docs/evidence/M0/20261207-H2790-W3-250-OLD-A-FAIL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2791-WINDOWS-UPLINK-SENDER-DISCRIMINATION.md"
+    "docs/devlog/M0/20261207-M0-H2791-WINDOWS-UPLINK-SENDER-DISCRIMINATION.md",
+    "docs/evidence/M0/20261207-H2791-UDP-UP-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2792-ARCHITECTURE-DIRECTION-DISCRIMINATION.md"
   ],
   "verification": [
     {

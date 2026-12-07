@@ -27,8 +27,8 @@ DOWNLINK_HEADROOM=os.environ.get("WBD_W3_DOWNLINK_HEADROOM")=="1"
 DIRECTION_BOUNDARY=os.environ.get("WBD_W3_DIRECTION_BOUNDARY")=="1"
 DIRECTION_PLACEMENT=os.environ.get("WBD_W3_DIRECTION_PLACEMENT")=="1"
 UDP_UP=os.environ.get("WBD_W3_UDP_UP")=="1"
-from m0_udp_up_capacity import send as udp_up_send, account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
-DIRECTION_CASES=(("up",400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
+from m0_udp_up_capacity import send as udp_up_send, receive_from_origin as udp_down_receive, account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
+DIRECTION_CASES=((os.environ["WBD_W3_SAT_DIRECTION"],400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
 PLACEMENT_DELAYS=((200,200),(1,399),(1,399),(200,200))
 def case_direction(i):return DIRECTION_CASES[i][0] if DIRECTION_BOUNDARY else (SAT_DIRECTION or ("up" if i==0 else "down"))
 HEADROOM_SIZE=1200
@@ -286,7 +286,7 @@ def guest():
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
             if UDP_UP:
-                b.spawn(key,b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_udp_up_capacity.py","receiver",host],b.folder)
+                b.spawn(key,b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_udp_up_capacity.py","receiver" if case_direction(i)=="up" else "download-origin",host],b.folder)
                 b.waitmark(key,"UDP_READY")
                 continue
             b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+case_direction(i),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
@@ -510,9 +510,12 @@ def evaluate(row,peers,physical):
         return len(data["dns"])==2*len(NAMES) and all(x["exact"] and any(matches(x,p) for p in dns) for x in data["dns"]) and len(data["echoes"])==2*sum(len(ips) for ips in NAMES.values()) and echoes(data["echoes"])
     if SATURATE:
         if UDP_UP:
-            a=data["udp_up"];b=next(p for p in peers if p.get("kind")=="udp-up-receiver")
+            up=row["direction"]=="up"
+            a,b=(data["udp_up"],next(p for p in peers if p.get("kind")=="udp-up-receiver")) if up else (next(p for p in peers if p.get("kind")=="udp-up-sender"),data["udp_up"])
+            row["udp_sender"]=a;row["udp_receiver"]=b
             row["udp_up"]=udp_up_account(a,b)
-            return b["peer"][0]!=physical and row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0 and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"} and all(q["drops"]==0 for q in row["netem_delta"].values()) and row["netem_delta"]["ifbwlm0"]["packets"]>0
+            route_peer=b["peer"][0] if up else b["peer"][0]==TUNNEL and a["local"][0]
+            return bool(route_peer) and route_peer!=physical and row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0 and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"} and all(q["drops"]==0 for q in row["netem_delta"].values()) and row["netem_delta"]["ifbwlm0" if up else "eth0"]["packets"]>0
         if DOWNLINK_HEADROOM and row["arm"]=="C":
             u=data.get("headroom");offered=next((p for p in peers if p.get("kind")=="udp-headroom"),None)
             row["headroom_origin"]=offered
@@ -565,7 +568,7 @@ def evaluate(row,peers,physical):
     return bool(ok and direct and all(p.get("peer")==physical for p in direct) and all(p.get("peer")!=physical for p in tunnel))
 def windows():
     if DIRECTION_PLACEMENT:assert DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and not WEAK_MATRIX and not ROTATION_STRESS
-    if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE=="fixed" and not WEAK_MATRIX and not ROTATION_STRESS
+    if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
@@ -611,7 +614,7 @@ def windows():
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             if DIRECTION_BOUNDARY:row["added_rtt_ms"]=DIRECTION_CASES[i][1]
-            if UDP_UP:row.update(seconds=UDP_SECONDS,rate_mbps=400,protocol="udp-up",payload_size=UDP_SIZE)
+            if UDP_UP:row.update(seconds=UDP_SECONDS,rate_mbps=400,protocol="udp-"+row["direction"],payload_size=UDP_SIZE)
             delays=dict(zip(("eth0","ifbwlm0"),PLACEMENT_DELAYS[i] if DIRECTION_PLACEMENT else (200,200)))
             if DIRECTION_PLACEMENT:row["shape_delays_ms"]=delays
             unshaped=DIRECTION_BOUNDARY and row["added_rtt_ms"]==0
@@ -745,7 +748,7 @@ def windows():
                 if SATURATE:row["server_cpu_before"]=h.control("server","/cpu")
                 row["start"]=time.monotonic();appcpu=time.process_time()
                 if UDP_UP:
-                    row["business"]={"udp_up":udp_up_send(TUNNEL,local)}
+                    row["business"]={"udp_up":udp_up_send(TUNNEL,local) if row["direction"]=="up" else udp_down_receive(TUNNEL,local)}
                     row["peer_drain"]=h.control("server","/drain")
                     assert row["peer_drain"]["receipt_present"],row["peer_drain"]
                 elif ROTATION_STRESS:
@@ -932,10 +935,12 @@ def windows():
                             depth=row["pipeline_depth"]
                             for side in (row,row["server"]):
                                 starts=side.get("pipeline_start",[]);stops=side.get("pipeline_stop",[])
+                                sender=not UDP_UP or (side is row)==(row["direction"]=="up")
                                 if depth==2:
-                                    assert any("depth=2 " in l for l in starts),starts
-                                    assert any("depth=2 " in l for l in stops),stops
-                                    if not UDP_UP or side is row:
+                                    if sender or starts or stops:
+                                        assert any("depth=2 " in l for l in starts),starts
+                                        assert any("depth=2 " in l for l in stops),stops
+                                    if sender:
                                         assert any("depth=2 " in l and int(re.search(r"source_copied=(\d+)",l)[1])>0 and int(re.search(r"repair_copied=(\d+)",l)[1])>0 and int(re.search(r"mixed_turns=(\d+)",l)[1])>0 for l in stops),stops
                                 else:assert not starts and not stops,(starts,stops)
                         if WIN_P2_GRADE:
@@ -948,7 +953,7 @@ def windows():
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_UDP_ACCOUNTED" if UDP_UP else "MEASURED_EXACT"
                         if UDP_UP and row.get("udp_up"):
                             delivered=row["udp_up"]["received"]*UDP_SIZE
-                            row["up_mbps"]=row["udp_up"]["delivered_mbps"]
+                            row[row["direction"]+"_mbps"]=row["udp_up"]["delivered_mbps"]
                             if delivered and row.get("product_cpu_s") is not None and row.get("server_product_cpu_s") is not None:
                                 row["product_cpu_s_per_gib"]=row["product_cpu_s"]/(delivered/2**30)
                                 row["combined_cpu_s_per_gib"]=(row["product_cpu_s"]+row["server_product_cpu_s"])/(delivered/2**30)

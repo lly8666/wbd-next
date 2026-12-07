@@ -93,7 +93,7 @@ def main():
     from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
     udp_up=os.environ.get("DUAL_MATRIX_UDP_UP")=="1"
     if udp_up:
-        assert platform and not rotation and not loss and mode=="fixed" and direction=="up"
+        assert platform and not rotation and not loss and mode in ("fixed","normal") and direction in ("up","down")
         seconds=UDP_SECONDS
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
     udp_identity=os.environ.get("DUAL_GAME4_UDP_IDENTITY")=="1"
@@ -274,8 +274,8 @@ def main():
             assert identity["source_sha"]==expected
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
-            if native_direction or udp_up:row.update(added_rtt_ms=400,streams=1,fec_pipeline=2)
-            if udp_up:row.update(protocol="udp-up",payload_size=UDP_SIZE,rate_mbps=400)
+            if native_direction or udp_up:row.update(added_rtt_ms=400,streams=1,fec_pipeline=2 if mode=="fixed" else 0)
+            if udp_up:row.update(protocol="udp-"+direction,payload_size=UDP_SIZE,rate_mbps=400)
             if downlink_capacity:
                 row.update(capacity_case=f"{mode}-{2*delay_ms}ms-{streams}flow",added_rtt_ms=2*delay_ms,streams=streams,fec_pipeline=2 if mode=="fixed" else 0)
             if downlink_cipher:
@@ -333,7 +333,7 @@ def main():
                 script=pathlib.Path(__file__).resolve()
                 if udp_up:
                     udp_script=script.with_name("m0_udp_up_capacity.py")
-                    origin=h.spawn(h.T,d/"origin.log",sys.executable,udp_script,"receiver",HOST)
+                    origin=h.spawn(h.T,d/"origin.log",sys.executable,udp_script,"receiver" if direction=="up" else "download-origin",HOST)
                     h.until(origin,lambda:"UDP_READY" in (d/"origin.log").read_text())
                 else:
                     origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds,streams)
@@ -406,7 +406,7 @@ def main():
                     damage_worker=threading.Thread(target=dynamic_damage,name="fixture-auto-dynamic")
                     damage_worker.start()
                 if blackout_worker is not None:blackout_worker.start()
-                app=h.spawn(h.C,d/"app.log",sys.executable,udp_script,"sender",HOST,"0.0.0.0") if udp_up else h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
+                app=h.spawn(h.C,d/"app.log",sys.executable,udp_script,"sender" if direction=="up" else "download-client",HOST,"0.0.0.0") if udp_up else h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
                 if downlink_profile:
                     # Diagnostic-only sampling of the running original server.
                     # Start 20s into the existing application, sample for 45s.
@@ -487,13 +487,13 @@ def main():
                             if ("tx_sha256" in value and "rx_sha256" in value) or (downlink_capacity and streams>1 and "flows" in value):return value
                     raise RuntimeError("missing business JSON: "+str(path))
                 if udp_up:
-                    a=json.loads((d/"app.log").read_text().splitlines()[-1])
-                    b=json.loads((d/"origin.log").read_text().splitlines()[-1])
+                    a=json.loads((d/("app.log" if direction=="up" else "origin.log")).read_text().splitlines()[-1])
+                    b=json.loads((d/("origin.log" if direction=="up" else "app.log")).read_text().splitlines()[-1])
                     row["udp_sender"]=a;row["udp_receiver"]=b
                     row["udp_up"]=udp_up_account(a,b)
                     assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
-                    row["up_mbps"]=row["udp_up"]["delivered_mbps"]
-                    row["business_mbps"]=row["up_mbps"]
+                    row[direction+"_mbps"]=row["udp_up"]["delivered_mbps"]
+                    row["business_mbps"]=row[direction+"_mbps"]
                     delivered=b["received"]*UDP_SIZE
                     row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(delivered/2**30)
                     row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
@@ -551,12 +551,16 @@ def main():
                         row.setdefault("pipeline_receipts",{})[role]={"start":starts,"stop":stops}
                         selected=row["fec_pipeline"]
                         if selected:
-                            assert starts and stops and all("depth="+str(selected)+" " in x for x in starts+stops)
-                            if not quality and (not udp_up or role=="client"):assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
+                            sender=not udp_up or role==("client" if direction=="up" else "server")
+                            if sender or starts or stops:
+                                assert starts and stops and all("depth="+str(selected)+" " in x for x in starts+stops)
+                            if not quality and sender:assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
                             if downlink_capacity or native_direction or udp_up:
                                 marker="V4_PUBLIC_FEC2_READBACK" if role=="client" else "V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"
                                 readbacks=[x for x in log.splitlines() if marker in x]
-                                assert readbacks and all("profile=6 " in x and "applied=1" in x for x in readbacks),readbacks
+                                assert readbacks and all("profile=6 " in x and ("applied=1" in x or (udp_up and not sender and "applied=0" in x)) for x in readbacks),readbacks
+                                if udp_up and not sender:
+                                    assert "V4_PUBLIC_FEC2_RX_CAP " in log
                         else:assert not starts and not stops
                     if quality:
                         row.setdefault("fec_stop_receipts",{})[role]=[x for x in log.splitlines() if any(k in x for k in ("FEC2_TX","FEC_TX","V4_PUBLIC_SHARED_TUN_STOP","V4_PUBLIC_FEC2_FAILURE","V4_PUBLIC_FEC2_RX_CAP","V4_PUBLIC_RAW_TX_PRESSURE_BOUNDED_ADAPT","WBD_M0_RAW_RX_PACKET_STATS","WBD_M0_TCP_M4_CLOCK","V4_PUBLIC_FEC2_READBACK","V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"))]
