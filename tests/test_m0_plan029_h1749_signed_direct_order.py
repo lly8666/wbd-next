@@ -18,9 +18,12 @@ class NativeDirectOrder(unittest.TestCase):
         self.assertIn('payload_sha256_matches_if_full',guest)
         self.assertIn('raise\n',guest)
         self.assertIn('PLAN029_H1762_PHYSICAL_TCP_FIN_RECEIVED',guest)
-        self.assertIn('pub fn half_close_state(&self)->[bool;4]',platform)
-        self.assertIn('assert_eq!(relay.half_close_state(),[true,true,true,true]',platform)
-        # Historic two-kernel-leg parser remains, but its product actor was retired.
+        # H2782 retired the old two-kernel relay itself; historical fixture
+        # receipts stay exact, while current business TCP uses the Rust core.
+        self.assertNotIn('struct TcpDirectRelay',platform)
+        self.assertNotIn('pub fn half_close_state(&self)->[bool;4]',platform)
+        self.assertIn('pub struct PhysicalTcpSocket',platform)
+        self.assertIn('pub struct SocketReadiness',platform)
         self.assertNotIn('PLAN029_H1906_TCP_FIN_FINAL',actor)
         self.assertIn('DirectTcpNat::new_dns(',actor)
 

@@ -28,9 +28,9 @@ class Plan029BRealIPv6(unittest.TestCase):
         # existing wait/break semantics: IPv6 NEVER reaches IPv4 decode.
         parts={
             "udp":"Ok(ReadResult::Skipped|ReadResult::SkippedIpv6|ReadResult::NoPacket|ReadResult::EndOfStream)=>{",
-            "tcp":"Ok(ReadResult::NoPacket|ReadResult::Skipped|ReadResult::SkippedIpv6|ReadResult::EndOfStream)=>break,",
         }
         self.assertFalse((ROOT/"crates/wbd-engine/src/v4_windows_plan029_dns_gate.rs").exists())
+        self.assertFalse((ROOT/"crates/wbd-engine/src/v4_windows_plan029_tcp_gate.rs").exists())
         for name,arm in parts.items():
             with self.subTest(name=name):
                 file=ROOT/("crates/wbd-engine/src/v4_windows_plan029_"+name+"_gate.rs")
