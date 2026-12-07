@@ -7156,7 +7156,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     jumbo_read:&mut [u8],jumbo_queue:&mut VecDeque<Vec<u8>>,
     active_jumbo:&mut Option<PendingOriginalJumbo>,
     native_m4_clock:bool,native_clock_receipts:&mut Vec<NativeM4Clock>,
-    native_edt_owner:Option<&NativeTcpOwner>,native_edt_mode:u8,
+    native_edt_owner:Option<&NativeTcpOwner>,native_edt_mode:u8,carrier_slots:usize,
     #[cfg(feature="fec2_product_record")]
     ingress:&LoopCounts,
     #[cfg(feature="fec2_product_record")]
@@ -7205,6 +7205,15 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }else{32};
         #[cfg(not(feature="fec2_product_record"))]
         let read_cap:usize=32;
+        #[cfg(feature="fec2_product_record")]
+        let read_cap=if carrier_slots<32&&fec_ingress_on{
+            let slots=carrier_slots.saturating_sub(1);
+            if let Some(st)=e.fec2_live_tx.as_ref().filter(|st|st.pipeline_has_work()){
+                read_cap.min(st.pipeline_source_cap_for_slots(slots).max(1)).min(carrier_slots)
+            }else{read_cap.min(slots.max(1)).min(carrier_slots)}
+        }else{read_cap.min(carrier_slots)};
+        #[cfg(not(feature="fec2_product_record"))]
+        let read_cap=read_cap.min(carrier_slots);
         (e.generation,defer_route,read_cap)
     };
     if defer_route{
@@ -7491,7 +7500,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         let quota=e.fec2_live_tx.as_mut().map_or(0,|s|s.pipeline_source_quota());
                         // Reserve every remaining fresh source in this SAME
                         // ready turn, plus the original M2 feedback slot.
-                        let slots=32usize.saturating_sub(accepted+turn_sources-_source_index-1);
+                        let slots=carrier_slots.saturating_sub(accepted+turn_sources-_source_index-1);
                         if quota!=0&&slots>1{
                             let before=e.fec2_staged_pns.len();
                             if original_fixed_stage_due(e,budget,loop_now(),slots,Some(quota)).is_err(){failed=true}
@@ -7582,7 +7591,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             }
             let source=&slab.writable()[14..14+n];
             let staged=match stage_bounded_original_link(
-                &mut e.arena,source,frame_mtu,id,32usize.saturating_sub(accepted)
+                &mut e.arena,source,frame_mtu,id,carrier_slots.saturating_sub(accepted)
             ){
                 Ok(all)=>all,
                 Err(_)=>{failed=true;continue}
@@ -7612,7 +7621,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
             let before=e.fec2_staged_pns.len();
             if original_fixed_stage_due(e,budget,loop_now(),
-                32usize.saturating_sub(accepted),None).is_err(){
+                carrier_slots.saturating_sub(accepted),None).is_err(){
                 failed=true
             }
             accepted+=e.fec2_staged_pns.len().saturating_sub(before);
@@ -7639,7 +7648,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 }
             }
         }
-        if accepted<32{
+        if accepted<carrier_slots{
             if let Some(plan)=active_jumbo.as_mut(){
                 // Route invalidation, generation change or MTU shrink is
                 // terminal for an already-issued logical LINK packet.
@@ -7649,7 +7658,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     failed=true;active_jumbo.take();
                 }else{
                     match plan.stage_turn(
-                        &mut e.arena,frame_mtu,32usize.saturating_sub(accepted)
+                        &mut e.arena,frame_mtu,carrier_slots.saturating_sub(accepted)
                     ){
                         Ok(staged)=>{
                             jumbo_staged=!staged.is_empty();
@@ -7671,7 +7680,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             }
         }
         #[cfg(feature="fec2_product_record")]
-        if accepted<32{
+        if accepted<carrier_slots{
             match stage_original_reverse_feedback(e,loop_now()){
                 Ok(true)=>accepted+=1,
                 Ok(false)=>{},
@@ -8973,6 +8982,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut direct_buffers:[Vec<u8>;4]=std::array::from_fn(|_|if direct_tun.is_some(){vec![0;M0_TUN_IPV4_MAX]}else{Vec::new()});
             let mut direct_loans=Vec::<crate::memory::UniqueBuffer>::with_capacity(if direct_tun.is_some(){4}else{0});
             let mut direct_raw_blocked=false;
+            let direct_xsk_credit=direct_tun.is_some()&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut credit_limited=0u64;let mut credit_zero=0u64;let mut credit_ring_wait=0u64;let mut credit_cq_wait=0u64;let mut credit_source_limited=0u64;let mut credit_min=32usize;
+            if direct_xsk_credit{eprintln!("WBD_M0_ARCH_L7 active=1 real_xsk_credit=1");}
             let direct_ready_first=direct_tun.is_some()&&std::env::var_os("WBD_M0_ARCH_L6").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut direct_with_output=0u64;
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6 active=1 first_ready_source_quantum=4");}
@@ -9125,12 +9137,28 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }
                     }
                 }
+                // The client TX worker is the only publisher on this XSK.
+                // Kernel completion can only increase these seats before
+                // this same owner's M4 turn. A route reopen has fresh seats.
+                let (carrier_slots,credit_fd)=if direct_xsk_credit&&native_tcp_owner.is_some(){
+                    let raw=tx_cell.lock().ok().and_then(|e|e.raw_tx.as_ref().cloned());
+                    let Some(raw)=raw else{stats.tx_error.fetch_add(1,Ordering::Relaxed);break};
+                    let (credit,fd)=match raw.xsk_owner_credit(){
+                        Ok(v)=>v,Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
+                    };
+                    let seats=credit.min(32);
+                    credit_min=credit_min.min(seats);
+                    credit_limited+=u64::from(seats<32);
+                    credit_zero+=u64::from(seats==0);
+                    direct_raw_blocked=seats==0;
+                    (seats,fd)
+                }else{(32,None)};
                 let mut tcp_input_exhausted=false;
                 let mut direct_empty=false;
                 let mut direct_can_wait=true;
                 // RAW has no exact descriptor credit. Only an actual
                 // previous M4 EAGAIN invokes this real writable readback.
-                let blocked_raw=if direct_tun.is_some()&&direct_raw_blocked{
+                let blocked_raw=if direct_tun.is_some()&&direct_raw_blocked&&!direct_xsk_credit{
                     let raw=tx_cell.lock().ok().and_then(|e|e.raw_tx.as_ref().cloned());
                     match raw{
                         Some(raw) if raw.tx_is_writable().unwrap_or(false)=>{direct_raw_blocked=false;None},
@@ -9147,7 +9175,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let mut input_empty=false;
                     let mut native_service_done=false;
                     loop {
-                        if tx_pending.len()+jumbo_queue.len()>=32 ||
+                        if tx_pending.len()+jumbo_queue.len()>=carrier_slots ||
                             jumbo_queue.len()>=M0_MAX_PENDING_JUMBO{break}
                         // Existing owner queue only. Give already-ready ingress a
                         // bounded chance before staging more generated output.
@@ -9312,6 +9340,16 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                         let floor=if e.rx_feedback.is_some()&&e.fixed_pending.is_none()&&e.fixed_applied.is_none(){M0_NORMAL_FEEDBACK_SLAB_RESERVE}else{0};
                                         #[cfg(not(feature="fec2_product_record"))]
                                         let floor=0;
+                                        #[cfg(feature="fec2_product_record")]
+                                        let quota=if carrier_slots<32&&fec_ingress_on{
+                                            let slots=carrier_slots.saturating_sub(1);
+                                            if let Some(st)=e.fec2_live_tx.as_ref().filter(|st|st.pipeline_has_work()){
+                                                quota.min(st.pipeline_source_cap_for_slots(slots).max(1)).min(carrier_slots)
+                                            }else{quota.min(slots.max(1)).min(carrier_slots)}
+                                        }else{quota.min(carrier_slots)};
+                                        #[cfg(not(feature="fec2_product_record"))]
+                                        let quota=quota.min(carrier_slots);
+                                        if carrier_slots<32&&max.min(quota.saturating_sub(tx_pending.len()+jumbo_queue.len()))<max{credit_source_limited+=1;}
                                         if !defer{
                                             for _ in 0..max.min(quota.saturating_sub(tx_pending.len()+jumbo_queue.len())){
                                                 match e.arena.allocate_preserving(floor){Ok(s)=>direct_loans.push(s),Err(_)=>break}
@@ -9521,6 +9559,21 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     stop_tx.store(true,Ordering::Release);
                     break
                 }
+                if carrier_slots==0{
+                    // Actual zero credit only. A full TX ring can use the
+                    // real XSK fd; if only CQ is outstanding, POLLOUT is
+                    // not a completion event. Reuse the existing bounded
+                    // owner service wait (no new idle periodic wake).
+                    if credit_fd.is_some(){credit_ring_wait+=1}else{credit_cq_wait+=1}
+                    let wait=Duration::from_millis(1);
+                    if let Some(owner)=native_tcp_owner.as_mut().filter(|_|tcp_out.len()<64){
+                        match owner.service_with_input(wait,credit_fd.map(|fd|(fd,4))){
+                            Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                            Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
+                        }
+                    }else{thread::sleep(wait);}
+                    continue
+                }
                 if !tun_ready && active_jumbo.is_none() &&
                     jumbo_queue.is_empty()&&!fec_due&&!feedback_due{
                     #[cfg(feature="fec2_product_record")]
@@ -9580,7 +9633,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     &mut tx_records,&mut tx_presentations,
                     &mut tx_actual_firstsend,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,
                     native_m4_clock,&mut native_clock_receipts,
-                    if native_edt{native_tcp_owner.as_ref()}else{None},native_edt_mode,
+                    if native_edt{native_tcp_owner.as_ref()}else{None},native_edt_mode,carrier_slots,
                     #[cfg(feature="fec2_product_record")]
                     &stats,
                     #[cfg(feature="fec2_product_record")]
@@ -9633,7 +9686,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             // H2779 server Fixed/Auto uses the cold capacity
                             // instead of losing records before eight EAGAINs.
                             #[cfg(feature="fec2_product_record")]
-                            if client_fec_sndbuf_adapt && !owned_sndbuf_attempted {
+                            if client_fec_sndbuf_adapt && !owned_sndbuf_attempted && !direct_xsk_credit {
                                 confirmed_eagain_streak=confirmed_eagain_streak.saturating_add(1);
                                 if confirmed_eagain_streak>=8{
                                     owned_sndbuf_attempted=true;
@@ -9711,6 +9764,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             active_jumbo.take();
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
+            if direct_xsk_credit{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
             if dual_tcp{
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_edt{eprintln!("WBD_M0_TCP_EDT timed_copied={} max_delay_ns={} mode={} planned_copied={} group_heads={} max_group={}",edt_copied,edt_max_delay_ns,native_edt_mode,edt_planned,edt_group_heads,edt_group_max);}

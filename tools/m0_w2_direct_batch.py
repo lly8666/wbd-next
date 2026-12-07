@@ -638,7 +638,7 @@ def windows():
     import m0_winxdp_pressure_client as h
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
     if WIN_ARCH_SAME:
-        assert WIN_ARCH in ("w1","w1d","w1q") and WIN_READY and PAIR_REPEAT and SATURATE
+        assert WIN_ARCH in ("w1","w1d","w1q","w3") and WIN_READY and PAIR_REPEAT and SATURATE
         base,candidate=(h.read(root/"carrier-ab"/arm/"identity.json") for arm in ("B","C"))
         assert all(base[k]==candidate[k] for k in ("source_sha","exe","dll","features","lab","carrier")),(base,candidate)
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]

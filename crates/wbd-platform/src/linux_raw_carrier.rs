@@ -325,7 +325,7 @@ impl Drop for XskMapping{fn drop(&mut self){unsafe{munmap(self.base.as_ptr().cas
 struct XskTx{
     // Close the socket before unmapping registered UMEM.
     fd:OwnedFd, tx:XskMapping,cq:XskMapping,umem:XskMapping,
-    to:XskOffset,co:XskOffset,producer:u32,cq_consumer:u32,
+    to:XskOffset,co:XskOffset,producer:u32,cq_consumer:u32,count:usize,
     free:Vec<u64>,eth:[u8;14],peer:Ipv4Addr,
     published:u64,completed:u64,full:u64,kicks:u64,
 }
@@ -350,18 +350,24 @@ impl XskTx{
         let raw=unsafe{socket(44,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,0)};
         if raw<0{return Err(RawTxError::Kernel(errno()))}
         let fd=unsafe{OwnedFd::from_raw_fd(raw)};
-        let umem=XskMapping::map(-1,XSK_COUNT*XSK_FRAME,0x22,0)?;
+        // Real reduced kernel ring for scoped pressure qualification, not a
+        // synthetic completion delay or software credit counter.
+        let count=match std::env::var("WBD_M0_ARCH_XSK_SLOTS"){
+            Ok(s)=>s.parse::<usize>().ok().filter(|&n|matches!(n,16|256)).ok_or(RawTxError::UnsupportedOptions)?,
+            Err(_)=>XSK_COUNT,
+        };
+        let umem=XskMapping::map(-1,count*XSK_FRAME,0x22,0)?;
         let reg=XskReg{addr:umem.base.as_ptr() as u64,len:umem.len as u64,chunk:XSK_FRAME as u32,headroom:0,flags:0,metadata:0};
         opt(raw,4,&reg)?;
-        let n=XSK_COUNT as u32;
+        let n=count as u32;
         opt(raw,5,&n)?;opt(raw,6,&n)?;opt(raw,3,&n)?;
         let mut offsets=XskOffsets::default();let mut len=std::mem::size_of::<XskOffsets>() as u32;
         if unsafe{getsockopt(raw,XSK_SOL,1,(&mut offsets as *mut XskOffsets).cast(),&mut len)}!=0{
             return Err(RawTxError::Kernel(errno()))
         }
         if len!=std::mem::size_of::<XskOffsets>() as u32{return Err(RawTxError::UnsupportedOptions)}
-        let tx=XskMapping::map(raw,offsets.tx.desc as usize+XSK_COUNT*std::mem::size_of::<XskDesc>(),1,0x80000000)?;
-        let cq=XskMapping::map(raw,offsets.cq.desc as usize+XSK_COUNT*8,1,0x180000000)?;
+        let tx=XskMapping::map(raw,offsets.tx.desc as usize+count*std::mem::size_of::<XskDesc>(),1,0x80000000)?;
+        let cq=XskMapping::map(raw,offsets.cq.desc as usize+count*8,1,0x180000000)?;
         let addr=XskAddr{family:44,flags:2|8,ifindex,queue:0,shared:0};
         if unsafe{bind(raw,(&addr as *const XskAddr).cast(),std::mem::size_of::<XskAddr>() as u32)}!=0{
             return Err(RawTxError::Kernel(errno()))
@@ -369,20 +375,33 @@ impl XskTx{
         let mut actual=0u32;let mut size=4u32;
         if unsafe{getsockopt(raw,XSK_SOL,8,(&mut actual as *mut u32).cast(),&mut size)}!=0{return Err(RawTxError::Kernel(errno()))}
         if actual&1!=0{return Err(RawTxError::UnsupportedOptions)}
-        eprintln!("WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots={} ifindex={} peer={}",XSK_COUNT,ifindex,peer);
-        Ok(Self{fd,tx,cq,umem,to:offsets.tx,co:offsets.cq,producer:0,cq_consumer:0,
-            free:(0..XSK_COUNT).rev().map(|i|(i*XSK_FRAME) as u64).collect(),eth,peer,published:0,completed:0,full:0,kicks:0})
+        eprintln!("WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots={} ifindex={} peer={}",count,ifindex,peer);
+        Ok(Self{fd,tx,cq,umem,to:offsets.tx,co:offsets.cq,producer:0,cq_consumer:0,count,
+            free:(0..count).rev().map(|i|(i*XSK_FRAME) as u64).collect(),eth,peer,published:0,completed:0,full:0,kicks:0})
     }
     fn reap(&mut self){
         let p=self.cq.atomic(self.co.producer).load(Ordering::Acquire);
+        if self.cq_consumer==p{return}
         while self.cq_consumer!=p{
-            let off=self.co.desc as usize+(self.cq_consumer as usize&(XSK_COUNT-1))*8;
+            let off=self.co.desc as usize+(self.cq_consumer as usize&(self.count-1))*8;
             let a=unsafe{self.cq.ptr(off).cast::<u64>().read()};
             self.free.push(a);self.cq_consumer=self.cq_consumer.wrapping_add(1);self.completed+=1;
         }
         self.cq.atomic(self.co.consumer).store(self.cq_consumer,Ordering::Release);
     }
-    fn pending(&self)->usize{XSK_COUNT-self.free.len()}
+    fn pending(&self)->usize{self.count-self.free.len()}
+    fn seats(&self)->usize{self.count-self.producer.wrapping_sub(self.tx.atomic(self.to.consumer).load(Ordering::Acquire)) as usize}
+    // POLLOUT is a TX-ring hint, never a CQ ownership receipt. Only the
+    // acquired CQ producer and actual consumer establish reusable credit.
+    fn owner_credit(&mut self)->Result<(usize,Option<i32>),RawTxError>{
+        self.reap();
+        if self.free.is_empty()||self.seats()==0{
+            self.kick().map_err(RawTxError::Kernel)?;
+            self.reap();
+        }
+        let seats=self.seats();
+        Ok((seats.min(self.free.len()),(seats==0).then_some(self.fd.as_raw_fd())))
+    }
     fn kick(&mut self)->Result<(),i32>{
         if self.tx.atomic(self.to.flags).load(Ordering::Acquire)&1==0{return Ok(())}
         self.kicks+=1;
@@ -398,8 +417,7 @@ impl XskTx{
             if let Err(e)=self.kick(){return raw_batch_failure(0,RawTxError::Kernel(e))}
             self.reap();
         }
-        let consumed=self.tx.atomic(self.to.consumer).load(Ordering::Acquire);
-        let seats=XSK_COUNT-self.producer.wrapping_sub(consumed) as usize;
+        let seats=self.seats();
         let n=limit.min(seats).min(self.free.len());
         for i in 0..n{
             let payload=wbd_types::buffer_contract::driver_read(&records[i]);
@@ -410,7 +428,7 @@ impl XskTx{
             let payload=wbd_types::buffer_contract::driver_read(&records[i]);
             let len=14+sizes[i]+payload.wire.len();
             let p=self.umem.ptr(a as usize);
-            let d=self.tx.ptr(self.to.desc as usize+(self.producer as usize&(XSK_COUNT-1))*std::mem::size_of::<XskDesc>());
+            let d=self.tx.ptr(self.to.desc as usize+(self.producer as usize&(self.count-1))*std::mem::size_of::<XskDesc>());
             unsafe{
                 std::ptr::copy_nonoverlapping(self.eth.as_ptr(),p,14);
                 std::ptr::copy_nonoverlapping(headers[i].as_ptr(),p.add(14),sizes[i]);
@@ -514,6 +532,12 @@ impl ScopedRawIpv4Tx {
         let at=Instant::now();let mut t=RawTimespec{sec:0,nsec:0};
         assert_eq!(unsafe{clock_gettime(1,&mut t)},0);
         (at,t.sec as u64*1_000_000_000+t.nsec as u64)
+    }
+    /// Actual XSK TX descriptor and reclaimed UMEM intersection for the
+    /// unique client sender. Optional fd is a ring-full readiness hint;
+    /// absent fd with zero credit means CQ-only pressure, not RAW writable.
+    pub fn xsk_owner_credit(&self)->Result<(usize,Option<i32>),RawTxError>{
+        self.xsk_tx.as_ref().ok_or(RawTxError::UnsupportedOptions)?.lock().map_err(|_|RawTxError::InvalidInterface)?.owner_credit()
     }
     // Readiness after real M4 backpressure, not a fabricated packet credit.
     pub fn tx_readiness_fd(&self)->i32{self.fd.as_raw_fd()}
