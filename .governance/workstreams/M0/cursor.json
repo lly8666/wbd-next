@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2808,
-  "checkpoint_sha": "acf06c6dc389ce0891d85411131300184209f83a",
+  "sequence": 2809,
+  "checkpoint_sha": "35ab5f1edf332ad393090bf4c1891fc8a5e9e3c0",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2808 L7 real XSK credit before source and M4; constrained physical ring diagnostic; H2807 W3 preflight correction",
+  "current_task": "H2809 existing Windows authenticated AES128 vs ChaCha on same W1Q Fixed P2; L4 Normal mixed native qualification",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2807 run47802030787 two still-running native L4 mixed up jobs on source663b5533369235dbb790f2ba8a47c2424e0ad9ea; both Windows jobs failed before product at WIN_ARCH_SAME whitelist w3 omission, ZIPs SHA/CRC verified; no Windows performance result. H2808 run47804275860 exact SOURCE acf06c6dc389ce0891d85411131300184209f83a: L7 B=L5 C=L5+actual XSK credit before TUN and total M4 source/parity/feedback cap; same actual ring size both arms, x86 mixed 256 and 16 slots, ARM pure UDP400M 16 slots, Fixed P2, downstream netem unchanged, H2780 frozen peer, EDT off. Verify actual XSK slots, min/limited/zero/source-limited and ring/CQ wait class, full, published/completed/pending0, TCP crossed hashes/UDP first-arrival and missing/offer/host CPU and owned Stop. 16 deliberate diagnostic not physical NIC claim. If zero not exercised, wait unqualified; XSK POLLOUT is hint only, CQ-only actual pressure reuses bounded owner wait. No L6 repeat, no new controller. W3 identical product code, retry only two missing business jobs after whitelist repair; no duplicate H2807 native. No default, main, physical or outer changes.",
+  "next_action": "Receive H2809 run 47809239611: two same-binary Windows W1Q both arms, explicit cipher B ChaCha C AES128 existing original TLS negotiation, actual client protected Rust snapshot and server per-client cipher readback, Fixed P2 clean and GE5 saturated down, frozen H2780 peer, verify crossed bytes/hash EOF, UDP accounting/tail, CPU and runner, Stop; no default or new algorithm. Linux x86 Normal L4 mixed down and ARM Normal L4 mixed up, same-binary sender-only RAW vs XSK, EDT off both and H2780 peer; no repeat Fixed or L5/L6/L7. H2807 L4 mixed up two ISA PASS, Windows two preflight failures retained. H2808 all five jobs PASS, L7 256 no limit neutral/negative, 16 x86 TCP +28.4% but CPU/GiB +30.8% and tail worse, ARM UDP -10.9% exact TUN drops, outer TX rises, all zero-credit wait branches unexercised; preserve L7 experiment stop tuning. W3 small clean gain but GE5 worse, stop. Seven business ZIPs SHA/CRC and 24 crossed TCP hashes/bytes/EOF rechecked, 4 UDP accounted. No main/default/physical/outer changes.",
   "unverified": true,
-  "last_tested_source": "83892b6d34b0b1c4b734d9300ab6c288902000f1",
+  "last_tested_source": "acf06c6dc389ce0891d85411131300184209f83a",
   "evidence_refs": [
-    "docs/evidence/M0/20261207-H2806-READY-SOURCE-AND-SCOPE-RESULT.json"
+    "docs/evidence/M0/20261207-H2808-XSK-CREDIT-AND-W3-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261207-M0-H2809-CIPHER-AND-NORMAL-L4-QUALIFICATION.md",
+    "docs/evidence/M0/20261207-H2807-L4-MIXED-UP-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2808-XSK-REAL-CREDIT-OWNER.md",
-    "docs/devlog/M0/20261207-M0-H2807-WINDOWS-READY-RX-OPEN-RUN.md",
-    "docs/devlog/M0/20261207-M0-H2806-READY-SOURCE-QUANTUM-AND-WINDOWS-SCOPE.md",
-    "docs/evidence/M0/20261207-H2805-MIXED-AND-PRESSURE-PARTIAL-RESULT.json",
-    "docs/evidence/M0/20261207-H2804-COMPOSITION-AND-WEAK-RESULT.json",
-    "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json"
+    "docs/evidence/M0/20261207-H2806-READY-SOURCE-AND-SCOPE-RESULT.json",
+    "docs/evidence/M0/20261206-H2749-CIPHER-ABBA-RESULT.json",
+    "docs/evidence/M0/20261207-H2805-MIXED-AND-PRESSURE-PARTIAL-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2807 3 builds PASS, W3 both business jobs fixture preflight enum omission (two ZIPs independently SHA256/CRC checked), no product data; native L4 mixed up two still running at latest check. H2808 user explicitly authorized L7 implementation. Actual XSK CQ+TX credit integrated into existing Fixed P2 direct source and M4 total budget, actual zero only selects XSK FD hint or bounded existing CQ-only service wait, no idle polling. Normal256 and constrained16 same-binary paired tests plus W3 preflight fix submitted. All unverified. H2806 last tested source, L4 down positive, L6 stopped. No default/main/outer/physical changes."
+  "partial_summary": "H2807/08 seven business ZIPs SHA/CRC checked, 24 crossed TCP exact and 4 UDP accounted. L4 Fixed mixed up +12.57% x86/+8.29% ARM, unit CPU -4.84/-5.47%, zero steady UDP missing; down H2806 positive. L7 normal256 no real limitation and no clear gain; constrained16 x86 short-prefix eliminated, TCP +28.4%, unit CPU +30.8%, P99 worse; ARM UDP -10.9%, loss moved exactly to TUN, unit CPU +29%; zero waits unexercised, stop L7 tuning. W3 weak negative, stop. H2809 two Windows existing authenticated cipher same W1Q and two Linux Normal L4 mixed tests submitted, not verified."
 }
