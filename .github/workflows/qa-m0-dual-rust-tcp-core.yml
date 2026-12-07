@@ -926,12 +926,13 @@ jobs:
       fail-fast: false
       max-parallel: 7
       matrix:
-        arch: [x86_64, aarch64]
-        mode: [normal, fixed, auto, game2off, game2fixed, game4off, game4fixed]
+        arch: ${{ contains(github.event.head_commit.message, '[game4-off-identity]') && fromJSON('["x86_64"]') || fromJSON('["x86_64","aarch64"]') }}
+        mode: ${{ contains(github.event.head_commit.message, '[game4-off-identity]') && fromJSON('["game4off"]') || fromJSON('["normal","fixed","auto","game2off","game2fixed","game4off","game4fixed"]') }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
+      DUAL_GAME4_UDP_IDENTITY: ${{ contains(github.event.head_commit.message, '[game4-off-identity]') && '1' || '0' }}
       CANDIDATE_SOURCE: 1da7bb24c9c410ba9e521b7d308d147985f7ef77
       FROZEN_RUN: '47719198782'
       FROZEN_JOB: ${{ matrix.arch == 'aarch64' && '146302597265' || '146302597193' }}
@@ -954,11 +955,12 @@ jobs:
           cp linux-final-native/{manifest.json,SHA256SUMS} dual-tcp-out/
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          if test "$DUAL_GAME4_UDP_IDENTITY" = 1; then sudo apt-get install -y -qq tcpdump; fi
       - name: Actual clean rotating full-duplex TCP and numbered UDP
         shell: bash
         run: |
           set -euo pipefail
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-final-native" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION=duplex WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=1 WBD_W3_STRESS_SECONDS=180 WBD_W3_STRESS_TCP_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env DUAL_GAME4_UDP_IDENTITY="$DUAL_GAME4_UDP_IDENTITY" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-final-native" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION=duplex WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=1 WBD_W3_STRESS_SECONDS=180 WBD_W3_STRESS_TCP_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
           python3 -c 'import json,os; s=json.load(open("dual-tcp-out/summary.json")); assert s["source_sha"]==os.environ["CANDIDATE_SOURCE"]; assert len(s["rows"])==1; r=s["rows"][0]; assert r["status"]=="MEASURED_EXACT" and all(r["udp_pair"][k]==0 for k in ("up_missing","origin_echo_failed","down_missing","roundtrip_missing")) and all(r["stop_receipts"].values()),r'
       - name: Preserve actual evidence, including failures
         if: always()

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice and Windows live FakeIP/business kernel relay retired; H2781 final Linux native matrix 13/14 job success, x86 Game4 OFF six actual UDP missing. H2782 removes residual probe-only two-kernel TCP relay; new native build pending. Full W3 performance and physical scope open.",
+  "summary": "Linux splice and Windows live FakeIP/business kernel relay retired; H2782 residual platform relay/probe removal BUILD_PASS; H2783 maintenance PASS. H2781 x86 Game4 OFF six actual UDP missing, scoped boundary qualification open; W3 performance/physical scope open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -59,7 +59,9 @@
     "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md",
     "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2782-RETIRE-KERNEL-RELAY.md"
+    "docs/devlog/M0/20261207-M0-H2782-RETIRE-KERNEL-RELAY.md",
+    "docs/evidence/M0/20261207-H2782-H2783-RETIREMENT-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2784-GAME4-OFF-UDP-IDENTITY.md"
   ],
   "verification": [
     {
@@ -145,6 +147,13 @@
       "status": "FAIL",
       "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
       "evidence": "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json"
+    },
+    {
+      "platform": "Windows native",
+      "scope": "H2782 original Go client, native platform readiness and Rust test selections, ISA-L release DLL PASS. H2783 833 governance maintenance tests pass on tests-only follow-up. No real business claim.",
+      "status": "BUILD_PASS",
+      "source_sha": "bcf199cec6784e007d7a6634f2e40df5474ba258",
+      "evidence": "docs/evidence/M0/20261207-H2782-H2783-RETIREMENT-RESULT.json"
     }
   ],
   "limitations": [

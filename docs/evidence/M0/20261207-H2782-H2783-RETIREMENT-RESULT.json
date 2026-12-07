@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "bcf199cec6784e007d7a6634f2e40df5474ba258",
+  "result": "BUILD_PASS",
+  "run_id": 47733202772,
+  "job_id": 146347105784,
+  "scope": "Original Windows Go assembly and client build, native Rust test selections incl platform physical TCP and readiness 3/3, shared Rust TCP filter394/394, split/DNS and FEC/game selections, WinXDP release DLL with native ISA-L, all pass from original job log. Native business NOT_RUN. Binary artifact not independently downloaded this turn.",
+  "maintenance": {
+    "original": {
+      "source_sha": "bcf199cec6784e007d7a6634f2e40df5474ba258",
+      "run_id": 47733202854,
+      "result": "FAIL",
+      "reason": "Two historical source guards referenced retired TCP gate and relay"
+    },
+    "followup": {
+      "source_sha": "2a2736cc56da727fcf74735ca9e149df14807f0a",
+      "run_id": 47733462402,
+      "job_id": 146347931019,
+      "result": "PASS",
+      "tests": 833,
+      "governance_run_id": 47733462311
+    }
+  },
+  "cursor_governance": {
+    "source_sha": "ee257245605608987aa4803a4a35aa029b95a6e6",
+    "run_id": 47733519973,
+    "result": "PASS"
+  }
+}

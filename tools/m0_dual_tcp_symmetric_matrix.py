@@ -91,6 +91,7 @@ def main():
     seconds=int(os.environ.get("WBD_W3_STRESS_SECONDS","360")) if rotation else (120 if platform or not loss else 180)
     from m0_dual_tcp_lane_stress_udp import pair as stress_udp_pair
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
+    udp_identity=os.environ.get("DUAL_GAME4_UDP_IDENTITY")=="1"
     internet=rotation or os.environ.get("DUAL_MATRIX_DAMAGE")=="internet"
     auto_gap=os.environ.get("DUAL_MATRIX_AUTO_GAP")=="1"
     pipeline=int(os.environ.get("DUAL_FEC_PIPELINE_ABBA","0"))
@@ -288,6 +289,7 @@ def main():
             if rotation:row["rate_mbps"]=int(os.environ.get("WBD_W3_STRESS_TCP_MBPS","25"))
             client=server=origin=app=udp_origin=udp_app=None
             profile_process=None;profile_log=None
+            udp_capture=None
             sampler=None;sample_stop=threading.Event()
             blackout_worker=None;blackout_stop=threading.Event();blackout_errors=[];blackout_edges=[]
             damage_worker=None;damage_stop=threading.Event();damage_errors=[];damage_edges=[]
@@ -367,6 +369,10 @@ def main():
                                 if blackout_stop.is_set():break
                         except Exception as ex:blackout_errors.append(repr(ex))
                     blackout_worker=threading.Thread(target=blackout,name="fixture-wall-clock-loss")
+                if udp_identity:
+                    from m0_game4_udp_identity import Capture
+                    udp_capture=Capture(h,d)
+                    udp_capture.start()
                 start=time.monotonic()
                 if quality=="auto-dynamic":
                     assert seconds in (300,660) and loss==20
@@ -400,6 +406,8 @@ def main():
                     row["udp"]=json.loads((d/"udp-client.json").read_text().splitlines()[-1])
                     row["udp_origin"]=json.loads((d/"udp-origin.log").read_text().splitlines()[-1])
                     row["udp_pair"]=stress_udp_pair(row["udp"],row["udp_origin"])
+                    if udp_capture is not None:
+                        row["udp_identity"]=udp_capture.finish(row["udp"],row["udp_origin"])
                     row["rotation_promoted"]=sum(("V4_PUBLIC_GAME_SINGLE_LANE_READY role=client" in line) if game else ("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client" in line and "old_generation=true" in line) for line in (d/"client.log").read_text().splitlines())
                     row["rotation_retired"]=sum(("V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED" if game else "V4_PUBLIC_PATH_OLD_EXACT_STOP role=client") in line for line in (d/"client.log").read_text().splitlines())
                 origin.wait(timeout=20)
@@ -571,6 +579,7 @@ def main():
                     h.ns(h.R,"iptables","-F","WBD_QUALITY_BLACKOUT")
                     h.ns(h.R,"iptables","-X","WBD_QUALITY_BLACKOUT")
                 if sampler is not None:sample_stop.set();sampler.join()
+                if udp_capture is not None:udp_capture.stop()
                 if profile_process is not None and profile_process.poll() is None:
                     profile_process.terminate();profile_process.wait(timeout=10)
                 if profile_log is not None:profile_log.close()
