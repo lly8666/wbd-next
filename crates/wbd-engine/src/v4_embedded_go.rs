@@ -8982,9 +8982,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut direct_buffers:[Vec<u8>;4]=std::array::from_fn(|_|if direct_tun.is_some(){vec![0;M0_TUN_IPV4_MAX]}else{Vec::new()});
             let mut direct_loans=Vec::<crate::memory::UniqueBuffer>::with_capacity(if direct_tun.is_some(){4}else{0});
             let mut direct_raw_blocked=false;
-            let direct_xsk_credit=direct_tun.is_some()&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
+            // L7 carrier credit is independent of L3 direct TUN ownership.
+            let xsk_credit_enabled=dual_tcp&&!tx_server_side&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut credit_limited=0u64;let mut credit_zero=0u64;let mut credit_ring_wait=0u64;let mut credit_cq_wait=0u64;let mut credit_source_limited=0u64;let mut credit_min=32usize;
-            if direct_xsk_credit{eprintln!("WBD_M0_ARCH_L7 active=1 real_xsk_credit=1");}
+            if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7 active=1 real_xsk_credit=1");}
             let direct_ready_first=direct_tun.is_some()&&std::env::var_os("WBD_M0_ARCH_L6").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut direct_with_output=0u64;
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6 active=1 first_ready_source_quantum=4");}
@@ -9140,7 +9141,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // The client TX worker is the only publisher on this XSK.
                 // Kernel completion can only increase these seats before
                 // this same owner's M4 turn. A route reopen has fresh seats.
-                let (carrier_slots,credit_fd)=if direct_xsk_credit&&native_tcp_owner.is_some(){
+                let (carrier_slots,credit_fd)=if xsk_credit_enabled&&native_tcp_owner.is_some(){
                     let raw=tx_cell.lock().ok().and_then(|e|e.raw_tx.as_ref().cloned());
                     let Some(raw)=raw else{stats.tx_error.fetch_add(1,Ordering::Relaxed);break};
                     let (credit,fd)=match raw.xsk_owner_credit(){
@@ -9158,7 +9159,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let mut direct_can_wait=true;
                 // RAW has no exact descriptor credit. Only an actual
                 // previous M4 EAGAIN invokes this real writable readback.
-                let blocked_raw=if direct_tun.is_some()&&direct_raw_blocked&&!direct_xsk_credit{
+                let blocked_raw=if direct_tun.is_some()&&direct_raw_blocked&&!xsk_credit_enabled{
                     let raw=tx_cell.lock().ok().and_then(|e|e.raw_tx.as_ref().cloned());
                     match raw{
                         Some(raw) if raw.tx_is_writable().unwrap_or(false)=>{direct_raw_blocked=false;None},
@@ -9686,7 +9687,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             // H2779 server Fixed/Auto uses the cold capacity
                             // instead of losing records before eight EAGAINs.
                             #[cfg(feature="fec2_product_record")]
-                            if client_fec_sndbuf_adapt && !owned_sndbuf_attempted && !direct_xsk_credit {
+                            if client_fec_sndbuf_adapt && !owned_sndbuf_attempted && !xsk_credit_enabled {
                                 confirmed_eagain_streak=confirmed_eagain_streak.saturating_add(1);
                                 if confirmed_eagain_streak>=8{
                                     owned_sndbuf_attempted=true;
@@ -9764,7 +9765,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             active_jumbo.take();
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
-            if direct_xsk_credit{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
+            if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
             if dual_tcp{
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_edt{eprintln!("WBD_M0_TCP_EDT timed_copied={} max_delay_ns={} mode={} planned_copied={} group_heads={} max_group={}",edt_copied,edt_max_delay_ns,native_edt_mode,edt_planned,edt_group_heads,edt_group_max);}

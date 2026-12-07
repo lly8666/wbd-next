@@ -98,6 +98,7 @@ def main():
     arch_trial=os.environ.get("DUAL_ARCH_TRIAL","")
     arch_mixed=os.environ.get("DUAL_ARCH_MIXED")=="1"
     xsk_slots=int(os.environ.get("DUAL_ARCH_XSK_SLOTS","256"))
+    l7_l4=os.environ.get("DUAL_ARCH_L7_L4")=="1"
     if arch_trial=="l7":assert mode=="fixed" and direction=="up" and xsk_slots in (16,256)
     if arch_mixed:assert arch_trial in ("l4","l5","l6","l7") and not udp_up and not rotation and not loss
     if arch_trial:
@@ -366,7 +367,7 @@ def main():
                             row["ring_route"]={"route":route,"next_hop_mac":mac}
                             if arch_trial in ("l4","l5","l6","l7"):
                                 sender_env.extend(["WBD_M0_ARCH_XSK_NEXT_HOP="+mac,"WBD_M0_ARCH_XSK_PEER="+peer])
-                                if arch_trial in ("l6","l7") or arch_trial=="l5" and arm=="C":sender_env.append("WBD_M0_ARCH_L3=1")
+                                if arch_trial=="l6" or arch_trial=="l7" and not l7_l4 or arch_trial=="l5" and arm=="C":sender_env.append("WBD_M0_ARCH_L3=1")
                                 if arch_trial=="l7":
                                     row["xsk_slots"]=xsk_slots
                                     sender_env.append("WBD_M0_ARCH_XSK_SLOTS="+str(xsk_slots))
@@ -639,7 +640,7 @@ def main():
                         elif arch_trial in ("l4","l5","l6","l7"):
                             if arch_trial in ("l5","l6","l7"):
                                 direct=[x for x in markers if "WBD_M0_ARCH_L3" in x]
-                                if arm=="C" or arch_trial in ("l6","l7"):
+                                if not l7_l4 and (arm=="C" or arch_trial in ("l6","l7")):
                                     assert any("no_dispatch_thread=1" in x for x in direct) and any("client_tx_owned_read=1" in x for x in direct),markers
                                     assert any("WBD_M0_ARCH_L3_STOP" in x and int(re.search(r"reads=(\d+)",x)[1])>0 for x in direct),markers
                                 else:assert not direct,markers

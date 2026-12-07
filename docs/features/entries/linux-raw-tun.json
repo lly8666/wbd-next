@@ -66,7 +66,8 @@
     "docs/devlog/M0/20261207-M0-H2804-COMPOSE-XSK-AND-W1Q-WEAK.md",
     "docs/evidence/M0/20261207-H2805-MIXED-AND-PRESSURE-PARTIAL-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2806-READY-SOURCE-QUANTUM-AND-WINDOWS-SCOPE.md",
-    "docs/devlog/M0/20261207-M0-H2808-XSK-REAL-CREDIT-OWNER.md"
+    "docs/devlog/M0/20261207-M0-H2808-XSK-REAL-CREDIT-OWNER.md",
+    "docs/devlog/M0/20261207-M0-H2810-L4-INDEPENDENT-XSK-CREDIT.md"
   ],
   "verification": [
     {
@@ -167,7 +168,8 @@
     "H2800 native veth AF_XDP COPY functional only; explicit zero-copy unsupported on veth, physical NIC and completion wait not qualified. H2802 L4 batch TX WIP; no CLI/GUI/default changes, no L3 coupling.",
     "H2802 isolated veth COPY, no full-ring wait, no physical zero-copy or route generalization; L5 is composition only.",
     "H2805 mixed native fixture timestamp missing after application delivery; raw partial evidence only. L6 opt-in; full XSK credit/wait closure unqualified, no product backpressure layer added.",
-    "L7 Fixed P2 client fixture scope only; XSK POLLOUT is a ring hint, no guaranteed CQ event; actual zero-credit bounded owner wait only, no physical NIC or general mode qualification."
+    "L7 Fixed P2 client fixture scope only; XSK POLLOUT is a ring hint, no guaranteed CQ event; actual zero-credit bounded owner wait only, no physical NIC or general mode qualification.",
+    "H2810 separates L7 XSK credit and M4 quota from L3 direct reader; same-binary L4 Shared-TUN both arms, Fixed P2 only, 256 and diagnostic16 slots. NOT_RUN; existing defaults, wire and physical qualification unchanged."
   ],
   "promotion": null
 }
