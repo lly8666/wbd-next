@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice retired; Windows real-IP GUI436 PASS; seven modes scoped actual Windows/Linux exact across H2777/H2778/H2780. H2780 cold Normal FEC server resource verified; final native same-source coverage/integration and W3 full performance open.",
+  "summary": "Linux splice and Windows live FakeIP/business kernel relay retired; H2781 final Linux native matrix 13/14 job success, x86 Game4 OFF six actual UDP missing. H2782 removes residual probe-only two-kernel TCP relay; new native build pending. Full W3 performance and physical scope open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -57,7 +57,9 @@
     "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md",
     "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md"
+    "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md",
+    "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2782-RETIRE-KERNEL-RELAY.md"
   ],
   "verification": [
     {
@@ -136,6 +138,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
       "evidence": "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Linux native x86_64/ARM64",
+      "scope": "H2781 frozen H2780 seven modes per ISA, 13/14 job success; x86 Game4 OFF exact TCP/Stop, 5 upstream and 1 downstream UDP missing, strict zero-loss gate FAIL. Failure artifact independently audited; other success artifacts not independently re-audited.",
+      "status": "FAIL",
+      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+      "evidence": "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json"
     }
   ],
   "limitations": [

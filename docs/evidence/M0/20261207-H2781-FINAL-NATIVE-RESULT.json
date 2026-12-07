@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+  "harness_source": "93d861f988c78d509bc8899a09c5667501a8c026",
+  "run_id": 47720980541,
+  "result": "FAIL_SCOPED_13_OF_14_NATIVE_JOBS",
+  "scope": "H2781 original job conclusions checked for all 14; failing x86 Game4 OFF original ZIP independently downloaded, SHA256 and CRC verified, result equals summary, original client/origin/UDP JSON equals receipts, expanded sequence sets. Other 13 success artifacts not independently downloaded in this audit. No physical or performance claim.",
+  "failed": {
+    "job_id": 146308334455,
+    "artifact_id": 16016899550,
+    "sha256": "19f7bea9a6c33b75d0042d79a3afe716b93fc27c4ea44835d0da865e337f37ea",
+    "mode": "game4off",
+    "isa": "x86_64",
+    "seconds": 180,
+    "udp_sent": 112478,
+    "udp_origin_seen": 112473,
+    "udp_received": 112472,
+    "up_missing_ids": [
+      3083,
+      3089,
+      95220,
+      95221,
+      95222
+    ],
+    "down_missing_ids": [
+      95106
+    ],
+    "tcp_each_direction_bytes": 562561024,
+    "tcp_sha256": "b07a66d916a02d6dcc9ab16ee2f5358b8ca039506a20e862eb01dde73cbf60b6",
+    "tcp_bilateral_eof": true,
+    "up_mbps": 25.000597575757574,
+    "down_mbps": 25.000593842424244,
+    "netem_actual_drops": [
+      0,
+      0
+    ],
+    "rotations_promoted": 5,
+    "rotations_retired": 5,
+    "stop": {
+      "client": true,
+      "server": true
+    },
+    "shared_tun_queue_full_drops": {
+      "client": 265,
+      "server": 1
+    },
+    "shared_tun_backpressure": {
+      "client": 1180,
+      "server": 123
+    },
+    "rx_tun_delivered": {
+      "client": 112472,
+      "server": 112473
+    },
+    "raw_reject": {
+      "client": 0,
+      "server": 0
+    },
+    "first_copy_abandoned": {
+      "client": 0,
+      "server": 0
+    },
+    "identity_boundary": "No per-packet source/M4 identity or pcap in this ZIP; aggregate queue loss does not identify these UDP IDs. Missing early IDs nominal ~4.93s before first rotation; later IDs nominal ~152.17–152.36s, near fifth rotation. Sequence/625 is an approximation, not individual send timestamps."
+  },
+  "decision": "Preserve strict clean gate FAIL. No repeated whole matrix, no protocol, retry, buffer or controller change on aggregate evidence. User authorizes M0 writes but directs retirement closure first, then directional throughput; keep branch only, no main integration."
+}
