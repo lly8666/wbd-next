@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "195ad737199456f8f5a660c3fb1706873e8123a2",
+  "fixture_sha": "03c06c5c770ed45a5a597a3869fe47f1dcb289c6",
+  "server_source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+  "run_id": 47736749216,
+  "result": "FUNCTIONAL_PASS",
+  "artifact_verified": true,
+  "scope": "Both original ZIPs SHA256 and CRC checked; summary row equals raw case result; actual Windows identities match H2785 independently hashed build, Linux manifest source H2780. DNS answers exact, real IP echoes and lifecycle accepted by original job. Hosted Windows WinXDP and Linux WSL2; no physical or performance claim.",
+  "dns": {
+    "job_id": 146358511462,
+    "artifact_id": 16023912059,
+    "sha256": "f528b598acbaee661aaa2a82fc37840d5f512eaf8f51551e98b6b5f1d0b08964",
+    "udp": 5,
+    "tcp": 5,
+    "echoes": 14,
+    "exact": true,
+    "old_nat": false,
+    "direct_counts": {
+      "opened": 8,
+      "connected": 8,
+      "retired": 8,
+      "failed": 0,
+      "live": 0
+    },
+    "route_cleanup": 7,
+    "stop": [
+      true,
+      true
+    ]
+  },
+  "lifecycle": {
+    "job_id": 146358511438,
+    "artifact_id": 16024341205,
+    "sha256": "765242d5f709abe9681e3c3824c7f634500f5af6c895f3cff5701733dab772c2",
+    "remote_reset": true,
+    "local_abort": true,
+    "same_socket": true,
+    "exchanges": 75,
+    "rotations": [
+      2,
+      2
+    ],
+    "stop_socket_closed": true,
+    "route_cleanup": 7,
+    "old_nat": false,
+    "stop": [
+      true,
+      true
+    ],
+    "direct_counts_at_stop": {
+      "opened": 4,
+      "connected": 4,
+      "retired": 3,
+      "failed": 0,
+      "live": 1
+    }
+  },
+  "governance": {
+    "original_source_run": 47736749196,
+    "original_maintenance_run": 47736749223,
+    "first_cursor_run": 47736822138,
+    "result": "FAIL_CURSOR_SHAPE_OR_MIXED_SOURCE",
+    "corrected_cursor_sha": "830ed2e30b3cacd9d1b9475acdcdcbf6dfd4a715",
+    "corrected_run": 47737027961,
+    "corrected_result": "PASS",
+    "maintenance_recheck": "pending next substantive commit"
+  },
+  "decision": "Scoped old platform business relay and NAT surface retirement qualified. Keep historical H2781 failure and H2784 exact non-reproduction. Stop extending retirement-only work absent actual old production caller. Resume directional research, no main integration."
+}

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice and Windows live FakeIP/business kernel relay retired. H2785 obsolete business NAT API removal BUILD_PASS; real DNS/lifecycle verification pending. H2784 same frozen Game4 OFF exact replay PASS; H2781 original intermittent loss not reproduced/root cause open. Directional throughput, W3/physical open.",
+  "summary": "Linux splice and Windows live FakeIP/business kernel relay and obsolete business NAT APIs retired. H2786 exact real DNS/lifecycle qualification PASS on H2785 Windows and H2780 Linux. H2781 rare Game4 OFF loss not reproduced in H2784; cause open. Directional throughput, W3/physical open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -65,7 +65,9 @@
     "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2785-DNS-TCP-NAT-RETIREMENT.md",
     "docs/evidence/M0/20261207-H2785-DNS-TCP-NAT-BUILD-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2786-DNS-NAT-FUNCTIONAL-QUAL.md"
+    "docs/devlog/M0/20261207-M0-H2786-DNS-NAT-FUNCTIONAL-QUAL.md",
+    "docs/evidence/M0/20261207-H2786-DNS-NAT-FUNCTIONAL-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2787-NATIVE-DIRECTION-ABBA.md"
   ],
   "verification": [
     {
@@ -172,6 +174,13 @@
       "status": "BUILD_PASS",
       "source_sha": "195ad737199456f8f5a660c3fb1706873e8123a2",
       "evidence": "docs/evidence/M0/20261207-H2785-DNS-TCP-NAT-BUILD-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux WSL2 x86_64",
+      "scope": "H2786 exact H2785/H2780 frozen product: 10/10 DNS original byte answers, 14/14 real IP echoes, lifecycle reset/abort/same socket 75 exchanges, 2 rotations, route cleanup and bilateral Stop. Old NAT inactive. Both ZIPs audited. No performance/physical claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "195ad737199456f8f5a660c3fb1706873e8123a2",
+      "evidence": "docs/evidence/M0/20261207-H2786-DNS-NAT-FUNCTIONAL-RESULT.json"
     }
   ],
   "limitations": [

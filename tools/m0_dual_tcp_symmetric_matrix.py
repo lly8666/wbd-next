@@ -108,6 +108,8 @@ def main():
     if pipeline:assert pipeline in (1,2) and platform and mode in ("fixed","auto") and rotation and not rotate and direction=="duplex" and (quality or loss==20)
     cold_ab=os.environ.get("DUAL_FEC_COLD_SNDBUF_AB")=="1"
     if cold_ab:assert quality=="cap-ge20-high" and not reuse and depths==(0,0) and profiles==(4,4)
+    native_direction=os.environ.get("DUAL_MATRIX_NATIVE_DIRECTION_ABBA")=="1"
+    if native_direction:assert platform and not rotation and not loss and mode=="fixed" and not pipeline
     downlink_capacity=os.environ.get("DUAL_MATRIX_DOWNLINK_CAPACITY")=="1"
     downlink_profile=os.environ.get("DUAL_MATRIX_DOWNLINK_PROFILE")=="1"
     if downlink_capacity:assert platform and not rotation and not loss and direction=="down" and not pipeline
@@ -119,7 +121,7 @@ def main():
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
     if quality:assert pipeline and len(depths)==2 and (reuse or depths[0]!=depths[1] or profiles[0]!=profiles[1] or cold_ab or reference_mode!=candidate_mode)
     auto_reference=reference_mode=="auto" and bool(pipeline)
-    outer_profile=downlink_capacity or bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
+    outer_profile=native_direction or downlink_capacity or bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
     delay_ms=200
     o=h.O;rows=[]
     def qdisc():
@@ -241,6 +243,7 @@ def main():
             assert rotation and mode==reference_mode=="auto" and direction=="duplex" and loss==20
             order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
         if pipeline:order=["B","C","C","B"]
+        if native_direction:order=["B"]*4
         capacity_cases=([("fixed",400,1),("normal",400,1)] if downlink_profile else [("fixed",400,1),("normal",400,1),("fixed",20,1),("fixed",400,4),("normal",400,1),("fixed",400,1)]) if downlink_capacity else []
         if downlink_cipher:capacity_cases=[("fixed",400,1)]*4
         bare=[]
@@ -249,6 +252,7 @@ def main():
             delay_ms=200
             bare.append(bare_downlink("before"))
         for i,arm in enumerate(order):
+            if native_direction:direction=("down","up","up","down")[i]
             if auto_gap and not platform:rotate=arm=="C"
             mode=reference_mode if arm=="B" else candidate_mode
             streams=1
@@ -265,6 +269,7 @@ def main():
             assert identity["source_sha"]==expected
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
+            if native_direction:row.update(added_rtt_ms=400,streams=1,fec_pipeline=2)
             if downlink_capacity:
                 row.update(capacity_case=f"{mode}-{2*delay_ms}ms-{streams}flow",added_rtt_ms=2*delay_ms,streams=streams,fec_pipeline=2 if mode=="fixed" else 0)
             if downlink_cipher:
@@ -297,7 +302,7 @@ def main():
                 shape(False)
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
                 if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
-                if pipeline or downlink_capacity:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
+                if pipeline or downlink_capacity or native_direction:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
                 if fec_diag:env.append("WBD_FEC_EGRESS_DIAG=1")
                 if cold_ab:
                     row["cold_sndbuf_request"]="1048576" if arm=="C" else "default"
@@ -332,7 +337,7 @@ def main():
                 row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 if outer_profile:row["outer_link_before"]=outer_link()
                 before={r:cpu(p) for r,p in (("client",client),("server",server))}
-                if downlink_capacity:row["thread_cpu_before"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
+                if downlink_capacity or native_direction:row["thread_cpu_before"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
                 if auto_gap:
                     # Fixture-only one-second boundary snapshots. Existing
                     # per-generation product FEC diagnostics remain unmodified.
@@ -439,7 +444,7 @@ def main():
                 row["seconds_wall"]=time.monotonic()-start
                 if sampler is not None:sample_stop.set();sampler.join();sampler=None
                 after={r:cpu(p) for r,p in (("client",client),("server",server))}
-                if downlink_capacity:row["thread_cpu_after"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
+                if downlink_capacity or native_direction:row["thread_cpu_after"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
                 row["runner_stat_after"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
                 row["cpu_before"]=before;row["cpu_after"]=after
                 for r in before:assert before[r]["start_ticks"]==after[r]["start_ticks"] and before[r]["exe"]==after[r]["exe"]
@@ -482,7 +487,7 @@ def main():
                         return {k:sum(f[k] for f in x["flows"]) for k in ("sent","received","steady_rx_bytes")}
                     c,s=aggregate(c),aggregate(s)
                 else:crossed(c,s)
-                if downlink_capacity:assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
+                if downlink_capacity or native_direction:assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
                 rx=s if direction=="up" else c
                 row["up_mbps"]=s["steady_rx_bytes"]*8/(seconds-15)/1e6;row["down_mbps"]=c["steady_rx_bytes"]*8/(seconds-15)/1e6
                 row["business_mbps"]=row["up_mbps"]+row["down_mbps"] if shared_fixture else rx["steady_rx_bytes"]*8/(seconds-15)/1e6
@@ -517,7 +522,7 @@ def main():
                         cipher_id=1 if row["record_cipher"]=="chacha20-poly1305" else 2
                         assert negotiated and all(f"cipher={cipher_id} " in x and "authenticated_TLS=1" in x and "original_Rust_M4=1" in x for x in negotiated),negotiated
                         row["actual_cipher_receipt"]=negotiated
-                    if pipeline or downlink_capacity:
+                    if pipeline or downlink_capacity or native_direction:
                         starts=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in x]
                         stops=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in x]
                         row.setdefault("pipeline_receipts",{})[role]={"start":starts,"stop":stops}
@@ -525,7 +530,7 @@ def main():
                         if selected:
                             assert starts and stops and all("depth="+str(selected)+" " in x for x in starts+stops)
                             if not quality:assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
-                            if downlink_capacity:
+                            if downlink_capacity or native_direction:
                                 marker="V4_PUBLIC_FEC2_READBACK" if role=="client" else "V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"
                                 readbacks=[x for x in log.splitlines() if marker in x]
                                 assert readbacks and all("profile=6 " in x and "applied=1" in x for x in readbacks),readbacks
