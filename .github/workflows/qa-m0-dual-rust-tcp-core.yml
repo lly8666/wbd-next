@@ -336,7 +336,7 @@ jobs:
       WBD_W3_COLD_STOP: ${{ contains(github.event.head_commit.message, '[w3-cold-stop]') && '1' || '0' }}
       WBD_W3_COLD_STOP_DELAY: ${{ contains(github.event.head_commit.message, '[w3-cold-stop]') && matrix.replica == 2 && '0.7' || '0' }}
       WBD_W3_DOWNLINK_HEADROOM: ${{ contains(github.event.head_commit.message, '[w3-downlink-headroom]') && '1' || '0' }}
-      WBD_W3_DIRECTION_BOUNDARY: ${{ contains(github.event.head_commit.message, '[arch-joint]') || contains(github.event.head_commit.message, '[w3-direction-boundary]') && '1' || '0' }}
+      WBD_W3_DIRECTION_BOUNDARY: ${{ (contains(github.event.head_commit.message, '[arch-joint]') || contains(github.event.head_commit.message, '[w3-direction-boundary]')) && '1' || '0' }}
       WBD_W3_UDP_UP: ${{ contains(github.event.head_commit.message, '[w3-udp-up]') && '1' || '0' }}
       WBD_W3_DIRECTION_PLACEMENT: ${{ contains(github.event.head_commit.message, '[w3-direction-placement]') && '1' || '0' }}
       WBD_W3_WIN_P2_GRADE: ${{ contains(github.event.head_commit.message, '[w3-win-p2-grade]') && '1' || '0' }}
