@@ -31,6 +31,11 @@ if os.environ.get("WBD_H2458_TARGETED")=="1":
     DIRECT={-5:(0,0),-2:(200,67108864)}
     DIRECT_RATES={-2:600}
 
+CROSS_CLEAN=os.environ.get("WBD_H2817_CROSS_CLEAN")=="1"
+if CROSS_CLEAN:
+    CASES=[dict(CASES[0],loss=0,profile=6,rate=0)]
+    SECONDS=35
+
 def wpath(p):
     p=p.resolve();return "/mnt/"+p.drive[0].lower()+"/"+"/".join(p.relative_to(p.anchor).parts)
 def wsl(*a,timeout=30):
@@ -148,23 +153,56 @@ def case(i):
             c=CASES[i];prof=c["profile"]
             route=d/"route-key.hex";route.write_text(hashlib.sha256(("H2442-TEST-ONLY/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_SHA"]).encode()).hexdigest()+"\n")
             args=[str(BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip","10.248.82.2","--server-port","443","--source-port",str(41031+2*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(ROOT/"h2228-server-ready/cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4","10.66.0.2/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1160","--lanes","1","--fec-mode","fixed" if prof>=0 else "off","--fec-parity","4" if prof>=0 else "0","--fec.mode","fixed" if prof>=0 else "off","--fec.profile",["light","mild","medium","balanced","high","strong","maximum"][max(0,prof)],"--route-mode","all","--outer-repair","on"]
-            physical=route_for("192.0.2.2") if DIAG else None
+            physical=route_for("192.0.2.2") if DIAG or CROSS_CLEAN else None
             expected=pin_underlay(d,owned)
-            f=(d/"client.log").open("w");p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=BIN)
+            env=None
+            if CROSS_CLEAN:
+                from concurrent.futures import ThreadPoolExecutor
+                from m0_winxdp_pressure_tcp import client as tcp_client
+                os.environ.update(WBD_W3_STRESS_UDP_PPS="100",WBD_W3_STRESS_UDP_SIZE="128")
+                from m0_dual_tcp_lane_stress_udp import client as udp_client,pair as udp_pair
+                gw=read(OUT/"windows-access.json")
+                path=route_for("10.248.82.2")
+                assert path["InterfaceIndex"]==gw["index"] and path["NextHop"]==gw["guest"],path
+                result["windows_underlay_route"]=path
+                for prefix in ("0.0.0.0/2","64.0.0.0/2","128.0.0.0/2","192.0.0.0/2"):
+                    add_fixture_route(prefix,int(physical["InterfaceIndex"]),physical["NextHop"],isolated)
+                env=dict(os.environ,WBD_M0_ARCH_WIN="w1q",WBD_FEC_MAX_PIPELINE="2",WBD_M0_DUAL_RUST_TCP="1")
+                assert not env.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")
+            f=(d/"client.log").open("w");p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=BIN,env=env)
             worker=threading.Thread(target=sample_windows_original_process,args=(p,d/"windows-cpu.jsonl",event),daemon=True);worker.start()
             t=time.monotonic()+30
             while "WBD_WINDOWS_CLIENT_READY" not in (d/"client.log").read_text(errors="replace"):
                 if p.poll() is not None or time.monotonic()>t:raise RuntimeError("actual Windows native READY absent")
                 time.sleep(.2)
             check_underlay(d,expected)
-            if DIAG and c['isolate']:isolate_background(d,physical,isolated)
+            if CROSS_CLEAN:
+                idx=int(ps("(Get-NetAdapter -Name WBDH2442).InterfaceIndex"))
+                for target in ("192.0.2.2","10.66.0.1"):
+                    add_fixture_route(target+"/32",idx,"0.0.0.0",isolated)
+                    assert route_for(target)["InterfaceIndex"]==idx
+                assert route_for("10.248.82.2")["NextHop"]==gw["guest"]
+            elif DIAG and c['isolate']:isolate_background(d,physical,isolated)
             probe()
             print("H2448_NATIVE_COLD_PROBE_PASS case="+str(i),flush=True)
-            save(d/"shape.json",shape(c["loss"],200));time.sleep(1)
+            saved_shape=shape(0,0) if CROSS_CLEAN else shape(c["loss"],200)
+            save(d/"shape.json",saved_shape)
+            if CROSS_CLEAN:
+                assert saved_shape["loss_target_pct"]==saved_shape["one_way_added_delay_ms"]==0
+                assert saved_shape["apply_to"]=="RELAY_ROUTER_ONLY_EGRESS_BOTH_DIRECTIONS"
+                result["relay_before"]=control("relay","/snapshot")
+            time.sleep(1)
             origin_route=route_for("192.0.2.2")
             save(d/"origin-route.json",origin_route)
             print("H2449_ORIGIN_ROUTE "+json.dumps(origin_route),flush=True)
-            result.update(sink("192.0.2.2",5400,"10.66.0.2",SECONDS,rcvbuf=c.get("rcvbuf",0),connected=(lambda:sample_connected(d,samples)) if DIAG or H2452 else None))
+            if CROSS_CLEAN:
+                with ThreadPoolExecutor(2) as pool:
+                    udp=pool.submit(udp_client,"192.0.2.2","10.66.0.2",5403,SECONDS)
+                    result.update(tcp_client("192.0.2.2",5400,"10.66.0.2",SECONDS,
+                        {"rate":0,"streams":1,"direction":"down","rcvbuf":0},None))
+                    result["udp"]=udp.result()
+                result["relay_after"]=control("relay","/snapshot")
+            else:result.update(sink("192.0.2.2",5400,"10.66.0.2",SECONDS,rcvbuf=c.get("rcvbuf",0),connected=(lambda:sample_connected(d,samples)) if DIAG or H2452 else None))
             result.update(c)
         result["status"]="RECEIVED" if result["end"]=="eof" else "INCOMPLETE"
     except Exception as e:result["error"]=repr(e)
@@ -186,13 +224,31 @@ def case(i):
             if f:f.close()
             cl=(d/"client.log").read_text(errors="replace")
             result.update(client_stop=p.returncode==0 and "WBD_WINDOWS_NATIVE_DISCONNECTED_V1" in cl,client_ready="WBD_WINDOWS_CLIENT_READY" in cl,client_panic="panicked at" in cl)
+            if CROSS_CLEAN:
+                result["winxdp_w1q"]=all(m in cl for m in ("WBD_XDP_COLD_OWNER_READY",
+                    "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1","WBD_XDP_RX_STOP","WBD_XDP_TX_STOP"))
+                result["fixed_p2"]="WBD_FEC_MAX_PIPELINE_START depth=2" in cl and "WBD_FEC_MAX_PIPELINE_STOP depth=2" in cl
+                result["w1q_extra_ready_read"]="WBD_M0_ARCH_WIN_RX_EXTRA mode=w1q ready_after_full=1" in cl
             (d/"route-key.hex").unlink(missing_ok=True)
         try:result["server"]=control("server","/stop")
         except Exception as e:result["server_error"]=repr(e)
         try:unpin_underlay(owned)
         except Exception as e:result["underlay_cleanup_error"]=repr(e)
         src=result.get("server",{}).get("source") or {}
-        if not result.get("underlay_cleanup_error") and not result.get("isolation_cleanup_error") and result["status"]=="RECEIVED" and result.get("bytes")==src.get("bytes") and src.get("end")=="deadline" and (i<0 or (result.get("client_stop") and result.get("client_ready") and not result.get("client_panic") and result["server"].get("proxy_accept") and result["server"].get("proxy_pacing") and result["server"].get("stop") and not result["server"].get("panic"))):result["status"]="MEASURED_EXACT"
+        if CROSS_CLEAN and i==0:
+            sr=result.get("server",{})
+            if result.get("udp") and sr.get("udp"):result["udp_pair"]=udp_pair(result["udp"],sr["udp"])
+            cflow=(result.get("flows") or [{}])[0];sflow=(src.get("flows") or [{}])[0]
+            exact=bool(cflow.get("received")) and cflow.get("received")==sflow.get("sent") and cflow.get("rx_sha256")==sflow.get("tx_sha256") and all(
+                f.get("rx_end")=="eof" and not f.get("errors") for f in (cflow,sflow))
+            accounting=result.get("udp_pair",{})
+            attained=(exact and result.get("udp",{}).get("offer_qualified") and result.get("udp",{}).get("received",0)>0
+                and accounting.get("exact_sequence_accounting") and accounting.get("same_origin_socket")
+                and all(result.get(k) for k in ("winxdp_w1q","fixed_p2","client_stop","relay_before","relay_after"))
+                and all(sr.get(k) for k in ("l4_exact","fixed_p2","owner_stop")) and not sr.get("panic")
+                and not any(result.get(k) for k in ("error","isolation_cleanup_error","underlay_cleanup_error","shape_clear_error","client_panic")))
+            result["status"]="MEASURED_EXACT" if attained else "INCOMPLETE"
+        elif not result.get("underlay_cleanup_error") and not result.get("isolation_cleanup_error") and result["status"]=="RECEIVED" and result.get("bytes")==src.get("bytes") and src.get("end")=="deadline" and (i<0 or (result.get("client_stop") and result.get("client_ready") and not result.get("client_panic") and result["server"].get("proxy_accept") and result["server"].get("proxy_pacing") and result["server"].get("stop") and not result["server"].get("panic"))):result["status"]="MEASURED_EXACT"
         else:result["status"]="INCOMPLETE"
         save(d/"result.json",result);print("H2442_CASE "+json.dumps(result),flush=True)
     return result
@@ -201,7 +257,15 @@ def finish(rows,status):
     control("server","/finish")
 if __name__=="__main__":
     action=sys.argv[1]
-    if action=="baseline":
+    if action=="cross-clean":
+        assert CROSS_CLEAN
+        rows=[case(-2)]
+        save(OUT/"baseline.json",rows)
+        rows.append(case(0))
+        exact=all(x["status"]=="MEASURED_EXACT" for x in rows)
+        finish(rows,"CLEAN_PREFLIGHT_EXACT" if exact else "CLEAN_PREFLIGHT_INCOMPLETE")
+        if not exact:raise SystemExit(2)
+    elif action=="baseline":
         if H2452:
             rows=[]
             for i in DIRECT:

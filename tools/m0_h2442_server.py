@@ -30,6 +30,11 @@ if os.environ.get("WBD_H2458_TARGETED")=="1":
     DIRECT={-5:(0,0),-2:(200,67108864)}
     DIRECT_RATES={-2:600}
 
+CROSS_CLEAN=os.environ.get("WBD_H2817_CROSS_CLEAN")=="1"
+if CROSS_CLEAN:
+    CASES=[dict(CASES[0],loss=0,profile=6,rate=0)]
+    SECONDS=35
+
 NODE=h.NODE;ORIGIN="h2442origin";procs={};logs={};current=None;folder=None
 def spawn(key,ns,args,folder):
     f=(folder/(key+".log")).open("w");logs[key]=f
@@ -78,12 +83,32 @@ def start(i):
         spawn("source",NODE,[sys.executable,APP,"source","10.248.82.2",5202,DIRECT_RATES.get(i,0),"bbr",DIRECT_SECONDS],folder);waitmark("source","SOURCE_READY")
     else:
         c=CASES[i];cap=c["rate"]*125000
-        spawn("server",NODE,["env","LD_LIBRARY_PATH="+str(BUNDLE),"WBD_SHARED_TUN_ROUTE_DIAG=1","WBD_M0_SPLICE_PACING_AB="+str(cap),BUNDLE/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--server-name","wbd-h2228.example.test","--route-key-hex-file",TMP/"route-key.hex","--users-file",TMP/"users.json","--lease-pool","10.66.0.128/25","--manual-client-leases-file",TMP/"leases.json","--tls-cert",OUT/"cert.pem","--tls-key",TMP/"key.pem","--mode","shared","--peer-persona","legacy" if os.environ.get("WBD_H2455_SEGMENTS")=="linux" else "windows11","--outer-repair","on","--outer-mtu","1160","--tun-fq-maxrate-mbps","0","--tcp-proxy-cc","bbr","--tcp-proxy-port","46180"],folder)
-        waitmark("server","V4_PUBLIC_MIXED_MULTI_SERVER_READY");waitmark("server","WBD_TCP_SPLICE_READY")
+        carrier=["WBD_M0_SPLICE_PACING_AB="+str(cap)]
+        proxy=["--tcp-proxy-cc","bbr","--tcp-proxy-port","46180"]
+        if CROSS_CLEAN:
+            dst=peer["windows_access_ip"]
+            route=json.loads(h.ns(NODE,"ip","-j","route","get",dst).stdout)[0]
+            assert route["dev"]=="wan0" and route["gateway"]==h.GW["server"],route
+            h.ns(NODE,"ping","-c","1","-W","2",route["gateway"])
+            nn=json.loads(h.ns(NODE,"ip","-j","neigh","show","to",route["gateway"],"dev","wan0").stdout)
+            assert len(nn)==1 and nn[0].get("lladdr"),nn
+            h.save(folder/"server-next-hop.json",{"route":route,"neighbor":nn[0]})
+            carrier=["WBD_M0_ARCH_XSK_NEXT_HOP="+nn[0]["lladdr"],"WBD_M0_ARCH_XSK_PEER="+dst,
+                     "WBD_M0_NATIVE_EDT=0","WBD_M0_DUAL_RUST_TCP=1","WBD_FEC_MAX_PIPELINE=2"]
+            proxy=[]
+        spawn("server",NODE,["env","LD_LIBRARY_PATH="+str(BUNDLE),"WBD_SHARED_TUN_ROUTE_DIAG=1",*carrier,BUNDLE/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--server-name","wbd-h2228.example.test","--route-key-hex-file",TMP/"route-key.hex","--users-file",TMP/"users.json","--lease-pool","10.66.0.128/25","--manual-client-leases-file",TMP/"leases.json","--tls-cert",OUT/"cert.pem","--tls-key",TMP/"key.pem","--mode","shared","--peer-persona","legacy" if os.environ.get("WBD_H2455_SEGMENTS")=="linux" else "windows11","--outer-repair","on","--outer-mtu","1160","--tun-fq-maxrate-mbps","0",*proxy],folder)
+        waitmark("server","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
+        if not CROSS_CLEAN:waitmark("server","WBD_TCP_SPLICE_READY")
         h.ns(NODE,"tc","qdisc","replace","dev","wbds0","root","fq","flow_limit","256")
         h.save(folder/"origin-route.json",{"route":h.ns(NODE,"ip","route","get","192.0.2.2").stdout})
         spawn("probe",NODE,[sys.executable,APP,"probe","10.66.0.1",45901],folder);waitmark("probe","PROBE_READY")
-        spawn("source",ORIGIN,[sys.executable,APP,"source","192.0.2.2",5400,c["rate"],"cubic",SECONDS],folder);waitmark("source","SOURCE_READY")
+        if CROSS_CLEAN:
+            spawn("source",ORIGIN,[sys.executable,ROOT/"tools/m0_winxdp_pressure_tcp.py","192.0.2.2",5400,SECONDS,0,"down",1],folder)
+            spawn("udp",ORIGIN,["env","WBD_W3_STRESS_UDP_PPS=100","WBD_W3_STRESS_UDP_SIZE=128",
+                sys.executable,ROOT/"tools/m0_dual_tcp_lane_stress_udp.py","origin","192.0.2.2",5403],folder)
+            waitmark("udp","UDP_READY")
+        else:spawn("source",ORIGIN,[sys.executable,APP,"source","192.0.2.2",5400,c["rate"],"cubic",SECONDS],folder)
+        waitmark("source","SOURCE_READY")
     h.save(folder/"before.json",sample());return {"case":i,"ready":True}
 def close():
     global current
@@ -100,6 +125,15 @@ def close():
     if current>=0:
         s=(folder/"server.log").read_text(errors="replace")
         result.update(proxy_accept="WBD_TCP_SPLICE_ACCEPT target=192.0.2.2:5400 cc=bbr" in s,proxy_pacing="bytes_per_s="+str(CASES[current]["rate"]*125000) in s,stop="V4_PUBLIC_NATIVE_STOP_DRAINED" in s or "V4_PUBLIC_SHARED_TUN_STOP" in s,panic="panicked at" in s,inbox1024="slots=1024 " in s)
+        if CROSS_CLEAN:
+            from re import findall
+            result["udp"]=json.loads((folder/"udp.log").read_text().splitlines()[-1])
+            result["carrier"]=[l for l in s.splitlines() if l.startswith("WBD_M0_ARCH_L4")]
+            receipts=[dict(findall(r"(\w+)=(\d+)",l)) for l in result["carrier"] if l.startswith("WBD_M0_ARCH_L4_STOP ")]
+            result["l4_exact"]=any("tx_only=1 actual_zerocopy=0 slots=256 " in l for l in result["carrier"]) and bool(receipts) and all(
+                int(x["published"])>0 and x["published"]==x["completed"] and x["pending"]=="0" for x in receipts)
+            result["fixed_p2"]="WBD_FEC_MAX_PIPELINE_START depth=2" in s and "WBD_FEC_MAX_PIPELINE_STOP depth=2" in s
+            result["owner_stop"]="WBD_DUAL_RUST_TCP_OWNER_STOP" in s and "V4_PUBLIC_SHARED_TUN_STOP" in s and "reader_joined=1" in s
     h.save(folder/"result.json",result);current=None;return result
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self,*args):pass

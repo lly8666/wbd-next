@@ -1,18 +1,20 @@
 name: H2449 Windows non-FakeIP origin and pinned underlay matrix
-run-name: "H2449 Windows native TCP 400ms 300-600 | ${{ github.sha }}"
+run-name: "${{ contains(github.event.head_commit.message, '[h2817-cross-clean]') && 'H2817 native Windows W1Q to separate ARM64 L4 clean' || 'H2449 Windows native TCP 400ms 300-600' }} | ${{ github.sha }}"
 on:
   push:
-    branches: ['experiment/m0-linux-tcp-splice']
+    branches: ['experiment/m0-linux-tcp-splice', 'experiment/m0-dual-rust-tcp']
     paths: ['.github/workflows/qa-h2442-win-three-runner-tcp.yml']
 permissions: {contents: read, actions: read}
 env:
   WBD_H2417_SPLICE: '1'
   WBD_H2418_DIAG: '1'
   WBD_H2442_ARM_SERVER: '1'
+  WBD_H2817_CROSS_CLEAN: ${{ (github.ref_name == 'experiment/m0-dual-rust-tcp' && contains(github.event.head_commit.message, '[h2817-cross-clean]')) && '1' || '0' }}
+  H2817_PRODUCT_SHA: dbac3587406dab85eb9d555ed943fcdc9203998a
 jobs:
   relay-arm64:
     name: 'Real ARM64 middle L3 kernel router: ONLY netem egress per direction'
-    if: ${{ github.event_name == 'workflow_dispatch' || github.ref_name == 'experiment/m0-linux-tcp-splice' }}
+    if: ${{ github.ref_name == 'experiment/m0-linux-tcp-splice' || (github.ref_name == 'experiment/m0-dual-rust-tcp' && contains(github.event.head_commit.message, '[h2817-cross-clean]')) }}
     permissions: {contents: read, actions: read, id-token: write}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 130
@@ -104,6 +106,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   server-arm64:
+    if: ${{ github.ref_name == 'experiment/m0-linux-tcp-splice' || (github.ref_name == 'experiment/m0-dual-rust-tcp' && contains(github.event.head_commit.message, '[h2817-cross-clean]')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 130
     permissions: {contents: read, actions: read, id-token: write}
@@ -126,13 +129,25 @@ jobs:
           python3 tools/m0_h2228_three_runner_relay.py meta server h2228-meta/server.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: h2228-server-peer, path: h2228-meta/server.json, retention-days: 3}
-      - name: Reuse checked H2437 ARM native product
+      - name: Stage the source-pinned ARM product and join the relay
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables openssl iputils-ping
-          bash tools/m0_h2439_fetch_frozen.sh
           mkdir -p h2228-out h2228-peer
-          cp h2439-out/build-identity.json h2228-out/
+          if [ "$WBD_H2817_CROSS_CLEAN" = 1 ]; then
+            test "$(uname -m)" = aarch64
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/146708495174" --jq '.head_sha+" "+.conclusion')" = "$H2817_PRODUCT_SHA success"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47842200552/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-aarch64" and .expired==false) | .id')" = 16070332269
+            gh run download 47842200552 -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-aarch64 -D h2817-frozen
+            mkdir -p linux-plan029-public-bundle
+            tar -xf h2817-frozen/bundle.tar -C linux-plan029-public-bundle
+            (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+            python3 -c 'import json,os; m=json.load(open("linux-plan029-public-bundle/manifest.json")); assert m["source_sha"]==os.environ["H2817_PRODUCT_SHA"] and m["architecture"]=="aarch64"'
+            cp linux-plan029-public-bundle/manifest.json h2228-out/build-identity.json
+          else
+            bash tools/m0_h2439_fetch_frozen.sh
+            cp h2439-out/build-identity.json h2228-out/
+          fi
           for role in client server relay;do
             for i in $(seq 1 180);do
               gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "h2228-$role-peer" -D h2228-peer >/dev/null 2>&1 && break
@@ -189,6 +204,7 @@ jobs:
         if: always()
         with: {name: h2442-arm-server-evidence, path: h2228-out/, retention-days: 14}
   client-windows:
+    if: ${{ github.ref_name == 'experiment/m0-linux-tcp-splice' || (github.ref_name == 'experiment/m0-dual-rust-tcp' && contains(github.event.head_commit.message, '[h2817-cross-clean]')) }}
     runs-on: windows-2025
     timeout-minutes: 130
     permissions: {contents: read, actions: read, id-token: write}
@@ -201,6 +217,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
       - name: Retrieve exact-source Windows full product (H2441 built and archived before cold failure)
+        if: env.WBD_H2817_CROSS_CLEAN != '1'
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -238,6 +255,7 @@ jobs:
           $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
           Write-Output "PLAN029_H1706_INDEPENDENT_GUEST_READY ip=$ip topology=WSL2_vEthernet_not_off_host_internet"
       - name: Full public-run signed original Npcap and Wintun driver install
+        if: env.WBD_H2817_CROSS_CLEAN != '1'
         shell: pwsh
         timeout-minutes: 8
         run: |
@@ -287,6 +305,37 @@ jobs:
           $dll=Join-Path $wdir 'wintun/bin/amd64/wintun.dll'
           if((Get-AuthenticodeSignature $dll).Status -ne 'Valid'){throw 'official Wintun DLL unsigned'}
           Copy-Item $dll result/wl-public/wintun.dll
+      - name: Stage H2813 WinXDP and signed driver package
+        if: env.WBD_H2817_CROSS_CLEAN == '1'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'requires an XDP-only Windows runner'}
+          $r="repos/$env:GITHUB_REPOSITORY/actions"
+          $product=gh api "$r/artifacts/16069523014" | ConvertFrom-Json
+          $driver=gh api "$r/artifacts/15160769876" | ConvertFrom-Json
+          if($product.expired -or $product.name -ne 'winxdp-current-ab-build' -or $product.workflow_run.id -ne 47842200552 -or $product.workflow_run.head_sha -ne $env:H2817_PRODUCT_SHA -or $driver.expired -or $driver.name -ne 'winxdp-release' -or $driver.workflow_run.id -ne 45914310196){throw 'incorrect Windows fixture input'}
+          gh run download 45914310196 -R $env:GITHUB_REPOSITORY -n winxdp-release -D xdp-build
+          if($LASTEXITCODE -ne 0){throw 'pinned driver package unavailable'}
+          gh run download 47842200552 -R $env:GITHUB_REPOSITORY -n winxdp-current-ab-build -D current-ready
+          if($LASTEXITCODE -ne 0){throw 'frozen Windows product unavailable'}
+          $dir=Join-Path $PWD 'result/wl-public'
+          New-Item -ItemType Directory -Force $dir,h2442-out | Out-Null
+          Expand-Archive xdp-build/WBD-Windows-amd64-WinXDP.zip $dir -Force
+          $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -ne 'f6f84a873ec97eb70c9122acb99f6b379c030879'){throw 'driver package source mismatch'}
+          foreach($key in $m.files.Keys){
+            if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw "package bytes mismatch: $key"}
+          }
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Copy-Item "$dir/driver-install-result.txt" h2442-out/driver-install-result.txt
+          if($p.ExitCode -ne 0 -or (Get-Service npcap -ErrorAction SilentlyContinue)){throw 'XDP driver installation failed'}
+          $b=Get-Content current-ready/current-dll-manifest.json -Raw | ConvertFrom-Json
+          $g=Get-Content current-ready/timer-go-manifest.json -Raw | ConvertFrom-Json
+          if($b.source_sha -ne $env:H2817_PRODUCT_SHA -or $g.source_sha -ne $env:H2817_PRODUCT_SHA -or $b.lab -ne $false -or $b.features -notmatch 'winxdp_native_trial'){throw 'Windows product source or features mismatch'}
+          if((Get-FileHash current-ready/wbd_engine.dll).Hash.ToLowerInvariant() -ne $b.dll -or (Get-FileHash current-ready/wbd-client-embedded.exe).Hash.ToLowerInvariant() -ne $g.exe){throw 'Windows product bytes mismatch'}
+          Copy-Item current-ready/wbd_engine.dll,current-ready/wbd-client-embedded.exe $dir -Force
+          Copy-Item current-ready/current-dll-manifest.json,current-ready/timer-go-manifest.json h2442-out/
       - name: Real Windows access route via WSL kernel gateway and private OIDC
         shell: pwsh
         run: ./tools/m0_h2442_windows_gateway.ps1
@@ -315,6 +364,7 @@ jobs:
           Get-NetTCPSetting | Select-Object SettingName,CongestionProvider,AutoTuningLevelLocal | ConvertTo-Json | Set-Content h2442-out/windows-tcp-settings.json
           Get-NetAdapter | Select-Object Name,InterfaceIndex,LinkSpeed,Status | ConvertTo-Json | Set-Content h2442-out/windows-adapters.json
       - name: Actual one TCP direct capacity 0 and 400ms
+        if: env.WBD_H2817_CROSS_CLEAN != '1'
         shell: pwsh
         run: |
           python -u tools/m0_h2442_windows_client.py baseline
@@ -323,6 +373,7 @@ jobs:
         if: always()
         with: {name: h2442-direct-baseline, path: h2442-out/baseline.json, retention-days: 14}
       - name: Actual Windows native WBD 400ms zero-loss 300M smoke
+        if: env.WBD_H2817_CROSS_CLEAN != '1'
         shell: pwsh
         run: |
           python -u tools/m0_h2442_windows_client.py smoke
@@ -331,10 +382,18 @@ jobs:
         if: always()
         with: {name: h2442-native-smoke, path: h2442-out/smoke.json, retention-days: 14, if-no-files-found: warn}
       - name: Single TCP download sequential 400ms IID matrix with fixed FEC
+        if: env.WBD_H2817_CROSS_CLEAN != '1'
         shell: pwsh
         run: |
           python -u tools/m0_h2442_windows_client.py matrix
           if($LASTEXITCODE -ne 0){throw 'matrix incomplete'}
+      - name: H2817 one clean cross-host TCP and low-rate UDP preflight
+        if: env.WBD_H2817_CROSS_CLEAN == '1'
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          python -u tools/m0_h2442_windows_client.py cross-clean
+          if($LASTEXITCODE -ne 0){throw 'cross-host preflight incomplete'}
       - name: Preserve final receipt including failed prerequisites
         if: always()
         shell: pwsh
