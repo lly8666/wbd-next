@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2780,
-  "checkpoint_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+  "sequence": 2781,
+  "checkpoint_sha": "93d861f988c78d509bc8899a09c5667501a8c026",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2780 direct cold Normal Fixed/Auto server RAW capacity, replace late server adaptation",
+  "current_task": "H2781 receive H2780 exact scoped PASS; final frozen native dual ISA seven-mode runtime and selective integration inventory",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2780 run47719198782 once: dual native ISA builds, frozen c3006 Windows qualified, independent Fixed/Auto 180s exact real mixed rotation cases. Verify original source and manifest, actual cold per-generation capacity, no server late adaptation, TUN/app exact IDs, TCP crossed bytes/hash/EOF, DNS/echo and bilateral Stop. Client existing adaptation unchanged; no new capacity sweep, Game/GUI/Normal OFF no repeat. Source governance47719198812 maintenance47719198757. H2779 two cold arms exact, default arms incomplete; all original failures retained. On acceptance review full L/W gates and main divergence for selective integration plan; no unconditional performance claim or physical deployment. Prior Game4 upstream five not reproduced, no causal fix claim.",
+  "next_action": "Receive H2781 run47720980541 once; H2780 frozen exact x86/ARM artifacts reused, 14 native matrix cases, 180s 400ms nominal zero injected loss rotating duplex25M each + UDP5M, actual crossed TCP hash/EOF, zero UDP missing, owned Stops and exact source. Check source maintenance47720980459/governance47720980498. Accept scoped evidence, do not mechanically repeat failures or conflate clean functional with performance. Review inventory full four trees (1482 differing paths, only 12 both-changed all docs/governance; 167 main-only docs), select eligible production closure with explicit dependencies and reject abandoned research opt-ins; preserve main-only history and feature/governance state; no wholesale merge. W3 old/current matched250/650 and physical remain open, prior H2750/H2752 scoped boundary accepted. No more capacity sweep, no Windows/GUI repeats. No main deployment.",
   "unverified": true,
-  "last_tested_source": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
+  "last_tested_source": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
   "evidence_refs": [],
   "context_refs": [
     "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json",
     "docs/evidence/M0/20261206-H2775-GAME4-SOURCE-IDENTITY-AND-GUI-RESULT.json",
-    "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
     "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
-    "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md"
+    "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
+    "docs/evidence/M0/20261207-H2781-INTEGRATION-TREE-INVENTORY.json",
+    "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2779 independently audited two original ZIP digests/CRC and four TUN pcaps, actual crossed TCP hashes/EOF, DNS10/echo14 and bilateral Stop. Fixed AB default34 missing/237 EAGAIN -> cold0/0, TCP124.928->124.903M; Auto BA default19/185 -> cold0/0, TCP124.915->124.921M. All seven initial sockets each leg actual212992/2097152, default5/4 late adaptations vs cold0. Both cold112491/112491 exact, default incomplete; both AMD7763 SKIPPED_CPU, no broad perf PASS or exact per-ID M4 attribution. H2780 only production diff vs H2777 in v4_embedded_go.rs (35 changed lines), direct authenticated server FEC cold request1MiB and existing raw route reopen, server late adaptation removed, client unchanged. Restore original one-row fixture, historical lab knob retained. Dual ISA plus two affected modes in progress; no main merge or deployment."
+  "partial_summary": "H2780 run47719198782 PASS both ISA builds and actual Fixed/Auto. Both original ZIP SHA256/CRC and raw pcaps independently audited; each112491 full TUN/origin/app and Direct UDP, both TCP crossed hashes/EOF, DNS10/echo14, routes7, Stop, shared TUN full0. 14/14 server cold2MiB actual, no late adaptation. CPU gates SKIPPED_CPU. Accept direct cold resource and finish capacity topic. H2781 four complete tree SHA inventory main/merge base/authorized start/experiment, 1482 differing paths, 12 both-changed docs/governance, no production overlap; PR80 dirty ahead785/behind318, no wholesale merge. H2781 exact frozen H2780 native dual endpoint seven modes per ISA, 14 independent cases no new build, strict actual zero UDP loss and TCP/Stop. No production changes in H2781. W3 performance and selective integration open, physical NOT_RUN."
 }
