@@ -180,6 +180,7 @@ def close():
                 return {k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",lines[-1])} if lines else {}
             result["tcp_ingress"]=receipt("WBD_M0_TCP_INGRESS offered=")
             result["tcp_ingress_service"]=receipt("WBD_M0_TCP_INGRESS_SERVICE_STOP ")
+            result["cipher_receipt"]=[l for l in s.splitlines() if "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY " in l]
         if "fec_pipeline" in CASES[current]:
             result["pipeline_start"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in l]
             result["pipeline_stop"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]

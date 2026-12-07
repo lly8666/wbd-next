@@ -1,0 +1,301 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "acf06c6dc389ce0891d85411131300184209f83a",
+  "run_id": 47804275860,
+  "result": "SCOPED_L7_PRESSURE_TRADEOFF_W3_WEAK_NO_GAIN",
+  "artifact_verified": true,
+  "scope": "Five business ZIPs independent SHA256/CRC verification. 16 MEASURED_EXACT TCP arms independently crossed byte/hash/EOF; 4 MEASURED_UDP_ACCOUNTED arms actual sender and receiver sequence summary, not independent packet reconstruction. All jobs success. No physical or default claim.",
+  "linux_columns": [
+    "arm",
+    "business_mbps",
+    "combined_cpu_s_GiB",
+    "up_p99_ms",
+    "missing",
+    "tun_dropped",
+    "xsk_published_completed",
+    "xsk_full",
+    "min_credit",
+    "limited_turns",
+    "source_limited",
+    "outer_tx_mbps"
+  ],
+  "linux": {
+    "x86_256": {
+      "artifact": 16054116330,
+      "sha256": "de35e9a6abcc87482cb706f9fd1eabc110b13517e511003912699b1ee2be43d3",
+      "rows": [
+        [
+          "B",
+          221.029,
+          74.138,
+          315.745,
+          3,
+          439,
+          5293599,
+          0,
+          null,
+          0,
+          0,
+          389.48
+        ],
+        [
+          "C",
+          214.26,
+          75.588,
+          321.327,
+          1,
+          355,
+          5138449,
+          0,
+          32,
+          0,
+          0,
+          377.988
+        ],
+        [
+          "C",
+          214.634,
+          75.345,
+          317.726,
+          3,
+          364,
+          5136178,
+          0,
+          32,
+          0,
+          0,
+          377.741
+        ],
+        [
+          "B",
+          216.818,
+          74.85,
+          384.919,
+          0,
+          244,
+          5167933,
+          0,
+          null,
+          0,
+          0,
+          380.2
+        ]
+      ]
+    },
+    "x86_16": {
+      "artifact": 16054006320,
+      "sha256": "55f9f8656d8e2a6d41462ed00d220b0134190a59d9ccb3ce2736ae0015ed8151",
+      "rows": [
+        [
+          "B",
+          332.686,
+          30.777,
+          228.47,
+          38,
+          0,
+          5122078,
+          279608,
+          null,
+          0,
+          0,
+          391.989
+        ],
+        [
+          "C",
+          425.883,
+          40.243,
+          302.389,
+          0,
+          137,
+          10494042,
+          0,
+          16,
+          838172,
+          1582851,
+          780.431
+        ],
+        [
+          "C",
+          422.902,
+          40.291,
+          263.808,
+          3,
+          139,
+          10381721,
+          0,
+          16,
+          841085,
+          1601790,
+          772.354
+        ],
+        [
+          "B",
+          328.179,
+          30.761,
+          228.767,
+          40,
+          0,
+          5040461,
+          275491,
+          null,
+          0,
+          0,
+          386.003
+        ]
+      ]
+    },
+    "arm_16": {
+      "artifact": 16052852430,
+      "sha256": "03d1c0485835438891aa1b42caa268e77130e2748127281e2705cf0861064440",
+      "rows": [
+        [
+          "C",
+          357.066,
+          39.093,
+          261.989,
+          268336,
+          268336,
+          5007872,
+          0,
+          16,
+          372816,
+          743558,
+          838.737
+        ],
+        [
+          "B",
+          396.976,
+          29.861,
+          209.6,
+          18895,
+          0,
+          3526906,
+          168814,
+          null,
+          0,
+          0,
+          607.157
+        ],
+        [
+          "B",
+          396.593,
+          30.633,
+          209.959,
+          21289,
+          0,
+          3514645,
+          170223,
+          null,
+          0,
+          0,
+          605.05
+        ],
+        [
+          "C",
+          349.875,
+          38.918,
+          263.092,
+          313280,
+          313280,
+          4904900,
+          0,
+          16,
+          365303,
+          728599,
+          821.486
+        ]
+      ]
+    },
+    "note": "TCP mixed latency and missing steady; pure UDP sample OWD and full offered 2.5M missing. All active CQ published==completed pending0. All L7 zero_turns=ring_wait=cq_wait=0. 256 credit min32 (capped), no admission change; 16 real ring limits existing 32-record M4 turn, not actual zero CQ starvation. 16 baseline short prefix underdelivers outer parity/source; higher outer rate contributes to L7 increased CPU, no equal-wire claim. ARM L7 kernel TUN dropped exactly receiver missing. No promotion; retain experiment and stop constrained ring tuning."
+  },
+  "windows_columns": [
+    "arm",
+    "tcp_mbps",
+    "win_cpu_s_GiB",
+    "combined_cpu_s_per_tcp_udp_GiB",
+    "host_cpu_pct",
+    "udp_roundtrip_missing"
+  ],
+  "windows": {
+    "clean": {
+      "artifact": 16054410471,
+      "sha256": "24c87ca75890c6e73573e6437c2f67257a0b1b7d0884d9439814f1511d220399",
+      "rows": [
+        [
+          "B",
+          198.002,
+          23.607,
+          70.407,
+          75.3,
+          0
+        ],
+        [
+          "C",
+          203.098,
+          22.645,
+          66.777,
+          73.96,
+          0
+        ],
+        [
+          "C",
+          197.573,
+          23.131,
+          69.249,
+          77.54,
+          0
+        ],
+        [
+          "B",
+          197.893,
+          24.34,
+          72.442,
+          75.94,
+          0
+        ]
+      ]
+    },
+    "ge5": {
+      "artifact": 16052434805,
+      "sha256": "e369a832d49b15a290148b27b9ba0f99ca0f6eeabd808fa03c9b40ea3f84c2ce",
+      "rows": [
+        [
+          "B",
+          78.075,
+          57.202,
+          153.635,
+          73.9,
+          107
+        ],
+        [
+          "C",
+          81.518,
+          56.895,
+          151.19,
+          73.67,
+          119
+        ],
+        [
+          "C",
+          74.208,
+          59.937,
+          152.035,
+          68.85,
+          114
+        ],
+        [
+          "B",
+          79.017,
+          55.245,
+          151.723,
+          77.11,
+          116
+        ]
+      ]
+    },
+    "note": "All 8 exact, distinct RX/TX TIDs and all C actual_group=2 witness; first group only, not average batch size. Clean slight unit CPU benefit; GE5 no useful gain, loss 223->233. Stop W3 tuning, no promotion."
+  },
+  "decision": "Keep L4 as independent candidate. L7 real resource integration valuable only constrained short-prefix avoidance, mixed/UDP tradeoff unacceptable and no zero wait exercised. W3 no useful weak benefit. H2809 test existing authenticated AES128 vs ChaCha under same W1Q Fixed P2, no scheduling change; L4 Normal two native mixed directional jobs."
+}

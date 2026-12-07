@@ -28,6 +28,7 @@ DIRECTION_BOUNDARY=os.environ.get("WBD_W3_DIRECTION_BOUNDARY")=="1"
 DIRECTION_PLACEMENT=os.environ.get("WBD_W3_DIRECTION_PLACEMENT")=="1"
 UDP_UP=os.environ.get("WBD_W3_UDP_UP")=="1"
 WIN_ARCH=os.environ.get("WBD_W3_ARCH_TRIAL","")
+WIN_ARCH_CIPHER=os.environ.get("WBD_W3_ARCH_CIPHER")=="1"
 WIN_ARCH_SAME=os.environ.get("WBD_W3_ARCH_SAME")=="1"
 WIN_ARCH_BASE=os.environ.get("WBD_W3_ARCH_BASE","")
 WIN_ARCH_TRACE=os.environ.get("WBD_W3_ARCH_TRACE")=="1"
@@ -637,6 +638,7 @@ def windows():
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
+    if WIN_ARCH_CIPHER:assert WIN_ARCH==WIN_ARCH_BASE=="w1q" and WIN_ARCH_SAME and MODE=="fixed" and PAIR_REPEAT and SATURATE
     if WIN_ARCH_SAME:
         assert WIN_ARCH in ("w1","w1d","w1q","w3") and WIN_READY and PAIR_REPEAT and SATURATE
         base,candidate=(h.read(root/"carrier-ab"/arm/"identity.json") for arm in ("B","C"))
@@ -737,6 +739,9 @@ def windows():
                         row["requested_client_ack_probe"]=env.get("WBD_M0_ACK_PROBE")
                         row["requested_server_quantum8"]=arm=="C" and PROFILE_SCREEN=="quantum8" and row["direction"]=="down"
                     args=[str(h.BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port",str(41031+(32 if FOLLOW else 2)*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(h.SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4",LEASE+"/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1460","--lanes","1","--fec-mode","off","--fec-parity","0","--fec.mode","off","--fec.profile","light","--route-mode","bypass-lan-cn","--china-ip-file",str(cn),"--dns4",DNS,"--outer-repair","on"]
+                    if WIN_ARCH_CIPHER:
+                        row["record_cipher"]="aes-128-gcm" if arm=="C" else "chacha20-poly1305"
+                        args+=["--record-cipher",row["record_cipher"]]
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         if SCENE=="dns" or MODE:
                             # Request domain split ALONE, intentionally conflicting IP mode.
@@ -974,6 +979,10 @@ def windows():
                             row["udp_tx_stage_samples"]=[x for x in s.splitlines() if x.startswith("WBD_M0_ARCH_UDP_TX_STAGE ")]
                             if not row["udp_stage_samples"] and not row["udp_tx_stage_samples"]:row["architecture_error"]="missing sampled UDP stage"
                             if WIN_ARCH_UP_PROBE and row["direction"]=="up" and not row["udp_tx_stage_samples"]:row["architecture_error"]="missing source-stage witness"
+                    if WIN_ARCH_CIPHER:
+                        expected_cipher=2 if arm=="C" else 1
+                        row["cipher_receipt"]=[x for x in s.splitlines() if "WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION " in x]
+                        if not row["cipher_receipt"] or not all(f"cipher={expected_cipher} " in x and "source=original_TLS_Rust_snapshot" in x for x in row["cipher_receipt"]):row["cipher_error"]="actual authenticated Windows cipher mismatch"
                     if WIN_P2 or WIN_ARCH and MODE=="fixed":
                         row["pipeline_start"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in l]
                         row["pipeline_stop"]=[l for l in s.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]
@@ -1043,6 +1052,10 @@ def windows():
                         expected=(os.environ["EXPECTED_BASELINE_LINUX_SHA"] if baseline_arm else os.environ["EXPECTED_LINUX_SHA"]) if TARGET else os.environ.get("EXPECTED_LINUX_SHA")
                         if (STATIC or TARGET) and row["server_source_sha"]!=expected:raise RuntimeError("actual server source mismatch")
                         if TARGET:row["server_variant"]="baseline" if baseline_arm else "candidate"
+                        if WIN_ARCH_CIPHER:
+                            expected_cipher=2 if arm=="C" else 1
+                            receipts=row["server"].get("cipher_receipt",[])
+                            assert receipts and all(f"cipher={expected_cipher} " in x and "authenticated_TLS=1" in x and "original_Rust_M4=1" in x for x in receipts),receipts
                         if WIN_P2 or WIN_ARCH and MODE=="fixed":
                             depth=row["pipeline_depth"]
                             for side in (row,row["server"]):

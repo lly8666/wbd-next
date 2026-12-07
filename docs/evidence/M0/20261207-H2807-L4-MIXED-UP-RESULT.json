@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "663b5533369235dbb790f2ba8a47c2424e0ad9ea",
+  "run_id": 47802030787,
+  "result": "L4_UP_SCOPED_PASS_WINDOWS_PREFLIGHT_FAILURE",
+  "artifact_verified": true,
+  "scope": "Two native business ZIPs SHA256 and CRC checked, eight MEASURED_EXACT crossed TCP bytes/hash/EOF and errors rechecked, UDP sequence summary and Stop. Two Windows preflight ZIPs checked in H2808, no product measurement; retain original failed jobs.",
+  "columns": [
+    "arm",
+    "tcp_mbps",
+    "combined_cpu_s_GiB",
+    "steady_up_p99_ms",
+    "steady_up_missing",
+    "xsk_published_completed"
+  ],
+  "x86": {
+    "artifact": 16052432618,
+    "sha256": "879743d95bd2d0a4f601c80e166c705a30d18165c8a3dc58e58f7c20402790a8",
+    "rows": [
+      [
+        "B",
+        399.662,
+        39.362,
+        204.303,
+        0,
+        0
+      ],
+      [
+        "C",
+        456.055,
+        37.253,
+        203.51,
+        0,
+        10923971
+      ],
+      [
+        "C",
+        446.412,
+        37.397,
+        204.536,
+        0,
+        10640269
+      ],
+      [
+        "B",
+        402.034,
+        39.087,
+        204.222,
+        0,
+        0
+      ]
+    ]
+  },
+  "arm": {
+    "artifact": 16053371511,
+    "sha256": "82fc45c041ecadd30670cc665354b79aae472f43b1bf414efbf933998b8de30c",
+    "rows": [
+      [
+        "C",
+        321.01,
+        51.249,
+        202.319,
+        0,
+        7776356
+      ],
+      [
+        "B",
+        300.889,
+        53.932,
+        202.21,
+        0,
+        0
+      ],
+      [
+        "B",
+        298.763,
+        53.628,
+        201.986,
+        0,
+        0
+      ],
+      [
+        "C",
+        328.377,
+        50.433,
+        201.677,
+        0,
+        7966731
+      ]
+    ]
+  },
+  "decision": "L4 standalone Fixed mixed up both ISA gains and zero UDP missing in steady phase, all XSK full0 pending0. Combine with H2806 down proof, continue L4 Normal qualification. No physical or default promotion."
+}
