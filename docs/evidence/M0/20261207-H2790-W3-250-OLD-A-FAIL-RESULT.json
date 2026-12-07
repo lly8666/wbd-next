@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "26b11e2da236e909b73f461964c52d5a86d42dca",
+  "windows_source_sha": "569b51abe62c499e1ea7e2f4e232f205756a891f",
+  "fixture_sha": "2efeae5644c7c86129c298ac8fb0e95d9122ce74",
+  "run_id": 47745194584,
+  "job_id": 146385281933,
+  "artifact_id": 16027776318,
+  "artifact_sha256": "2366af0371d1c7e6c371b5860884bd3ac50f83902578e2cc104b932f1d84b1cb",
+  "artifact_verified": true,
+  "result": "FAIL_OLD_A_REAL_RX_WORKER_AND_INCOMPLETE_BUSINESS",
+  "scope": "Original ZIP SHA256/CRC verified, old A Windows and Linux manifests exact, CPU MATCHED_9V45. Actual RX native worker rc=3 followed by app reset at ~41s, origin BrokenPipe, origin sent1256384112/client received1129921052, no crossed hash or EOF; qdisc drops0; Linux shared TUN full61068; Windows XDP published/completed560469, RX drop/truncated0. Windows emitted DISCONNECTED but process failed, cleanup exact route absent caused Remove-NetRoute error; server Stop and old splice Stop. Native RX failure preceded cleanup; no causal attribution from aggregate. B not run, no parity. Preserve original failure; no blind retry old baseline while investigating user-prioritized uplink."
+}

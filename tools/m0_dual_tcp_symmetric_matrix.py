@@ -90,6 +90,11 @@ def main():
     rotate=rotation and os.environ.get("WBD_W3_STRESS_ROTATE","1")=="1"
     seconds=int(os.environ.get("WBD_W3_STRESS_SECONDS","360")) if rotation else (120 if platform or not loss else 180)
     from m0_dual_tcp_lane_stress_udp import pair as stress_udp_pair
+    from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
+    udp_up=os.environ.get("DUAL_MATRIX_UDP_UP")=="1"
+    if udp_up:
+        assert platform and not rotation and not loss and mode=="fixed" and direction=="up"
+        seconds=UDP_SECONDS
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
     udp_identity=os.environ.get("DUAL_GAME4_UDP_IDENTITY")=="1"
     internet=rotation or os.environ.get("DUAL_MATRIX_DAMAGE")=="internet"
@@ -121,7 +126,7 @@ def main():
     reference_mode=os.environ.get("DUAL_MATRIX_REFERENCE_MODE",mode)
     if quality:assert pipeline and len(depths)==2 and (reuse or depths[0]!=depths[1] or profiles[0]!=profiles[1] or cold_ab or reference_mode!=candidate_mode)
     auto_reference=reference_mode=="auto" and bool(pipeline)
-    outer_profile=native_direction or downlink_capacity or bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
+    outer_profile=udp_up or native_direction or downlink_capacity or bool(quality) or os.environ.get("DUAL_MATRIX_OUTER_PROFILE")=="1" or reference_mode!=candidate_mode
     delay_ms=200
     o=h.O;rows=[]
     def qdisc():
@@ -269,7 +274,8 @@ def main():
             assert identity["source_sha"]==expected
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
-            if native_direction:row.update(added_rtt_ms=400,streams=1,fec_pipeline=2)
+            if native_direction or udp_up:row.update(added_rtt_ms=400,streams=1,fec_pipeline=2)
+            if udp_up:row.update(protocol="udp-up",payload_size=UDP_SIZE,rate_mbps=400)
             if downlink_capacity:
                 row.update(capacity_case=f"{mode}-{2*delay_ms}ms-{streams}flow",added_rtt_ms=2*delay_ms,streams=streams,fec_pipeline=2 if mode=="fixed" else 0)
             if downlink_cipher:
@@ -302,7 +308,7 @@ def main():
                 shape(False)
                 env=["WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","LD_LIBRARY_PATH="+str(root)]
                 if row["fec_trace"]:env.append("WBD_M0_SACK_SAMPLE=1")
-                if pipeline or downlink_capacity or native_direction:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
+                if pipeline or downlink_capacity or native_direction or udp_up:env.append("WBD_FEC_MAX_PIPELINE="+str(row["fec_pipeline"]))
                 if fec_diag:env.append("WBD_FEC_EGRESS_DIAG=1")
                 if cold_ab:
                     row["cold_sndbuf_request"]="1048576" if arm=="C" else "default"
@@ -325,8 +331,13 @@ def main():
                 h.ns(h.C,"ip","route","replace",HOST+"/32","dev","wbdc0")
                 row["route"]=h.ns(h.C,"ip","route","get",HOST);assert "dev wbdc0" in row["route"]
                 script=pathlib.Path(__file__).resolve()
-                origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds,streams)
-                h.until(origin,lambda:"SOURCE_READY" in (d/"origin.log").read_text())
+                if udp_up:
+                    udp_script=script.with_name("m0_udp_up_capacity.py")
+                    origin=h.spawn(h.T,d/"origin.log",sys.executable,udp_script,"receiver",HOST)
+                    h.until(origin,lambda:"UDP_READY" in (d/"origin.log").read_text())
+                else:
+                    origin=h.spawn(h.T,d/"origin.log",sys.executable,script,"peer","origin",direction,seconds,streams)
+                    h.until(origin,lambda:"SOURCE_READY" in (d/"origin.log").read_text())
                 if rotation:
                     udp_script=pathlib.Path("tools/m0_dual_tcp_lane_stress_udp.py").resolve()
                     udp_origin=h.spawn(h.T,d/"udp-origin.log",sys.executable,udp_script,"origin",HOST,5403)
@@ -395,7 +406,7 @@ def main():
                     damage_worker=threading.Thread(target=dynamic_damage,name="fixture-auto-dynamic")
                     damage_worker.start()
                 if blackout_worker is not None:blackout_worker.start()
-                app=h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
+                app=h.spawn(h.C,d/"app.log",sys.executable,udp_script,"sender",HOST,"0.0.0.0") if udp_up else h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
                 if downlink_profile:
                     # Diagnostic-only sampling of the running original server.
                     # Start 20s into the existing application, sample for 45s.
@@ -475,37 +486,49 @@ def main():
                             value=json.loads(line)
                             if ("tx_sha256" in value and "rx_sha256" in value) or (downlink_capacity and streams>1 and "flows" in value):return value
                     raise RuntimeError("missing business JSON: "+str(path))
-                c=business_receipt(d/"app.log");s=business_receipt(d/"origin.log")
-                row["client"]=c;row["origin"]=s
-                def crossed(c,s):
-                    assert c["sent"]==s["received"] and s["sent"]==c["received"] and c["tx_sha256"]==s["rx_sha256"] and s["tx_sha256"]==c["rx_sha256"] and c["rx_end"]==s["rx_end"]=="eof" and not c["errors"] and not s["errors"]
-                    if downlink_capacity:assert s["received"]==c["sent"]==0 and c["received"]>0
-                if downlink_capacity and streams>1:
-                    assert len(c["flows"])==len(s["flows"])==streams
-                    for cf,sf in zip(c["flows"],s["flows"]):crossed(cf,sf)
-                    def aggregate(x):
-                        return {k:sum(f[k] for f in x["flows"]) for k in ("sent","received","steady_rx_bytes")}
-                    c,s=aggregate(c),aggregate(s)
-                else:crossed(c,s)
-                if downlink_capacity or native_direction:assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
-                rx=s if direction=="up" else c
-                row["up_mbps"]=s["steady_rx_bytes"]*8/(seconds-15)/1e6;row["down_mbps"]=c["steady_rx_bytes"]*8/(seconds-15)/1e6
-                row["business_mbps"]=row["up_mbps"]+row["down_mbps"] if shared_fixture else rx["steady_rx_bytes"]*8/(seconds-15)/1e6
-                assert rx["received"]>0
-                if rotation:
-                    assert direction=="duplex" and c["received"]>0 and s["received"]>0
-                    row["rotation_required"]=rotate
-                    assert (row["rotation_promoted"]>0 and row["rotation_retired"]>0) if rotate else row["rotation_promoted"]==row["rotation_retired"]==0
-                    assert row["udp"]["offer_qualified"],"actual UDP offer outside 5% of configured pps"
-                    assert row["udp_pair"]["exact_sequence_accounting"] and row["udp_pair"]["same_origin_socket"]
-                    assert row["udp"]["sent"]>0 and row["udp"]["received"]>0 and not row["udp"]["bad"] and not row["udp"]["outside"] and not row["udp"]["errors"]
-                    assert not row["udp_origin"]["bad"] and not row["udp_origin"]["errors"]
+                if udp_up:
+                    a=json.loads((d/"app.log").read_text().splitlines()[-1])
+                    b=json.loads((d/"origin.log").read_text().splitlines()[-1])
+                    row["udp_sender"]=a;row["udp_receiver"]=b
+                    row["udp_up"]=udp_up_account(a,b)
+                    assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
+                    row["up_mbps"]=row["udp_up"]["delivered_mbps"]
+                    row["business_mbps"]=row["up_mbps"]
+                    delivered=b["received"]*UDP_SIZE
+                    row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(delivered/2**30)
+                    row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
                 else:
-                    assert direction in ("up","down")
-                    assert (c["received"]==s["sent"]==0) if direction=="up" else (s["received"]==c["sent"]==0)
-                business_bytes=c["received"]+s["received"] if shared_fixture else rx["received"]
-                row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(business_bytes/2**30)
-                row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
+                    c=business_receipt(d/"app.log");s=business_receipt(d/"origin.log")
+                    row["client"]=c;row["origin"]=s
+                    def crossed(c,s):
+                        assert c["sent"]==s["received"] and s["sent"]==c["received"] and c["tx_sha256"]==s["rx_sha256"] and s["tx_sha256"]==c["rx_sha256"] and c["rx_end"]==s["rx_end"]=="eof" and not c["errors"] and not s["errors"]
+                        if downlink_capacity:assert s["received"]==c["sent"]==0 and c["received"]>0
+                    if downlink_capacity and streams>1:
+                        assert len(c["flows"])==len(s["flows"])==streams
+                        for cf,sf in zip(c["flows"],s["flows"]):crossed(cf,sf)
+                        def aggregate(x):
+                            return {k:sum(f[k] for f in x["flows"]) for k in ("sent","received","steady_rx_bytes")}
+                        c,s=aggregate(c),aggregate(s)
+                    else:crossed(c,s)
+                    if downlink_capacity or native_direction:assert all(v["drops"]==0 for v in row["netem_delta"].values()),row["netem_delta"]
+                    rx=s if direction=="up" else c
+                    row["up_mbps"]=s["steady_rx_bytes"]*8/(seconds-15)/1e6;row["down_mbps"]=c["steady_rx_bytes"]*8/(seconds-15)/1e6
+                    row["business_mbps"]=row["up_mbps"]+row["down_mbps"] if shared_fixture else rx["steady_rx_bytes"]*8/(seconds-15)/1e6
+                    assert rx["received"]>0
+                    if rotation:
+                        assert direction=="duplex" and c["received"]>0 and s["received"]>0
+                        row["rotation_required"]=rotate
+                        assert (row["rotation_promoted"]>0 and row["rotation_retired"]>0) if rotate else row["rotation_promoted"]==row["rotation_retired"]==0
+                        assert row["udp"]["offer_qualified"],"actual UDP offer outside 5% of configured pps"
+                        assert row["udp_pair"]["exact_sequence_accounting"] and row["udp_pair"]["same_origin_socket"]
+                        assert row["udp"]["sent"]>0 and row["udp"]["received"]>0 and not row["udp"]["bad"] and not row["udp"]["outside"] and not row["udp"]["errors"]
+                        assert not row["udp_origin"]["bad"] and not row["udp_origin"]["errors"]
+                    else:
+                        assert direction in ("up","down")
+                        assert (c["received"]==s["sent"]==0) if direction=="up" else (s["received"]==c["sent"]==0)
+                    business_bytes=c["received"]+s["received"] if shared_fixture else rx["received"]
+                    row["cpu_s_per_business_gib"]=sum(row["product_cpu_s"].values())/(business_bytes/2**30)
+                    row["cpu_s_per_outer_gib"]=sum(row["product_cpu_s"].values())/(sum(v["bytes"] for v in row["netem_delta"].values())/2**30)
                 if outer_profile:
                     row["outer_link_delta"]={r:{d:{k:row["outer_link_after"][r][d][k]-row["outer_link_before"][r][d][k] for k in ("bytes","packets")} for d in ("tx","rx")} for r in ("client","server")}
                     total_tx=sum(x["tx"]["bytes"] for x in row["outer_link_delta"].values())
@@ -522,15 +545,15 @@ def main():
                         cipher_id=1 if row["record_cipher"]=="chacha20-poly1305" else 2
                         assert negotiated and all(f"cipher={cipher_id} " in x and "authenticated_TLS=1" in x and "original_Rust_M4=1" in x for x in negotiated),negotiated
                         row["actual_cipher_receipt"]=negotiated
-                    if pipeline or downlink_capacity or native_direction:
+                    if pipeline or downlink_capacity or native_direction or udp_up:
                         starts=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_START " in x]
                         stops=[x for x in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in x]
                         row.setdefault("pipeline_receipts",{})[role]={"start":starts,"stop":stops}
                         selected=row["fec_pipeline"]
                         if selected:
                             assert starts and stops and all("depth="+str(selected)+" " in x for x in starts+stops)
-                            if not quality:assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
-                            if downlink_capacity or native_direction:
+                            if not quality and (not udp_up or role=="client"):assert any(int(x.split("mixed_turns=")[1].split()[0])>0 for x in stops)
+                            if downlink_capacity or native_direction or udp_up:
                                 marker="V4_PUBLIC_FEC2_READBACK" if role=="client" else "V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE"
                                 readbacks=[x for x in log.splitlines() if marker in x]
                                 assert readbacks and all("profile=6 " in x and "applied=1" in x for x in readbacks),readbacks
@@ -559,18 +582,19 @@ def main():
                             row.setdefault("quality_window_receipts",{})[role]=[x for x in log.splitlines() if "V4_PUBLIC_AUTO_QUALITY_" in x]
                         samples=[x for x in log.splitlines() if "V4_PUBLIC_FEC2_EGRESS_DIAG " in x and "side=tx " in x]
                         row.setdefault("fec_egress_diag",{})[role]={"count":len(samples),"first":samples[:1],"last":samples[-1:]}
-                    middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
-                    assert middle
-                    expected_sack=True
-                    expected_feedback=0
-                    assert all("native_pace_ceiling_bytes_s=62500000 " in x and "sack_linux="+str(expected_sack).lower()+" " in x and "sack_no_reregister="+str(expected_sack).lower()+" " in x and "native_feedback_mode="+str(expected_feedback)+" " in x for x in middle)
-                    assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true " in x for x in log.splitlines())
-                    if not game:
-                        pub=next(x for x in log.splitlines() if "WBD_M0_TCP_PUBLISH " in x)
-                        assert "ingress_first="+str(True).lower()+" " in pub
+                    if not udp_up:
+                        middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
+                        assert middle
+                        expected_sack=True
+                        expected_feedback=0
+                        assert all("native_pace_ceiling_bytes_s=62500000 " in x and "sack_linux="+str(expected_sack).lower()+" " in x and "sack_no_reregister="+str(expected_sack).lower()+" " in x and "native_feedback_mode="+str(expected_feedback)+" " in x for x in middle)
+                        assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true " in x for x in log.splitlines())
+                        if not game:
+                            pub=next(x for x in log.splitlines() if "WBD_M0_TCP_PUBLISH " in x)
+                            assert "ingress_first="+str(True).lower()+" " in pub
                 if outer_profile:
                     row["stage_receipts"]={role:[line for line in (d/(role+".log")).read_text().splitlines() if line.startswith(("WBD_M0_GAME_TCP_INGRESS ","M0_GAME_M4_RX_STAGE_BOUNDARY ","M0_GAME_M4_COPY_ABANDON_REASONS ","WBD_M0_TCP_INGRESS ","WBD_M0_TCP_M4_CLOCK ","WBD_M0_GAME_TCP_OWNER ","V4_PUBLIC_SHARED_TUN_STOP "))] for role in ("client","server")}
-                row["status"]="MEASURED_EXACT"
+                row["status"]="MEASURED_UDP_ACCOUNTED" if udp_up else "MEASURED_EXACT"
             except Exception as ex:row["error"]=repr(ex)
             finally:
                 if damage_worker is not None:
@@ -605,7 +629,7 @@ def main():
             bare.append(bare_downlink("after"))
         h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**({"bare_downlink":bare} if downlink_capacity else {})})
         if downlink_capacity:assert all(x["status"]=="MEASURED_EXACT" for x in bare),bare
-        assert len(rows)==len(order) and all(r["status"]=="MEASURED_EXACT" for r in rows)
+        assert len(rows)==len(order) and all(r["status"]==("MEASURED_UDP_ACCOUNTED" if udp_up else "MEASURED_EXACT") for r in rows)
         if downlink_profile:assert all(r.get("profile_record_rc")==r.get("profile_report_rc")==r.get("profile_script_rc")==0 for r in rows),"native CPU profile incomplete"
     finally:
         for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)

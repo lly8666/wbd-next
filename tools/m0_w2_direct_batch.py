@@ -26,7 +26,9 @@ WIN_P2_GRADE=os.environ.get("WBD_W3_WIN_P2_GRADE")=="1"
 DOWNLINK_HEADROOM=os.environ.get("WBD_W3_DOWNLINK_HEADROOM")=="1"
 DIRECTION_BOUNDARY=os.environ.get("WBD_W3_DIRECTION_BOUNDARY")=="1"
 DIRECTION_PLACEMENT=os.environ.get("WBD_W3_DIRECTION_PLACEMENT")=="1"
-DIRECTION_CASES=(("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
+UDP_UP=os.environ.get("WBD_W3_UDP_UP")=="1"
+from m0_udp_up_capacity import send as udp_up_send, account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
+DIRECTION_CASES=(("up",400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
 PLACEMENT_DELAYS=((200,200),(1,399),(1,399),(200,200))
 def case_direction(i):return DIRECTION_CASES[i][0] if DIRECTION_BOUNDARY else (SAT_DIRECTION or ("up" if i==0 else "down"))
 HEADROOM_SIZE=1200
@@ -283,6 +285,10 @@ def guest():
         hosts=[TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
+            if UDP_UP:
+                b.spawn(key,b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_udp_up_capacity.py","receiver",host],b.folder)
+                b.waitmark(key,"UDP_READY")
+                continue
             b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+case_direction(i),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if ROTATION_STRESS:
@@ -503,6 +509,10 @@ def evaluate(row,peers,physical):
             return p["protocol"]==x["protocol"] and p["query"][4:]==x["query"][4:] and p["answer"][4:]==x["answer"][4:] and (not cn_smoke or (p.get("resolver")== (DIRECT if direct_dns else DNS) and (p.get("peer")==physical)==direct_dns))
         return len(data["dns"])==2*len(NAMES) and all(x["exact"] and any(matches(x,p) for p in dns) for x in data["dns"]) and len(data["echoes"])==2*sum(len(ips) for ips in NAMES.values()) and echoes(data["echoes"])
     if SATURATE:
+        if UDP_UP:
+            a=data["udp_up"];b=next(p for p in peers if p.get("kind")=="udp-up-receiver")
+            row["udp_up"]=udp_up_account(a,b)
+            return b["peer"][0]!=physical and row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0 and set(row.get("netem_delta",{}))=={"eth0","ifbwlm0"} and all(q["drops"]==0 for q in row["netem_delta"].values()) and row["netem_delta"]["ifbwlm0"]["packets"]>0
         if DOWNLINK_HEADROOM and row["arm"]=="C":
             u=data.get("headroom");offered=next((p for p in peers if p.get("kind")=="udp-headroom"),None)
             row["headroom_origin"]=offered
@@ -555,6 +565,7 @@ def evaluate(row,peers,physical):
     return bool(ok and direct and all(p.get("peer")==physical for p in direct) and all(p.get("peer")!=physical for p in tunnel))
 def windows():
     if DIRECTION_PLACEMENT:assert DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and not WEAK_MATRIX and not ROTATION_STRESS
+    if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE=="fixed" and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
@@ -587,7 +598,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -600,6 +611,7 @@ def windows():
             p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             if DIRECTION_BOUNDARY:row["added_rtt_ms"]=DIRECTION_CASES[i][1]
+            if UDP_UP:row.update(seconds=UDP_SECONDS,rate_mbps=400,protocol="udp-up",payload_size=UDP_SIZE)
             delays=dict(zip(("eth0","ifbwlm0"),PLACEMENT_DELAYS[i] if DIRECTION_PLACEMENT else (200,200)))
             if DIRECTION_PLACEMENT:row["shape_delays_ms"]=delays
             unshaped=DIRECTION_BOUNDARY and row["added_rtt_ms"]==0
@@ -732,7 +744,11 @@ def windows():
                         assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-delays[q["dev"]]/1000)<.000001 and abs(q["options"]["delay"].get("jitter",0)-WEAK_JITTER/1000)<.000001 for q in actual),actual
                 if SATURATE:row["server_cpu_before"]=h.control("server","/cpu")
                 row["start"]=time.monotonic();appcpu=time.process_time()
-                if ROTATION_STRESS:
+                if UDP_UP:
+                    row["business"]={"udp_up":udp_up_send(TUNNEL,local)}
+                    row["peer_drain"]=h.control("server","/drain")
+                    assert row["peer_drain"]["receipt_present"],row["peer_drain"]
+                elif ROTATION_STRESS:
                     row["business"]={}
                     with cf.ThreadPoolExecutor(2) as pool:
                         tasks={"long":pool.submit(long_flow,TUNNEL,local,STRESS_TCP_MBPS,"duplex",1),
@@ -798,7 +814,7 @@ def windows():
                 # FIN reached origin. Preserve the original measurement
                 # window above, then await the real peer receipt BEFORE
                 # clearing impairment or stopping either product owner.
-                if SATURATE and started and "business" in row and (not ROTATION_STRESS or "long" in row["business"]):
+                if SATURATE and started and "business" in row and not UDP_UP and (not ROTATION_STRESS or "long" in row["business"]):
                     t=time.monotonic()
                     try:
                         row["peer_drain"]=h.control("server","/drain")
@@ -918,7 +934,9 @@ def windows():
                                 starts=side.get("pipeline_start",[]);stops=side.get("pipeline_stop",[])
                                 if depth==2:
                                     assert any("depth=2 " in l for l in starts),starts
-                                    assert any("depth=2 " in l and int(re.search(r"source_copied=(\d+)",l)[1])>0 and int(re.search(r"repair_copied=(\d+)",l)[1])>0 and int(re.search(r"mixed_turns=(\d+)",l)[1])>0 for l in stops),stops
+                                    assert any("depth=2 " in l for l in stops),stops
+                                    if not UDP_UP or side is row:
+                                        assert any("depth=2 " in l and int(re.search(r"source_copied=(\d+)",l)[1])>0 and int(re.search(r"repair_copied=(\d+)",l)[1])>0 and int(re.search(r"mixed_turns=(\d+)",l)[1])>0 for l in stops),stops
                                 else:assert not starts and not stops,(starts,stops)
                         if WIN_P2_GRADE:
                             grade=row["fixed_grade"]
@@ -927,7 +945,13 @@ def windows():
                             assert set(row["server"]["fixed_grade_readback"])=={grade},row["server"]["fixed_grade_readback"]
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
-                        if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_EXACT"
+                        if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_UDP_ACCOUNTED" if UDP_UP else "MEASURED_EXACT"
+                        if UDP_UP and row.get("udp_up"):
+                            delivered=row["udp_up"]["received"]*UDP_SIZE
+                            row["up_mbps"]=row["udp_up"]["delivered_mbps"]
+                            if delivered and row.get("product_cpu_s") is not None and row.get("server_product_cpu_s") is not None:
+                                row["product_cpu_s_per_gib"]=row["product_cpu_s"]/(delivered/2**30)
+                                row["combined_cpu_s_per_gib"]=(row["product_cpu_s"]+row["server_product_cpu_s"])/(delivered/2**30)
                         if SCENE in LONG or SATURATE and "long" in row["business"]:
                             l=row["business"]["long"];pr=[x for x in row["server"]["peers"] if x.get("kind")=="long" and x["host"]==(TUNNEL if SATURATE else DIRECT)]
                             row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6
@@ -965,7 +989,7 @@ def windows():
         try:guest.wait(25)
         except subprocess.TimeoutExpired:guest.terminate();guest.wait(8)
         log.close()
-    return 0 if len(rows)==len(order) and all(x["status"]=="MEASURED_EXACT" for x in rows) else 2
+    return 0 if len(rows)==len(order) and all(x["status"]==("MEASURED_UDP_ACCOUNTED" if UDP_UP else "MEASURED_EXACT") for x in rows) else 2
 if __name__=="__main__":
     if sys.argv[1]=="peer":service(sys.argv[2],sys.argv[3])
     elif sys.argv[1]=="guest":guest()

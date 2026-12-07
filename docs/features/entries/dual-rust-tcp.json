@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice and Windows FakeIP/business relay/NAT retired with scoped live qualification. H2787 native Fixed Maximum down389.66/up370.66Mbps. H2789 hosted equal-added-RTT placement negative (205.78 vs204.64Mbps); stop delay experiments. W3 old/new and physical open; H2781 rare loss not reproduced in H2784.",
+  "summary": "Old Linux splice and Windows FakeIP/relay/NAT retired with scoped qualification. H2787 native Linux Fixed down389.66/up370.66Mbps. H2789 delay placement negative. H2790 old A RX failed, new B NOT_RUN. H2791 user-prioritized Win/Linux pure UDP uplink comparison pending; W3/physical and H2781 rare loss root cause open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -71,7 +71,9 @@
     "docs/evidence/M0/20261207-H2787-NATIVE-DIRECTION-ABBA-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2788-DIRECTION-DELAY-PLACEMENT.md",
     "docs/evidence/M0/20261207-H2789-DIRECTION-PLACEMENT-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2790-W3-FINAL-250-PAIR.md"
+    "docs/devlog/M0/20261207-M0-H2790-W3-FINAL-250-PAIR.md",
+    "docs/evidence/M0/20261207-H2790-W3-250-OLD-A-FAIL-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2791-WINDOWS-UPLINK-SENDER-DISCRIMINATION.md"
   ],
   "verification": [
     {
@@ -199,6 +201,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
       "evidence": "docs/evidence/M0/20261207-H2789-DIRECTION-PLACEMENT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux WSL2",
+      "scope": "H2790 old A actual RX worker rc=3, reset/incomplete and route cleanup error; B NOT_RUN. CPU matched9V45 but not paired or performance qualified.",
+      "status": "FAIL",
+      "source_sha": "26b11e2da236e909b73f461964c52d5a86d42dca",
+      "evidence": "docs/evidence/M0/20261207-H2790-W3-250-OLD-A-FAIL-RESULT.json"
     }
   ],
   "limitations": [
