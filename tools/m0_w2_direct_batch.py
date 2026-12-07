@@ -31,6 +31,8 @@ WIN_ARCH=os.environ.get("WBD_W3_ARCH_TRIAL","")
 WIN_ARCH_SAME=os.environ.get("WBD_W3_ARCH_SAME")=="1"
 WIN_ARCH_BASE=os.environ.get("WBD_W3_ARCH_BASE","")
 WIN_ARCH_TRACE=os.environ.get("WBD_W3_ARCH_TRACE")=="1"
+WIN_ARCH_CAPACITY=os.environ.get("WBD_W3_ARCH_CAPACITY")=="1"
+WIN_ARCH_UP_PROBE=os.environ.get("WBD_W3_ARCH_UP_PROBE")=="1"
 from m0_udp_up_capacity import send as udp_up_send, receive_from_origin as udp_down_receive, account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
 DIRECTION_CASES=((os.environ["WBD_W3_SAT_DIRECTION"],400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
 PLACEMENT_DELAYS=((200,200),(1,399),(1,399),(200,200))
@@ -533,10 +535,13 @@ def evaluate(row,peers,physical):
             row["headroom_missing"]=offered["sent"]-u["received"]
         if ROTATION_STRESS:
             u=data.get("udp");origin_udp=next((p for p in peers if p.get("kind")=="udp"),None)
-            if u and origin_udp:row["udp_pair"]=stress_udp_pair(u,origin_udp)
+            if u and origin_udp:
+                row["udp_pair"]=stress_udp_pair(u,origin_udp)
+                if WIN_ARCH_UP_PROBE and data.get("long"):row["first_delivery_phases"]=probe_phases(data["long"],u,origin_udp)
             receipt=row.get("udp_pair",{})
             return bool(data.get("long") and exact_long(data["long"],[p for p in tunnel if p.get("kind")=="long"])
-                and data["long"]["sent"]>0 and data["long"]["received"]>0
+                and (data["long"]["sent"]>0 if row["direction"]!="down" else data["long"]["sent"]==0)
+                and (data["long"]["received"]>0 if row["direction"]!="up" else data["long"]["received"]==0)
                 and all(p.get("peer")!=physical for p in tunnel) and not direct
                 and receipt.get("exact_sequence_accounting") and receipt.get("same_origin_socket")
                 and u["sent"]>0 and u["received"]>0 and not u["bad"] and not u["outside"] and not u["errors"]
@@ -574,6 +579,48 @@ def evaluate(row,peers,physical):
         else:ok=ok and row.get("rotation_promoted",0)==0 and row.get("rotation_retired",0)==0
     # Proof comes from independent real peer socket identity, not the app's selected IP alone.
     return bool(ok and direct and all(p.get("peer")==physical for p in direct) and all(p.get("peer")!=physical for p in tunnel))
+def windows_host_cpu():
+    # Native host aggregate; includes guest scheduling cost, do not sum it
+    # with the guest /proc/stat counters.
+    import ctypes
+    from ctypes import wintypes
+    k=ctypes.WinDLL("kernel32",use_last_error=True)
+    k.GetSystemTimes.argtypes=[ctypes.POINTER(wintypes.FILETIME)]*3
+    k.GetSystemTimes.restype=wintypes.BOOL
+    idle,kernel,user=(wintypes.FILETIME() for _ in range(3))
+    if not k.GetSystemTimes(ctypes.byref(idle),ctypes.byref(kernel),ctypes.byref(user)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    def ticks(t):return (t.dwHighDateTime<<32)|t.dwLowDateTime
+    return {"monotonic_ns":time.monotonic_ns(),"logical_cpus":os.cpu_count(),
+            "idle_100ns":ticks(idle),"kernel_including_idle_100ns":ticks(kernel),"user_100ns":ticks(user)}
+def probe_phases(tcp,udp,origin):
+    # Origin first receipt, NOT echo RTT. Offset cancels within this arm.
+    # The absolute cross-OS offset is unknown; retain both clock anchors'
+    # observed wall drift and pre/post offsets rather than claim exact OWD.
+    import statistics
+    flow=tcp["flows"][0]; start=flow["window_start_unix"]
+    end=start+flow["window_seconds"]
+    drained=start+max(flow["tx_shutdown_elapsed_s"] or 0,flow["rx_eof_elapsed_s"] or 0)
+    sent=dict(udp["probe_send_clock"]);got=dict(origin["probe_receive_clock"])
+    intervals={"idle_before":(udp["window_start_unix"]+1,start-1),
+               "steady_upload":(start+10,end-5),
+               "after_drain":(drained+2,udp["window_start_unix"]+udp["seconds"])}
+    rows={}
+    for name,(a,b) in intervals.items():
+        ids={i for i,t in sent.items() if a<=t<b}
+        received=ids & got.keys()
+        offsets=sorted((got[i]-sent[i])*1000 for i in received)
+        arrivals=sorted(got[i] for i in received)
+        rows[name]={"start_s":a-start,"end_s":b-start,"sent":len(ids),"first_delivered":len(received),
+                    "up_missing":len(ids-received),"median_raw_offset_ms":statistics.median(offsets) if offsets else None,
+                    "raw_offset_p99_ms":offsets[int(.99*(len(offsets)-1))] if offsets else None,
+                    "max_internal_receive_gap_ms":max((1000*(y-x) for x,y in zip(arrivals,arrivals[1:])),default=None)}
+    base=rows["idle_before"]["median_raw_offset_ms"]
+    for r in rows.values():
+        r["relative_first_arrival_p99_ms"]=r["raw_offset_p99_ms"]-base if base is not None and r["raw_offset_p99_ms"] is not None else None
+    return {"scope":"relative to same-arm idle median; no absolute cross-OS one-way latency claim",
+            "sender_wall_drift_s":udp["probe_clock_drift_s"],"origin_wall_drift_s":origin["probe_clock_drift_s"],
+            "phases":rows}
 def windows():
     if DIRECTION_PLACEMENT:assert DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and not WEAK_MATRIX and not ROTATION_STRESS
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
@@ -613,7 +660,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
-        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_ARCH_TRACE="+("1" if WIN_ARCH_TRACE else "0"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+        "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_ARCH_TRACE="+("1" if WIN_ARCH_TRACE else "0"),"WBD_W3_ARCH_UP_PROBE="+("1" if WIN_ARCH_UP_PROBE else "0"),"WBD_W3_STRESS_UDP_PPS="+os.environ.get("WBD_W3_STRESS_UDP_PPS","625"),"WBD_W3_STRESS_UDP_SIZE="+os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
         until=time.monotonic()+75
@@ -767,6 +814,9 @@ def windows():
                         actual=[q for q in row["netem_before"]["qdiscs"].values() if q.get("kind")=="netem" and q.get("dev") in ("eth0","ifbwlm0")]
                         assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-delays[q["dev"]]/1000)<.000001 and abs(q["options"]["delay"].get("jitter",0)-WEAK_JITTER/1000)<.000001 for q in actual),actual
                 if SATURATE:row["server_cpu_before"]=h.control("server","/cpu")
+                if WIN_ARCH_CAPACITY:
+                    row["guest_capacity_before"]=h.wsl("sh","-c","cat /proc/stat; echo CPU_PSI; if test -r /proc/pressure/cpu; then cat /proc/pressure/cpu; fi; echo CPU_QUOTA; if test -r /sys/fs/cgroup/cpu.max; then cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat; fi")
+                    row["host_capacity_before"]=windows_host_cpu()
                 row["start"]=time.monotonic();appcpu=time.process_time()
                 if UDP_UP:
                     row["business"]={"udp_up":udp_up_send(TUNNEL,local) if row["direction"]=="up" else udp_down_receive(TUNNEL,local)}
@@ -775,8 +825,16 @@ def windows():
                 elif ROTATION_STRESS:
                     row["business"]={}
                     with cf.ThreadPoolExecutor(2) as pool:
-                        tasks={"long":pool.submit(long_flow,TUNNEL,local,STRESS_TCP_MBPS,"duplex",1),
-                               "udp":pool.submit(stress_udp_client,TUNNEL,local,UPORT,SECONDS)}
+                        if WIN_ARCH_UP_PROBE:
+                            assert row["direction"]=="up" and not STRESS_ROTATE
+                            # Same ordinary UDP flow throughout: idle, actual
+                            # upload, and post-load if the TCP drain finishes.
+                            udp=pool.submit(stress_udp_client,TUNNEL,local,UPORT,SECONDS+40)
+                            time.sleep(10)
+                            tasks={"long":pool.submit(long_flow,TUNNEL,local,STRESS_TCP_MBPS,"up",1),"udp":udp}
+                        else:
+                            tasks={"long":pool.submit(long_flow,TUNNEL,local,STRESS_TCP_MBPS,row["direction"],1),
+                                   "udp":pool.submit(stress_udp_client,TUNNEL,local,UPORT,SECONDS)}
                         for future in cf.as_completed(tasks.values()):
                             key=next(k for k,v in tasks.items() if v is future)
                             try:row["business"][key]=future.result()
@@ -810,6 +868,9 @@ def windows():
                 elif SCENE=="dns":row["business"]=dns_test(local)
                 else:row["business"],held=life(local)
                 row["end"]=time.monotonic();row["app_cpu_s"]=time.process_time()-appcpu
+                if WIN_ARCH_CAPACITY:
+                    row["host_capacity_after"]=windows_host_cpu()
+                    row["guest_capacity_after"]=h.wsl("sh","-c","cat /proc/stat; echo CPU_PSI; if test -r /proc/pressure/cpu; then cat /proc/pressure/cpu; fi; echo CPU_QUOTA; if test -r /sys/fs/cgroup/cpu.max; then cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat; fi")
                 if SATURATE:
                     a=row["server_cpu_before"];z=h.control("server","/cpu");row["server_cpu_after"]=z
                     assert (a["pid"],a["start_ticks"],a["hz"],a["exe"])==(z["pid"],z["start_ticks"],z["hz"],z["exe"]), (a,z)

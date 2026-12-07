@@ -2,7 +2,7 @@
 import json, os, pathlib, socket, struct, sys, time
 
 SIZE=1200
-RATE=400_000_000
+RATE=int(os.environ.get("WBD_UDP_RATE_MBPS","400"))*1_000_000
 SECONDS=60
 COUNT=RATE*SECONDS//(8*SIZE)
 BURST=32

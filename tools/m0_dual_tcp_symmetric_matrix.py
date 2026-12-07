@@ -90,7 +90,7 @@ def main():
     rotate=rotation and os.environ.get("WBD_W3_STRESS_ROTATE","1")=="1"
     seconds=int(os.environ.get("WBD_W3_STRESS_SECONDS","360")) if rotation else (120 if platform or not loss else 180)
     from m0_dual_tcp_lane_stress_udp import pair as stress_udp_pair
-    from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
+    from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE, RATE as UDP_RATE
     udp_up=os.environ.get("DUAL_MATRIX_UDP_UP")=="1"
     if udp_up:
         assert platform and not rotation and not loss and mode in ("fixed","normal") and direction in ("up","down")
@@ -194,6 +194,16 @@ def main():
     def cpu(p):
         stat=pathlib.Path(f"/proc/{p.pid}/stat").read_text().split(") ",1)[1].split()
         return {"start_ticks":int(stat[19]),"ticks":int(stat[11])+int(stat[12]),"hz":os.sysconf("SC_CLK_TCK"),"exe":os.readlink(f"/proc/{p.pid}/exe")}
+    def runner_capacity():
+        # Boundary samples only. Distinguish VM capacity from product cost.
+        stat=pathlib.Path("/proc/stat").read_text().splitlines()
+        raw={}
+        for path in ("/proc/pressure/cpu","/sys/fs/cgroup/cpu.max","/sys/fs/cgroup/cpu.stat"):
+            p=pathlib.Path(path)
+            raw[path]=p.read_text() if p.exists() else None
+        return {"monotonic_ns":time.monotonic_ns(),"affinity":sorted(os.sched_getaffinity(0)),
+                "cpu_count":os.cpu_count(),"cpu_ticks":[x for x in stat if re.match(r"^cpu(?:\d+)? ",x)],
+                "pressure_and_quota":raw}
     def thread_cpu(p):
         # Fixture boundary snapshots only; exited threads are not included.
         tasks={}
@@ -285,7 +295,7 @@ def main():
             row={"arm":arm,"mode":mode,"direction":direction,"loss_pct":loss,"seconds":seconds,"identity":identity,"status":"INCOMPLETE"}
             row["fec_trace"]=trace and arm=="C"
             if native_direction or udp_up:row.update(added_rtt_ms=400,streams=1,fec_pipeline=2 if mode=="fixed" else 0)
-            if udp_up:row.update(protocol="udp-"+direction,payload_size=UDP_SIZE,rate_mbps=400)
+            if udp_up:row.update(protocol="udp-"+direction,payload_size=UDP_SIZE,rate_mbps=UDP_RATE/1e6)
             if downlink_capacity:
                 row.update(capacity_case=f"{mode}-{2*delay_ms}ms-{streams}flow",added_rtt_ms=2*delay_ms,streams=streams,fec_pipeline=2 if mode=="fixed" else 0)
             if downlink_cipher:
@@ -384,6 +394,7 @@ def main():
                     row["client_tun_before"]=tun_receipt()
                     assert row["time_namespaces"]["client"]==row["time_namespaces"]["origin"]
                 row["runner_stat_before"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
+                if arch_trial=="l3":row["runner_capacity_before"]=runner_capacity()
                 if outer_profile:row["outer_link_before"]=outer_link()
                 before={r:cpu(p) for r,p in (("client",client),("server",server))}
                 if downlink_capacity or native_direction or arch_trial=="l3":row["thread_cpu_before"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
@@ -496,8 +507,9 @@ def main():
                 if downlink_capacity or native_direction or arch_trial=="l3":row["thread_cpu_after"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
                 if arch_trial=="l3":
                     row["client_tun_after"]=tun_receipt()
-                    row["client_tun_delta"]={side:{k:row["client_tun_after"]["link"][side][k]-row["client_tun_before"]["link"][side][k] for k in ("packets","bytes","drops","errors")} for side in ("rx","tx")}
+                    row["client_tun_delta"]={side:{k:row["client_tun_after"]["link"][side][k]-row["client_tun_before"]["link"][side][k] for k in ("packets","bytes","dropped","errors")} for side in ("rx","tx")}
                 row["runner_stat_after"]=pathlib.Path("/proc/stat").read_text().splitlines()[0]
+                if arch_trial=="l3":row["runner_capacity_after"]=runner_capacity()
                 row["cpu_before"]=before;row["cpu_after"]=after
                 for r in before:assert before[r]["start_ticks"]==after[r]["start_ticks"] and before[r]["exe"]==after[r]["exe"]
                 row["product_cpu_s"]={r:(after[r]["ticks"]-before[r]["ticks"])/before[r]["hz"] for r in before}

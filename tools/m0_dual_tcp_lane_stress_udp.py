@@ -6,6 +6,7 @@ PPS=int(os.environ.get("WBD_W3_STRESS_UDP_PPS","625"))
 SIZE=int(os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"))
 BODY=b"x"*(SIZE-8)
 TRACE=os.environ.get("WBD_W3_ARCH_TRACE")=="1"
+UP_PROBE=os.environ.get("WBD_W3_ARCH_UP_PROBE")=="1"
 def ranges(values):
     out=[]
     for i in sorted(values):
@@ -106,6 +107,8 @@ def client(host,local,port,seconds):
             "pacer":"high-resolution-waitable-timer" if sys.platform=="win32" else "high-resolution-perf-counter-sleep",
             "clock":vars(time.get_clock_info("perf_counter")),"rtt_ms":{str(q):quantile(q) for q in (.5,.95,.99)},
             "trace_samples": [{"seq":i,"send_unix":wall+sent[i]-start,"receive_unix":wall+received[i]-start if i in received else None,"rtt_ms":(received[i]-sent[i])*1000 if i in received else None} for i in sorted(sent) if i%128==0] if TRACE else [],
+            "probe_send_clock": [[i,wall+at-start] for i,at in sent.items()] if UP_PROBE else [],
+            "probe_clock_drift_s":time.time()-(wall+time.perf_counter()-start) if UP_PROBE else None,
             "windows":windows,"tx_per_second":timing(list(sent.values()),start,seconds)["rx_per_second"],**timing(list(received.values()),start,seconds)}
 def origin(host,port):
     stop=False
@@ -140,6 +143,8 @@ def origin(host,port):
             "echoed_ranges":ranges(echoed),"peers":sorted(peers),"duplicates":duplicates,"bad":bad,
             "errors":dict(errors),"trace_samples":list(samples.values()),"max_internal_gap_s":max(gaps,default=None),"max_internal_gap_receipt":gap_receipt,
             "gaps_ge_1s":sum(g>=1 for g in gaps),"gaps_ge_3s":sum(g>=3 for g in gaps),"gaps_ge_10s":sum(g>=10 for g in gaps),
+            "probe_receive_clock": [[i,wall_start+at-clock_start] for i,at in seen.items()] if UP_PROBE else [],
+            "probe_clock_drift_s":time.time()-(wall_start+time.perf_counter()-clock_start) if UP_PROBE else None,
             "receive_span_s":times[-1]-times[0] if times else 0}
 def pair(c,s):
     sent=expand(c["sent_ranges"]);seen=expand(s["seen_ranges"]);echo=expand(s["echoed_ranges"]);rx=expand(c["received_ranges"])

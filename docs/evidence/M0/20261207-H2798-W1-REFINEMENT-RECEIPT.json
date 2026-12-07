@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "bf08b13eabdced0f6d2ce7d67dc5060231e81a2b",
+  "run_id": 47770137109,
+  "result": "SCOPED_MEASUREMENTS_W1Q_CONTINUE_W1D_NOT_PROMOTED",
+  "scope": "Eight business artifacts independently downloaded, SHA256 and CRC checked; summary metrics recomputed. No independent full per-flow hash/UDP sequence-set reconstruction here; 7/8 business jobs green, one incomplete W1D vs dual. No general performance or physical qualification.",
+  "rows": [
+    [
+      "w1d-normal-down",
+      16038338267,
+      446.0815,
+      448.1456
+    ],
+    [
+      "w1d-fixed-down",
+      16038961881,
+      221.9396,
+      220.1488
+    ],
+    [
+      "w1d-fixed-mixed",
+      16037549505,
+      333.1294,
+      332.3524
+    ],
+    [
+      "w1d-normal-iid1",
+      16039062102,
+      139.3985,
+      100.5135
+    ],
+    [
+      "w1q-fixed-mixed",
+      16038604392,
+      318.7042,
+      350.6676
+    ],
+    [
+      "w1q-normal-iid1",
+      16039287989,
+      135.5454,
+      143.3446
+    ],
+    [
+      "w1d-trace-fixed-mixed",
+      16039157584,
+      null,
+      null
+    ],
+    [
+      "w1d-vs-dual-fixed-mixed",
+      16039341768,
+      null,
+      null
+    ]
+  ],
+  "columns": [
+    "scenario",
+    "artifact_id",
+    "baseline_mean_business_mbps",
+    "candidate_mean_business_mbps"
+  ],
+  "decision": "W1Q positive scoped signal, compare original dual owner directly; W1D no clean download gain, clear IID1 regression, do not promote. Trace separate. H2798 Fixed W1Q B/C/C/B RTT p99 712.421/487.331/490.886/520.849 ms, both C actual extra RX exercised, driver drops all zero; not proof of high-pressure RX drop elimination."
+}
