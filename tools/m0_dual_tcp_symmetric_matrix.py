@@ -97,6 +97,8 @@ def main():
         seconds=UDP_SECONDS
     arch_trial=os.environ.get("DUAL_ARCH_TRIAL","")
     arch_mixed=os.environ.get("DUAL_ARCH_MIXED")=="1"
+    arch_l4_dual=os.environ.get("DUAL_ARCH_L4_DUAL")=="1"
+    if arch_l4_dual:assert arch_trial=="l4" and arch_mixed and mode=="fixed" and direction in ("up","down")
     xsk_slots=int(os.environ.get("DUAL_ARCH_XSK_SLOTS","256"))
     l7_l4=os.environ.get("DUAL_ARCH_L7_L4")=="1"
     if arch_trial=="l7":assert mode=="fixed" and direction=="up" and xsk_slots in (16,256)
@@ -108,6 +110,7 @@ def main():
         arch_base=pathlib.Path(os.environ["DUAL_ARCH_BASELINE_BUNDLE"]).resolve()
         arch_base_identity=json.loads((arch_base/"manifest.json").read_text())
         assert arch_base_identity["source_sha"]==os.environ["BASELINE_SOURCE"]
+        if arch_l4_dual:assert arch_base==pathlib.Path(os.environ["DUAL_PLATFORM_BUNDLE"]).resolve()
     trace=os.environ.get("DUAL_FEC_TRACE")=="1"
     udp_identity=os.environ.get("DUAL_GAME4_UDP_IDENTITY")=="1"
     internet=rotation or os.environ.get("DUAL_MATRIX_DAMAGE")=="internet"
@@ -348,14 +351,28 @@ def main():
                 server_env=list(env);client_env=list(env)
                 if arch_trial:
                     row["arch_trial"]=arch_trial if arm=="C" else "baseline"
-                    if direction=="up":server_root=arch_base
+                    if arch_l4_dual:
+                        row["arch_scope"]="both-endpoint COPY" if arm=="C" else "both-endpoint RAW"
+                    elif direction=="up":server_root=arch_base
                     else:client_root=arch_base
                     row["endpoint_identities"]={role:json.loads((path/"manifest.json").read_text()) for role,path in (("server",server_root),("client",client_root))}
                     server_env=[x for x in env if not x.startswith("LD_LIBRARY_PATH=")]+["LD_LIBRARY_PATH="+str(server_root)]
                     client_env=[x for x in env if not x.startswith("LD_LIBRARY_PATH=")]+["LD_LIBRARY_PATH="+str(client_root)]
                     if arch_trial in ("l2","l4","l5","l6","l7"):
                         server_env.append("WBD_M0_NATIVE_EDT=0");client_env.append("WBD_M0_NATIVE_EDT=0")
-                    if arm=="C" or arch_trial in ("l5","l6","l7"):
+                    if arch_l4_dual:
+                        if arm=="C":
+                            row["ring_route"]={}
+                            for role,space,dev,peer,gateway,endpoint_env in (
+                                ("client",h.C,"rc0","10.248.82.2","10.248.81.1",client_env),
+                                ("server",h.S,"rs0","10.248.81.2","10.248.82.1",server_env),
+                            ):
+                                route=json.loads(h.ns(space,"ip","-j","route","get",peer))[0]
+                                assert route["dev"]=="wan0" and route["gateway"]==gateway,route
+                                mac=json.loads(h.ns(h.R,"ip","-j","link","show","dev",dev))[0]["address"]
+                                row["ring_route"][role]={"route":route,"next_hop_mac":mac}
+                                endpoint_env.extend(["WBD_M0_ARCH_XSK_NEXT_HOP="+mac,"WBD_M0_ARCH_XSK_PEER="+peer])
+                    elif arm=="C" or arch_trial in ("l5","l6","l7"):
                         sender_env=client_env if direction=="up" else server_env
                         if arch_trial=="l1":sender_env.append("WBD_M0_ARCH_L1=1")
                         elif arch_trial=="l3":sender_env.append("WBD_M0_ARCH_L3=1")
@@ -631,7 +648,10 @@ def main():
                     if arch_trial:
                         markers=[x for x in log.splitlines() if any(k in x for k in ("WBD_M0_ARCH_L1 ","WBD_M0_ARCH_L2 ","WBD_M0_ARCH_L2_STOP ","WBD_M0_ARCH_L3 ","WBD_M0_ARCH_L3_READER ","WBD_M0_ARCH_L3_STOP ","WBD_M0_ARCH_L4 ","WBD_M0_ARCH_L4_STOP ","WBD_M0_ARCH_L6 ","WBD_M0_ARCH_L6_STOP ","WBD_M0_ARCH_L7 ","WBD_M0_ARCH_L7_STOP "))]
                         row.setdefault("architecture_receipts",{})[role]=markers
-                        active=(arm=="C" or arch_trial in ("l5","l6","l7")) and role==("client" if direction=="up" else "server")
+                        active=(arm=="C") if arch_l4_dual else (
+                            (arm=="C" or arch_trial in ("l5","l6","l7")) and role==("client" if direction=="up" else "server")
+                        )
+                        if arch_l4_dual:assert all("WBD_M0_ARCH_L4" in x for x in markers),markers
                         if not active:assert not markers,markers
                         elif arch_trial=="l1":assert any("direct_owned_tun_read=1" in x for x in markers),markers
                         elif arch_trial=="l3":
@@ -654,7 +674,7 @@ def main():
                                     assert any("real_xsk_credit=1" in x for x in credit) and any("WBD_M0_ARCH_L7_STOP" in x for x in credit),markers
                                 else:assert not credit,markers
                                 assert any("actual_zerocopy=0" in x and "slots="+str(xsk_slots)+" " in x for x in markers),markers
-                            assert any("actual_zerocopy=0" in x for x in markers),markers
+                            assert any("actual_zerocopy=0" in x and (not arch_l4_dual or "slots=256 " in x) for x in markers),markers
                             stops=[dict(re.findall(r"(\w+)=(\d+)",x)) for x in markers if "WBD_M0_ARCH_L4_STOP " in x]
                             assert stops and sum(int(x["published"]) for x in stops)>0 and all(x["published"]==x["completed"] and x["pending"]=="0" for x in stops),markers
                         else:

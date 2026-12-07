@@ -64,7 +64,7 @@ jobs:
           python3 -m py_compile tools/m0_udp_up_capacity.py tools/m0_dual_tcp_symmetric_matrix.py tools/m0_w2_direct_batch.py tools/m0_dual_tcp_lane_stress_udp.py
           python3 -u tools/m0_udp_up_capacity.py fixture-smoke
   native:
-    if: ${{ !contains(github.event.head_commit.message, '[arch-win-only]') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[arch-l4-dual-native]') && !contains(github.event.head_commit.message, '[arch-win-only]') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -1074,3 +1074,54 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: "${{ contains(github.event.head_commit.message, '[arch-joint]') && 'h2811' || contains(github.event.head_commit.message, '[arch-credit-l4]') && 'h2810' || contains(github.event.head_commit.message, '[arch-cipher]') && 'h2809' || contains(github.event.head_commit.message, '[arch-credit]') && 'h2808' || contains(github.event.head_commit.message, '[arch-rx-batch]') && 'h2807' || contains(github.event.head_commit.message, '[arch-l6]') && 'h2806' || contains(github.event.head_commit.message, '[arch-mixed]') && 'h2805' || contains(github.event.head_commit.message, '[arch-compose]') && 'h2804' || contains(github.event.head_commit.message, '[arch-xsk]') && 'h2802' || contains(github.event.head_commit.message, '[arch-next]') && 'h2799' || contains(github.event.head_commit.message, '[arch-l3]') && 'h2797' || 'h2794' }}-native-${{ matrix.arch }}-${{ matrix.trial }}-${{ matrix.mode }}-${{ matrix.direction }}-${{ matrix.protocol }}-${{ matrix.rate || '400' }}-slots${{ matrix.slots || '256' }}", path: dual-tcp-out/, if-no-files-found: warn, retention-days: 30}
+
+  arch-l4-dual-native:
+    if: ${{ contains(github.event.head_commit.message, '[arch-l4-dual-native]') }}
+    name: H2814 native L4 both endpoints ${{ matrix.arch }} Fixed P2 mixed ${{ matrix.direction }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        direction: [up, down]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PRODUCT_SOURCE: dbac3587406dab85eb9d555ed943fcdc9203998a
+      PRODUCT_RUN: '47842200552'
+      PRODUCT_JOB: ${{ matrix.arch == 'aarch64' && '146708495174' || '146708495559' }}
+      PRODUCT_ARTIFACT: ${{ matrix.arch == 'aarch64' && '16070332269' || '16069679814' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Reuse exact H2813 native bundle for both endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$PRODUCT_JOB" --jq '.head_sha+" "+.conclusion')" = "$PRODUCT_SOURCE success"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCT_RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-${{ matrix.arch }}" and .expired==false) | .id')" = "$PRODUCT_ARTIFACT"
+          gh run download "$PRODUCT_RUN" -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-${{ matrix.arch }}" -D frozen
+          mkdir -p arch-product dual-tcp-out
+          tar -xf frozen/bundle.tar -C arch-product
+          (cd arch-product && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; m=json.load(open("arch-product/manifest.json")); assert m["source_sha"]==os.environ["PRODUCT_SOURCE"] and m["architecture"]==platform.machine()'
+          cp arch-product/manifest.json dual-tcp-out/product-manifest.json
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+      - name: RAW/RAW vs L4 COPY/L4 COPY on the same native host
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$PRODUCT_SOURCE" CANDIDATE_SOURCE="$PRODUCT_SOURCE" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/arch-product" DUAL_ARCH_BASELINE_BUNDLE="$PWD/arch-product" DUAL_ARCH_TRIAL=l4 DUAL_ARCH_L4_DUAL=1 DUAL_ARCH_MIXED=1 DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json,os,platform; s=json.load(open("dual-tcp-out/summary.json")); assert s["source_sha"]==os.environ["PRODUCT_SOURCE"] and s["fixture_sha"]==os.environ["GITHUB_SHA"]; r=s["rows"]; assert [x["arm"] for x in r]==(["C","B","B","C"] if platform.machine()=="aarch64" else ["B","C","C","B"]); assert all(x["status"]=="MEASURED_EXACT" and all(p["source_sha"]==s["source_sha"] for p in x["endpoint_identities"].values()) for x in r)'
+      - name: Preserve original evidence
+        if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2814-linux-l4-both-${{ matrix.arch }}-${{ matrix.direction }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
