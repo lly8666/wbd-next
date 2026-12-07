@@ -4,28 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2803,
-  "checkpoint_sha": "612fd85cac110ecc34d394a01c0341f08aeb39ce",
+  "sequence": 2804,
+  "checkpoint_sha": "94d5cbc51cacd817efb8276ee5fe37fc4f564aeb",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2802 real Linux L4 AF_XDP COPY batch TX and Windows directional W1Q vs dual first-delivery; H2803 catalog correction",
+  "current_task": "H2804 L4 server TX and L5 composition; W1Q weak qualification and sampled upload source-stage discrimination",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2802 run47782088344 exact SOURCE85f3a99da8e5327f9fe6a44336b2a5c8dee19c5a: x86/ARM Fixed P2 400M sender-only XSK COPY vs RAW same binary, EDT off equally, fixed H2780 peer, router netem; verify actual XSK publication/CQ/pending0, business UDP/TUN loss, sampled one-way, runner/owner CPU, Stop. Windows three jobs 300M up retry, 150M and uncapped down, same binary W1Q vs dual, 128B 100pps UDP phase first delivery relative both directions, crossed hash/Stop and capacity. H2802 feature catalog red (card omission), corrected H2803 doc-only; check new governance, no duplicate product dispatch. L3 400M nonpromotion; no W1D revival. Decide minimal next actual carrier/owner intervention from evidence; no main/default/physical/outer changes.",
+  "next_action": "Receive H2804 run47787875884: native dual ISA L5 Fixed P2 400M up (B=L4, C=L4+L3) and L4 Fixed P2 400M down (B=RAW,C=XSK sender server) same binary, exact H2780 peer, router impairment. Verify app offer, receiver and actual loss, M1 Shared-TUN or kernel TUN drops, CPU and per-owner, actual published/completed/pending0. Windows W1Q vs dual Normal IID1 duplex and Fixed GE5 down; diagnostic-only Fixed 300M up trace both arms. Join sampled app seq, Wintun read and accepted-prefix submission, origin receive using same-arm relative clocks, not physical timestamp. H2802 received 20 measured arms, all jobs success; L4 positive both ISA, no ring-full observation; W1Q clean down good, upstream tail ~1s. Fix H2803 cursor source refs/schema; no default promotion/main/physical/outer changes.",
   "unverified": true,
-  "last_tested_source": "114599e3f2a871049082dfb8ac58eafac9fc1b52",
+  "last_tested_source": "85f3a99da8e5327f9fe6a44336b2a5c8dee19c5a",
   "evidence_refs": [
-    "docs/evidence/M0/20261207-H2799-CAPACITY-QUALIFICATION-RESULT.json",
-    "docs/evidence/M0/20261207-H2798-W1-REFINEMENT-RECEIPT.json"
+    "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261207-M0-H2804-COMPOSE-XSK-AND-W1Q-WEAK.md",
     "docs/devlog/M0/20261207-M0-H2802-XSK-PRODUCT-TX-AND-WINDOWS-DIRECTION.md",
-    "docs/devlog/M0/20261207-M0-H2803-L4-FEATURE-CARD-RECEIPT.md",
+    "docs/evidence/M0/20261207-H2799-CAPACITY-QUALIFICATION-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2801-XSK-CAPABILITY-AND-PACER-RECEIPT.md",
-    "docs/devlog/M0/20261207-M0-H2800-LINUX-AF-XDP-TX-CAPABILITY.md",
     "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
     "docs/devlog/M0/20261207-M0-H2798-WINDOWS-DIRECT-READY-AND-RX-INTERLEAVE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2799 all 8 business ZIPs SHA/CRC verified; Linux 16 measured arms, Windows 12 crossed bytes/hash verified, paced-up preflight only failed. L3 200M CPU reduction, 400M loss moves into TUN despite host spare. W1Q paced duplex -13.1% client CPU/GiB, uncapped duplex host90–93% confounded, uncapped up +9% throughput/-11.7% CPU/GiB but both ~1s relative UDP first-arrival tail with zero missing. H2800 veth COPY exact dual ISA, no ZEROCOPY. L4 initial product candidate not yet compiled/qualified; H2802 native builds and Windows build in progress. H2803 catalog repair only."
+  "partial_summary": "H2802 five business ZIPs SHA/CRC matched; 20 measured arms, all jobs success. L4 x86 +33.1% useful throughput, -23.5% combined CPU/GiB; ARM 400M zero missing, -8.5% combined CPU/GiB. All four C published/completed20,068,301 pending0/full0. W1Q same binary clean 150M down -13.6% Windows unit CPU, uncapped down +5.6% throughput/-18.6%; 300M up comparable throughput/-12.5% CPU but upstream relative tail ~1s. All Windows crossed hashes exact and zero UDP missing. H2803 governance structure failure missing H2799 schema; corrected and matching evidence source only. H2804 queued, unverified. No production defaults or protocol changed."
 }
