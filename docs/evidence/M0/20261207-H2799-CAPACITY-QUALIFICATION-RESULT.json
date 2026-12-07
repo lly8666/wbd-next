@@ -1,0 +1,188 @@
+{
+  "source_sha": "114599e3f2a871049082dfb8ac58eafac9fc1b52",
+  "run_id": 47777746078,
+  "scope": "Same host paired fixture measurement, not universal or physical qualification. Eight H2799 and two H2800 ZIPs matched API SHA256 and passed CRC; Windows crossed TCP bytes/hash rechecked. UDP missing calculated from summary counters; not all Linux packet identities independently reconstructed.",
+  "linux": {
+    "columns": [
+      "case",
+      "artifact",
+      "B_mbps",
+      "C_mbps",
+      "B_combined_cpu_s_GiB",
+      "C_combined_cpu_s_GiB",
+      "B_missing_mean",
+      "C_missing_mean",
+      "B_sample_owd_p99_ms",
+      "C_sample_owd_p99_ms",
+      "C_tun_drop_mean"
+    ],
+    "rows": [
+      [
+        "arm200",
+        16040993768,
+        200,
+        200,
+        36.811,
+        35.988,
+        0,
+        0,
+        200.321,
+        200.244,
+        0
+      ],
+      [
+        "arm400",
+        16041262603,
+        400,
+        394.761,
+        36.097,
+        34.419,
+        0,
+        32744,
+        209.062,
+        254.52,
+        32744
+      ],
+      [
+        "x86200",
+        16041532404,
+        200,
+        200,
+        19.896,
+        18.382,
+        0,
+        0,
+        200.354,
+        200.335,
+        0
+      ],
+      [
+        "x86400",
+        16041626514,
+        389.176,
+        368.442,
+        34.871,
+        34.537,
+        67649,
+        197236,
+        236.687,
+        278.709,
+        197128
+      ]
+    ],
+    "host_cpu_pct_range": [
+      16.6,
+      50.8
+    ],
+    "throttling": "no observed cgroup throttled periods; cpu.max unavailable at sampled root",
+    "decision": "L3 not promoted; at 400M actual local loss migrated to TUN."
+  },
+  "windows": {
+    "columns": [
+      "case",
+      "artifact",
+      "B_mbps",
+      "C_mbps",
+      "B_client_cpu_s_GiB",
+      "C_client_cpu_s_GiB",
+      "B_combined_cpu_s_GiB",
+      "C_combined_cpu_s_GiB",
+      "B_RTT_p99_ms",
+      "C_RTT_p99_ms",
+      "B_up_missing_mean",
+      "C_up_missing_mean",
+      "B_down_missing_mean",
+      "C_down_missing_mean"
+    ],
+    "rows": [
+      [
+        "paced_duplex",
+        16042601470,
+        200.006,
+        199.439,
+        12.846,
+        11.162,
+        41.337,
+        38.983,
+        419.094,
+        410.663,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        "uncapped_duplex",
+        16041203807,
+        290.988,
+        274.517,
+        25.234,
+        22.959,
+        70.695,
+        67.793,
+        1456.012,
+        1333.097,
+        291.5,
+        76,
+        887,
+        2328
+      ],
+      [
+        "uncapped_up",
+        16042715976,
+        323.844,
+        352.843,
+        21.914,
+        19.35,
+        57.701,
+        52.279,
+        1415.664,
+        1345.815,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "host_cpu_pct": {
+      "paced_duplex": [
+        49,
+        49.5,
+        49.3,
+        54.6
+      ],
+      "uncapped_duplex": [
+        90.5,
+        90.5,
+        92.5,
+        90.3
+      ],
+      "uncapped_up": [
+        68.7,
+        70.8,
+        71.6,
+        69.1
+      ]
+    },
+    "up_relative_first_arrival_p99_ms": [
+      1069.161,
+      945.46,
+      1059.65,
+      1064.205
+    ],
+    "failed_paced_up": {
+      "job": 146492036283,
+      "artifact": 16042175831,
+      "classification": "fixture pacing preflight 175/200, no product measurement"
+    },
+    "decision": "W1Q positive equal-load CPU, saturated up efficiency but ~1s extra upstream first-arrival tail; uncapped duplex capacity-confounded and reverse loss regression. No default promotion."
+  },
+  "af_xdp": {
+    "run": 47778703772,
+    "artifacts": [
+      16041483335,
+      16042056332
+    ],
+    "scope": "isolated veth, both COPY 128/128 and two 64 CQ turns, ZEROCOPY EOPNOTSUPP; no CQ starvation sampled"
+  }
+}

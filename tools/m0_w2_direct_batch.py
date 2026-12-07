@@ -537,7 +537,7 @@ def evaluate(row,peers,physical):
             u=data.get("udp");origin_udp=next((p for p in peers if p.get("kind")=="udp"),None)
             if u and origin_udp:
                 row["udp_pair"]=stress_udp_pair(u,origin_udp)
-                if WIN_ARCH_UP_PROBE and data.get("long"):row["first_delivery_phases"]=probe_phases(data["long"],u,origin_udp)
+                if WIN_ARCH_UP_PROBE and data.get("long"):row["first_delivery_phases"]=probe_phases(data["long"],u,origin_udp,row["direction"])
             receipt=row.get("udp_pair",{})
             return bool(data.get("long") and exact_long(data["long"],[p for p in tunnel if p.get("kind")=="long"])
                 and (data["long"]["sent"]>0 if row["direction"]!="down" else data["long"]["sent"]==0)
@@ -593,7 +593,7 @@ def windows_host_cpu():
     def ticks(t):return (t.dwHighDateTime<<32)|t.dwLowDateTime
     return {"monotonic_ns":time.monotonic_ns(),"logical_cpus":os.cpu_count(),
             "idle_100ns":ticks(idle),"kernel_including_idle_100ns":ticks(kernel),"user_100ns":ticks(user)}
-def probe_phases(tcp,udp,origin):
+def probe_phases(tcp,udp,origin,direction):
     # Origin first receipt, NOT echo RTT. Offset cancels within this arm.
     # The absolute cross-OS offset is unknown; retain both clock anchors'
     # observed wall drift and pre/post offsets rather than claim exact OWD.
@@ -602,6 +602,7 @@ def probe_phases(tcp,udp,origin):
     end=start+flow["window_seconds"]
     drained=start+max(flow["tx_shutdown_elapsed_s"] or 0,flow["rx_eof_elapsed_s"] or 0)
     sent=dict(udp["probe_send_clock"]);got=dict(origin["probe_receive_clock"])
+    reverse_sent=dict(origin["probe_echo_clock"]);reverse_got=dict(udp["probe_return_clock"])
     intervals={"idle_before":(udp["window_start_unix"]+1,start-1),
                "steady_upload":(start+10,end-5),
                "after_drain":(drained+2,udp["window_start_unix"]+udp["seconds"])}
@@ -611,14 +612,22 @@ def probe_phases(tcp,udp,origin):
         received=ids & got.keys()
         offsets=sorted((got[i]-sent[i])*1000 for i in received)
         arrivals=sorted(got[i] for i in received)
+        reverse_ids=ids & reverse_sent.keys()
+        reverse_received=reverse_ids & reverse_got.keys()
+        reverse_offsets=sorted((reverse_got[i]-reverse_sent[i])*1000 for i in reverse_received)
         rows[name]={"start_s":a-start,"end_s":b-start,"sent":len(ids),"first_delivered":len(received),
+                    "reverse_sent":len(reverse_ids),"reverse_delivered":len(reverse_received),"reverse_missing":len(reverse_ids-reverse_received),
+                    "reverse_median_raw_offset_ms":statistics.median(reverse_offsets) if reverse_offsets else None,
+                    "reverse_raw_offset_p99_ms":reverse_offsets[int(.99*(len(reverse_offsets)-1))] if reverse_offsets else None,
                     "up_missing":len(ids-received),"median_raw_offset_ms":statistics.median(offsets) if offsets else None,
                     "raw_offset_p99_ms":offsets[int(.99*(len(offsets)-1))] if offsets else None,
                     "max_internal_receive_gap_ms":max((1000*(y-x) for x,y in zip(arrivals,arrivals[1:])),default=None)}
     base=rows["idle_before"]["median_raw_offset_ms"]
+    reverse_base=rows["idle_before"]["reverse_median_raw_offset_ms"]
     for r in rows.values():
         r["relative_first_arrival_p99_ms"]=r["raw_offset_p99_ms"]-base if base is not None and r["raw_offset_p99_ms"] is not None else None
-    return {"scope":"relative to same-arm idle median; no absolute cross-OS one-way latency claim",
+        r["reverse_relative_first_arrival_p99_ms"]=r["reverse_raw_offset_p99_ms"]-reverse_base if reverse_base is not None and r["reverse_raw_offset_p99_ms"] is not None else None
+    return {"scope":"relative to same-arm idle median; no absolute cross-OS one-way latency claim","bulk_direction":direction,
             "sender_wall_drift_s":udp["probe_clock_drift_s"],"origin_wall_drift_s":origin["probe_clock_drift_s"],
             "phases":rows}
 def windows():
@@ -826,12 +835,12 @@ def windows():
                     row["business"]={}
                     with cf.ThreadPoolExecutor(2) as pool:
                         if WIN_ARCH_UP_PROBE:
-                            assert row["direction"]=="up" and not STRESS_ROTATE
+                            assert row["direction"] in ("up","down") and not STRESS_ROTATE
                             # Same ordinary UDP flow throughout: idle, actual
                             # upload, and post-load if the TCP drain finishes.
                             udp=pool.submit(stress_udp_client,TUNNEL,local,UPORT,SECONDS+40)
                             time.sleep(10)
-                            tasks={"long":pool.submit(long_flow,TUNNEL,local,STRESS_TCP_MBPS,"up",1),"udp":udp}
+                            tasks={"long":pool.submit(long_flow,TUNNEL,local,STRESS_TCP_MBPS,row["direction"],1),"udp":udp}
                         else:
                             tasks={"long":pool.submit(long_flow,TUNNEL,local,STRESS_TCP_MBPS,row["direction"],1),
                                    "udp":pool.submit(stress_udp_client,TUNNEL,local,UPORT,SECONDS)}

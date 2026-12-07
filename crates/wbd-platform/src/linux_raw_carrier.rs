@@ -290,6 +290,154 @@ pub enum RawTxError {
          unsafe{munmap(self.base.as_ptr().cast(),RING_BYTES);}
      }
  }
+// H2802 L4: explicit COPY AF_XDP TX-only, using the same Linux UAPI as
+// the independently qualified libxdp probe. No RX XDP program, no extra
+// runtime dependency or thread. The existing native M4 owner submits only
+// ready frozen records; raw control/single-frame path and Go cold TLS stay.
+const XSK_SOL:c_int=283;
+const XSK_COUNT:usize=256;
+const XSK_FRAME:usize=2048;
+#[repr(C)]
+#[derive(Clone,Copy,Default)]
+struct XskOffset{producer:u64,consumer:u64,desc:u64,flags:u64}
+#[repr(C)]
+#[derive(Default)]
+struct XskOffsets{rx:XskOffset,tx:XskOffset,fill:XskOffset,cq:XskOffset}
+#[repr(C)]
+struct XskReg{addr:u64,len:u64,chunk:u32,headroom:u32,flags:u32,metadata:u32}
+#[repr(C)]
+struct XskAddr{family:u16,flags:u16,ifindex:u32,queue:u32,shared:u32}
+#[repr(C)]
+struct XskDesc{addr:u64,len:u32,options:u32}
+struct XskMapping{base:std::ptr::NonNull<u8>,len:usize}
+impl XskMapping{
+    fn map(fd:c_int,len:usize,flags:c_int,off:i64)->Result<Self,RawTxError>{
+        let p=unsafe{mmap(std::ptr::null_mut(),len,3,flags,fd,off)};
+        if p as isize == -1{return Err(RawTxError::Kernel(errno()))}
+        Ok(Self{base:std::ptr::NonNull::new(p.cast()).ok_or(RawTxError::InvalidInterface)?,len})
+    }
+    fn atomic(&self,off:u64)->&std::sync::atomic::AtomicU32{
+        unsafe{&*self.base.as_ptr().add(off as usize).cast()}
+    }
+    fn ptr(&self,off:usize)->*mut u8{unsafe{self.base.as_ptr().add(off)}}
+}
+impl Drop for XskMapping{fn drop(&mut self){unsafe{munmap(self.base.as_ptr().cast(),self.len);}}}
+struct XskTx{
+    // Close the socket before unmapping registered UMEM.
+    fd:OwnedFd, tx:XskMapping,cq:XskMapping,umem:XskMapping,
+    to:XskOffset,co:XskOffset,producer:u32,cq_consumer:u32,
+    free:Vec<u64>,eth:[u8;14],peer:Ipv4Addr,
+    published:u64,completed:u64,full:u64,kicks:u64,
+}
+unsafe impl Send for XskTx{}
+impl XskTx{
+    fn open(ifindex:u32,ifname:&str,next_hop:&str,peer:Ipv4Addr)->Result<Self,RawTxError>{
+        fn mac(s:&str)->Result<[u8;6],RawTxError>{
+            let a:Vec<u8>=s.trim().split(':').map(|x|u8::from_str_radix(x,16))
+                .collect::<Result<_,_>>().map_err(|_|RawTxError::InvalidInterface)?;
+            a.try_into().map_err(|_|RawTxError::InvalidInterface)
+        }
+        fn opt<T>(fd:c_int,n:c_int,v:&T)->Result<(),RawTxError>{
+            if unsafe{setsockopt(fd,XSK_SOL,n,(v as *const T).cast(),std::mem::size_of::<T>() as u32)}!=0{
+                Err(RawTxError::Kernel(errno()))
+            }else{Ok(())}
+        }
+        let dst=mac(next_hop)?;
+        let src=mac(&std::fs::read_to_string(format!("/sys/class/net/{}/address",ifname))
+            .map_err(|_|RawTxError::InvalidInterface)?)?;
+        let mut eth=[0u8;14];eth[..6].copy_from_slice(&dst);eth[6..12].copy_from_slice(&src);
+        eth[12..].copy_from_slice(&ETH_P_IP.to_be_bytes());
+        let raw=unsafe{socket(44,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,0)};
+        if raw<0{return Err(RawTxError::Kernel(errno()))}
+        let fd=unsafe{OwnedFd::from_raw_fd(raw)};
+        let umem=XskMapping::map(-1,XSK_COUNT*XSK_FRAME,0x22,0)?;
+        let reg=XskReg{addr:umem.base.as_ptr() as u64,len:umem.len as u64,chunk:XSK_FRAME as u32,headroom:0,flags:0,metadata:0};
+        opt(raw,4,&reg)?;
+        let n=XSK_COUNT as u32;
+        opt(raw,5,&n)?;opt(raw,6,&n)?;opt(raw,3,&n)?;
+        let mut offsets=XskOffsets::default();let mut len=std::mem::size_of::<XskOffsets>() as u32;
+        if unsafe{getsockopt(raw,XSK_SOL,1,(&mut offsets as *mut XskOffsets).cast(),&mut len)}!=0{
+            return Err(RawTxError::Kernel(errno()))
+        }
+        if len!=std::mem::size_of::<XskOffsets>() as u32{return Err(RawTxError::UnsupportedOptions)}
+        let tx=XskMapping::map(raw,offsets.tx.desc as usize+XSK_COUNT*std::mem::size_of::<XskDesc>(),1,0x80000000)?;
+        let cq=XskMapping::map(raw,offsets.cq.desc as usize+XSK_COUNT*8,1,0x180000000)?;
+        let addr=XskAddr{family:44,flags:2|8,ifindex,queue:0,shared:0};
+        if unsafe{bind(raw,(&addr as *const XskAddr).cast(),std::mem::size_of::<XskAddr>() as u32)}!=0{
+            return Err(RawTxError::Kernel(errno()))
+        }
+        let mut actual=0u32;let mut size=4u32;
+        if unsafe{getsockopt(raw,XSK_SOL,8,(&mut actual as *mut u32).cast(),&mut size)}!=0{return Err(RawTxError::Kernel(errno()))}
+        if actual&1!=0{return Err(RawTxError::UnsupportedOptions)}
+        eprintln!("WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots={} ifindex={} peer={}",XSK_COUNT,ifindex,peer);
+        Ok(Self{fd,tx,cq,umem,to:offsets.tx,co:offsets.cq,producer:0,cq_consumer:0,
+            free:(0..XSK_COUNT).rev().map(|i|(i*XSK_FRAME) as u64).collect(),eth,peer,published:0,completed:0,full:0,kicks:0})
+    }
+    fn reap(&mut self){
+        let p=self.cq.atomic(self.co.producer).load(Ordering::Acquire);
+        while self.cq_consumer!=p{
+            let off=self.co.desc as usize+(self.cq_consumer as usize&(XSK_COUNT-1))*8;
+            let a=unsafe{self.cq.ptr(off).cast::<u64>().read()};
+            self.free.push(a);self.cq_consumer=self.cq_consumer.wrapping_add(1);self.completed+=1;
+        }
+        self.cq.atomic(self.co.consumer).store(self.cq_consumer,Ordering::Release);
+    }
+    fn pending(&self)->usize{XSK_COUNT-self.free.len()}
+    fn kick(&mut self)->Result<(),i32>{
+        if self.tx.atomic(self.to.flags).load(Ordering::Acquire)&1==0{return Ok(())}
+        self.kicks+=1;
+        let rc=unsafe{sendto(self.fd.as_raw_fd(),std::ptr::null(),0,MSG_DONTWAIT,std::ptr::null(),0)};
+        if rc<0{let e=errno();if !matches!(e,4|11|16|105){return Err(e)}}
+        Ok(())
+    }
+    fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],dest:Ipv4Addr)->KernelSendReport{
+        if dest!=self.peer{return raw_batch_failure(0,RawTxError::InvalidScope)}
+        let limit=records.len().min(MAX_READY_RAW);
+        self.reap();
+        if self.pending()!=0 && self.free.len()<limit{
+            if let Err(e)=self.kick(){return raw_batch_failure(0,RawTxError::Kernel(e))}
+            self.reap();
+        }
+        let consumed=self.tx.atomic(self.to.consumer).load(Ordering::Acquire);
+        let seats=XSK_COUNT-self.producer.wrapping_sub(consumed) as usize;
+        let n=limit.min(seats).min(self.free.len());
+        for i in 0..n{
+            let payload=wbd_types::buffer_contract::driver_read(&records[i]);
+            if 14+sizes[i]+payload.wire.len()>XSK_FRAME{return raw_batch_failure(0,RawTxError::PacketExceedsBudget)}
+        }
+        for i in 0..n{
+            let a=self.free.pop().unwrap();
+            let payload=wbd_types::buffer_contract::driver_read(&records[i]);
+            let len=14+sizes[i]+payload.wire.len();
+            let p=self.umem.ptr(a as usize);
+            let d=self.tx.ptr(self.to.desc as usize+(self.producer as usize&(XSK_COUNT-1))*std::mem::size_of::<XskDesc>());
+            unsafe{
+                std::ptr::copy_nonoverlapping(self.eth.as_ptr(),p,14);
+                std::ptr::copy_nonoverlapping(headers[i].as_ptr(),p.add(14),sizes[i]);
+                std::ptr::copy_nonoverlapping(payload.wire.as_ptr(),p.add(14+sizes[i]),payload.wire.len());
+                d.cast::<XskDesc>().write(XskDesc{addr:a,len:len as u32,options:0});
+            }
+            self.producer=self.producer.wrapping_add(1);
+        }
+        // Ownership transfers at release publication, like WinXDP TX.
+        // Never replay a published descriptor or borrow caller memory.
+        self.tx.atomic(self.to.producer).store(self.producer,Ordering::Release);
+        self.published+=n as u64;
+        if let Err(e)=self.kick(){
+            return KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:n,uncertain_index:None,error:Some(TxError::IoFailed)},signal:KernelSendSignal::OtherErrno(e)}
+        }
+        self.reap();
+        if n==limit{return KernelSendReport{outcome:TxBatchOutcome::copied_all(n),signal:KernelSendSignal::None}}
+        self.full+=1;
+        KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:n,uncertain_index:None,error:Some(TxError::WouldBlock)},signal:KernelSendSignal::Backpressure}
+    }
+}
+impl Drop for XskTx{
+    fn drop(&mut self){
+        self.reap();
+        eprintln!("WBD_M0_ARCH_L4_STOP published={} completed={} full={} kicks={} pending={}",self.published,self.completed,self.full,self.kicks,self.pending());
+    }
+}
  pub struct ScopedRawIpv4Tx {
     fd:OwnedFd,
     ifindex:u32,
@@ -303,6 +451,7 @@ pub enum RawTxError {
     txtime_submitted:AtomicBool,
     game_fault_reported:AtomicBool,
     packet_ring:Option<Mutex<PacketTxRing>>,
+    xsk_tx:Option<Mutex<XskTx>>,
 }
 impl ScopedRawIpv4Tx {
     /// Open only after authenticated Go V4 Detach/Commit in the SAME
@@ -343,10 +492,16 @@ impl ScopedRawIpv4Tx {
                 Some(Mutex::new(PacketTxRing::open(actual,&mac,peer)?))
             },Err(_)=>None,
         };
+        let xsk_tx=match std::env::var("WBD_M0_ARCH_XSK_NEXT_HOP"){
+            Ok(mac)=>{
+                let peer=std::env::var("WBD_M0_ARCH_XSK_PEER").ok().and_then(|s|s.parse::<Ipv4Addr>().ok()).ok_or(RawTxError::InvalidInterface)?;
+                Some(Mutex::new(XskTx::open(actual,ifname,&mac,peer)?))
+            },Err(_)=>None,
+        };
         Ok(Self{
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
-            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),packet_ring
+            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),packet_ring,xsk_tx
         })
     }
     /// Cold explicit EDT candidate on the original owned RAW socket.
@@ -405,6 +560,17 @@ impl ScopedRawIpv4Tx {
                 if pending==0{break}
                 let left=deadline.saturating_duration_since(Instant::now());
                 if left.is_zero(){return StopResult::Pending{outstanding:pending}}
+                std::thread::sleep(left.min(Duration::from_millis(1)));
+            }
+        }
+        if let Some(xsk)=&self.xsk_tx{
+            let mut xsk=xsk.lock().unwrap();
+            loop{
+                xsk.reap();
+                let pending=xsk.pending();
+                if pending==0{break}
+                let left=deadline.saturating_duration_since(Instant::now());
+                if left.is_zero()||xsk.kick().is_err(){return StopResult::Pending{outstanding:pending}}
                 std::thread::sleep(left.min(Duration::from_millis(1)));
             }
         }
@@ -1178,7 +1344,10 @@ impl ScopedRawIpv4Tx {
                 Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket)
             };
         }
-        let result=if let Some(ring)=&self.packet_ring{
+        let result=if let Some(xsk)=&self.xsk_tx{
+            if game||txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
+            xsk.lock().unwrap().submit(&headers,&sizes,records,dest)
+        }else if let Some(ring)=&self.packet_ring{
             if game||txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
             ring.lock().unwrap().submit(&headers,&sizes,records,dest)
         }else{
