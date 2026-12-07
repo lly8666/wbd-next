@@ -49,7 +49,7 @@ permissions:
   actions: read
 jobs:
   native:
-    if: ${{ !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -300,7 +300,7 @@ jobs:
 
   w3-static:
     needs: [native, windows-ready-build, wsl-prereq-bundle]
-    if: ${{ !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-retire-splice]') && !contains(github.event.head_commit.message, '[fec-pipeline]') && always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-retire-splice]') && !contains(github.event.head_commit.message, '[fec-pipeline]') && always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
     strategy:
       fail-fast: false
       max-parallel: ${{ (contains(github.event.head_commit.message, '[w3-lifecycle-focus]') || contains(github.event.head_commit.message, '[w3-udp-static-short]')) && 4 || 10 }}
@@ -918,3 +918,55 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: h2734-long-cycle-auto-abba, path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+
+  final-native-frozen:
+    if: ${{ contains(github.event.head_commit.message, '[final-native-frozen]') }}
+    name: H2781 final native ${{ matrix.arch }} ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        arch: [x86_64, aarch64]
+        mode: [normal, fixed, auto, game2off, game2fixed, game4off, game4fixed]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_SOURCE: 1da7bb24c9c410ba9e521b7d308d147985f7ef77
+      FROZEN_RUN: '47719198782'
+      FROZEN_JOB: ${{ matrix.arch == 'aarch64' && '146302597265' || '146302597193' }}
+      FROZEN_ARTIFACT: ${{ matrix.arch == 'aarch64' && '16017135597' || '16016861174' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Exact previously accepted native product (no rebuild)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$FROZEN_JOB" --jq '.head_sha+" "+.conclusion')" = "$CANDIDATE_SOURCE success"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FROZEN_RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-${{ matrix.arch }}" and .expired==false) | .id')" = "$FROZEN_ARTIFACT"
+          gh run download "$FROZEN_RUN" -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-${{ matrix.arch }}" -D frozen
+          mkdir -p linux-final-native dual-tcp-out
+          tar -xf frozen/bundle.tar -C linux-final-native
+          (cd linux-final-native && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; m=json.load(open("linux-final-native/manifest.json")); assert m["source_sha"]==os.environ["CANDIDATE_SOURCE"] and m["architecture"]==platform.machine()'
+          cp linux-final-native/{manifest.json,SHA256SUMS} dual-tcp-out/
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+      - name: Actual clean rotating full-duplex TCP and numbered UDP
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-final-native" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION=duplex WBD_W3_ROTATION_STRESS=1 WBD_W3_STRESS_ROTATE=1 WBD_W3_STRESS_SECONDS=180 WBD_W3_STRESS_TCP_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json,os; s=json.load(open("dual-tcp-out/summary.json")); assert s["source_sha"]==os.environ["CANDIDATE_SOURCE"]; assert len(s["rows"])==1; r=s["rows"][0]; assert r["status"]=="MEASURED_EXACT" and all(r["udp_pair"][k]==0 for k in ("up_missing","origin_echo_failed","down_missing","roundtrip_missing")) and all(r["stop_receipts"].values()),r'
+      - name: Preserve actual evidence, including failures
+        if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2781-final-native-${{ matrix.arch }}-${{ matrix.mode }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}

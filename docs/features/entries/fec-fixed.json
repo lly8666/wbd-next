@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "fec-fixed",
   "name": "Normal 固定FEC2",
-  "summary": "P2 retained. H2743 long-gap regression PASS; H2744 grade contrast exact 4/4, no Strong joint gain. H2746 12/12 native product download exact; bare reference failed. H2747 serial owner CPU sampling NOT_RUN. H2780 Normal FEC server direct cold RAW sizing candidate; H2779 paired exact delivery benefit.",
+  "summary": "P2 retained. H2743 long-gap regression PASS; H2744 grade contrast exact 4/4, no Strong joint gain. H2746 12/12 native product download exact; bare reference failed. H2747 serial owner CPU sampling NOT_RUN. H2780 Normal FEC server direct cold RAW sizing scoped PASS.",
   "owner": "M0/M3 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -15,7 +15,7 @@
     "mode": "fec-fixed",
     "--fec-profile": "1（可选0..6）",
     "production": "FEC OFF",
-    "Linux Normal FEC server RAW TX": "H2780 candidate: cold request1MiB per owned socket, actual kernel cap; replaces late server adaptation, client unchanged"
+    "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged"
   },
   "usage": {
     "cli": "Windows isolated candidate --native-v4-product --lanes 1 --fec-mode fixed --fec-parity 4 --fec.mode fixed --fec.profile light|mild|medium|balanced|high|strong|maximum; original carrier fixed4 separate from Rust FEC2 selection. Fixed profile6 native two-OS functional PASS at precise source4977f; other profiles and real WinForms remain unverified.",
@@ -48,7 +48,9 @@
     "docs/evidence/M0/20261206-H2746-NATIVE-DOWNLINK-CAPACITY-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2747-DOWNLINK-SERIAL-OWNER-PROFILE.md",
     "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md"
+    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md",
+    "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md"
   ],
   "verification": [
     {
@@ -120,6 +122,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
       "evidence": "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux WSL2 x86_64",
+      "scope": "H2780 final Fixed/Auto each112491 UDP exact, TCP crossed SHA/EOF, DNS10/echo14, real rotation/Stop, actual cold2MiB14/14 no server adaptation; dual ISA build PASS. CPU gates skipped; no physical/performance claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+      "evidence": "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json"
     }
   ],
   "limitations": [

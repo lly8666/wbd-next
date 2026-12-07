@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "Linux splice retired; Windows real-IP GUI436 PASS; four Game modes scoped exact. H2779 Fixed/Auto cold capacity both exact vs default 34/19 UDP missing. H2780 direct cold server resource candidate, verification pending.",
+  "summary": "Linux splice retired; Windows real-IP GUI436 PASS; seven modes scoped actual Windows/Linux exact across H2777/H2778/H2780. H2780 cold Normal FEC server resource verified; final native same-source coverage/integration and W3 full performance open.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -19,7 +19,7 @@
     "local-ready-GSO": "client on, no join required",
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting",
-    "Linux Normal FEC server RAW TX": "H2780 candidate: cold request1MiB per owned socket, actual kernel cap; replaces late server adaptation, client unchanged"
+    "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged"
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -55,7 +55,9 @@
     "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md",
     "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md"
+    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md",
+    "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md"
   ],
   "verification": [
     {
@@ -127,6 +129,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
       "evidence": "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux WSL2 x86_64",
+      "scope": "H2780 final Fixed/Auto each112491 UDP exact, TCP crossed SHA/EOF, DNS10/echo14, real rotation/Stop, actual cold2MiB14/14 no server adaptation; dual ISA build PASS. CPU gates skipped; no physical/performance claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+      "evidence": "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json"
     }
   ],
   "limitations": [

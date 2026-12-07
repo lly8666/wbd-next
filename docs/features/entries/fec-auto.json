@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "fec-auto",
   "name": "Normal 自动FEC2",
-  "summary": "P2 retained. H2743 long-gap regression PASS; H2744 grade contrast exact 4/4, no Strong joint gain. H2745 downlink separation NOT_RUN. H2780 Normal FEC server direct cold RAW sizing candidate; H2779 paired exact delivery benefit.",
+  "summary": "P2 retained. H2743 long-gap regression PASS; H2744 grade contrast exact 4/4, no Strong joint gain. H2745 downlink separation NOT_RUN. H2780 Normal FEC server direct cold RAW sizing scoped PASS.",
   "owner": "M0/M2/M3 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -16,7 +16,7 @@
     "mode": "fec-auto",
     "startup": "strong（源码注释）",
     "production": "off",
-    "Linux Normal FEC server RAW TX": "H2780 candidate: cold request1MiB per owned socket, actual kernel cap; replaces late server adaptation, client unchanged"
+    "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged"
   },
   "usage": {
     "cli": "Windows native --native-v4-product --fec.mode auto --fec.auto_policy normal|aggressive --fec.auto_start_profile light|mild|medium|balanced|high|strong|maximum; source4977f Auto initial Strong duplex+Stop PASS, Linux FecV2Step dynamic adaptive applied revision NOT_RUN. Runtime Auto profile revisions now accept stdin `fec.profile=light|mild|medium|balanced|high|strong|maximum` on explicit --control-stdin, before `stop`; prints REQUESTED_NOT_APPLIED until the authenticated native M2 Applied readback; exact source a0c8eeb native Actions40457048399 operator-requested revision2 Light0 real two-OS UDP/M2-APPLIED/Stop FUNCTIONAL_PASS; natural 2s/8s network-driven auto up/down still NOT_RUN.",
@@ -61,7 +61,9 @@
     "docs/evidence/M0/20261205-H2744-P2-SATURATION-GRADE-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2745-DOWNLINK-CAPACITY-SEPARATION.md",
     "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md"
+    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md",
+    "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md"
   ],
   "verification": [
     {
@@ -189,6 +191,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
       "evidence": "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux WSL2 x86_64",
+      "scope": "H2780 final Fixed/Auto each112491 UDP exact, TCP crossed SHA/EOF, DNS10/echo14, real rotation/Stop, actual cold2MiB14/14 no server adaptation; dual ISA build PASS. CPU gates skipped; no physical/performance claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+      "evidence": "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json"
     }
   ],
   "limitations": [
