@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
+  "windows_source_sha": "195ad737199456f8f5a660c3fb1706873e8123a2",
+  "fixture_sha": "e681d5d0f35f21f9697cddb0cb00ddce65565de4",
+  "run_id": 47740203329,
+  "job_id": 146369409515,
+  "artifact_id": 16025897605,
+  "artifact_sha256": "3a76f20a54e53a4920831c4cabfb8bf34036b596adeabc1a564a6666d8c9209f",
+  "artifact_verified": true,
+  "result": "SCOPED_FUNCTIONAL_PASS_NEGATIVE_PLACEMENT_EFFECT",
+  "scope": "Original ZIP CRC and SHA256/API, all four case JSON equal summary rows, server batch-peer-result equals row.server; crossed app/peer bytes/hash/EOF and no errors, inactive bytes zero, actual Fixed profile6 and P2 on both from raw logs, both Stop and route cleanup. Actual netem delay readback 200/200 or 1/399ms, zero jitter, limit262144, both actual packet deltas positive and zero drops. Same Windows hosted EPYC9V74, formal CPU gate SKIPPED_CPU. No physical or matched old/new qualification. Final raw M4 external stage snapshots include cold/drain, not same steady interval; TX error and backpressure zero, RX errors3–6 (not unique lost business packets); no ingress full.",
+  "columns": [
+    "arm",
+    "eth0_delay_ms",
+    "ifb_delay_ms",
+    "down_mbps",
+    "combined_cpu_s_per_gib",
+    "server_cpu_s",
+    "windows_cpu_s",
+    "outer_down_mbps",
+    "outer_up_mbps",
+    "business_bytes",
+    "server_m4_copied",
+    "server_tx_thread_cpu_s_at_final_snapshot",
+    "server_rx_thread_cpu_s_at_final_snapshot",
+    "server_rx_err"
+  ],
+  "rows": [
+    [
+      "C",
+      200,
+      200,
+      206.88090864761904,
+      67.39616541999828,
+      127.05,
+      64.328125,
+      476.5797211767107,
+      7.317811492885692,
+      3048996864,
+      4952792,
+      100.1568699,
+      17.0784299,
+      6
+    ],
+    [
+      "B",
+      1,
+      399,
+      203.31578902857143,
+      70.11188522438981,
+      131.51,
+      64.15625,
+      472.5201493767824,
+      6.758812743668795,
+      2996568064,
+      4898333,
+      103.7432355,
+      17.740693,
+      6
+    ],
+    [
+      "B",
+      1,
+      399,
+      205.96956967619047,
+      68.62620522999913,
+      131.29,
+      62.84375,
+      478.3971977767493,
+      6.339527986569361,
+      3037462528,
+      4958542,
+      104.1932334,
+      17.3140335,
+      3
+    ],
+    [
+      "C",
+      200,
+      200,
+      204.6769225142857,
+      68.06504175661237,
+      127.32,
+      63.203125,
+      471.1665987578492,
+      7.040814929295758,
+      3005546496,
+      4885671,
+      101.7680314,
+      16.3551891,
+      3
+    ]
+  ],
+  "means": {
+    "symmetric": {
+      "mbps": 205.77891558095237,
+      "cpu_s_per_gib": 67.73060358830533
+    },
+    "redistributed": {
+      "mbps": 204.64267935238095,
+      "cpu_s_per_gib": 69.36904522719448
+    },
+    "throughput_delta_pct": -0.5521635806873704,
+    "cpu_delta_pct": 2.419056603789138
+  },
+  "decision": "No useful throughput improvement from redistributing nominal total400ms delay. Stop hosted delay parameter tests; no root-cause or physical claim. Native H2787 symmetric direction and earlier H2750 ACK fix remain. Next existing W3 authorized old/new same-host Normal 250M offered-load quartet; old Windows prior W1 A569b51a, exact authorized Linux splice26b11e2, current Windows H2785/Linux H2780. No new product path."
+}

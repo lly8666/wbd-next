@@ -277,7 +277,7 @@ def main():
     global CURRENT
     rows=[]
     log=(OUT/"server-control.log").open("w")
-    p=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",wpath(ROOT),"--exec","env","GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+GUEST_PATH,"WBD_H2476_PEER="+PEER,"WBD_XDP_PRESSURE_LAB="+os.environ.get("WBD_XDP_PRESSURE_LAB","0"),"WBD_XDP_PRESSURE_PATH="+os.environ.get("WBD_XDP_PRESSURE_PATH","bbr"),"WBD_XDP_STRESS_PHASE="+os.environ.get("WBD_XDP_STRESS_PHASE",""),"WBD_XDP_CARRIER_CURRENT="+os.environ.get("WBD_XDP_CARRIER_CURRENT","0"),"WBD_XDP_SINGLE_WIDE="+os.environ.get("WBD_XDP_SINGLE_WIDE","0"),"WBD_XDP_SINGLE_RSS="+os.environ.get("WBD_XDP_SINGLE_RSS","0"),"WBD_XDP_ARCH_REPEAT="+os.environ.get("WBD_XDP_ARCH_REPEAT","0"),"H2478_REPLICA="+os.environ["H2478_REPLICA"],"python3",wpath(ROOT/"tools/m0_winxdp_pressure_server.py")],stdout=log,stderr=subprocess.STDOUT)
+    p=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",wpath(ROOT),"--exec","env","GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+GUEST_PATH,"WBD_H2476_PEER="+PEER,"WBD_XDP_PRESSURE_LAB="+os.environ.get("WBD_XDP_PRESSURE_LAB","0"),"WBD_XDP_PRESSURE_PATH="+os.environ.get("WBD_XDP_PRESSURE_PATH","bbr"),"WBD_XDP_STRESS_PHASE="+os.environ.get("WBD_XDP_STRESS_PHASE",""),"WBD_XDP_CARRIER_CURRENT="+os.environ.get("WBD_XDP_CARRIER_CURRENT","0"),"WBD_XDP_SINGLE_WIDE="+os.environ.get("WBD_XDP_SINGLE_WIDE","0"),"WBD_XDP_SINGLE_RSS="+os.environ.get("WBD_XDP_SINGLE_RSS","0"),"WBD_XDP_ARCH_REPEAT="+os.environ.get("WBD_XDP_ARCH_REPEAT","0"),"H2478_REPLICA="+os.environ["H2478_REPLICA"],"WBD_W3_FINAL_PARITY="+os.environ.get("WBD_W3_FINAL_PARITY","0"),"python3",wpath(ROOT/"tools/m0_winxdp_pressure_server.py")],stdout=log,stderr=subprocess.STDOUT)
     try:
         deadline=time.monotonic()+60
         while "H2442_SERVER_CONTROL_READY" not in (OUT/"server-control.log").read_text(errors="replace"):
@@ -439,12 +439,13 @@ def main():
             if abba or tune:
                 import statistics
                 group=[v for v in rows if v["group"]==r["group"]]
-                if len(group)==(2 if dual else 4):
+                quartet=not dual or os.environ.get("WBD_W3_FINAL_PARITY")=="1"
+                if len(group)==(4 if quartet else 2):
                     pair={"group":r["group"],"sequence":"".join(v["arm"] for v in group),"valid":all(v["pressure_valid"] and ((dual and v["loss"]>0) or v["cpu_s_per_gib"] is not None) for v in group)}
                     for k in ("rx_mbps","server_rx_mbps","cpu_s_per_gib"):
                         for a in ("A","B"):
                             v=[x.get(k) for x in group if x["arm"]==a]
-                            pair[a+"_"+k]=statistics.mean(v) if len(v)==(1 if dual else 2) and all(x is not None for x in v) else None
+                            pair[a+"_"+k]=statistics.mean(v) if len(v)==(2 if quartet else 1) and all(x is not None for x in v) else None
                         av,bv=pair["A_"+k],pair["B_"+k]
                         pair[k+"_delta_pct"]=100*(bv/av-1) if av and bv is not None else None
                     # Complete receipts are not evidence that the offered rate

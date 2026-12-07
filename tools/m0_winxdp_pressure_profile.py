@@ -207,7 +207,12 @@ if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal":
     # Each runner has one sequential pair; different conditions run concurrently.
     CASES=[dict(base,**work,arm=arm,group=name,budget=work["rate"],
                 path_mode="bbr" if arm=="A" else "rust") for arm in ("BA" if replica in ("L3B","L3D","L5B","L5D") else "AB")]
-    if replica.startswith("Q0"):
+    if os.environ.get("WBD_W3_FINAL_PARITY")=="1":
+        # One healthy offered-load scenario. Full products, not an algorithm-only comparison.
+        SECONDS=120
+        CASES=[dict(base,**work,arm=arm,group=name,budget=work["rate"],
+                    path_mode="bbr" if arm=="A" else "rust") for arm in "ABBA"]
+    elif replica.startswith("Q0"):
         # Both arms use identical Windows release; only Linux service changes.
         name="normal-zero-server-service"
         CASES=[dict(base,**work,arm=arm,group=name,budget=work["rate"],
