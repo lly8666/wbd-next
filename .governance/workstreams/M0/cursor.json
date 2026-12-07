@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2806,
-  "checkpoint_sha": "83892b6d34b0b1c4b734d9300ab6c288902000f1",
+  "sequence": 2807,
+  "checkpoint_sha": "663b5533369235dbb790f2ba8a47c2424e0ad9ea",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2806 L6 bounded direct source turn and formal L4 mixed down; Windows Fixed weak saturation and Normal clean down",
+  "current_task": "H2807 Windows dual-worker W3 bounded ready Fixed RX open run; Linux L4 standalone mixed upload qualification",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2806 run47797303496: x86/ARM L6 mixed Fixed up same binary B=L5 C=L5+ready-source-first, L4 mixed down B=RAW C=XSK, existing frozen H2780 peer and downstream netem; actual crossed TCP/UDP phase first delivery, CPU/host, L6 reads_with_generated_output>0, CQ equality/pending0 and Stop. Exact fixture start timestamp now unconditional; no fabricated H2805 phases. Windows W1Q vs dual Fixed GE5 uncapped down and Normal clean 150M down, actual first delivery, tail/loss/CPU and host pressure; previous Normal weak duplex nonpromotion. H2805 all 7 ZIPs SHA/CRC verified, 16 native INCOMPLETE after measurement from timestamp bug and 12 Windows exact. L5 mixed up tail regressed both ISA despite XSK full0; L4 down positive raw. Source credit-before-read and correct completion FD remain unqualified, no speculative controller/wait; revisit only if actual ring pressure or concrete lifecycle issue. No promotion/main/physical/outer changes.",
+  "next_action": "Receive H2807 run47802030787: Windows W3 same binary dual baseline vs dual with up to8 consecutive active tuple ready authenticated Fixed records opened under one Entry lock, business delivery outside lock. Fixed P2 clean and GE5 uncapped download, verify actual group>1 and distinct TX/RX TID, exact crossed app bytes/hash EOF, UDP first-delivery accounting/tail, host capacity, Stop. No W1Q broad repeat. Linux x86/ARM L4 vs RAW sender-only mixed Fixed up, shared ingress retained, EDT off both, frozen H2780 peer, actual UDP phase first arrival, CPU, CQ equality, Stop; no L5/L6 or pure UDP repeat. H2806 24 exact arms all six ZIP SHA/CRC checked; L4 down x86 +11.14%, ARM +15.96%, combined CPU/GiB -7.71/-8.51%, zero UDP missing. L6 residual ~60–70ms upstream, actual quantum exercised, stop microtuning. W1Q Fixed GE5 saturated +7.1% throughput/-19.45% client unit CPU, total UDP missing182->163, prior Normal weak duplex regression stands. Source credit/readiness gap not closed, full0; physical and default not qualified. No main/outer/physical changes.",
   "unverified": true,
-  "last_tested_source": "c0e29bc79317d3a591ab6a227f6e2ab66c3a4314",
+  "last_tested_source": "83892b6d34b0b1c4b734d9300ab6c288902000f1",
   "evidence_refs": [
-    "docs/evidence/M0/20261207-H2805-MIXED-AND-PRESSURE-PARTIAL-RESULT.json"
+    "docs/evidence/M0/20261207-H2806-READY-SOURCE-AND-SCOPE-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261207-M0-H2807-WINDOWS-READY-RX-OPEN-RUN.md",
     "docs/devlog/M0/20261207-M0-H2806-READY-SOURCE-QUANTUM-AND-WINDOWS-SCOPE.md",
-    "docs/devlog/M0/20261207-M0-H2805-MIXED-DELIVERY-AND-WINDOWS-PRESSURE.md",
+    "docs/evidence/M0/20261207-H2805-MIXED-AND-PRESSURE-PARTIAL-RESULT.json",
     "docs/evidence/M0/20261207-H2804-COMPOSITION-AND-WEAK-RESULT.json",
     "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json",
-    "docs/evidence/M0/20261207-H2799-CAPACITY-QUALIFICATION-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2802-XSK-PRODUCT-TX-AND-WINDOWS-DIRECTION.md"
+    "docs/evidence/M0/20261207-H2799-CAPACITY-QUALIFICATION-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2805 seven business ZIPs verified SHA/CRC; 16 native INCOMPLETE after exact TCP/UDP measurement due to missing window_start_unix; raw CQ full0 pending0 and owned stop. L4 down x86 +9.6%/ARM +12.5% TCP, unit CPU -7.3%/-6.8%; L5 up CPU improvement but actual small UDP all-window P99 203->314ms x86 and 202->270ms ARM, not promoted. Windows 12 exact; Fixed GE5 75M W1Q CPU -12.9%, fewer missing but rate imbalance, Normal IID1 down CPU -13.9%, similar aggregate missing, prior weak duplex regression remains. Uncapped trace up ~460M, 23 upstream missing C vs B0, pcap drops0, submit-to-TUN relative P99 50–91ms; prior 1s not reproduced. L6 ready turn submitted, not qualified. No product credit controller or new outer protocol."
+  "partial_summary": "H2806 six business ZIPs SHA/CRC and 24 TCP crossed hashes/bytes/EOF rechecked. L4 formal mixed down both ISA positive zero UDP missing; L6 actual source quantum but only ~2–3ms tail gain, x86 loss increased, stop. W1Q Fixed GE5 saturated +7.1% throughput/-19.45% win CPU/GiB, Normal clean client -9.74%, prior weak duplex negative. H2807 W3 actual Windows dual-worker bounded ready Fixed RX open run, two Windows tests and two L4 up native tests dispatched, unverified. No default/main/physical/outer changes."
 }
