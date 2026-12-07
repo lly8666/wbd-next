@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2782,
-  "checkpoint_sha": "bcf199cec6784e007d7a6634f2e40df5474ba258",
+  "sequence": 2783,
+  "checkpoint_sha": "2a2736cc56da727fcf74735ca9e149df14807f0a",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2782 user-authorized M0 ownership; finish legacy retirement, then resolve FEC directional throughput gap; defer main integration",
+  "current_task": "H2783 align historical source tests with H2782 retirement; retirement first, directional throughput next; no main integration",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive exact H2782 Windows native build47733202772 and governance47733202831/maintenance47733202854 once. Verify old two-kernel relay and probe removed, shared physical TCP/DNS/readiness retained; finish remaining old business NAT-only surface/caller and obsolete fixture closure without deleting active DNS NAT. Then resume FEC direction root-cause work from H2750/H2751/H2752 with current frozen products, no repeated ACK4/8/P0-P2/cipher/capacity sweeps or whole H2781 matrix. H2781 x86 Game4 OFF six missing remains open, no aggregate causal attribution. Keep PR80 draft; do not integrate main before user-directed retirement and direction work.",
+  "next_action": "Receive exact H2782 native Windows build47733202772 and H2783 maintenance47733462402/governance47733462311 once. H2782 original maintenance47733202854 FAIL from two obsolete assertions, H2783 changed tests only; retain result. Verify remaining business NAT-only surface/callers and legacy fixture closure, preserve active DNS NAT. Then resume FEC direction root-cause work from H2750/H2751/H2752 with frozen current products; do not repeat ACK4/8/P0-P2/cipher/capacity sweeps or whole H2781 matrix. H2781 x86 Game4 OFF six missing remains open. Keep PR80 draft, no main integration.",
   "unverified": true,
   "last_tested_source": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
   "evidence_refs": [],
@@ -22,8 +22,9 @@
     "docs/evidence/M0/20261206-H2751-DOWNLINK-HEADROOM-RESULT.json",
     "docs/evidence/M0/20261206-H2752-DIRECTION-BOUNDARY-RESULT.json",
     "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
-    "docs/evidence/M0/20261207-H2781-INTEGRATION-TREE-INVENTORY.json"
+    "docs/evidence/M0/20261207-H2781-INTEGRATION-TREE-INVENTORY.json",
+    "docs/devlog/M0/20261207-M0-H2783-RELAY-RETIREMENT-MAINTENANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2781 13/14 jobs success; failing x86 Game4 OFF ZIP audited SHA256/CRC and raw TCP/UDP identities. 5 up +1 down missing, local Shared-TUN full265/1, raw reject0, both Stop, no exact loss attribution. H2782 removes residual TcpDirectRelay and H1706 diagnostic workflow/Go fixture/FFI; physical socket/DNS/readiness retained, existing Windows test job started, NOT_RUN result pending. User grants write and directs retirement before further direction optimization, no rush main. No product wire change."
+  "partial_summary": "H2781 13/14 jobs success; failing x86 Game4 OFF ZIP audited SHA256/CRC and raw TCP/UDP identities. 5 up +1 down missing, local Shared-TUN full265/1, raw reject0, both Stop, no exact loss attribution. H2782 removes residual TcpDirectRelay and H1706 diagnostic workflow/Go fixture/FFI; physical socket/DNS/readiness retained, existing Windows test job started, NOT_RUN result pending. User grants write and directs retirement before further direction optimization, no rush main. No product wire change. H2782 governance PASS; maintenance ran833 tests FAIL exactly two historical source assertions referencing deleted relay/probe; H2783 aligns those tests only. New maintenance and governance in progress; original native build in progress. No new native dispatch."
 }
