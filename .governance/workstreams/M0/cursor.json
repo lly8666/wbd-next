@@ -4,31 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2785,
-  "checkpoint_sha": "195ad737199456f8f5a660c3fb1706873e8123a2",
+  "sequence": 2786,
+  "checkpoint_sha": "03c06c5c770ed45a5a597a3869fe47f1dcb289c6",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2785 DNS-only NAT retirement; H2784 exact replay accepted; FEC directional throughput next, no main integration",
+  "current_task": "H2786 frozen live Windows DNS/TCP and lifecycle qualification after H2785 business NAT API retirement; then FEC direction; defer main",
   "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Receive H2785 exact native Windows build47735510681 and maintenance47735510682/governance47735510781 once; verify live DNS/TCP on exact resulting Windows artifact using current frozen H2780 Linux server, without repeating unrelated matrix. Retire remaining active obsolete fixtures only where tied to retired product; preserve historical evidence. Resume FEC direction bottleneck H2750/H2751/H2752, prioritize actual shared RAW/TUN service and sender/receiver topology, not ACK/cipher/buffer scans. H2781 original FAIL preserved; H2784 exact same-source replay all112497 and independently checked pcap, rare loss not reproduced, cause open; no speculative fix or broad repeat. Keep PR80 draft, no main integration.",
+  "next_action": "Receive H2786 exact DNS/lifecycle run47736749216, maintenance47736749223 and governance47736749196 once. Verify actual source/bytes/real DNS/Stop, record scoped result. H2785 build and exact artifacts PASS. H2781 original rare loss not reproduced by H2784, preserve historical FAIL and open cause, no blind repeat. After retirement, pursue FEC direction by distinguishing shared TX service from fixture topology and actual receiver path; no ACK/cipher/buffer scans or outer changes. Keep PR80 draft.",
   "unverified": true,
-  "last_tested_source": "bcf199cec6784e007d7a6634f2e40df5474ba258",
+  "last_tested_source": "195ad737199456f8f5a660c3fb1706873e8123a2",
   "evidence_refs": [
-    "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json",
-    "docs/evidence/M0/20261207-H2782-H2783-RETIREMENT-RESULT.json"
+    "docs/evidence/M0/20261207-H2785-DNS-TCP-NAT-BUILD-RESULT.json",
+    "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261207-M0-H2786-DNS-NAT-FUNCTIONAL-QUAL.md",
     "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2784-GAME4-OFF-UDP-IDENTITY.md",
-    "docs/devlog/M0/20261207-M0-H2782-RETIRE-KERNEL-RELAY.md",
     "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json",
     "docs/evidence/M0/20261206-H2751-DOWNLINK-HEADROOM-RESULT.json",
     "docs/evidence/M0/20261206-H2752-DIRECTION-BOUNDARY-RESULT.json",
-    "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
-    "docs/evidence/M0/20261207-H2781-INTEGRATION-TREE-INVENTORY.json",
-    "docs/devlog/M0/20261207-M0-H2785-DNS-TCP-NAT-RETIREMENT.md"
+    "docs/evidence/M0/20261206-H2748-NATIVE-DOWNLINK-PROFILE-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2784 actual frozen same-source Game4 OFF strict zero UDP PASS: 112497 each app and all three pcap interfaces both directions, ZIP CRC/SHA256 and raw pcap independently audited; 5 rotations/Stop, crossed TCP exact. H2781 original six missing remains historical FAIL and root cause open; not reproduced. H2785 removes obsolete business NAT constructor, port range, copied APIs and redundant metadata; live fixed DNS256 in-place NAT and lifecycle retained. Native build/maintenance in progress, real DNS qualification pending. No outer changes or main integration."
+  "partial_summary": "H2785 Windows native build PASS; DNS NAT3/3, actor5/5, shared Rust TCP394/394, actual ZIP/EXE/DLL SHA verified; maintenance and source governance PASS. Cursor-only governance failed unbounded context_refs, now six refs. H2786 exact Windows H2785 plus frozen Linux H2780 only DNS/lifecycle, no rebuild, pending. H2784 all112497 UDP plus 3 pcap sets exact; original H2781 six missing not reproduced, Shared-TUN queue drops43/0 on clean replay vs265/1 original, no causal assignment. No main or outer changes."
 }
