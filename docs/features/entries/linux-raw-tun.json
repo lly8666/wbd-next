@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2797 temporary Linux client TX direct source consumption removes shared dispatch thread, existing M1 credit/FEC/RAW; server shared routing unchanged. Qualification pending.",
+  "summary": "H2802 temporary L4 explicit AF_XDP COPY TX-only native batch carrier; same frozen record, existing RAW control, static fixture scope. H2799 L3 reduces CPU at 200M but increases local TUN loss at 400M; neither promoted.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -59,7 +59,9 @@
     "docs/devlog/M0/20261207-M0-H2795-WINDOWS-OWNER-BUILD-RECEIPT.md",
     "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
-    "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json"
+    "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2802-XSK-PRODUCT-TX-AND-WINDOWS-DIRECTION.md",
+    "docs/evidence/M0/20261207-H2799-CAPACITY-QUALIFICATION-RESULT.json"
   ],
   "verification": [
     {
@@ -156,7 +158,8 @@
     "完整旧SOURCE资格原样归档：docs/evidence/M0/20261124-H2397-linux-raw-tun-history.json。H2397精确源f21ea508双ISA/Windows七模式功能通过并合入main；不宣称全模式性能。",
     "H2408 Normal OFF/Fixed/Auto 冷TLS最终ACK、Detach迟到报文及冷超时修复已进main；当前源码原生回归待验，未更改已有认证身份、NAT路由或稳态数据面。",
     "H2590 changes Linux default TUN fq fixed rate to off; new-source all-carrier qualification pending.",
-    "H2721 original authenticated FEC positive partial requires existing fresh same-scope observation rather than permanent FD invalidation; actual MTU/device/route errors and Normal/off/Game rules unchanged, runtime qualification pending."
+    "H2721 original authenticated FEC positive partial requires existing fresh same-scope observation rather than permanent FD invalidation; actual MTU/device/route errors and Normal/off/Game rules unchanged, runtime qualification pending.",
+    "H2800 native veth AF_XDP COPY functional only; explicit zero-copy unsupported on veth, physical NIC and completion wait not qualified. H2802 L4 batch TX WIP; no CLI/GUI/default changes, no L3 coupling."
   ],
   "promotion": null
 }
