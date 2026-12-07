@@ -1530,7 +1530,8 @@ fn stage_sources(
                      RxStep::Armed(count)=>n+=count,_=>unreachable!(),
                  }
              }
-             match io::wait_ready(&ordered[..n],timeout.min(rx_wait)){
+             let timeout=timeout.min(rx_wait);
+             match io::wait_ready(&ordered[..n],timeout){
                  Ok(WaitResult::Ready(index)) if index>=rx_begin=>{
                      let rx=cooperative_rx.as_mut().expect("cooperative RX wait");
                      rx(RxCommand::Signaled(index-rx_begin),&mut [])?;
@@ -2493,7 +2494,7 @@ fn stage_sources(
              early:Arc::new(Mutex::new(VecDeque::new())),
              counters:Arc::clone(&counters),
              tx:thread::spawn(||AUTHENTICATED_PEER_DEAD),
-             rx:thread::spawn(||OK),
+             rx:Some(thread::spawn(||OK)),
              #[cfg(feature="winxdp_native_trial")]
              rotation:None,
          };
@@ -2517,7 +2518,7 @@ fn stage_sources(
              early:Arc::new(Mutex::new(VecDeque::new())),
              counters:Arc::clone(&counters),
              tx:thread::spawn(||INVALID),
-             rx:thread::spawn(||OK),
+             rx:Some(thread::spawn(||OK)),
              #[cfg(feature="winxdp_native_trial")]
              rotation:None,
          };

@@ -1,0 +1,11 @@
+# H2795 — receive H2794 Linux; finish previously blocked Windows architecture pairs
+
+H2794 original source9cb99527, Actions47756465606: native builds both pass, 12/12 Linux jobs complete, 48/48 measured UDP accounted, all original ZIP digests and CRC reviewed, exact endpoint variant and offer/receiver/netem receipts verified. See docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json. Windows lib test compile E0308 two old NativeSession fixtures (RX JoinHandle must be Some), W1/W2 8/8 NOT_RUN. No fabricated performance pass.
+
+L1 partial read ownership only: mostly flat, ARM Fixed up 394.93→399.37Mbps, unit CPU36.78→36.40, same-host benefit limited, not full credit-before-read. L2 static route ring x86 Fixed up347.74→361.18, down229.72→249.56 Mbps, CPU/GiB41.79→40.60 and63.29→59.56. ARM Fixed up389.87→377.03, CPU37.32→38.55; down slightly worse. Normal up CPU +2%; down small positive. Ring actual Stop pending0, no default promotion, no repeated same matrix. H2794 compare only within job; L1 x86 hosts reached offer ceiling while L2 hosts slower; cannot directly rank L1 vs L2 across hosts.
+
+Fix exactly both Windows test initializers and equivalent timeout expression (min with cooperative RX due before existing single ordered wait). H1940 existing fairness assertion remains meaningful, no change to wait priorities. Fix duplex byte denominator: summarize already sums sent+received, don't double count peer receive. No production data-path changes to Linux or outer. Restore old cursor source mismatch: evidence_refs only exact last tested SOURCE; older mixed-source evidence in context/devlog, unverified stays true. Feature catalog source and checkpoint had structure PASS but tests failed, maintenance also source mismatch; don't relabel previous runs. Rerun only Windows build and 8 previously NOT_RUN ABBA arms; reuse fixed H2780 Linux server and H2785 Win base, no native build or business rerun. W1/W2 still not qualified. L2 static-only, EDT off, no physical; L1 deeper owner design remains open. No main or deployment.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp","linux-raw-tun","windows-native-transport"],"reason":"Record H2794 measured Linux results and Windows NOT_RUN; fix actual Windows compile fixture and exact wait expression, finish missing Windows qualification only."}
+```

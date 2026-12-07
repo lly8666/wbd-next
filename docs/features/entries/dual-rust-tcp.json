@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2793 native Fixed x86 source admission loss exact, ARM near400M; hosted Normal up Win399.92/Linux399.14M. H2794 four independently selected owner/carrier candidates implemented, tests pending; no default promotion. W3/physical and rare H2781 loss open.",
+  "summary": "H2794 Linux 48 accounted UDP arms; L1 partial copy removal mostly flat; L2 x86 Fixed +3.87/+8.64% throughput, ARM mixed/regression. Windows test compile failure, W1/W2 NOT_RUN; H2795 targeted Windows correction pending. No default promotion.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -79,7 +79,9 @@
     "docs/evidence/M0/20261207-H2792-UDP-DIRECTION-INCOMPLETE.json",
     "docs/devlog/M0/20261207-M0-H2793-UDP-PACER-AND-NATIVE-PARALLEL.md",
     "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md",
-    "docs/evidence/M0/20261207-H2793-UDP-DIRECTION-RESULT.json"
+    "docs/evidence/M0/20261207-H2793-UDP-DIRECTION-RESULT.json",
+    "docs/devlog/M0/20261207-M0-H2795-WINDOWS-OWNER-BUILD-RECEIPT.md",
+    "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json"
   ],
   "verification": [
     {

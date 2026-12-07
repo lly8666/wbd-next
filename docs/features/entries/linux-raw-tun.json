@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2777 cold Game server RAW sizing: dual ISA build PASS, Game2 OFF/Fixed and Game4 OFF exact, Game4 Fixed 5 upstream missing; all actual origin returns exact, no RAW rejects. No broad qualification. H2780 Normal FEC server direct cold RAW sizing scoped PASS. H2794 temporary L1 owned TUN reads and L2 native fixture static-route TPACKET_V2 TX ring candidate, default unchanged; qualification pending.",
+  "summary": "H2777 cold Game server RAW sizing: dual ISA build PASS, Game2 OFF/Fixed and Game4 OFF exact, Game4 Fixed 5 upstream missing; all actual origin returns exact, no RAW rejects. No broad qualification. H2780 Normal FEC server direct cold RAW sizing scoped PASS. H2794 temporary L1 owned TUN reads and L2 native fixture static-route TPACKET_V2 TX ring candidate, default unchanged; qualification pending. H2794 native L1/L2 measured scoped/mixed, Windows W1/W2 NOT_RUN due test initializer; H2795 receipt and targeted correction, no promotion.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -55,7 +55,9 @@
     "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md",
     "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md",
-    "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md"
+    "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md",
+    "docs/devlog/M0/20261207-M0-H2795-WINDOWS-OWNER-BUILD-RECEIPT.md",
+    "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json"
   ],
   "verification": [
     {

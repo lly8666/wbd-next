@@ -984,7 +984,7 @@ def windows():
                                 if delivered and row.get("product_cpu_s") is not None and row.get("server_product_cpu_s") is not None:
                                     row["combined_cpu_s_per_total_delivered_gib"]=(row["product_cpu_s"]+row["server_product_cpu_s"])/(delivered/2**30)
                             if WIN_ARCH:
-                                delivered=l["bytes"]+sum(x.get("received",0) for x in pr) if row["direction"]=="duplex" else l["bytes"]
+                                delivered=l["bytes"] # summarize already counts both sent and received; peer hashes crossed above
                                 row["arch_total_delivered_bytes"]=delivered
                                 if delivered and row.get("product_cpu_s") is not None:row["arch_client_cpu_s_per_gib"]=row["product_cpu_s"]/(delivered/2**30)
                             if row.get("product_cpu_s") is not None and l["bytes"]:row["product_cpu_s_per_gib"]=row["product_cpu_s"]/(l["bytes"]/2**30)
