@@ -688,6 +688,11 @@ def routed_udp_account(tx,rx,token,port):
         "offer_qualified":tx["offer_qualified"] and 59.5<=tx["elapsed_s"]<=61.5 and 380<=tx["offer_mbps"]<=405,
         "receiver_local_ipg_p99_ms":rx["rx_only_interarrival_p99_ms"],"scope":"INDEPENDENT_ROUTED_UDP_UP"}
 
+def wait_routed_mixed_up(windows,linux,deadline):
+    # Linux is the receiver here: it keeps the real 30s TCP + 12s UDP tail.
+    # Both endpoints share one budget from load-gate release, not 8s after Win EOF.
+    return all(child.wait(timeout=max(0,deadline-time.monotonic()))==0 for child in (windows,linux))
+
 def read_normal_mixed(path):
     prefix="WBD_NORMAL_MIXED_APP "
     [receipt]=[json.loads(l.removeprefix(prefix)) for l in path.read_text(errors="replace").splitlines() if l.startswith(prefix)]
@@ -1179,8 +1184,12 @@ def windows():
                     gate,_,_,windows,linux,wl,ln=udp_app
                     if ROUTED_L4_MIXED_GE_FIRST:row["mixed_ge_release_windows_unix"]=time.time()
                     with gate.open("x",encoding="ascii") as go:go.write("GE20_APPLIED\n")
-                    if windows.wait(timeout=100)!=0 or linux.wait(timeout=8)!=0:
-                        raise RuntimeError("routed Normal mixed application exit failed")
+                    if ROUTED_L4_MIXED_UP:
+                        row["mixed_app_completion_budget_s"]=65
+                        exited=wait_routed_mixed_up(windows,linux,row["start"]+row["mixed_app_completion_budget_s"])
+                    else:
+                        exited=windows.wait(timeout=100)==0 and linux.wait(timeout=8)==0
+                    if not exited:raise RuntimeError("routed Normal mixed application exit failed")
                     wins,origin=read_normal_mixed(wl),read_normal_mixed(ln)
                     row["mixed_apps"]={"windows":wins,"linux":origin}
                     row["business"]={"long":summarize([wins["bulk"]],30)}
