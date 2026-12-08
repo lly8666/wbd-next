@@ -98,8 +98,10 @@ def main():
     from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE, RATE as UDP_RATE
     final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
     game4_copy_trial=os.environ.get("DUAL_MATRIX_GAME4_COPY_AB")=="1"
+    game4_copy_arm=os.environ.get("DUAL_MATRIX_GAME4_COPY_ARM")=="1"
     paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
     if paced:assert game4_copy_trial and paced==25 and direction=="down"
+    if game4_copy_arm:assert game4_copy_trial and paced==25 and (direction,loss)==("down",10)
     game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
     game2_copy_both=os.environ.get("DUAL_MATRIX_GAME2_COPY_BOTH")=="1"
     game2_copy_arm=os.environ.get("DUAL_MATRIX_GAME2_COPY_ARM")=="1"
@@ -108,7 +110,7 @@ def main():
         assert (direction,loss)==(("up",10) if game2_copy_both and game2_copy_arm else ("down",10))
     game_copy_lanes=4 if game4_copy_trial else 2
     if game_copy_trial:
-        expected_arch="aarch64" if game2_copy_arm else "x86_64"
+        expected_arch="aarch64" if game2_copy_arm or game4_copy_arm else "x86_64"
         assert platform and os.uname().machine==expected_arch and mode==f"game{game_copy_lanes}fixed" and final_workload=="mixed"
         assert (direction,loss) in ((("up",10),("down",10)) if game4_copy_trial or game2_copy_arm else (("up",0),("down",10)))
     final_udp_owner_diag=os.environ.get("DUAL_MATRIX_FINAL_UDP_OWNER_DIAG")=="1"
