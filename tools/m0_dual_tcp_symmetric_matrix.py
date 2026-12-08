@@ -104,9 +104,10 @@ def main():
     game_copy_ge20=os.environ.get("DUAL_MATRIX_GAME_COPY_GE20")=="1"
     game_copy_ge5=os.environ.get("DUAL_MATRIX_GAME_COPY_GE5")=="1"
     game_copy_ge_sweep=game_copy_ge20 or game_copy_ge5
+    game_copy_ge5_matched=game_copy_ge5 and paced==50
     if game4_copy_both and not game_copy_ge_sweep:assert game4_copy_trial and (mode,loss,paced)==("game4fixed",10,25) and direction in ("up","down")
     paced_direction=direction if game4_copy_both else "down"
-    if paced:assert game4_copy_trial and paced==25 and direction==paced_direction
+    if paced:assert game4_copy_trial and direction==paced_direction and (paced==25 if not game_copy_ge_sweep else game_copy_ge5_matched and not game_copy_ge20 and game4_copy_both and not game4_copy_arm)
     game2_copy_trial=os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
     game_copy_trial=game4_copy_trial or game2_copy_trial
     game2_copy_both=os.environ.get("DUAL_MATRIX_GAME2_COPY_BOTH")=="1"
@@ -115,7 +116,7 @@ def main():
     game_copy_lanes=4 if game4_copy_trial else 2
     game_copy_off=game_copy_trial and (mode,direction,loss)==(("game4off","down",0) if game4_copy_trial else ("game2off","up",0))
     if game_copy_ge_sweep:
-        assert (loss,game_copy_ge5,game_copy_ge20) in ((5,True,False),(20,False,True)) and not paced
+        assert (loss,game_copy_ge5,game_copy_ge20) in ((5,True,False),(20,False,True)) and (not paced or game_copy_ge5_matched)
         assert (mode,direction,game2_copy_trial,game4_copy_trial,game2_copy_both,game4_copy_both) in (
             ("game2fixed","up",True,False,True,False),
             ("game4fixed","down",False,True,False,True),
@@ -1014,15 +1015,22 @@ def main():
             delta=abs(rx["B"]-rx["C"])
             delta_percent=100*delta/rx["B"] if rx["B"]>0 else None
             matched=all(v>=0.95*paced for v in rx.values()) and delta_percent is not None and delta_percent<=3
+            udp_match={}
+            if game_copy_ge5_matched:
+                offered_packets={r["arm"]:r["udp_up"]["sent"] for r in rows}
+                offer_mbps={r["arm"]:r["udp_up"]["offer_mbps"] for r in rows}
+                udp_matched=UDP_RATE==25_000_000 and set(offered_packets.values())=={UDP_RATE*seconds//(8*UDP_SIZE)} and all(abs(v-25)<=0.25 for v in offer_mbps.values())
+                udp_match={"udp_offered_packets":offered_packets,"udp_offer_mbps":offer_mbps,"udp_offer_matched":udp_matched}
+                matched=matched and udp_matched
             paced_summary={"paced_tcp_pair":{"target_mbps":paced,"steady_window_s":seconds-15,
                            "sender_socket_mbps":tx,"steady_receiver_mbps":rx,"receiver_delta_mbps":delta,
                            "receiver_delta_pct_vs_raw":delta_percent,"matched":matched,
-                           "status":"MATCHED" if matched else "NOT_MATCHED"}}
+                           "status":"MATCHED" if matched else "NOT_MATCHED",**udp_match}}
             print("H2649_GAME4_PACED_AB "+json.dumps(paced_summary),flush=True)
         h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**paced_summary,**({"bare_downlink":bare} if downlink_capacity else {})})
         if downlink_capacity:assert all(x["status"]=="MEASURED_EXACT" for x in bare),bare
         assert len(rows)==len(order) and all(r["status"]==("MEASURED_UDP_ACCOUNTED" if udp_only else "MEASURED_EXACT") for r in rows)
-        if game4_copy_both and not game_copy_ge_sweep and (direction=="down" or not game4_copy_arm):assert paced_summary.get("paced_tcp_pair",{}).get("matched") is True,paced_summary
+        if game4_copy_both and (game_copy_ge5_matched or (not game_copy_ge_sweep and (direction=="down" or not game4_copy_arm))):assert paced_summary.get("paced_tcp_pair",{}).get("matched") is True,paced_summary
         if downlink_profile:assert all(r.get("profile_record_rc")==r.get("profile_report_rc")==r.get("profile_script_rc")==0 for r in rows),"native CPU profile incomplete"
     finally:
         for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)
