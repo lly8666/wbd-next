@@ -1,5 +1,5 @@
 name: M0 Windows Game2 Fixed6 W1Q same-host
-run-name: "M0 Windows Game${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && '4' || '2' }} Fixed6 W1Q same-host | ${{ github.sha }}"
+run-name: "M0 Windows Game${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && '4' || '2' }} Fixed6 W1Q same-host${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && ' + Linux L4 COPY' || '' }} | ${{ github.sha }}"
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -11,7 +11,7 @@ on:
 permissions: {contents: read, actions: read}
 jobs:
   game2-w1q:
-    if: ${{ (contains(github.event.head_commit.message, '[native-win-game2-w1q]') || contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-w1q]')) && contains(github.event.head_commit.message, '[arch-win-only]') }}
+    if: ${{ (contains(github.event.head_commit.message, '[native-win-game2-w1q]') || contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && contains(github.event.head_commit.message, '[arch-win-only]') }}
     runs-on: windows-2025
     timeout-minutes: 42
     env:
@@ -23,15 +23,18 @@ jobs:
       WBD_XDP_WINDOWS_ROTATION: '0'
       WBD_WL_GAME2_FIXED6_MANUAL_LEASE: '1'
       WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP: '1'
-      WBD_WL_PUBLIC_MODES: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && 'game4-fec' || 'game2-fec' }}
-      WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && '1' || '0' }}
-      WBD_WL_V2_SCENARIO: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && 'scenarios/plan027-b-game4-fec6-cold-minimum-1m-25ms-loss0-10s.json' || 'scenarios/plan027-b-game2-fec6-cold-minimum-1m-25ms-loss0-10s.json' }}
+      WBD_WL_PUBLIC_MODES: ${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && 'game4-fec' || 'game2-fec' }}
+      WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP: ${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && '1' || '0' }}
+      WBD_WL_V2_SCENARIO: ${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && 'scenarios/plan027-b-game4-fec6-cold-minimum-1m-25ms-loss0-10s.json' || 'scenarios/plan027-b-game2-fec6-cold-minimum-1m-25ms-loss0-10s.json' }}
       WBD_WL_GAME2_LINUX_COPY: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '1' || '0' }}
       WBD_WL_GAME2_L4_BULK_DOWN: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && '1' || '0' }}
-      WIN_VALIDATED_SOURCE: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && '3a015f9133b80641c13d46c15152012f4b2cfc4c' || '0ab10d47d500a61b53cb66094fa216fc5a6259fe' }}
-      LINUX_BINARY_SRC: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '9bab9a8d7e3eee782014d96f795569f03f836235' || 'dbac3587406dab85eb9d555ed943fcdc9203998a' }}
-      LINUX_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '48004717767' || '47842200552' }}
-      LINUX_BUILD_ARTIFACT: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '16143630340' || '16069679814' }}
+      WBD_WL_GAME4_LINUX_COPY: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && '1' || '0' }}
+      WIN_VALIDATED_SOURCE: ${{ (contains(github.event.head_commit.message, '[native-win-game4-copy]') || (contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-l4-down]'))) && '3a015f9133b80641c13d46c15152012f4b2cfc4c' || '0ab10d47d500a61b53cb66094fa216fc5a6259fe' }}
+      LINUX_COPY_ARTIFACT_DIGEST: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && 'sha256:63b353b858555c78e7cbba5e20c739200bb083bd8697ef5dcbfbf5f43c0506a7' || 'sha256:c370392eaf9e6f3fce5e90c2a741d0249b921243d89efd10187ed70b3c3b9eed' }}
+      LINUX_COPY_SO_SHA256: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && '8496af994284d31d575168c82957b13dc81e60831a963b6f8eb44be38f0d42c5' || 'a98360441a3e15a0067c5a2aa84c3bfe5b8e3d8da833039c86c820e9b712fd1e' }}
+      LINUX_BINARY_SRC: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && '40984f4e7817dea685754cd7d50b6f23fe27f1b8' || contains(github.event.head_commit.message, '[native-win-game2-copy]') && '9bab9a8d7e3eee782014d96f795569f03f836235' || 'dbac3587406dab85eb9d555ed943fcdc9203998a' }}
+      LINUX_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && '48008351345' || contains(github.event.head_commit.message, '[native-win-game2-copy]') && '48004717767' || '47842200552' }}
+      LINUX_BUILD_ARTIFACT: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && '16144912272' || contains(github.event.head_commit.message, '[native-win-game2-copy]') && '16143630340' || '16069679814' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -47,14 +50,15 @@ jobs:
         shell: pwsh
         run: |
           if((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA -or (git -C legacy rev-parse HEAD).Trim() -ne 'a7a82db31fe736ffedee330795a3234d358f1984'){throw 'candidate/donor checkout mismatch'}
-          if($env:WBD_WL_GAME2_LINUX_COPY -eq '1'){
-            if($env:WBD_WL_GAME2_L4_BULK_DOWN -eq '1'){
+          if($env:WBD_WL_GAME2_LINUX_COPY -eq '1' -or $env:WBD_WL_GAME4_LINUX_COPY -eq '1'){
+            if($env:WBD_WL_GAME2_L4_BULK_DOWN -eq '1' -or $env:WBD_WL_GAME4_LINUX_COPY -eq '1'){
               git diff --exit-code $env:WIN_VALIDATED_SOURCE $env:GITHUB_SHA -- . ':(exclude).github/workflows/qa-m0-win-game2-w1q.yml' ':(exclude)tools/m0_wl_public_normal_e2e.py' ':(exclude)tools/m0_plan029_h1762_oneway_tunnel_tcp.py'
             }else{
               git diff --exit-code $env:WIN_VALIDATED_SOURCE $env:GITHUB_SHA -- . ':(exclude).github/workflows/qa-m0-win-game2-w1q.yml' ':(exclude).github/workflows/qa-m0-dual-rust-tcp-core.yml' ':(exclude)tools/m0_dual_tcp_symmetric_matrix.py' ':(exclude)tools/m0_wl_public_normal_e2e.py'
             }
-            if($LASTEXITCODE -ne 0){throw 'Windows rebuild inputs differ from the validated Game2 W1Q source'}
-            Write-Output "WIN_GAME2_FIXED6_W1Q_REBUILD_INPUTS source=$env:WIN_VALIDATED_SOURCE fixture=$env:GITHUB_SHA"
+            if($LASTEXITCODE -ne 0){throw 'Windows rebuild inputs differ from the validated Game W1Q source'}
+            $validatedGame=if($env:WBD_WL_GAME4_LINUX_COPY -eq '1'){'GAME4'}else{'GAME2'}
+            Write-Output "WIN_${validatedGame}_FIXED6_W1Q_REBUILD_INPUTS source=$env:WIN_VALIDATED_SOURCE fixture=$env:GITHUB_SHA"
           }
           python tools/prepare_windows_wiring.py
           if($LASTEXITCODE -ne 0){throw 'original Go assembly failed'}
@@ -85,16 +89,16 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LINUX_BUILD_RUN/artifacts" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-x86_64" and .expired==false) | .id')" = "$LINUX_BUILD_ARTIFACT"
-          if [[ "$WBD_WL_GAME2_LINUX_COPY" == 1 ]]; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$LINUX_BUILD_ARTIFACT" --jq '.digest')" = sha256:c370392eaf9e6f3fce5e90c2a741d0249b921243d89efd10187ed70b3c3b9eed
+          if [[ "$WBD_WL_GAME2_LINUX_COPY" == 1 || "$WBD_WL_GAME4_LINUX_COPY" == 1 ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$LINUX_BUILD_ARTIFACT" --jq '.digest')" = "$LINUX_COPY_ARTIFACT_DIGEST"
           fi
           gh run download "$LINUX_BUILD_RUN" -R "$GITHUB_REPOSITORY" -n dual-tcp-native-build-x86_64 -D linux-download
           mkdir -p linux-product
           tar -xf linux-download/bundle.tar -C linux-product
           (cd linux-product && sha256sum -c SHA256SUMS)
           python -c 'import json,os; m=json.load(open("linux-product/manifest.json")); assert m["source_sha"]==os.environ["LINUX_BINARY_SRC"] and m["architecture"]=="x86_64"'
-          if [[ "$WBD_WL_GAME2_LINUX_COPY" == 1 ]]; then
-            python -c 'import json; m=json.load(open("linux-product/manifest.json")); assert m["build_glibc"]=="glibc 2.31" and m["elf_version_needs"]["libwbd_engine.so"]["max_glibc"]=="2.29" and m["sha256"]["libwbd_engine.so"]=="a98360441a3e15a0067c5a2aa84c3bfe5b8e3d8da833039c86c820e9b712fd1e"; print("LINUX_GAME2_COPY_BUILD_ABI "+json.dumps(m["elf_version_needs"],sort_keys=True))'
+          if [[ "$WBD_WL_GAME2_LINUX_COPY" == 1 || "$WBD_WL_GAME4_LINUX_COPY" == 1 ]]; then
+            python -c 'import json,os; m=json.load(open("linux-product/manifest.json")); assert m["build_glibc"]=="glibc 2.31" and m["elf_version_needs"]["libwbd_engine.so"]["max_glibc"]=="2.29" and m["sha256"]["libwbd_engine.so"]==os.environ["LINUX_COPY_SO_SHA256"]; print("LINUX_GAME_COPY_BUILD_ABI "+json.dumps(m["elf_version_needs"],sort_keys=True))'
           fi
       - name: Fetch exact signed driver bundle
         shell: pwsh
@@ -257,10 +261,12 @@ jobs:
             }
             $results=Join-Path $PWD ('result/'+$gameMode+'-w1q')
             New-Item -ItemType Directory -Force $results | Out-Null
-            $combined=$env:WBD_WL_GAME2_LINUX_COPY -eq '1'
+            $game4Copy=$env:WBD_WL_GAME4_LINUX_COPY -eq '1'
+            $combined=$game4Copy -or ($env:WBD_WL_GAME2_LINUX_COPY -eq '1')
             $arms=@('dual','w1q')
             if($combined){
-              $env:WBD_WL_GAME2_COPY_HOST_MAC=$hostMAC
+              if($game4Copy){$env:WBD_WL_GAME4_COPY_HOST_MAC=$hostMAC}
+              else{$env:WBD_WL_GAME2_COPY_HOST_MAC=$hostMAC}
               $arms=@('w1q')
             }
             foreach($arm in $arms){
@@ -306,19 +312,24 @@ jobs:
               if($dll -ne $build.dll){throw "$gameMode Fixed6 $arm DLL bytes changed"}
               if($combined){
                 $copy=[regex]::Matches($server,'(?m)^WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=256 ifindex=[1-9]\d* peer=([\d.]+)\s*$')
-                $ownerL4=[regex]::Matches($server,'(?m)^WBD_M0_ARCH_L4_GAME role=server lanes=2 owner_rings=1 tx_business_only=1\s*$')
+                $ownerL4=[regex]::Matches($server,'(?m)^WBD_M0_ARCH_L4_GAME role=server lanes={0} owner_rings=1 tx_business_only=1\s*$' -f $lanes)
                 $done=[regex]::Matches($server,'(?m)^WBD_M0_ARCH_L4_STOP published=([1-9]\d*) completed=(\d+) full=\d+ kicks=\d+ pending=0\s*$')
-                $sent=[regex]::Matches($server,'(?m)^WBD_M0_GAME_TX_LANE_SAMPLE lane=([12]) copied=([1-9]\d*) first_submit_ns=[1-9]\d* last_submit_ns=[1-9]\d*\s*$')
+                $sent=[regex]::Matches($server,'(?m)^WBD_M0_GAME_TX_LANE_SAMPLE lane=([1-{0}]) copied=([1-9]\d*) first_submit_ns=[1-9]\d* last_submit_ns=[1-9]\d*\s*$' -f $lanes)
                 $underlay=$report.linux_game2_copy_underlay
+                if($game4Copy){$underlay=$report.linux_game4_copy_underlay}
+                $seenLanes=@($sent | ForEach-Object {[int]$_.Groups[1].Value})
+                [long]$sentSum=0
+                foreach($row in $sent){$sentSum += [long]$row.Groups[2].Value}
                 if($underlay.route.dev -ne 'eth0' -or $underlay.route.prefsrc -ne $guestIP -or
                   $underlay.peer -ne $hostIP[0].IPAddress -or $underlay.host_mac -ne $hostMAC -or $underlay.queue -ne 0 -or
                   $copy.Count -ne 1 -or $copy[0].Groups[1].Value -ne $underlay.peer -or $ownerL4.Count -ne 1 -or
                   $done.Count -ne 1 -or $done[0].Groups[1].Value -ne $done[0].Groups[2].Value -or
-                  $sent.Count -ne 2 -or $sent[0].Groups[1].Value -ne '1' -or $sent[1].Groups[1].Value -ne '2' -or
-                  ([long]$sent[0].Groups[2].Value + [long]$sent[1].Groups[2].Value) -ne [long]$done[0].Groups[1].Value){
-                  throw 'exact same-host Linux Game2 two-lane COPY/256/publish/Stop evidence missing'
+                  $sent.Count -ne $lanes -or ($seenLanes -join ',') -ne ((1..$lanes) -join ',') -or
+                  $sentSum -ne [long]$done[0].Groups[1].Value){
+                  throw "exact same-host Linux $gameMode COPY/256/per-lane/publish/Stop evidence missing"
                 }
-                Write-Output "WIN_GAME2_FIXED6_W1Q_L4_PASS source=$env:GITHUB_SHA linux=$env:LINUX_BINARY_SRC dll_sha256=$dll copy=$($done[0].Groups[1].Value) stop=PASS_BOTH_OWNED"
+                $gameTag=$gameMode.ToUpperInvariant()
+                Write-Output "WIN_${gameTag}_FIXED6_W1Q_L4_PASS source=$env:GITHUB_SHA linux=$env:LINUX_BINARY_SRC dll_sha256=$dll copy=$($done[0].Groups[1].Value) stop=PASS_BOTH_OWNED"
                 if($env:WBD_WL_GAME2_L4_BULK_DOWN -eq '1'){
                   $bulk=$report.game2_native_down
                   if($bulk.status -ne 'MEASURED_EXACT' -or $bulk.direction -ne 'down' -or
@@ -342,7 +353,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: win-game${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && '4' || '2' }}-fixed6-${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && (contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && 'w1q-l4-down' || 'w1q-l4') || 'w1q-ab' }}-${{ github.sha }}
+          name: win-game${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && '4' || '2' }}-fixed6-${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && (contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && 'w1q-l4-down' || 'w1q-l4') || 'w1q-ab' }}-${{ github.sha }}
           path: |
             result/game2-w1q/
             result/game4-w1q/

@@ -554,17 +554,21 @@ try:
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
  game_copy_env=""
- if game2_native_origin_tcp and os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1":
+ game4_copy=game4_native_origin_tcp and os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1"
+ if (game2_native_origin_tcp and os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1") or game4_copy:
   host=os.environ["WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4"]
-  mac=os.environ["WBD_WL_GAME2_COPY_HOST_MAC"].lower()
+  copy_game="game4" if game4_copy else "game2"
+  mac=os.environ["WBD_WL_"+copy_game.upper()+"_COPY_HOST_MAC"].lower()
   if not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}",mac):raise RuntimeError("actual Windows WSL host MAC unavailable")
   route,=json.loads(wsl("ip","-j","-4","route","get",host))
   if route.get("dst")!=host or route.get("dev")!="eth0" or route.get("prefsrc")!=peer or route.get("gateway"):
    raise RuntimeError("direct WSL eth0 peer route not verified: "+str(route))
   wsl("test","-d","/sys/class/net/eth0/queues/tx-0")
-  report["linux_game2_copy_underlay"]={"route":route,"peer":host,"host_mac":mac,"queue":0}
-  print("LINUX_GAME2_COPY_DIRECT_ETH0 "+json.dumps(report["linux_game2_copy_underlay"]),flush=True)
+  underlay={"route":route,"peer":host,"host_mac":mac,"queue":0}
+  report["linux_"+copy_game+"_copy_underlay"]=underlay
+  print("LINUX_"+copy_game.upper()+"_COPY_DIRECT_ETH0 "+json.dumps(underlay),flush=True)
   game_copy_env=" WBD_M0_ARCH_GAME_XSK_PEER="+host+" WBD_M0_ARCH_GAME_XSK_NEXT_HOP="+mac+" WBD_GAME_TX_SAMPLE=1"
+  if game4_copy:game_copy_env+=" WBD_M0_ARCH_GAME_XSK_LANES=4"
  # H2441: explicit isolated Windows forwarded TCP qualification only.
  h2441_scene=pathlib.Path(os.environ.get("WBD_WL_V2_SCENARIO","")).stem
  h2441=h2441_scene.startswith("h2441-win-")
