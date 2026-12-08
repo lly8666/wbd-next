@@ -101,6 +101,8 @@ def main():
     paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
     if paced:assert game4_copy_trial and paced==35 and direction=="down"
     game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
+    game2_copy_both=os.environ.get("DUAL_MATRIX_GAME2_COPY_BOTH")=="1"
+    if game2_copy_both:assert game_copy_trial and not game4_copy_trial and (direction,loss)==("down",10)
     game_copy_lanes=4 if game4_copy_trial else 2
     if game_copy_trial:
         assert platform and os.uname().machine=="x86_64" and mode==f"game{game_copy_lanes}fixed" and final_workload=="mixed"
@@ -372,8 +374,9 @@ def main():
             if game_copy_trial:
                 game_sender="client" if direction=="up" else "server"
                 game_receiver="server" if direction=="up" else "client"
-                row.update(arch_scope=f"{game_sender} business COPY; {game_receiver} RAW" if game_copy else "both-endpoint RAW",
-                           rotation_interval="0s")
+                game_copy_roles=("client","server") if game2_copy_both else (game_sender,)
+                copy_scope="both-endpoint COPY" if game2_copy_both else f"{game_sender} business COPY; {game_receiver} RAW"
+                row.update(arch_scope=copy_scope if game_copy else "both-endpoint RAW",rotation_interval="0s")
             if arch_mixed:row.update(protocol="tcp-with-udp-echo",udp_pps=100,udp_payload_size=128,udp_probe_seconds=seconds+40)
             if udp_up:row.update(protocol="udp-"+direction,payload_size=UDP_SIZE,rate_mbps=UDP_RATE/1e6)
             if downlink_capacity:
@@ -462,16 +465,21 @@ def main():
                                 if arch_trial=="l6" and arm=="C":sender_env.append("WBD_M0_ARCH_L6=1")
                             else:sender_env.extend(["WBD_M0_ARCH_RING_NEXT_HOP="+mac,"WBD_M0_ARCH_RING_PEER="+peer])
                 if game_copy_trial:
-                    sender_env=client_env if game_sender=="client" else server_env
-                    sender_env.append("WBD_GAME_TX_SAMPLE=1")
-                if game_copy:
-                    space,dev,peer,gateway=(h.C,"rc0","10.248.82.2","10.248.81.1") if game_sender=="client" else (h.S,"rs0","10.248.81.2","10.248.82.1")
-                    route=json.loads(h.ns(space,"ip","-j","route","get",peer))[0]
-                    assert route["dev"]=="wan0" and route["gateway"]==gateway,route
-                    mac=json.loads(h.ns(h.R,"ip","-j","link","show","dev",dev))[0]["address"]
-                    row["ring_route"]={"role":game_sender,"route":route,"next_hop_mac":mac}
-                    sender_env.extend(["WBD_M0_ARCH_GAME_XSK_NEXT_HOP="+mac,"WBD_M0_ARCH_GAME_XSK_PEER="+peer])
-                    if game4_copy_trial:sender_env.append("WBD_M0_ARCH_GAME_XSK_LANES=4")
+                    for role,space,dev,peer,gateway,endpoint_env in (
+                        ("client",h.C,"rc0","10.248.82.2","10.248.81.1",client_env),
+                        ("server",h.S,"rs0","10.248.81.2","10.248.82.1",server_env),
+                    ):
+                        if role not in game_copy_roles:continue
+                        endpoint_env.append("WBD_GAME_TX_SAMPLE=1")
+                        if not game_copy:continue
+                        route=json.loads(h.ns(space,"ip","-j","route","get",peer))[0]
+                        assert route["dev"]=="wan0" and route["gateway"]==gateway,route
+                        mac=json.loads(h.ns(h.R,"ip","-j","link","show","dev",dev))[0]["address"]
+                        receipt={"role":role,"route":route,"next_hop_mac":mac}
+                        if game2_copy_both:row.setdefault("ring_route",{})[role]=receipt
+                        else:row["ring_route"]=receipt
+                        endpoint_env.extend(["WBD_M0_ARCH_GAME_XSK_NEXT_HOP="+mac,"WBD_M0_ARCH_GAME_XSK_PEER="+peer])
+                        if game4_copy_trial:endpoint_env.append("WBD_M0_ARCH_GAME_XSK_LANES=4")
                 if final_udp_owner_diag:server_env.append("WBD_PLAN028_EXTERNAL_STAGE_DIAG=1")
                 base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460"]
                 common=[*base_common,*flags]
@@ -810,7 +818,7 @@ def main():
                         markers=[x for x in log.splitlines() if any(k in x for k in ("WBD_M0_ARCH_L1 ","WBD_M0_ARCH_L2 ","WBD_M0_ARCH_L2_STOP ","WBD_M0_ARCH_L3 ","WBD_M0_ARCH_L3_READER ","WBD_M0_ARCH_L3_STOP ","WBD_M0_ARCH_L4 ","WBD_M0_ARCH_L4_STOP ","WBD_M0_ARCH_L4_GAME ","WBD_M0_ARCH_L6 ","WBD_M0_ARCH_L6_STOP ","WBD_M0_ARCH_L7 ","WBD_M0_ARCH_L7_STOP "))]
                         row.setdefault("architecture_receipts",{})[role]=markers
                         primary_sender=role==("client" if direction=="up" else "server")
-                        active=(both_copy or game_copy and primary_sender) if (arch_l4_dual or final_workload) else (
+                        active=(both_copy or game_copy and role in game_copy_roles) if (arch_l4_dual or final_workload) else (
                             (arm=="C" or arch_trial in ("l5","l6","l7")) and primary_sender
                         )
                         if arch_l4_dual or final_workload:assert all("WBD_M0_ARCH_L4" in x for x in markers),markers
@@ -840,22 +848,23 @@ def main():
                             stops=[dict(re.findall(r"(\w+)=(\d+)",x)) for x in markers if "WBD_M0_ARCH_L4_STOP " in x]
                             assert stops and all(x["published"]==x["completed"] and x["pending"]=="0" for x in stops),markers
                             published=sum(int(x["published"]) for x in stops)
-                            if not final_workload or primary_sender:assert published>0,markers
+                            if not final_workload or primary_sender or game2_copy_both:assert published>0,markers
                             if game_copy:
                                 opened=[x for x in markers if "WBD_M0_ARCH_L4 " in x]
                                 owners=[x for x in markers if "WBD_M0_ARCH_L4_GAME " in x]
                                 assert len(opened)==len(owners)==len(stops)==1 and "slots=256 " in opened[0],markers
-                                assert f"role={game_sender} lanes={game_copy_lanes} owner_rings=1 tx_business_only=1" in owners[0],markers
+                                assert f"role={role} lanes={game_copy_lanes} owner_rings=1 tx_business_only=1" in owners[0],markers
                             if final_workload:row.setdefault("copy_published",{})[role]=published
                         else:
                             assert any("tpacket=2" in x for x in markers),markers
                             assert any("WBD_M0_ARCH_L2_STOP" in x and int(re.search(r"copied=(\d+)",x)[1])>0 and "pending=0" in x for x in markers),markers
-                    if game_copy_trial and role==game_sender:
+                    if game_copy_trial and role in game_copy_roles:
                         lanes=[{k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",x)}
                                for x in log.splitlines() if x.startswith("WBD_M0_GAME_TX_LANE_SAMPLE ")]
                         row[f"{role}_game_tx_lanes"]=lanes
                         assert sorted(x["lane"] for x in lanes)==list(range(1,game_copy_lanes+1)),lanes
-                        assert all(x["copied"]>0 and 0<x["first_submit_ns"]<x["last_submit_ns"] for x in lanes),lanes
+                        assert all(x["copied"]>0 and 0<x["first_submit_ns"]<=x["last_submit_ns"] for x in lanes),lanes
+                        if primary_sender:assert all(x["first_submit_ns"]<x["last_submit_ns"] for x in lanes),lanes
                         if game_copy:assert sum(x["copied"] for x in lanes)==row["copy_published"][role],lanes
                     if downlink_cipher and role=="server":
                         negotiated=[x for x in log.splitlines() if "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY " in x]
