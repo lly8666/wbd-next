@@ -99,7 +99,7 @@ def main():
     final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
     game4_copy_trial=os.environ.get("DUAL_MATRIX_GAME4_COPY_AB")=="1"
     paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
-    if paced:assert game4_copy_trial and paced==35 and direction=="down"
+    if paced:assert game4_copy_trial and paced==25 and direction=="down"
     game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
     game2_copy_both=os.environ.get("DUAL_MATRIX_GAME2_COPY_BOTH")=="1"
     if game2_copy_both:assert game_copy_trial and not game4_copy_trial and (direction,loss)==("down",10)
@@ -982,8 +982,12 @@ def main():
             rx={r["arm"]:r["down_mbps"] for r in rows}
             tx={r["arm"]:r["origin"]["sent"]*8/r["seconds"]/1e6 for r in rows}
             delta=abs(rx["B"]-rx["C"])
-            paced_summary={"paced_tcp_pair":{"target_mbps":paced,"sender_socket_mbps":tx,"steady_receiver_mbps":rx,
-                           "receiver_delta_mbps":delta,"matched":delta<=0.05*paced and all(abs(v-paced)<=0.10*paced for v in rx.values())}}
+            delta_percent=100*delta/rx["B"] if rx["B"]>0 else None
+            matched=all(v>=0.95*paced for v in rx.values()) and delta_percent is not None and delta_percent<=3
+            paced_summary={"paced_tcp_pair":{"target_mbps":paced,"steady_window_s":seconds-15,
+                           "sender_socket_mbps":tx,"steady_receiver_mbps":rx,"receiver_delta_mbps":delta,
+                           "receiver_delta_pct_vs_raw":delta_percent,"matched":matched,
+                           "status":"MATCHED" if matched else "NOT_MATCHED"}}
             print("H2649_GAME4_PACED_AB "+json.dumps(paced_summary),flush=True)
         h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**paced_summary,**({"bare_downlink":bare} if downlink_capacity else {})})
         if downlink_capacity:assert all(x["status"]=="MEASURED_EXACT" for x in bare),bare

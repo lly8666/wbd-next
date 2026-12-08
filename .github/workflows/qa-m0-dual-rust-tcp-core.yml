@@ -159,12 +159,12 @@ jobs:
 
   native-game4-copy-paced:
     if: ${{ contains(github.event.head_commit.message, '[native-game4-copy-paced]') || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') }}
-    name: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'Linux x86 Game4 Fixed6 GE10 up uncapped TCP UDP25 client COPY A/B' || 'Linux x86 Game4 Fixed6 GE10 down TCP35 UDP25 server COPY A/B' }}
+    name: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'Linux x86 Game4 Fixed6 GE10 up uncapped TCP UDP25 client COPY A/B' || 'Linux x86 Game4 Fixed6 GE10 down TCP25 UDP25 server COPY A/B' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     env:
       GAME4_DIRECTION: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'up' || 'down' }}
-      GAME4_TCP_CAP: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && '0' || '35' }}
+      GAME4_TCP_CAP: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && '0' || '25' }}
       GAME4_OUTPUT: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'game4-copy-ge10-client' || 'game4-copy-paced' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
