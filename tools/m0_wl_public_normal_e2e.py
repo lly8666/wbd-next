@@ -10,6 +10,21 @@ from m0_wl_impairment_profile import get_profile
 from m0_wl_lock_profile import parse_native_lock_profile
 from m0_wl_plan027_linux_tun_fq import fq_delta
 from m0_wl_plan027_linux_tun_link import link_delta,tun_queue_identity
+def game_outer_repair_off_receipt(windows,linux,lanes):
+    # Windows emits a terminal original Rust-owner OFF receipt, not DATA/PN
+    # or FEC counters. This frozen Linux shared server only exposes its
+    # real attached policy before load, not an OFF terminal wire tally.
+    win_policy=re.findall(r"WBD_WINDOWS_GAME_OUTER_REPAIR_EFFECTIVE enabled=(\d+) source=rust_game_outer",windows)
+    win_stop=re.findall(r"WBD_GAME_NORMAL_SHARED_OUTER_STOP enabled=(\d+) lanes=(\d+) copied_appearance=(\d+) optional_shadow=(\d+)",windows)
+    linux_policy=re.findall(r"V4_PUBLIC_GAME_OUTER role=server lanes=(\d+) repair_enabled=(\d+) [^\r\n]*parity_separate=1",linux)
+    if win_policy!=["0"] or win_stop!=[("0",str(lanes),"0","0")] or linux_policy!=[(str(lanes),"0")]:
+        raise RuntimeError("exact original Game repair OFF owner/readback/Stop mismatch")
+    return {"case":"GE20_RTT400_GAME_FIXED6_REPAIR_OFF","lanes":lanes,
+            "windows":{"effective":False,"R_packets_joined":0,"R_wire_bytes_joined":0,
+                       "status":"MEASURED_EXACT_JOINED_REPAIR_OFF"},
+            "linux":{"effective":False,"terminal_R":None,
+                     "status":"REAL_ATTACHED_REPAIR_OFF_TERMINAL_R_NOT_MEASURED"}}
+
 root=pathlib.Path.cwd();out=root/"result"/"wl-public";out.mkdir(parents=True,exist_ok=True)
 mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
 # The signed 4×5 Game matrix validates its FEC suffix before booting WSL2;
@@ -331,6 +346,10 @@ routed_off=routed_game2_off or routed_game4_off
 routed_game=routed_game2 or routed_game4
 routed_game_loss_pct=0 if routed_off else 10 if (routed_game2_ge10_mixed_down or routed_game4_ge10_mixed_down) else 5 if (routed_game2_ge5_mixed_down or routed_game4_ge5_mixed_down) else 20
 paired_ge20=os.environ.get("WBD_WL_GAME_GE20_PAIRED")=="1"
+game_repair_off_audit=os.environ.get("WBD_WL_GAME_REPAIR_OFF_AUDIT")=="1"
+if game_repair_off_audit and not (paired_ge20 and routed_game and routed_game_loss_pct==20
+                                   and game_fixed and outer_repair=="off"):
+ raise RuntimeError("Game repair audit requires the isolated routed GE20 Fixed6 pair")
 mixed_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_MIXED")=="1"
 mixed_game2_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_MIXED")=="1"
 mixed_game4=mixed_game4_ge20 or routed_game4_ge5_mixed_down or routed_game4_ge10_mixed_down
@@ -4252,6 +4271,9 @@ print(json.dumps(result),flush=True)
      "enabled":expected,"game_lanes":lanes}
   if not (win_ok and linux_ok):
    raise RuntimeError("original Game two-OS Rust outer repair effective mismatch")
+  if game_repair_off_audit:
+   report["game_outer_repair_off_audit"]=game_outer_repair_off_receipt(windows,linux,lanes)
+   print("WBD_GAME_OUTER_REPAIR_OFF_AUDIT "+json.dumps(report["game_outer_repair_off_audit"]),flush=True)
  if scenario:
   report["WL_V2"]["owned_stop"]="PASS_BOTH_OWNED"
   report["WL_V2"]["variant"]="rust-native"
