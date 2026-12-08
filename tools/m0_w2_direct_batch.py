@@ -4,21 +4,44 @@ Per job sequential arms, independent workload jobs, explicit partial receipts.
 """
 import concurrent.futures as cf
 import hashlib, json, os, pathlib, re, shutil, signal, socket, socketserver, struct, subprocess, sys, threading, time
-def observe_routed_l4(seconds):
-    # Scoped netem statistics only, not a network capture. Stdin stops this WSL child.
+def owned_shared_tun_cpu(pid,start_ticks):
+    proc=pathlib.Path("/proc")/str(pid)
+    def stat(path):
+        return (path/"stat").read_text().rsplit(")",1)[1].split()
+    assert int(stat(proc)[19])==start_ticks,"routed server PID identity changed"
+    # Linux comm truncates to 15 chars. Shared TUN is unique; the two M4
+    # worker names are NOT distinct here and are never attributed from /proc.
+    [task]=[x.parent for x in (proc/"task").glob("*/comm") if x.read_text().strip()=="wbd-v4-shared-t"]
+    born=int(stat(task)[19])
+    hz=os.sysconf("SC_CLK_TCK")
+    def read():
+        ticks=stat(task)
+        assert int(ticks[19])==born,"routed Shared-TUN task identity changed"
+        try:
+            run,wait,_=map(int,(task/"schedstat").read_text().split())
+        except FileNotFoundError:run=wait=None
+        return {"monotonic_ns":time.monotonic_ns(),"tid":int(task.name),"start_ticks":born,
+            "hz":hz,"user_ticks":int(ticks[11]),"system_ticks":int(ticks[12]),"sched_run_ns":run,"sched_wait_ns":wait}
+    return read
+
+def observe_routed_l4(seconds,proc_identity=None):
+    # Scoped netem/owned-thread statistics, never a network capture. Stdin stops this WSL child.
     import select
     from m0_w3_wsl_l4_path import QDEVS, snapshot
+    shared_cpu=owned_shared_tun_cpu(*proc_identity) if proc_identity else None
     until=time.monotonic()+seconds
     while (tick:=time.monotonic())<until:
         sample=snapshot()
-        print(json.dumps({"wall_unix":sample["wall_unix"],"qdiscs":{
+        row={"wall_unix":sample["wall_unix"],"qdiscs":{
             dev:{k:sample["qdiscs"][dev][k] for k in ("packets","drops","backlog","qlen")}
-            for dev in QDEVS}}),flush=True)
+            for dev in QDEVS}}
+        if shared_cpu:row["shared_tun_cpu"]=shared_cpu()
+        print(json.dumps(row),flush=True)
         if select.select([0],[],[],max(0,1-(time.monotonic()-tick)))[0]:
             break
 
 if __name__=="__main__" and sys.argv[1:2]==["observe-routed-l4"]:
-    observe_routed_l4(int(sys.argv[2]))
+    observe_routed_l4(int(sys.argv[2]),tuple(map(int,sys.argv[3:])) or None)
     sys.exit(0)
 
 from m0_winxdp_pressure_tcp import exchange, active, summarize
@@ -30,6 +53,7 @@ ROUTED_L4_OFF_GE0=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0")=="1"
 ROUTED_L4_OFF_GE0_UP=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0_UP")=="1"
 ROUTED_L4_UDP_UP=os.environ.get("WBD_W3_ROUTED_L4_UDP_UP")=="1"
 ROUTED_L4_UDP_DOWN=os.environ.get("WBD_W3_ROUTED_L4_UDP_DOWN")=="1"
+ROUTED_L4_UDP_DOWN_CPU=os.environ.get("WBD_W3_ROUTED_L4_UDP_DOWN_CPU")=="1"
 ROUTED_L4_UDP=ROUTED_L4_UDP_UP or ROUTED_L4_UDP_DOWN
 ROUTED_L4_MIXED_DOWN=os.environ.get("WBD_W3_ROUTED_L4_MIXED_DOWN")=="1"
 ROUTED_L4_MIXED_UP=os.environ.get("WBD_W3_ROUTED_L4_MIXED_UP")=="1"
@@ -311,7 +335,7 @@ def guest():
             c["joint_xsk"]=True
             if MODE=="fixed":c["fec_pipeline"]="2"
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
-    if DIRECTION_BOUNDARY:os.environ["WBD_PLAN028_EXTERNAL_STAGE_DIAG"]="1"
+    if DIRECTION_BOUNDARY or ROUTED_L4_UDP_DOWN_CPU:os.environ["WBD_PLAN028_EXTERNAL_STAGE_DIAG"]="1"
     if SATURATE and MODE.startswith("game"):
         os.environ["WBD_GAME_TX_SAMPLE"]="1"
         os.environ["WBD_GAME_RX_LOCK_SAMPLE"]="1"
@@ -632,6 +656,41 @@ def routed_l4_down_perf(row,path):
             "max_rx_gap_s":gap,"steady_rx_mbps":row["business"]["long"]["rx_mbps"],
             "window_start_unix":start,"window_end_unix":end,"netem_samples":len(ticks),
             "max_netem_sample_spacing_s":max(b-a for a,b in zip(ticks,ticks[1:]))}
+
+def routed_udp_down_active_cpu(row,server_log,ticks):
+    sender=row["udp_sender"]
+    start=round(sender["window_start_monotonic_s"]*1e9)
+    end=start+round(sender["elapsed_s"]*1e9)
+    # Observe the same Linux CLOCK_MONOTONIC used by the real sender and
+    # frozen role-tagged Rust observer, excluding startup and the drain tail.
+    def active(t):return start+2_000_000_000<=t<=end-2_000_000_000
+    def envelope(series):
+        ts=[s["monotonic_ns"] for s in series]
+        assert len(ts)>1 and min(b-a for a,b in zip(ts,ts[1:]))>0
+        assert ts[-1]-ts[0]>=50_000_000_000,"active UDP CPU receipt does not span 50 seconds"
+        return (ts[-1]-ts[0])/1e9,(ts[0]-start)/1e9,(ts[-1]-start)/1e9
+    shared=[s["shared_tun_cpu"] for s in ticks if active(s["shared_tun_cpu"]["monotonic_ns"])]
+    queue=[dict(port=int(p),generation=int(g),monotonic_ns=int(t),rx_cpu_ns=int(rx),tx_cpu_ns=int(tx))
+        for p,g,t,rx,tx in re.findall(
+            r"^V4_PUBLIC_M4_EXTERNAL_STAGE_DIAG role=server client_port=(\d+) generation=(\d+) mono_ns=(\d+) .*?\brx_worker_cpu_ns=(\d+) tx_worker_cpu_ns=(\d+)\b",
+            server_log,re.M) if active(int(t))]
+    assert len({(x["tid"],x["start_ticks"],x["hz"]) for x in shared})==1,"Shared-TUN CPU identity not unique"
+    assert len({(x["port"],x["generation"]) for x in queue})==1,"native owner CPU generation not unique"
+    worker_secs,worker_first,worker_last=envelope(queue)
+    shared_secs,shared_first,shared_last=envelope(shared)
+    a,b=queue[0],queue[-1]
+    rx,tx=[(b[field]-a[field])/1e9 for field in ("rx_cpu_ns","tx_cpu_ns")]
+    c,d=shared[0],shared[-1]
+    user,system=[(d[field]-c[field])/c["hz"] for field in ("user_ticks","system_ticks")]
+    assert min(tx,user,system)>=0 and tx>0 and rx>=0 and user+system>0,"missing real CPU activity"
+    wait=(d["sched_wait_ns"]-c["sched_wait_ns"])/1e9 if c["sched_wait_ns"] is not None and d["sched_wait_ns"] is not None else None
+    assert wait is None or wait>=0
+    return {"scope":"ACTUAL_LINUX_UDP_SENDER_MONOTONIC_INTERIOR_NOT_STARTUP_OR_TAIL",
+        "tx_cpu_s":tx,"rx_cpu_s":rx,"tx_core_equivalent":tx/worker_secs,"rx_core_equivalent":rx/worker_secs,
+        "native_owner_interval_s":[worker_first,worker_last],"native_owner_samples":len(queue),
+        "shared_tun_user_s":user,"shared_tun_system_s":system,"shared_tun_core_equivalent":(user+system)/shared_secs,
+        "shared_tun_interval_s":[shared_first,shared_last],"shared_tun_samples":len(shared),
+        "shared_tun_observed_runnable_delay_s":wait if wait else None}
 
 def routed_udp_origin_port(table):
     local=f"{int.from_bytes(socket.inet_aton(TUNNEL),'little'):08X}:{UDP_LOAD_PORT:04X}"
@@ -956,6 +1015,7 @@ def windows():
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
         assert MODE=="fixed" and SAT_DIRECTION==("up" if ROUTED_L4_MIXED_UP else "down") and WEAK_MATRIX and WEAK_LOSS==20
         assert not (ROTATION_STRESS or UDP_UP or ROUTED_L4_UDP or ROUTED_L4_OFF_GE0 or ROUTED_L4_GAP_DIAG or WIN_ARCH_JOINT)
+    if ROUTED_L4_UDP_DOWN_CPU:assert ROUTED_L4_UDP_DOWN
     if ROUTED_L4_UDP:
         assert ROUTED_L4_UDP_UP!=ROUTED_L4_UDP_DOWN
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
@@ -1014,6 +1074,7 @@ def windows():
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
         "WBD_W3_ROUTED_L4_UDP_DOWN="+("1" if ROUTED_L4_UDP_DOWN else "0"),
+        "WBD_W3_ROUTED_L4_UDP_DOWN_CPU="+("1" if ROUTED_L4_UDP_DOWN_CPU else "0"),
         "WBD_W3_ROUTED_L4_MIXED_UP="+("1" if ROUTED_L4_MIXED_UP else "0"),
         "WBD_W3_ROUTED_L4_MIXED_DOWN="+("1" if ROUTED_L4_MIXED_DOWN else "0"),"WBD_W3_ARCH_JOINT="+("1" if WIN_ARCH_JOINT else "0"),"WBD_W3_ARCH_JOINT_CREDIT="+("1" if WIN_ARCH_JOINT_CREDIT else "0"),"WBD_W3_ARCH_JOINT_CLEAN_UP="+("1" if WIN_ARCH_JOINT_CLEAN_UP else "0"),"WBD_W3_ARCH_HOST_MAC="+os.environ.get("WBD_W3_ARCH_HOST_MAC",""),"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_ARCH_TRACE="+("1" if WIN_ARCH_TRACE else "0"),"WBD_W3_ARCH_UP_PROBE="+("1" if WIN_ARCH_UP_PROBE else "0"),"WBD_W3_STRESS_UDP_PPS="+os.environ.get("WBD_W3_STRESS_UDP_PPS","625"),"WBD_W3_STRESS_UDP_SIZE="+os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
@@ -1172,10 +1233,13 @@ def windows():
                     row["netem_before"]=path_cmd("shape-ge0" if ROUTED_L4_OFF_GE0 else "shape",physical)
                     if ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP or ROUTED_L4_MIXED:
                         row["routed_counter_clock"]={"windows_wall_unix":time.time(),"windows_monotonic_s":time.monotonic()}
+                        args=["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
+                            h.wpath(root/"tools/m0_w2_direct_batch.py"),"observe-routed-l4",str(row["seconds"]+80)]
+                        if ROUTED_L4_UDP_DOWN_CPU:
+                            owner=row["server_cpu_before"]=h.control("server","/cpu")
+                            args.extend([str(owner["pid"]),str(owner["start_ticks"])])
                         with (d/"routed-netem-1hz.jsonl").open("wb") as counter_log:
-                            netem_observer=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
-                                h.wpath(root/"tools/m0_w2_direct_batch.py"),"observe-routed-l4",str(row["seconds"]+80)],
-                                stdin=subprocess.PIPE,stdout=counter_log)
+                            netem_observer=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=counter_log)
                 elif SATURATE:
                     shape_attempted=True
                     row["shape"]={"delay_ms":0,"loss_pct":0} if unshaped else h.guest_shape(d/"netem",200)
@@ -1208,7 +1272,7 @@ def windows():
                     elif SAT_CLEAN:
                         actual=[q for q in row["netem_before"]["qdiscs"].values() if q.get("kind")=="netem" and q.get("dev") in ("eth0","ifbwlm0")]
                         assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-delays[q["dev"]]/1000)<.000001 and abs(q["options"]["delay"].get("jitter",0)-WEAK_JITTER/1000)<.000001 for q in actual),actual
-                if SATURATE:row["server_cpu_before"]=h.control("server","/cpu")
+                if SATURATE and not ROUTED_L4_UDP_DOWN_CPU:row["server_cpu_before"]=h.control("server","/cpu")
                 if WIN_ARCH_CAPACITY:
                     row["guest_capacity_before"]=h.wsl("sh","-c","cat /proc/stat; echo CPU_PSI; if test -r /proc/pressure/cpu; then cat /proc/pressure/cpu; fi; echo CPU_QUOTA; if test -r /sys/fs/cgroup/cpu.max; then cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat; fi")
                     row["host_capacity_before"]=windows_host_cpu()
@@ -1531,12 +1595,16 @@ def windows():
                                 row["routed_netem_samples"]=len(ticks)
                                 row["status"]="MEASURED_EXACT_MIXED"
                             elif ROUTED_L4_UDP:
-                                ticks=[json.loads(line)["wall_unix"] for line in (d/"routed-netem-1hz.jsonl").read_text().splitlines()]
+                                samples=[json.loads(line) for line in (d/"routed-netem-1hz.jsonl").read_text().splitlines()]
+                                ticks=[s["wall_unix"] for s in samples]
                                 start=row["udp_sender"]["window_start_unix"]
                                 span=UDP_SECONDS+(UDP_ROUTED_TAIL if ROUTED_L4_UDP_DOWN else 0)
                                 assert ticks and ticks[0]<=start+2 and ticks[-1]>=start+span-2,"netem samples did not bracket the UDP measurement"
                                 row["routed_netem_samples"]=len(ticks)
                                 udp_key="udp_down" if ROUTED_L4_UDP_DOWN else "udp_up"
+                                if ROUTED_L4_UDP_DOWN_CPU:
+                                    raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
+                                    row["udp_down_cpu_diag"]=routed_udp_down_active_cpu(row,raw,samples)
                                 row["status"]="MEASURED_UDP_ACCOUNTED" if row[udp_key]["offer_qualified"] else "MEASURED_UDP_BELOW_TARGET_OFFER"
                             else:row["status"]="MEASURED_UDP_ACCOUNTED" if UDP_UP else "MEASURED_EXACT"
                         udp_stats=row.get("udp_down" if ROUTED_L4_UDP_DOWN else "udp_up")
@@ -1604,6 +1672,9 @@ def windows():
                     print("WBD_ROUTED_L4_NORMAL_UDP_DOWN "+json.dumps({"status":row["status"],"rates":row.get("udp_down"),
                         "qdisc":row.get("netem_observed_drop_pct"),"samples":row.get("routed_netem_samples"),
                         "copy":row.get("l4_bulk_sender")}),flush=True)
+                if ROUTED_L4_UDP_DOWN_CPU:
+                    print("WBD_ROUTED_L4_NORMAL_UDP_DOWN_CPU_DIAG "+json.dumps(row.get("udp_down_cpu_diag") or
+                        {"status":"NOT_MEASURED","validation_error":row.get("validation_error")}),flush=True)
                 if ROUTED_L4_OFF_GE0:
                     print("WBD_ROUTED_L4_NORMAL_OFF_GE0 "+json.dumps({k:row.get(k) for k in
                         (("status","direction","added_rtt_ms","loss_pct","netem_delta","effective_fec","l4_bulk_sender")
