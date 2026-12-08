@@ -96,6 +96,7 @@ def main():
     from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE, RATE as UDP_RATE
     final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
     final_udp=final_workload in ("udp","mixed")
+    game_tx_steady=os.environ.get("DUAL_MATRIX_GAME_TX_STEADY")=="1"
     udp_up=os.environ.get("DUAL_MATRIX_UDP_UP")=="1"
     udp_only=udp_up or final_workload=="udp"
     if udp_up:
@@ -238,6 +239,15 @@ def main():
             except FileNotFoundError:
                 continue
         return tasks
+    def game_tx_sample(p):
+        tid,=(tid for tid,t in thread_cpu(p).items() if t["name"]=="wbd-v4-game-tx")
+        task=pathlib.Path(f"/proc/{p.pid}/task/{tid}")
+        stat=(task/"stat").read_text().rsplit(") ",1)[1].split()
+        sched=task/"schedstat"
+        return {"monotonic_ns":time.monotonic_ns(),"tid":int(tid),"start_ticks":int(stat[19]),
+                "user_ticks":int(stat[11]),"system_ticks":int(stat[12]),
+                "schedstat_run_wait_slices":list(map(int,sched.read_text().split())) if sched.exists() else None,
+                "wan_tx":outer_link()["client"]["tx"]}
     def bare_downlink(label):
         # Same WAN veth/router, bypass product and origin TCP proxy.
         # This is a host/fixture reference, not a FEC physical-rate promise.
@@ -538,6 +548,14 @@ def main():
                 if final_workload:
                     row["load_start_unix"]=time.time()
                     gate.touch()
+                    if game_tx_steady:
+                        time.sleep(15)
+                        steady_start=game_tx_sample(client)
+                        time.sleep(25)
+                        steady_end=game_tx_sample(client)
+                        schedstats=pathlib.Path("/proc/sys/kernel/sched_schedstats")
+                        row["game_tx_steady"]={"start":steady_start,"end":steady_end,"hz":os.sysconf("SC_CLK_TCK"),
+                                               "sched_schedstats":schedstats.read_text().strip() if schedstats.exists() else None}
                 else:
                     app=h.spawn(h.C,d/"app.log","env","WBD_UDP_SAMPLE_LATENCY="+("1" if arch_trial in ("l3","l4","l5","l6","l7") else "0"),sys.executable,udp_script,"sender" if direction=="up" else "download-client",HOST,"0.0.0.0") if udp_up else h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
                 if downlink_profile:
