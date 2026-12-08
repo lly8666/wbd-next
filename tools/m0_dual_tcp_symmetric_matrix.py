@@ -126,6 +126,9 @@ def main():
     from m0_dual_tcp_lane_stress_udp import pair as stress_udp_pair
     from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE, RATE as UDP_RATE
     final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
+    repair_audit=os.environ.get("DUAL_MATRIX_REPAIR_AUDIT","")
+    if repair_audit:
+        assert repair_audit in ("on","off") and platform and final_workload=="mixed" and not rotation
     game4_copy_trial=os.environ.get("DUAL_MATRIX_GAME4_COPY_AB")=="1"
     game4_copy_arm=os.environ.get("DUAL_MATRIX_GAME4_COPY_ARM")=="1"
     game4_copy_both=os.environ.get("DUAL_MATRIX_GAME4_COPY_BOTH")=="1"
@@ -413,7 +416,7 @@ def main():
             order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
         if pipeline:order=["B","C","C","B"]
         if native_direction:order=["B"]*4
-        if game_copy_trial:order=["C"] if game_copy_primary_udp else ["B","C"]
+        if game_copy_trial:order=["C"] if game_copy_primary_udp or repair_audit else ["B","C"]
         if arch_trial:order=["C","B","B","C"] if os.uname().machine=="aarch64" else ["B","C","C","B"]
         capacity_cases=([("fixed",400,1),("normal",400,1)] if downlink_profile else [("fixed",400,1),("normal",400,1),("fixed",20,1),("fixed",400,4),("normal",400,1),("fixed",400,1)]) if downlink_capacity else []
         if downlink_cipher:capacity_cases=[("fixed",400,1)]*4
@@ -560,7 +563,8 @@ def main():
                         endpoint_env.extend(["WBD_M0_ARCH_GAME_XSK_NEXT_HOP="+mac,"WBD_M0_ARCH_GAME_XSK_PEER="+peer])
                         if game4_copy_trial:endpoint_env.append("WBD_M0_ARCH_GAME_XSK_LANES=4")
                 if final_udp_owner_diag:server_env.append("WBD_PLAN028_EXTERNAL_STAGE_DIAG=1")
-                base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460"]
+                if repair_audit:server_env.append("WBD_M0_OUTER_REPAIR_AUDIT=1")
+                base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair",repair_audit or "on","--outer-mtu","1460"]
                 common=[*base_common,*flags]
                 if downlink_cipher:common.extend(["--record-cipher",row["record_cipher"]])
                 server_common=[*base_common,"--mode","shared","--peer-persona","windows11"] if shared_fixture else common

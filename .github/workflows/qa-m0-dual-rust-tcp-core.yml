@@ -66,7 +66,7 @@ jobs:
           python3 -m py_compile tools/m0_udp_up_capacity.py tools/m0_dual_tcp_symmetric_matrix.py tools/m0_w2_direct_batch.py tools/m0_dual_tcp_lane_stress_udp.py
           python3 -u tools/m0_udp_up_capacity.py fixture-smoke
   native:
-    if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') || (!contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && !contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && !contains(github.event.head_commit.message, '[native-game4-copy-paced]') && !contains(github.event.head_commit.message, '[native-final-business]') && !contains(github.event.head_commit.message, '[native-final-game-copy-arm-ge0-off]') && !contains(github.event.head_commit.message, '[arch-l4-dual-native]') && !contains(github.event.head_commit.message, '[arch-win-only]') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]'))))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[m0-linux-outer-repair-audit]') && (contains(github.event.head_commit.message, '[w3-inner-stall]') || (!contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && !contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && !contains(github.event.head_commit.message, '[native-game4-copy-paced]') && !contains(github.event.head_commit.message, '[native-final-business]') && !contains(github.event.head_commit.message, '[native-final-game-copy-arm-ge0-off]') && !contains(github.event.head_commit.message, '[arch-l4-dual-native]') && !contains(github.event.head_commit.message, '[arch-win-only]') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -1351,3 +1351,103 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: "linux-final-${{ matrix.arch }}-${{ matrix.mode }}-ge${{ matrix.loss }}-${{ matrix.direction }}${{ matrix.game_tx_profile && '-udp100-kernel-profile' || matrix.udp_rate == 100 && '-udp100-tx-sample' || '' }}${{ matrix.game4_diag_tcp_mbps == 50 && '-tcp50-udp25-match' || '' }}${{ matrix.game_copy_primary_udp && '-primary-udp400' || '' }}${{ matrix.game_copy_off_both && '-bilateral-copy' || '' }}", path: dual-tcp-out/, if-no-files-found: error, retention-days: 30}
+
+  linux-outer-repair-audit:
+    if: ${{ contains(github.event.head_commit.message, '[m0-linux-outer-repair-audit]') }}
+    name: Linux native outer repair audit ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            source: 40984f4e7817dea685754cd7d50b6f23fe27f1b8
+            run: '48008351345'
+            job: '147279943778'
+            artifact: '16144912272'
+            digest: sha256:63b353b858555c78e7cbba5e20c739200bb083bd8697ef5dcbfbf5f43c0506a7
+          - arch: aarch64
+            source: 0cf0f2a4c373dbd12f05e81e214c0adf115022b0
+            run: '48020333332'
+            job: '147319543314'
+            artifact: '16148913104'
+            digest: sha256:07c510576d9f4877c30c2bdac2f53766cf53a7219081143ff7e1d95fdd0edeb4
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PRODUCT_SOURCE: ${{ matrix.source }}
+      PRODUCT_RUN: ${{ matrix.run }}
+      PRODUCT_JOB: ${{ matrix.job }}
+      PRODUCT_ARTIFACT: ${{ matrix.artifact }}
+      PRODUCT_DIGEST: ${{ matrix.digest }}
+      PRODUCT_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Authenticate frozen Linux product and compile Go readback only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$PRODUCT_ARCH"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$PRODUCT_JOB" --jq '.head_sha+" "+.conclusion')" = "$PRODUCT_SOURCE success"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCT_RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="dual-tcp-native-build-${{ matrix.arch }}" and .expired==false) | [.id,.digest] | @tsv')" = "$(printf '%s\t%s' "$PRODUCT_ARTIFACT" "$PRODUCT_DIGEST")"
+          gh run download "$PRODUCT_RUN" -R "$GITHUB_REPOSITORY" -n "dual-tcp-native-build-$PRODUCT_ARCH" -D frozen-download
+          mkdir frozen-product dual-tcp-out
+          tar -xf frozen-download/bundle.tar -C frozen-product
+          (cd frozen-product && sha256sum -c SHA256SUMS)
+          git worktree add --detach "$RUNNER_TEMP/wbd-outer-observer" "$PRODUCT_SOURCE"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod gcc
+          python3 -u tools/m0_outer_repair_linux_audit.py prepare "$RUNNER_TEMP/wbd-outer-observer" frozen-product audit-product dual-tcp-out/provenance
+          (cd audit-product && sha256sum -c SHA256SUMS)
+          (cd dual-tcp-out/provenance && sha256sum -c observer-SHA256SUMS)
+      - name: Native Normal server readback and Game true repair OFF
+        shell: bash
+        run: |
+          set -euo pipefail
+          overall=0
+          for cell in normal-ge20-on normal-ge20-off normal-ge0-on game2-ge20-off game4-ge20-off; do
+            echo "::group::$cell"
+            mode=fixed loss=20 direction=down repair=off
+            g2=0 g4=0 ge20=0 g2arm=0 g4arm=0
+            case "$cell" in
+              normal-ge20-on) repair=on ;;
+              normal-ge20-off) ;;
+              normal-ge0-on) mode=normal loss=0 repair=on ;;
+              game2-ge20-off) mode=game2fixed direction=up g2=1 ge20=1 ;;
+              game4-ge20-off) mode=game4fixed g4=1 ge20=1 ;;
+            esac
+            if test "$PRODUCT_ARCH" = aarch64; then g2arm=$g2 g4arm=$g4; fi
+            out="$PWD/dual-tcp-out/$cell"
+            if sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$PRODUCT_SOURCE" \
+              DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/audit-product" \
+              DUAL_MATRIX_FINAL_NATIVE=mixed DUAL_MATRIX_REPAIR_AUDIT="$repair" DUAL_TCP_OUT="$out" \
+              DUAL_MATRIX_MODE="$mode" DUAL_MATRIX_LOSS="$loss" DUAL_MATRIX_DIRECTION="$direction" WBD_UDP_RATE_MBPS=25 \
+              DUAL_MATRIX_GAME_COPY_GE20="$ge20" DUAL_MATRIX_GAME2_COPY_AB="$g2" DUAL_MATRIX_GAME4_COPY_AB="$g4" \
+              DUAL_MATRIX_GAME2_COPY_BOTH="$g2" DUAL_MATRIX_GAME4_COPY_BOTH="$g4" \
+              DUAL_MATRIX_GAME2_COPY_ARM="$g2arm" DUAL_MATRIX_GAME4_COPY_ARM="$g4arm" \
+              python3 -u tools/m0_dual_tcp_symmetric_matrix.py; then
+              sudo env PRODUCT_SOURCE="$PRODUCT_SOURCE" python3 -u tools/m0_outer_repair_linux_audit.py verify "$cell" "$out" || overall=1
+            else
+              overall=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$overall"
+      - name: Keep exact fixture, counters, and observer provenance
+        if: always()
+        shell: bash
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linux-native-outer-repair-audit-${{ matrix.arch }}
+          path: dual-tcp-out/
+          if-no-files-found: error
+          retention-days: 30
