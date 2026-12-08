@@ -7,10 +7,12 @@ role,local,remote=sys.argv[1:4]
 # Only the explicit Game-padding signed native scene adds a TLS-record-shaped
 # application prefix. This is real kernel TCP, not a claimed TLS handshake.
 extra=sys.argv[4:]
-mixed_gate=pathlib.Path(extra[4]) if len(extra)==5 and extra[0]=="game2-native-origin" and extra[2:4]==["bulk-down","mixed-down"] else None
+mixed_gate=pathlib.Path(extra[4]) if (len(extra)==5 and extra[0]=="game2-native-origin" and
+            extra[2:4] in (["bulk-down","mixed-down"],["bulk-up","mixed-up"])) else None
 native_origin=(len(extra) in (2,3) and extra[0]=="game2-native-origin" and
                (len(extra)==2 or extra[2] in ("bulk-down","bulk-up"))) or mixed_gate is not None
 bulk_dir=extra[2][5:] if native_origin and len(extra)>=3 else ""
+mixed_udp_sender=role==("client" if bulk_dir=="up" else "server")
 if bulk_dir:
     from m0_winxdp_pressure_tcp import active,exchange
 if not native_origin and extra not in ([],["tls-startup"]):
@@ -27,12 +29,10 @@ def udp_endpoint(stack):
     if mixed_gate is None:return None
     from m0_udp_up_capacity import PORT
     udp=stack.enter_context(socket.socket(socket.AF_INET,socket.SOCK_DGRAM))
-    if role=="server":
-        udp.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
-        udp.bind((local,PORT))
-    else:
-        udp.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
-        udp.bind((local,0));udp.connect((remote,PORT))
+    if mixed_udp_sender:udp.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
+    else:udp.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
+    if role=="server":udp.bind((local,PORT))
+    else:udp.bind((local,0));udp.connect((remote,PORT))
     udp.settimeout(8)
     return udp
 
@@ -58,7 +58,7 @@ def prepare_mixed_socket(udp):
     while not mixed_gate.exists() or mixed_gate.read_text(encoding="ascii").strip()!="GE20_APPLIED":
         if time.monotonic()>=deadline:raise TimeoutError("mixed GE20 shape gate not released")
         time.sleep(.02)
-    udp.settimeout(2 if role=="server" else .5)
+    udp.settimeout(2 if mixed_udp_sender else .5)
 
 def bulk_exchange(tcp,udp):
     if udp is None:return exchange(tcp,30,0,*active(bulk_dir,role=="client"),role=="client")
@@ -72,9 +72,11 @@ def bulk_exchange(tcp,udp):
     def udp_worker():
         if not started.wait(5):raise RuntimeError("mixed TCP business window did not start")
         start=proof["mixed_tcp_window_start_s"]
-        if role=="server":
+        if mixed_udp_sender:
             time.sleep(max(0,start+5-time.monotonic()))
             return send_connected(udp,local,seconds=seconds,rate_bps=rate)
+        # This name in the existing helper predates uplink; start is always
+        # the receive process's own TCP monotonic clock, not a remote value.
         return receive_bound(udp,remote,windows_tcp_start=start,count_limit=rate*seconds//(SIZE*8))
     with ThreadPoolExecutor(max_workers=1) as workers:
         future=workers.submit(udp_worker)

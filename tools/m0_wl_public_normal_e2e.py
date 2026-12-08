@@ -330,9 +330,10 @@ mixed_routed_ge20=mixed_game4_ge20 or mixed_game2_ge20
 udp_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UDP_UP")=="1"
 if udp_game4_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or mixed_game4_ge20):
  raise RuntimeError("Game4 UDP up requires the exclusive routed Fixed6 GE20 arm")
-if mixed_routed_ge20 and (routed_off or paired_ge20 or routed_game2_up or udp_game4_ge20 or mixed_game4_ge20==mixed_game2_ge20 or
-                          mixed_game4_ge20!=routed_game4 or mixed_game2_ge20!=routed_game2):
- raise RuntimeError("mixed requires one routed Fixed6 GE20 downlink arm")
+if mixed_routed_ge20 and (routed_off or paired_ge20 or udp_game4_ge20 or mixed_game4_ge20==mixed_game2_ge20 or
+                          mixed_game4_ge20!=routed_game4 or mixed_game2_ge20!=routed_game2 or
+                          (routed_game2_up and not mixed_game2_ge20)):
+ raise RuntimeError("mixed requires one routed Fixed6 GE20 Game2 up/down or Game4 downlink arm")
 routed_owner=routed_topology=None
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
@@ -2137,9 +2138,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    bulk_case=origin_case+"-"+bulk_dir
    bulk_args=["game2-native-origin",bulk_case,"bulk-"+bulk_dir]
    mixed_gate=(out/(game_mode+"-mixed-"+bulk_case+".go")).resolve() if mixed_routed_ge20 else None
-   linux_bulk_args=bulk_args+(["mixed-down",unix(mixed_gate)] if mixed_gate else [])
-   win_bulk_args=bulk_args+(["mixed-down",str(mixed_gate)] if mixed_gate else [])
-   if mixed_gate:report[game_mode+"_mixed_down"]={"status":"NOT_MEASURED"}
+   linux_bulk_args=bulk_args+(["mixed-"+bulk_dir,unix(mixed_gate)] if mixed_gate else [])
+   win_bulk_args=bulk_args+(["mixed-"+bulk_dir,str(mixed_gate)] if mixed_gate else [])
+   if mixed_gate:report[game_mode+"_mixed_"+bulk_dir]={"status":"NOT_MEASURED"}
    udp_gate=(out/"game4-udp-up.go").resolve() if udp_game4_ge20 else None
    if udp_gate:
     report["game4_udp_up"]={"status":"NOT_MEASURED"}
@@ -2226,7 +2227,15 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       print("H1762_MIXED_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
      else:
       wt=subprocess.Popen(win_cmd,stdout=wf,stderr=subprocess.STDOUT)
-     if wt.wait(timeout=74 if udp_gate else 65 if mixed_gate else 45)!=0 or lt.wait(timeout=19 if udp_gate else 5)!=0:
+     if mixed_gate and bulk_dir=="up":
+      # Windows TCP can close before the Linux UDP receive tail expires.
+      # Keep the two children under one gate-owned bound, not a 5s Linux wait.
+      print("GAME2_MIXED_UP_DRAIN_BOUND wall_cap_s=65 tcp_offer_s=30 udp_offer_s=20 linux_udp_tail_s=12",flush=True)
+      drain_deadline=time.monotonic()+65
+      failed=wt.wait(timeout=65)!=0 or lt.wait(timeout=max(.1,drain_deadline-time.monotonic()))!=0
+     else:
+      failed=wt.wait(timeout=74 if udp_gate else 65 if mixed_gate else 45)!=0 or lt.wait(timeout=19 if udp_gate else 5)!=0
+     if failed:
       raise RuntimeError(f"{game_mode} bulk endpoint failed: windows="+wp.read_text(errors="replace")[-350:]+
                          " linux="+lp.read_text(errors="replace")[-350:])
      if paired_ge20 or mixed_gate:
@@ -2320,17 +2329,21 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        "windows":bulk_win,"linux":bulk_linux,
        **({("routed_ge0" if routed_off else "routed_ge20"):proof} if routed_game else {"unshaped_before":clean_before,"unshaped_after":clean_link()})}
     if mixed_gate:
-     a,b=bulk_linux["mixed_udp"],bulk_win["mixed_udp"]
+     up=bulk_dir=="up"
+     sender,receiver=(bulk_win,bulk_linux) if up else (bulk_linux,bulk_win)
+     a,b=sender["mixed_udp"],receiver["mixed_udp"]
      lu,wu=bulk_linux["mixed_udp_socket"],bulk_win["mixed_udp_socket"]
-     # Compare only timestamps from the same Linux process. Windows first
-     # arrivals are already counted against the local Windows TCP clock.
-     offset=a["window_start_monotonic_s"]-bulk_linux["mixed_tcp_window_start_s"]
+     send_socket,recv_socket=(wu,lu) if up else (lu,wu)
+     # Offer is measured in the sender's process clock. Both receive
+     # arrays use the same local TCP window start on the receiver.
+     offset=a["window_start_monotonic_s"]-sender["mixed_tcp_window_start_s"]
      expected_count=25_000_000*20//(8*1200)
-     # Both arrays are on the same Windows monotonic start, never a WSL clock.
      together=sum(1 for i in range(10,25) if rx["mixed_tcp_rx_window_bins"][i] and b["tcp_window_bins"][i])
+     drops=b["socket_drops"]
+     drops_ok=(type(drops) is int and drops>=0) if up else drops is None
      if not (lu["locator"]==wu["locator"]=="PRE_SHAPE_SAME_SOCKET" and
-             a["local"]==lu["local"]==wu["peer"]==b["peer"]==["10.66.0.1",5403] and
-             a["remote"]==lu["peer"] and wu["local"][0]=="10.66.0.2" and
+             lu["local"]==wu["peer"]==["10.66.0.1",5403] and wu["local"][0]=="10.66.0.2" and
+             a["local"]==send_socket["local"] and a["remote"]==send_socket["peer"] and b["peer"]==recv_socket["peer"] and
              a["size"]==b["size"]==1200 and a["seconds"]==20 and a["target_mbps"]==25 and
              a["offer_qualified"] and not a["error"] and 0.95*expected_count<=a["sent"]<=expected_count and
              24.75<=a["offer_mbps"]<=25.25 and 19.5<=a["elapsed_s"]<=20.5 and
@@ -2339,14 +2352,16 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
              not (b["bad"] or b["outside"] or b["duplicates"]) and
              b["tcp_window_received"]>0 and b["tcp_window_received"]+b["tail_received"]==b["received"] and
              b["rx_only_interarrival_samples"]==b["tcp_window_received"]-1 and b["rx_only_interarrival_p99_ms"] is not None and
-             b["socket_drops"] is None and rx["steady_rx_bytes"]>0 and together>=10):
+             drops_ok and rx["steady_rx_bytes"]>0 and together>=10):
       raise RuntimeError(f"{game_mode} mixed NOT_MEASURED: real 25M overlap or UDP sequence receipt missing")
-     report[game_mode+"_mixed_down"]={"status":"MEASURED_EXACT_MIXED","offered_mbps":a["offer_mbps"],
+     report[game_mode+"_mixed_"+bulk_dir]={"status":"MEASURED_EXACT_MIXED","offered_mbps":a["offer_mbps"],
        "offer_window_offset_s":[offset,offset+a["elapsed_s"]],"offered_duration_s":a["elapsed_s"],
        "sent":a["sent"],"received":b["received"],"missing":a["sent"]-b["received"],
        "rx_in_tcp_window":b["tcp_window_received"],"rx_in_tcp_steady":b["tcp_steady_received"],
-       "rx_tail":b["tail_received"],"rx_tail_budget_s":b["tail_budget_s"],"windows_socket_drops":None,
-       "same_windows_rx_seconds_of_15":together,"tcp_max_no_rx_s":rx["mixed_tcp_max_no_rx_s"],
+       "rx_tail":b["tail_received"],"rx_tail_budget_s":b["tail_budget_s"],
+       **({"linux_socket_drops":drops,"same_linux_rx_seconds_of_15":together,"receive_clock":"LINUX_LOCAL_MONOTONIC"} if up else
+          {"windows_socket_drops":None,"same_windows_rx_seconds_of_15":together}),
+       "tcp_max_no_rx_s":rx["mixed_tcp_max_no_rx_s"],
        "rx_only_interarrival_p99_ms":b["rx_only_interarrival_p99_ms"],
        "rx_only_interarrival_samples":b["rx_only_interarrival_samples"]}
      report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_AND_MEASURED_MIXED"
