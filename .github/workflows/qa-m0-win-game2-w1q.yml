@@ -1,5 +1,5 @@
 name: M0 Windows Game2 Fixed6 W1Q same-host
-run-name: "M0 Windows Game2 Fixed6 W1Q same-host | ${{ github.sha }}"
+run-name: "M0 Windows Game${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && '4' || '2' }} Fixed6 W1Q same-host | ${{ github.sha }}"
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -11,7 +11,7 @@ on:
 permissions: {contents: read, actions: read}
 jobs:
   game2-w1q:
-    if: ${{ (contains(github.event.head_commit.message, '[native-win-game2-w1q]') || contains(github.event.head_commit.message, '[native-win-game2-copy]')) && contains(github.event.head_commit.message, '[arch-win-only]') }}
+    if: ${{ (contains(github.event.head_commit.message, '[native-win-game2-w1q]') || contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-w1q]')) && contains(github.event.head_commit.message, '[arch-win-only]') }}
     runs-on: windows-2025
     timeout-minutes: 42
     env:
@@ -23,8 +23,9 @@ jobs:
       WBD_XDP_WINDOWS_ROTATION: '0'
       WBD_WL_GAME2_FIXED6_MANUAL_LEASE: '1'
       WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP: '1'
-      WBD_WL_PUBLIC_MODES: game2-fec
-      WBD_WL_V2_SCENARIO: scenarios/plan027-b-game2-fec6-cold-minimum-1m-25ms-loss0-10s.json
+      WBD_WL_PUBLIC_MODES: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && 'game4-fec' || 'game2-fec' }}
+      WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && '1' || '0' }}
+      WBD_WL_V2_SCENARIO: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && 'scenarios/plan027-b-game4-fec6-cold-minimum-1m-25ms-loss0-10s.json' || 'scenarios/plan027-b-game2-fec6-cold-minimum-1m-25ms-loss0-10s.json' }}
       WBD_WL_GAME2_LINUX_COPY: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '1' || '0' }}
       WIN_VALIDATED_SOURCE: 0ab10d47d500a61b53cb66094fa216fc5a6259fe
       LINUX_BINARY_SRC: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '9bab9a8d7e3eee782014d96f795569f03f836235' || 'dbac3587406dab85eb9d555ed943fcdc9203998a' }}
@@ -184,7 +185,7 @@ jobs:
           if($d.source_sha -ne $env:GITHUB_SHA -or (Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant() -ne $d.dll){throw 'candidate WinXDP DLL identity mismatch'}
           Copy-Item xdp-build/wbd-client-embedded.exe,xdp-build/wbd_engine.dll result/wl-public/ -Force
           "WBD_XDP_TESTED_DLL_SHA=$($d.source_sha)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Real same-runner Game2 Fixed6 functional owner proof
+      - name: Real same-runner Game Fixed6 functional owner proof
         shell: pwsh
         timeout-minutes: 15
         run: |
@@ -241,7 +242,16 @@ jobs:
             Write-Output 'WL_REAL_ORIGINAL_GO_SCOPED_LINUX_GUEST_MAC_FFI_HANDOFF_ARMED'
             New-NetFirewallHyperVRule -Name ($name+'-bare') -DisplayName ($name+'-bare') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $guestIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('5202') | Out-Null
             $env:WBD_WL_BINARY_SOURCE=$env:GITHUB_SHA
-            New-Item -ItemType Directory -Force result/game2-w1q | Out-Null
+            $lanes=2
+            $gameMode='game2'
+            $w1qSelector='w1q'
+            if($env:WBD_WL_PUBLIC_MODES -eq 'game4-fec'){
+              $lanes=4
+              $gameMode='game4'
+              $w1qSelector='w1q-game4'
+            }
+            $results=Join-Path $PWD ('result/'+$gameMode+'-w1q')
+            New-Item -ItemType Directory -Force $results | Out-Null
             $combined=$env:WBD_WL_GAME2_LINUX_COPY -eq '1'
             $arms=@('dual','w1q')
             if($combined){
@@ -250,40 +260,45 @@ jobs:
             }
             foreach($arm in $arms){
               Remove-Item Env:WBD_M0_ARCH_WIN_GAME -ErrorAction SilentlyContinue
-              if($arm -eq 'w1q'){$env:WBD_M0_ARCH_WIN_GAME='w1q'}
-              $src=Join-Path $PWD 'result/wl-public/mode-results/game2-fec'
+              if($arm -eq 'w1q'){$env:WBD_M0_ARCH_WIN_GAME=$w1qSelector}
+              $src=Join-Path $PWD ('result/wl-public/mode-results/'+$env:WBD_WL_PUBLIC_MODES)
               if(Test-Path $src){Remove-Item $src -Recurse -Force}
               & python -u tools/m0_wl_public_modes_e2e.py
               $rc=$LASTEXITCODE
-              $dst=Join-Path $PWD ('result/game2-w1q/'+$arm)
+              $dst=Join-Path $results $arm
               if(Test-Path $src){Move-Item $src $dst}
-              if($rc -ne 0){throw "Game2 Fixed6 $arm did not pass exact real I/O and owned Stop"}
+              if($rc -ne 0){throw "$gameMode Fixed6 $arm did not pass exact real I/O and owned Stop"}
               $report=Get-Content "$dst/report.json" -Raw | ConvertFrom-Json
               $log=Get-Content "$dst/client.log" -Raw
               $server=Get-Content "$dst/server.log" -Raw
-              $owner=[regex]::Matches($log,'(?m)^WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes=2 single_bidirectional_worker=1 rx_tid=([1-9][0-9]*) tx_tid=([1-9][0-9]*)\s*$')
-              $carrier='(?m)^WBD_XDP_RX_READY ifindex=\d+ queues=1 port=\d+ ports=2 .+ udp=0 provider=(native|generic)\s*$'
+              $owner=[regex]::Matches($log,"(?m)^WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes=${lanes} single_bidirectional_worker=1 rx_tid=([1-9][0-9]*) tx_tid=([1-9][0-9]*)\s*$")
+              $carrier='(?m)^WBD_XDP_RX_READY ifindex=\d+ queues=1 port=\d+ ports={0} .+ udp=0 provider=(native|generic)\s*$' -f $lanes
               $workers=2
               if($arm -eq 'w1q'){$workers=1}
-              $ready="(?m)^WBD_WINDOWS_GAME_NATIVE_STARTUP_READY lanes=2 workers=$workers "
+              $ready="(?m)^WBD_WINDOWS_GAME_NATIVE_STARTUP_READY lanes=$lanes workers=$workers "
               $sameBuild=($report.source -eq $env:GITHUB_SHA -and $report.product_binary_source -eq $env:GITHUB_SHA -and
                 $report.linux_binary_source -eq $env:LINUX_BINARY_SRC -and
                 $report.windows_cli_sha256 -eq (Get-FileHash result/wl-public/wbd-client-embedded.exe).Hash.ToLowerInvariant() -and
                 $report.linux_server_sha256 -eq (Get-FileHash linux-product/wbd-v4-server).Hash.ToLowerInvariant())
-              if(-not $sameBuild -or $report.mode_public -ne 'PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game2-fec' -or
+              if(-not $sameBuild -or $report.mode_public -ne ('PASS_ACTUAL_WINDOWS_LINUX_NATIVE_'+$env:WBD_WL_PUBLIC_MODES) -or
                 $report.app_duplex -ne 'PASS_ACTUAL_TWO_OS_KERNEL_UDP' -or $report.tcp_duplex -ne 'PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP' -or
                 $report.stop -ne 'PASS_BOTH_OWNED' -or $report.WL_V2.owned_stop -ne 'PASS_BOTH_OWNED' -or
-                $log -notmatch $carrier -or $log -notmatch $ready -or $log -notmatch 'WBD_WINDOWS_GAME_NATIVE_APPLIED lanes=2 fec=7 tls=1 rust=1' -or
-                $log -notmatch '(?m)^WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode=game2 auto_lease=false lease=10\.66\.0\.2/32 ' -or
-                $server -notmatch 'V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=2 mode=fixed profile=6' -or
+                $log -notmatch $carrier -or $log -notmatch $ready -or $log -notmatch "WBD_WINDOWS_GAME_NATIVE_APPLIED lanes=$lanes fec=7 tls=1 rust=1" -or
+                $log -notmatch ('(?m)^WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode={0} auto_lease=false lease=10\.66\.0\.2/32 ' -f $gameMode) -or
+                $server -notmatch "V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=$lanes mode=fixed profile=6" -or
                 $log -match 'WBD_WINDOWS_TIMER_ROTATION_DUE'){
-                throw "Game2 Fixed6 $arm identity/carrier/profile/traffic/Stop mismatch"
+                throw "$gameMode Fixed6 $arm identity/carrier/profile/traffic/Stop mismatch"
+              }
+              if($lanes -eq 4 -and (
+                $log -match 'WBD_WINDOWS_GAME_(LANE_REBUILD_DUE|SINGLE_LANE_READY|SLOT_PROMOTED)' -or
+                [regex]::Matches($log,'(?m)^M0_PLAN027_GAME_NATIVE_STOP_JOIN group=[1-9]\d* tx_finished=true rx_finished=true tx_rc=0 rx_rc=0\s*$').Count -ne 1)){
+                throw 'Game4 scope requires no lane rebuild and one clean native Stop join'
               }
               if($arm -eq 'dual' -and [regex]::IsMatch($log,'(?m)^WBD_M0_ARCH_WIN_GAME_OWNER ')){throw 'dual control used W1Q'}
               if($arm -eq 'w1q' -and ($owner.Count -ne 1 -or $owner[0].Groups[1].Value -ne $owner[0].Groups[2].Value)){throw 'actual W1Q single Windows worker receipt missing'}
               $dll=(Get-FileHash result/wl-public/wbd_engine.dll).Hash.ToLowerInvariant()
               $build=(Get-Content xdp-build/game2-dll-manifest.json -Raw | ConvertFrom-Json)
-              if($dll -ne $build.dll){throw "Game2 Fixed6 $arm DLL bytes changed"}
+              if($dll -ne $build.dll){throw "$gameMode Fixed6 $arm DLL bytes changed"}
               if($combined){
                 $copy=[regex]::Matches($server,'(?m)^WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=256 ifindex=[1-9]\d* peer=([\d.]+)\s*$')
                 $ownerL4=[regex]::Matches($server,'(?m)^WBD_M0_ARCH_L4_GAME role=server lanes=2 owner_rings=1 tx_business_only=1\s*$')
@@ -300,7 +315,8 @@ jobs:
                 }
                 Write-Output "WIN_GAME2_FIXED6_W1Q_L4_PASS source=$env:GITHUB_SHA linux=$env:LINUX_BINARY_SRC dll_sha256=$dll copy=$($done[0].Groups[1].Value) stop=PASS_BOTH_OWNED"
               } else {
-                Write-Output "WIN_GAME2_FIXED6_W1Q_AB_PASS arm=$arm source=$env:GITHUB_SHA dll_sha256=$dll stop=PASS_BOTH_OWNED"
+                $gameTag=$gameMode.ToUpperInvariant()
+                 Write-Output "WIN_${gameTag}_FIXED6_W1Q_AB_PASS arm=$arm source=$env:GITHUB_SHA dll_sha256=$dll stop=PASS_BOTH_OWNED"
               }
             }
           } finally {
@@ -313,9 +329,10 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: win-game2-fixed6-${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && 'w1q-l4' || 'w1q-ab' }}-${{ github.sha }}
+          name: win-game${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && '4' || '2' }}-fixed6-${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && 'w1q-l4' || 'w1q-ab' }}-${{ github.sha }}
           path: |
             result/game2-w1q/
+            result/game4-w1q/
             xdp-build/game2-go-manifest.json
             xdp-build/game2-dll-manifest.json
             linux-product/manifest.json

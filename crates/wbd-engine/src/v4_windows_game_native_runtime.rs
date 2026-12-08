@@ -1769,8 +1769,11 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v5_start(
 fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     mut split:Option<NativeSplitWorker>,padding_mode:StartupMode)->i32{
     let lanes=match configs(&cfg){Ok(v)=>v,Err(e)=>return e};
-    let cooperative=std::env::var_os("WBD_M0_ARCH_WIN_GAME").as_deref()==Some(std::ffi::OsStr::new("w1q"));
-    if cooperative&&(!cfg!(feature="winxdp_native_trial")||lanes.len()!=2||cfg.fec!=1){return INVALID}
+    let owner_lanes=match std::env::var("WBD_M0_ARCH_WIN_GAME").ok().as_deref(){
+        Some("w1q")=>Some(2),Some("w1q-game4")=>Some(4),_=>None,
+    };
+    let cooperative=owner_lanes.is_some();
+    if owner_lanes.is_some_and(|n|!cfg!(feature="winxdp_native_trial")||lanes.len()!=n||cfg.fec!=1){return INVALID}
     let group=match game::native_game_group(cfg.group,cfg.first.epoch,
         cfg.first.luid,cfg.first.ifindex,lanes.len(),&lanes.iter().map(|x|x.owner).collect::<Vec<_>>()){
         Ok(v)=>v,Err(e)=>return e,
@@ -1905,7 +1908,7 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
             #[cfg(feature="winxdp_native_trial")]
             if cooperative_rx.is_some(){
                 let tid=unsafe{GetCurrentThreadId()};
-                eprintln!("WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes=2 single_bidirectional_worker=1 rx_tid={tid} tx_tid={tid}");
+                eprintln!("WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes={} single_bidirectional_worker=1 rx_tid={tid} tx_tid={tid}",cfg.lanes);
             }
             let rc=tx_loop(cfg,tx_lanes,tx_group,tx_outer,tun_rx,senders,
                 Arc::clone(&tx_stop),tx_notify,Arc::clone(&tx_counters),

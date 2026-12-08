@@ -21,6 +21,8 @@ plan028_owned_switch=os.environ.get('WBD_PLAN028_WSL_OWNED_SWITCH','0')=='1'
 timed_rotation=os.environ.get("WBD_XDP_WINDOWS_ROTATION")=="1"
 game2_fixed6_manual_lease=mode=="game2-fec" and os.environ.get("WBD_WL_GAME2_FIXED6_MANUAL_LEASE")=="1"
 game2_native_origin_tcp=game2_fixed6_manual_lease and os.environ.get("WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP")=="1"
+game4_native_origin_tcp=mode=="game4-fec" and not timed_rotation and os.environ.get("WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP")=="1"
+native_game_origin_tcp=game2_native_origin_tcp or game4_native_origin_tcp
 rotation_report=None
 game_tcp_owned_routes=[]
 plan028_owned_mtu_only=os.environ.get('WBD_PLAN028_WSL_OWNED_MTU_ONLY','0')=='1'
@@ -609,7 +611,7 @@ try:
   cfg_local.unlink()
   linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
  else:
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface eth0 --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_fixed6_manual_lease) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface eth0 --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_fixed6_manual_lease or game4_native_origin_tcp) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
  s=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--","sh",unix(linux)],stdout=log,stderr=subprocess.STDOUT)
  if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case:
@@ -1938,7 +1940,7 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
    report["windows_timed_rotation"]=rotation_report
   finally:
    print(rotation_netem("cleanup"),flush=True)
- elif p029_direct or p029b_b4 or p029b_game_case or game2_native_origin_tcp:
+ elif p029_direct or p029b_b4 or p029b_game_case or native_game_origin_tcp:
   # H2159: Game2/4 original kernel Windows->Linux TCP+echo is REQUIRED
   # for all five source-locked business policies. The old Linux-initiated
   # Windows inbound TCP comparator is a separate PLAN028 capability;
@@ -1951,9 +1953,9 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
   ltlog=(out/"linux-tcp-app.log").open("w");logs.append(ltlog)
   wtlog=(out/"windows-tcp-app.log").open("w");logs.append(wtlog)
   tls_prefix=["tls-startup"] if p029b_game_padding=="tls" else []
-  if game2_native_origin_tcp:
-   if linux_app4!="10.66.0.1":raise RuntimeError("native Game2 origin fixture not on the owned Linux .1 endpoint")
-   arm="w1q" if os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q" else "dual"
+  if native_game_origin_tcp:
+   if linux_app4!="10.66.0.1":raise RuntimeError("native Game origin fixture not on the owned Linux .1 endpoint")
+   arm="w1q" if os.environ.get("WBD_M0_ARCH_WIN_GAME") in ("w1q","w1q-game4") else "dual"
    origin_case=arm+"-"+secrets.token_hex(12)
    tls_prefix=["game2-native-origin",origin_case]
   lt=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--",
@@ -1983,9 +1985,9 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
           tcp["windows"]["local"]=="10.66.0.2" and
           tcp["windows"]["remote"]==linux_app4 and
           tcp["linux"]["received_bytes"]>0 and
-          tcp["linux"]["client_ip"]==("10.66.0.1" if game2_native_origin_tcp else "10.66.0.2")):
+          tcp["linux"]["client_ip"]==("10.66.0.1" if native_game_origin_tcp else "10.66.0.2")):
    raise RuntimeError("real Windows app Tunnel TCP guest receipt mismatched")
-  if game2_native_origin_tcp:
+  if native_game_origin_tcp:
    win,guest=tcp["windows"],tcp["linux"]
    request=("WBD-PLAN029-H1762-WINDOWS-TUNNEL-TCP-"+origin_case).encode("ascii")
    reply=request+b"-reply"
@@ -1995,9 +1997,9 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
            win["tx_sha256"]==guest["rx_sha256"]==hashlib.sha256(request).hexdigest() and
            win["rx_sha256"]==guest["tx_sha256"]==hashlib.sha256(reply).hexdigest() and
            win["rx_eof"] and guest["rx_eof"]):
-    raise RuntimeError("exact Game2 owned origin request/reply/EOF receipt mismatch")
+    raise RuntimeError("exact Game owned origin request/reply/EOF receipt mismatch")
   report["actual_kernel_tcp"]=tcp
-  report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if game2_native_origin_tcp else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
+  report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if native_game_origin_tcp else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
  else:
   tcpapp=out/"tcp-functional.py"
   tcpapp.write_text(r"""import json,socket,sys,threading,time
@@ -3084,18 +3086,18 @@ print(json.dumps(result),flush=True)
   "V4_PUBLIC_SHARED_TUN_STOP generation=" if p030_managed else
   "V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation) else
   "V4_PUBLIC_NATIVE_STOP_DRAINED role=server")
- if game2_native_origin_tcp:
+ if native_game_origin_tcp:
   stop_marker="V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close remaining_flows=0"
  server_stop_text=(out/"server.log").read_text()
  if s.returncode or stop_marker not in server_stop_text:raise RuntimeError("Linux original Rust Stop missing; exit="+str(s.returncode)+" expected="+stop_marker)
- if game2_native_origin_tcp:
+ if native_game_origin_tcp:
   owner_start=re.findall(r"\bWBD_DUAL_RUST_TCP_OWNER_START generation=([1-9]\d*) server=true mtu=\d+ carrier=game(?:\s|$)",server_stop_text)
   owner_stop=re.findall(r"\bWBD_DUAL_RUST_TCP_OWNER_STOP generation=([1-9]\d*) flows_and_sockets_dropped=\d+ carrier=game(?:\s|$)",server_stop_text)
   if (len(owner_start)!=1 or owner_stop!=owner_start or
       not re.search(r"\bV4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close remaining_flows=0(?:\s|$)",server_stop_text) or
       not re.search(r"\bV4_PUBLIC_SHARED_TUN_STOP generation=[1-9]\d*[^\r\n]*\breader_joined=1(?:\s|$)",server_stop_text) or
       not re.search(r"\bV4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1(?:\s|$)",server_stop_text)):
-   raise RuntimeError("Linux Game2 owned native generation, shared TUN or masquerade Stop receipt missing")
+   raise RuntimeError("Linux Game owned native generation, shared TUN or masquerade Stop receipt missing")
  if p030_managed and ("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close remaining_flows=0" not in server_stop_text or not re.search(r"V4_PUBLIC_SHARED_TUN_STOP generation=[^\n]*reader_joined=1",server_stop_text) or "V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1" not in server_stop_text):
   raise RuntimeError("Linux managed native Stop receipts missing")
  if game_download_bbr:
