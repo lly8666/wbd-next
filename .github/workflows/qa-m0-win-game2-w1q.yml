@@ -22,6 +22,7 @@ jobs:
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
       WBD_XDP_WINDOWS_ROTATION: '0'
       WBD_WL_GAME2_FIXED6_MANUAL_LEASE: '1'
+      WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP: '1'
       WBD_WL_PUBLIC_MODES: game2-fec
       WBD_WL_V2_SCENARIO: scenarios/plan027-b-game2-fec6-cold-minimum-1m-25ms-loss0-10s.json
       LINUX_BINARY_SRC: dbac3587406dab85eb9d555ed943fcdc9203998a
@@ -249,9 +250,10 @@ jobs:
                 $report.windows_cli_sha256 -eq (Get-FileHash result/wl-public/wbd-client-embedded.exe).Hash.ToLowerInvariant() -and
                 $report.linux_server_sha256 -eq (Get-FileHash linux-product/wbd-v4-server).Hash.ToLowerInvariant())
               if(-not $sameBuild -or $report.mode_public -ne 'PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game2-fec' -or
-                $report.app_duplex -ne 'PASS_ACTUAL_TWO_OS_KERNEL_UDP' -or $report.tcp_duplex -ne 'PASS_ACTUAL_TWO_OS_KERNEL_TCP' -or
+                $report.app_duplex -ne 'PASS_ACTUAL_TWO_OS_KERNEL_UDP' -or $report.tcp_duplex -ne 'PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP' -or
                 $report.stop -ne 'PASS_BOTH_OWNED' -or $report.WL_V2.owned_stop -ne 'PASS_BOTH_OWNED' -or
                 $log -notmatch $carrier -or $log -notmatch $ready -or $log -notmatch 'WBD_WINDOWS_GAME_NATIVE_APPLIED lanes=2 fec=7 tls=1 rust=1' -or
+                $log -notmatch '(?m)^WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode=game2 auto_lease=false lease=10\.66\.0\.2/32 ' -or
                 $server -notmatch 'V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=2 mode=fixed profile=6' -or
                 $log -match 'WBD_WINDOWS_TIMER_ROTATION_DUE'){
                 throw "Game2 Fixed6 $arm identity/carrier/profile/traffic/Stop mismatch"

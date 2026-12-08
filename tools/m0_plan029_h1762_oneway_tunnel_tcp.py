@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """H1762: real non-CN Windows -> Linux TUN TCP, scoped separately from 028 inbound."""
-import json,socket,sys,time
+import hashlib,json,socket,sys,time
 role,local,remote=sys.argv[1:4]
 # Only the explicit Game-padding signed native scene adds a TLS-record-shaped
 # application prefix. This is real kernel TCP, not a claimed TLS handshake.
 extra=sys.argv[4:]
-if extra not in ([],["tls-startup"]):
+native_origin=len(extra)==2 and extra[0]=="game2-native-origin"
+if not native_origin and extra not in ([],["tls-startup"]):
     raise RuntimeError("invalid signed TCP scenario selector")
 if role not in ("server","client") or local==remote:
     raise RuntimeError("invalid physical TUN TCP role")
 marker=b"WBD-PLAN029-H1762-WINDOWS-TUNNEL-TCP"
-if extra:
+if native_origin:
+    marker+=b"-"+extra[1].encode("ascii")
+elif extra:
     marker=bytes([22,3,3,0,len(marker)])+marker
-proof={"role":role,"local":local,"remote":remote,"tls_record_prefix":bool(extra)}
+proof={"role":role,"local":local,"remote":remote,"tls_record_prefix":extra==["tls-startup"]}
 if role=="server":
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener:
         listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
@@ -21,7 +24,8 @@ if role=="server":
         accepted,peer=listener.accept()
         with accepted:
             accepted.settimeout(8)
-            if peer[0]!=remote:raise RuntimeError("foreign real TUN TCP source")
+            expected_peer="10.66.0.1" if native_origin else remote
+            if peer[0]!=expected_peer:raise RuntimeError(f"foreign real TUN TCP source: accepted={peer!r} expected_ip={expected_peer!r}" if native_origin else "foreign real TUN TCP source")
             payload=b""
             while len(payload)<len(marker):
                 chunk=accepted.recv(4096)
@@ -29,10 +33,14 @@ if role=="server":
                 payload+=chunk
             if payload!=marker or accepted.recv(1)!=b"":
                 raise RuntimeError("real Linux TUN TCP request/FIN mismatch")
-            accepted.sendall(marker+b"-reply")
+            reply=marker+b"-reply"
+            accepted.sendall(reply)
             accepted.shutdown(socket.SHUT_WR)
             proof["received_bytes"]=len(payload)
             proof["client_ip"]=peer[0]
+            if native_origin:
+                proof.update(origin_case=extra[1],accepted_peer=peer,rx_eof=True,
+                             rx_sha256=hashlib.sha256(payload).hexdigest(),tx_sha256=hashlib.sha256(reply).hexdigest())
 else:
     first=None
     deadline=time.monotonic()+23
@@ -54,6 +62,9 @@ else:
                     raise RuntimeError("Windows TUN TCP echo/FIN mismatch")
                 proof["echo_bytes"]=len(reply)
                 proof["client_echo"]=True
+                if native_origin:
+                    proof.update(origin_case=extra[1],dial_local=client.getsockname(),dial_peer=client.getpeername(),rx_eof=True,
+                                 tx_sha256=hashlib.sha256(marker).hexdigest(),rx_sha256=hashlib.sha256(reply).hexdigest())
             break
         except (OSError,TimeoutError) as exc:
             first=first or str(exc)

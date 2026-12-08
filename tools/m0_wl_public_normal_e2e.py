@@ -20,6 +20,7 @@ native_outer=native_outer_choice(os.environ.get('WBD_WL_NATIVE_OUTER_MTU_REQUEST
 plan028_owned_switch=os.environ.get('WBD_PLAN028_WSL_OWNED_SWITCH','0')=='1'
 timed_rotation=os.environ.get("WBD_XDP_WINDOWS_ROTATION")=="1"
 game2_fixed6_manual_lease=mode=="game2-fec" and os.environ.get("WBD_WL_GAME2_FIXED6_MANUAL_LEASE")=="1"
+game2_native_origin_tcp=game2_fixed6_manual_lease and os.environ.get("WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP")=="1"
 rotation_report=None
 game_tcp_owned_routes=[]
 plan028_owned_mtu_only=os.environ.get('WBD_PLAN028_WSL_OWNED_MTU_ONLY','0')=='1'
@@ -1925,7 +1926,7 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
    report["windows_timed_rotation"]=rotation_report
   finally:
    print(rotation_netem("cleanup"),flush=True)
- elif p029_direct or p029b_b4 or p029b_game_case:
+ elif p029_direct or p029b_b4 or p029b_game_case or game2_native_origin_tcp:
   # H2159: Game2/4 original kernel Windows->Linux TCP+echo is REQUIRED
   # for all five source-locked business policies. The old Linux-initiated
   # Windows inbound TCP comparator is a separate PLAN028 capability;
@@ -1938,6 +1939,11 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
   ltlog=(out/"linux-tcp-app.log").open("w");logs.append(ltlog)
   wtlog=(out/"windows-tcp-app.log").open("w");logs.append(wtlog)
   tls_prefix=["tls-startup"] if p029b_game_padding=="tls" else []
+  if game2_native_origin_tcp:
+   if linux_app4!="10.66.0.1":raise RuntimeError("native Game2 origin fixture not on the owned Linux .1 endpoint")
+   arm="w1q" if os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q" else "dual"
+   origin_case=arm+"-"+secrets.token_hex(12)
+   tls_prefix=["game2-native-origin",origin_case]
   lt=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--",
       "python3","-u",unix(app),"server",linux_app4,"10.66.0.2",*tls_prefix],
       stdout=ltlog,stderr=subprocess.STDOUT)
@@ -1965,10 +1971,21 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
           tcp["windows"]["local"]=="10.66.0.2" and
           tcp["windows"]["remote"]==linux_app4 and
           tcp["linux"]["received_bytes"]>0 and
-          tcp["linux"]["client_ip"]=="10.66.0.2"):
+          tcp["linux"]["client_ip"]==("10.66.0.1" if game2_native_origin_tcp else "10.66.0.2")):
    raise RuntimeError("real Windows app Tunnel TCP guest receipt mismatched")
+  if game2_native_origin_tcp:
+   win,guest=tcp["windows"],tcp["linux"]
+   request=("WBD-PLAN029-H1762-WINDOWS-TUNNEL-TCP-"+origin_case).encode("ascii")
+   reply=request+b"-reply"
+   if not (win["dial_local"][0]=="10.66.0.2" and win["dial_peer"]==["10.66.0.1",45902] and
+           guest["accepted_peer"][0]=="10.66.0.1" and win["origin_case"]==guest["origin_case"]==origin_case and
+           guest["received_bytes"]==len(request) and win["echo_bytes"]==len(reply) and
+           win["tx_sha256"]==guest["rx_sha256"]==hashlib.sha256(request).hexdigest() and
+           win["rx_sha256"]==guest["tx_sha256"]==hashlib.sha256(reply).hexdigest() and
+           win["rx_eof"] and guest["rx_eof"]):
+    raise RuntimeError("exact Game2 owned origin request/reply/EOF receipt mismatch")
   report["actual_kernel_tcp"]=tcp
-  report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
+  report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if game2_native_origin_tcp else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
  else:
   tcpapp=out/"tcp-functional.py"
   tcpapp.write_text(r"""import json,socket,sys,threading,time
