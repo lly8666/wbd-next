@@ -324,11 +324,14 @@ routed_off=routed_game2_off or routed_game4_off
 routed_game=routed_game2 or routed_game4
 paired_ge20=os.environ.get("WBD_WL_GAME_GE20_PAIRED")=="1"
 mixed_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_MIXED")=="1"
+mixed_game2_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_MIXED")=="1"
+mixed_routed_ge20=mixed_game4_ge20 or mixed_game2_ge20
 udp_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UDP_UP")=="1"
 if udp_game4_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or mixed_game4_ge20):
  raise RuntimeError("Game4 UDP up requires the exclusive routed Fixed6 GE20 arm")
-if mixed_game4_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20):
- raise RuntimeError("Game4 mixed requires the single routed Fixed6 GE20 arm")
+if mixed_routed_ge20 and (routed_off or paired_ge20 or routed_game2_up or udp_game4_ge20 or mixed_game4_ge20==mixed_game2_ge20 or
+                          mixed_game4_ge20!=routed_game4 or mixed_game2_ge20!=routed_game2):
+ raise RuntimeError("mixed requires one routed Fixed6 GE20 downlink arm")
 routed_owner=routed_topology=None
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
@@ -523,7 +526,7 @@ try:
   else:
    expected_linux="40984f4e7817dea685754cd7d50b6f23fe27f1b8" if paired_ge20 else "9bab9a8d7e3eee782014d96f795569f03f836235"
    scope=(mode==("game2" if routed_game2_off else "game2-fec") and game2_native_origin_tcp and
-          (not (paired_ge20 or routed_game2_up) or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q") and
+          (not (paired_ge20 or routed_game2_up or mixed_game2_ge20) or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q") and
           os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1" and
           os.environ.get("WBD_WL_GAME2_L4_BULK_DIR")==("up" if routed_game2_up else "down") and
           os.environ["LINUX_BINARY_SRC"]==expected_linux)
@@ -1736,7 +1739,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  report["actual_kernel_udp"]=real
  report["app_duplex"]="PASS_ACTUAL_TWO_OS_KERNEL_UDP"
  report["initial_smoke"]="PASS_REAL_TWO_OS_UDP_BEFORE_MEASUREMENT"
- if routed_off or routed_game4 or paired_ge20 or routed_game2_up:report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_ONLY"
+ if routed_off or routed_game4 or paired_ge20 or routed_game2_up or mixed_game2_ge20:report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_ONLY"
 
  if p029b_game_policy=="lan":
   # Original Windows Wintun sends an ACTUAL IPv4 UDP socket to Linux
@@ -2130,10 +2133,10 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     raise RuntimeError(f"actual Linux {game_mode} COPY owner not active before bulk")
    bulk_case=origin_case+"-"+bulk_dir
    bulk_args=["game2-native-origin",bulk_case,"bulk-"+bulk_dir]
-   mixed_gate=(out/("game4-mixed-"+bulk_case+".go")).resolve() if mixed_game4_ge20 else None
+   mixed_gate=(out/(game_mode+"-mixed-"+bulk_case+".go")).resolve() if mixed_routed_ge20 else None
    linux_bulk_args=bulk_args+(["mixed-down",unix(mixed_gate)] if mixed_gate else [])
    win_bulk_args=bulk_args+(["mixed-down",str(mixed_gate)] if mixed_gate else [])
-   if mixed_gate:report["game4_mixed_down"]={"status":"NOT_MEASURED"}
+   if mixed_gate:report[game_mode+"_mixed_down"]={"status":"NOT_MEASURED"}
    udp_gate=(out/"game4-udp-up.go").resolve() if udp_game4_ge20 else None
    if udp_gate:
     report["game4_udp_up"]={"status":"NOT_MEASURED"}
@@ -2213,7 +2216,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       print("GAME4_UDP_UP_GE20_APPLIED both_egresses=four_lanes_armed",flush=True)
      elif mixed_gate:
       with mixed_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
-      print("H1762_MIXED_GE20_APPLIED both_egresses=four_lanes_armed",flush=True)
+      print("H1762_MIXED_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
      else:
       wt=subprocess.Popen(win_cmd,stdout=wf,stderr=subprocess.STDOUT)
      if wt.wait(timeout=74 if udp_gate else 65 if mixed_gate else 45)!=0 or lt.wait(timeout=19 if udp_gate else 5)!=0:
@@ -2329,8 +2332,8 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
              b["tcp_window_received"]>0 and b["tcp_window_received"]+b["tail_received"]==b["received"] and
              b["rx_only_interarrival_samples"]==b["tcp_window_received"]-1 and b["rx_only_interarrival_p99_ms"] is not None and
              b["socket_drops"] is None and rx["steady_rx_bytes"]>0 and together>=10):
-      raise RuntimeError("Game4 mixed NOT_MEASURED: real 25M overlap or UDP sequence receipt missing")
-     report["game4_mixed_down"]={"status":"MEASURED_EXACT_MIXED","offered_mbps":a["offer_mbps"],
+      raise RuntimeError(f"{game_mode} mixed NOT_MEASURED: real 25M overlap or UDP sequence receipt missing")
+     report[game_mode+"_mixed_down"]={"status":"MEASURED_EXACT_MIXED","offered_mbps":a["offer_mbps"],
        "offer_window_offset_s":[offset,offset+a["elapsed_s"]],"offered_duration_s":a["elapsed_s"],
        "sent":a["sent"],"received":b["received"],"missing":a["sent"]-b["received"],
        "rx_in_tcp_window":b["tcp_window_received"],"rx_in_tcp_steady":b["tcp_steady_received"],
@@ -2338,7 +2341,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        "same_windows_rx_seconds_of_15":together,"tcp_max_no_rx_s":rx["mixed_tcp_max_no_rx_s"],
        "rx_only_interarrival_p99_ms":b["rx_only_interarrival_p99_ms"],
        "rx_only_interarrival_samples":b["rx_only_interarrival_samples"]}
-     report["game4_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_AND_MEASURED_MIXED"
+     report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_AND_MEASURED_MIXED"
  else:
   tcpapp=out/"tcp-functional.py"
   tcpapp.write_text(r"""import json,socket,sys,threading,time
