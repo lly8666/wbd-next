@@ -466,14 +466,14 @@ impl Drop for XskTx{
         eprintln!("WBD_M0_ARCH_L4_STOP published={} completed={} full={} kicks={} pending={}",self.published,self.completed,self.full,self.kicks,self.pending());
     }
 }
-/// The fixed-peer Game2 owner's single AF_XDP COPY ring. Each original
+/// The fixed-peer Game owner's single AF_XDP COPY ring. Each original
 /// lane's RAW handle still validates its outgoing frames.
-pub struct Game2CopyTx {
+pub struct GameCopyTx {
     generation:u32,
     ifindex:u32,
     xsk:Mutex<XskTx>,
 }
-impl Game2CopyTx {
+impl GameCopyTx {
     pub fn open(ifname:&str,ifindex:u32,generation:u32,mac:&str,peer:Ipv4Addr)
         ->Result<Self,RawTxError>{
         Ok(Self{generation,ifindex,xsk:Mutex::new(XskTx::open(ifindex,ifname,mac,peer)?)})
@@ -1337,8 +1337,8 @@ impl ScopedRawIpv4Tx {
     )->KernelSendReport{
         self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true,false,None)
     }
-    pub fn send_game2_copy_multimsg<H:FrozenRecordHandle>(
-        &self,copy:&Game2CopyTx,generation:u32,records:&[H],
+    pub fn send_game_copy_multimsg<H:FrozenRecordHandle>(
+        &self,copy:&GameCopyTx,generation:u32,records:&[H],
         tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
     )->KernelSendReport{
         if copy.generation!=generation||copy.ifindex!=self.ifindex{
@@ -1349,7 +1349,7 @@ impl ScopedRawIpv4Tx {
     fn send_kernel_multimsg_scoped<H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,game:bool,fec:bool,
-        game_copy:Option<&Game2CopyTx>,
+        game_copy:Option<&GameCopyTx>,
     )->KernelSendReport {
         if generation!=self.generation {
             return raw_batch_failure(0,RawTxError::InvalidScope)

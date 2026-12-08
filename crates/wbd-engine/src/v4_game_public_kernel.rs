@@ -28,7 +28,7 @@ use crate::v4_presentation_ack::{NativePresentationAck,presentation_game_ack_due
 use crate::memory::{Arena,FrozenRecord};
 use wbd_types::{MonoNs,RecordPn,SeqOffset,LaneKey,TunnelKey,LogicalPacketId};
 use wbd_types::buffer_contract::{FrozenMetadata,UniqueSealable,FrozenRecordHandle};
-use wbd_platform::linux_raw_carrier::{Game2CopyTx,ScopedRawIpv4Tx,ScopedRawIpv4Rx};
+use wbd_platform::linux_raw_carrier::{GameCopyTx,ScopedRawIpv4Tx,ScopedRawIpv4Rx};
 use wbd_platform::linux_batch::KernelSendSignal;
 use wbd_platform::linux_tun_sink::ScopedTunSink;
 use wbd_platform::ipv4_tcp::{Ipv4Tuple,PacketPersona,Presentation,SackRange32};
@@ -103,7 +103,7 @@ pub(crate) struct GameKernelOwner{
     stop:Arc<AtomicBool>,threads:Vec<JoinHandle<()>>,
     tun:Arc<ScopedTunSink>,
     tx:Vec<Arc<ScopedRawIpv4Tx>>,rx:Vec<Arc<ScopedRawIpv4Rx>>,
-    game_copy:Option<Arc<Game2CopyTx>>,
+    game_copy:Option<Arc<GameCopyTx>>,
     copied:Arc<AtomicU64>,delivered:Arc<AtomicU64>,rejected:Arc<AtomicU64>,
     padded_copied_records:Arc<AtomicU64>,padded_copied_bytes:Arc<AtomicU64>,
     raw_received:Arc<AtomicU64>,rx_reject:Arc<RxRejectReasons>,
@@ -195,9 +195,17 @@ impl GameKernelOwner{
             tun_name.len()>15||seqs.contains(&0){return Err(())}
         let game_copy_config=if let Some(mac)=std::env::var_os("WBD_M0_ARCH_GAME_XSK_NEXT_HOP"){
             let mac=mac.into_string().map_err(|_|())?;
+            // The established Game2 request still means exactly two lanes.
+            // A fixed-peer Game4 group must explicitly ask for four.
+            let copy_lanes=match std::env::var("WBD_M0_ARCH_GAME_XSK_LANES"){
+                Err(std::env::VarError::NotPresent)=>2,
+                Ok(value) if value=="2"=>2,
+                Ok(value) if value=="4"=>4,
+                _=>return Err(()),
+            };
             let peer:std::net::Ipv4Addr=std::env::var("WBD_M0_ARCH_GAME_XSK_PEER")
                 .ok().and_then(|s|s.parse().ok()).ok_or(())?;
-            if n!=2||flows.iter().any(|f|std::net::Ipv4Addr::from(
+            if n!=copy_lanes||flows.iter().any(|f|std::net::Ipv4Addr::from(
                 if server{f.client_ip}else{f.server_ip})!=peer)||
                 std::env::var_os("WBD_M0_ARCH_XSK_NEXT_HOP").is_some()||
                 std::env::var_os("WBD_M0_ARCH_RING_NEXT_HOP").is_some(){return Err(())}
@@ -245,9 +253,9 @@ impl GameKernelOwner{
                 ifname,ifindex,generation,exact_rx).map_err(|_|())?));
         }
         let game_copy=if let Some((mac,peer))=game_copy_config{
-            let copy=Game2CopyTx::open(ifname,ifindex,generation,&mac,peer).map_err(|_|())?;
-            eprintln!("WBD_M0_ARCH_L4_GAME role={} lanes=2 owner_rings=1 tx_business_only=1",
-                if server{"server"}else{"client"});
+            let copy=GameCopyTx::open(ifname,ifindex,generation,&mac,peer).map_err(|_|())?;
+            eprintln!("WBD_M0_ARCH_L4_GAME role={} lanes={} owner_rings=1 tx_business_only=1",
+                if server{"server"}else{"client"},n);
             Some(Arc::new(copy))
         }else{None};
         let tx_game_copy=game_copy.clone();
@@ -663,7 +671,7 @@ impl GameKernelOwner{
                             // chosen carrier's definite prefix earns credit.
                             let submit_at=Instant::now();
                             let report=match &tx_game_copy{
-                                Some(copy)=>item.raw.send_game2_copy_multimsg(copy,generation,
+                                Some(copy)=>item.raw.send_game_copy_multimsg(copy,generation,
                                     records.as_slice(),tuple,presentations.as_slice()),
                                 None=>item.raw.send_game_multimsg(generation,
                                     records.as_slice(),tuple,presentations.as_slice()),

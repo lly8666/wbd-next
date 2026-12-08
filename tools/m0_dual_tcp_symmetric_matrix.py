@@ -95,10 +95,12 @@ def main():
     from m0_dual_tcp_lane_stress_udp import pair as stress_udp_pair
     from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE, RATE as UDP_RATE
     final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
-    game_copy_trial=os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
+    game4_copy_trial=os.environ.get("DUAL_MATRIX_GAME4_COPY_AB")=="1"
+    game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
+    game_copy_lanes=4 if game4_copy_trial else 2
     if game_copy_trial:
-        assert platform and os.uname().machine=="x86_64" and mode=="game2fixed" and final_workload=="mixed"
-        assert (direction,loss) in (("up",0),("down",10))
+        assert platform and os.uname().machine=="x86_64" and mode==f"game{game_copy_lanes}fixed" and final_workload=="mixed"
+        assert (direction,loss) in ((("down",10),) if game4_copy_trial else (("up",0),("down",10)))
     final_udp_owner_diag=os.environ.get("DUAL_MATRIX_FINAL_UDP_OWNER_DIAG")=="1"
     final_udp=final_workload in ("udp","mixed")
     game_tx_steady=os.environ.get("DUAL_MATRIX_GAME_TX_STEADY")=="1"
@@ -465,6 +467,7 @@ def main():
                     mac=json.loads(h.ns(h.R,"ip","-j","link","show","dev",dev))[0]["address"]
                     row["ring_route"]={"role":game_sender,"route":route,"next_hop_mac":mac}
                     sender_env.extend(["WBD_M0_ARCH_GAME_XSK_NEXT_HOP="+mac,"WBD_M0_ARCH_GAME_XSK_PEER="+peer])
+                    if game4_copy_trial:sender_env.append("WBD_M0_ARCH_GAME_XSK_LANES=4")
                 if final_udp_owner_diag:server_env.append("WBD_PLAN028_EXTERNAL_STAGE_DIAG=1")
                 base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460"]
                 common=[*base_common,*flags]
@@ -837,7 +840,7 @@ def main():
                                 opened=[x for x in markers if "WBD_M0_ARCH_L4 " in x]
                                 owners=[x for x in markers if "WBD_M0_ARCH_L4_GAME " in x]
                                 assert len(opened)==len(owners)==len(stops)==1 and "slots=256 " in opened[0],markers
-                                assert f"role={game_sender} lanes=2 owner_rings=1 tx_business_only=1" in owners[0],markers
+                                assert f"role={game_sender} lanes={game_copy_lanes} owner_rings=1 tx_business_only=1" in owners[0],markers
                             if final_workload:row.setdefault("copy_published",{})[role]=published
                         else:
                             assert any("tpacket=2" in x for x in markers),markers
@@ -846,7 +849,7 @@ def main():
                         lanes=[{k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",x)}
                                for x in log.splitlines() if x.startswith("WBD_M0_GAME_TX_LANE_SAMPLE ")]
                         row[f"{role}_game_tx_lanes"]=lanes
-                        assert sorted(x["lane"] for x in lanes)==[1,2],lanes
+                        assert sorted(x["lane"] for x in lanes)==list(range(1,game_copy_lanes+1)),lanes
                         assert all(x["copied"]>0 and 0<x["first_submit_ns"]<x["last_submit_ns"] for x in lanes),lanes
                         if game_copy:assert sum(x["copied"] for x in lanes)==row["copy_published"][role],lanes
                     if downlink_cipher and role=="server":
