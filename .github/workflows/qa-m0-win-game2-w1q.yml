@@ -1,5 +1,5 @@
 name: M0 Windows Game2 Fixed6 W1Q same-host
-run-name: "M0 Windows Game${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && '4' || '2' }} ${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]')) && 'OFF' || 'Fixed6' }} W1Q same-host${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]')) && ' + Linux L4 COPY RTT400 GE0' || (contains(github.event.head_commit.message, '[native-win-game4-copy]') && contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]')) && ' + Linux L4 COPY RTT400 GE20' || contains(github.event.head_commit.message, '[native-win-game4-copy]') && ' + Linux L4 COPY' || '' }} | ${{ github.sha }}"
+run-name: "M0 Windows ${{ (contains(github.event.head_commit.message, '[native-win-game4-copy]') && contains(github.event.head_commit.message, '[native-win-game-routed-ge20-pair]')) && 'Game2 vs Game4' || ((contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && 'Game4' || 'Game2') }} ${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]')) && 'OFF' || 'Fixed6' }} W1Q same-host${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]')) && ' + Linux L4 COPY RTT400 GE0' || (contains(github.event.head_commit.message, '[native-win-game4-copy]') && (contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]') || contains(github.event.head_commit.message, '[native-win-game-routed-ge20-pair]'))) && ' + Linux L4 COPY RTT400 GE20' || contains(github.event.head_commit.message, '[native-win-game4-copy]') && ' + Linux L4 COPY' || '' }} | ${{ github.sha }}"
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -31,10 +31,11 @@ jobs:
       WBD_WL_GAME2_LINUX_COPY: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '1' || '0' }}
       WBD_WL_GAME2_ROUTED_GE20: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]') && '1' || '0' }}
       WBD_WL_GAME2_ROUTED_OFF_GE0: ${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]')) && '1' || '0' }}
-      WBD_WL_GAME4_ROUTED_GE20: ${{ (contains(github.event.head_commit.message, '[native-win-game4-copy]') && contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]')) && '1' || '0' }}
-      WIN_PRODUCT_SOURCE: ${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]')) && 'd1bd7c4d747e269799c928a08ec558b6290a25fa' || ((contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]')) || (contains(github.event.head_commit.message, '[native-win-game4-copy]') && contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]'))) && '3a015f9133b80641c13d46c15152012f4b2cfc4c' || github.sha }}
+      WBD_WL_GAME4_ROUTED_GE20: ${{ (contains(github.event.head_commit.message, '[native-win-game4-copy]') && (contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]') || contains(github.event.head_commit.message, '[native-win-game-routed-ge20-pair]'))) && '1' || '0' }}
+      WBD_WL_GAME_GE20_PAIRED: ${{ (contains(github.event.head_commit.message, '[native-win-game4-copy]') && contains(github.event.head_commit.message, '[native-win-game-routed-ge20-pair]')) && '1' || '0' }}
+      WIN_PRODUCT_SOURCE: ${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]')) && 'd1bd7c4d747e269799c928a08ec558b6290a25fa' || ((contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]')) || (contains(github.event.head_commit.message, '[native-win-game4-copy]') && (contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]') || contains(github.event.head_commit.message, '[native-win-game-routed-ge20-pair]')))) && '3a015f9133b80641c13d46c15152012f4b2cfc4c' || github.sha }}
       WBD_WL_GAME2_L4_BULK_DIR: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && ((contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]') || (contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]'))) && 'down' || contains(github.event.head_commit.message, '[native-win-game2-l4-up]') && 'up' || contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && 'down' || '') || '' }}
-      WBD_WL_GAME4_L4_BULK_DIR: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && (contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]') && 'down' || contains(github.event.head_commit.message, '[native-win-game4-l4-up]') && 'up' || contains(github.event.head_commit.message, '[native-win-game4-l4-down]') && 'down' || '') || '' }}
+      WBD_WL_GAME4_L4_BULK_DIR: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && ((contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]') || contains(github.event.head_commit.message, '[native-win-game-routed-ge20-pair]')) && 'down' || contains(github.event.head_commit.message, '[native-win-game4-l4-up]') && 'up' || contains(github.event.head_commit.message, '[native-win-game4-l4-down]') && 'down' || '') || '' }}
       WBD_WL_GAME4_LINUX_COPY: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && '1' || '0' }}
       WIN_VALIDATED_SOURCE: ${{ (contains(github.event.head_commit.message, '[native-win-game4-copy]') || (contains(github.event.head_commit.message, '[native-win-game2-copy]') && (contains(github.event.head_commit.message, '[native-win-game2-l4-up]') || contains(github.event.head_commit.message, '[native-win-game2-l4-down]')))) && '3a015f9133b80641c13d46c15152012f4b2cfc4c' || '0ab10d47d500a61b53cb66094fa216fc5a6259fe' }}
       LINUX_COPY_ARTIFACT_DIGEST: ${{ contains(github.event.head_commit.message, '[native-win-game4-copy]') && 'sha256:63b353b858555c78e7cbba5e20c739200bb083bd8697ef5dcbfbf5f43c0506a7' || 'sha256:c370392eaf9e6f3fce5e90c2a741d0249b921243d89efd10187ed70b3c3b9eed' }}
@@ -254,7 +255,9 @@ jobs:
           $hostIP=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex | Where-Object {$_.IPAddress -notmatch '^169\.254\.'})
           $creator=@(Get-NetFirewallHyperVVMCreator | Where-Object {$_.FriendlyName -eq 'WSL'})
           if($hostIP.Count -ne 1 -or $creator.Count -ne 1){throw 'WSL test endpoints ambiguous'}
+          function Invoke-WbdGameProof {
           $name='WBD-H2476-'+$env:GITHUB_RUN_ID
+          if($env:WBD_WL_GAME_GE20_PAIRED -eq '1'){$name+='-'+$env:WBD_WL_PUBLIC_MODES}
           $rst=$false
           $neighbor=$false
           $routedOff=$env:WBD_WL_GAME2_ROUTED_OFF_GE0 -eq '1'
@@ -476,10 +479,41 @@ jobs:
             Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
             if($rst){& wsl.exe -d Ubuntu -u root -- iptables -D OUTPUT -p tcp --tcp-flags RST RST -m multiport --sports 443,444,445,446 -j DROP}
           }
+          }
+          if($env:WBD_WL_GAME_GE20_PAIRED -eq '1'){
+            $arms=@{}
+            foreach($game in @('game2','game4')){
+              $four=$game -eq 'game4'
+              $env:WBD_WL_PUBLIC_MODES=$game+'-fec'
+              $env:WBD_WL_GAME2_ROUTED_GE20=if($four){'0'}else{'1'}
+              $env:WBD_WL_GAME4_ROUTED_GE20=if($four){'1'}else{'0'}
+              $env:WBD_WL_GAME2_LINUX_COPY=$env:WBD_WL_GAME2_ROUTED_GE20
+              $env:WBD_WL_GAME4_LINUX_COPY=$env:WBD_WL_GAME4_ROUTED_GE20
+              $env:WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP=$env:WBD_WL_GAME4_ROUTED_GE20
+              $env:WBD_WL_GAME2_L4_BULK_DIR=if($four){''}else{'down'}
+              $env:WBD_WL_GAME4_L4_BULK_DIR=if($four){'down'}else{''}
+              Invoke-WbdGameProof
+              $arms[$game]=Get-Content "result/${game}-w1q/w1q/report.json" -Raw | ConvertFrom-Json
+            }
+            $a=$arms.game2; $b=$arms.game4
+            $x=$a.game2_native_down; $y=$b.game4_native_down
+            if($a.windows_cli_sha256 -ne $b.windows_cli_sha256 -or $a.linux_server_sha256 -ne $b.linux_server_sha256 -or
+               $a.product_binary_source -ne $b.product_binary_source -or $a.linux_binary_source -ne $b.linux_binary_source -or
+               $a.linux_game2_copy_underlay.peer -ne $b.linux_game4_copy_underlay.peer -or
+               $a.requested_original_win_mtu -ne $b.requested_original_win_mtu -or
+               $a.runtime_observability.windows_native_owner.fields.effective_payload_mtu -ne $b.runtime_observability.windows_native_owner.fields.effective_payload_mtu -or
+               $x.routed_ge20.paired_cpu_envelope.windows_pid -eq $y.routed_ge20.paired_cpu_envelope.windows_pid -or
+               $x.windows.bulk.window_seconds -ne $y.windows.bulk.window_seconds -or
+               ($x.steady_window_seconds -join ',') -ne ($y.steady_window_seconds -join ',') -or
+               $x.fixture_injected_delay_ms -ne $y.fixture_injected_delay_ms -or $x.fixture_injected_loss_pct -ne $y.fixture_injected_loss_pct){
+              throw 'Game2/Game4 paired inputs or measurement envelope differ'
+            }
+            Write-Output "WIN_GAME_GE20_PAIRED_W1Q_L4_PASS game2_mbps=$($x.rx_mbps) game4_mbps=$($y.rx_mbps) win=$env:WIN_PRODUCT_SOURCE linux=$env:LINUX_BINARY_SRC"
+          }else{Invoke-WbdGameProof}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: win-game${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && '4' || '2' }}-${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game2-w1q-off]')) && 'off' || 'fixed6' }}-${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && (contains(github.event.head_commit.message, '[native-win-game2-copy]') && ((contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]')) && 'w1q-l4-ge0-down' || contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]') && 'w1q-l4-ge20-down' || contains(github.event.head_commit.message, '[native-win-game2-l4-up]') && 'w1q-l4-up' || contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && 'w1q-l4-down' || 'w1q-l4') || ((contains(github.event.head_commit.message, '[native-win-game4-copy]') && contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]')) && 'w1q-l4-ge20-down' || contains(github.event.head_commit.message, '[native-win-game4-l4-up]') && 'w1q-l4-up' || contains(github.event.head_commit.message, '[native-win-game4-l4-down]') && 'w1q-l4-down' || 'w1q-l4')) || ((contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game2-w1q-off]')) && 'w1q' || 'w1q-ab') }}-${{ github.sha }}
+          name: ${{ (contains(github.event.head_commit.message, '[native-win-game4-copy]') && contains(github.event.head_commit.message, '[native-win-game-routed-ge20-pair]')) && 'paired-' || '' }}win-game${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && '4' || '2' }}-${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game2-w1q-off]')) && 'off' || 'fixed6' }}-${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && (contains(github.event.head_commit.message, '[native-win-game2-copy]') && ((contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge0-off-down]')) && 'w1q-l4-ge0-down' || contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]') && 'w1q-l4-ge20-down' || contains(github.event.head_commit.message, '[native-win-game2-l4-up]') && 'w1q-l4-up' || contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && 'w1q-l4-down' || 'w1q-l4') || ((contains(github.event.head_commit.message, '[native-win-game4-copy]') && (contains(github.event.head_commit.message, '[native-win-game4-routed-ge20-down]') || contains(github.event.head_commit.message, '[native-win-game-routed-ge20-pair]'))) && 'w1q-l4-ge20-down' || contains(github.event.head_commit.message, '[native-win-game4-l4-up]') && 'w1q-l4-up' || contains(github.event.head_commit.message, '[native-win-game4-l4-down]') && 'w1q-l4-down' || 'w1q-l4')) || ((contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game2-w1q-off]')) && 'w1q' || 'w1q-ab') }}-${{ github.sha }}
           path: |
             result/game2-w1q/
             result/game4-w1q/

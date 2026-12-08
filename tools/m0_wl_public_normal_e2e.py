@@ -319,6 +319,7 @@ routed_game2_off=os.environ.get("WBD_WL_GAME2_ROUTED_OFF_GE0")=="1"
 routed_game2=routed_game2_off or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"
 routed_game4=os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"
 routed_game=routed_game2 or routed_game4
+paired_ge20=os.environ.get("WBD_WL_GAME_GE20_PAIRED")=="1"
 routed_owner=routed_topology=None
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
@@ -496,6 +497,8 @@ try:
  gui_root=None
  report["windows_cli_sha256"]=hashlib.sha256(cli.read_bytes()).hexdigest()
  report["linux_server_sha256"]=hashlib.sha256((root/"linux-product"/"wbd-v4-server").read_bytes()).hexdigest()
+ if paired_ge20 and (routed_game2_off or routed_game2==routed_game4):
+  raise RuntimeError("one member of the routed Fixed6 Game2/Game4 pair required")
  if routed_game:
   expected_win="d1bd7c4d747e269799c928a08ec558b6290a25fa" if routed_game2_off else "3a015f9133b80641c13d46c15152012f4b2cfc4c"
   if routed_game4:
@@ -504,9 +507,11 @@ try:
           os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1" and os.environ.get("WBD_WL_GAME4_L4_BULK_DIR")=="down" and
           os.environ["LINUX_BINARY_SRC"]=="40984f4e7817dea685754cd7d50b6f23fe27f1b8")
   else:
+   expected_linux="40984f4e7817dea685754cd7d50b6f23fe27f1b8" if paired_ge20 else "9bab9a8d7e3eee782014d96f795569f03f836235"
    scope=(mode==("game2" if routed_game2_off else "game2-fec") and game2_native_origin_tcp and
+          (not paired_ge20 or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q") and
           os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1" and os.environ.get("WBD_WL_GAME2_L4_BULK_DIR")=="down" and
-          os.environ["LINUX_BINARY_SRC"]=="9bab9a8d7e3eee782014d96f795569f03f836235")
+          os.environ["LINUX_BINARY_SRC"]==expected_linux)
   if not (scope and not timed_rotation and os.environ.get("WBD_WL_V2_SCENARIO","")=="" and
           os.environ.get("WIN_PRODUCT_SOURCE")==expected_win and
           not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")):
@@ -618,7 +623,8 @@ try:
   report["linux_"+copy_game+"_copy_underlay"]=underlay
   print("LINUX_"+copy_game.upper()+("_COPY_ROUTED_WAN0 " if routed_game else "_COPY_DIRECT_ETH0 ")+json.dumps(underlay),flush=True)
   game_copy_env=" WBD_M0_ARCH_GAME_XSK_PEER="+host+" WBD_M0_ARCH_GAME_XSK_NEXT_HOP="+mac+" WBD_GAME_TX_SAMPLE=1"
-  if game4_copy:game_copy_env+=" WBD_M0_ARCH_GAME_XSK_LANES=4"
+  if paired_ge20:game_copy_env+=f" WBD_M0_ARCH_GAME_XSK_LANES={lanes}"
+  elif game4_copy:game_copy_env+=" WBD_M0_ARCH_GAME_XSK_LANES=4"
  # H2441: explicit isolated Windows forwarded TCP qualification only.
  h2441_scene=pathlib.Path(os.environ.get("WBD_WL_V2_SCENARIO","")).stem
  h2441=h2441_scene.startswith("h2441-win-")
@@ -1715,7 +1721,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  report["actual_kernel_udp"]=real
  report["app_duplex"]="PASS_ACTUAL_TWO_OS_KERNEL_UDP"
  report["initial_smoke"]="PASS_REAL_TWO_OS_UDP_BEFORE_MEASUREMENT"
- if routed_game2_off or routed_game4:report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_ONLY"
+ if routed_game2_off or routed_game4 or paired_ge20:report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_ONLY"
 
  if p029b_game_policy=="lan":
   # Original Windows Wintun sends an ACTUAL IPv4 UDP socket to Linux
@@ -2153,11 +2159,29 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
                   "-s","64","-c","1","-tt","-l",filt],stdout=fl,stderr=subprocess.STDOUT)
         taps.append((dev,lane,tap_path,tap))
       for dev,lane,path,tap in taps:ready(path,"listening on",tap,6)
+     if paired_ge20:
+      # Bracket the TCP children on the same host domains, no profiling worker.
+      linux_pid=int((out/"linux-server.pid").read_text().strip())
+      ticks_per_sec=int(wsl("getconf","CLK_TCK",timeout=6))
+      def linux_cpu_ticks():
+       tail=wsl("cat",f"/proc/{linux_pid}/stat",timeout=6).rsplit(")",1)[1].split()
+       return [int(tail[i]) for i in (11,12)]  # utime, stime
+      proof["paired_bulk_qdisc_before"]=json.loads(routed_root("snapshot"))
+      linux_cpu_before=linux_cpu_ticks()
+      windows_cpu_begin=time.monotonic()
      wt=subprocess.Popen([sys.executable,str(app),"client","10.66.0.2",linux_app4,*bulk_args],
                          stdout=wf,stderr=subprocess.STDOUT)
      if wt.wait(timeout=45)!=0 or lt.wait(timeout=5)!=0:
       raise RuntimeError(f"{game_mode} bulk endpoint failed: windows="+wp.read_text(errors="replace")[-350:]+
                          " linux="+lp.read_text(errors="replace")[-350:])
+     if paired_ge20:
+      windows_cpu_end=time.monotonic()
+      linux_cpu_after=linux_cpu_ticks()
+      proof["paired_cpu_envelope"]={
+       "scope":"WHOLE_PRODUCT_PROCESSES_TCP_CHILD_START_TO_EOF_NOT_STEADY_THROUGHPUT_WINDOW",
+       "windows_pid":w.pid,"windows_monotonic_s":[windows_cpu_begin,windows_cpu_end],
+       "linux_pid":linux_pid,"linux_user_s":(linux_cpu_after[0]-linux_cpu_before[0])/ticks_per_sec,
+       "linux_kernel_s":(linux_cpu_after[1]-linux_cpu_before[1])/ticks_per_sec}
      if routed_game:
       after=json.loads(routed_root("snapshot"))
       proof["after"]=after
