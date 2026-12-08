@@ -7,7 +7,8 @@ role,local,remote=sys.argv[1:4]
 # Only the explicit Game-padding signed native scene adds a TLS-record-shaped
 # application prefix. This is real kernel TCP, not a claimed TLS handshake.
 extra=sys.argv[4:]
-normal_mixed=len(extra)==5 and extra[0]=="normal-routed-origin" and extra[2:4]==["bulk-down","mixed-down"]
+normal_mixed=len(extra)==5 and extra[0] in ("normal-routed-origin","normal-routed-origin-ge-first") and extra[2:4]==["bulk-down","mixed-down"]
+normal_mixed_ge_first=normal_mixed and extra[0]=="normal-routed-origin-ge-first"
 mixed_gate=pathlib.Path(extra[4]) if (normal_mixed or (len(extra)==5 and extra[0]=="game2-native-origin" and
             extra[2:4] in (["bulk-down","mixed-down"],["bulk-up","mixed-up"]))) else None
 native_origin=(len(extra) in (2,3) and extra[0]=="game2-native-origin" and
@@ -66,7 +67,8 @@ def prepare_mixed_socket(udp):
             raise RuntimeError("mixed UDP locator / actual reply mismatch")
     proof["mixed_udp_socket"]={"local":udp.getsockname(),"peer":udp.getpeername(),
                                 "locator":"PRE_SHAPE_SAME_SOCKET"}
-    print("WBD_NORMAL_MIXED_SOCKETS_READY" if normal_mixed else "H1762_MIXED_SOCKET_READY",flush=True)
+    ready="WBD_NORMAL_MIXED_UDP_LOCATOR_READY" if normal_mixed_ge_first else "WBD_NORMAL_MIXED_SOCKETS_READY" if normal_mixed else "H1762_MIXED_SOCKET_READY"
+    print(ready,flush=True)
     deadline=time.monotonic()+35
     while not mixed_gate.exists() or mixed_gate.read_text(encoding="ascii").strip()!="GE20_APPLIED":
         if time.monotonic()>=deadline:raise TimeoutError("mixed GE20 shape gate not released")
@@ -103,7 +105,9 @@ if role=="server":
         listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         listener.bind((local,tcp_port));listener.listen(1);listener.settimeout(26)
         print("WBD_NORMAL_MIXED_ORIGIN_BOUND" if normal_mixed else "PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",flush=True)
+        if normal_mixed_ge_first:prepare_mixed_socket(udp)
         accepted,peer=listener.accept()
+        if normal_mixed_ge_first:proof["tcp_accepted_unix"]=time.time()
         with accepted:
             accepted.settimeout(8)
             normal_tcp_buffers(accepted)
@@ -121,7 +125,7 @@ if role=="server":
             accepted.sendall(reply)
             if bulk_dir:
                 if accepted.recv(1)!=b"G":raise RuntimeError("bulk start marker mismatch" if normal_mixed else "Game2 downlink start marker mismatch")
-                if normal_mixed:prepare_mixed_socket(udp)
+                if normal_mixed and not normal_mixed_ge_first:prepare_mixed_socket(udp)
                 proof["bulk"]=bulk_exchange(accepted,udp)
             else:
                 accepted.shutdown(socket.SHUT_WR)
@@ -138,10 +142,18 @@ else:
             with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as client, ExitStack() as stack:
                 client.bind((local,0));client.settimeout(3)
                 normal_tcp_buffers(client)
+                if normal_mixed_ge_first:
+                    udp=udp_endpoint(stack)
+                    prepare_mixed_socket(udp)
+                    # The original routed Normal dial budget, only for this shaped connect.
+                    client.settimeout(35)
+                    proof["tcp_connect_budget_s"]=35
+                    proof["tcp_connect_attempt_unix"]=time.time()
                 client.connect((remote,tcp_port))
+                if normal_mixed_ge_first:client.settimeout(3)
                 if client.getsockname()[0]!=local or client.getpeername()!=(remote,tcp_port):
                     raise RuntimeError("Windows real TUN TCP source/peer mismatch")
-                udp=udp_endpoint(stack)
+                if not normal_mixed_ge_first:udp=udp_endpoint(stack)
                 if not normal_mixed:prepare_mixed_socket(udp)
                 echo_start=time.perf_counter_ns() if bulk_dir and not normal_mixed else None
                 client.sendall(marker)
@@ -156,7 +168,7 @@ else:
                 if bulk_dir:
                     if echo_start is not None:proof["marker_echo_rtt_ms"]=(time.perf_counter_ns()-echo_start)/1e6
                     client.sendall(b"G")
-                    if normal_mixed:prepare_mixed_socket(udp)
+                    if normal_mixed and not normal_mixed_ge_first:prepare_mixed_socket(udp)
                     proof["bulk"]=bulk_exchange(client,udp)
                 proof["echo_bytes"]=len(reply)
                 proof["client_echo"]=True

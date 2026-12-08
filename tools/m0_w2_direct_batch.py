@@ -29,6 +29,7 @@ ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
 ROUTED_L4_OFF_GE0=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0")=="1"
 ROUTED_L4_UDP_UP=os.environ.get("WBD_W3_ROUTED_L4_UDP_UP")=="1"
 ROUTED_L4_MIXED_DOWN=os.environ.get("WBD_W3_ROUTED_L4_MIXED_DOWN")=="1"
+ROUTED_L4_MIXED_GE_FIRST=os.environ.get("WBD_W3_ROUTED_L4_MIXED_GE_FIRST")=="1"
 UP_DEV="l4router0" if ROUTED_L4 else "ifbwlm0"
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
@@ -638,10 +639,12 @@ def start_routed_udp_apps(h,root,d,children,*,mixed=False):
     wl,ln=d/("win-"+label+".log"),d/("linux-"+label+".log")
     if mixed:
         tool=root/"tools/m0_plan029_h1762_oneway_tunnel_tcp.py"
-        flags=["normal-routed-origin",token,"bulk-down","mixed-down"]
+        profile="normal-routed-origin-ge-first" if ROUTED_L4_MIXED_GE_FIRST else "normal-routed-origin"
+        flags=[profile,token,"bulk-down","mixed-down"]
         linux_args=["server",TUNNEL,LEASE,*flags,h.wpath(gate)]
         windows_args=["client",LEASE,TUNNEL,*flags,str(gate)]
-        bound,ready="WBD_NORMAL_MIXED_ORIGIN_BOUND","WBD_NORMAL_MIXED_SOCKETS_READY"
+        bound="WBD_NORMAL_MIXED_ORIGIN_BOUND"
+        ready="WBD_NORMAL_MIXED_UDP_LOCATOR_READY" if ROUTED_L4_MIXED_GE_FIRST else "WBD_NORMAL_MIXED_SOCKETS_READY"
     else:
         tool=root/"tools/m0_udp_up_capacity.py"
         linux_args=["routed-receiver",TUNNEL,LEASE,token,h.wpath(gate)]
@@ -725,6 +728,13 @@ def evaluate(row,peers,physical):
         assert not peers
         w,l=row["mixed_apps"]["windows"],row["mixed_apps"]["linux"]
         row["normal_routed_mix"]=normal_mixed_account(w,l,row["udp_locator"])
+        if ROUTED_L4_MIXED_GE_FIRST:
+            gate=row["mixed_ge_release_windows_unix"]
+            connect=w["tcp_connect_attempt_unix"];accepted=l["tcp_accepted_unix"]
+            assert gate<=connect<w["bulk"]["window_start_unix"] and accepted<l["bulk"]["window_start_unix"]
+            assert w["tcp_connect_budget_s"]==35
+            row["normal_routed_mix"].update(diagnostic="GE_BEFORE_NEW_INNER_TCP",tcp_connect_budget_s=w["tcp_connect_budget_s"],
+                windows_ge_to_connect_s=connect-gate,windows_ge_to_business_s=w["bulk"]["window_start_unix"]-gate)
         peers=[{"kind":"long","host":TUNNEL,"peer":l["accepted_peer"][0],"index":0,**l["bulk"]}]
     direct=[p for p in peers if p.get("host")==DIRECT and p.get("kind")!="udp"]
     tunnel=[p for p in peers if p.get("host")==TUNNEL and p.get("kind")!="udp"]
@@ -890,6 +900,7 @@ def windows():
     if ROUTED_L4_GAP_DIAG:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and not (ROTATION_STRESS or UDP_UP)
         assert WEAK_MATRIX and WEAK_LOSS==20 and MODE=="fixed" and SAT_DIRECTION=="down" and SECONDS==180
+    if ROUTED_L4_MIXED_GE_FIRST:assert ROUTED_L4_MIXED_DOWN
     if ROUTED_L4_MIXED_DOWN:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
         assert MODE=="fixed" and SAT_DIRECTION=="down" and WEAK_MATRIX and WEAK_LOSS==20
@@ -1148,6 +1159,7 @@ def windows():
                 row["start"]=time.monotonic();appcpu=time.process_time()
                 if ROUTED_L4_MIXED_DOWN:
                     gate,_,_,windows,linux,wl,ln=udp_app
+                    if ROUTED_L4_MIXED_GE_FIRST:row["mixed_ge_release_windows_unix"]=time.time()
                     with gate.open("x",encoding="ascii") as go:go.write("GE20_APPLIED\n")
                     if windows.wait(timeout=100)!=0 or linux.wait(timeout=8)!=0:
                         raise RuntimeError("routed Normal mixed application exit failed")
