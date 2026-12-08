@@ -2000,6 +2000,55 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
     raise RuntimeError("exact Game owned origin request/reply/EOF receipt mismatch")
   report["actual_kernel_tcp"]=tcp
   report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if native_game_origin_tcp else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
+  if game2_native_origin_tcp and os.environ.get("WBD_WL_GAME2_L4_BULK_DOWN")=="1":
+   from m0_winxdp_pressure_tcp import summarize
+   def clean_link():
+    qdisc=json.loads(wsl("tc","-s","-j","qdisc","show","dev","eth0"))
+    ingress=json.loads(wsl("tc","-j","filter","show","dev","eth0","ingress"))
+    if ingress or any(q["kind"] in ("netem","tbf","htb") for q in qdisc):
+     raise RuntimeError("Game2 bulk underlay has an active impairment path")
+    return {"eth0_qdisc":qdisc,"eth0_ingress":ingress}
+   clean_before=clean_link()
+   if "WBD_M0_ARCH_L4_GAME role=server lanes=2 owner_rings=1 tx_business_only=1" not in (out/"server.log").read_text(errors="replace"):
+    raise RuntimeError("actual Linux Game2 COPY owner not active before bulk")
+   bulk_case=origin_case+"-down"
+   bulk_args=["game2-native-origin",bulk_case,"bulk-down"]
+   lp=out/"linux-tcp-bulk-app.log";wp=out/"windows-tcp-bulk-app.log"
+   wt=None
+   with lp.open("w") as lf,wp.open("w") as wf:
+    lt=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--","python3","-u",unix(app),
+                         "server",linux_app4,"10.66.0.2",*bulk_args],stdout=lf,stderr=subprocess.STDOUT)
+    try:
+     ready(lp,"PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",lt,15)
+     wt=subprocess.Popen([sys.executable,str(app),"client","10.66.0.2",linux_app4,*bulk_args],
+                         stdout=wf,stderr=subprocess.STDOUT)
+     if wt.wait(timeout=45)!=0 or lt.wait(timeout=5)!=0:
+      raise RuntimeError("Game2 bulk endpoint failed: windows="+wp.read_text(errors="replace")[-350:]+
+                         " linux="+lp.read_text(errors="replace")[-350:])
+    finally:
+     for child in (wt,lt):
+      if child is None:continue
+      if child.poll() is None:child.terminate()
+      try:child.wait(timeout=3)
+      except subprocess.TimeoutExpired:child.kill()
+   def bulk_receipt(path):
+    line,=[s.split(" ",1)[1] for s in path.read_text().splitlines() if s.startswith("PLAN029_H1762_ONEWAY_TUN_TCP ")]
+    return json.loads(line)
+   bulk_win,bulk_linux=bulk_receipt(wp),bulk_receipt(lp)
+   wr,lr=bulk_win["bulk"],bulk_linux["bulk"]
+   if not (bulk_win["origin_case"]==bulk_linux["origin_case"]==bulk_case and
+           bulk_win["dial_local"][0]=="10.66.0.2" and bulk_win["dial_peer"]==["10.66.0.1",45902] and
+           bulk_linux["accepted_peer"][0]=="10.66.0.1" and
+           bulk_win["tx_sha256"]==bulk_linux["rx_sha256"] and bulk_win["rx_sha256"]==bulk_linux["tx_sha256"] and
+           wr["window_seconds"]==lr["window_seconds"]==30 and lr["sent"]==wr["received"]>0 and
+           wr["sent"]==lr["received"]==0 and lr["tx_sha256"]==wr["rx_sha256"] and
+           wr["tx_sha256"]==lr["rx_sha256"] and lr["tx_end"]=="deadline" and wr["tx_end"]=="inactive" and
+           wr["rx_end"]==lr["rx_end"]=="eof" and not (wr["errors"] or lr["errors"])):
+    raise RuntimeError("Game2 bulk exact lease/origin/hash/EOF receipt mismatch")
+   report["game2_native_down"]={"status":"MEASURED_EXACT","direction":"down","streams":1,"rate_mbps":0,
+      "rx_mbps":summarize([wr],30)["rx_mbps"],"steady_window_seconds":[10,25],
+      "fixture_injected_delay_ms":0,"fixture_injected_loss_pct":0,"unshaped_before":clean_before,
+      "unshaped_after":clean_link(),"windows":bulk_win,"linux":bulk_linux}
  else:
   tcpapp=out/"tcp-functional.py"
   tcpapp.write_text(r"""import json,socket,sys,threading,time

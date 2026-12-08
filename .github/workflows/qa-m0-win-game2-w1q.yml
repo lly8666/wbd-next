@@ -27,7 +27,8 @@ jobs:
       WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && '1' || '0' }}
       WBD_WL_V2_SCENARIO: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && 'scenarios/plan027-b-game4-fec6-cold-minimum-1m-25ms-loss0-10s.json' || 'scenarios/plan027-b-game2-fec6-cold-minimum-1m-25ms-loss0-10s.json' }}
       WBD_WL_GAME2_LINUX_COPY: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '1' || '0' }}
-      WIN_VALIDATED_SOURCE: 0ab10d47d500a61b53cb66094fa216fc5a6259fe
+      WBD_WL_GAME2_L4_BULK_DOWN: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && '1' || '0' }}
+      WIN_VALIDATED_SOURCE: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && '3a015f9133b80641c13d46c15152012f4b2cfc4c' || '0ab10d47d500a61b53cb66094fa216fc5a6259fe' }}
       LINUX_BINARY_SRC: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '9bab9a8d7e3eee782014d96f795569f03f836235' || 'dbac3587406dab85eb9d555ed943fcdc9203998a' }}
       LINUX_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '48004717767' || '47842200552' }}
       LINUX_BUILD_ARTIFACT: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '16143630340' || '16069679814' }}
@@ -47,7 +48,11 @@ jobs:
         run: |
           if((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA -or (git -C legacy rev-parse HEAD).Trim() -ne 'a7a82db31fe736ffedee330795a3234d358f1984'){throw 'candidate/donor checkout mismatch'}
           if($env:WBD_WL_GAME2_LINUX_COPY -eq '1'){
-            git diff --exit-code $env:WIN_VALIDATED_SOURCE $env:GITHUB_SHA -- . ':(exclude).github/workflows/qa-m0-win-game2-w1q.yml' ':(exclude).github/workflows/qa-m0-dual-rust-tcp-core.yml' ':(exclude)tools/m0_dual_tcp_symmetric_matrix.py' ':(exclude)tools/m0_wl_public_normal_e2e.py'
+            if($env:WBD_WL_GAME2_L4_BULK_DOWN -eq '1'){
+              git diff --exit-code $env:WIN_VALIDATED_SOURCE $env:GITHUB_SHA -- . ':(exclude).github/workflows/qa-m0-win-game2-w1q.yml' ':(exclude)tools/m0_wl_public_normal_e2e.py' ':(exclude)tools/m0_plan029_h1762_oneway_tunnel_tcp.py'
+            }else{
+              git diff --exit-code $env:WIN_VALIDATED_SOURCE $env:GITHUB_SHA -- . ':(exclude).github/workflows/qa-m0-win-game2-w1q.yml' ':(exclude).github/workflows/qa-m0-dual-rust-tcp-core.yml' ':(exclude)tools/m0_dual_tcp_symmetric_matrix.py' ':(exclude)tools/m0_wl_public_normal_e2e.py'
+            }
             if($LASTEXITCODE -ne 0){throw 'Windows rebuild inputs differ from the validated Game2 W1Q source'}
             Write-Output "WIN_GAME2_FIXED6_W1Q_REBUILD_INPUTS source=$env:WIN_VALIDATED_SOURCE fixture=$env:GITHUB_SHA"
           }
@@ -96,7 +101,7 @@ jobs:
         run: |
           gh run download 45914310196 -R $env:GITHUB_REPOSITORY -n winxdp-release -D signed-win
           if($LASTEXITCODE -ne 0){throw 'qualified Windows driver package unavailable'}
-          python -m py_compile tools/m0_wl_public_modes_e2e.py tools/m0_wl_public_normal_e2e.py
+          python -m py_compile tools/m0_wl_public_modes_e2e.py tools/m0_wl_public_normal_e2e.py tools/m0_plan029_h1762_oneway_tunnel_tcp.py
           if($LASTEXITCODE -ne 0){throw 'existing Windows A/B harness syntax'}
       - name: WSL stage 1 - bounded distro inventory
         id: wsl_inventory
@@ -314,6 +319,14 @@ jobs:
                   throw 'exact same-host Linux Game2 two-lane COPY/256/publish/Stop evidence missing'
                 }
                 Write-Output "WIN_GAME2_FIXED6_W1Q_L4_PASS source=$env:GITHUB_SHA linux=$env:LINUX_BINARY_SRC dll_sha256=$dll copy=$($done[0].Groups[1].Value) stop=PASS_BOTH_OWNED"
+                if($env:WBD_WL_GAME2_L4_BULK_DOWN -eq '1'){
+                  $bulk=$report.game2_native_down
+                  if($bulk.status -ne 'MEASURED_EXACT' -or $bulk.direction -ne 'down' -or
+                    $bulk.streams -ne 1 -or $bulk.rate_mbps -ne 0 -or $bulk.rx_mbps -le 0){
+                    throw 'exact single clean Game2 downlink measurement missing'
+                  }
+                  Write-Output "WIN_GAME2_FIXED6_W1Q_L4_DOWN rx_mbps=$($bulk.rx_mbps) bytes=$($bulk.windows.bulk.received) app_echo_rtt_ms=$($bulk.windows.marker_echo_rtt_ms) stop=PASS_BOTH_OWNED"
+                }
               } else {
                 $gameTag=$gameMode.ToUpperInvariant()
                  Write-Output "WIN_${gameTag}_FIXED6_W1Q_AB_PASS arm=$arm source=$env:GITHUB_SHA dll_sha256=$dll stop=PASS_BOTH_OWNED"
@@ -329,7 +342,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: win-game${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && '4' || '2' }}-fixed6-${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && 'w1q-l4' || 'w1q-ab' }}-${{ github.sha }}
+          name: win-game${{ contains(github.event.head_commit.message, '[native-win-game4-w1q]') && '4' || '2' }}-fixed6-${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && (contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && 'w1q-l4-down' || 'w1q-l4') || 'w1q-ab' }}-${{ github.sha }}
           path: |
             result/game2-w1q/
             result/game4-w1q/
