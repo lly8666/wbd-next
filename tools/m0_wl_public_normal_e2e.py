@@ -317,7 +317,9 @@ def run(a,timeout=30):
  return p.stdout.strip()
 routed_game2_off=os.environ.get("WBD_WL_GAME2_ROUTED_OFF_GE0")=="1"
 routed_game2=routed_game2_off or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"
-routed_game4=os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"
+routed_game4_off=os.environ.get("WBD_WL_GAME4_ROUTED_OFF_GE0")=="1"
+routed_game4=routed_game4_off or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"
+routed_off=routed_game2_off or routed_game4_off
 routed_game=routed_game2 or routed_game4
 paired_ge20=os.environ.get("WBD_WL_GAME_GE20_PAIRED")=="1"
 routed_owner=routed_topology=None
@@ -497,13 +499,14 @@ try:
  gui_root=None
  report["windows_cli_sha256"]=hashlib.sha256(cli.read_bytes()).hexdigest()
  report["linux_server_sha256"]=hashlib.sha256((root/"linux-product"/"wbd-v4-server").read_bytes()).hexdigest()
- if paired_ge20 and (routed_game2_off or routed_game2==routed_game4):
+ if paired_ge20 and (routed_off or routed_game2==routed_game4):
   raise RuntimeError("one member of the routed Fixed6 Game2/Game4 pair required")
  if routed_game:
-  expected_win="d1bd7c4d747e269799c928a08ec558b6290a25fa" if routed_game2_off else "3a015f9133b80641c13d46c15152012f4b2cfc4c"
+  expected_win=("7294a749d090bf31ef9207d3ff59b10c25adc5e5" if routed_game4_off else
+                "d1bd7c4d747e269799c928a08ec558b6290a25fa" if routed_game2_off else "3a015f9133b80641c13d46c15152012f4b2cfc4c")
   if routed_game4:
-   scope=(not routed_game2 and mode=="game4-fec" and game4_native_origin_tcp and
-          os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q-game4" and
+   scope=(not routed_game2 and mode==("game4" if routed_game4_off else "game4-fec") and game4_native_origin_tcp and
+          os.environ.get("WBD_M0_ARCH_WIN_GAME")==("w1q-game4-off" if routed_game4_off else "w1q-game4") and
           os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1" and os.environ.get("WBD_WL_GAME4_L4_BULK_DIR")=="down" and
           os.environ["LINUX_BINARY_SRC"]=="40984f4e7817dea685754cd7d50b6f23fe27f1b8")
   else:
@@ -1021,7 +1024,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  # performs its ordinary first Disconnect / second Connect. The second
  # generation is separately proved by later CN Direct and Tunnel apps.
  app_runtime=["2",".09","220"] if p029b_b4 else ["2",".09","130"] if p029_gui_reconnect else []
- if routed_game2_off:
+ if routed_off:
   udp_pair_epoch=secrets.token_hex(12)
   app_runtime=["2",".09","0",udp_pair_epoch]
  la=subprocess.Popen(server_cmd("python3",unix(app),linux_app4,"10.66.0.2",unix(done),*app_runtime),stdout=llog,stderr=subprocess.STDOUT)
@@ -1715,13 +1718,13 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
   data=json.loads((out/(role+"-app.log")).read_text().strip().splitlines()[-1])
   if data["received"]<12 or data["sent"]<24 or not data["public_ready_seen"] or data["kernel_bind"]!="PASS":
    raise RuntimeError("true "+role+" kernel UDP receipt invalid: "+repr(data))
-  if routed_game2_off and not (data["paired_epoch"]==udp_pair_epoch and data["paired_complete"] and data["post_ready_sent"]>=24 and data["deadline_s"]==35):
+  if routed_off and not (data["paired_epoch"]==udp_pair_epoch and data["paired_complete"] and data["post_ready_sent"]>=24 and data["deadline_s"]==35):
    raise RuntimeError("paired post-READY UDP window receipt invalid: "+repr(data))
   real[role]=data
  report["actual_kernel_udp"]=real
  report["app_duplex"]="PASS_ACTUAL_TWO_OS_KERNEL_UDP"
  report["initial_smoke"]="PASS_REAL_TWO_OS_UDP_BEFORE_MEASUREMENT"
- if routed_game2_off or routed_game4 or paired_ge20:report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_ONLY"
+ if routed_off or routed_game4 or paired_ge20:report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_ONLY"
 
  if p029b_game_policy=="lan":
   # Original Windows Wintun sends an ACTUAL IPv4 UDP socket to Linux
@@ -2146,13 +2149,13 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        raise RuntimeError(f"{lanes} original protected {game_mode} lane tuples absent")
       host=routed_topology["host"]
       shape_attempted=True
-      before=json.loads(routed_root("shape-ge0" if routed_game2_off else "shape",host))
+      before=json.loads(routed_root("shape-ge0" if routed_off else "shape",host))
       proof={"before":before,"protected_lane_client_ports":dict(lanes_bound)}
-      report[game_mode+("_routed_ge0_attempt" if routed_game2_off else "_routed_ge20_attempt")]=proof
+      report[game_mode+("_routed_ge0_attempt" if routed_off else "_routed_ge20_attempt")]=proof
       for dev,src,dst,reverse in (("l4router0",host,peer,False),("eth0",peer,host,True)):
        for lane,port in lanes_bound:
         sp,dp=("443",port) if reverse else (port,"443")
-        tap_path=out/(("ge0-" if routed_game2_off else "ge20-")+dev+"-lane"+lane+".log")
+        tap_path=out/(("ge0-" if routed_off else "ge20-")+dev+"-lane"+lane+".log")
         fl=tap_path.open("w");logs.append(fl)
         filt=f"tcp and src host {src} and dst host {dst} and src port {sp} and dst port {dp}"
         tap=subprocess.Popen([*wsl_base,"timeout","52","tcpdump","-i",dev,"-Q","out","-n","-p",
@@ -2192,7 +2195,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        if old["options"]!=new["options"] or old["handle"]!=new["handle"]:
         raise RuntimeError(f"routed {game_mode} GE changed during measurement")
        delta={k:int(new[k])-int(old[k]) for k in ("bytes","packets","drops")}
-       if not (delta["bytes"]>0 and delta["packets"]>0 and (delta["drops"]==0 if routed_game2_off else delta["drops"]>0)):
+       if not (delta["bytes"]>0 and delta["packets"]>0 and (delta["drops"]==0 if routed_off else delta["drops"]>0)):
         raise RuntimeError(f"real {game_mode} dual qdisc packets/drops missing: "+dev+repr(delta))
        proof["delta"][dev]=delta
        proof["egress_packets"][dev]={}
@@ -2227,9 +2230,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    report[game_mode+"_native_"+bulk_dir]={"status":"MEASURED_EXACT","direction":bulk_dir,"streams":1,"rate_mbps":0,
       "rx_mbps":summarize([rx],30)["rx_mbps"],"steady_window_seconds":[10,25],
       "server_copy_scope":"WHOLE_ARM_LINUX_REVERSE_NOT_BULK_PAYLOAD" if bulk_dir=="up" else "WHOLE_ARM_INCLUDING_LINUX_BULK",
-      "fixture_injected_delay_ms":400 if routed_game else 0,"fixture_injected_loss_pct":20 if routed_game and not routed_game2_off else 0,
+      "fixture_injected_delay_ms":400 if routed_game else 0,"fixture_injected_loss_pct":20 if routed_game and not routed_off else 0,
       "windows":bulk_win,"linux":bulk_linux,
-      **({("routed_ge0" if routed_game2_off else "routed_ge20"):proof} if routed_game else {"unshaped_before":clean_before,"unshaped_after":clean_link()})}
+      **({("routed_ge0" if routed_off else "routed_ge20"):proof} if routed_game else {"unshaped_before":clean_before,"unshaped_after":clean_link()})}
  else:
   tcpapp=out/"tcp-functional.py"
   tcpapp.write_text(r"""import json,socket,sys,threading,time
