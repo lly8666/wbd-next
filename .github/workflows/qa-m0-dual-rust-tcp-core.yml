@@ -714,9 +714,15 @@ jobs:
         if: ${{ contains(github.event.head_commit.message, '[w3-win-l4-clean-up]') || contains(github.event.head_commit.message, '[arch-w1-refine]') || contains(github.event.head_commit.message, '[w3-win-p2-grade]') || contains(github.event.head_commit.message, '[w3-win-p2]') && !(contains(github.event.head_commit.message, '[w3-win-p2]') && (matrix.scenario == 'fixed-p2-tune-l20' || contains(github.event.head_commit.message, '[w3-win-p2-saturation]'))) }}
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force carrier-ab/B | Out-Null
-          Copy-Item carrier-ab/C/* carrier-ab/B/
-          $testedSha=if($env:WBD_W3_ARCH_JOINT_CLEAN_UP -eq '1'){$env:EXPECTED_CANDIDATE_WIN_SHA}else{$env:GITHUB_SHA}
+          if($env:WBD_W3_ARCH_JOINT_CLEAN_UP -eq '1'){
+            New-Item -ItemType Directory -Force carrier-ab/C | Out-Null
+            Copy-Item carrier-ab/B/* carrier-ab/C/
+            $testedSha=$env:EXPECTED_CANDIDATE_WIN_SHA
+          }else{
+            New-Item -ItemType Directory -Force carrier-ab/B | Out-Null
+            Copy-Item carrier-ab/C/* carrier-ab/B/
+            $testedSha=$env:GITHUB_SHA
+          }
           "WBD_XDP_TESTED_DLL_SHA=$testedSha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Measure the selected native Windows to WSL path
         id: native_pressure
