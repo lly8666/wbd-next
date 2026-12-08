@@ -169,6 +169,8 @@ ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
 INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
 if INNER_STALL:
     from m0_inner_stall_fixture import CLIENT as STALL_CLIENT, ORIGIN as STALL_ORIGIN
+OUTER_MTU_WIRE_CASE=os.environ.get("WBD_W3_OUTER_MTU_WIRE_CASE","")
+OUTER_MTU_REPAIR="off" if OUTER_MTU_WIRE_CASE=="ge20-off" else "on"
 ROUTED_L4_OFF_GE0=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0")=="1"
 ROUTED_L4_OFF_GE0_UP=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0_UP")=="1"
 ROUTED_L4_UDP_UP=os.environ.get("WBD_W3_ROUTED_L4_UDP_UP")=="1"
@@ -455,6 +457,7 @@ def guest():
         import m0_w3_wsl_l4_path as l4_path
         for c in b.CASES:
             c["joint_xsk"]=True
+            if OUTER_MTU_WIRE_CASE:c["outer_repair"]=OUTER_MTU_REPAIR
             if MODE=="fixed":c["fec_pipeline"]="2"
             if INNER_STALL:c["inner_stall"]=True
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
@@ -958,6 +961,46 @@ def normal_mixed_account(w,l,locator,*,up=False,loss=20):
         "udp_receiver_local_ipg_p99_ms":b["rx_only_interarrival_p99_ms"],
         **({"same_linux_rx_seconds_of_15":together,"receiver_app_qualified":drops==0} if up else {})}
 
+def outer_mtu_wire_report(win,case):
+    # The frozen shared Linux Normal server does not emit a per-session
+    # outer F/R/K receipt at Stop. Don't infer repair R from L4/FEC counters.
+    def fields(marker):
+        [line]=[x.split(marker,1)[1] for x in win.splitlines() if marker in x]
+        return line,{k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",line)}
+    stop,w=fields("WBD_WINDOWS_NATIVE_OUTER_REPAIR ")
+    _,we=fields("WBD_WINDOWS_OUTER_REPAIR_EFFECTIVE ")
+    _,proof=fields("WBD_WINDOWS_NATIVE_M2_OPPORTUNITY_STOP ")
+    _,cursor=fields("WBD_WINDOWS_NATIVE_OUTER_CURSOR ")
+    enabled=case!="ge20-off"
+    assert "joined=true" in stop and we["enabled"]==enabled
+    f=w["source_wire_bytes"]
+    r=w["repair_accepted_wire_bytes"]
+    u=w["repair_uncertain_wire_bytes"]
+    packets=w["repair_packets"]
+    k=w["control_wire_bytes"]
+    assert f>0 and 10*(r+u)<=f
+    if not enabled:assert r==u==packets==0 and proof["candidate_first"]==0
+    if case=="ge0-on":assert 2000*(r+u)<=f
+    assert r<=1474*packets
+    # Mean accepted frame > old cap proves at least one accepted frame
+    # beyond that cap without packet or payload capture.
+    proved=r>1460*packets
+    return {
+        "case":case,"windows_repair_enabled":enabled,
+        "windows_l2_joined":{"F":f,"R_accepted":r,"R_uncertain":u,"K":k,
+            "R_packets":packets,"R_charged_over_F":(r+u)/f,
+            "R_charged_over_F_R_K":(r+u)/(f+r+u+k)},
+        "windows_gap_ledger":{"candidates_first":proof["candidate_first"],
+            "abandoned":proof["repair_abandoned"],"expired":proof["expired_first"],
+            "scoped_ack_gap_examined":cursor["checked_once"],
+            "scoped_gap_nominations":cursor["unique_candidates"]},
+        "linux_outer":{"requested_repair":"on" if enabled else "off",
+            "status":"NOT_MEASURED_FROZEN_SHARED_NORMAL_STOP"},
+        "windows_old_cap_crossed":proved if case=="ge20-on" else None,
+        "status":"MEASURED_SCOPE" if case!="ge20-on" or proved else
+            "INCONCLUSIVE_NO_L2_BOUNDARY_WITNESS",
+    }
+
 def evaluate(row,peers,physical):
     arm=row["arm"];data=row.get("business",{})
     if ROUTED_L4_MIXED:
@@ -1137,6 +1180,10 @@ def windows():
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
     if INNER_STALL:assert ROUTED_L4_GAP_DIAG and TARGET and not (WIN_READY or DIRECTION_BOUNDARY or PAIR)
+    if OUTER_MTU_WIRE_CASE:
+        assert OUTER_MTU_WIRE_CASE in ("ge20-on","ge0-on","ge20-off")
+        assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SAT_DIRECTION=="up" and SATURATE and not WIN_READY
+        assert (ROUTED_L4_OFF_GE0,MODE,WEAK_LOSS)==((True,"normal",0) if OUTER_MTU_WIRE_CASE=="ge0-on" else (False,"fixed",20))
     if ROUTED_L4_GAP_DIAG:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and not (ROTATION_STRESS or UDP_UP)
         assert WEAK_MATRIX and WEAK_LOSS==20 and MODE=="fixed" and SAT_DIRECTION=="down" and SECONDS==180
@@ -1217,6 +1264,7 @@ def windows():
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
         "WBD_W3_INNER_STALL="+("1" if INNER_STALL else "0"),
+        "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
         "WBD_W3_ROUTED_L4_UDP_DOWN="+("1" if ROUTED_L4_UDP_DOWN else "0"),
         "WBD_W3_ROUTED_L4_UDP_DOWN_CPU="+("1" if ROUTED_L4_UDP_DOWN_CPU else "0"),
@@ -1298,7 +1346,7 @@ def windows():
                         row["requested_client_quantum8"]=env.get("WBD_M0_NATIVE_PACE_QUANTUM8")=="1"
                         row["requested_client_ack_probe"]=env.get("WBD_M0_ACK_PROBE")
                         row["requested_server_quantum8"]=arm=="C" and PROFILE_SCREEN=="quantum8" and row["direction"]=="down"
-                    args=[str(h.BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port",str(41031+(32 if FOLLOW else 2)*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(h.SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4",LEASE+"/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1460","--lanes","1","--fec-mode","off","--fec-parity","0","--fec.mode","off","--fec.profile","light","--route-mode","bypass-lan-cn","--china-ip-file",str(cn),"--dns4",DNS,"--outer-repair","on"]
+                    args=[str(h.BIN/"wbd-client-embedded.exe"),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port",str(41031+(32 if FOLLOW else 2)*i),"--server-name","wbd-h2228.example.test","--route-key-hex-file",str(route),"--tls-ca-pem",str(h.SERVER/"cert.pem"),"--username","bench","--password","H2442-ONLY","--tunnel-id","102030405060708090a0b0c0d0e0f001","--installation-id","445566778899aabbccddeeff00112233","--lease4",LEASE+"/32","--adapter","WBDH2442","--state-path",str(d/"owned-wal.json"),"--mtu","1460","--lanes","1","--fec-mode","off","--fec-parity","0","--fec.mode","off","--fec.profile","light","--route-mode","bypass-lan-cn","--china-ip-file",str(cn),"--dns4",DNS,"--outer-repair",OUTER_MTU_REPAIR]
                     if WIN_ARCH_CIPHER:
                         row["record_cipher"]="aes-128-gcm" if arm=="C" else "chacha20-poly1305"
                         args+=["--record-cipher",row["record_cipher"]]
@@ -1749,6 +1797,9 @@ def windows():
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):
+                            if OUTER_MTU_WIRE_CASE:
+                                row["outer_mtu_wire"]=outer_mtu_wire_report(s,OUTER_MTU_WIRE_CASE)
+                                print("WBD_OUTER_MTU_WIRE "+json.dumps(row["outer_mtu_wire"]),flush=True)
                             if ROUTED_L4_GAP_DIAG:
                                 row["routed_down_perf"]=routed_l4_down_perf(row,d/"routed-netem-1hz.jsonl")
                             if INNER_STALL:
