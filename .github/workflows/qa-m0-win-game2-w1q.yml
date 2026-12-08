@@ -20,6 +20,7 @@ jobs:
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: legacy1400
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
       WBD_XDP_WINDOWS_ROTATION: '0'
+      WBD_WL_GAME2_FIXED6_MANUAL_LEASE: '1'
       WBD_WL_PUBLIC_MODES: game2-fec
       WBD_WL_V2_SCENARIO: scenarios/plan027-b-game2-fec6-cold-minimum-1m-25ms-loss0-10s.json
       LINUX_BINARY_SRC: dbac3587406dab85eb9d555ed943fcdc9203998a
