@@ -7,8 +7,9 @@ role,local,remote=sys.argv[1:4]
 # Only the explicit Game-padding signed native scene adds a TLS-record-shaped
 # application prefix. This is real kernel TCP, not a claimed TLS handshake.
 extra=sys.argv[4:]
-mixed_gate=pathlib.Path(extra[4]) if (len(extra)==5 and extra[0]=="game2-native-origin" and
-            extra[2:4] in (["bulk-down","mixed-down"],["bulk-up","mixed-up"])) else None
+normal_mixed=len(extra)==5 and extra[0]=="normal-routed-origin" and extra[2:4]==["bulk-down","mixed-down"]
+mixed_gate=pathlib.Path(extra[4]) if (normal_mixed or (len(extra)==5 and extra[0]=="game2-native-origin" and
+            extra[2:4] in (["bulk-down","mixed-down"],["bulk-up","mixed-up"]))) else None
 native_origin=(len(extra) in (2,3) and extra[0]=="game2-native-origin" and
                (len(extra)==2 or extra[2] in ("bulk-down","bulk-up"))) or mixed_gate is not None
 bulk_dir=extra[2][5:] if native_origin and len(extra)>=3 else ""
@@ -19,12 +20,23 @@ if not native_origin and extra not in ([],["tls-startup"]):
     raise RuntimeError("invalid signed TCP scenario selector")
 if role not in ("server","client") or local==remote:
     raise RuntimeError("invalid physical TUN TCP role")
-marker=b"WBD-PLAN029-H1762-WINDOWS-TUNNEL-TCP"
+if normal_mixed:
+    origin,lease="192.0.2.2","10.66.0.2"
+    if (local,remote)!=((origin,lease) if role=="server" else (lease,origin)):
+        raise RuntimeError("invalid Normal routed origin/lease")
+tcp_port=5402 if normal_mixed else 45902
+marker=b"WBD-NORMAL-ROUTED-MIXED-TCP" if normal_mixed else b"WBD-PLAN029-H1762-WINDOWS-TUNNEL-TCP"
 if native_origin:
     marker+=b"-"+extra[1].encode("ascii")
 elif extra:
     marker=bytes([22,3,3,0,len(marker)])+marker
 proof={"role":role,"local":local,"remote":remote,"tls_record_prefix":extra==["tls-startup"]}
+def normal_tcp_buffers(tcp):
+    if normal_mixed:
+        # Identical application socket buffer requests as the original Normal batch.
+        tcp.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
+        tcp.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
+
 def udp_endpoint(stack):
     if mixed_gate is None:return None
     from m0_udp_up_capacity import PORT
@@ -38,13 +50,14 @@ def udp_endpoint(stack):
 
 def prepare_mixed_socket(udp):
     if udp is None:return
-    locator=b"WBD-GAME4-MIXED-"+extra[1].encode("ascii")
+    locator=(b"WBD-NORMAL-ROUTED-MIXED-" if normal_mixed else b"WBD-GAME4-MIXED-")+extra[1].encode("ascii")
     ack=locator+b"-ACK"
     if role=="server":
         request,peer=udp.recvfrom(96)
         # Linux real tunnel origin can present the authenticated client through
         # its owned local TUN address; the round trip uses the observed tuple.
-        if request!=locator or peer[0] not in (local,remote):
+        allowed=(remote,) if normal_mixed else (local,remote)
+        if request!=locator or peer[0] not in allowed:
             raise RuntimeError("mixed UDP locator mismatch")
         udp.connect(peer)
         if udp.send(ack)!=len(ack):raise RuntimeError("mixed UDP locator short reply")
@@ -53,7 +66,7 @@ def prepare_mixed_socket(udp):
             raise RuntimeError("mixed UDP locator / actual reply mismatch")
     proof["mixed_udp_socket"]={"local":udp.getsockname(),"peer":udp.getpeername(),
                                 "locator":"PRE_SHAPE_SAME_SOCKET"}
-    print("H1762_MIXED_SOCKET_READY",flush=True)
+    print("WBD_NORMAL_MIXED_SOCKETS_READY" if normal_mixed else "H1762_MIXED_SOCKET_READY",flush=True)
     deadline=time.monotonic()+35
     while not mixed_gate.exists() or mixed_gate.read_text(encoding="ascii").strip()!="GE20_APPLIED":
         if time.monotonic()>=deadline:raise TimeoutError("mixed GE20 shape gate not released")
@@ -74,7 +87,7 @@ def bulk_exchange(tcp,udp):
         start=proof["mixed_tcp_window_start_s"]
         if mixed_udp_sender:
             time.sleep(max(0,start+5-time.monotonic()))
-            return send_connected(udp,local,seconds=seconds,rate_bps=rate)
+            return send_connected(udp,local,seconds=seconds,rate_bps=rate,second_bins=normal_mixed)
         # This name in the existing helper predates uplink; start is always
         # the receive process's own TCP monotonic clock, not a remote value.
         return receive_bound(udp,remote,windows_tcp_start=start,count_limit=rate*seconds//(SIZE*8))
@@ -88,14 +101,15 @@ if role=="server":
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener, ExitStack() as stack:
         udp=udp_endpoint(stack)
         listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        listener.bind((local,45902));listener.listen(1);listener.settimeout(26)
-        print("PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",flush=True)
+        listener.bind((local,tcp_port));listener.listen(1);listener.settimeout(26)
+        print("WBD_NORMAL_MIXED_ORIGIN_BOUND" if normal_mixed else "PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",flush=True)
         accepted,peer=listener.accept()
         with accepted:
             accepted.settimeout(8)
-            expected_peer="10.66.0.1" if native_origin else remote
+            normal_tcp_buffers(accepted)
+            expected_peer="192.0.2.1" if normal_mixed else "10.66.0.1" if native_origin else remote
             if peer[0]!=expected_peer:raise RuntimeError(f"foreign real TUN TCP source: accepted={peer!r} expected_ip={expected_peer!r}" if native_origin else "foreign real TUN TCP source")
-            prepare_mixed_socket(udp)
+            if not normal_mixed:prepare_mixed_socket(udp)
             payload=b""
             while len(payload)<len(marker):
                 chunk=accepted.recv(4096)
@@ -106,7 +120,8 @@ if role=="server":
             reply=marker+b"-reply"
             accepted.sendall(reply)
             if bulk_dir:
-                if accepted.recv(1)!=b"G":raise RuntimeError("Game2 downlink start marker mismatch")
+                if accepted.recv(1)!=b"G":raise RuntimeError("bulk start marker mismatch" if normal_mixed else "Game2 downlink start marker mismatch")
+                if normal_mixed:prepare_mixed_socket(udp)
                 proof["bulk"]=bulk_exchange(accepted,udp)
             else:
                 accepted.shutdown(socket.SHUT_WR)
@@ -122,12 +137,13 @@ else:
         try:
             with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as client, ExitStack() as stack:
                 client.bind((local,0));client.settimeout(3)
-                client.connect((remote,45902))
-                if client.getsockname()[0]!=local or client.getpeername()!=(remote,45902):
+                normal_tcp_buffers(client)
+                client.connect((remote,tcp_port))
+                if client.getsockname()[0]!=local or client.getpeername()!=(remote,tcp_port):
                     raise RuntimeError("Windows real TUN TCP source/peer mismatch")
                 udp=udp_endpoint(stack)
-                prepare_mixed_socket(udp)
-                echo_start=time.perf_counter_ns() if bulk_dir else None
+                if not normal_mixed:prepare_mixed_socket(udp)
+                echo_start=time.perf_counter_ns() if bulk_dir and not normal_mixed else None
                 client.sendall(marker)
                 if not bulk_dir:client.shutdown(socket.SHUT_WR)
                 reply=b""
@@ -138,8 +154,9 @@ else:
                 if reply!=marker+b"-reply" or (not bulk_dir and client.recv(1)!=b""):
                     raise RuntimeError("Windows TUN TCP echo/FIN mismatch")
                 if bulk_dir:
-                    proof["marker_echo_rtt_ms"]=(time.perf_counter_ns()-echo_start)/1e6
+                    if echo_start is not None:proof["marker_echo_rtt_ms"]=(time.perf_counter_ns()-echo_start)/1e6
                     client.sendall(b"G")
+                    if normal_mixed:prepare_mixed_socket(udp)
                     proof["bulk"]=bulk_exchange(client,udp)
                 proof["echo_bytes"]=len(reply)
                 proof["client_echo"]=True
@@ -153,4 +170,4 @@ else:
             time.sleep(.2)
     if not proof.get("client_echo"):
         raise RuntimeError("Windows->Linux nonCN TUN TCP delivery failed first="+str(first))
-print("PLAN029_H1762_ONEWAY_TUN_TCP "+json.dumps(proof,sort_keys=True),flush=True)
+print(("WBD_NORMAL_MIXED_APP " if normal_mixed else "PLAN029_H1762_ONEWAY_TUN_TCP ")+json.dumps(proof,sort_keys=True),flush=True)
