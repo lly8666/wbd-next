@@ -1,3 +1,4 @@
+# H2819 fresh bounded preflights; fixture behavior unchanged.
 name: H2449 Windows non-FakeIP origin and pinned underlay matrix
 run-name: "${{ contains(github.event.head_commit.message, '[h2817-cross-clean]') && 'H2817 native Windows W1Q to separate ARM64 L4 clean' || 'H2449 Windows native TCP 400ms 300-600' }} | ${{ github.sha }}"
 on:

@@ -1,3 +1,4 @@
+# H2819 fresh bounded preflights; fixture behavior unchanged.
 name: M0 Rust TCP Windows qualification and lane continuity
 on:
   push:
