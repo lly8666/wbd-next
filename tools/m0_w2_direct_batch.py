@@ -26,6 +26,7 @@ SCENE=os.environ["WBD_DIRECT_BATCH"]
 ROUTED_L4=os.environ.get("WBD_W3_ROUTED_L4")=="1"
 ROUTED_L4_POSTREADY_ISOLATION=os.environ.get("WBD_W3_ROUTED_L4_POSTREADY_ISOLATION")=="1"
 ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
+ROUTED_L4_OFF_GE0=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0")=="1"
 UP_DEV="l4router0" if ROUTED_L4 else "ifbwlm0"
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
@@ -548,6 +549,19 @@ def exact_long(row,peer):
     return row["end"]=="eof" and len(peer)==len(row["flows"]) and all(
         a["sent"]==b["received"] and a["received"]==b["sent"] and a["tx_sha256"]==b["rx_sha256"] and a["rx_sha256"]==b["tx_sha256"] and b["rx_end"]=="eof" and not b["errors"]
         for a,b in zip(row["flows"],sorted(peer,key=lambda x:x["index"])))
+def routed_off_fec_receipts(windows,linux):
+    # Frozen OFF installs no FEC monitor: its authoritative server receipt is
+    # authenticated mode=off/profile=0 at live Rust READY, not Fixed's Stop readback.
+    win=[l for l in windows.splitlines() if "WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode=normal " in l
+         and "source=original_TLS_Rust_snapshot" in l]
+    server=[l for l in linux.splitlines() if "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=off profile=0 " in l
+            and "authenticated_TLS=1 original_Rust_M4=1" in l]
+    assert win and server,"authenticated native OFF/profile0 receipt missing"
+    active=("WBD_WINDOWS_FEC2_INSTALLED ","WBD_FEC_MAX_PIPELINE_START ","WBD_FEC_MAX_PIPELINE_STOP ",
+            "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=fixed ","V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=auto ")
+    assert not any(marker in windows or marker in linux for marker in active),"unexpected native FEC install"
+    return {"windows":win,"linux":server}
+
 def verify_l4_transfer(row,windows,linux,expected_direction):
     assert expected_direction in ("up","down") and row["direction"]==expected_direction and row["streams"]==1 and row["rate_mbps"]==0
     assert row["l4_before_load"] and "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1" in windows
@@ -558,8 +572,9 @@ def verify_l4_transfer(row,windows,linux,expected_direction):
     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in linux and any("reader_joined=1" in l for l in linux.splitlines() if "V4_PUBLIC_SHARED_TUN_STOP" in l)
     wmode="WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6 revision=1 applied=1 " if MODE=="fixed" else "WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode=normal "
     lmode="V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode="+("fixed profile=6 " if MODE=="fixed" else "off ")
-    row["effective_fec"]={role:[l for l in data.splitlines() if marker in l] for role,data,marker in
-                          (("windows",windows,wmode),("linux",linux,lmode))}
+    row["effective_fec"]=routed_off_fec_receipts(windows,linux) if ROUTED_L4_OFF_GE0 else {
+        role:[l for l in data.splitlines() if marker in l] for role,data,marker in
+        (("windows",windows,wmode),("linux",linux,lmode))}
     assert all(row["effective_fec"].values()),row["effective_fec"]
     if MODE=="fixed":
         row["p2"]={role:[l for l in data.splitlines() if "WBD_FEC_MAX_PIPELINE_" in l and "depth=2 " in l] for role,data in (("windows",windows),("linux",linux))}
@@ -739,6 +754,10 @@ def windows():
     if ROUTED_L4_GAP_DIAG:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and not (ROTATION_STRESS or UDP_UP)
         assert WEAK_MATRIX and WEAK_LOSS==20 and MODE=="fixed" and SAT_DIRECTION=="down" and SECONDS==180
+    if ROUTED_L4_OFF_GE0:
+        assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
+        assert MODE=="normal" and SAT_DIRECTION=="down" and WEAK_LOSS==0
+        assert not (WEAK_MATRIX or ROTATION_STRESS or UDP_UP or ROUTED_L4_GAP_DIAG)
     if ROUTED_L4:
         h.PEER=os.environ["WBD_W3_ROUTED_PEER"]
         assert not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC"),"routed fixture cannot use the on-link MAC override"
@@ -932,7 +951,7 @@ def windows():
                     row["l4_before_load"]=h.wsl("grep","-F",marker,server_log).strip()
                 if ROUTED_L4:
                     shape_attempted=True
-                    row["netem_before"]=path_cmd("shape",physical)
+                    row["netem_before"]=path_cmd("shape-ge0" if ROUTED_L4_OFF_GE0 else "shape",physical)
                     if ROUTED_L4_GAP_DIAG:
                         row["routed_counter_clock"]={"windows_wall_unix":time.time(),"windows_monotonic_s":time.monotonic()}
                         with (d/"routed-netem-1hz.jsonl").open("wb") as counter_log:
@@ -1301,6 +1320,9 @@ def windows():
                 save(d/"result.json",row);rows.append(row)
                 save(out/"direct-batch-summary.json",{"scene":SCENE,"order":order,"rows":rows})
                 print("H2615_DIRECT_CASE "+json.dumps({k:row.get(k) for k in ("arm","mode","rotation_required","status","aggregate_mbps","product_cpu_s_per_gib","product_cpu_s_per_outer_gib","outer_down_mbps","outer_up_mbps","error","task_error","validation_error","server_error","route_cleanup_error")}),flush=True)
+                if ROUTED_L4_OFF_GE0:
+                    print("WBD_ROUTED_L4_NORMAL_OFF_GE0 "+json.dumps({k:row.get(k) for k in
+                        ("status","direction","added_rtt_ms","loss_pct","netem_delta","effective_fec","l4_bulk_sender")}),flush=True)
                 if ROUTED_L4_GAP_DIAG:
                     print("WBD_ROUTED_L4_DOWN_DIAG "+json.dumps(row.get("routed_down_perf") or
                         {"performance":"HOLD","netem_observer_error":row.get("netem_observer_error"),
