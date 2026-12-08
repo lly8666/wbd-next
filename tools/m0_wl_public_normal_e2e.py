@@ -320,6 +320,7 @@ routed_game2_off_up=os.environ.get("WBD_WL_GAME2_ROUTED_OFF_GE0_UP")=="1"
 routed_game2=routed_game2_off or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"
 routed_game2_up=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UP")=="1"
 routed_game4_off=os.environ.get("WBD_WL_GAME4_ROUTED_OFF_GE0")=="1"
+routed_game4_off_up=os.environ.get("WBD_WL_GAME4_ROUTED_OFF_GE0_UP")=="1"
 routed_game4=routed_game4_off or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"
 routed_game4_up=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UP")=="1"
 routed_off=routed_game2_off or routed_game4_off
@@ -524,6 +525,8 @@ try:
   raise RuntimeError("exclusive routed Game2 OFF GE0 uplink required")
  if routed_game2_up and (not routed_game2 or routed_off or routed_game4 or paired_ge20):
   raise RuntimeError("exclusive routed Game2 Fixed6 GE20 uplink required")
+ if routed_game4_off_up and (not routed_game4_off or routed_game2 or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"):
+  raise RuntimeError("exclusive routed Game4 OFF GE0 uplink required")
  if routed_game4_up and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or udp_game4_ge20 or
                          (mixed_routed_ge20 and not mixed_game4_ge20)):
   raise RuntimeError("exclusive routed Game4 Fixed6 GE20 TCP uplink required")
@@ -537,7 +540,7 @@ try:
           os.environ.get("WBD_M0_ARCH_WIN_GAME")==("w1q-game4-off" if routed_game4_off else "w1q-game4") and
           os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1" and
           (os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" if (udp_game4_ge20 or udp_down_ge20)
-           else os.environ.get("WBD_WL_GAME4_L4_BULK_DIR")==("up" if routed_game4_up else "down")) and
+           else os.environ.get("WBD_WL_GAME4_L4_BULK_DIR")==("up" if (routed_game4_up or routed_game4_off_up) else "down")) and
           os.environ["LINUX_BINARY_SRC"]=="40984f4e7817dea685754cd7d50b6f23fe27f1b8")
   else:
    expected_linux="40984f4e7817dea685754cd7d50b6f23fe27f1b8" if paired_ge20 else "9bab9a8d7e3eee782014d96f795569f03f836235"
@@ -551,7 +554,7 @@ try:
   if not (scope and not timed_rotation and os.environ.get("WBD_WL_V2_SCENARIO","")=="" and
           os.environ.get("WIN_PRODUCT_SOURCE")==expected_win and
           not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")):
-   raise RuntimeError(f"one source-locked routed {game_mode} {'UDP downlink' if udp_down_ge20 else 'UDP uplink' if udp_routed_ge20 else 'uplink' if (routed_game2_up or routed_game2_off_up or routed_game4_up) else 'downlink'} only")
+   raise RuntimeError(f"one source-locked routed {game_mode} {'UDP downlink' if udp_down_ge20 else 'UDP uplink' if udp_routed_ge20 else 'uplink' if (routed_game2_up or routed_game2_off_up or routed_game4_up or routed_game4_off_up) else 'downlink'} only")
   router_log=out/(game_mode+"-routed-router.log")
   routelog=router_log.open("w");logs.append(routelog)
   routed_owner=subprocess.Popen([*wsl_base,"python3","-u",unix(root/"tools"/"m0_w3_wsl_l4_path.py"),
