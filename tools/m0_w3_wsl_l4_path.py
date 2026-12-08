@@ -1,0 +1,83 @@
+"""Same hosted runner: scoped WSL forwarding path outside the Linux L4 endpoint."""
+import json,sys,time
+import m0_h2228_three_runner_relay as h
+
+VETH="l4router0"
+WAN="wan0"
+GW="10.248.82.1"
+PEER="10.248.82.2"
+QDEVS=(VETH,"eth0")  # Windows -> Linux, Linux -> Windows
+LIMIT=262144
+OUTER_PORT="443"
+_owned=False
+_forwarding=None
+
+def configure(host):
+    global _owned,_forwarding
+    _forwarding=h.root("sysctl","-n","net.ipv4.conf.eth0.forwarding").stdout.strip()
+    h.root("ip","netns","add",h.NODE);_owned=True
+    h.root("ip","link","add",VETH,"type","veth","peer","name",WAN,"netns",h.NODE)
+    h.root("ip","addr","add",GW+"/30","dev",VETH)
+    h.root("ip","link","set",VETH,"up")
+    def run(*a):return h.ns(h.NODE,*a).stdout
+    run("ip","link","set","lo","up")
+    run("ip","addr","add",PEER+"/30","dev",WAN)
+    run("ip","link","set",WAN,"up")
+    run("ip","route","add",host+"/32","via",GW,"dev",WAN)
+    run("iptables","-A","OUTPUT","-o",WAN,"-p","tcp","--sport",OUTER_PORT,"--tcp-flags","RST","RST","-j","DROP")
+    for dev in QDEVS:h.root("sysctl","-qw","net.ipv4.conf."+dev+".forwarding=1")
+    run("ping","-c","1","-W","2",GW)
+    nh=json.loads(run("ip","-j","neigh","show","to",GW,"dev",WAN))[0]
+    inside=json.loads(run("ip","-j","route","get",host))[0]
+    toward_server,toward_win=[json.loads(h.root("ip","-j","route","get",dst).stdout)[0] for dst in (PEER,host)]
+    assert nh["lladdr"] and inside["gateway"]==GW and inside["dev"]==WAN
+    assert toward_server["dev"]==VETH and toward_win["dev"]=="eth0"
+    return {"host":host,"endpoint":PEER,"server_gateway":nh,"server_route":inside,
+            "router_to_server":toward_server,"router_to_windows":toward_win,"previous_eth0_forwarding":_forwarding}
+
+def snapshot():
+    rows={}
+    for dev in QDEVS:
+        q=json.loads(h.root("tc","-s","-j","qdisc","show","dev",dev).stdout)
+        for item in q:
+            if item["kind"]=="netem" and item["handle"]=="42:":
+                item["dev"]=dev;rows[dev]=item
+    return {"wall_unix":time.time(),"qdiscs":rows}
+
+def shape(host):
+    for dev,src,dst,port in ((VETH,host,PEER,"dport"),("eth0",PEER,host,"sport")):
+        h.root("tc","qdisc","replace","dev",dev,"root","handle","41:","prio","bands","2","priomap",*["0"]*16)
+        h.root("tc","qdisc","add","dev",dev,"parent","41:2","handle","42:","netem",
+               "delay","200ms","20ms","50%","distribution","paretonormal","loss","gemodel",
+               str(h.ge_params(20.)["transition_good_bad_pct"])+"%","25%","90%","0.1%","limit",str(LIMIT))
+        h.root("tc","filter","add","dev",dev,"parent","41:","protocol","ip","prio","5","u32",
+               "match","ip","src",src+"/32","match","ip","dst",dst+"/32","match","ip","protocol","6","0xff",
+               "match","ip",port,OUTER_PORT,"0xffff","flowid","41:2")
+    row=snapshot()
+    row["filters"]={dev:h.root("tc","-s","filter","show","dev",dev,"parent","41:").stdout for dev in QDEVS}
+    for dev in QDEVS:
+        options=row["qdiscs"][dev]["options"]
+        ge=options["loss-gemodel"]
+        assert options["limit"]==LIMIT and options["delay"]=={"delay":.2,"jitter":.02,"correlation":.5},(dev,options)
+        assert all(abs(ge[k]-v)<.000001 for k,v in {"p":.25*(.2-.001)/(.9-.2),"r":.25,"1-h":.9,"1-k":.001}.items()),(dev,ge)
+        assert "flowid 41:2" in row["filters"][dev],(dev,row["filters"][dev])
+    return row
+
+def clear():
+    for dev in QDEVS:
+        qs=json.loads(h.root("tc","-j","qdisc","show","dev",dev,allow_fail=True).stdout or "[]")
+        if any(q["handle"]=="41:" and q["kind"]=="prio" for q in qs):
+            h.root("tc","qdisc","del","dev",dev,"root","handle","41:")
+
+def teardown():
+    if not _owned:return
+    clear()
+    h.root("ip","netns","del",h.NODE)
+    h.root("sysctl","-qw","net.ipv4.conf.eth0.forwarding="+_forwarding)
+
+if __name__=="__main__":
+    action=sys.argv[1]
+    if action=="shape":print(json.dumps(shape(sys.argv[2])))
+    elif action=="snapshot":print(json.dumps(snapshot()))
+    elif action=="clear":clear()
+    else:raise ValueError(action)

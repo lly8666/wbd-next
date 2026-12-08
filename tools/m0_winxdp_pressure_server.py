@@ -4,11 +4,13 @@ import m0_h2228_three_runner_relay as h
 from m0_h2455_segments import linux_snapshot
 ROOT=pathlib.Path.cwd();EXPORT=ROOT/"h2476-out/server";EXPORT.mkdir(parents=True,exist_ok=True)
 PEER=os.environ["WBD_H2476_PEER"]
+ROUTED_L4=os.environ.get("WBD_W3_ROUTED_L4")=="1"
+WAN="wan0" if ROUTED_L4 else "eth0"
 original_ns=h.ns
 def local_ns(name,*args,**kw):
     if name==h.NODE:return h.root(*args,**kw)
     return original_ns(name,*args,**kw)
-h.ns=local_ns
+if not ROUTED_L4:h.ns=local_ns
 TMP=pathlib.Path(os.environ["RUNNER_TEMP"])/("h2442-"+os.environ["GITHUB_RUN_ID"]);TMP.mkdir(exist_ok=True)
 # W1: DrvFS-backed binaries and active logs distorted product timing.
 # All live server work uses Linux-native files; publish only after Stop.
@@ -64,7 +66,7 @@ H2452=H2453=DIAG=False
 NODE=h.NODE;ORIGIN="h2442origin";procs={};logs={};current=None;folder=None
 def spawn(key,ns,args,folder):
     f=(folder/(key+".log")).open("w");logs[key]=f
-    prefix=[] if ns==NODE else ["ip","netns","exec",ns]
+    prefix=[] if ns==NODE and not ROUTED_L4 else ["ip","netns","exec",ns]
     p=subprocess.Popen([*prefix,*map(str,args)],cwd=TMP if NATIVE else ROOT,stdout=f,stderr=subprocess.STDOUT,start_new_session=True);procs[key]=p;return p
 def waitmark(key,marker,sec=35):
     p=procs[key];path=pathlib.Path(logs[key].name);t=time.monotonic()+sec
@@ -93,6 +95,7 @@ def setup():
     h.root("ip","netns","add",ORIGIN)
     h.root("ip","link","add","h2442exit","type","veth","peer","name","h2442app")
     h.root("ip","link","set","h2442app","netns",ORIGIN)
+    if ROUTED_L4:h.root("ip","link","set","h2442exit","netns",NODE)
     h.ns(NODE,"ip","addr","add","192.0.2.1/24","dev","h2442exit");h.ns(NODE,"ip","link","set","h2442exit","up")
     for a in (("link","set","lo","up"),("addr","add","192.0.2.2/24","dev","h2442app"),("link","set","h2442app","up"),("route","add","default","via","192.0.2.1")):h.ns(ORIGIN,"ip",*a)
     if any(c.get("real_ip_direct") for c in CASES):
@@ -110,7 +113,7 @@ def setup():
     (TMP/"users.json").write_text(json.dumps({"bench":"H2442-ONLY"}));(TMP/"leases.json").write_text(json.dumps({"bench":"10.66.0.2/32"}))
     for p in (TMP/"key.pem",TMP/"route-key.hex",TMP/"users.json",TMP/"leases.json"):p.chmod(0o600)
 def sample():
-    d={"host_stat":pathlib.Path("/proc/stat").read_text(),"psi":pathlib.Path("/proc/pressure/cpu").read_text(),"wan":json.loads(h.ns(NODE,"ip","-s","-j","link","show","dev","eth0").stdout),"ss":h.ns(NODE,"ss","-tinm").stdout,"wan_qdisc":h.ns(NODE,"tc","-s","qdisc","show","dev","eth0").stdout,"tun_qdisc":h.ns(NODE,"tc","-s","qdisc","show","dev","wbds0",allow_fail=True).stdout}
+    d={"host_stat":pathlib.Path("/proc/stat").read_text(),"psi":pathlib.Path("/proc/pressure/cpu").read_text(),"wan":json.loads(h.ns(NODE,"ip","-s","-j","link","show","dev",WAN).stdout),"ss":h.ns(NODE,"ss","-tinm").stdout,"wan_qdisc":h.ns(NODE,"tc","-s","qdisc","show","dev",WAN).stdout,"tun_qdisc":h.ns(NODE,"tc","-s","qdisc","show","dev","wbds0",allow_fail=True).stdout}
     if os.environ.get("WBD_H2455_SEGMENTS"):
         d["node_segments"]=linux_snapshot(NODE)
         d["host_segments"]=linux_snapshot()
@@ -132,12 +135,13 @@ def start(i):
         if "joint_xsk" in c:
             pacing.append("WBD_M0_NATIVE_EDT=0")
             if c["joint_xsk"]:
-                pacing.extend(["WBD_M0_ARCH_XSK_NEXT_HOP="+os.environ["WBD_W3_ARCH_HOST_MAC"],"WBD_M0_ARCH_XSK_PEER="+os.environ["WBD_W3_HOST"]])
+                hop="WBD_W3_ROUTED_L4_NEXT_HOP" if ROUTED_L4 else "WBD_W3_ARCH_HOST_MAC"
+                pacing.extend(["WBD_M0_ARCH_XSK_NEXT_HOP="+os.environ[hop],"WBD_M0_ARCH_XSK_PEER="+os.environ["WBD_W3_HOST"]])
                 if c.get("joint_xsk_credit"):pacing.append("WBD_M0_ARCH_L7=1")
         if "fec_pipeline" in c:pacing.append("WBD_FEC_MAX_PIPELINE="+c["fec_pipeline"])
         if c.get("trace"):pacing.append("WBD_M0_TRACE_RETRANS=1")
         if c.get("native_pace_quantum8"):pacing.append("WBD_M0_NATIVE_PACE_QUANTUM8=1")
-        spawn("server",NODE,["env","LD_LIBRARY_PATH="+str(bundle),"WBD_SHARED_TUN_ROUTE_DIAG=1",*pacing,bundle/"wbd-v4-server","--raw-interface","eth0","--local-ip",PEER,"--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--server-name","wbd-h2228.example.test","--route-key-hex-file",TMP/"route-key.hex","--users-file",TMP/"users.json","--lease-pool","10.66.0.128/25","--manual-client-leases-file",TMP/"leases.json","--tls-cert",OUT/"cert.pem","--tls-key",TMP/"key.pem","--mode","shared","--peer-persona","legacy" if os.environ.get("WBD_H2455_SEGMENTS")=="linux" else "windows11","--outer-repair","on","--outer-mtu",str(c["mtu"]),"--tun-fq-maxrate-mbps","0",*proxy],folder)
+        spawn("server",NODE,["env","LD_LIBRARY_PATH="+str(bundle),"WBD_SHARED_TUN_ROUTE_DIAG=1",*pacing,bundle/"wbd-v4-server","--raw-interface",WAN,"--local-ip",PEER,"--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--server-name","wbd-h2228.example.test","--route-key-hex-file",TMP/"route-key.hex","--users-file",TMP/"users.json","--lease-pool","10.66.0.128/25","--manual-client-leases-file",TMP/"leases.json","--tls-cert",OUT/"cert.pem","--tls-key",TMP/"key.pem","--mode","shared","--peer-persona","legacy" if os.environ.get("WBD_H2455_SEGMENTS")=="linux" else "windows11","--outer-repair","on","--outer-mtu",str(c["mtu"]),"--tun-fq-maxrate-mbps","0",*proxy],folder)
         waitmark("server","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
         if path=="bbr":waitmark("server","WBD_TCP_SPLICE_READY")
         else:
