@@ -2005,7 +2005,7 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
   report["actual_kernel_tcp"]=tcp
   report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if native_game_origin_tcp else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
   bulk_dir=(os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","") if game2_native_origin_tcp else
-            "down" if game4_copy and os.environ.get("WBD_WL_GAME4_L4_BULK_DOWN")=="1" else "")
+            os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","") if game4_copy else "")
   if bulk_dir in ("up","down"):
    from m0_winxdp_pressure_tcp import summarize
    def clean_link():
