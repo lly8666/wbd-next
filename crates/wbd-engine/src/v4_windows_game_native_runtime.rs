@@ -45,6 +45,9 @@ const NPF_CAP:usize=65535+64;
 const MAX_IPV4:usize=2048;
 const EARLY_CAP:usize=256;
 const BATCH:usize=io::NPF_QUEUE_PACKETS;
+// XdpRx lends 32 receive descriptors; NPF_QUEUE_PACKETS is the TX quantum.
+#[cfg(feature="winxdp_native_trial")]
+const GAME_XDP_RX_QUANTUM:usize=32;
 // Game4 OFF offers four physical copies per source. Use current physical
 // staging seats; one positive seat still permits first delivery progress.
 fn game_source_limit(credit:usize,lanes:usize,fec:bool)->usize{
@@ -136,14 +139,14 @@ impl GameCounters{
             download_bp:std::array::from_fn(|_|AtomicU64::new(0)),
         }
     }
-    fn snapshot(&self)->WbdWinNativeStatsV1{
+    fn snapshot(&self,workers:u32)->WbdWinNativeStatsV1{
         WbdWinNativeStatsV1{
             version:1,size:std::mem::size_of::<WbdWinNativeStatsV1>() as u32,
             tx_copied:self.tx.load(Ordering::Relaxed),
             rx_delivered:self.rx.load(Ordering::Acquire),
             tx_after_rx:self.after.load(Ordering::Relaxed),
             rejected:self.rejected.load(Ordering::Relaxed),
-            worker_error:self.err.load(Ordering::Acquire),workers:2,
+            worker_error:self.err.load(Ordering::Acquire),workers,
         }
     }
 }
@@ -261,16 +264,30 @@ impl std::ops::Deref for GameColdCandidate{
     type Target=super::cold_port::NativeColdPort;
     fn deref(&self)->&Self::Target{&self.transport}
 }
+enum GameRxCommand{Drive(bool),Arm,Signaled(usize),Stop}
+enum GameRxStep{Stop,Progress{worked:bool,full:bool,wait_ms:u32},Armed(usize),Signaled}
+type GameRxOwner=Box<dyn FnMut(GameRxCommand,&mut [usize])->Result<GameRxStep,i32>+Send>;
+
+#[cfg(feature="winxdp_native_trial")]
+#[link(name="kernel32")]
+unsafe extern "system"{fn GetCurrentThreadId()->u32;}
+
 struct GameSession{
     stop:Arc<WakeEvent>,tx_wake:Arc<WakeEvent>,rx_wake:Arc<WakeEvent>,
     early:Arc<Mutex<VecDeque<(usize,u32,Vec<u8>)>>>,
     counters:Arc<GameCounters>,
-    tx:JoinHandle<i32>,rx:JoinHandle<i32>,
+    tx:JoinHandle<i32>,rx:Option<JoinHandle<i32>>,
     repair_enabled:bool, // read back from constructed actual GameOuter
     first_owner:u64,epoch:[u8;16],luid:u64,ifindex:u32,
     tcp_control:Option<SyncSender<GameTcpColdCommand>>,
     #[cfg(feature="winxdp_native_trial")]
     cold_candidate:Option<Arc<GameColdCandidate>>,
+}
+impl GameSession{
+    fn worker_count(&self)->u32{if self.rx.is_some(){2}else{1}}
+    fn rx_finished(&self)->bool{
+        self.rx.as_ref().map_or_else(||self.tx.is_finished(),JoinHandle::is_finished)
+    }
 }
 static GAME_NATIVE:OnceLock<Mutex<BTreeMap<u64,GameSession>>>=OnceLock::new();
 fn sessions()->&'static Mutex<BTreeMap<u64,GameSession>>{
@@ -600,7 +617,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     direct_return:Option<ReturnTx>,
     direct_wake:Arc<WakeEvent>,
     tcp_control:Option<Receiver<GameTcpColdCommand>>,
-    split_clock:Instant,mut tcp:NormalTcp,
+    split_clock:Instant,mut tcp:NormalTcp,cooperative_rx:&mut Option<GameRxOwner>,
     #[cfg(feature="winxdp_native_trial")] cold_candidate:Option<Arc<GameColdCandidate>>,
 )->i32{
     let mut id=1u16;
@@ -621,8 +638,17 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     let mut health=game_client_health_clock(
         health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
     let mut health_slot_cursor=0usize;
+    let mut extra_rx_used=false;
     loop{
         if c.stop.load(Ordering::Acquire){return OK}
+        let (rx_work,mut rx_wait,rx_full)=if let Some(rx)=cooperative_rx.as_mut(){
+            match rx(GameRxCommand::Drive(true),&mut []){
+                Ok(GameRxStep::Progress{worked,wait_ms,full})=>(worked,wait_ms,full),
+                Ok(GameRxStep::Stop)=>return OK,
+                Err(rc)=>return rc,
+                _=>unreachable!(),
+            }
+        }else{(false,u32::MAX,false)};
         #[cfg(feature="winxdp_native_trial")]
         if let Some(candidate)=cold_candidate.as_ref(){
             if let Err(e)=candidate.send_one(&mut npf){return e}
@@ -677,7 +703,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 }
             }
         }
-        let mut did_work=direct_progress;
+        let mut did_work=direct_progress||rx_work;
         let Some(return_queue)=direct_return.as_ref()else{return BAD_STAGE};
         match tcp.pump(return_queue,&direct_wake){
             Ok(v)=>did_work|=v,Err(e)=>return e,
@@ -773,6 +799,23 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             if accepted>0{health.on_local_business(health_origin.elapsed().as_nanos()
                 .min(u128::from(u64::MAX)) as u64);}
             did_work=true;
+        }
+        // Same Game RX turn; one extra bounded read only after a real full batch.
+        if rx_full{
+            if let Some(rx)=cooperative_rx.as_mut(){
+                match rx(GameRxCommand::Drive(true),&mut []){
+                    Ok(GameRxStep::Progress{worked,wait_ms,..})=>{
+                        did_work|=worked;rx_wait=rx_wait.min(wait_ms);
+                        if worked&&!extra_rx_used{
+                            extra_rx_used=true;
+                            eprintln!("WBD_M0_ARCH_WIN_GAME_RX_EXTRA mode=w1q ready_after_full=1");
+                        }
+                    },
+                    Ok(GameRxStep::Stop)=>return OK,
+                    Err(rc)=>return rc,
+                    _=>unreachable!(),
+                }
+            }
         }
         // Same Game4 scheduler/FEC parity owner as original Linux.
         // One bounded due pass, no Go per-packet polling.
@@ -957,8 +1000,22 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         match tcp.wait_event(){
             Ok(Some(timer))=>handles.push(timer),Ok(None)=>{},Err(e)=>return e,
         }
-        match io::wait_ready(&handles,timeout){
+        let rx_begin=handles.len();
+        if let Some(rx)=cooperative_rx.as_mut(){
+            let mut events=[0usize;io::MAX_WAIT_HANDLES];
+            let Some(remaining)=io::MAX_WAIT_HANDLES.checked_sub(rx_begin)else{return BAD_STAGE};
+            match rx(GameRxCommand::Arm,&mut events[..remaining]){
+                Ok(GameRxStep::Armed(n))=>handles.extend_from_slice(&events[..n]),
+                Err(rc)=>return rc,
+                _=>unreachable!(),
+            }
+        }
+        match io::wait_ready(&handles,timeout.min(rx_wait)){
             Ok(WaitResult::Ready(0))=>return OK,
+            Ok(WaitResult::Ready(index)) if index>=rx_begin&&index<handles.len()=>{
+                let Some(rx)=cooperative_rx.as_mut()else{return BAD_STAGE};
+                if let Err(rc)=rx(GameRxCommand::Signaled(index-rx_begin),&mut []){return rc}
+            },
             Ok(WaitResult::Ready(index)) if index<base=>{},
             Ok(WaitResult::Ready(index)) if index<base+tcp_count=>{
                 if let Some(actor)=split.as_mut(){
@@ -1298,7 +1355,12 @@ fn receive_retiring_game(cfg:&WbdWinGameNativeAttachV3,h:&mut GameLaneHandoff,ip
     }
     Ok(())
 }
-fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
+fn stop_game_rx(group:&Arc<Mutex<game::WinGameGroup>>,deferred:&mut [Option<DeferredFec>],
+    settle:bool)->Result<GameRxStep,i32>{
+    let rc=if settle{abort_deferred_fec(group,deferred)}else{OK};
+    if rc==OK{Ok(GameRxStep::Stop)}else{Err(rc)}
+}
+fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     group:Arc<Mutex<game::WinGameGroup>>,
     outer:Arc<Mutex<outer::GameOuter>>,mut tun:WintunTx,
     mut npf:GameRx,stop:Arc<WakeEvent>,wake:Arc<WakeEvent>,
@@ -1306,7 +1368,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     c:Arc<GameCounters>,direct_returns:Option<ReturnRx>,
     tunnel_dns:Option<Arc<Mutex<TunnelDnsMap>>>,split_clock:Instant,mut tcp_rx:TcpRx,
     #[cfg(feature="winxdp_native_trial")] cold_candidate:Option<Arc<GameColdCandidate>>,
-)->i32{
+)->Result<GameRxOwner,i32>{
     let mut ledgers:Vec<AckLedger>=lanes.iter().map(|x|AckLedger::new(x.rx_seq)).collect();
     let mut deferred:Vec<Option<DeferredFec>>=(0..lanes.len()).map(|_|None).collect();
     // A dead Npcap capture is lane-local. Stop/shared Wintun errors remain
@@ -1326,7 +1388,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }
     }
     #[cfg(not(feature="winxdp_native_trial"))]
-    if !active.iter().any(|&ok|ok){return BAD_STAGE}
+    if !active.iter().any(|&ok|ok){return Err(BAD_STAGE)}
     #[cfg(not(feature="winxdp_native_trial"))]
     let mut handles=vec![stop.handle(),wake.handle()];
     #[cfg(not(feature="winxdp_native_trial"))]
@@ -1340,10 +1402,34 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     let mut next_slot:Option<usize>=None;
     #[cfg(feature="winxdp_native_trial")]
     let mut contiguous=true;
-    loop{
+    #[cfg(feature="winxdp_native_trial")]
+    let mut armed=0usize;
+    Ok(Box::new(move|command,out|{
+        let cooperative=match command{
+            GameRxCommand::Drive(v)=>v,
+            GameRxCommand::Stop=>return stop_game_rx(&group,&mut deferred,true),
+            GameRxCommand::Arm=>{
+                #[cfg(feature="winxdp_native_trial")]
+                {
+                    let Some(room)=out.len().checked_sub(1)else{return Err(BAD_STAGE)};
+                    let n=npf.arm_events(&mut out[..room]).map_err(|_|BAD_STAGE)?;
+                    out[n]=wake.handle();armed=n;
+                    return Ok(GameRxStep::Armed(n+1))
+                }
+                #[cfg(not(feature="winxdp_native_trial"))]
+                {return Err(BAD_STAGE)}
+            },
+            GameRxCommand::Signaled(i)=>{
+                #[cfg(feature="winxdp_native_trial")]
+                if i<armed{npf.note_event(i)}
+                return Ok(GameRxStep::Signaled)
+            },
+        };
         if c.stop.load(Ordering::Acquire){
-            return abort_deferred_fec(&group,&mut deferred)
+            return stop_game_rx(&group,&mut deferred,!cooperative)
         }
+        let mut worked=false;
+        let mut full=false;
         // Physical socket return is already a complete local IPv4 reply.
         // Only this original RX worker may allocate/submit Wintun TX.
         if let Some(queue)=direct_returns.as_ref(){
@@ -1353,34 +1439,34 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     match queue.try_recv(){
                         Ok(p)=>{released=true;p},
                         Err(TryRecvError::Empty)=>break,
-                        Err(TryRecvError::Disconnected)=>return BAD_STAGE,
+                        Err(TryRecvError::Disconnected)=>return Err(BAD_STAGE),
                     }
                 };
                 let tcp=packet.len()>=20&&packet[0]>>4==4&&packet[9]==6;
                 let at=Instant::now();
                 match tun.deliver_native_direct_response(&packet){
-                    Ok(())=>{tcp_rx.local_attempt(&packet,at);},
+                    Ok(())=>{tcp_rx.local_attempt(&packet,at);worked=true;},
                     Err(NativeIoError::BufferTooSmall) if tcp=>{
                         deferred_direct_tcp=Some(packet);break
                     },
                     Err(NativeIoError::BufferTooSmall)=>{
                         c.rejected.fetch_add(1,Ordering::Relaxed);
                     },
-                    Err(_) if tcp=>return BAD_STAGE,
+                    Err(_) if tcp=>return Err(BAD_STAGE),
                     Err(_)=>{c.rejected.fetch_add(1,Ordering::Relaxed);},
                 }
             }
-            if released{if let Err(rc)=queue.finish_turn(){return rc}let _=tx_wake.wake();}
+            if released{if let Err(rc)=queue.finish_turn(){return Err(rc)}let _=tx_wake.wake();}
         }
         match flush_deferred_fec(&group,&mut tun,&c,&mut ledgers,&mut deferred,&mut tcp_rx){
-            Ok(true)=>{let _=tx_wake.wake();},
+            Ok(true)=>{worked=true;let _=tx_wake.wake();},
             Ok(false)=>{},
-            Err(e)=>return e,
+            Err(e)=>return Err(e),
         }
         #[cfg(feature="winxdp_native_trial")]
         if let Some(candidate)=cold_candidate.as_ref(){
             if candidate.promotion.load(Ordering::Acquire)==3{
-                let Some(mut h)=candidate.switched.lock().ok().and_then(|mut h|h.take())else{return BAD_STAGE};
+                let Some(mut h)=candidate.switched.lock().ok().and_then(|mut h|h.take())else{return Err(BAD_STAGE)};
                 let slot=h.slot;
                 lanes[slot]=h.next;
                 c.lane_activity.reset_at(slot,split_clock.elapsed().as_millis() as u64);
@@ -1389,8 +1475,8 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 // The old ledger is no longer a TX authority. The candidate
                 // replay state and its verified ACK ledger move intact.
                 std::mem::swap(&mut ledgers[slot],&mut h.ack);
-                next_frames=match candidate.rx.lock(){Ok(mut q)=>std::mem::take(&mut *q),Err(_)=>return BAD_STAGE};
-                if let Err(e)=candidate.transport.detach(h.next.local_port){return e}
+                next_frames=match candidate.rx.lock(){Ok(mut q)=>std::mem::take(&mut *q),Err(_)=>return Err(BAD_STAGE)};
+                if let Err(e)=candidate.transport.detach(h.next.local_port){return Err(e)}
                 candidate.staged.store(false,Ordering::Release);
                 parked=None;
                 candidate.last_promoted.store(h.next.owner,Ordering::Release);
@@ -1407,7 +1493,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                         match receive_game_carrier_frame(&cfg,&lanes,slot,ipv4,&group,&outer,&mut tun,&c,
                             &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
                             split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
-                            Ok(_)=>{},Err(e)=>return e,
+                            Ok(_)=>{},Err(e)=>return Err(e),
                         }
                     }
                 }
@@ -1420,11 +1506,11 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     let Some(frame)=old_frames.pop_front()else{break};
                     if let Some(ipv4)=io::ethernet_ipv4(&frame){
                         if let Err(e)=receive_retiring_game(&cfg,h,ipv4,&group,&mut tun,&c,&mut deferred,
-                            tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return e}
+                            tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return Err(e)}
                     }
                 }
                 if Instant::now()>=h.deadline{
-                    if unsafe{wbd_platform::windows_xdp_rx::cold_change_port(candidate.raw_rx,h.old.local_port,false)}.is_err(){return BAD_STAGE}
+                    if unsafe{wbd_platform::windows_xdp_rx::cold_change_port(candidate.raw_rx,h.old.local_port,false)}.is_err(){return Err(BAD_STAGE)}
                     eprintln!("WBD_WINDOWS_GAME_SLOT_OLD_RX_RETIRED lane={} owner={} old_port={} native_rx_joined=1",
                         slot+1,h.retired.handle,h.old.local_port);
                     candidate.last_retired.store(h.retired.handle,Ordering::Release);
@@ -1438,11 +1524,11 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 for _ in 0..32{
                     let mut wire=[0u8;FRAME_CAP];
                     let (slot,opened)={
-                        let mut proof=match candidate.proof.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
+                        let mut proof=match candidate.proof.lock(){Ok(v)=>v,Err(_)=>return Err(BAD_STAGE)};
                         let Some(p)=proof.as_mut()else{break};
                         let slot=p.prepared.slot();
                         if deferred[slot].is_some(){break}
-                        let early=match candidate.early.lock(){Ok(mut q)=>q.pop_front(),Err(_)=>return BAD_STAGE};
+                        let early=match candidate.early.lock(){Ok(mut q)=>q.pop_front(),Err(_)=>return Err(BAD_STAGE)};
                         let (seq,n)=if let Some((seq,bytes))=early{
                             let n=bytes.len();wire[..n].copy_from_slice(&bytes);(seq,n)
                         }else{
@@ -1462,7 +1548,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     if candidate.probe_needed.load(Ordering::Acquire){let _=tx_wake.wake();}
                     if let Some((logical,payload))=opened{
                         if let Err(e)=deliver_opened_game(&cfg,&group,&mut tun,&c,&mut deferred,
-                            slot,logical,payload,tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return e}
+                            slot,logical,payload,tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return Err(e)}
                     }
                 }
             }
@@ -1470,26 +1556,26 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         // A backpressured lane must not block sibling original Go TLS
         // handoff records behind it in the bounded early queue. Rotate only
         // the already admitted prefix; no second packet owner or busy loop.
-        let queued=match early.lock(){Ok(q)=>q.len(),Err(_)=>return BAD_STAGE};
+        let queued=match early.lock(){Ok(q)=>q.len(),Err(_)=>return Err(BAD_STAGE)};
         for _ in 0..queued{
-            let row=match early.lock(){Ok(mut q)=>q.pop_front(),Err(_)=>return BAD_STAGE};
+            let row=match early.lock(){Ok(mut q)=>q.pop_front(),Err(_)=>return Err(BAD_STAGE)};
             let Some((i,seq,wire))=row else{break};
             if deferred.get(i).is_some_and(Option::is_some){
-                let Ok(mut q)=early.lock()else{return BAD_STAGE};
+                let Ok(mut q)=early.lock()else{return Err(BAD_STAGE)};
                 q.push_back((i,seq,wire));continue
             }
             match receive_one(&cfg,&group,&mut tun,&c,&mut ledgers,
                 &mut deferred,i,seq,&wire,tunnel_dns.as_ref(),
                 split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
-                Ok(())=>{let _=tx_wake.wake();},
+                Ok(())=>{worked=true;let _=tx_wake.wake();},
                 Err(INVALID)=>{c.rejected.fetch_add(1,Ordering::Relaxed);},
-                Err(e)=>return e,
+                Err(e)=>return Err(e),
             }
         }
         #[cfg(feature="winxdp_native_trial")]
         if let Some(candidate)=cold_candidate.as_ref(){
             if candidate.promotion.load(Ordering::Acquire)==1{
-                let slot=match candidate.proof.lock(){Ok(p)=>p.as_ref().map(|p|p.prepared.slot()),Err(_)=>return BAD_STAGE};
+                let slot=match candidate.proof.lock(){Ok(p)=>p.as_ref().map(|p|p.prepared.slot()),Err(_)=>return Err(BAD_STAGE)};
                 if let Some(slot)=slot{
                     if deferred[slot].is_none()&&early.lock().is_ok_and(|q|!q.iter().any(|x|x.0==slot)){
                         parked=Some(slot);candidate.promotion.store(2,Ordering::Release);let _=tx_wake.wake();
@@ -1522,22 +1608,22 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }else{timeout};
         #[cfg(feature="winxdp_native_trial")]
         let timeout=if next_slot.is_some(){timeout.min(5)}else{timeout};
-        if let Err(e)=tcp_rx.publish(&tx_wake){return e}
+        if let Err(e)=tcp_rx.publish(&tx_wake){return Err(e)}
         let mut verified=false;
         #[cfg(not(feature="winxdp_native_trial"))]
         {
         match io::wait_ready(&handles,timeout){
             Ok(WaitResult::Ready(0))=>{
-                return abort_deferred_fec(&group,&mut deferred)
+                return stop_game_rx(&group,&mut deferred,!cooperative)
             },
             Ok(WaitResult::Ready(_)|WaitResult::Timeout)=>{},
             Ok(other)=>{
                 eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=RX stage=event_wait unexpected={other:?}");
-                return BAD_STAGE
+                return Err(BAD_STAGE)
             },
             Err(err)=>{
                 eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=RX stage=event_wait reason={err:?}");
-                return BAD_STAGE
+                return Err(BAD_STAGE)
             },
         }
         // One RX thread and one shared Wintun, read each lane fairly.
@@ -1545,7 +1631,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             if !active[i]||deferred[i].is_some(){continue}
             for _ in 0..32{
                 if c.stop.load(Ordering::Acquire){
-                    return abort_deferred_fec(&group,&mut deferred)
+                    return stop_game_rx(&group,&mut deferred,!cooperative)
                 }
                 let n=match rx.read(&mut frame){
                     Ok(ReadResult::Frame(n))=>n,
@@ -1564,21 +1650,29 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 match receive_game_carrier_frame(&cfg,&lanes,i,ipv4,&group,&outer,&mut tun,&c,
                     &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
                     split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
-                    Ok(v)=>verified|=v,Err(e)=>return e,
+                    Ok(v)=>verified|=v,Err(e)=>return Err(e),
                 }
             }
         }
         }
         #[cfg(feature="winxdp_native_trial")]
         {
-            if c.err.load(Ordering::Acquire)!=0{return abort_deferred_fec(&group,&mut deferred)}
-            let turn=match npf.next_turn(stop.handle(),wake.handle(),timeout){Ok(t)=>t,Err(_)=>return BAD_STAGE};
-            match turn{
-                RxTurn::Stop=>return abort_deferred_fec(&group,&mut deferred),
-                RxTurn::Idle=>{},
-                RxTurn::Ready(batch)=>{
+            if c.err.load(Ordering::Acquire)!=0{return stop_game_rx(&group,&mut deferred,!cooperative)}
+            let batch=if cooperative{
+                npf.try_ready().map_err(|_|BAD_STAGE)?
+            }else{
+                match npf.next_turn(stop.handle(),wake.handle(),timeout){
+                    Ok(RxTurn::Ready(batch))=>Some(batch),
+                    Ok(RxTurn::Stop)=>return stop_game_rx(&group,&mut deferred,!cooperative),
+                    Ok(RxTurn::Idle)=>None,
+                    Err(_)=>return Err(BAD_STAGE),
+                }
+            };
+            if let Some(batch)=batch{
+                    worked|=batch.len()>0;
+                    full=batch.len()==GAME_XDP_RX_QUANTUM;
                     for j in 0..batch.len(){
-                        if c.stop.load(Ordering::Acquire){return abort_deferred_fec(&group,&mut deferred)}
+                        if c.stop.load(Ordering::Acquire){return stop_game_rx(&group,&mut deferred,!cooperative)}
                         let Some(ipv4)=io::ethernet_ipv4(batch.frame(j))else{continue};
                         // Contiguous original Game destination ports index the
                         // lane directly; original parser still verifies its tuple.
@@ -1594,7 +1688,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                             if let Some(h)=retiring.as_mut().filter(|h|h.old.local_port==port){
                                 if deferred[h.slot].is_some(){if old_frames.len()<EARLY_CAP{old_frames.push_back(batch.frame(j).to_vec());}}
                                 else if let Err(e)=receive_retiring_game(&cfg,h,ipv4,&group,&mut tun,&c,&mut deferred,
-                                    tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return e}
+                                    tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return Err(e)}
                             }else if let Some(candidate)=cold_candidate.as_ref(){candidate.offer_rx(port,batch.frame(j));}
                             continue
                         };
@@ -1602,13 +1696,12 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                         match receive_game_carrier_frame(&cfg,&lanes,i,ipv4,&group,&outer,&mut tun,&c,
                     &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
                     split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
-                    Ok(v)=>verified|=v,Err(e)=>return e,
+                    Ok(v)=>verified|=v,Err(e)=>return Err(e),
                 }
                     }
-                },
             }
         }
-        if let Err(e)=tcp_rx.publish(&tx_wake){return e}
+        if let Err(e)=tcp_rx.publish(&tx_wake){return Err(e)}
         if verified{let _=tx_wake.wake();}
         #[cfg(not(feature="winxdp_native_trial"))]
         {
@@ -1616,7 +1709,7 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         // inactive Npcap RX handle must NOT stop sibling genuine copies.
         if !active.iter().any(|&ok|ok){
             eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=RX stage=all_npcap_lanes_retired");
-            return BAD_STAGE
+            return Err(BAD_STAGE)
         }
         // A retired capture is no longer a valid WaitForMultipleObjects
         // handle. Preserve Stop and original Go early-wake in every set.
@@ -1625,7 +1718,8 @@ fn rx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             if active[i]&&deferred[i].is_none(){handles.push(e)}
         }
         }
-    }
+        Ok(GameRxStep::Progress{worked:worked||verified,full,wait_ms:timeout})
+    }))
 }
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_win_game_native_v3_start(
@@ -1675,6 +1769,8 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v5_start(
 fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     mut split:Option<NativeSplitWorker>,padding_mode:StartupMode)->i32{
     let lanes=match configs(&cfg){Ok(v)=>v,Err(e)=>return e};
+    let cooperative=std::env::var_os("WBD_M0_ARCH_WIN_GAME").as_deref()==Some(std::ffi::OsStr::new("w1q"));
+    if cooperative&&(!cfg!(feature="winxdp_native_trial")||lanes.len()!=2||cfg.fec!=1){return INVALID}
     let group=match game::native_game_group(cfg.group,cfg.first.epoch,
         cfg.first.luid,cfg.first.ifindex,lanes.len(),&lanes.iter().map(|x|x.owner).collect::<Vec<_>>()){
         Ok(v)=>v,Err(e)=>return e,
@@ -1765,7 +1861,7 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     let tx_clock=split_clock;
     // All real Wintun/NPF handles have been validated above. Start RX
     // before TX so the existing cold Health proof never precedes its
-    // receive worker. Same two native workers; no readiness state/loop.
+    // receive worker. The opt-in instead constructs the same state on TX.
     let rx_stop=Arc::clone(&stop);
     let rx_group=Arc::clone(&group);
     let rx_notify=Arc::clone(&rx_wake);
@@ -1773,24 +1869,55 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     let rx_counter=Arc::clone(&counters);
     let rx_early=Arc::clone(&early);
     let rx_clock=split_clock;
-    let rx=match thread::Builder::new().name("wbd-game-native-rx".into()).spawn(move||{
-        let rc=rx_loop(cfg,lanes,rx_group,rx_outer,tun_tx,captures,
-            Arc::clone(&rx_stop),rx_notify,wake_tx,rx_early,
-            Arc::clone(&rx_counter),direct_receiver,tunnel_dns,rx_clock,tcp_rx,
-            #[cfg(feature="winxdp_native_trial")] rx_candidate);
-        if rc!=OK{
-            eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=RX stage=worker_exit rc={rc}");
-            rx_counter.err.store(rc,Ordering::Release);
-            let _=rx_stop.wake();
-        }
-        rc
-    }){Ok(t)=>t,Err(_)=>return BAD_STAGE};
+    let make_rx=move||make_game_rx_owner(cfg,lanes,rx_group,rx_outer,tun_tx,captures,
+        rx_stop,rx_notify,wake_tx,rx_early,rx_counter,direct_receiver,tunnel_dns,rx_clock,tcp_rx,
+        #[cfg(feature="winxdp_native_trial")] rx_candidate);
+    let (cooperative_rx,rx)=if cooperative{(Some(make_rx),None)}else{
+        let worker_stop=Arc::clone(&stop);
+        let worker_counters=Arc::clone(&counters);
+        let worker=match thread::Builder::new().name("wbd-game-native-rx".into()).spawn(move||{
+            let rc=match make_rx(){
+                Ok(mut owner)=>loop{
+                    match owner(GameRxCommand::Drive(false),&mut []){
+                        Ok(GameRxStep::Stop)=>break OK,
+                        Ok(GameRxStep::Progress{..})=>{},
+                        Err(rc)=>break rc,
+                        _=>unreachable!(),
+                    }
+                },
+                Err(rc)=>rc,
+            };
+            if rc!=OK{
+                eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=RX stage=worker_exit rc={rc}");
+                worker_counters.err.store(rc,Ordering::Release);
+                let _=worker_stop.wake();
+            }
+            rc
+        }){Ok(t)=>t,Err(_)=>return BAD_STAGE};
+        (None,Some(worker))
+    };
     let tx=match thread::Builder::new().name("wbd-game-native-tx".into()).spawn(move||{
         crate::v4_rust_tcp::monitor::begin();
-        let rc=tx_loop(cfg,tx_lanes,tx_group,tx_outer,tun_rx,senders,
-            Arc::clone(&tx_stop),tx_notify,Arc::clone(&tx_counters),
-            split,direct_sender,direct_wake,tcp_receiver,tx_clock,tcp,
-            #[cfg(feature="winxdp_native_trial")] tx_candidate);
+        let rc=(||{
+            let mut cooperative_rx=match cooperative_rx.map(|make|make()).transpose(){
+                Ok(v)=>v,Err(rc)=>return rc,
+            };
+            #[cfg(feature="winxdp_native_trial")]
+            if cooperative_rx.is_some(){
+                let tid=unsafe{GetCurrentThreadId()};
+                eprintln!("WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes=2 single_bidirectional_worker=1 rx_tid={tid} tx_tid={tid}");
+            }
+            let rc=tx_loop(cfg,tx_lanes,tx_group,tx_outer,tun_rx,senders,
+                Arc::clone(&tx_stop),tx_notify,Arc::clone(&tx_counters),
+                split,direct_sender,direct_wake,tcp_receiver,tx_clock,tcp,&mut cooperative_rx,
+                #[cfg(feature="winxdp_native_trial")] tx_candidate);
+            let rx_rc=if let Some(rx)=cooperative_rx.as_mut(){
+                match rx(GameRxCommand::Stop,&mut []){
+                    Ok(GameRxStep::Stop)=>OK,Err(e)=>e,_=>unreachable!(),
+                }
+            }else{OK};
+            if rc==OK{rx_rc}else{rc}
+        })();
         crate::v4_rust_tcp::monitor::finish();
         if rc!=OK{
             eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=worker_exit rc={rc}");
@@ -1802,7 +1929,7 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
         Ok(t)=>t,Err(_)=>{
             counters.stop.store(true,Ordering::Release);
             let _=stop.wake();
-            let _=rx.join();
+            if let Some(rx)=rx{let _=rx.join();}
             return BAD_STAGE
         }
     };
@@ -1995,7 +2122,7 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v3_stats(
     if out.is_null(){return INVALID}
     let map=match sessions().lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
     let Some(s)=map.get(&h)else{return UNKNOWN};
-    unsafe{out.write(s.counters.snapshot())};OK
+    unsafe{out.write(s.counters.snapshot(s.worker_count()))};OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_win_game_native_stale_lanes(h:u64,out:*mut u32)->i32{
@@ -2045,11 +2172,11 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
     if let Err(rc)=game_native_stop_wait(||{
         let map=sessions().lock().map_err(|_|BAD_STAGE)?;
         let s=map.get(&h).ok_or(UNKNOWN)?;
-        Ok(s.tx.is_finished()&&s.rx.is_finished())
+        Ok(s.tx.is_finished()&&s.rx_finished())
     },std::time::Duration::from_secs(12)){
         let (tx_done,rx_done,worker_rc)=match sessions().lock(){
             Ok(map)=>map.get(&h).map(|s|(
-                s.tx.is_finished(),s.rx.is_finished(),
+                s.tx.is_finished(),s.rx_finished(),
                 s.counters.err.load(Ordering::Acquire)
             )).unwrap_or((false,false,UNKNOWN)),
             Err(_)=>(false,false,BAD_STAGE),
@@ -2064,7 +2191,7 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
     // This can no longer block on native I/O: both workers finished before
     // their owning sessions were removed from the single original registry.
     let tx=session.tx.join().unwrap_or(STOP_INCOMPLETE);
-    let rx=session.rx.join().unwrap_or(STOP_INCOMPLETE);
+    let rx=session.rx.map_or(OK,|h|h.join().unwrap_or(STOP_INCOMPLETE));
     #[cfg(feature="winxdp_native_trial")]
     if counters.download_diag{
         let v=counters.download_bp.each_ref().map(|x|x.load(Ordering::Relaxed));

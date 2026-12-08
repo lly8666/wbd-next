@@ -194,7 +194,7 @@ func(p *m0WinRustGamePeer) HealthError(ctx context.Context)error{
 func(p *m0WinRustGamePeer) Stats()string{
  s:=map[string]any{
   "mode":fmt.Sprintf("game%d",len(p.flows)),
-  "native_rust_workers":2,
+  "native_rust_workers":p.last.Workers,
   "tx_records":p.last.TXCopied,"rx_first_delivered_ipv4":p.last.RXDelivered,
   "tx_after_reverse":p.last.TXAfterRX,"rejected_auth":p.last.Rejected,
   "effective_payload_mtu":p.maxIPv4,

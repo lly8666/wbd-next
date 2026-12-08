@@ -2,9 +2,11 @@
 package realityfront
 
 // One original signed Windows Wintun and 2/4 independent original-Go TLS
-// Npcap captures; the same two Rust Game workers own all steady packets.
+// captures; Rust owns all steady packets. Dual remains default; the isolated
+// WinXDP Game2 Fixed6 opt-in co-locates the same RX and TX owners.
 import(
  "context"
+ "os"
  "runtime"
  "unsafe"
  "github.com/lly8666/wobuzhidao/internal/faketcp"
@@ -39,6 +41,14 @@ type v4WindowsGameNativeIOV5 struct{
  Split v4WindowsColdSplitWireV1
  StartupPaddingMode uint32 // off=0, tls=1, flows=2
 }
+// Called under g.mu: exactly one physical worker is expected only for the
+// explicit Game2 maximum FEC opt-in, on an authenticated group.
+func(g *V4WindowsAuthenticatedGameGroup) nativeGameExpectedWorkersLocked()(uint32,error){
+ if os.Getenv("WBD_M0_ARCH_WIN_GAME")!="w1q"{return 2,nil}
+ if len(g.members)!=2||g.gameFec!=7{return 0,errV4WindowsOwner}
+ return 1,nil
+}
+
 // Only the protected 2/4 independent Go TLS owners can authorize a native
 // group handoff; this C layout does not mint a fresh TLS epoch.
 func(g *V4WindowsAuthenticatedGameGroup) StartNativeGameIO(
@@ -63,6 +73,7 @@ func(g *V4WindowsAuthenticatedGameGroup) startNativeGameIO(
    cfg.First.RXCapture==0||cfg.First.TXCapture==0{
   return errV4WindowsOwner
  }
+ if _,err:=g.nativeGameExpectedWorkersLocked();err!=nil{return err}
  first:=g.members[0]
  if first==nil||first.device==nil||first.bridge==nil{
   return errV4WindowsOwner
@@ -134,12 +145,14 @@ func(g *V4WindowsAuthenticatedGameGroup) NativeGameIOStats(
  if g.closed||g.joined==0||len(g.members)==0{
   return v,errV4WindowsOwner
  }
+ expectedWorkers,err:=g.nativeGameExpectedWorkersLocked()
+ if err!=nil{return v,err}
  owner:=g.members[0]
  proc,err:=owner.bridge.fixedProc("wbd_m0_win_game_native_v3_stats")
  if err!=nil{return v,err}
  err=winOwnerCall(proc,uintptr(g.joined),uintptr(unsafe.Pointer(&v)))
  runtime.KeepAlive(&v)
- if err!=nil||v.Version!=1||v.Size!=uint32(unsafe.Sizeof(v))||v.Workers!=2{
+ if err!=nil||v.Version!=1||v.Size!=uint32(unsafe.Sizeof(v))||v.Workers!=expectedWorkers{
   return v,errV4WindowsOwner
  }
  return v,nil
