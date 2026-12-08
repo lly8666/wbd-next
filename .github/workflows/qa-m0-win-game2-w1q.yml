@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/qa-m0-win-game2-w1q.yml'
       - 'crates/wbd-engine/src/v4_windows_game_native_runtime.rs'
+      - 'r0/go_overlay/assembly/manifest-plan020-m0.json'
 permissions: {contents: read, actions: read}
 jobs:
   game2-w1q:
