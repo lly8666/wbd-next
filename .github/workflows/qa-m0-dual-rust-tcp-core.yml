@@ -292,6 +292,7 @@ jobs:
       - name: Assemble and compile exact original Go cold client
         shell: pwsh
         run: |
+          if($env:WBD_INNER_STALL_SOURCE){$env:GITHUB_SHA=$env:WBD_INNER_STALL_SOURCE}
           python tools/prepare_windows_wiring.py
           if($LASTEXITCODE -ne 0){throw 'original Go assembly failed'}
           New-Item -ItemType Directory -Force xdp-build | Out-Null
