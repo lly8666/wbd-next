@@ -109,9 +109,10 @@ def main():
         assert game_copy_trial and not game4_copy_trial
         assert (direction,loss)==(("up",10) if game2_copy_both and game2_copy_arm else ("down",10))
     game_copy_lanes=4 if game4_copy_trial else 2
+    game2_copy_off=game_copy_trial and not game4_copy_trial and mode=="game2off" and (direction,loss)==("up",0)
     if game_copy_trial:
         expected_arch="aarch64" if game2_copy_arm or game4_copy_arm else "x86_64"
-        assert platform and os.uname().machine==expected_arch and mode==f"game{game_copy_lanes}fixed" and final_workload=="mixed"
+        assert platform and os.uname().machine==expected_arch and (mode==f"game{game_copy_lanes}fixed" or game2_copy_off) and final_workload=="mixed"
         assert (direction,loss) in ((("up",10),("down",10)) if game4_copy_trial or game2_copy_arm else (("up",0),("down",10)))
     final_udp_owner_diag=os.environ.get("DUAL_MATRIX_FINAL_UDP_OWNER_DIAG")=="1"
     final_udp=final_workload in ("udp","mixed")
@@ -732,6 +733,8 @@ def main():
                     row["observed_netem_drop_pct"]={dev:100*v["drops"]/(v["packets"]+v["drops"]) if v["packets"]+v["drops"] else None for dev,v in counters.items()}
                     if game_copy_trial and loss:
                         assert set(counters)=={"rc0","rs0"} and all(v["packets"]>0 and v["drops"]>0 for v in counters.values()),counters
+                    if game2_copy_off:
+                        assert set(counters)=={"rc0","rs0"} and all(v["packets"]>0 and v["drops"]==0 for v in counters.values()),counters
                 def business_receipt(path):
                     # Preserve real business result even if the peer's
                     # subsequent exactness assertion printed a traceback.
@@ -887,6 +890,12 @@ def main():
                         fec_lines=[x for x in log.splitlines() if marker in x]
                         row.setdefault("effective_fec",{})[role]=fec_lines
                         assert fec_lines and (mode!="fixed" or any("profile=6 " in x for x in fec_lines)),(marker,log[-4000:])
+                        if game2_copy_off:
+                            applied=[x for x in log.splitlines() if f"V4_PUBLIC_GAME_FEC_APPLIED role={role} lanes=2 " in x]
+                            assert applied and all("mode=off profile=0 auth_original_tls=1 original_M4=1" in x for x in applied),applied
+                            parity=[x for x in log.splitlines() if f"V4_PUBLIC_GAME_FEC_COUNTERS role={role} " in x]
+                            assert not parity,parity
+                            row.setdefault("game_off_fec_counter_receipts",{})[role]=parity
                         if game and mode.endswith("fixed") and primary_sender:
                             parity=[int(m[1]) for x in log.splitlines() if f"V4_PUBLIC_GAME_FEC_COUNTERS role={role} " in x and (m:=re.search(r"\brsent=(\d+)",x))]
                             assert parity and max(parity)>0,parity
