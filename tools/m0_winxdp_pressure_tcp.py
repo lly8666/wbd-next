@@ -3,7 +3,7 @@ import hashlib,json,socket,sys,time,threading,os
 BLOCK=bytes(range(256))*256
 # Same business window; separate bounded TCP drain on both peers.
 DRAIN_SECONDS=120 if os.environ.get("WBD_XDP_STRESS_PHASE") in ("carrier-abba","normal-tune","normal-efficiency","maximum-memory","pool-qualification") else 65
-def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False):
+def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None):
     app_pacing=windows or app_pacing
     sock.settimeout(.5)
     result={"sent":0,"received":0,"tx_sha256":"","rx_sha256":"","tx_end":"inactive","rx_end":"inactive","steady_rx_bytes":0,"max_rx_gap_s":0}
@@ -21,6 +21,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False):
     start=time.monotonic();errors=[]
     rotation=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
     result.update(window_start_unix=time.time(),window_seconds=seconds)
+    if on_window_start is not None:on_window_start(start)
     if rotation:result.update(max_full_window_rx_gap_s=0.0,rx_gaps_ge_1s=0,rx_gaps_ge_3s=0,rx_gaps_ge_10s=0)
     def tx():
         h=hashlib.sha256()
@@ -48,6 +49,11 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False):
         finally:result["tx_sha256"]=h.hexdigest()
     def rx():
         h=hashlib.sha256();buf=bytearray(262144);last=start;last_in_window=start
+        measure_window=on_window_start is not None and receive
+        if measure_window:
+            rx_bins=[0]*seconds
+            last_business_rx=start
+            business_gap=0.0
         try:
             while time.monotonic()<start+seconds+DRAIN_SECONDS:
                 try:n=sock.recv_into(buf)
@@ -55,6 +61,10 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False):
                 now=time.monotonic()
                 if not n:
                     result["rx_end"]="eof";result["rx_eof_elapsed_s"]=now-start;return
+                if measure_window and now<start+seconds:
+                    rx_bins[int(now-start)]+=n
+                    business_gap=max(business_gap,now-last_business_rx)
+                    last_business_rx=now
                 if "rx_bytes_per_second" in result:
                     if result["first_rx_elapsed_s"] is None:result["first_rx_elapsed_s"]=now-start
                     second=int(now-start)
@@ -74,6 +84,9 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False):
             result["rx_end"]="timeout"
         except Exception as e:errors.append("rx:"+repr(e));result["rx_end"]="error"
         finally:
+            if measure_window:
+                result["mixed_tcp_rx_window_bins"]=rx_bins
+                result["mixed_tcp_max_no_rx_s"]=max(business_gap,start+seconds-last_business_rx)
             if rotation:
                 # Include initial and final silence in the actual six-minute business window.
                 gap=max(0,seconds-(last_in_window-start))

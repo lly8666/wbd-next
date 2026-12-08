@@ -27,18 +27,22 @@ def send(host,local):
         s.connect((host,PORT))
         return send_connected(s,host)
 
-def send_connected(s,host):
-        await_load_gate()
+def send_connected(s,host,*,seconds=None,rate_bps=None):
+        mixed=seconds is not None
+        if not mixed:await_load_gate()
+        seconds=SECONDS if seconds is None else seconds
+        rate=RATE if rate_bps is None else rate_bps
+        count_limit=rate*seconds//(8*SIZE) if mixed else COUNT
         window_start_unix=time.time()
         packet=bytearray(b"\0"*8+PADDING)
         count=0
         error=None
         start=time.monotonic()
         cpu=time.process_time()
-        while count<COUNT and time.monotonic()<start+SECONDS:
-            for _ in range(min(BURST,COUNT-count)):
+        while count<count_limit and time.monotonic()<start+seconds:
+            for _ in range(min(BURST,count_limit-count)):
                 struct.pack_into("!Q",packet,0,count)
-                if SAMPLE_LATENCY:
+                if SAMPLE_LATENCY and not mixed:
                     if count%1024==0:struct.pack_into("!Q",packet,8,time.monotonic_ns())
                     elif count%1024==1:packet[8:16]=PADDING[:8]
                 try:
@@ -48,15 +52,16 @@ def send_connected(s,host):
                     break
                 count+=1
             if error:break
-            due=start+count*SIZE*8/RATE
+            due=start+count*SIZE*8/rate
             remaining=due-time.monotonic()
             if remaining>0:time.sleep(remaining)
         elapsed=time.monotonic()-start
         return {"kind":"udp-up-sender","host":host,"local":s.getsockname(),"remote":s.getpeername(),
-                "sent":count,"size":SIZE,"target_mbps":RATE/1e6,
-                "seconds":SECONDS,"elapsed_s":elapsed,"window_start_unix":window_start_unix,
+                "sent":count,"size":SIZE,"target_mbps":rate/1e6,
+                "seconds":seconds,"elapsed_s":elapsed,"window_start_unix":window_start_unix,
+                **({"window_start_monotonic_s":start} if mixed else {}),
                 "offer_mbps":count*SIZE*8/elapsed/1e6,
-                "offer_qualified":count>=.95*COUNT and elapsed>=.95*SECONDS,
+                "offer_qualified":count>=.95*count_limit and elapsed>=.95*seconds,
                 "sndbuf":s.getsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF),
                 "app_cpu_s":time.process_time()-cpu,"error":error}
 
@@ -68,36 +73,57 @@ def receive(host):
         print("UDP_READY",flush=True)
         return receive_bound(s,host)
 
-def receive_bound(s,host):
-        seen=bytearray(COUNT)
+def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None):
+        mixed=windows_tcp_start is not None
+        seen=bytearray(COUNT if count_limit is None else count_limit)
+        if mixed:
+            end=windows_tcp_start+30
+            deadline=end+12
+            in_window=tail=steady=0
+            rx_tcp_window_bins=[0]*30
+            gaps=[]
+            previous_arrival=None
         buf=bytearray(SIZE+1)
         unique=duplicates=bad=outside=0
         maximum=-1
         first=last=None
-        peer=None
+        peer=s.getpeername() if mixed else None
         latency=[]
         start=time.monotonic()
         cpu=time.process_time()
-        while True:
-            try:n,src=s.recvfrom_into(buf)
+        while not mixed or time.monotonic()<deadline:
+            try:
+                if mixed:n,src=s.recv_into(buf),peer
+                else:n,src=s.recvfrom_into(buf)
             except socket.timeout:
                 now=time.monotonic()
-                if (last is not None and now-last>=3) or (last is None and now-start>=100):break
+                if not mixed and ((last is not None and now-last>=3) or (last is None and now-start>=100)):break
                 continue
             now=time.monotonic()
+            if mixed and now>=deadline:break
             if first is None:first=now
             last=now
             if peer is None:peer=src
             seq=struct.unpack_from("!Q",buf)[0] if n>=8 else -1
-            sampled=SAMPLE_LATENCY and seq>=0 and seq%1024==0
+            sampled=SAMPLE_LATENCY and not mixed and seq>=0 and seq%1024==0
             if src!=peer or n!=SIZE or (buf[16:SIZE]!=PADDING[8:] if sampled else buf[8:SIZE]!=PADDING):
                 bad+=1
                 continue
             if sampled:latency.append((time.monotonic_ns()-struct.unpack_from("!Q",buf,8)[0])/1e6)
-            if seq>=COUNT:outside+=1;continue
+            if seq<0 or seq>=len(seen):outside+=1;continue
             maximum=max(maximum,seq)
             if seen[seq]:duplicates+=1
-            else:seen[seq]=1;unique+=1
+            else:
+                seen[seq]=1;unique+=1
+                if mixed:
+                    if now<end:
+                        offset=now-windows_tcp_start
+                        in_window+=1
+                        rx_tcp_window_bins[int(offset)]+=1
+                        if 10<=offset<25:steady+=1
+                        if previous_arrival is not None:gaps.append((now-previous_arrival)*1000)
+                        previous_arrival=now
+                    else:tail+=1
         drops=None
         if sys.platform.startswith("linux"):
             inode=os.readlink("/proc/self/fd/"+str(s.fileno()))[8:-1]
@@ -105,13 +131,21 @@ def receive_bound(s,host):
                 fields=line.split()
                 if fields[9]==inode:drops=int(fields[-1]);break
         latency.sort()
+        if mixed:gaps.sort()
         return {"kind":"udp-up-receiver","host":host,"peer":peer,
                 "latency_sample_count":len(latency),"sample_oneway_p99_ms":latency[min(len(latency)-1,(99*len(latency)+99)//100-1)] if latency else None,
                 "received":unique,"max_seq":maximum,"duplicates":duplicates,
                 "bad":bad,"outside":outside,"size":SIZE,
                 "rcvbuf":s.getsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF),
                 "socket_drops":drops,"app_cpu_s":time.process_time()-cpu,
-                "receive_span_s":None if first is None else last-first}
+                "receive_span_s":None if first is None else last-first,
+                **({"tcp_window_received":in_window,"tcp_steady_received":steady,"tail_received":tail,
+                    "tail_budget_s":12,"tcp_window_bins":rx_tcp_window_bins,
+                    "rx_only_interarrival_samples":len(gaps),
+                    "rx_only_interarrival_p99_ms":gaps[(99*len(gaps)+99)//100-1] if gaps else None,
+                    "first_rx_offset_s":None if first is None else first-windows_tcp_start,
+                    "last_rx_offset_s":None if last is None else last-windows_tcp_start}
+                   if mixed else {})}
 
 # The download origin learns the real routed peer from one UDP request.
 # No reverse business stream or TCP connection participates in the sample.

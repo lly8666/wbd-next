@@ -322,6 +322,9 @@ routed_game4=routed_game4_off or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"
 routed_off=routed_game2_off or routed_game4_off
 routed_game=routed_game2 or routed_game4
 paired_ge20=os.environ.get("WBD_WL_GAME_GE20_PAIRED")=="1"
+mixed_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_MIXED")=="1"
+if mixed_game4_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20):
+ raise RuntimeError("Game4 mixed requires the single routed Fixed6 GE20 arm")
 routed_owner=routed_topology=None
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
@@ -2118,15 +2121,24 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     raise RuntimeError(f"actual Linux {game_mode} COPY owner not active before bulk")
    bulk_case=origin_case+"-"+bulk_dir
    bulk_args=["game2-native-origin",bulk_case,"bulk-"+bulk_dir]
+   mixed_gate=(out/("game4-mixed-"+bulk_case+".go")).resolve() if mixed_game4_ge20 else None
+   linux_bulk_args=bulk_args+(["mixed-down",unix(mixed_gate)] if mixed_gate else [])
+   win_bulk_args=bulk_args+(["mixed-down",str(mixed_gate)] if mixed_gate else [])
+   if mixed_gate:report["game4_mixed_down"]={"status":"NOT_MEASURED"}
    lp=out/"linux-tcp-bulk-app.log";wp=out/"windows-tcp-bulk-app.log"
    wt=None
    taps=[]
    shape_attempted=False
    with lp.open("w") as lf,wp.open("w") as wf:
-    lt=subprocess.Popen(server_cmd("python3","-u",unix(app),"server",linux_app4,"10.66.0.2",*bulk_args),
+    lt=subprocess.Popen(server_cmd("python3","-u",unix(app),"server",linux_app4,"10.66.0.2",*linux_bulk_args),
                          stdout=lf,stderr=subprocess.STDOUT)
     try:
      ready(lp,"PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",lt,15)
+     if mixed_gate:
+      # Same real TCP connection and UDP locator stay alive across shaping.
+      wt=subprocess.Popen([sys.executable,str(app),"client","10.66.0.2",linux_app4,*win_bulk_args],stdout=wf,stderr=subprocess.STDOUT)
+      ready(lp,"H1762_MIXED_SOCKET_READY",lt,18)
+      ready(wp,"H1762_MIXED_SOCKET_READY",wt,18)
      if routed_game:
       line=(out/"client.log").read_text(errors="replace")
       if not ("WBD_WINDOWS_CLIENT_READY" in line and "WBD_WINDOWS_OS_APPLIED" in line and
@@ -2162,26 +2174,31 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
                   "-s","64","-c","1","-tt","-l",filt],stdout=fl,stderr=subprocess.STDOUT)
         taps.append((dev,lane,tap_path,tap))
       for dev,lane,path,tap in taps:ready(path,"listening on",tap,6)
-     if paired_ge20:
-      # Bracket the TCP children on the same host domains, no profiling worker.
+     if paired_ge20 or mixed_gate:
+      # Bracket the measured children in their own host domains, no profiling worker.
       linux_pid=int((out/"linux-server.pid").read_text().strip())
       ticks_per_sec=int(wsl("getconf","CLK_TCK",timeout=6))
       def linux_cpu_ticks():
        tail=wsl("cat",f"/proc/{linux_pid}/stat",timeout=6).rsplit(")",1)[1].split()
        return [int(tail[i]) for i in (11,12)]  # utime, stime
-      proof["paired_bulk_qdisc_before"]=json.loads(routed_root("snapshot"))
+      proof["mixed_bulk_qdisc_before" if mixed_gate else "paired_bulk_qdisc_before"]=json.loads(routed_root("snapshot"))
       linux_cpu_before=linux_cpu_ticks()
       windows_cpu_begin=time.monotonic()
-     wt=subprocess.Popen([sys.executable,str(app),"client","10.66.0.2",linux_app4,*bulk_args],
-                         stdout=wf,stderr=subprocess.STDOUT)
-     if wt.wait(timeout=45)!=0 or lt.wait(timeout=5)!=0:
+     if mixed_gate:
+      with mixed_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
+      print("H1762_MIXED_GE20_APPLIED both_egresses=four_lanes_armed",flush=True)
+     else:
+      wt=subprocess.Popen([sys.executable,str(app),"client","10.66.0.2",linux_app4,*win_bulk_args],
+                          stdout=wf,stderr=subprocess.STDOUT)
+     if wt.wait(timeout=65 if mixed_gate else 45)!=0 or lt.wait(timeout=5)!=0:
       raise RuntimeError(f"{game_mode} bulk endpoint failed: windows="+wp.read_text(errors="replace")[-350:]+
                          " linux="+lp.read_text(errors="replace")[-350:])
-     if paired_ge20:
+     if paired_ge20 or mixed_gate:
       windows_cpu_end=time.monotonic()
       linux_cpu_after=linux_cpu_ticks()
-      proof["paired_cpu_envelope"]={
-       "scope":"WHOLE_PRODUCT_PROCESSES_TCP_CHILD_START_TO_EOF_NOT_STEADY_THROUGHPUT_WINDOW",
+      proof["mixed_cpu_envelope" if mixed_gate else "paired_cpu_envelope"]={
+       "scope":("PRODUCT_PROCESSES_SHAPE_GATE_RELEASE_TO_TCP_EOF_AND_UDP_DRAIN" if mixed_gate else
+                "WHOLE_PRODUCT_PROCESSES_TCP_CHILD_START_TO_EOF_NOT_STEADY_THROUGHPUT_WINDOW"),
        "windows_pid":w.pid,"windows_monotonic_s":[windows_cpu_begin,windows_cpu_end],
        "linux_pid":linux_pid,"linux_user_s":(linux_cpu_after[0]-linux_cpu_before[0])/ticks_per_sec,
        "linux_kernel_s":(linux_cpu_after[1]-linux_cpu_before[1])/ticks_per_sec}
@@ -2212,6 +2229,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       try:child.wait(timeout=3)
       except subprocess.TimeoutExpired:child.kill()
      if shape_attempted:routed_root("clear")
+     if mixed_gate:mixed_gate.unlink(missing_ok=True)
    def bulk_receipt(path):
     line,=[s.split(" ",1)[1] for s in path.read_text().splitlines() if s.startswith("PLAN029_H1762_ONEWAY_TUN_TCP ")]
     return json.loads(line)
@@ -2233,6 +2251,37 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       "fixture_injected_delay_ms":400 if routed_game else 0,"fixture_injected_loss_pct":20 if routed_game and not routed_off else 0,
       "windows":bulk_win,"linux":bulk_linux,
       **({("routed_ge0" if routed_off else "routed_ge20"):proof} if routed_game else {"unshaped_before":clean_before,"unshaped_after":clean_link()})}
+   if mixed_gate:
+    a,b=bulk_linux["mixed_udp"],bulk_win["mixed_udp"]
+    lu,wu=bulk_linux["mixed_udp_socket"],bulk_win["mixed_udp_socket"]
+    # Compare only timestamps from the same Linux process. Windows first
+    # arrivals are already counted against the local Windows TCP clock.
+    offset=a["window_start_monotonic_s"]-bulk_linux["mixed_tcp_window_start_s"]
+    expected_count=25_000_000*20//(8*1200)
+    # Both arrays are on the same Windows monotonic start, never a WSL clock.
+    together=sum(1 for i in range(10,25) if rx["mixed_tcp_rx_window_bins"][i] and b["tcp_window_bins"][i])
+    if not (lu["locator"]==wu["locator"]=="PRE_SHAPE_SAME_SOCKET" and
+            a["local"]==lu["local"]==wu["peer"]==b["peer"]==["10.66.0.1",5403] and
+            a["remote"]==lu["peer"] and wu["local"][0]=="10.66.0.2" and
+            a["size"]==b["size"]==1200 and a["seconds"]==20 and a["target_mbps"]==25 and
+            a["offer_qualified"] and not a["error"] and 0.95*expected_count<=a["sent"]<=expected_count and
+            24.75<=a["offer_mbps"]<=25.25 and 19.5<=a["elapsed_s"]<=20.5 and
+            4.9<=offset<=6 and offset+a["elapsed_s"]<=30 and
+            0<b["received"]<=a["sent"] and b["max_seq"]<a["sent"] and
+            not (b["bad"] or b["outside"] or b["duplicates"]) and
+            b["tcp_window_received"]>0 and b["tcp_window_received"]+b["tail_received"]==b["received"] and
+            b["rx_only_interarrival_samples"]==b["tcp_window_received"]-1 and b["rx_only_interarrival_p99_ms"] is not None and
+            b["socket_drops"] is None and rx["steady_rx_bytes"]>0 and together>=10):
+     raise RuntimeError("Game4 mixed NOT_MEASURED: real 25M overlap or UDP sequence receipt missing")
+    report["game4_mixed_down"]={"status":"MEASURED_EXACT_MIXED","offered_mbps":a["offer_mbps"],
+      "offer_window_offset_s":[offset,offset+a["elapsed_s"]],"offered_duration_s":a["elapsed_s"],
+      "sent":a["sent"],"received":b["received"],"missing":a["sent"]-b["received"],
+      "rx_in_tcp_window":b["tcp_window_received"],"rx_in_tcp_steady":b["tcp_steady_received"],
+      "rx_tail":b["tail_received"],"rx_tail_budget_s":b["tail_budget_s"],"windows_socket_drops":None,
+      "same_windows_rx_seconds_of_15":together,"tcp_max_no_rx_s":rx["mixed_tcp_max_no_rx_s"],
+      "rx_only_interarrival_p99_ms":b["rx_only_interarrival_p99_ms"],
+      "rx_only_interarrival_samples":b["rx_only_interarrival_samples"]}
+    report["game4_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_AND_MEASURED_MIXED"
  else:
   tcpapp=out/"tcp-functional.py"
   tcpapp.write_text(r"""import json,socket,sys,threading,time

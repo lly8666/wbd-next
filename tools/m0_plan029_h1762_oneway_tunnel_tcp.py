@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """H1762: real non-CN Windows -> Linux TUN TCP, scoped separately from 028 inbound."""
-import hashlib,json,socket,sys,time
+import hashlib,json,pathlib,socket,sys,threading,time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 role,local,remote=sys.argv[1:4]
 # Only the explicit Game-padding signed native scene adds a TLS-record-shaped
 # application prefix. This is real kernel TCP, not a claimed TLS handshake.
 extra=sys.argv[4:]
-native_origin=len(extra) in (2,3) and extra[0]=="game2-native-origin" and (len(extra)==2 or extra[2] in ("bulk-down","bulk-up"))
-bulk_dir=extra[2][5:] if native_origin and len(extra)==3 else ""
+mixed_gate=pathlib.Path(extra[4]) if len(extra)==5 and extra[0]=="game2-native-origin" and extra[2:4]==["bulk-down","mixed-down"] else None
+native_origin=(len(extra) in (2,3) and extra[0]=="game2-native-origin" and
+               (len(extra)==2 or extra[2] in ("bulk-down","bulk-up"))) or mixed_gate is not None
+bulk_dir=extra[2][5:] if native_origin and len(extra)>=3 else ""
 if bulk_dir:
     from m0_winxdp_pressure_tcp import active,exchange
 if not native_origin and extra not in ([],["tls-startup"]):
@@ -19,8 +23,68 @@ if native_origin:
 elif extra:
     marker=bytes([22,3,3,0,len(marker)])+marker
 proof={"role":role,"local":local,"remote":remote,"tls_record_prefix":extra==["tls-startup"]}
+def udp_endpoint(stack):
+    if mixed_gate is None:return None
+    from m0_udp_up_capacity import PORT
+    udp=stack.enter_context(socket.socket(socket.AF_INET,socket.SOCK_DGRAM))
+    if role=="server":
+        udp.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
+        udp.bind((local,PORT))
+    else:
+        udp.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
+        udp.bind((local,0));udp.connect((remote,PORT))
+    udp.settimeout(8)
+    return udp
+
+def prepare_mixed_socket(udp):
+    if udp is None:return
+    locator=b"WBD-GAME4-MIXED-"+extra[1].encode("ascii")
+    ack=locator+b"-ACK"
+    if role=="server":
+        request,peer=udp.recvfrom(96)
+        # Linux real tunnel origin can present the authenticated client through
+        # its owned local TUN address; the round trip uses the observed tuple.
+        if request!=locator or peer[0] not in (local,remote):
+            raise RuntimeError("mixed UDP locator mismatch")
+        udp.connect(peer)
+        if udp.send(ack)!=len(ack):raise RuntimeError("mixed UDP locator short reply")
+    else:
+        if udp.send(locator)!=len(locator) or udp.recv(96)!=ack:
+            raise RuntimeError("mixed UDP locator / actual reply mismatch")
+    proof["mixed_udp_socket"]={"local":udp.getsockname(),"peer":udp.getpeername(),
+                                "locator":"PRE_SHAPE_SAME_SOCKET"}
+    print("H1762_MIXED_SOCKET_READY",flush=True)
+    deadline=time.monotonic()+35
+    while not mixed_gate.exists() or mixed_gate.read_text(encoding="ascii").strip()!="GE20_APPLIED":
+        if time.monotonic()>=deadline:raise TimeoutError("mixed GE20 shape gate not released")
+        time.sleep(.02)
+    udp.settimeout(2 if role=="server" else .5)
+
+def bulk_exchange(tcp,udp):
+    if udp is None:return exchange(tcp,30,0,*active(bulk_dir,role=="client"),role=="client")
+    from m0_udp_up_capacity import SIZE,receive_bound,send_connected
+    started=threading.Event()
+    rate=25_000_000
+    seconds=20
+    def launch(start):
+        proof["mixed_tcp_window_start_s"]=start
+        started.set()
+    def udp_worker():
+        if not started.wait(5):raise RuntimeError("mixed TCP business window did not start")
+        start=proof["mixed_tcp_window_start_s"]
+        if role=="server":
+            time.sleep(max(0,start+5-time.monotonic()))
+            return send_connected(udp,local,seconds=seconds,rate_bps=rate)
+        return receive_bound(udp,remote,windows_tcp_start=start,count_limit=rate*seconds//(SIZE*8))
+    with ThreadPoolExecutor(max_workers=1) as workers:
+        future=workers.submit(udp_worker)
+        bulk=exchange(tcp,30,0,*active(bulk_dir,role=="client"),role=="client",on_window_start=launch)
+        proof["mixed_udp"]=future.result(timeout=max(1,proof["mixed_tcp_window_start_s"]+44-time.monotonic()))
+        return bulk
+
 if role=="server":
-    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener:
+    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener, ExitStack() as stack:
+        udp=udp_endpoint(stack)
         listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         listener.bind((local,45902));listener.listen(1);listener.settimeout(26)
         print("PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",flush=True)
@@ -29,6 +93,7 @@ if role=="server":
             accepted.settimeout(8)
             expected_peer="10.66.0.1" if native_origin else remote
             if peer[0]!=expected_peer:raise RuntimeError(f"foreign real TUN TCP source: accepted={peer!r} expected_ip={expected_peer!r}" if native_origin else "foreign real TUN TCP source")
+            prepare_mixed_socket(udp)
             payload=b""
             while len(payload)<len(marker):
                 chunk=accepted.recv(4096)
@@ -40,7 +105,7 @@ if role=="server":
             accepted.sendall(reply)
             if bulk_dir:
                 if accepted.recv(1)!=b"G":raise RuntimeError("Game2 downlink start marker mismatch")
-                proof["bulk"]=exchange(accepted,30,0,*active(bulk_dir,False),False)
+                proof["bulk"]=bulk_exchange(accepted,udp)
             else:
                 accepted.shutdown(socket.SHUT_WR)
             proof["received_bytes"]=len(payload)
@@ -53,11 +118,13 @@ else:
     deadline=time.monotonic()+23
     while time.monotonic()<deadline:
         try:
-            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as client:
+            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as client, ExitStack() as stack:
                 client.bind((local,0));client.settimeout(3)
                 client.connect((remote,45902))
                 if client.getsockname()[0]!=local or client.getpeername()!=(remote,45902):
                     raise RuntimeError("Windows real TUN TCP source/peer mismatch")
+                udp=udp_endpoint(stack)
+                prepare_mixed_socket(udp)
                 echo_start=time.perf_counter_ns() if bulk_dir else None
                 client.sendall(marker)
                 if not bulk_dir:client.shutdown(socket.SHUT_WR)
@@ -71,7 +138,7 @@ else:
                 if bulk_dir:
                     proof["marker_echo_rtt_ms"]=(time.perf_counter_ns()-echo_start)/1e6
                     client.sendall(b"G")
-                    proof["bulk"]=exchange(client,30,0,*active(bulk_dir,True),True)
+                    proof["bulk"]=bulk_exchange(client,udp)
                 proof["echo_bytes"]=len(reply)
                 proof["client_echo"]=True
                 if native_origin:
