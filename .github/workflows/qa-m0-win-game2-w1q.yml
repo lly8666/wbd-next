@@ -17,7 +17,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PYTHONUTF8: '1'
       WBD_XDP_PRESSURE_LAB: '0'
-      WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
+      WBD_WL_NATIVE_OUTER_MTU_REQUEST: legacy1400
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
       WBD_XDP_WINDOWS_ROTATION: '0'
       WBD_WL_PUBLIC_MODES: game2-fec
