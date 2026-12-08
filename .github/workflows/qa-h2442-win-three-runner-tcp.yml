@@ -236,6 +236,7 @@ jobs:
         timeout-minutes: 9
         run: |
           $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force result | Out-Null
           $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
           if($LASTEXITCODE -ne 0){throw 'real WSL2 distro query unavailable'}
           if($known -notmatch 'Ubuntu'){
