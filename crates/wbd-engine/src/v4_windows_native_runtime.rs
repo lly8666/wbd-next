@@ -435,6 +435,23 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      if outcome.uncertain_index==Some(i){return Ok(2)}
      Ok(0)
  }
+ #[cfg(feature="fec2_product_record")]
+ pub(super) fn note_copied_m4_parity_tail(
+     index:&mut OuterAckIndex,first:Option<u64>,outcome:wbd_platform::TxBatchOutcome,
+     count:usize,row:impl Fn(usize)->(u8,u32,usize),now:MonoNs,
+ ){
+     let Some(i)=outcome.accepted_prefix.checked_sub(1).filter(|&i|i<count)else{return};
+     let (kind,seq,used)=row(i);
+     if kind!=3{return} // last copied source already advanced the bound
+     let Some(first)=first else{return};
+     let offset=(0..i).map(|j|row(j).2 as u64).sum::<u64>();
+     let Some(full_seq)=first.checked_add(offset)else{return};
+     if full_seq as u32==seq{
+         // Exact original M1 sequence + definitive M4 copy, no new PN,
+         // shadow, byte allowance or feedback from the unknown suffix.
+         let _=index.on_definitely_sent_untracked(full_seq,used as u32,now);
+     }
+ }
  fn packet_frame<'a>(cfg:&WbdWinNativeAttachV1,seq:u32,ack:u32,
      wire:&[u8],ip_id:u16,frame:&'a mut [u8])
      ->Result<&'a [u8],i32>{
@@ -597,6 +614,8 @@ fn stage_sources(
      let mut staged_pad=[0usize;BATCH]; // stack-only, exact source index
      let mut native_off_loan=None;
      let mut deferred_loan=None;
+     #[cfg(feature="fec2_product_record")]
+     let mut copied_prefix_start=None;
      {
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          if fixed{
@@ -655,6 +674,9 @@ fn stage_sources(
                          batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+wire.len()]
                              .copy_from_slice(wire);
                      })?;
+                 if pipeline{
+                     copied_prefix_start=loan.as_slice().first().map(|x|x.record.metadata().seq.0);
+                 }
                  e.tx_scratch=loan.recycle();
              }
          }else{
@@ -796,6 +818,10 @@ fn stage_sources(
              stream.settle_pipeline(&proofs[..proof_count]).map_err(|_|BAD_STAGE)?;
              let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
              m.fec_copied_parity=m.fec_copied_parity.saturating_add(copied_parity);
+             if copied_parity>0&&m.outer_repair_enabled{
+                 note_copied_m4_parity_tail(&mut m.outer_ack,copied_prefix_start,result,total,
+                     |i|(kinds[i],meta[i].1,meta[i].2),m2_clock());
+             }
          }
          counters.fresh_outer_bytes.fetch_add(fresh_bytes,Ordering::Relaxed);
          if copied_source{
@@ -828,11 +854,12 @@ fn stage_sources(
      // polled. Do not consume its PN/row if carrier admission is unavailable.
      #[cfg(feature="winxdp_tx_trial")]
      if npf.credit(4).map_err(|_|BAD_STAGE)?<4{return Ok(false)}
-     let batch={
+     let (batch,copied_prefix_start)={
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
-         fec2::stage_fixed_parity_entry(
+         let first=e.owner.next_original_record_seq();
+         (fec2::stage_fixed_parity_entry(
              &mut e,cfg.epoch,cfg.luid,cfg.ifindex
-         )?
+         )?,first)
      };
      let count=batch.count as usize;
      if count==0{return Ok(false)}
@@ -898,6 +925,10 @@ fn stage_sources(
          if copied>0{
              let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
              m.fec_copied_parity=m.fec_copied_parity.saturating_add(copied as u64);
+             if m.outer_repair_enabled{
+                 note_copied_m4_parity_tail(&mut m.outer_ack,copied_prefix_start,outcome,count,
+                     |i|{let r=&batch.rows[i];(3,r.seq,r.used as usize)},m2_clock());
+             }
              counters.ack_sent.store(ack,Ordering::Release);
          }
      }
@@ -2509,6 +2540,36 @@ fn stage_sources(
  #[cfg(test)]
  mod tests {
      use super::*;
+     #[cfg(feature="fec2_product_record")]
+     #[test]
+     fn m0_win_mixed_fixed_parity_ack_bound_uses_copied_prefix_across_seq_wrap(){
+         use wbd_recovery::outer_ack::OuterAckError;
+         use wbd_types::{LaneKey,TunnelKey};
+         let base=(1u64<<32)-24;
+         let rows=[(2,base as u32,8),(3,(base+8) as u32,24),(3,(base+32) as u32,9)];
+         let lane=LaneKey{tunnel:TunnelKey{slot:3,generation:4},slot:2,generation:5};
+         let epoch=[7;16];
+         let mut index=OuterAckIndex::new(lane,epoch,base,8).unwrap();
+         index.on_definitely_sent(RecordPn(17),base,8,MonoNs(1)).unwrap();
+         let sack=[SackRange32{start:(base+8) as u32,end:(base+32) as u32}];
+         let bound_feedback=|idx:&mut OuterAckIndex,at|idx.on_feedback(
+             lane,epoch,base as u32,&sack,MonoNs(at),20_000_000);
+         assert_eq!(bound_feedback(&mut index,60_000_001),Err(OuterAckError::OutOfRange));
+         note_copied_m4_parity_tail(&mut index,Some(base),wbd_platform::TxBatchOutcome{
+             accepted_prefix:1,uncertain_index:Some(1),error:None},rows.len(),|i|rows[i],MonoNs(60_000_002));
+         assert_eq!(bound_feedback(&mut index,60_000_003),Err(OuterAckError::OutOfRange));
+         note_copied_m4_parity_tail(&mut index,Some(base),wbd_platform::TxBatchOutcome{
+             accepted_prefix:2,uncertain_index:Some(2),error:None},rows.len(),|i|rows[i],MonoNs(60_000_004));
+         assert_eq!(index.highest_sent_end(),base+32,"SCOPED_M0_PARITY_OLD_HIGH_WATER");
+         assert!(bound_feedback(&mut index,60_000_005).is_ok());
+         assert_eq!(index.outstanding(),1); // parity never enters the tracked optional queue
+         assert_eq!(index.on_feedback(lane,epoch,(base+41) as u32,&[],
+             MonoNs(60_000_006),20_000_000),Err(OuterAckError::OutOfRange));
+         assert_eq!(index.on_feedback(lane,[8;16],(base+32) as u32,&[],
+             MonoNs(60_000_007),20_000_000),Err(OuterAckError::WrongScope));
+         assert_eq!(index.on_feedback(lane,epoch,(base+32) as u32,&[],
+             MonoNs(60_000_008),20_000_000).unwrap().retired,vec![RecordPn(17)]);
+     }
      #[test]
      fn plan029_h2067_native_cold_m4_sends_existing_health_before_5s_server_gate(){
          use crate::v4_native_health::{HealthClock,HealthPolicy};

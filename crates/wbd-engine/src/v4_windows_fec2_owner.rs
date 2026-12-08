@@ -1220,6 +1220,48 @@ mod tests{
     }
 
     #[test]
+    fn m0_win_sealed_fixed_parity_tail_ack_bound_and_unsent_neighbor(){
+        use wbd_recovery::outer_ack::OuterAckError;
+        let mut r=Registry{generation:934,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+        let h=setup(&mut r,false,763,76);
+        let ep=[2;16];
+        {
+            let mut e=r.entries[&h].lock().unwrap();
+            m2_arm_entry(&mut e,ep,763,76).unwrap();
+            fixed_initial_profile_entry(&mut e,ep,763,76,6).unwrap();
+            for i in 1..=16u8{
+                let mut wire=[0u8;2048];
+                let (used,seq,pn)=stage_fixed_source_entry(&mut e,ep,763,76,&data(i),&mut wire).unwrap();
+                m2_kernel_firstsend_entry(&mut e,ep,763,76,pn,seq,used,1).unwrap();
+            }
+            let first=e.owner.next_original_record_seq().unwrap();
+            let lane=e.owner.normal_firstsend_identity().unwrap().0;
+            let batch=stage_fixed_parity_entry(&mut e,ep,763,76).unwrap();
+            assert!(batch.count>=2);
+            assert_eq!(batch.rows[0].seq,first as u32);
+            e.fec2_tx.as_mut().unwrap().settle_staged(1,(batch.count-1) as u8,0).unwrap();
+            let m=e.m2.as_mut().unwrap();
+            let (indexed,shadows)=(m.outer_ack.outstanding(),m.shadow.outstanding());
+            let end=first+u64::from(batch.rows[0].used);
+            let ack=|index:&mut OuterAckIndex|
+                index.on_feedback(lane,ep,end as u32,&[],m2_clock(),20_000_000);
+            assert_eq!(ack(&mut m.outer_ack),Err(OuterAckError::OutOfRange));
+            super::super::native_runtime::note_copied_m4_parity_tail(&mut m.outer_ack,Some(first),
+                wbd_platform::TxBatchOutcome{accepted_prefix:1,uncertain_index:None,error:None},
+                batch.count as usize,|i|{let p=&batch.rows[i];(3,p.seq,p.used as usize)},m2_clock());
+            assert_eq!(m.outer_ack.highest_sent_end(),end,"SCOPED_M0_PARITY_OLD_HIGH_WATER");
+            assert_eq!((m.outer_ack.outstanding(),m.shadow.outstanding()),(indexed,shadows));
+            let not_sent_end=end+u64::from(batch.rows[1].used);
+            assert_eq!(m.outer_ack.on_feedback(lane,ep,not_sent_end as u32,&[],m2_clock(),
+                20_000_000),Err(OuterAckError::OutOfRange));
+            assert!(ack(&mut m.outer_ack).is_ok());
+        }
+        assert_eq!(quiesce_wintun(&mut r,h,ep,763,76),OK);
+        assert_eq!(stop(&mut r,h),OK);
+        assert_eq!(release(&mut r,h),OK);
+    }
+
+    #[test]
     fn h2739_windows_fixed_mixed_m1_loan_preserves_source_pending_and_wire_order(){
         let mut r=Registry{generation:810,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
         let tx=setup(&mut r,false,731,73);

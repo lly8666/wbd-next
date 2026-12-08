@@ -283,14 +283,17 @@ jobs:
         if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') }}
         run: python tools/m0_inner_stall_fixture.py prepare
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: ${{ !contains(github.event.head_commit.message, '[w3-parity-tail-unit]') }}
         with:
           repository: lly8666/wobuzhidao
           ref: a7a82db31fe736ffedee330795a3234d358f1984
           path: legacy
           persist-credentials: false
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        if: ${{ !contains(github.event.head_commit.message, '[w3-parity-tail-unit]') }}
         with: {go-version: "1.23.12", cache: false}
       - name: Assemble and compile exact original Go cold client
+        if: ${{ !contains(github.event.head_commit.message, '[w3-parity-tail-unit]') }}
         shell: pwsh
         run: |
           if($env:WBD_INNER_STALL_SOURCE){$env:GITHUB_SHA=$env:WBD_INNER_STALL_SOURCE}
@@ -339,7 +342,70 @@ jobs:
           & cmd.exe /d /s /c $nativeBuild
           if($LASTEXITCODE -ne 0){throw 'Native ISA-L MSVC static build failed'}
           Write-Output 'H1396_WIN_NATIVE_ISAL_VSWHERE_MSVC_BUILD_PASS'
+      - name: Prove definite-copied parity ACK bound, old failure then new success
+        if: ${{ contains(github.event.head_commit.message, '[w3-parity-tail-unit]') }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$false
+          if($env:WBD_INNER_STALL_SOURCE -or (git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA){throw 'wrong branch or diagnostics for parity test'}
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'Rust toolchain'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if($LASTEXITCODE -ne 0){throw 'official XDP SDK unavailable'}
+          $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          $archive=Get-ChildItem isa-l -Recurse -Filter isa-l_static.lib -File | Select-Object -First 1
+          if(-not $archive){throw 'ISA-L archive missing'}
+          $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
+          $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
+          $env:WBD_XDP_PRESSURE_LAB='0'
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $runtime='crates/wbd-engine/src/v4_windows_native_runtime.rs'
+          $cases='crates/wbd-engine/src/v4_windows_fec2_owner.rs'
+          foreach($src in @($runtime,$cases)){
+            if((git hash-object $src).Trim() -ne (git rev-parse "HEAD:$src").Trim()){throw "source checkout differs: $src"}
+          }
+          $testNames=@(
+            'v4_windows_owner::native_runtime::tests::m0_win_mixed_fixed_parity_ack_bound_uses_copied_prefix_across_seq_wrap',
+            'v4_windows_owner::fec2::tests::m0_win_sealed_fixed_parity_tail_ack_bound_and_unsent_neighbor'
+          )
+          function Invoke-ParityUnit([string]$name,[string]$variant){
+            $escaped=[regex]::Escape($name)
+            $build='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' '+$name+' -- --exact --nocapture'
+            $log=@(& cmd.exe /d /s /c $build 2>&1)
+            $code=$LASTEXITCODE
+            $text=$log -join [Environment]::NewLine
+            Write-Output $text
+            if($variant -eq 'old'){
+              if($code -ne 101 -or $text -notmatch "(?m)^\s*test $escaped \.\.\. FAILED\s*$" -or
+                 $text -notmatch 'SCOPED_M0_PARITY_OLD_HIGH_WATER' -or
+                 $text -notmatch 'test result: FAILED\. 0 passed; 1 failed;') {throw "old $name did not fail the exact parity boundary assertion"}
+            }elseif($code -ne 0 -or $text -notmatch "(?m)^\s*test $escaped \.\.\. ok\s*$" -or
+                    $text -notmatch 'test result: ok\. 1 passed; 0 failed;') {throw "new $name exact unit failed"}
+            Write-Output "WBD_M0_WIN_PARITY_UNIT variant=$variant name=$name cargo_exit=$code exact_assertion=1"
+          }
+          $p=(Resolve-Path $runtime).Path
+          $before=[IO.File]::ReadAllBytes($p)
+          $sha=(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash
+          $utf8=[System.Text.UTF8Encoding]::new($false,$true)
+          $baseline=$utf8.GetString($before)
+          $needle='     let Some(i)=outcome.accepted_prefix.checked_sub(1).filter(|&i|i<count)else{return};'
+          if(([regex]::Matches($baseline,[regex]::Escape($needle))).Count -ne 1){throw 'ambiguous legacy parity seam'}
+          $baseline=$baseline.Replace($needle,('     if std::hint::black_box(true){return} // original: never update ACK high-water for parity'+[Environment]::NewLine+$needle))
+          try{
+            [IO.File]::WriteAllBytes($p,$utf8.GetBytes($baseline))
+            foreach($name in $testNames){Invoke-ParityUnit $name old}
+          }finally{[IO.File]::WriteAllBytes($p,$before)}
+          if((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash -ne $sha -or
+             (git hash-object $runtime).Trim() -ne (git rev-parse "HEAD:$runtime").Trim() -or
+             (git hash-object $cases).Trim() -ne (git rev-parse "HEAD:$cases").Trim()){
+              throw 'parity candidate source not actually restored'
+          }
+          Write-Output "WBD_M0_WIN_PARITY_SOURCE_RESTORED sha256=$sha git_sha=$env:GITHUB_SHA"
+          foreach($name in $testNames){Invoke-ParityUnit $name new}
       - name: Build current release WinXDP DLL with native ISA-L
+        if: ${{ !contains(github.event.head_commit.message, '[w3-parity-tail-unit]') }}
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -366,6 +432,7 @@ jobs:
           [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
           if($env:WBD_INNER_STALL_SOURCE){Copy-Item (Join-Path $env:RUNNER_TEMP 'inner-stall-source.json') xdp-build/}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !contains(github.event.head_commit.message, '[w3-parity-tail-unit]') }}
         with: {name: winxdp-current-ab-build, path: 'xdp-build/', if-no-files-found: error, retention-days: 30}
 
   wsl-prereq-bundle:
