@@ -308,6 +308,16 @@ fn m2_global()->&'static Mutex<GlobalRepairAllocator>{
             max_pending:256,max_pending_bytes:524_288,
         },MonoNs(0)).expect("bounded M2 process allocator")))
 }
+fn m2_repair_frame_budget(path_mtu:u16,path_mtu_is_outer:bool)->RepairBudgetConfig{
+    // The repair ledger charges the actual Ethernet frame (ciphertext + 54).
+    // V5 binds an IPv4 MTU, so only the Ethernet header is added here.
+    // The older v4 inner-budget API retains its existing conversion.
+    RepairBudgetConfig{
+        outer_mtu:u64::from(path_mtu)+if path_mtu_is_outer{14}else{54},
+        max_repair_bytes_per_epoch:7_000_000,max_pending_reservations:256,
+        max_pending_bytes:524_288,io_timeout_ns:100_000_000,
+    }
+}
 fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>{
     if !v3_ready(e,epoch,luid,ifindex)||e.m2.is_some() {
         return Err(BAD_STAGE)
@@ -345,14 +355,8 @@ fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>
     }).map_err(|_|INVALID)?;
     let now=m2_clock();
     let mut g=m2_global().lock().map_err(|_|BAD_STAGE)?;
-    g.register(direction,RepairBudgetConfig{
-        // v5 precise OUTER IP bound needs no 54-byte hidden margin.
-        // Historical v4 Win32-TUN-only receipt retains its old formula.
-        outer_mtu:u64::from(e.path_mtu).saturating_add(
-            if e.path_mtu_is_outer{0}else{54}),
-        max_repair_bytes_per_epoch:7_000_000,max_pending_reservations:256,
-        max_pending_bytes:524_288,io_timeout_ns:100_000_000,
-    },now).map_err(|_|BAD_STAGE)?;
+    g.register(direction,m2_repair_frame_budget(e.path_mtu,e.path_mtu_is_outer),now)
+        .map_err(|_|BAD_STAGE)?;
     if g.enable_opportunistic_v3(direction).is_err() ||
         g.bind_receipt_route(direction,route,now).is_err(){
         let _=g.retire_tunnel(lane.tunnel,now);
@@ -2573,6 +2577,103 @@ mod tests {
         assert_eq!(WIN_NORMAL_M2_MIN_RETAIN_NS,1_200_000_000);
         assert_eq!(wbd_recovery::receipt::OUTER_REPAIR_ATTEMPT_LIMIT,1);
     }
+    #[cfg(feature="fec2_product_record")]
+    #[test]
+    fn m0_windows_m2_v5_ipv4_mtu_charges_full_ethernet_repair(){
+        use wbd_platform::ipv4_tcp::{self,Ipv4Tuple,PacketPersona,Presentation};
+        use wbd_recovery::budget::{BudgetError,RepairBudget};
+
+        assert_eq!(m2_repair_frame_budget(1460,false).outer_mtu,1514);
+        // Exercise both original protected M1 modes with real frozen
+        // ciphertext. Only the native IO completion is simulated here.
+        for (generation,fixed,inner_len,expected_ip_len) in
+            [(9121,false,1389u16,1460usize),(9122,true,1375,1456)] {
+            let mut r=Registry{generation,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+            let mut prepared=cold(false);
+            prepared[60..62].copy_from_slice(&1420u16.to_be_bytes());
+            prepared[62..64].copy_from_slice(&1420u16.to_be_bytes());
+            let mut command=cmd();
+            command[24..26].copy_from_slice(&1420u16.to_be_bytes());
+            if fixed{
+                command[4..6].copy_from_slice(&2u16.to_be_bytes());
+                command[27..29].copy_from_slice(&7u16.to_be_bytes());
+            }
+            let h=allocate(&mut r,&prepared,&command,false).unwrap();
+            let epoch=[2;16];
+            assert_eq!(commit(&mut r,h,0,0,500),OK);
+            assert_eq!(bind_wintun(&mut r,h,epoch,93,21),OK);
+            assert_eq!(set_outer_inner_budget(&mut r,h,epoch,93,21,1460,inner_len),
+                Ok(u32::from(inner_len)));
+            let mut plain=vec![0u8;usize::from(inner_len)];
+            plain[0]=0x45;
+            plain[2..4].copy_from_slice(&inner_len.to_be_bytes());
+            plain[8]=64;plain[9]=17;
+            let mut wire=[0u8;2048];
+            let (frozen,direction,limit)={
+                let mut e=r.entries[&h].lock().unwrap();
+                m2_arm_entry(&mut e,epoch,93,21).unwrap();
+                let (used,seq,pn)=if fixed{
+                    fec2::stage_fixed_source_entry(&mut e,epoch,93,21,&plain,&mut wire).unwrap()
+                }else{
+                    v3_seal_entry(&mut e,epoch,93,21,&plain,&mut wire).unwrap()
+                };
+                let m=e.m2.as_ref().unwrap();
+                let frozen=m.pending[&RecordPn(pn)].clone();
+                let direction=m.direction;
+                assert_eq!(frozen.bytes(),&wire[..used]);
+                m2_kernel_firstsend_entry(&mut e,epoch,93,21,pn,seq,used,1).unwrap();
+                let limit=m2_repair_frame_budget(e.path_mtu,e.path_mtu_is_outer);
+                (frozen,direction,limit)
+            };
+            let tuple=Ipv4Tuple{
+                src_ip:&[10,25,0,2],dst_ip:&[10,25,0,1],src_port:41001,dst_port:443,
+            };
+            let presentation=Presentation{ack32:500,advertised_window:65535,
+                ip_id:1,persona:PacketPersona::Windows11};
+            let mut packet=[0;2048];
+            let ip=ipv4_tcp::build(tuple,presentation,&frozen,None,1460,&mut packet).unwrap();
+            assert_eq!(ip.len(),expected_ip_len);
+            let ethernet_bytes=(ip.len()+14) as u64;
+            assert_eq!(ethernet_bytes,(frozen.bytes().len()+54) as u64);
+            assert_eq!(limit.outer_mtu,1474);
+            assert!(ethernet_bytes>1460);
+            assert!(matches!(
+                ipv4_tcp::build(tuple,presentation,&frozen,None,expected_ip_len-1,&mut packet),
+                Err(ipv4_tcp::PacketError::MtuExceeded{..})));
+
+            let meta=frozen.metadata();
+            let mut shadow=ReceiptState::new(meta.lane,ReceiptConfig{
+                max_shadow_entries:2,pto_ns:810_000_000,reorder_window_ns:20_000_000,
+            }).unwrap();
+            shadow.enable_opportunistic_v3().unwrap();
+            shadow.on_sent(frozen,MonoNs(1),MonoNs(300_000_000)).unwrap();
+            assert!(shadow.on_outer_gap_hint(meta.pn,MonoNs(50_000_000)));
+            let due=shadow.next_deadline().unwrap();
+            let candidate=shadow.on_timer(due).candidates.remove(0);
+            // Exact pre/post unit difference, no changed long-run credit;
+            // new packet bigger than IPv4 MTU still cannot reserve/send.
+            for (cfg,should_admit) in [(RepairBudgetConfig{outer_mtu:1460,..limit},false),
+                (limit,true)] {
+                let mut budget=RepairBudget::new(direction,cfg,MonoNs(0)).unwrap();
+                budget.enable_opportunistic_v3();
+                budget.on_fresh_accepted(1_000_000,MonoNs(1)).unwrap();
+                assert_eq!(budget.snapshot().epoch_repair_limit,100_000);
+                assert_eq!(budget.snapshot().pacer_burst_limit,cfg.outer_mtu*8);
+                assert_eq!(budget.reserve(&candidate,1475,due),Err(BudgetError::InvalidFrame));
+                let reservation=budget.reserve(&candidate,ethernet_bytes,due);
+                if should_admit{
+                    budget.on_send_result(reservation.unwrap(),RepairSendResult::Accepted,due).unwrap();
+                    assert_eq!(budget.snapshot().charged_repair_bytes,ethernet_bytes);
+                }else{
+                    assert_eq!(reservation,Err(BudgetError::InvalidFrame));
+                }
+            }
+            assert_eq!(quiesce_wintun(&mut r,h,epoch,93,21),OK);
+            assert_eq!(stop(&mut r,h),OK);
+            assert_eq!(release(&mut r,h),OK);
+        }
+    }
+
     #[test]
     fn m0_windows_m2_v3_no_unsolicited_pto_repair_and_owned_stop(){
         // Original-Windows feature3 owner, real frozen firstsend and M2
