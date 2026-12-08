@@ -252,6 +252,26 @@ def main():
                 "user_ticks":int(stat[11]),"system_ticks":int(stat[12]),
                 "schedstat_run_wait_slices":list(map(int,sched.read_text().split())) if sched.exists() else None,
                 "wan_tx":outer_link()["client"]["tx"]}
+    def record_udp_tx_owner(server, d, perf):
+        prefix="V4_PUBLIC_M4_EXTERNAL_STAGE_DIAG role=server "
+        last=next((l for l in reversed((d/"server.log").read_text().splitlines()) if l.startswith(prefix)), "")
+        if not last:return {"status":"NOT_RUN_NO_TX_ROLE_CLOCK"}
+        sample={k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",last)}
+        tasks=thread_cpu(server, runnable=True)
+        age=time.monotonic_ns()-sample["mono_ns"]
+        cpu=sample["tx_worker_cpu_ns"]
+        candidates=[(tid,t) for tid,t in tasks.items() if t["name"]=="wbd-original-m4" and
+                    (rt:=t.get("schedstat_run_wait_slices")) and abs(rt[0]-cpu)<=age+200_000_000]
+        if not (0<=age<=1_000_000_000 and cpu>=5_000_000_000 and len(candidates)==1):
+            return {"status":"NOT_RUN_TX_TID_UNPROVEN","role_clock_ns":cpu,"sample_age_ns":age}
+        tid,task=candidates[0]
+        with (d/"udp-owner-tx-record.log").open("w") as log:
+            rc=subprocess.run([perf,"record","-e","cpu-clock","-F","99","-t",tid,
+                "-o",str(d/"udp-owner-tx.perf"),"--","sleep","10"],stdout=log,stderr=subprocess.STDOUT).returncode
+        after=thread_cpu(server, runnable=True).get(tid,{})
+        return {"status":"RECORDED" if rc==0 and after.get("start_ticks")==task["start_ticks"] else "NOT_USABLE",
+                "tid":int(tid),"perf_rc":rc,"role_clock_ns":cpu,"sample_age_ns":age,
+                "before":task,"after":after}
     def bare_downlink(label):
         # Same WAN veth/router, bypass product and origin TCP proxy.
         # This is a host/fixture reference, not a FEC physical-rate promise.
@@ -569,6 +589,9 @@ def main():
                         schedstats=pathlib.Path("/proc/sys/kernel/sched_schedstats")
                         row["game_tx_steady"]={"start":steady_start,"end":steady_end,"hz":os.sysconf("SC_CLK_TCK"),
                                                "sched_schedstats":schedstats.read_text().strip() if schedstats.exists() else None}
+                    elif final_udp_owner_diag and (perf:=os.environ.get("DUAL_MATRIX_GAME_TX_PERF","")):
+                        time.sleep(15)
+                        row["udp_owner_perf"]=record_udp_tx_owner(server,d,perf)
                 else:
                     app=h.spawn(h.C,d/"app.log","env","WBD_UDP_SAMPLE_LATENCY="+("1" if arch_trial in ("l3","l4","l5","l6","l7") else "0"),sys.executable,udp_script,"sender" if direction=="up" else "download-client",HOST,"0.0.0.0") if udp_up else h.spawn(h.C,d/"app.log",sys.executable,script,"peer","client",direction,seconds,streams)
                 if downlink_profile:
