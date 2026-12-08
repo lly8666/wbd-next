@@ -3072,8 +3072,18 @@ print(json.dumps(result),flush=True)
   "V4_PUBLIC_SHARED_TUN_STOP generation=" if p030_managed else
   "V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation) else
   "V4_PUBLIC_NATIVE_STOP_DRAINED role=server")
+ if game2_native_origin_tcp:
+  stop_marker="V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close remaining_flows=0"
  server_stop_text=(out/"server.log").read_text()
  if s.returncode or stop_marker not in server_stop_text:raise RuntimeError("Linux original Rust Stop missing; exit="+str(s.returncode)+" expected="+stop_marker)
+ if game2_native_origin_tcp:
+  owner_start=re.findall(r"\bWBD_DUAL_RUST_TCP_OWNER_START generation=([1-9]\d*) server=true mtu=\d+ carrier=game(?:\s|$)",server_stop_text)
+  owner_stop=re.findall(r"\bWBD_DUAL_RUST_TCP_OWNER_STOP generation=([1-9]\d*) flows_and_sockets_dropped=\d+ carrier=game(?:\s|$)",server_stop_text)
+  if (len(owner_start)!=1 or owner_stop!=owner_start or
+      not re.search(r"\bV4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close remaining_flows=0(?:\s|$)",server_stop_text) or
+      not re.search(r"\bV4_PUBLIC_SHARED_TUN_STOP generation=[1-9]\d*[^\r\n]*\breader_joined=1(?:\s|$)",server_stop_text) or
+      not re.search(r"\bV4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1(?:\s|$)",server_stop_text)):
+   raise RuntimeError("Linux Game2 owned native generation, shared TUN or masquerade Stop receipt missing")
  if p030_managed and ("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close remaining_flows=0" not in server_stop_text or not re.search(r"V4_PUBLIC_SHARED_TUN_STOP generation=[^\n]*reader_joined=1",server_stop_text) or "V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1" not in server_stop_text):
   raise RuntimeError("Linux managed native Stop receipts missing")
  if game_download_bbr:
