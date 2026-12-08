@@ -104,16 +104,17 @@ def main():
     paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
     paced_direction="up" if game4_copy_both else "down"
     if paced:assert game4_copy_trial and paced==25 and direction==paced_direction
-    if game4_copy_arm:assert game4_copy_trial and paced==25 and (direction,loss)==(paced_direction,10)
     game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
     game2_copy_both=os.environ.get("DUAL_MATRIX_GAME2_COPY_BOTH")=="1"
     game_copy_both=game2_copy_both or game4_copy_both
     game2_copy_arm=os.environ.get("DUAL_MATRIX_GAME2_COPY_ARM")=="1"
-    if game2_copy_both or game2_copy_arm:
-        assert game_copy_trial and not game4_copy_trial
-        assert (direction,loss)==(("up",10) if game2_copy_both and game2_copy_arm else ("down",10))
     game_copy_lanes=4 if game4_copy_trial else 2
     game_copy_off=game_copy_trial and (mode,direction,loss)==(("game4off","down",0) if game4_copy_trial else ("game2off","up",0))
+    if game4_copy_arm:
+        assert game4_copy_trial and ((game_copy_off and not game4_copy_both and not paced) or (paced==25 and (direction,loss)==(paced_direction,10)))
+    if game2_copy_both or game2_copy_arm:
+        assert game_copy_trial and not game4_copy_trial
+        assert (game_copy_off and game2_copy_arm and not game2_copy_both) or (direction,loss)==(("up",10) if game2_copy_both and game2_copy_arm else ("down",10))
     if game_copy_trial:
         expected_arch="aarch64" if game2_copy_arm or game4_copy_arm else "x86_64"
         assert platform and os.uname().machine==expected_arch and (mode==f"game{game_copy_lanes}fixed" or game_copy_off) and final_workload=="mixed"
