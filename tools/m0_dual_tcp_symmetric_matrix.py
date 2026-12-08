@@ -425,14 +425,9 @@ def main():
                 row["route"]=h.ns(h.C,"ip","route","get",HOST);assert "dev wbdc0" in row["route"]
                 script=pathlib.Path(__file__).resolve()
                 if final_workload:
-                    # Install the real app flows before applying loss; send only after qdisc readback.
+                    # The UDP download registration runs before impairment; data still waits at load-go.
                     gate=d/"load-go"
                     load_env=["env","WBD_M0_FIXTURE_LOAD_GO="+str(gate)]
-                    if not udp_only:
-                        origin=h.spawn(h.T,d/"origin.log",*load_env,sys.executable,script,"peer","origin",direction,seconds)
-                        h.until(origin,lambda:"SOURCE_READY" in origin.fixture_log.read_text())
-                        app=h.spawn(h.C,d/"app.log",*load_env,sys.executable,script,"peer","client",direction,seconds)
-                        for proc in (origin,app):h.until(proc,lambda:"LOAD_READY" in proc.fixture_log.read_text())
                     if final_udp:
                         udp_tool=script.with_name("m0_udp_up_capacity.py")
                         udp_env=[*load_env,"WBD_UDP_SAMPLE_LATENCY=1"]
@@ -462,6 +457,11 @@ def main():
                         if loss:
                             assert ge and opts["delay"]["jitter"]==0.02 and abs(100*(ge["p"]*ge["1-h"]+ge["r"]*ge["1-k"])/(ge["p"]+ge["r"])-loss)<.01,q
                         else:assert ge is None,q
+                    if not udp_only:
+                        origin=h.spawn(h.T,d/"origin.log",*load_env,sys.executable,script,"peer","origin",direction,seconds)
+                        h.until(origin,lambda:"SOURCE_READY" in origin.fixture_log.read_text())
+                        app=h.spawn(h.C,d/"app.log",*load_env,sys.executable,script,"peer","client",direction,seconds)
+                        for proc in (origin,app):h.until(proc,lambda:"LOAD_READY" in proc.fixture_log.read_text())
                 if wire_cap:wire_shaper_snapshot(row,"before")
                 row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin or udp_origin))}
                 if arch_trial in ("l3","l4","l5","l6","l7"):
