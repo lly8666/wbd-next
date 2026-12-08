@@ -2004,18 +2004,19 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
     raise RuntimeError("exact Game owned origin request/reply/EOF receipt mismatch")
   report["actual_kernel_tcp"]=tcp
   report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if native_game_origin_tcp else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
-  bulk_dir=os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")
-  if game2_native_origin_tcp and bulk_dir in ("up","down"):
+  bulk_dir=(os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","") if game2_native_origin_tcp else
+            "down" if game4_copy and os.environ.get("WBD_WL_GAME4_L4_BULK_DOWN")=="1" else "")
+  if bulk_dir in ("up","down"):
    from m0_winxdp_pressure_tcp import summarize
    def clean_link():
     qdisc=json.loads(wsl("tc","-s","-j","qdisc","show","dev","eth0"))
     ingress=json.loads(wsl("tc","-j","filter","show","dev","eth0","ingress"))
     if ingress or any(q["kind"] in ("netem","tbf","htb") for q in qdisc):
-     raise RuntimeError("Game2 bulk underlay has an active impairment path")
+     raise RuntimeError(f"{game_mode} bulk underlay has an active impairment path")
     return {"eth0_qdisc":qdisc,"eth0_ingress":ingress}
    clean_before=clean_link()
-   if "WBD_M0_ARCH_L4_GAME role=server lanes=2 owner_rings=1 tx_business_only=1" not in (out/"server.log").read_text(errors="replace"):
-    raise RuntimeError("actual Linux Game2 COPY owner not active before bulk")
+   if f"WBD_M0_ARCH_L4_GAME role=server lanes={lanes} owner_rings=1 tx_business_only=1" not in (out/"server.log").read_text(errors="replace"):
+    raise RuntimeError(f"actual Linux {game_mode} COPY owner not active before bulk")
    bulk_case=origin_case+"-"+bulk_dir
    bulk_args=["game2-native-origin",bulk_case,"bulk-"+bulk_dir]
    lp=out/"linux-tcp-bulk-app.log";wp=out/"windows-tcp-bulk-app.log"
@@ -2028,7 +2029,7 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
      wt=subprocess.Popen([sys.executable,str(app),"client","10.66.0.2",linux_app4,*bulk_args],
                          stdout=wf,stderr=subprocess.STDOUT)
      if wt.wait(timeout=45)!=0 or lt.wait(timeout=5)!=0:
-      raise RuntimeError("Game2 bulk endpoint failed: windows="+wp.read_text(errors="replace")[-350:]+
+      raise RuntimeError(f"{game_mode} bulk endpoint failed: windows="+wp.read_text(errors="replace")[-350:]+
                          " linux="+lp.read_text(errors="replace")[-350:])
     finally:
      for child in (wt,lt):
@@ -2050,8 +2051,8 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
            rx["sent"]==tx["received"]==0 and tx["tx_sha256"]==rx["rx_sha256"] and
            rx["tx_sha256"]==tx["rx_sha256"] and tx["tx_end"]=="deadline" and rx["tx_end"]=="inactive" and
            wr["rx_end"]==lr["rx_end"]=="eof" and not (wr["errors"] or lr["errors"])):
-    raise RuntimeError("Game2 bulk exact lease/origin/hash/EOF receipt mismatch")
-   report["game2_native_"+bulk_dir]={"status":"MEASURED_EXACT","direction":bulk_dir,"streams":1,"rate_mbps":0,
+    raise RuntimeError(f"{game_mode} bulk exact lease/origin/hash/EOF receipt mismatch")
+   report[game_mode+"_native_"+bulk_dir]={"status":"MEASURED_EXACT","direction":bulk_dir,"streams":1,"rate_mbps":0,
       "rx_mbps":summarize([rx],30)["rx_mbps"],"steady_window_seconds":[10,25],
       "server_copy_scope":"WHOLE_ARM_LINUX_REVERSE_NOT_BULK_PAYLOAD" if bulk_dir=="up" else "WHOLE_ARM_INCLUDING_LINUX_BULK",
       "fixture_injected_delay_ms":0,"fixture_injected_loss_pct":0,"unshaped_before":clean_before,
