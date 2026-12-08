@@ -33,15 +33,16 @@ WIN_ARCH=os.environ.get("WBD_W3_ARCH_TRIAL","")
 WIN_ARCH_CIPHER=os.environ.get("WBD_W3_ARCH_CIPHER")=="1"
 WIN_ARCH_JOINT=os.environ.get("WBD_W3_ARCH_JOINT")=="1"
 WIN_ARCH_JOINT_CREDIT=os.environ.get("WBD_W3_ARCH_JOINT_CREDIT")=="1"
+WIN_ARCH_JOINT_CLEAN_UP=os.environ.get("WBD_W3_ARCH_JOINT_CLEAN_UP")=="1"
 JOINT_CREDIT=(False,True,True,False)
-JOINT_XSK=(True,)*len(JOINT_CREDIT) if WIN_ARCH_JOINT_CREDIT else (False,False,True,True,True,True,False,False)
+JOINT_XSK=(True,) if WIN_ARCH_JOINT_CLEAN_UP else (True,)*len(JOINT_CREDIT) if WIN_ARCH_JOINT_CREDIT else (False,False,True,True,True,True,False,False)
 WIN_ARCH_SAME=os.environ.get("WBD_W3_ARCH_SAME")=="1"
 WIN_ARCH_BASE=os.environ.get("WBD_W3_ARCH_BASE","")
 WIN_ARCH_TRACE=os.environ.get("WBD_W3_ARCH_TRACE")=="1"
 WIN_ARCH_CAPACITY=os.environ.get("WBD_W3_ARCH_CAPACITY")=="1"
 WIN_ARCH_UP_PROBE=os.environ.get("WBD_W3_ARCH_UP_PROBE")=="1"
 from m0_udp_up_capacity import send as udp_up_send, receive_from_origin as udp_down_receive, account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE
-DIRECTION_CASES=(("down",0),)*len(JOINT_XSK) if WIN_ARCH_JOINT else ((os.environ["WBD_W3_SAT_DIRECTION"],400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
+DIRECTION_CASES=(("up",0),) if WIN_ARCH_JOINT_CLEAN_UP else (("down",0),)*len(JOINT_XSK) if WIN_ARCH_JOINT else ((os.environ["WBD_W3_SAT_DIRECTION"],400),) if UDP_UP else (("down",400),)*4 if DIRECTION_PLACEMENT else (("down",400),("up",400),("up",400),("down",400),("up",0),("down",0),("down",0),("up",0))
 PLACEMENT_DELAYS=((200,200),(1,399),(1,399),(200,200))
 def case_direction(i):return DIRECTION_CASES[i][0] if DIRECTION_BOUNDARY else (SAT_DIRECTION or ("up" if i==0 else "down"))
 HEADROOM_SIZE=1200
@@ -528,7 +529,7 @@ def exact_long(row,peer):
     return row["end"]=="eof" and len(peer)==len(row["flows"]) and all(
         a["sent"]==b["received"] and a["received"]==b["sent"] and a["tx_sha256"]==b["rx_sha256"] and a["rx_sha256"]==b["tx_sha256"] and b["rx_end"]=="eof" and not b["errors"]
         for a,b in zip(row["flows"],sorted(peer,key=lambda x:x["index"])))
-def verify_routed_l4(row,windows,linux):
+def verify_l4_uplink(row,windows,linux):
     assert row["direction"]=="up" and row["streams"]==1 and row["rate_mbps"]==0
     assert row["l4_before_load"] and "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1" in windows
     assert all(m in windows for m in ("WBD_XDP_TX_READY","WBD_XDP_RX_READY","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP"))
@@ -709,9 +710,10 @@ def windows():
         return json.loads(payload) if payload.strip() else None
     if WIN_ARCH_JOINT:assert DIRECTION_BOUNDARY and WIN_ARCH=="w1q" and not WIN_ARCH_BASE and WIN_ARCH_SAME and SATURATE and ROTATION_STRESS and not WEAK_MATRIX
     if WIN_ARCH_JOINT_CREDIT:assert WIN_ARCH_JOINT and MODE=="fixed" and PAIR_REPEAT
+    if WIN_ARCH_JOINT_CLEAN_UP:assert WIN_ARCH_JOINT and MODE=="fixed" and not (ROUTED_L4 or WIN_ARCH_JOINT_CREDIT or STRESS_ROTATE) and STRESS_TCP_MBPS==0
     if WIN_ARCH_CIPHER:assert WIN_ARCH==WIN_ARCH_BASE=="w1q" and WIN_ARCH_SAME and MODE=="fixed" and PAIR_REPEAT and SATURATE
     if WIN_ARCH_SAME:
-        assert WIN_ARCH in ("w1","w1d","w1q","w3") and WIN_READY and PAIR_REPEAT and SATURATE
+        assert WIN_ARCH in ("w1","w1d","w1q","w3") and WIN_READY and (PAIR_REPEAT or WIN_ARCH_JOINT_CLEAN_UP) and SATURATE
         base,candidate=(h.read(root/"carrier-ab"/arm/"identity.json") for arm in ("B","C"))
         assert all(base[k]==candidate[k] for k in ("source_sha","exe","dll","features","lab","carrier")),(base,candidate)
     order=["P","A","B"] if SCENE in ("down250","up500","duplex700","short1","short32") else ["B","A","P"]
@@ -723,7 +725,7 @@ def windows():
         order=["B","C"] if PAIR_REVERSE else ["C","B"]
         if PAIR_REPEAT:
             order=order+order[::-1]
-        if DIRECTION_BOUNDARY:order=["C"]*len(JOINT_CREDIT) if WIN_ARCH_JOINT_CREDIT else ["C","B","B","C"]*(len(DIRECTION_CASES)//4)
+        if DIRECTION_BOUNDARY:order=["C"] if WIN_ARCH_JOINT_CLEAN_UP else ["C"]*len(JOINT_CREDIT) if WIN_ARCH_JOINT_CREDIT else ["C","B","B","C"]*(len(DIRECTION_CASES)//4)
         rotations=[STRESS_ROTATE if COLD_STOP else False]*len(order)
     elif SATURATE:
         order=["B","B"] if PAIR or not SAT_DIRECTION else ["B"];rotations=[False]*len(order)
@@ -743,7 +745,7 @@ def windows():
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
-        "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),"WBD_W3_ARCH_JOINT="+("1" if WIN_ARCH_JOINT else "0"),"WBD_W3_ARCH_JOINT_CREDIT="+("1" if WIN_ARCH_JOINT_CREDIT else "0"),"WBD_W3_ARCH_HOST_MAC="+os.environ.get("WBD_W3_ARCH_HOST_MAC",""),"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
+        "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),"WBD_W3_ARCH_JOINT="+("1" if WIN_ARCH_JOINT else "0"),"WBD_W3_ARCH_JOINT_CREDIT="+("1" if WIN_ARCH_JOINT_CREDIT else "0"),"WBD_W3_ARCH_JOINT_CLEAN_UP="+("1" if WIN_ARCH_JOINT_CLEAN_UP else "0"),"WBD_W3_ARCH_HOST_MAC="+os.environ.get("WBD_W3_ARCH_HOST_MAC",""),"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_ARCH_TRACE="+("1" if WIN_ARCH_TRACE else "0"),"WBD_W3_ARCH_UP_PROBE="+("1" if WIN_ARCH_UP_PROBE else "0"),"WBD_W3_STRESS_UDP_PPS="+os.environ.get("WBD_W3_STRESS_UDP_PPS","625"),"WBD_W3_STRESS_UDP_SIZE="+os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
     try:
@@ -883,10 +885,11 @@ def windows():
                 row["route"]=h.route_for(TUNNEL if SATURATE else DIRECT);row["app_source"]=local
                 row["interface"]=h.ps("Get-NetIPInterface -AddressFamily IPv4 -InterfaceIndex "+str(row["route"]["InterfaceIndex"])+" | Select-Object InterfaceAlias,NlMtu,InterfaceMetric | ConvertTo-Json -Compress")
                 if SATURATE:assert h.route_for(TUNNEL)["InterfaceAlias"]=="WBDH2442"
-                if ROUTED_L4:
+                if ROUTED_L4 or WIN_ARCH_JOINT_CLEAN_UP:
                     marker="WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=256"
                     log=f"/tmp/h2442-{os.environ['GITHUB_RUN_ID']}/out/case-{i}/server.log"
                     row["l4_before_load"]=h.wsl("grep","-F",marker,log).strip()
+                if ROUTED_L4:
                     shape_attempted=True
                     row["netem_before"]=path_cmd("shape",physical)
                 elif SATURATE:
@@ -1184,8 +1187,8 @@ def windows():
                             assert row["pipeline_depth"]==2 and row["identity"]["source_sha"]==row["server_source_sha"]
                             assert set(row["fixed_grade_readback"])=={grade},row["fixed_grade_readback"]
                             assert set(row["server"]["fixed_grade_readback"])=={grade},row["server"]["fixed_grade_readback"]
-                        if ROUTED_L4:
-                            verify_routed_l4(row,s,(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace"))
+                        if ROUTED_L4 or WIN_ARCH_JOINT_CLEAN_UP:
+                            verify_l4_uplink(row,s,(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace"))
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_UDP_ACCOUNTED" if UDP_UP else "MEASURED_EXACT"
