@@ -85,6 +85,7 @@ if __name__=="__main__":
     if action=="shape":print(json.dumps(shape(sys.argv[2])))
     elif action=="shape-ge0":print(json.dumps(shape(sys.argv[2],loss_free=True)))
     elif action=="shape-ge5":print(json.dumps(shape(sys.argv[2],loss=5.)))
+    elif action=="shape-ge10":print(json.dumps(shape(sys.argv[2],loss=10.)))
     elif action=="snapshot":print(json.dumps(snapshot()))
     elif action=="clear":clear()
     elif action=="hold":

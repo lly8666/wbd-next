@@ -317,7 +317,8 @@ def run(a,timeout=30):
  return p.stdout.strip()
 routed_game2_off=os.environ.get("WBD_WL_GAME2_ROUTED_OFF_GE0")=="1"
 routed_game2_off_up=os.environ.get("WBD_WL_GAME2_ROUTED_OFF_GE0_UP")=="1"
-routed_game2=routed_game2_off or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"
+routed_game2_ge10_mixed_down=os.environ.get("WBD_WL_GAME2_ROUTED_GE10_MIXED_DOWN")=="1"
+routed_game2=routed_game2_off or routed_game2_ge10_mixed_down or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"
 routed_game2_up=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UP")=="1"
 routed_game4_off=os.environ.get("WBD_WL_GAME4_ROUTED_OFF_GE0")=="1"
 routed_game4_off_up=os.environ.get("WBD_WL_GAME4_ROUTED_OFF_GE0_UP")=="1"
@@ -326,12 +327,13 @@ routed_game4=routed_game4_off or routed_game4_ge5_mixed_down or os.environ.get("
 routed_game4_up=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UP")=="1"
 routed_off=routed_game2_off or routed_game4_off
 routed_game=routed_game2 or routed_game4
-routed_game_loss_pct=0 if routed_off else 5 if routed_game4_ge5_mixed_down else 20
+routed_game_loss_pct=0 if routed_off else 10 if routed_game2_ge10_mixed_down else 5 if routed_game4_ge5_mixed_down else 20
 paired_ge20=os.environ.get("WBD_WL_GAME_GE20_PAIRED")=="1"
 mixed_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_MIXED")=="1"
 mixed_game2_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_MIXED")=="1"
 mixed_game4=mixed_game4_ge20 or routed_game4_ge5_mixed_down
-mixed_routed=mixed_game4 or mixed_game2_ge20
+mixed_game2=mixed_game2_ge20 or routed_game2_ge10_mixed_down
+mixed_routed=mixed_game4 or mixed_game2
 udp_game2_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UDP_UP")=="1"
 udp_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UDP_UP")=="1"
 udp_game2_down_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UDP_DOWN")=="1"
@@ -340,6 +342,9 @@ udp_down_ge20=udp_game2_down_ge20 or udp_game4_down_ge20
 udp_down_offer=int(os.environ.get("WBD_WL_GAME4_UDP_DOWN_OFFER_MBPS","400")) if udp_game4_down_ge20 else 400
 if udp_down_offer not in (50,400):raise RuntimeError("independent downlink UDP expects exactly 50 or 400 Mbps offered")
 udp_routed_ge20=udp_game2_ge20 or udp_game4_ge20 or udp_down_ge20
+if routed_game2_ge10_mixed_down and (routed_off or routed_game4 or routed_game2_up or paired_ge20 or udp_routed_ge20 or
+                                    mixed_game2_ge20 or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"):
+ raise RuntimeError("Game2 GE10 mixed down requires the exclusive routed Fixed6 arm")
 if routed_game4_ge5_mixed_down and (routed_off or routed_game2 or routed_game4_up or paired_ge20 or udp_routed_ge20 or
                                     mixed_game4_ge20 or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"):
  raise RuntimeError("Game4 GE5 mixed down requires the exclusive routed Fixed6 arm")
@@ -353,10 +358,10 @@ if udp_game2_ge20 and (not routed_game2 or routed_game4 or routed_off or paired_
  raise RuntimeError("Game2 UDP up requires the exclusive routed Fixed6 GE20 arm")
 if udp_game4_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or mixed_game4):
  raise RuntimeError("Game4 UDP up requires the exclusive routed Fixed6 GE20 arm")
-if mixed_routed and (routed_off or paired_ge20 or udp_routed_ge20 or mixed_game4==mixed_game2_ge20 or
-                     mixed_game4!=routed_game4 or mixed_game2_ge20!=routed_game2 or
+if mixed_routed and (routed_off or paired_ge20 or udp_routed_ge20 or mixed_game4==mixed_game2 or
+                     mixed_game4!=routed_game4 or mixed_game2!=routed_game2 or
                           (routed_game2_up and not mixed_game2_ge20)):
- raise RuntimeError("mixed requires the exclusive routed Game4 Fixed6 GE5 downlink arm" if routed_game4_ge5_mixed_down else "mixed requires one routed Fixed6 GE20 Game2 or Game4 up/down arm")
+ raise RuntimeError("mixed requires the exclusive routed Game2 Fixed6 GE10 downlink arm" if routed_game2_ge10_mixed_down else "mixed requires the exclusive routed Game4 Fixed6 GE5 downlink arm" if routed_game4_ge5_mixed_down else "mixed requires one routed Fixed6 GE20 Game2 or Game4 up/down arm")
 routed_owner=routed_topology=None
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
@@ -558,7 +563,7 @@ try:
   else:
    expected_linux="40984f4e7817dea685754cd7d50b6f23fe27f1b8" if paired_ge20 else "9bab9a8d7e3eee782014d96f795569f03f836235"
    scope=(mode==("game2" if routed_game2_off else "game2-fec") and game2_native_origin_tcp and
-          (not (paired_ge20 or routed_game2_up or mixed_game2_ge20 or udp_game2_ge20 or udp_game2_down_ge20) or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q") and
+          (not (paired_ge20 or routed_game2_up or mixed_game2 or udp_game2_ge20 or udp_game2_down_ge20) or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q") and
           os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1" and
           (not routed_game2_off_up or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q-off") and
           (os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" if (udp_game2_ge20 or udp_game2_down_ge20)
@@ -1775,7 +1780,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  report["actual_kernel_udp"]=real
  report["app_duplex"]="PASS_ACTUAL_TWO_OS_KERNEL_UDP"
  report["initial_smoke"]="PASS_REAL_TWO_OS_UDP_BEFORE_MEASUREMENT"
- if routed_off or routed_game4 or paired_ge20 or routed_game2_up or mixed_game2_ge20 or udp_game2_ge20 or udp_game2_down_ge20:report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_ONLY"
+ if routed_off or routed_game4 or paired_ge20 or routed_game2_up or mixed_game2 or udp_game2_ge20 or udp_game2_down_ge20:report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_ONLY"
 
  if p029b_game_policy=="lan":
   # Original Windows Wintun sends an ACTUAL IPv4 UDP socket to Linux
@@ -2233,7 +2238,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        raise RuntimeError(f"{lanes} original protected {game_mode} lane tuples absent")
       host=routed_topology["host"]
       shape_attempted=True
-      shape_action="shape-ge0" if routed_off else "shape-ge5" if routed_game4_ge5_mixed_down else "shape"
+      shape_action="shape-ge0" if routed_off else "shape-ge10" if routed_game2_ge10_mixed_down else "shape-ge5" if routed_game4_ge5_mixed_down else "shape"
       before=json.loads(routed_root(shape_action,host))
       proof={"before":before,"protected_lane_client_ports":dict(lanes_bound)}
       report[f"{game_mode}_routed_ge{routed_game_loss_pct}_attempt"]=proof
