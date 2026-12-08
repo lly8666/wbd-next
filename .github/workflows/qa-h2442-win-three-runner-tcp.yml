@@ -1,6 +1,6 @@
 # H2819 fresh bounded preflights; fixture behavior unchanged.
 name: H2449 Windows non-FakeIP origin and pinned underlay matrix
-run-name: "${{ contains(github.event.head_commit.message, '[h2817-cross-clean]') && 'H2817 native Windows W1Q to separate ARM64 L4 clean' || 'H2449 Windows native TCP 400ms 300-600' }} | ${{ github.sha }}"
+run-name: "${{ (github.ref_name == 'experiment/m0-dual-rust-tcp' && contains(github.event.head_commit.message, '[h2817-cross-clean]') && contains(github.event.head_commit.message, '[h2817-cross-ge10]')) && 'Native Windows W1Q to independent ARM64 L4 steady GE10' || contains(github.event.head_commit.message, '[h2817-cross-clean]') && 'H2817 native Windows W1Q to separate ARM64 L4 clean' || 'H2449 Windows native TCP 400ms 300-600' }} | ${{ github.sha }}"
 on:
   push:
     branches: ['experiment/m0-linux-tcp-splice', 'experiment/m0-dual-rust-tcp']
@@ -11,6 +11,7 @@ env:
   WBD_H2418_DIAG: '1'
   WBD_H2442_ARM_SERVER: '1'
   WBD_H2817_CROSS_CLEAN: ${{ (github.ref_name == 'experiment/m0-dual-rust-tcp' && contains(github.event.head_commit.message, '[h2817-cross-clean]')) && '1' || '0' }}
+  WBD_H2817_CROSS_GE10: ${{ (github.ref_name == 'experiment/m0-dual-rust-tcp' && contains(github.event.head_commit.message, '[h2817-cross-clean]') && contains(github.event.head_commit.message, '[h2817-cross-ge10]')) && '1' || '0' }}
   H2817_PRODUCT_SHA: dbac3587406dab85eb9d555ed943fcdc9203998a
 jobs:
   relay-arm64:
@@ -389,7 +390,7 @@ jobs:
         run: |
           python -u tools/m0_h2442_windows_client.py matrix
           if($LASTEXITCODE -ne 0){throw 'matrix incomplete'}
-      - name: H2817 one clean cross-host TCP and low-rate UDP preflight
+      - name: One cross-host TCP and low-rate UDP preflight
         if: env.WBD_H2817_CROSS_CLEAN == '1'
         shell: pwsh
         timeout-minutes: 12

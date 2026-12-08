@@ -237,8 +237,13 @@ def ge_params(loss):
 def impair(loss,delay,model):
     loss=float(loss);delay=int(delay)
     guard(loss in LOSSES,"UNAPPROVED_PACKET_LOSS")
-    guard(delay in (0,200) and ((delay==0)==(loss==0) or delay==200),
-          "UNAPPROVED_DELAY_LOSS_PAIR")
+    cross_ge10=os.environ.get("WBD_H2817_CROSS_GE10")=="1"
+    if cross_ge10:
+        guard((loss==0 and model=="iid" and 0<=delay<=200) or
+              (loss==10 and model=="burst" and 1<=delay<=200),"H2817_CALIBRATED_GE10_PROFILE")
+    else:
+        guard(delay in (0,200) and ((delay==0)==(loss==0) or delay==200),
+              "UNAPPROVED_DELAY_LOSS_PAIR")
     guard(model in ("iid","burst"),"UNAPPROVED_LOSS_MODEL")
     check=ns(ROUTER,"ip","link","show","dev","rcli0").returncode
     guard(check==0,"RELAY_ROUTE_NOT_CREATED")
@@ -248,10 +253,10 @@ def impair(loss,delay,model):
         ge=ge_params(loss)
         extras=["loss","gemodel",str(ge["transition_good_bad_pct"])+"%",
                 "25%","90%","0.1%"]
-    delay_terms=["delay","0ms"] if delay==0 else [
-        "delay","200ms","15ms","25%","distribution","normal"]
-    if delay and os.environ.get("WBD_H2418_DIAG")=="1":
-        delay_terms=["delay","200ms"] # isolate IID loss from jitter-induced reordering
+    jitter,correlation,distribution=(20,50,"paretonormal") if cross_ge10 and ge else (
+        (15,25,"normal") if delay and not cross_ge10 and os.environ.get("WBD_H2418_DIAG")!="1" else (0,0,"normal"))
+    delay_terms=["delay",f"{delay}ms"]
+    if jitter:delay_terms += [f"{jitter}ms",f"{correlation}%","distribution",distribution]
     receipts={}
     seeds={}
     for role in ("client","server"):
@@ -270,7 +275,7 @@ def impair(loss,delay,model):
               "QDISC_READBACK_NOT_NETEM_"+device)
         receipts[device]=q
     return {"loss_target_pct":loss,"one_way_added_delay_ms":delay,
-        "jitter_ms":15 if delay and os.environ.get("WBD_H2418_DIAG")!="1" else 0,"jitter_correlation_pct":25 if delay and os.environ.get("WBD_H2418_DIAG")!="1" else 0,
+        "jitter_ms":jitter,"jitter_correlation_pct":correlation,
         "loss_model":model,"gilbert":ge,"qdisc_packet_limit":65536,"seed_readback":seeds,
         "bandwidth_rate_cap":"NONE","apply_to":"RELAY_ROUTER_ONLY_EGRESS_BOTH_DIRECTIONS",
         "qdiscs":receipts,"no_tailscale_or_endpoint_qdisc_changed":True}
