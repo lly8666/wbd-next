@@ -65,11 +65,11 @@ jobs:
           python3 -m py_compile tools/m0_udp_up_capacity.py tools/m0_dual_tcp_symmetric_matrix.py tools/m0_w2_direct_batch.py tools/m0_dual_tcp_lane_stress_udp.py
           python3 -u tools/m0_udp_up_capacity.py fixture-smoke
   native:
-    if: ${{ !contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && !contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && !contains(github.event.head_commit.message, '[native-game4-copy-paced]') && !contains(github.event.head_commit.message, '[native-final-business]') && !contains(github.event.head_commit.message, '[native-final-game-copy-arm-ge0-off]') && !contains(github.event.head_commit.message, '[arch-l4-dual-native]') && !contains(github.event.head_commit.message, '[arch-win-only]') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
+    if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') || (!contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && !contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && !contains(github.event.head_commit.message, '[native-game4-copy-paced]') && !contains(github.event.head_commit.message, '[native-final-business]') && !contains(github.event.head_commit.message, '[native-final-game-copy-arm-ge0-off]') && !contains(github.event.head_commit.message, '[arch-l4-dual-native]') && !contains(github.event.head_commit.message, '[arch-win-only]') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]'))))) }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ contains(github.event.head_commit.message, '[native-game2-copy-arm-ge10]') && fromJSON('[{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') || contains(github.event.head_commit.message, '[w3-closeout]') && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') || (contains(github.event.head_commit.message, '[native-game4-copy-smoke]') || contains(github.event.head_commit.message, '[native-game2-copy-smoke]') || contains(github.event.head_commit.message, '[w3-platform-ab]') || contains(github.event.head_commit.message, '[w3-symmetric-matrix]')) && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"}]') || fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') }}
+        include: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"}]') || (contains(github.event.head_commit.message, '[native-game2-copy-arm-ge10]') && fromJSON('[{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') || contains(github.event.head_commit.message, '[w3-closeout]') && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') || (contains(github.event.head_commit.message, '[native-game4-copy-smoke]') || contains(github.event.head_commit.message, '[native-game2-copy-smoke]') || contains(github.event.head_commit.message, '[w3-platform-ab]') || contains(github.event.head_commit.message, '[w3-symmetric-matrix]')) && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"}]') || fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]')) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
@@ -78,11 +78,16 @@ jobs:
       CGO_ENABLED: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: "${{ contains(github.event.head_commit.message, '[w3-inner-stall]') && '0' || '1' }}"}
+      - name: Bind exact frozen inner stall source (Linux)
+        if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') }}
+        run: python3 tools/m0_inner_stall_fixture.py prepare
       - name: Build original product on exact native ISA
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dual-tcp-out
+          if [ -n "${WBD_INNER_STALL_SOURCE:-}" ]; then export GITHUB_SHA="$WBD_INNER_STALL_SOURCE"; fi
           git rev-parse HEAD | tee dual-tcp-out/source.txt
           uname -m | tee dual-tcp-out/arch.txt
           sudo apt-get update -qq
@@ -90,7 +95,16 @@ jobs:
           python3 -m py_compile tools/m0_dual_rust_tcp_local.py tools/m0_dual_rust_tcp_app.py tools/m0_dual_tcp_weak_history_60_app.py tools/m0_dual_tcp_lane_smoke.py tools/m0_dual_tcp_lane_udp.py tools/m0_dual_tcp_lane_stress_udp.py tools/m0_w2_direct_batch.py tools/m0_winxdp_pressure_tcp.py tools/m0_dual_tcp_symmetric_matrix.py
           bash tools/m0_plan029_linux_dual_native_build.sh >dual-tcp-build.log 2>&1 || { tail -n 180 dual-tcp-build.log; exit 2; }
           cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} dual-tcp-out/
+      - name: Inner stall preflight on actual Rust source (Linux)
+        if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$WBD_INNER_STALL_SOURCE"
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_probe stall_trace_
+          cp "$RUNNER_TEMP/inner-stall-source.json" linux-plan029-public-bundle/
       - name: Native complete Rust TCP core (unchanged complexity limit)
+        if: ${{ !contains(github.event.head_commit.message, '[w3-inner-stall]') }}
         run: |
           rustup toolchain install 1.85.1 --profile minimal
           cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp
@@ -258,12 +272,15 @@ jobs:
           if-no-files-found: error
 
   windows-ready-build:
-    if: ${{ contains(github.event.head_commit.message, '[w3-retire-fakeip]') || !contains(github.event.head_commit.message, '[w3-linux-fec-credit]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && contains(github.event.head_commit.message, '[w3-win-ready]')) }}
+    if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') || (contains(github.event.head_commit.message, '[w3-retire-fakeip]') || !contains(github.event.head_commit.message, '[w3-linux-fec-credit]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && contains(github.event.head_commit.message, '[w3-win-ready]'))) }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
+      - name: Bind exact frozen inner stall source (Windows)
+        if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') }}
+        run: python tools/m0_inner_stall_fixture.py prepare
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: lly8666/wobuzhidao
@@ -287,7 +304,8 @@ jobs:
             go build -trimpath -tags wbd_v4_embedded_go -o ../xdp-build/wbd-client-embedded.exe ./cmd/wbd-client
             if($LASTEXITCODE -ne 0){throw 'original Go client build failed'}
           }finally{Pop-Location}
-          [ordered]@{source_sha=$env:GITHUB_SHA;exe=(Get-FileHash xdp-build/wbd-client-embedded.exe).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/timer-go-manifest.json
+          $goSource=if($env:WBD_INNER_STALL_SOURCE){$env:WBD_INNER_STALL_SOURCE}else{$env:GITHUB_SHA}
+          [ordered]@{source_sha=$goSource;exe=(Get-FileHash xdp-build/wbd-client-embedded.exe).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/timer-go-manifest.json
       - name: H1394 pin official ISA-L Win64 static prerequisite
         shell: pwsh
         run: |
@@ -337,9 +355,14 @@ jobs:
           New-Item -ItemType Directory -Force xdp-build | Out-Null
           $env:WBD_XDP_PRESSURE_LAB='0'
           $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-platform --lib windows_direct_tcp && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' rust_tcp && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_windows_native_split && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_client_split && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_client_dns_wire && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' plan029_rust_native_v3_cold_abi_exact_amd64_layout && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_windows_native_dns_direct && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_windows_native_dns_client_tcp && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_client_direct_tcp_nat && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_windows_native_tcp_direct && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_native_fec2_original_owner_aead_first_delivery_rs16_and_stop && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_tcp_sequence_unwrap_gap_wrap_and_halfspace && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_fixed6_frozen_linux_stream_same_block_parity_npf_maturity_fence && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h2739_windows_fixed_mixed_m1_loan_preserves_source_pending_and_wire_order && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_m2_v5_ipv4_mtu_charges_full_ethernet_repair && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' auto_native::tests && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' game_pending_delivery && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' m0_windows_game4_native_stagger_first_then_delayed_no_group_hol && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
+          if($env:WBD_INNER_STALL_SOURCE){
+            if((git rev-parse HEAD).Trim() -ne $env:WBD_INNER_STALL_SOURCE){throw 'inner stall build checked out wrong source'}
+            $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' stall_trace_ && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
+          }
           cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'native ISA-L A/B build failed'}
           [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
+          if($env:WBD_INNER_STALL_SOURCE){Copy-Item (Join-Path $env:RUNNER_TEMP 'inner-stall-source.json') xdp-build/}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: winxdp-current-ab-build, path: 'xdp-build/', if-no-files-found: error, retention-days: 30}
 
@@ -373,7 +396,7 @@ jobs:
 
   w3-static:
     needs: [native, windows-ready-build, wsl-prereq-bundle, udp-fixture-preflight]
-    if: ${{ !contains(github.event.head_commit.message, '[arch-credit-l4]') && (needs.udp-fixture-preflight.result == 'success' || needs.udp-fixture-preflight.result == 'skipped') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-retire-splice]') && !contains(github.event.head_commit.message, '[fec-pipeline]') && always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || contains(github.event.head_commit.message, '[arch-batch]') || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped'))) }}
+    if: ${{ always() && ((contains(github.event.head_commit.message, '[w3-inner-stall]') && needs.native.result == 'success' && needs.windows-ready-build.result == 'success' && needs.wsl-prereq-bundle.result == 'skipped' && needs.udp-fixture-preflight.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-inner-stall]') && (!contains(github.event.head_commit.message, '[arch-credit-l4]') && (needs.udp-fixture-preflight.result == 'success' || needs.udp-fixture-preflight.result == 'skipped') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-retire-splice]') && !contains(github.event.head_commit.message, '[fec-pipeline]') && always() && !contains(github.event.head_commit.message, '[w3-arm-only]') && (always() && ((contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.wsl-prereq-bundle.result == 'success' || (contains(github.event.head_commit.message, '[w3-frozen-wsl]') && needs.wsl-prereq-bundle.result == 'skipped')) && needs.windows-ready-build.result == 'skipped') || (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (needs.windows-ready-build.result == 'success' || ((!contains(github.event.head_commit.message, '[w3-win-ready]') || contains(github.event.head_commit.message, '[w3-linux-fec-credit]')) && needs.windows-ready-build.result == 'skipped')))) && contains(github.event.head_commit.message, '[w3-static]') && (needs.native.result == 'success' || contains(github.event.head_commit.message, '[arch-batch]') || (contains(github.event.head_commit.message, '[w3-target]') && needs.native.result == 'skipped')))))) }}
     strategy:
       fail-fast: false
       max-parallel: ${{ (contains(github.event.head_commit.message, '[w3-lifecycle-focus]') || contains(github.event.head_commit.message, '[w3-udp-static-short]')) && 4 || 10 }}
@@ -450,6 +473,7 @@ jobs:
       WBD_W3_ROUTED_L4: ${{ contains(github.event.head_commit.message, '[w3-win-ge20-l4-up]') && '1' || '0' }}
       WBD_W3_ROUTED_L4_POSTREADY_ISOLATION: ${{ contains(github.event.head_commit.message, '[w3-win-ge20-l4-postready-fixed]') && '1' || '0' }}
       WBD_W3_ROUTED_L4_GAP_DIAG: ${{ (contains(github.event.head_commit.message, '[w3-win-ge20-l4-up]') && contains(github.event.head_commit.message, '[w3-win-ge20-l4-down]') && contains(github.event.head_commit.message, '[w3-win-ge20-l4-gap]')) && '1' || '0' }}
+      WBD_W3_INNER_STALL: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') && '1' || '0' }}
       WBD_W3_ROUTED_L4_OFF_GE0: ${{ contains(github.event.head_commit.message, '[w3-win-l4-normal-off-ge0]') && '1' || '0' }}
       WBD_W3_ROUTED_L4_OFF_GE0_UP: ${{ (contains(github.event.head_commit.message, '[w3-win-l4-normal-off-ge0]') && contains(github.event.head_commit.message, '[w3-win-l4-normal-off-ge0-up]')) && '1' || '0' }}
       WBD_W3_ROUTED_L4_UDP_UP: ${{ contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-udp-up]') && '1' || '0' }}
@@ -497,6 +521,15 @@ jobs:
             python tools/m0_dual_tcp_lane_stress_udp.py pacer-check
             if($LASTEXITCODE -ne 0){throw 'UDP fixture pacing preflight failed'}
           }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') }}
+        with: {name: dual-tcp-native-build-x86_64, path: linux-quality-candidate}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') }}
+        with: {name: winxdp-current-ab-build, path: current-ab}
+      - name: Check both frozen instrumented build receipts before staging
+        if: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') }}
+        run: python tools/m0_inner_stall_fixture.py verify
       - name: Fetch exact frozen Linux product
         if: ${{ !contains(github.event.head_commit.message, '[w3-win-l4-clean-up]') && !contains(github.event.head_commit.message, '[w3-win-ge20-l4-up]') && (contains(github.event.head_commit.message, '[w3-duplex-profile]') || (contains(github.event.head_commit.message, '[w3-owner-ready]') && matrix.scenario != 'game4credit') || (!contains(github.event.head_commit.message, '[w3-win-ready]') && (contains(github.event.head_commit.message, '[w3-turn]') || (contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-diag]') && !contains(github.event.head_commit.message, '[w3-saturate]') && matrix.scenario != 'game4fixed') || (!contains(github.event.head_commit.message, '[w3-target]') && !contains(github.event.head_commit.message, '[w3-quality]') && !startsWith(matrix.scenario, 'game'))))) }}
         shell: bash
@@ -556,7 +589,7 @@ jobs:
         if: ${{ (!contains(github.event.head_commit.message, '[arch-batch]') || contains(github.event.head_commit.message, '[arch-joint]')) && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-frozen-duplex]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || (contains(github.event.head_commit.message, '[w3-win-ready]') && !contains(github.event.head_commit.message, '[w3-upload-settle]')) || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]'))) }}
         with: {name: dual-tcp-native-build-x86_64, path: linux-quality-candidate}
       - name: Fetch exact frozen native candidate for receipt
-        if: ${{ contains(github.event.head_commit.message, '[w3-win-l4-clean-up]') || !contains(github.event.head_commit.message, '[arch-joint]') && (contains(github.event.head_commit.message, '[arch-batch]') || contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') || contains(github.event.head_commit.message, '[w3-win-game4-default]') || contains(github.event.head_commit.message, '[w3-frozen-duplex]')) }}
+        if: ${{ !contains(github.event.head_commit.message, '[w3-inner-stall]') && (contains(github.event.head_commit.message, '[w3-win-l4-clean-up]') || !contains(github.event.head_commit.message, '[arch-joint]') && (contains(github.event.head_commit.message, '[arch-batch]') || contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') || contains(github.event.head_commit.message, '[w3-win-game4-default]') || contains(github.event.head_commit.message, '[w3-frozen-duplex]'))) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -728,7 +761,7 @@ jobs:
           }
           if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
       - name: Reuse exact H2619 Windows product
-        if: ${{ !contains(github.event.head_commit.message, '[arch-w1-refine]') && !contains(github.event.head_commit.message, '[w3-win-p2-grade]') && ((contains(github.event.head_commit.message, '[w3-win-p2]') && (matrix.scenario == 'fixed-p2-tune-l20' || contains(github.event.head_commit.message, '[w3-win-p2-saturation]'))) || (!contains(github.event.head_commit.message, '[w3-win-p2]') && (contains(github.event.head_commit.message, '[w3-lifecycle-focus]') || !contains(github.event.head_commit.message, '[w3-platform-ab]')))) }}
+        if: ${{ !contains(github.event.head_commit.message, '[w3-inner-stall]') && (!contains(github.event.head_commit.message, '[arch-w1-refine]') && !contains(github.event.head_commit.message, '[w3-win-p2-grade]') && ((contains(github.event.head_commit.message, '[w3-win-p2]') && (matrix.scenario == 'fixed-p2-tune-l20' || contains(github.event.head_commit.message, '[w3-win-p2-saturation]'))) || (!contains(github.event.head_commit.message, '[w3-win-p2]') && (contains(github.event.head_commit.message, '[w3-lifecycle-focus]') || !contains(github.event.head_commit.message, '[w3-platform-ab]'))))) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -753,7 +786,7 @@ jobs:
         if: ${{ !contains(github.event.head_commit.message, '[w3-linux-fec-credit]') && !contains(github.event.head_commit.message, '[w3-frozen-duplex]') && contains(github.event.head_commit.message, '[w3-win-ready]') }}
         with: {name: winxdp-current-ab-build, path: current-ready}
       - name: Fetch exact frozen Windows candidate for receipt
-        if: ${{ !contains(github.event.head_commit.message, '[arch-w1-qual]') && !(contains(github.event.head_commit.message, '[w3-downlink-headroom]') || contains(github.event.head_commit.message, '[w3-direction-boundary]')) && contains(github.event.head_commit.message, '[w3-frozen-duplex]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[w3-inner-stall]') && (!contains(github.event.head_commit.message, '[arch-w1-qual]') && !(contains(github.event.head_commit.message, '[w3-downlink-headroom]') || contains(github.event.head_commit.message, '[w3-direction-boundary]')) && contains(github.event.head_commit.message, '[w3-frozen-duplex]')) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -906,10 +939,11 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: ${{ contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-mixed-down-ge5-ge10]') && (matrix.replica == 1 && 'w3-win-l4-normal-fixed-ge5-mixed-down-ge-first' || 'w3-win-l4-normal-fixed-ge10-mixed-down-ge-first') || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-mixed-up]') && 'w3-win-l4-normal-fixed-ge20-mixed-up' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-mixed-down-ge-first]') && 'w3-win-l4-normal-fixed-ge20-mixed-down-ge-first' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-mixed-down]') && 'w3-win-l4-normal-fixed-ge20-mixed-down' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-udp-up]') && 'w3-win-l4-normal-fixed-ge20-udp-up' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-udp-down-perf]') && 'w3-win-l4-normal-fixed-ge20-udp-down-perf' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-udp-down-cpu]') && 'w3-win-l4-normal-fixed-ge20-udp-down-cpu' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-udp-down]') && 'w3-win-l4-normal-fixed-ge20-udp-down' || contains(github.event.head_commit.message, '[w3-win-l4-normal-off-ge0]') && (contains(github.event.head_commit.message, '[w3-win-l4-normal-off-ge0-up]') && 'w3-win-l4-normal-off-ge0-up' || 'w3-win-l4-normal-off-ge0-down') || contains(github.event.head_commit.message, '[w3-win-l4-clean-up]') && 'w3-win-w1q-l4-clean-up' || contains(github.event.head_commit.message, '[w3-win-ge20-l4-up]') && 'w3-win-ge20-l4-uplink' || contains(github.event.head_commit.message, '[arch-joint-credit]') && 'h2813-win-joint-credit' || contains(github.event.head_commit.message, '[arch-joint]') && 'h2811-win-joint' || contains(github.event.head_commit.message, '[arch-cipher]') && 'h2809-win-cipher' || contains(github.event.head_commit.message, '[arch-credit]') && 'h2808-win-rx-batch-receive' || contains(github.event.head_commit.message, '[arch-rx-batch]') && 'h2807-win-rx-batch' || contains(github.event.head_commit.message, '[arch-l6]') && 'h2806-win-scope' || contains(github.event.head_commit.message, '[arch-mixed]') && 'h2805-win-pressure' || contains(github.event.head_commit.message, '[arch-compose]') && 'h2804-win-qualification' || contains(github.event.head_commit.message, '[arch-xsk]') && 'h2802-win-direction' || contains(github.event.head_commit.message, '[arch-next]') && 'h2799-win-capacity' || contains(github.event.head_commit.message, '[arch-w1-refine]') && 'h2798-win-refine' || contains(github.event.head_commit.message, '[arch-w1-qual]') && 'h2796-w1-same-binary' || contains(github.event.head_commit.message, '[arch-win-only]') && 'h2795-win-arch' || contains(github.event.head_commit.message, '[arch-batch]') && 'h2794-win-arch' || contains(github.event.head_commit.message, '[w3-udp-up]') && 'h2793-udp-direction' || contains(github.event.head_commit.message, '[w3-direction-placement]') && 'h2789-delay-placement' || 'h2621-static-mode' }}-${{ matrix.scenario }}${{ contains(github.event.head_commit.message, '[w3-fixed-platform-down]') && format('-r{0}', matrix.replica) || '' }}
+          name: ${{ contains(github.event.head_commit.message, '[w3-inner-stall]') && 'w3-win-inner-stall-5402' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-mixed-down-ge5-ge10]') && (matrix.replica == 1 && 'w3-win-l4-normal-fixed-ge5-mixed-down-ge-first' || 'w3-win-l4-normal-fixed-ge10-mixed-down-ge-first') || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-mixed-up]') && 'w3-win-l4-normal-fixed-ge20-mixed-up' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-mixed-down-ge-first]') && 'w3-win-l4-normal-fixed-ge20-mixed-down-ge-first' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-mixed-down]') && 'w3-win-l4-normal-fixed-ge20-mixed-down' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-udp-up]') && 'w3-win-l4-normal-fixed-ge20-udp-up' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-udp-down-perf]') && 'w3-win-l4-normal-fixed-ge20-udp-down-perf' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-udp-down-cpu]') && 'w3-win-l4-normal-fixed-ge20-udp-down-cpu' || contains(github.event.head_commit.message, '[w3-win-l4-normal-fixed-udp-down]') && 'w3-win-l4-normal-fixed-ge20-udp-down' || contains(github.event.head_commit.message, '[w3-win-l4-normal-off-ge0]') && (contains(github.event.head_commit.message, '[w3-win-l4-normal-off-ge0-up]') && 'w3-win-l4-normal-off-ge0-up' || 'w3-win-l4-normal-off-ge0-down') || contains(github.event.head_commit.message, '[w3-win-l4-clean-up]') && 'w3-win-w1q-l4-clean-up' || contains(github.event.head_commit.message, '[w3-win-ge20-l4-up]') && 'w3-win-ge20-l4-uplink' || contains(github.event.head_commit.message, '[arch-joint-credit]') && 'h2813-win-joint-credit' || contains(github.event.head_commit.message, '[arch-joint]') && 'h2811-win-joint' || contains(github.event.head_commit.message, '[arch-cipher]') && 'h2809-win-cipher' || contains(github.event.head_commit.message, '[arch-credit]') && 'h2808-win-rx-batch-receive' || contains(github.event.head_commit.message, '[arch-rx-batch]') && 'h2807-win-rx-batch' || contains(github.event.head_commit.message, '[arch-l6]') && 'h2806-win-scope' || contains(github.event.head_commit.message, '[arch-mixed]') && 'h2805-win-pressure' || contains(github.event.head_commit.message, '[arch-compose]') && 'h2804-win-qualification' || contains(github.event.head_commit.message, '[arch-xsk]') && 'h2802-win-direction' || contains(github.event.head_commit.message, '[arch-next]') && 'h2799-win-capacity' || contains(github.event.head_commit.message, '[arch-w1-refine]') && 'h2798-win-refine' || contains(github.event.head_commit.message, '[arch-w1-qual]') && 'h2796-w1-same-binary' || contains(github.event.head_commit.message, '[arch-win-only]') && 'h2795-win-arch' || contains(github.event.head_commit.message, '[arch-batch]') && 'h2794-win-arch' || contains(github.event.head_commit.message, '[w3-udp-up]') && 'h2793-udp-direction' || contains(github.event.head_commit.message, '[w3-direction-placement]') && 'h2789-delay-placement' || 'h2621-static-mode' }}-${{ matrix.scenario }}${{ contains(github.event.head_commit.message, '[w3-fixed-platform-down]') && format('-r{0}', matrix.replica) || '' }}
           path: |
             h2442-out/cpu-gate.json
             h2442-out/cpu-details.json
+            h2442-out/inner-stall-build-identity.json
             h2439-out/dual-server*-manifest.json
             h2476-out/
             h2651-linux-B/

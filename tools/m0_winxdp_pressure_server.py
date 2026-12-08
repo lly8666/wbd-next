@@ -140,6 +140,7 @@ def start(i):
                 if c.get("joint_xsk_credit"):pacing.append("WBD_M0_ARCH_L7=1")
         if "fec_pipeline" in c:pacing.append("WBD_FEC_MAX_PIPELINE="+c["fec_pipeline"])
         if c.get("trace"):pacing.append("WBD_M0_TRACE_RETRANS=1")
+        if c.get("inner_stall"):pacing.append("WBD_M0_INNER_STALL_TRACE=1")
         if c.get("native_pace_quantum8"):pacing.append("WBD_M0_NATIVE_PACE_QUANTUM8=1")
         spawn("server",NODE,["env","LD_LIBRARY_PATH="+str(bundle),"WBD_SHARED_TUN_ROUTE_DIAG=1",*pacing,bundle/"wbd-v4-server","--raw-interface",WAN,"--local-ip",PEER,"--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--server-name","wbd-h2228.example.test","--route-key-hex-file",TMP/"route-key.hex","--users-file",TMP/"users.json","--lease-pool","10.66.0.128/25","--manual-client-leases-file",TMP/"leases.json","--tls-cert",OUT/"cert.pem","--tls-key",TMP/"key.pem","--mode","shared","--peer-persona","legacy" if os.environ.get("WBD_H2455_SEGMENTS")=="linux" else "windows11","--outer-repair","on","--outer-mtu",str(c["mtu"]),"--tun-fq-maxrate-mbps","0",*proxy],folder)
         waitmark("server","V4_PUBLIC_MIXED_MULTI_SERVER_READY")

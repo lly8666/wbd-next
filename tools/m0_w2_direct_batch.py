@@ -166,6 +166,9 @@ SCENE=os.environ["WBD_DIRECT_BATCH"]
 ROUTED_L4=os.environ.get("WBD_W3_ROUTED_L4")=="1"
 ROUTED_L4_POSTREADY_ISOLATION=os.environ.get("WBD_W3_ROUTED_L4_POSTREADY_ISOLATION")=="1"
 ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
+INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
+if INNER_STALL:
+    from m0_inner_stall_fixture import CLIENT as STALL_CLIENT, ORIGIN as STALL_ORIGIN
 ROUTED_L4_OFF_GE0=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0")=="1"
 ROUTED_L4_OFF_GE0_UP=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0_UP")=="1"
 ROUTED_L4_UDP_UP=os.environ.get("WBD_W3_ROUTED_L4_UDP_UP")=="1"
@@ -453,6 +456,7 @@ def guest():
         for c in b.CASES:
             c["joint_xsk"]=True
             if MODE=="fixed":c["fec_pipeline"]="2"
+            if INNER_STALL:c["inner_stall"]=True
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
     if DIRECTION_BOUNDARY or ROUTED_L4_UDP_DOWN_CPU:os.environ["WBD_PLAN028_EXTERNAL_STAGE_DIAG"]="1"
     if SATURATE and MODE.startswith("game"):
@@ -557,18 +561,25 @@ def guest():
         b.h.root("ip","netns","del",b.ORIGIN,allow_fail=True);b.h.root("ip","link","del","h2442exit",allow_fail=True)
         if ROUTED_L4:l4_path.teardown()
         b.export_receipts();shutil.rmtree(b.TMP,ignore_errors=True)
-def dial(host,local):
+def dial(host,local,source_port=0):
     s=socket.socket();s.settimeout(35);s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864);s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
-    s.bind((local,0));s.connect((host,PORT));return s
-def long_flow(host,local,rate,direction,n):
-    sockets=[dial(host,local) for _ in range(n)]
+    s.bind((local,source_port));s.connect((host,PORT));return s
+def long_flow(host,local,rate,direction,n,source_port=0):
+    sockets=[dial(host,local,source_port) for _ in range(n)]
     try:
+        observed=None
+        if source_port:
+            assert INNER_STALL and n==1
+            observed=(sockets[0].getsockname(),sockets[0].getpeername())
+            assert observed==(STALL_CLIENT,STALL_ORIGIN),observed
         def run(i):
             with sockets[i] as s:
                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
                 return exchange(s,SECONDS,rate/n,*active(direction,True),True)
         with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
-        return summarize(rows,SECONDS)
+        result=summarize(rows,SECONDS)
+        if observed is not None:result["inner_stall_tuple"]=observed
+        return result
     finally:
         for s in sockets:s.close()
 def headroom_flow(host,local):
@@ -1125,6 +1136,7 @@ def windows():
     if DIRECTION_PLACEMENT:assert DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and not WEAK_MATRIX and not ROTATION_STRESS
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
+    if INNER_STALL:assert ROUTED_L4_GAP_DIAG and TARGET and not (WIN_READY or DIRECTION_BOUNDARY or PAIR)
     if ROUTED_L4_GAP_DIAG:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and not (ROTATION_STRESS or UDP_UP)
         assert WEAK_MATRIX and WEAK_LOSS==20 and MODE=="fixed" and SAT_DIRECTION=="down" and SECONDS==180
@@ -1204,6 +1216,7 @@ def windows():
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
+        "WBD_W3_INNER_STALL="+("1" if INNER_STALL else "0"),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
         "WBD_W3_ROUTED_L4_UDP_DOWN="+("1" if ROUTED_L4_UDP_DOWN else "0"),
         "WBD_W3_ROUTED_L4_UDP_DOWN_CPU="+("1" if ROUTED_L4_UDP_DOWN_CPU else "0"),
@@ -1247,6 +1260,9 @@ def windows():
                     route=d/"route-key.hex";route.write_text(hashlib.sha256(("H2442-TEST-ONLY/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_SHA"]).encode()).hexdigest()+"\n")
                     cn=d/"cn.txt";cn.write_text(DIRECT+"/32\n");domains=d/"cn-domains.txt";domains.write_text("cn\n")
                     env=os.environ.copy();env["WBD_PLAN029_NATIVE_V3_TRIAL"]="1";env["WBD_PLAN029_CN_RULES_FILE"]=str(domains)
+                    if INNER_STALL:
+                        assert identity["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"]
+                        env["WBD_M0_INNER_STALL_TRACE"]="1"
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     if ROUTED_L4:
@@ -1484,6 +1500,9 @@ def windows():
                             udp=pool.submit(headroom_flow,TUNNEL,local)
                             row["business"]["long"]=tcp.result()
                             row["business"]["headroom"]=udp.result()
+                    elif INNER_STALL:
+                        assert (local,PORT)==(STALL_CLIENT[0],STALL_ORIGIN[1]),(local,PORT)
+                        row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1,STALL_CLIENT[1])}
                     else:row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1)}
                 elif SCENE in LONG:
                     row["business"]={"long":long_flow(DIRECT,local,*LONG[SCENE])}
@@ -1732,6 +1751,19 @@ def windows():
                         if good and path and not any(k.endswith("error") for k in row):
                             if ROUTED_L4_GAP_DIAG:
                                 row["routed_down_perf"]=routed_l4_down_perf(row,d/"routed-netem-1hz.jsonl")
+                            if INNER_STALL:
+                                linelog=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
+                                winrows=[x for x in s.splitlines() if x.startswith("WBD_INNER_STALL ")]
+                                rows_linux=[x for x in linelog.splitlines() if x.startswith("WBD_INNER_STALL ")]
+                                windows_bound=any("stage=bound role=Receive src=10.66.0.2:54393 dst=192.0.2.2:5402 " in x for x in winrows)
+                                linux_bound=any("stage=bound role=Send src=192.0.2.2:5402 dst=10.66.0.2:54393 " in x for x in rows_linux)
+                                monitor=re.findall(r"WBD_M0_TCP_MONITOR_STOP captured=\d+ skipped=(\d+)",s)
+                                reproduced=row["routed_down_perf"]["original_gap_reproduced"]
+                                complete=windows_bound and linux_bound and bool(monitor) and all(v=="0" for v in monitor)
+                                row["inner_stall_diag"]={"bounds":{"win":windows_bound,"linux":linux_bound},
+                                    "windows_monitor_skipped":monitor,"windows_trace":len(winrows),"linux_trace":len(rows_linux),
+                                    "status":"TRACE_INCOMPLETE" if not complete else "CORRELATE" if reproduced else "NO_ORIGINAL_GAP_REPRODUCTION"}
+                                print("WBD_INNER_STALL_DIAG "+json.dumps(row["inner_stall_diag"]),flush=True)
                             if row.get("routed_down_perf",{}).get("original_gap_reproduced"):
                                 row["status"]="MEASURED_EXACT_PERF_HOLD"
                             elif ROUTED_L4_MIXED:
