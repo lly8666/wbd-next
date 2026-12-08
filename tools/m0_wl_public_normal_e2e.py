@@ -914,6 +914,17 @@ try:
 local,remote,ready_file=sys.argv[1:4]
 hold=float(sys.argv[4]) if len(sys.argv)>4 else 2.
 cadence=float(sys.argv[5]) if len(sys.argv)>5 else .09
+paired_epoch=sys.argv[7] if len(sys.argv)>7 else ""
+ready_path=pathlib.Path(ready_file)
+if paired_epoch:
+ send_prefix=("WBD-PUBLIC-NORMAL-READY-%s-%s-"%(paired_epoch,local)).encode()
+ peer_prefix=("WBD-PUBLIC-NORMAL-READY-%s-%s-"%(paired_epoch,remote)).encode()
+ def proof_path(endpoint):return ready_path.with_name("udp-"+paired_epoch+"-"+endpoint+".qualified")
+ own_proof,peer_proof=proof_path(local),proof_path(remote)
+def paired_finish(now,deadline,ready_since,hold,sent,unique,own_proof,peer_proof):
+ if now>=deadline or ready_since is None or now-ready_since<hold or sent<24 or unique<12:return False
+ if not own_proof.is_file():own_proof.touch()
+ return peer_proof.is_file()
 sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
 bind_deadline=time.monotonic()+30
 while True:
@@ -930,12 +941,15 @@ seen=set()
 sent=0
 start=time.monotonic()
 runtime_cap=float(sys.argv[6]) if len(sys.argv)>6 else 0.
-deadline=start+max(65. if os.environ.get("WBD_PLAN028_WSL_OWNED_SWITCH")=="1" else 35.,hold+9.,runtime_cap)
+deadline=start+(35. if paired_epoch else max(65. if os.environ.get("WBD_PLAN028_WSL_OWNED_SWITCH")=="1" else 35.,hold+9.,runtime_cap))
+paired_sent=0
+paired_complete=False
 next_send=start
 last_diag=start
 ready_since=None
 while time.monotonic()<deadline:
  now=time.monotonic()
+ if paired_epoch and ready_since is None and ready_path.is_file():ready_since=now
  # Absolute monotonic pacing: Windows hosted timer wakeups may coalesce
  # fifteen 1.5ms ticks into one ~16ms wake. Stage up to 16 *separate*
  # real kernel UDP sends rather than mistaking wake frequency for the
@@ -943,29 +957,50 @@ while time.monotonic()<deadline:
  if now>=next_send:
   due=min(16,1+int((now-next_send)/cadence))
   for _ in range(due):
+   if paired_epoch and time.monotonic()>=deadline:break
    try:
-    sock.sendto(('WBD-PUBLIC-NORMAL-%s-%06d'%(local,sent)).encode(),(remote,45901))
+    in_window=bool(paired_epoch and ready_since is not None)
+    payload=send_prefix+(b"%06d"%paired_sent) if in_window else ('WBD-PUBLIC-NORMAL-%s-%06d'%(local,sent)).encode()
+    sock.sendto(payload,(remote,45901))
     sent+=1
+    if in_window:paired_sent+=1
    except OSError:
     # Before route activation only successful native socket writes count.
     pass
    next_send+=cadence
   if next_send<now-.02:next_send=now
- while True:
+ while not paired_epoch or time.monotonic()<deadline:
   try: payload,peer=sock.recvfrom(2048)
   except BlockingIOError:break
-  if peer[0]==remote and payload.startswith(b'WBD-PUBLIC-NORMAL-'):
-   seen.add(payload)
+  if peer[0]==remote:
+   if paired_epoch:
+    if ready_since is not None and payload.startswith(peer_prefix):
+     seq=payload[len(peer_prefix):]
+     if len(seq)==6 and seq.isdigit():seen.add(seq)
+   elif payload.startswith(b'WBD-PUBLIC-NORMAL-'):
+    seen.add(payload)
  if now-last_diag>=1.:
-  print(json.dumps({'phase':'udp_1hz','local':local,'sent':sent,'received':len(seen),'public_ready_seen':ready_since is not None}),flush=True)
+  diag={'phase':'udp_1hz','local':local,'sent':sent,'received':len(seen),'public_ready_seen':ready_since is not None}
+  if paired_epoch:diag.update(paired_epoch=paired_epoch,post_ready_sent=paired_sent)
+  print(json.dumps(diag),flush=True)
   last_diag=now
- if pathlib.Path(ready_file).is_file():
-  if ready_since is None:ready_since=now
-  # Keep both genuine generators active beyond authenticated Apply.
-  if sent>=24 and len(seen)>=12 and now-ready_since>=hold:break
- time.sleep(min(.03,cadence))
-print(json.dumps({'local':local,'remote':remote,'sent':sent,'received':len(seen),'kernel_bind':'PASS','public_ready_seen':ready_since is not None}),flush=True)
-sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
+ if paired_epoch:
+  if paired_finish(time.monotonic(),deadline,ready_since,hold,paired_sent,len(seen),own_proof,peer_proof) and time.monotonic()<deadline:
+   paired_complete=True
+   break
+  time.sleep(min(.03,cadence,max(0.,deadline-time.monotonic())))
+ else:
+  if ready_path.is_file():
+   if ready_since is None:ready_since=now
+   # Keep both genuine generators active beyond authenticated Apply.
+   if sent>=24 and len(seen)>=12 and now-ready_since>=hold:break
+  time.sleep(min(.03,cadence))
+proof={'local':local,'remote':remote,'sent':sent,'received':len(seen),'kernel_bind':'PASS','public_ready_seen':ready_since is not None}
+if paired_epoch:
+ proof.update(paired_epoch=paired_epoch,post_ready_sent=paired_sent,paired_complete=paired_complete,
+              deadline_s=35,elapsed_s=round(time.monotonic()-start,3),ready_elapsed_s=None if ready_since is None else round(ready_since-start,3))
+print(json.dumps(proof),flush=True)
+sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8))
 """)
  done=out/"public-ready.flag"
  if done.exists():done.unlink()
@@ -980,6 +1015,9 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
  # performs its ordinary first Disconnect / second Connect. The second
  # generation is separately proved by later CN Direct and Tunnel apps.
  app_runtime=["2",".09","220"] if p029b_b4 else ["2",".09","130"] if p029_gui_reconnect else []
+ if routed_game2_off:
+  udp_pair_epoch=secrets.token_hex(12)
+  app_runtime=["2",".09","0",udp_pair_epoch]
  la=subprocess.Popen(server_cmd("python3",unix(app),linux_app4,"10.66.0.2",unix(done),*app_runtime),stdout=llog,stderr=subprocess.STDOUT)
  wa=subprocess.Popen([sys.executable,str(app),"10.66.0.2",linux_app4,str(done),*app_runtime],stdout=wlog,stderr=subprocess.STDOUT)
  if p029b_b4:
@@ -1671,6 +1709,8 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
   data=json.loads((out/(role+"-app.log")).read_text().strip().splitlines()[-1])
   if data["received"]<12 or data["sent"]<24 or not data["public_ready_seen"] or data["kernel_bind"]!="PASS":
    raise RuntimeError("true "+role+" kernel UDP receipt invalid: "+repr(data))
+  if routed_game2_off and not (data["paired_epoch"]==udp_pair_epoch and data["paired_complete"] and data["post_ready_sent"]>=24 and data["deadline_s"]==35):
+   raise RuntimeError("paired post-READY UDP window receipt invalid: "+repr(data))
   real[role]=data
  report["actual_kernel_udp"]=real
  report["app_duplex"]="PASS_ACTUAL_TWO_OS_KERNEL_UDP"
