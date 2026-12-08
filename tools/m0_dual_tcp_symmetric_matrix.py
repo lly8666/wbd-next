@@ -103,6 +103,8 @@ def main():
     paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
     game_copy_ge20=os.environ.get("DUAL_MATRIX_GAME_COPY_GE20")=="1"
     game_copy_ge5=os.environ.get("DUAL_MATRIX_GAME_COPY_GE5")=="1"
+    game_copy_ge20_reverse=os.environ.get("DUAL_MATRIX_GAME_COPY_GE20_REVERSE")=="1"
+    if game_copy_ge20_reverse:assert game_copy_ge20 and not game_copy_ge5 and not paced
     game_copy_ge_sweep=game_copy_ge20 or game_copy_ge5
     game_copy_ge5_matched=game_copy_ge5 and paced==50
     if game4_copy_both and not game_copy_ge_sweep:assert game4_copy_trial and (mode,loss,paced)==("game4fixed",10,25) and direction in ("up","down")
@@ -118,8 +120,8 @@ def main():
     if game_copy_ge_sweep:
         assert (loss,game_copy_ge5,game_copy_ge20) in ((5,True,False),(20,False,True)) and (not paced or game_copy_ge5_matched)
         assert (mode,direction,game2_copy_trial,game4_copy_trial,game2_copy_both,game4_copy_both) in (
-            ("game2fixed","up",True,False,True,False),
-            ("game4fixed","down",False,True,False,True),
+            ("game2fixed","down" if game_copy_ge20_reverse else "up",True,False,True,False),
+            ("game4fixed","up" if game_copy_ge20_reverse else "down",False,True,False,True),
         )
         assert not (game2_copy_arm if game4_copy_trial else game4_copy_arm)
     else:
