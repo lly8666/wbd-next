@@ -551,6 +551,18 @@ try:
  # per *actual* source port, before tuple/AEAD. No unfiltered RX fallback,
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
+ game_copy_env=""
+ if game2_native_origin_tcp and os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1":
+  host=os.environ["WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4"]
+  mac=os.environ["WBD_WL_GAME2_COPY_HOST_MAC"].lower()
+  if not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}",mac):raise RuntimeError("actual Windows WSL host MAC unavailable")
+  route,=json.loads(wsl("ip","-j","-4","route","get",host))
+  if route.get("dst")!=host or route.get("dev")!="eth0" or route.get("prefsrc")!=peer or route.get("gateway"):
+   raise RuntimeError("direct WSL eth0 peer route not verified: "+str(route))
+  wsl("test","-d","/sys/class/net/eth0/queues/tx-0")
+  report["linux_game2_copy_underlay"]={"route":route,"peer":host,"host_mac":mac,"queue":0}
+  print("LINUX_GAME2_COPY_DIRECT_ETH0 "+json.dumps(report["linux_game2_copy_underlay"]),flush=True)
+  game_copy_env=" WBD_M0_ARCH_GAME_XSK_PEER="+host+" WBD_M0_ARCH_GAME_XSK_NEXT_HOP="+mac+" WBD_GAME_TX_SAMPLE=1"
  # H2441: explicit isolated Windows forwarded TCP qualification only.
  h2441_scene=pathlib.Path(os.environ.get("WBD_WL_V2_SCENARIO","")).stem
  h2441=h2441_scene.startswith("h2441-win-")
@@ -597,7 +609,7 @@ try:
   cfg_local.unlink()
   linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
  else:
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+" '"+server+"/wbd-v4-server' --raw-interface eth0 --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_fixed6_manual_lease) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface eth0 --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_fixed6_manual_lease) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
  s=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--","sh",unix(linux)],stdout=log,stderr=subprocess.STDOUT)
  if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case:
