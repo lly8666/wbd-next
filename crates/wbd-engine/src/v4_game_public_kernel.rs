@@ -28,7 +28,7 @@ use crate::v4_presentation_ack::{NativePresentationAck,presentation_game_ack_due
 use crate::memory::{Arena,FrozenRecord};
 use wbd_types::{MonoNs,RecordPn,SeqOffset,LaneKey,TunnelKey,LogicalPacketId};
 use wbd_types::buffer_contract::{FrozenMetadata,UniqueSealable,FrozenRecordHandle};
-use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Tx,ScopedRawIpv4Rx};
+use wbd_platform::linux_raw_carrier::{Game2CopyTx,ScopedRawIpv4Tx,ScopedRawIpv4Rx};
 use wbd_platform::linux_batch::KernelSendSignal;
 use wbd_platform::linux_tun_sink::ScopedTunSink;
 use wbd_platform::ipv4_tcp::{Ipv4Tuple,PacketPersona,Presentation,SackRange32};
@@ -103,6 +103,7 @@ pub(crate) struct GameKernelOwner{
     stop:Arc<AtomicBool>,threads:Vec<JoinHandle<()>>,
     tun:Arc<ScopedTunSink>,
     tx:Vec<Arc<ScopedRawIpv4Tx>>,rx:Vec<Arc<ScopedRawIpv4Rx>>,
+    game_copy:Option<Arc<Game2CopyTx>>,
     copied:Arc<AtomicU64>,delivered:Arc<AtomicU64>,rejected:Arc<AtomicU64>,
     padded_copied_records:Arc<AtomicU64>,padded_copied_bytes:Arc<AtomicU64>,
     raw_received:Arc<AtomicU64>,rx_reject:Arc<RxRejectReasons>,
@@ -192,6 +193,16 @@ impl GameKernelOwner{
         if !matches!(n,2|4)||seqs.len()!=n||rx_seqs.len()!=n||generation==0||
             ifindex==0||ifname.is_empty()||tun_name.is_empty()||
             tun_name.len()>15||seqs.contains(&0){return Err(())}
+        let game_copy_config=if let Some(mac)=std::env::var_os("WBD_M0_ARCH_GAME_XSK_NEXT_HOP"){
+            let mac=mac.into_string().map_err(|_|())?;
+            let peer:std::net::Ipv4Addr=std::env::var("WBD_M0_ARCH_GAME_XSK_PEER")
+                .ok().and_then(|s|s.parse().ok()).ok_or(())?;
+            if n!=2||flows.iter().any(|f|std::net::Ipv4Addr::from(
+                if server{f.client_ip}else{f.server_ip})!=peer)||
+                std::env::var_os("WBD_M0_ARCH_XSK_NEXT_HOP").is_some()||
+                std::env::var_os("WBD_M0_ARCH_RING_NEXT_HOP").is_some(){return Err(())}
+            Some((mac,peer))
+        }else{None};
         let tun=Arc::new(ScopedTunSink::from_owned_fd(fd,generation,tun_name)
             .map_err(|_|())?);
         // One actual cold Win32/Go-equivalent OS-address readback, not
@@ -233,6 +244,13 @@ impl GameKernelOwner{
             rx.push(Arc::new(ScopedRawIpv4Rx::open_exact_tuple(
                 ifname,ifindex,generation,exact_rx).map_err(|_|())?));
         }
+        let game_copy=if let Some((mac,peer))=game_copy_config{
+            let copy=Game2CopyTx::open(ifname,ifindex,generation,&mac,peer).map_err(|_|())?;
+            eprintln!("WBD_M0_ARCH_L4_GAME role={} lanes=2 owner_rings=1 tx_business_only=1",
+                if server{"server"}else{"client"});
+            Some(Arc::new(copy))
+        }else{None};
+        let tx_game_copy=game_copy.clone();
         let stop=Arc::new(AtomicBool::new(false));
         let copied=Arc::new(AtomicU64::new(0));
         let padded_copied_records=Arc::new(AtomicU64::new(0));
@@ -389,6 +407,9 @@ impl GameKernelOwner{
                 let mut ack_last_ns=vec![0u64;n];
                 let mut observed_offers=0u64;
                 let mut observed_polls=0u64;
+                let mut lane_copied=[0u64;4];
+                let mut lane_first_ns=[0u64;4];
+                let mut lane_last_ns=[0u64;4];
                 while !tx_stop.load(Ordering::Acquire){
                     if logical.is_active(generation){
                         if native_tcp.is_none(){
@@ -638,12 +659,22 @@ impl GameKernelOwner{
                                 (f.client_ip,f.server_ip,f.client_port,f.server_port)
                             };
                             let tuple=Ipv4Tuple{src_ip:&src,dst_ip:&dst,src_port:sp,dst_port:dp};
-                            // One actual RAW sendmmsg per ready lane, no fill wait.
-                            // Only its definite copied prefix earns any credit.
+                            // Same ready lane batches, no fill wait. Only the
+                            // chosen carrier's definite prefix earns credit.
                             let submit_at=Instant::now();
-                            let report=item.raw.send_game_multimsg(generation,
-                                records.as_slice(),tuple,presentations.as_slice());
+                            let report=match &tx_game_copy{
+                                Some(copy)=>item.raw.send_game2_copy_multimsg(copy,generation,
+                                    records.as_slice(),tuple,presentations.as_slice()),
+                                None=>item.raw.send_game_multimsg(generation,
+                                    records.as_slice(),tuple,presentations.as_slice()),
+                            };
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            if tx_sample_enabled&&copied>0{
+                                let ns=submit_at.duration_since(start).as_nanos() as u64;
+                                if lane_copied[index]==0{lane_first_ns[index]=ns;}
+                                lane_last_ns[index]=ns;
+                                lane_copied[index]+=copied as u64;
+                            }
                             // Same-turn receipts for the existing ready TCP source quantum.
                             // No new logical job, no waiting for delayed copies or parity.
                             if !native_clocks.is_empty(){
@@ -942,6 +973,12 @@ impl GameKernelOwner{
                             output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                if tx_sample_enabled{
+                    for i in 0..n{
+                        eprintln!("WBD_M0_GAME_TX_LANE_SAMPLE lane={} copied={} first_submit_ns={} last_submit_ns={}",
+                            i+1,lane_copied[i],lane_first_ns[i],lane_last_ns[i]);
+                    }
+                }
                 eprintln!("WBD_M0_TCP_M4_CLOCK carrier=game copied={} not_proven_copied={} no_same_turn_m4={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);
                 eprintln!("WBD_M0_GAME_TCP_OWNER admitted_middle={} source_admitted={} source_rejected={} local_gso_groups={} local_gso_segments={}",native_admitted,source_admitted,source_rejected,local_gso.0,local_gso.1);
                 eprintln!("WBD_GAME_IPV4_MTU_EXCEPTION df0_ip_fragments={} icmp3_code4_kernel_sent={} icmp3_code4_rejected={} NOT_REMOTE_APPLIED=1",
@@ -1293,7 +1330,7 @@ impl GameKernelOwner{
                 }
             }
         }
-        Ok(Self{stop,threads,tun,tx,rx,copied,delivered,rejected,
+        Ok(Self{stop,threads,tun,tx,rx,game_copy,copied,delivered,rejected,
             padded_copied_records,padded_copied_bytes,
             raw_received,rx_reject,
             rx_driver_timeout,rx_driver_other,rx_mutex_acquired,
@@ -1314,7 +1351,7 @@ impl GameKernelOwner{
         &mut self,slot:usize,flow:GoFlow,seq:u64,rx_seq:u32,
         prepared:OriginalGameLaneRekey,
     )->Result<(),()>{
-        if self.stop.load(Ordering::Acquire)||slot>=self.rx.len()||
+        if self.game_copy.is_some()||self.stop.load(Ordering::Acquire)||slot>=self.rx.len()||
             slot>=self.rx_lane_switch.len()||seq==0||
             prepared.slot!=slot{return Err(())}
         let (src,dst,sp,dp)=if self.server{
@@ -1488,6 +1525,10 @@ impl GameKernelOwner{
         if self.tun.stop_until(deadline)!=StopResult::Drained{return Err(())}
         for x in &self.tx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
         for x in &self.rx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
+        if let Some(copy)=&self.game_copy{
+            if copy.stop_until(deadline)!=StopResult::Drained{return Err(())}
+        }
+        self.game_copy=None;
         Ok(())
     }
 }

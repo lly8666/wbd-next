@@ -449,6 +449,16 @@ impl XskTx{
         self.full+=1;
         KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:n,uncertain_index:None,error:Some(TxError::WouldBlock)},signal:KernelSendSignal::Backpressure}
     }
+    fn drain_until(&mut self,deadline:Instant)->StopResult{
+        loop{
+            self.reap();
+            let pending=self.pending();
+            if pending==0{return StopResult::Drained}
+            let left=deadline.saturating_duration_since(Instant::now());
+            if left.is_zero()||self.kick().is_err(){return StopResult::Pending{outstanding:pending}}
+            std::thread::sleep(left.min(Duration::from_millis(1)));
+        }
+    }
 }
 impl Drop for XskTx{
     fn drop(&mut self){
@@ -456,7 +466,23 @@ impl Drop for XskTx{
         eprintln!("WBD_M0_ARCH_L4_STOP published={} completed={} full={} kicks={} pending={}",self.published,self.completed,self.full,self.kicks,self.pending());
     }
 }
- pub struct ScopedRawIpv4Tx {
+/// The fixed-peer Game2 owner's single AF_XDP COPY ring. Each original
+/// lane's RAW handle still validates its outgoing frames.
+pub struct Game2CopyTx {
+    generation:u32,
+    ifindex:u32,
+    xsk:Mutex<XskTx>,
+}
+impl Game2CopyTx {
+    pub fn open(ifname:&str,ifindex:u32,generation:u32,mac:&str,peer:Ipv4Addr)
+        ->Result<Self,RawTxError>{
+        Ok(Self{generation,ifindex,xsk:Mutex::new(XskTx::open(ifindex,ifname,mac,peer)?)})
+    }
+    pub fn stop_until(&self,deadline:Instant)->StopResult{
+        self.xsk.lock().unwrap().drain_until(deadline)
+    }
+}
+pub struct ScopedRawIpv4Tx {
     fd:OwnedFd,
     ifindex:u32,
     ifname:String,
@@ -588,15 +614,8 @@ impl ScopedRawIpv4Tx {
             }
         }
         if let Some(xsk)=&self.xsk_tx{
-            let mut xsk=xsk.lock().unwrap();
-            loop{
-                xsk.reap();
-                let pending=xsk.pending();
-                if pending==0{break}
-                let left=deadline.saturating_duration_since(Instant::now());
-                if left.is_zero()||xsk.kick().is_err(){return StopResult::Pending{outstanding:pending}}
-                std::thread::sleep(left.min(Duration::from_millis(1)));
-            }
+            let drained=xsk.lock().unwrap().drain_until(deadline);
+            if drained!=StopResult::Drained{return drained}
         }
         if !self.txtime_submitted.load(Ordering::Acquire){return loans}
         // Actual native evidence: closing an fd does not cancel an SKB
@@ -1302,7 +1321,7 @@ impl ScopedRawIpv4Tx {
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,
     )->KernelSendReport {
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,false)
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,false,None)
     }
     /// Original authenticated Fixed/Auto owner only. A positive partial
     /// kernel result loses errno; retain the same fd but require a fresh
@@ -1311,16 +1330,26 @@ impl ScopedRawIpv4Tx {
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,
     )->KernelSendReport {
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,true)
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,true,None)
     }
     pub fn send_game_multimsg<H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
     )->KernelSendReport{
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true,false)
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true,false,None)
+    }
+    pub fn send_game2_copy_multimsg<H:FrozenRecordHandle>(
+        &self,copy:&Game2CopyTx,generation:u32,records:&[H],
+        tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
+    )->KernelSendReport{
+        if copy.generation!=generation||copy.ifindex!=self.ifindex{
+            return raw_batch_failure(0,RawTxError::InvalidScope)
+        }
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true,false,Some(copy))
     }
     fn send_kernel_multimsg_scoped<H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,game:bool,fec:bool,
+        game_copy:Option<&Game2CopyTx>,
     )->KernelSendReport {
         if generation!=self.generation {
             return raw_batch_failure(0,RawTxError::InvalidScope)
@@ -1368,7 +1397,9 @@ impl ScopedRawIpv4Tx {
                 Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket)
             };
         }
-        let result=if let Some(xsk)=&self.xsk_tx{
+        let result=if let Some(copy)=game_copy{
+            copy.xsk.lock().unwrap().submit(&headers,&sizes,records,dest)
+        }else if let Some(xsk)=&self.xsk_tx{
             if game||txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
             xsk.lock().unwrap().submit(&headers,&sizes,records,dest)
         }else if let Some(ring)=&self.packet_ring{

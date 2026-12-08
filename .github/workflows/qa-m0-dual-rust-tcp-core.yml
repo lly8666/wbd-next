@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ contains(github.event.head_commit.message, '[w3-closeout]') && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') || (contains(github.event.head_commit.message, '[w3-platform-ab]') || contains(github.event.head_commit.message, '[w3-symmetric-matrix]')) && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"}]') || fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') }}
+        include: ${{ contains(github.event.head_commit.message, '[w3-closeout]') && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') || (contains(github.event.head_commit.message, '[native-game2-copy-smoke]') || contains(github.event.head_commit.message, '[w3-platform-ab]') || contains(github.event.head_commit.message, '[w3-symmetric-matrix]')) && fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"}]') || fromJSON('[{"runner":"ubuntu-24.04","arch":"x86_64"},{"runner":"ubuntu-24.04-arm","arch":"aarch64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
@@ -131,6 +131,11 @@ jobs:
           if test "$(uname -m)" = aarch64; then
             sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-plan029-public-bundle" DUAL_TCP_OUT="$PWD/dual-tcp-out/retired-fixed" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_DIRECTION=down DUAL_MATRIX_LOSS=5 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
           fi
+      - name: Game2 Fixed6 same-runner client COPY and RAW comparison
+        if: ${{ contains(github.event.head_commit.message, '[native-game2-copy-smoke]') }}
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GITHUB_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/linux-plan029-public-bundle" DUAL_MATRIX_FINAL_NATIVE=mixed DUAL_MATRIX_GAME2_COPY_AB=1 DUAL_TCP_OUT="$PWD/dual-tcp-out/game2-copy-ab" DUAL_MATRIX_MODE=game2fixed DUAL_MATRIX_LOSS=0 DUAL_MATRIX_DIRECTION=up WBD_UDP_RATE_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - name: Preserve owned evidence
         if: always()
         run: |
@@ -150,7 +155,7 @@ jobs:
   rotation:
     name: ${{ matrix.case }} continuous TCP and UDP
     needs: native
-    if: ${{ !contains(github.event.head_commit.message, '[w3-static]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[w3-static]') && !contains(github.event.head_commit.message, '[native-game2-copy-smoke]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     strategy:
