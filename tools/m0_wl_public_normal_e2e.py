@@ -329,7 +329,11 @@ mixed_game2_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_MIXED")=="1"
 mixed_routed_ge20=mixed_game4_ge20 or mixed_game2_ge20
 udp_game2_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UDP_UP")=="1"
 udp_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UDP_UP")=="1"
-udp_routed_ge20=udp_game2_ge20 or udp_game4_ge20
+udp_down_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UDP_DOWN")=="1"
+udp_routed_ge20=udp_game2_ge20 or udp_game4_ge20 or udp_down_ge20
+if udp_down_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or routed_game4_up or
+                      mixed_routed_ge20 or udp_game2_ge20 or udp_game4_ge20):
+ raise RuntimeError("Game4 UDP down requires the exclusive routed Fixed6 GE20 arm")
 if udp_game2_ge20 and (not routed_game2 or routed_game4 or routed_off or paired_ge20 or routed_game2_up or mixed_routed_ge20 or udp_game4_ge20):
  raise RuntimeError("Game2 UDP up requires the exclusive routed Fixed6 GE20 arm")
 if udp_game4_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or mixed_game4_ge20):
@@ -529,7 +533,7 @@ try:
    scope=(not routed_game2 and mode==("game4" if routed_game4_off else "game4-fec") and game4_native_origin_tcp and
           os.environ.get("WBD_M0_ARCH_WIN_GAME")==("w1q-game4-off" if routed_game4_off else "w1q-game4") and
           os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1" and
-          (os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" if udp_game4_ge20
+          (os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" if (udp_game4_ge20 or udp_down_ge20)
            else os.environ.get("WBD_WL_GAME4_L4_BULK_DIR")==("up" if routed_game4_up else "down")) and
           os.environ["LINUX_BINARY_SRC"]=="40984f4e7817dea685754cd7d50b6f23fe27f1b8")
   else:
@@ -543,7 +547,7 @@ try:
   if not (scope and not timed_rotation and os.environ.get("WBD_WL_V2_SCENARIO","")=="" and
           os.environ.get("WIN_PRODUCT_SOURCE")==expected_win and
           not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")):
-   raise RuntimeError(f"one source-locked routed {game_mode} {'UDP uplink' if udp_routed_ge20 else 'uplink' if (routed_game2_up or routed_game4_up) else 'downlink'} only")
+   raise RuntimeError(f"one source-locked routed {game_mode} {'UDP downlink' if udp_down_ge20 else 'UDP uplink' if udp_routed_ge20 else 'uplink' if (routed_game2_up or routed_game4_up) else 'downlink'} only")
   router_log=out/(game_mode+"-routed-router.log")
   routelog=router_log.open("w");logs.append(routelog)
   routed_owner=subprocess.Popen([*wsl_base,"python3","-u",unix(root/"tools"/"m0_w3_wsl_l4_path.py"),
@@ -2147,29 +2151,32 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    linux_bulk_args=bulk_args+(["mixed-"+bulk_dir,unix(mixed_gate)] if mixed_gate else [])
    win_bulk_args=bulk_args+(["mixed-"+bulk_dir,str(mixed_gate)] if mixed_gate else [])
    if mixed_gate:report[game_mode+"_mixed_"+bulk_dir]={"status":"NOT_MEASURED"}
-   udp_gate=(out/(game_mode+"-udp-up.go")).resolve() if udp_routed_ge20 else None
+   udp_direction="down" if udp_down_ge20 else "up"
+   udp_gate=(out/(game_mode+"-udp-"+udp_direction+".go")).resolve() if udp_routed_ge20 else None
    if udp_gate:
-    report[game_mode+"_udp_up"]={"status":"NOT_MEASURED"}
+    report[game_mode+"_udp_"+udp_direction]={"status":"NOT_MEASURED"}
     test_udp=root/"tools"/"m0_udp_up_capacity.py"
     udp_token=os.urandom(12).hex()
-    udp_offered_mbps=400 if udp_game2_ge20 else int(os.environ.get("WBD_WL_GAME4_UDP_OFFER_MBPS","400"))
+    udp_offered_mbps=400 if (udp_game2_ge20 or udp_down_ge20) else int(os.environ.get("WBD_WL_GAME4_UDP_OFFER_MBPS","400"))
     if udp_offered_mbps not in (100,400):raise RuntimeError("independent routed UDP expects exactly 100 or 400 Mbps offered")
     udp_rate=udp_offered_mbps*1_000_000
     udp_offer_args=["100"] if udp_offered_mbps==100 else []
-    linux_cmd=server_cmd("python3","-u",unix(test_udp),"routed-receiver",linux_app4,"10.66.0.2",udp_token,unix(udp_gate),*udp_offer_args)
-    win_cmd=[sys.executable,"-u",str(test_udp),"routed-sender","10.66.0.2",linux_app4,udp_token,str(udp_gate),*udp_offer_args]
-    lp=out/"linux-udp-up-app.log";wp=out/"windows-udp-up-app.log"
+    linux_cmd=server_cmd("python3","-u",unix(test_udp),"routed-down-sender" if udp_down_ge20 else "routed-receiver",linux_app4,"10.66.0.2",udp_token,unix(udp_gate),*udp_offer_args)
+    win_cmd=[sys.executable,"-u",str(test_udp),"routed-down-receiver" if udp_down_ge20 else "routed-sender","10.66.0.2",linux_app4,udp_token,str(udp_gate),*udp_offer_args]
+    lp=out/("linux-udp-"+udp_direction+"-app.log");wp=out/("windows-udp-"+udp_direction+"-app.log")
    else:
     linux_cmd=server_cmd("python3","-u",unix(app),"server",linux_app4,"10.66.0.2",*linux_bulk_args)
     win_cmd=[sys.executable,str(app),"client","10.66.0.2",linux_app4,*win_bulk_args]
     lp=out/"linux-tcp-bulk-app.log";wp=out/"windows-tcp-bulk-app.log"
    wt=None
    taps=[]
+   linux_bulk_taps=[]
    shape_attempted=False
    with lp.open("w") as lf,wp.open("w") as wf:
     lt=subprocess.Popen(linux_cmd,stdout=lf,stderr=subprocess.STDOUT)
     try:
-     ready(lp,"UDP_ROUTED_RECEIVER_BOUND" if udp_gate else "PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",lt,15)
+     ready(lp,("UDP_ROUTED_SENDER_BOUND" if udp_down_ge20 else "UDP_ROUTED_RECEIVER_BOUND")
+            if udp_gate else "PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",lt,15)
      if udp_gate:
       wt=subprocess.Popen(win_cmd,stdout=wf,stderr=subprocess.STDOUT)
       ready(lp,"UDP_ROUTED_LOCATOR_READY",lt,15)
@@ -2227,7 +2234,16 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      if udp_gate:
       proof["udp_bulk_qdisc_before"]=json.loads(routed_root("snapshot"))
       with udp_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
-      print(game_mode.upper()+"_UDP_UP_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
+      print(game_mode.upper()+"_UDP_"+udp_direction.upper()+"_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
+      if udp_down_ge20:
+       # After release: exact Linux->Windows tuples, eight headers per lane.
+       for lane,port in lanes_bound:
+        path=out/("game4-udp-down-eth0-bulk-lane"+lane+".log")
+        fl=path.open("w");logs.append(fl)
+        filt=f"ip and tcp and src host {peer} and dst host {host} and src port 443 and dst port {port} and ip[2:2] >= 1200"
+        tap=subprocess.Popen([*wsl_base,"timeout","30","tcpdump","-i","eth0","-Q","out","-n","-p",
+                  "-s","54","-c","8","-tt","-l",filt],stdout=fl,stderr=subprocess.STDOUT)
+        linux_bulk_taps.append((lane,path,tap))
      elif mixed_gate:
       with mixed_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
       print("H1762_MIXED_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
@@ -2275,8 +2291,18 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        if tap.wait(timeout=1)!=0:raise RuntimeError(f"routed {game_mode} protected lane not seen")
        proof["egress_packets"][dev][lane]=packet
       proof["status"]="BOTH_EGRESSES_FOUR_LANES_MEASURED" if routed_game4 else "BOTH_EGRESSES_BOTH_LANES_MEASURED"
+      if udp_down_ge20:
+       counts={}
+       for lane,path,tap in linux_bulk_taps:
+        count=sum(bool(re.match(r"^\d+\.\d+\s+IP ",s)) for s in path.read_text(errors="replace").splitlines())
+        if tap.wait(timeout=1)!=0 or count!=8:
+         raise RuntimeError("downlink UDP bulk Linux eth0 data-sized headers missing on lane "+lane)
+        counts[lane]=count
+       proof["linux_bulk_egress"]={"status":"FOUR_LINUX_DATA_LANES_AFTER_UDP_RELEASE",
+            "dev":"eth0","opposite_egress_scope":"WINDOWS_TO_LINUX_REVERSE_NOT_UDP_BULK",
+            "minimum_ipv4_bytes":1200,"captured_header_snaplen_bytes":54,"headers_by_lane":counts}
     finally:
-     for child in (wt,lt):
+     for child in (wt,lt,*[tap for _,_,tap in linux_bulk_taps]):
       if child is None:continue
       if child.poll() is None:child.terminate()
       try:child.wait(timeout=3)
@@ -2286,12 +2312,17 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      if udp_gate:udp_gate.unlink(missing_ok=True)
    if udp_gate:
     from m0_udp_up_capacity import account, SIZE, SECONDS, ROUTED_TAIL_S
-    tx=json.loads(wp.read_text().splitlines()[-1])
-    rx=json.loads(lp.read_text().splitlines()[-1])
+    tx_path,rx_path=(lp,wp) if udp_down_ge20 else (wp,lp)
+    tx=json.loads(tx_path.read_text().splitlines()[-1])
+    rx=json.loads(rx_path.read_text().splitlines()[-1])
     a,b=tx["locator"],rx["locator"]
-    if not (a["token"]==b["token"]==udp_token and a["scope"]==b["scope"]=="PRE_SHAPE_SAME_SOCKET" and
-            a["local"]==tx["local"] and a["peer"]==tx["remote"]==b["local"]==[linux_app4,5403] and
-            a["local"][0]=="10.66.0.2" and b["peer"]==rx["peer"] and b["peer"][0] in (linux_app4,"10.66.0.2") and
+    if udp_down_ge20:
+     tuples_ok=(a["local"]==tx["local"]==b["peer"]==rx["peer"]==[linux_app4,5403] and
+                a["peer"]==tx["remote"]==b["local"] and b["local"][0]=="10.66.0.2" and rx["socket_drops"] is None)
+    else:
+     tuples_ok=(a["local"]==tx["local"] and a["peer"]==tx["remote"]==b["local"]==[linux_app4,5403] and
+                a["local"][0]=="10.66.0.2" and b["peer"]==rx["peer"] and b["peer"][0] in (linux_app4,"10.66.0.2"))
+    if not (a["token"]==b["token"]==udp_token and a["scope"]==b["scope"]=="PRE_SHAPE_SAME_SOCKET" and tuples_ok and
             tx["target_mbps"]==udp_offered_mbps and tx["seconds"]==rx["rx_window_local_s"]==SECONDS and
             rx["tail_budget_s"]==ROUTED_TAIL_S and sum(tx["completed_bursts_packet_counts_by_local_s"])+tx["completed_bursts_tail_packets"]==tx["sent"] and
             sum(rx["rx_unique_by_seq_cohort"])==rx["received"]==rx["rx_within_local_window"]+rx["tail_received"] and
@@ -2305,13 +2336,13 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      raise RuntimeError(f"routed {game_mode} UDP sequence cohorts do not match actual sends")
     offer_min,offer_max=(95,101.25) if udp_offered_mbps==100 else (380,405)
     qualified=tx["offer_qualified"] and 59.5<=tx["elapsed_s"]<=61.5 and offer_min<=tx["offer_mbps"]<=offer_max
-    report[game_mode+"_udp_up"]={**measured,
+    report[game_mode+"_udp_"+udp_direction]={**measured,
        "status":"MEASURED_UDP_ACCOUNTED" if qualified else "MEASURED_UDP_BELOW_TARGET_OFFER",
-       "direction":"up","streams":1,"target_offered_mbps":udp_offered_mbps,"offer_qualified":qualified,
+       "direction":udp_direction,"streams":1,"target_offered_mbps":udp_offered_mbps,"offer_qualified":qualified,
        "fixture_injected_delay_ms":400,"fixture_injected_loss_pct":20,"routed_ge20":proof,
        "sender":tx,"receiver":rx,"missing_by_seq_cohort":missing,
-       "server_copy_scope":"WHOLE_ARM_LINUX_REVERSE_NOT_BULK_PAYLOAD"}
-    report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_AND_INDEPENDENT_MEASURED_UDP_UP"
+       "server_copy_scope":"WHOLE_ARM_INCLUDING_LINUX_BULK" if udp_down_ge20 else "WHOLE_ARM_LINUX_REVERSE_NOT_BULK_PAYLOAD"}
+    report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_AND_INDEPENDENT_MEASURED_UDP_"+udp_direction.upper()
    else:
     def bulk_receipt(path):
      line,=[s.split(" ",1)[1] for s in path.read_text().splitlines() if s.startswith("PLAN029_H1762_ONEWAY_TUN_TCP ")]

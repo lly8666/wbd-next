@@ -231,28 +231,30 @@ def wait_routed_udp_gate(path):
         if time.monotonic()>=deadline:raise TimeoutError("routed UDP shape gate not released")
         time.sleep(.02)
 
-def routed_upload(role,local,remote,token,wait_gate,*,seconds=SECONDS,rate_bps=ROUTED_RATE,tail_s=ROUTED_TAIL_S):
+def routed_upload(role,local,remote,token,wait_gate,*,seconds=SECONDS,rate_bps=ROUTED_RATE,tail_s=ROUTED_TAIL_S,down=False):
     # The connected application sockets are held from clean locator through the
     # complete shaped one-way load. The locator is not a measured datagram.
-    marker=b"WBD-ROUTED-UDP-UP-"+token.encode("ascii")
+    marker=(b"WBD-ROUTED-UDP-DOWN-" if down else b"WBD-ROUTED-UDP-UP-")+token.encode("ascii")
     ack=marker+b"-ACK"
     sender=role=="sender"
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
         s.settimeout(8)
-        if sender:
-            s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
+        if sender:s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
+        else:s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
+        # The native Windows app always owns the pre-shape locator, including
+        # downlink where it is the sink and Linux sends on the original socket.
+        if sender!=down:
             s.bind((local,0))
             s.connect((remote,PORT))
             if s.send(marker)!=len(marker) or s.recv(96)!=ack:
                 raise RuntimeError("routed UDP clean locator ACK mismatch")
         else:
-            s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
             s.bind((local,PORT))
-            print("UDP_ROUTED_RECEIVER_BOUND",flush=True)
+            print("UDP_ROUTED_SENDER_BOUND" if down else "UDP_ROUTED_RECEIVER_BOUND",flush=True)
             request,peer=s.recvfrom(96)
-            # In the owned Linux TUN the authenticated client may have the
-            # local NAT source identity. Retain the actual tuple for the arm.
-            if request!=marker or peer[0] not in (local,remote):
+            # Match the confirmed routed downlink tuple exactly; the existing
+            # uplink also permits the owned local NAT source identity.
+            if request!=marker or peer[0] not in ((remote,) if down else (local,remote)):
                 raise RuntimeError("routed UDP clean locator tuple/nonce mismatch")
             s.connect(peer)
             if s.send(ack)!=len(ack):raise RuntimeError("routed UDP clean locator short ACK")
@@ -306,11 +308,13 @@ if __name__=="__main__":
     elif op=="sender":result=send(sys.argv[2],sys.argv[3])
     elif op=="download-origin":result=send_after_request(sys.argv[2])
     elif op=="download-client":result=receive_from_origin(sys.argv[2],sys.argv[3])
-    elif op in ("routed-sender","routed-receiver"):
+    elif op in ("routed-sender","routed-receiver","routed-down-sender","routed-down-receiver"):
         local,remote,token,path,*offer=sys.argv[2:]
-        if offer not in ([],["100"]):raise ValueError("routed UDP offer must be default 400 or explicit 100 Mbps")
-        result=routed_upload(op.removeprefix("routed-"),local,remote,token,
+        down=op.startswith("routed-down-")
+        if offer not in ([],["100"]) or (down and offer):
+            raise ValueError("routed UDP offer must be default 400 or explicit 100 Mbps uplink")
+        result=routed_upload(op.rsplit("-",1)[-1],local,remote,token,
                              lambda:wait_routed_udp_gate(pathlib.Path(path)),
-                             rate_bps=100_000_000 if offer else ROUTED_RATE)
+                             rate_bps=100_000_000 if offer else ROUTED_RATE,down=down)
     else:raise ValueError(op)
     print(json.dumps(result),flush=True)
