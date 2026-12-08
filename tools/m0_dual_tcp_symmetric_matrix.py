@@ -551,7 +551,14 @@ def main():
                     if game_tx_steady:
                         time.sleep(15)
                         steady_start=game_tx_sample(client)
-                        time.sleep(25)
+                        steady_end_due=time.monotonic()+25
+                        perf=os.environ.get("DUAL_MATRIX_GAME_TX_PERF","")
+                        if perf:
+                            with (d/"game-tx-record.log").open("w") as log:
+                                row["game_tx_perf_rc"]=subprocess.run([perf,"record","-e","cpu-clock:k","-F","99","-g",
+                                    "-t",str(steady_start["tid"]),"-o",str(d/"game-tx.perf"),"--","sleep","10"],
+                                    stdout=log,stderr=subprocess.STDOUT).returncode
+                        time.sleep(max(0,steady_end_due-time.monotonic()))
                         steady_end=game_tx_sample(client)
                         schedstats=pathlib.Path("/proc/sys/kernel/sched_schedstats")
                         row["game_tx_steady"]={"start":steady_start,"end":steady_end,"hz":os.sysconf("SC_CLK_TCK"),
