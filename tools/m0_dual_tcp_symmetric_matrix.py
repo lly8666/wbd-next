@@ -72,6 +72,35 @@ def peer(role,direction,seconds,streams=1):
     else:
         with socket.create_connection((HOST,PORT),timeout=40) as s:work(s)
 
+def udp_primary_peer(role,direction,lease,gate):
+    # Native isolated solo-UDP fixture, with no app TCP or forward locator.
+    from m0_udp_up_capacity import (PORT as udp_port, REQUEST, RATE, SECONDS, COUNT,
+                                    ROUTED_TAIL_S, await_load_gate, send_connected, receive_bound)
+    assert role in ("client","origin") and direction in ("up","down")
+    client=role=="client"
+    sender=(direction=="up")==client
+    local=(lease,udp_port+1) if client else (HOST,udp_port)
+    expected=(HOST,udp_port) if client else ("198.18.77.1",udp_port+1)
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF if sender else socket.SO_RCVBUF,
+                     1024*1024 if sender else 4*1024*1024)
+        s.settimeout(100)
+        s.bind(local)
+        if not client:print("UDP_READY",flush=True)
+        if not client and direction=="down":
+            req,src=s.recvfrom(64)
+            assert req==REQUEST and src==expected,(req,src)
+        s.connect(expected)
+        if client and direction=="down":assert s.send(REQUEST)==len(REQUEST)
+        await_load_gate()
+        gate_ns=int(pathlib.Path(gate).read_text(encoding="ascii"))
+        pause=gate_ns-time.monotonic_ns()
+        if pause>0:time.sleep(pause/1e9)
+        s.settimeout(2 if sender else .5)
+        report=send_connected(s,HOST,seconds=SECONDS,rate_bps=RATE,second_bins=True) if sender else receive_bound(
+            s,HOST,count_limit=COUNT,routed_window=(gate_ns/1e9,SECONDS,RATE,ROUTED_TAIL_S))
+        print(json.dumps({**report,"native_gate_ns":gate_ns,"fixture_local":s.getsockname(),"fixture_peer":s.getpeername()}),flush=True)
+
 def tc_text_stats(raw,kind,handle):
     # HTB's tc class dump on the hosted iproute2 did not produce
     # parseable JSON. Use the normal stats display, keep it verbatim
@@ -120,7 +149,12 @@ def main():
     game2_copy_arm=os.environ.get("DUAL_MATRIX_GAME2_COPY_ARM")=="1"
     game_copy_lanes=4 if game4_copy_trial else 2
     game_copy_off=game_copy_trial and (mode,direction,loss)==(("game4off","down",0) if game4_copy_trial else ("game2off","up",0))
-    if game_copy_ge_sweep:
+    game_copy_primary_udp=os.environ.get("DUAL_MATRIX_GAME_COPY_PRIMARY_UDP")=="1"
+    if game_copy_primary_udp:
+        assert (loss,final_workload,UDP_RATE)==(20,"udp",400_000_000) and not (game_copy_ge_sweep or game_copy_reverse or game_copy_both or paced)
+        assert (mode,direction,game2_copy_trial,game4_copy_trial) in (("game2fixed","up",True,False),("game4fixed","down",False,True))
+        assert not (game2_copy_arm or game4_copy_arm)
+    elif game_copy_ge_sweep:
         assert (loss,game_copy_ge5,game_copy_ge20) in ((5,True,False),(20,False,True)) and (not paced or game_copy_ge5_matched)
         assert (mode,direction,game2_copy_trial,game4_copy_trial,game2_copy_both,game4_copy_both) in (
             ("game2fixed","down" if game_copy_reverse else "up",True,False,True,False),
@@ -135,8 +169,8 @@ def main():
             assert (game_copy_off and game2_copy_arm and not game2_copy_both) or (loss==10 and (direction=="down" or (game2_copy_both and direction=="up")))
     if game_copy_trial:
         expected_arch="aarch64" if game2_copy_arm or game4_copy_arm else "x86_64"
-        assert platform and os.uname().machine==expected_arch and (mode==f"game{game_copy_lanes}fixed" or game_copy_off) and final_workload=="mixed"
-        assert game_copy_ge_sweep or game_copy_off or (direction,loss) in ((("up",10),("down",10)) if game4_copy_trial or game2_copy_arm or game2_copy_both else (("up",0),("down",10)))
+        assert platform and os.uname().machine==expected_arch and (mode==f"game{game_copy_lanes}fixed" or game_copy_off) and final_workload==("udp" if game_copy_primary_udp else "mixed")
+        assert game_copy_primary_udp or game_copy_ge_sweep or game_copy_off or (direction,loss) in ((("up",10),("down",10)) if game4_copy_trial or game2_copy_arm or game2_copy_both else (("up",0),("down",10)))
     final_udp_owner_diag=os.environ.get("DUAL_MATRIX_FINAL_UDP_OWNER_DIAG")=="1"
     final_udp=final_workload in ("udp","mixed")
     game_tx_steady=os.environ.get("DUAL_MATRIX_GAME_TX_STEADY")=="1"
@@ -364,7 +398,7 @@ def main():
             order=["C","B"] if os.environ.get("DUAL_MATRIX_AUTO_GAP_REVERSE")=="1" else ["B","C"]
         if pipeline:order=["B","C","C","B"]
         if native_direction:order=["B"]*4
-        if game_copy_trial:order=["B","C"]
+        if game_copy_trial:order=["C"] if game_copy_primary_udp else ["B","C"]
         if arch_trial:order=["C","B","B","C"] if os.uname().machine=="aarch64" else ["B","C","C","B"]
         capacity_cases=([("fixed",400,1),("normal",400,1)] if downlink_profile else [("fixed",400,1),("normal",400,1),("fixed",20,1),("fixed",400,4),("normal",400,1),("fixed",400,1)]) if downlink_capacity else []
         if downlink_cipher:capacity_cases=[("fixed",400,1)]*4
@@ -530,7 +564,19 @@ def main():
                     gate=d/"load-go"
                     load_env=["env","WBD_M0_FIXTURE_LOAD_GO="+str(gate)]
                     if paced:load_env.append("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS="+str(paced))
-                    if final_udp:
+                    if game_copy_primary_udp:
+                        import ipaddress
+                        rr=json.loads(h.ns(h.C,"ip","-j","route","get",HOST))[0]
+                        udp_lease=rr["prefsrc"]
+                        assert rr["dev"]=="wbdc0" and ipaddress.IPv4Address(udp_lease) in ipaddress.IPv4Network("10.66.0.128/25"),rr
+                        row["udp_verified_client_lease"]=udp_lease
+                        base=[*load_env,sys.executable,script,"udp-primary"]
+                        udp_origin=h.spawn(h.T,d/"udp-origin.log",*base,"origin",direction,udp_lease,gate)
+                        h.until(udp_origin,lambda:"UDP_READY" in udp_origin.fixture_log.read_text())
+                        udp_app=h.spawn(h.C,d/"udp-app.log",*base,"client",direction,udp_lease,gate)
+                        udp_sender,udp_receiver=(udp_app,udp_origin) if direction=="up" else (udp_origin,udp_app)
+                        for proc in (udp_sender,udp_receiver):h.until(proc,lambda:"LOAD_READY" in proc.fixture_log.read_text())
+                    elif final_udp:
                         udp_tool=script.with_name("m0_udp_up_capacity.py")
                         udp_env=[*load_env,"WBD_UDP_SAMPLE_LATENCY=1"]
                         udp_origin=h.spawn(h.T,d/"udp-origin.log",*udp_env,sys.executable,udp_tool,"receiver" if direction=="up" else "download-origin",HOST)
@@ -566,6 +612,9 @@ def main():
                         for proc in (origin,app):h.until(proc,lambda:"LOAD_READY" in proc.fixture_log.read_text())
                 if wire_cap:wire_shaper_snapshot(row,"before")
                 row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin or udp_origin))}
+                if game_copy_primary_udp:
+                    row["time_namespaces"]["udp_app"]=os.readlink(f"/proc/{udp_app.pid}/ns/time")
+                    assert len(set(row["time_namespaces"].values()))==1,row["time_namespaces"]
                 if arch_trial in ("l3","l4","l5","l6","l7"):
                     def tun_receipt():
                         return {"link":json.loads(h.ns(h.C,"ip","-s","-j","link","show","dev","wbdc0"))[0]["stats64"],
@@ -640,7 +689,12 @@ def main():
                     time.sleep(10)
                 if final_workload:
                     row["load_start_unix"]=time.time()
-                    gate.touch()
+                    if game_copy_primary_udp:
+                        row["native_udp_gate_ns"]=time.monotonic_ns()+100_000_000
+                        tmp=gate.with_suffix(".pending")
+                        tmp.write_text(str(row["native_udp_gate_ns"]),encoding="ascii")
+                        tmp.replace(gate)
+                    else:gate.touch()
                     if game_tx_steady:
                         time.sleep(15)
                         steady_start=game_tx_sample(client)
@@ -677,7 +731,17 @@ def main():
                     row["udp_up"]=udp_up_account(a,b)
                     assert udp_sender.returncode==udp_receiver.returncode==0 and row["udp_up"]["receiver_app_qualified"],row["udp_up"]
                     if direction=="down":assert tuple(b["peer"])==tuple(a["local"])
-                    assert b["latency_sample_count"]>0 and len(set(row["time_namespaces"].values()))==1,b
+                    if game_copy_primary_udp:
+                        from m0_udp_up_capacity import PORT as udp_port, ROUTED_TAIL_S
+                        c,t=(a,b) if direction=="up" else (b,a)
+                        assert tuple(c["fixture_local"])==(udp_lease,udp_port+1) and tuple(c["fixture_peer"])==(HOST,udp_port),c
+                        assert tuple(t["fixture_local"])==(HOST,udp_port) and tuple(t["fixture_peer"])==("198.18.77.1",udp_port+1),t
+                        assert a["native_gate_ns"]==b["native_gate_ns"]==row["native_udp_gate_ns"]
+                        assert 0<=a["window_start_monotonic_s"]-row["native_udp_gate_ns"]/1e9<=0.2,a
+                        assert b["rx_window_local_s"]==seconds and b["tail_budget_s"]==ROUTED_TAIL_S and b["rx_only_interarrival_samples"]>0,b
+                        assert sum(b["rx_unique_by_local_s"])==b["rx_within_local_window"] and b["rx_within_local_window"]+b["tail_received"]==b["received"],b
+                        row["udp_in_window_mbps"]=b["rx_within_local_window"]*UDP_SIZE*8/seconds/1e6
+                    else:assert b["latency_sample_count"]>0 and len(set(row["time_namespaces"].values()))==1,b
                 if rotation or arch_mixed:
                     udp_app.wait(timeout=seconds+60 if arch_mixed else seconds+20)
                     h.stop(udp_origin)
@@ -754,7 +818,14 @@ def main():
                     primary=counters["rs0" if direction=="up" else "rc0"]
                     assert primary["packets"]>0 and (primary["drops"]>0 if loss else all(v["drops"]==0 for v in counters.values())),counters
                     row["observed_netem_drop_pct"]={dev:100*v["drops"]/(v["packets"]+v["drops"]) if v["packets"]+v["drops"] else None for dev,v in counters.items()}
-                    if game_copy_trial and loss:
+                    if game_copy_primary_udp:
+                        assert set(counters)=={"rc0","rs0"},counters
+                        forward_dev,reverse_dev=("rs0","rc0") if direction=="up" else ("rc0","rs0")
+                        back=counters[reverse_dev]
+                        row["udp_qdisc_scope"]={"business_forward":forward_dev,"reverse":reverse_dev,
+                                                "reverse_actual":"OBSERVED_WIRE_ONLY" if back["packets"] or back["drops"] else "NOT_OBSERVED",
+                                                "reverse_application_offer":False,"pre_shape_locator":"reverse-only" if direction=="down" else "none"}
+                    elif game_copy_trial and loss:
                         assert set(counters)=={"rc0","rs0"} and all(v["packets"]>0 and v["drops"]>0 for v in counters.values()),counters
                     if game_copy_off:
                         assert set(counters)=={"rc0","rs0"} and all(v["packets"]>0 and v["drops"]==0 for v in counters.values()),counters
@@ -913,6 +984,7 @@ def main():
                         fec_lines=[x for x in log.splitlines() if marker in x]
                         row.setdefault("effective_fec",{})[role]=fec_lines
                         assert fec_lines and (mode!="fixed" or any("profile=6 " in x for x in fec_lines)),(marker,log[-4000:])
+                        if game_copy_primary_udp:assert all("auth_original_tls=1 original_M4=1" in x for x in fec_lines),fec_lines
                         if game_copy_off:
                             applied=[x for x in log.splitlines() if f"V4_PUBLIC_GAME_FEC_APPLIED role={role} lanes={game_copy_lanes} " in x]
                             assert applied and all("mode=off profile=0 auth_original_tls=1 original_M4=1" in x for x in applied),applied
@@ -1042,5 +1114,6 @@ def main():
         for n in reversed(h.N):subprocess.run(["ip","netns","del",n],check=False)
 
 if __name__=="__main__":
-    if len(sys.argv)>1:peer(sys.argv[2],sys.argv[3],int(sys.argv[4]),int(sys.argv[5]) if len(sys.argv)>5 else 1)
+    if len(sys.argv)>1 and sys.argv[1]=="udp-primary":udp_primary_peer(*sys.argv[2:])
+    elif len(sys.argv)>1:peer(sys.argv[2],sys.argv[3],int(sys.argv[4]),int(sys.argv[5]) if len(sys.argv)>5 else 1)
     else:main()
