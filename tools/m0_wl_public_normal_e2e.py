@@ -314,7 +314,15 @@ def run(a,timeout=30):
  p=subprocess.run(wrapped,capture_output=True,text=True,timeout=timeout+25)
  if p.returncode:raise RuntimeError(str(a[:4])+": "+(p.stderr or p.stdout)[-600:])
  return p.stdout.strip()
-def wsl(*a,timeout=30):return run(["wsl.exe","-d","Ubuntu","-u","root","--",*a],timeout)
+routed_game2=os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"
+routed_owner=routed_topology=None
+wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
+def server_cmd(*a):
+ prefix=["ip","netns","exec",routed_topology["namespace"]] if routed_topology else []
+ return [*wsl_base,*prefix,*a]
+def wsl(*a,timeout=30):return run(server_cmd(*a),timeout)
+def routed_root(action,*a):
+ return run([*wsl_base,"python3","-u",unix(root/"tools"/"m0_w3_wsl_l4_path.py"),action,*a])
 def unix(p):
  q=pathlib.Path(p).resolve()
  return "/mnt/"+q.drive[0].lower()+"/"+"/".join(q.relative_to(q.anchor).parts)
@@ -484,10 +492,31 @@ try:
  gui_root=None
  report["windows_cli_sha256"]=hashlib.sha256(cli.read_bytes()).hexdigest()
  report["linux_server_sha256"]=hashlib.sha256((root/"linux-product"/"wbd-v4-server").read_bytes()).hexdigest()
- ip=wsl("ip","-4","-o","addr","show","dev","eth0")
- m=re.search(r"\binet (\d+(?:\.\d+){3})/",ip)
- if not m:raise RuntimeError("WSL2 actual eth0 IPv4 missing")
- peer=m.group(1)
+ if routed_game2:
+  if not (game2_native_origin_tcp and os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1" and
+          os.environ.get("WBD_WL_GAME2_L4_BULK_DIR")=="down" and not timed_rotation and
+          os.environ.get("WBD_WL_V2_SCENARIO","")=="" and
+          os.environ.get("WIN_PRODUCT_SOURCE")=="3a015f9133b80641c13d46c15152012f4b2cfc4c" and
+          os.environ["LINUX_BINARY_SRC"]=="9bab9a8d7e3eee782014d96f795569f03f836235" and
+          not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")):
+   raise RuntimeError("one source-locked routed Game2 Fixed6 downlink only")
+  router_log=out/"game2-routed-router.log"
+  routelog=router_log.open("w");logs.append(routelog)
+  routed_owner=subprocess.Popen([*wsl_base,"python3","-u",unix(root/"tools"/"m0_w3_wsl_l4_path.py"),
+     "hold",os.environ["WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4"]],stdin=subprocess.PIPE,
+     stdout=routelog,stderr=subprocess.STDOUT)
+  ready(router_log,"WBD_ROUTED_GAME2_TOPOLOGY ",routed_owner,15)
+  topology_line,=[v.split(" ",1)[1] for v in router_log.read_text().splitlines() if v.startswith("WBD_ROUTED_GAME2_TOPOLOGY ")]
+  routed_topology=json.loads(topology_line)
+  report["game2_routed_topology"]=routed_topology
+  peer=routed_topology["endpoint"]
+  if peer!=os.environ["WBD_W3_ROUTED_PEER"] or routed_topology["server_interface"]!="wan0":
+   raise RuntimeError("routed Game2 original server path mismatch")
+ else:
+  ip=wsl("ip","-4","-o","addr","show","dev","eth0")
+  m=re.search(r"\binet (\d+(?:\.\d+){3})/",ip)
+  if not m:raise RuntimeError("WSL2 actual eth0 IPv4 missing")
+  peer=m.group(1)
  if plan028_owned_switch:
   # The native Windows job prepared only test-owned WSL2 aliases and
   # verified the preferred original physical source before TLS begins.
@@ -559,15 +588,24 @@ try:
  if (game2_native_origin_tcp and os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1") or game4_copy:
   host=os.environ["WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4"]
   copy_game="game4" if game4_copy else "game2"
-  mac=os.environ["WBD_WL_"+copy_game.upper()+"_COPY_HOST_MAC"].lower()
-  if not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}",mac):raise RuntimeError("actual Windows WSL host MAC unavailable")
-  route,=json.loads(wsl("ip","-j","-4","route","get",host))
-  if route.get("dst")!=host or route.get("dev")!="eth0" or route.get("prefsrc")!=peer or route.get("gateway"):
-   raise RuntimeError("direct WSL eth0 peer route not verified: "+str(route))
-  wsl("test","-d","/sys/class/net/eth0/queues/tx-0")
-  underlay={"route":route,"peer":host,"host_mac":mac,"queue":0}
+  if routed_game2:
+   mac=routed_topology["server_gateway"]["lladdr"].lower()
+   route,=json.loads(wsl("ip","-j","-4","route","get",host))
+   if (route.get("dst")!=host or route.get("dev")!="wan0" or route.get("prefsrc")!=peer or
+       route.get("gateway")!="10.248.82.1" or not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}",mac)):
+    raise RuntimeError("actual routed COPY wan0 next hop/peer not verified: "+str(route))
+   wsl("test","-d","/sys/class/net/wan0/queues/tx-0")
+   underlay={"route":route,"peer":host,"next_hop_mac":mac,"queue":0}
+  else:
+   mac=os.environ["WBD_WL_"+copy_game.upper()+"_COPY_HOST_MAC"].lower()
+   if not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}",mac):raise RuntimeError("actual Windows WSL host MAC unavailable")
+   route,=json.loads(wsl("ip","-j","-4","route","get",host))
+   if route.get("dst")!=host or route.get("dev")!="eth0" or route.get("prefsrc")!=peer or route.get("gateway"):
+    raise RuntimeError("direct WSL eth0 peer route not verified: "+str(route))
+   wsl("test","-d","/sys/class/net/eth0/queues/tx-0")
+   underlay={"route":route,"peer":host,"host_mac":mac,"queue":0}
   report["linux_"+copy_game+"_copy_underlay"]=underlay
-  print("LINUX_"+copy_game.upper()+"_COPY_DIRECT_ETH0 "+json.dumps(underlay),flush=True)
+  print("LINUX_"+copy_game.upper()+("_COPY_ROUTED_WAN0 " if routed_game2 else "_COPY_DIRECT_ETH0 ")+json.dumps(underlay),flush=True)
   game_copy_env=" WBD_M0_ARCH_GAME_XSK_PEER="+host+" WBD_M0_ARCH_GAME_XSK_NEXT_HOP="+mac+" WBD_GAME_TX_SAMPLE=1"
   if game4_copy:game_copy_env+=" WBD_M0_ARCH_GAME_XSK_LANES=4"
  # H2441: explicit isolated Windows forwarded TCP qualification only.
@@ -616,9 +654,9 @@ try:
   cfg_local.unlink()
   linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
  else:
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface eth0 --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_game2 else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
- s=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--","sh",unix(linux)],stdout=log,stderr=subprocess.STDOUT)
+ s=subprocess.Popen(server_cmd("sh",unix(linux)),stdout=log,stderr=subprocess.STDOUT)
  if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case:
   # The existing Linux kernel TUN must have a test-owned PUBLIC /32 alias
   # for protected Tunnel business. Its ordinary 10.66.0.1 RFC1918 address
@@ -931,7 +969,7 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
  # performs its ordinary first Disconnect / second Connect. The second
  # generation is separately proved by later CN Direct and Tunnel apps.
  app_runtime=["2",".09","220"] if p029b_b4 else ["2",".09","130"] if p029_gui_reconnect else []
- la=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--","python3",unix(app),linux_app4,"10.66.0.2",unix(done),*app_runtime],stdout=llog,stderr=subprocess.STDOUT)
+ la=subprocess.Popen(server_cmd("python3",unix(app),linux_app4,"10.66.0.2",unix(done),*app_runtime),stdout=llog,stderr=subprocess.STDOUT)
  wa=subprocess.Popen([sys.executable,str(app),"10.66.0.2",linux_app4,str(done),*app_runtime],stdout=wlog,stderr=subprocess.STDOUT)
  if p029b_b4:
   if p029_alias_proc is None or p029_alias_proc.wait(timeout=25)!=0 or not (
@@ -1963,8 +2001,7 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
    arm="w1q" if os.environ.get("WBD_M0_ARCH_WIN_GAME") in ("w1q","w1q-game4") else "dual"
    origin_case=arm+"-"+secrets.token_hex(12)
    tls_prefix=["game2-native-origin",origin_case]
-  lt=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--",
-      "python3","-u",unix(app),"server",linux_app4,"10.66.0.2",*tls_prefix],
+  lt=subprocess.Popen(server_cmd("python3","-u",unix(app),"server",linux_app4,"10.66.0.2",*tls_prefix),
       stdout=ltlog,stderr=subprocess.STDOUT)
   ready(out/"linux-tcp-app.log","PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",lt,20)
   wt=subprocess.Popen([sys.executable,str(app),"client","10.66.0.2",linux_app4,*tls_prefix],
@@ -2015,29 +2052,87 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
     if ingress or any(q["kind"] in ("netem","tbf","htb") for q in qdisc):
      raise RuntimeError(f"{game_mode} bulk underlay has an active impairment path")
     return {"eth0_qdisc":qdisc,"eth0_ingress":ingress}
-   clean_before=clean_link()
+   clean_before=clean_link() if not routed_game2 else None
    if f"WBD_M0_ARCH_L4_GAME role=server lanes={lanes} owner_rings=1 tx_business_only=1" not in (out/"server.log").read_text(errors="replace"):
     raise RuntimeError(f"actual Linux {game_mode} COPY owner not active before bulk")
    bulk_case=origin_case+"-"+bulk_dir
    bulk_args=["game2-native-origin",bulk_case,"bulk-"+bulk_dir]
    lp=out/"linux-tcp-bulk-app.log";wp=out/"windows-tcp-bulk-app.log"
    wt=None
+   taps=[]
+   shape_attempted=False
    with lp.open("w") as lf,wp.open("w") as wf:
-    lt=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--","python3","-u",unix(app),
-                         "server",linux_app4,"10.66.0.2",*bulk_args],stdout=lf,stderr=subprocess.STDOUT)
+    lt=subprocess.Popen(server_cmd("python3","-u",unix(app),"server",linux_app4,"10.66.0.2",*bulk_args),
+                         stdout=lf,stderr=subprocess.STDOUT)
     try:
      ready(lp,"PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",lt,15)
+     if routed_game2:
+      line=(out/"client.log").read_text(errors="replace")
+      if not ("WBD_WINDOWS_CLIENT_READY" in line and "WBD_WINDOWS_OS_APPLIED" in line and
+              "WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode=game2 auto_lease=false lease=10.66.0.2/32 " in line):
+       raise RuntimeError("Game2 authenticated lease/applied/READY not proved")
+      route_script=("$p=$env:WBD_W3_ROUTED_PEER+'/32'; "
+        "$o=@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Where-Object {$_.DestinationPrefix -eq $p}); "
+        "$i=@(Find-NetRoute -RemoteIPAddress '10.66.0.1' | Where-Object {$_.DestinationPrefix}); "
+        "ConvertTo-Json -InputObject @{outer=@($o | Select-Object InterfaceIndex,NextHop); "
+        "inner=@($i | Select-Object InterfaceAlias,InterfaceIndex)} -Depth 4 -Compress")
+      win_routes=json.loads(run(["powershell.exe","-NoProfile","-NonInteractive","-Command",route_script],timeout=12))
+      outer,=win_routes["outer"];inner,=win_routes["inner"]
+      if (outer["InterfaceIndex"]!=int(os.environ["WBD_PLAN024_NATIVE_VERIFIED_IFINDEX"]) or
+          outer["NextHop"]!=os.environ["WBD_W3_ROUTED_GATEWAY"] or inner["InterfaceAlias"]!="WBDWLMAIN"):
+       raise RuntimeError("original Game2 physical /32 or tunneled peer route wrong")
+      report["game2_post_ready_routes"]=win_routes
+      text=(out/"server.log").read_text(errors="replace")
+      lanes_bound=re.findall(r"V4_PUBLIC_GAME_GROUP_LANE_READY role=server lanes=2 lane=([12]) client_port=(\d+) server_port=443 protected_TLS=1 original_Rust_M4=1 grouped_commit=1",text)
+      if sorted(x[0] for x in lanes_bound)!=["1","2"] or len({x[1] for x in lanes_bound})!=2:
+       raise RuntimeError("two original protected Game2 lane tuples absent")
+      host=routed_topology["host"]
+      shape_attempted=True
+      before=json.loads(routed_root("shape",host))
+      proof={"before":before,"protected_lane_client_ports":dict(lanes_bound)}
+      report["game2_routed_ge20_attempt"]=proof
+      for dev,src,dst,reverse in (("l4router0",host,peer,False),("eth0",peer,host,True)):
+       for lane,port in lanes_bound:
+        sp,dp=("443",port) if reverse else (port,"443")
+        tap_path=out/("ge20-"+dev+"-lane"+lane+".log")
+        fl=tap_path.open("w");logs.append(fl)
+        filt=f"tcp and src host {src} and dst host {dst} and src port {sp} and dst port {dp}"
+        tap=subprocess.Popen([*wsl_base,"timeout","52","tcpdump","-i",dev,"-Q","out","-n","-p",
+                  "-s","64","-c","1","-tt","-l",filt],stdout=fl,stderr=subprocess.STDOUT)
+        taps.append((dev,lane,tap_path,tap))
+      for dev,lane,path,tap in taps:ready(path,"listening on",tap,6)
      wt=subprocess.Popen([sys.executable,str(app),"client","10.66.0.2",linux_app4,*bulk_args],
                          stdout=wf,stderr=subprocess.STDOUT)
      if wt.wait(timeout=45)!=0 or lt.wait(timeout=5)!=0:
       raise RuntimeError(f"{game_mode} bulk endpoint failed: windows="+wp.read_text(errors="replace")[-350:]+
                          " linux="+lp.read_text(errors="replace")[-350:])
+     if routed_game2:
+      after=json.loads(routed_root("snapshot"))
+      proof["after"]=after
+      proof["egress_packets"]={}
+      proof["delta"]={}
+      for dev in ("l4router0","eth0"):
+       old,new=before["qdiscs"][dev],after["qdiscs"][dev]
+       if old["options"]!=new["options"] or old["handle"]!=new["handle"]:
+        raise RuntimeError("routed Game2 GE changed during measurement")
+       delta={k:int(new[k])-int(old[k]) for k in ("bytes","packets","drops")}
+       if not (delta["bytes"]>0 and delta["packets"]>0 and delta["drops"]>0):
+        raise RuntimeError("real Game2 dual qdisc packets/drops missing: "+dev+repr(delta))
+       proof["delta"][dev]=delta
+       proof["egress_packets"][dev]={}
+      for dev,lane,path,tap in taps:
+       packet_text=path.read_text(errors="replace")
+       packet,=[s for s in packet_text.splitlines() if re.match(r"^\d+\.\d+\s+IP ",s)]
+       if tap.wait(timeout=1)!=0:raise RuntimeError("routed Game2 protected lane not seen")
+       proof["egress_packets"][dev][lane]=packet
+      proof["status"]="BOTH_EGRESSES_BOTH_LANES_MEASURED"
     finally:
      for child in (wt,lt):
       if child is None:continue
       if child.poll() is None:child.terminate()
       try:child.wait(timeout=3)
       except subprocess.TimeoutExpired:child.kill()
+     if shape_attempted:routed_root("clear")
    def bulk_receipt(path):
     line,=[s.split(" ",1)[1] for s in path.read_text().splitlines() if s.startswith("PLAN029_H1762_ONEWAY_TUN_TCP ")]
     return json.loads(line)
@@ -2056,8 +2151,9 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
    report[game_mode+"_native_"+bulk_dir]={"status":"MEASURED_EXACT","direction":bulk_dir,"streams":1,"rate_mbps":0,
       "rx_mbps":summarize([rx],30)["rx_mbps"],"steady_window_seconds":[10,25],
       "server_copy_scope":"WHOLE_ARM_LINUX_REVERSE_NOT_BULK_PAYLOAD" if bulk_dir=="up" else "WHOLE_ARM_INCLUDING_LINUX_BULK",
-      "fixture_injected_delay_ms":0,"fixture_injected_loss_pct":0,"unshaped_before":clean_before,
-      "unshaped_after":clean_link(),"windows":bulk_win,"linux":bulk_linux}
+      "fixture_injected_delay_ms":400 if routed_game2 else 0,"fixture_injected_loss_pct":20 if routed_game2 else 0,
+      "windows":bulk_win,"linux":bulk_linux,
+      **({"routed_ge20":proof} if routed_game2 else {"unshaped_before":clean_before,"unshaped_after":clean_link()})}
  else:
   tcpapp=out/"tcp-functional.py"
   tcpapp.write_text(r"""import json,socket,sys,threading,time
@@ -4026,6 +4122,14 @@ finally:
  if s and s.poll() is None:
   try:s.wait(timeout=4)
   except subprocess.TimeoutExpired:s.terminate()
+ if routed_owner is not None:
+  routed_owner.stdin.close()
+  try:
+   if routed_owner.wait(timeout=12)==0 and "WBD_ROUTED_GAME2_OWNER_REMOVED" in router_log.read_text(errors="replace"):
+    report["game2_router_cleanup"]="OWNED_REMOVED"
+   else:report["game2_router_cleanup"]="INCOMPLETE"
+  except subprocess.TimeoutExpired:
+   report["game2_router_cleanup"]="INCOMPLETE";routed_owner.terminate()
  for log in logs:log.close()
  if mode=="normal" and report.get("lifecycle_blackhole_failure"):
   client=(out/"client.log").read_text(errors="replace") if (out/"client.log").exists() else ""

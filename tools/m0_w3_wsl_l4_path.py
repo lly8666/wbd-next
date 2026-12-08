@@ -80,4 +80,12 @@ if __name__=="__main__":
     if action=="shape":print(json.dumps(shape(sys.argv[2])))
     elif action=="snapshot":print(json.dumps(snapshot()))
     elif action=="clear":clear()
+    elif action=="hold":
+        try:
+            owner=dict(configure(sys.argv[2]),namespace=h.NODE,server_interface=WAN)
+            print("WBD_ROUTED_GAME2_TOPOLOGY "+json.dumps(owner),flush=True)
+            sys.stdin.buffer.read(1)
+        finally:
+            teardown()
+        print("WBD_ROUTED_GAME2_OWNER_REMOVED",flush=True)
     else:raise ValueError(action)
