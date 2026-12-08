@@ -27,6 +27,7 @@ ROUTED_L4=os.environ.get("WBD_W3_ROUTED_L4")=="1"
 ROUTED_L4_POSTREADY_ISOLATION=os.environ.get("WBD_W3_ROUTED_L4_POSTREADY_ISOLATION")=="1"
 ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
 ROUTED_L4_OFF_GE0=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0")=="1"
+ROUTED_L4_OFF_GE0_UP=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0_UP")=="1"
 ROUTED_L4_UDP_UP=os.environ.get("WBD_W3_ROUTED_L4_UDP_UP")=="1"
 ROUTED_L4_MIXED_DOWN=os.environ.get("WBD_W3_ROUTED_L4_MIXED_DOWN")=="1"
 ROUTED_L4_MIXED_GE_FIRST=os.environ.get("WBD_W3_ROUTED_L4_MIXED_GE_FIRST")=="1"
@@ -601,6 +602,8 @@ def verify_l4_transfer(row,windows,linux,expected_direction):
         copy=re.search(r"^WBD_M0_TCP_M4_CLOCK copied=([1-9]\d*)\b",linux,re.M)
         assert copy,"Linux bulk sender M4 COPY receipt missing"
         row["l4_bulk_sender"]={"role":"linux-server","m4_data_copied":int(copy[1])}
+    elif ROUTED_L4_OFF_GE0_UP:
+        row["server_copy_scope"]="WHOLE_ARM_REVERSE_CONTROL_NOT_UPLINK_PAYLOAD"
 
 def routed_l4_down_perf(row,path):
     flow=row["business"]["long"]["flows"][0]
@@ -795,6 +798,7 @@ def evaluate(row,peers,physical):
         return (exact_long(data["long"],[p for p in tunnel if p.get("kind")=="long"]) and bool(tunnel)
                 and all(p.get("peer")!=physical for p in tunnel) and not direct
                 and row.get("rotation_promoted",0)==row.get("rotation_retired",0)==0
+                and (not ROUTED_L4_OFF_GE0_UP or all(q["bytes"]>0 for q in row["netem_delta"].values()))
                 and (row.get("unshaped_receipt") is True if DIRECTION_BOUNDARY and row["added_rtt_ms"]==0 else
                      set(row.get("netem_delta",{}))=={"eth0",UP_DEV}
                      and all(q["packets"]>0 and (WEAK_MATRIX and q["drops"]>0 or not WEAK_MATRIX and (not SAT_CLEAN or q["drops"]==0)) for q in row["netem_delta"].values())))
@@ -909,9 +913,11 @@ def windows():
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
         assert MODE=="fixed" and SAT_DIRECTION=="up" and WEAK_MATRIX and WEAK_LOSS==20
         assert not (ROTATION_STRESS or UDP_UP or ROUTED_L4_OFF_GE0 or ROUTED_L4_GAP_DIAG or WIN_ARCH_JOINT)
+    if ROUTED_L4_OFF_GE0_UP:
+        assert ROUTED_L4_OFF_GE0 and not (ROUTED_L4_UDP_UP or ROUTED_L4_MIXED_DOWN or ROUTED_L4_MIXED_GE_FIRST)
     if ROUTED_L4_OFF_GE0:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
-        assert MODE=="normal" and SAT_DIRECTION=="down" and WEAK_LOSS==0
+        assert MODE=="normal" and SAT_DIRECTION==("up" if ROUTED_L4_OFF_GE0_UP else "down") and WEAK_LOSS==0
         assert not (WEAK_MATRIX or ROTATION_STRESS or UDP_UP or ROUTED_L4_GAP_DIAG)
     if ROUTED_L4:
         h.PEER=os.environ["WBD_W3_ROUTED_PEER"]
@@ -1527,7 +1533,8 @@ def windows():
                         "copy_scope":row.get("server_copy_scope")}),flush=True)
                 if ROUTED_L4_OFF_GE0:
                     print("WBD_ROUTED_L4_NORMAL_OFF_GE0 "+json.dumps({k:row.get(k) for k in
-                        ("status","direction","added_rtt_ms","loss_pct","netem_delta","effective_fec","l4_bulk_sender")}),flush=True)
+                        (("status","direction","added_rtt_ms","loss_pct","netem_delta","effective_fec","l4_bulk_sender")
+                         +(("server_copy_scope",) if ROUTED_L4_OFF_GE0_UP else ()))}),flush=True)
                 if ROUTED_L4_GAP_DIAG:
                     print("WBD_ROUTED_L4_DOWN_DIAG "+json.dumps(row.get("routed_down_perf") or
                         {"performance":"HOLD","netem_observer_error":row.get("netem_observer_error"),
