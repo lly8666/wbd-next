@@ -99,11 +99,15 @@ def main():
     final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
     game4_copy_trial=os.environ.get("DUAL_MATRIX_GAME4_COPY_AB")=="1"
     game4_copy_arm=os.environ.get("DUAL_MATRIX_GAME4_COPY_ARM")=="1"
+    game4_copy_both=os.environ.get("DUAL_MATRIX_GAME4_COPY_BOTH")=="1"
+    if game4_copy_both:assert game4_copy_arm
     paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
-    if paced:assert game4_copy_trial and paced==25 and direction=="down"
-    if game4_copy_arm:assert game4_copy_trial and paced==25 and (direction,loss)==("down",10)
+    paced_direction="up" if game4_copy_both else "down"
+    if paced:assert game4_copy_trial and paced==25 and direction==paced_direction
+    if game4_copy_arm:assert game4_copy_trial and paced==25 and (direction,loss)==(paced_direction,10)
     game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
     game2_copy_both=os.environ.get("DUAL_MATRIX_GAME2_COPY_BOTH")=="1"
+    game_copy_both=game2_copy_both or game4_copy_both
     game2_copy_arm=os.environ.get("DUAL_MATRIX_GAME2_COPY_ARM")=="1"
     if game2_copy_both or game2_copy_arm:
         assert game_copy_trial and not game4_copy_trial
@@ -381,8 +385,8 @@ def main():
             if game_copy_trial:
                 game_sender="client" if direction=="up" else "server"
                 game_receiver="server" if direction=="up" else "client"
-                game_copy_roles=("client","server") if game2_copy_both else (game_sender,)
-                copy_scope="both-endpoint COPY" if game2_copy_both else f"{game_sender} business COPY; {game_receiver} RAW"
+                game_copy_roles=("client","server") if game_copy_both else (game_sender,)
+                copy_scope="both-endpoint COPY" if game_copy_both else f"{game_sender} business COPY; {game_receiver} RAW"
                 row.update(arch_scope=copy_scope if game_copy else "both-endpoint RAW",rotation_interval="0s")
             if arch_mixed:row.update(protocol="tcp-with-udp-echo",udp_pps=100,udp_payload_size=128,udp_probe_seconds=seconds+40)
             if udp_up:row.update(protocol="udp-"+direction,payload_size=UDP_SIZE,rate_mbps=UDP_RATE/1e6)
@@ -483,7 +487,7 @@ def main():
                         assert route["dev"]=="wan0" and route["gateway"]==gateway,route
                         mac=json.loads(h.ns(h.R,"ip","-j","link","show","dev",dev))[0]["address"]
                         receipt={"role":role,"route":route,"next_hop_mac":mac}
-                        if game2_copy_both:row.setdefault("ring_route",{})[role]=receipt
+                        if game_copy_both:row.setdefault("ring_route",{})[role]=receipt
                         else:row["ring_route"]=receipt
                         endpoint_env.extend(["WBD_M0_ARCH_GAME_XSK_NEXT_HOP="+mac,"WBD_M0_ARCH_GAME_XSK_PEER="+peer])
                         if game4_copy_trial:endpoint_env.append("WBD_M0_ARCH_GAME_XSK_LANES=4")
@@ -857,7 +861,7 @@ def main():
                             stops=[dict(re.findall(r"(\w+)=(\d+)",x)) for x in markers if "WBD_M0_ARCH_L4_STOP " in x]
                             assert stops and all(x["published"]==x["completed"] and x["pending"]=="0" for x in stops),markers
                             published=sum(int(x["published"]) for x in stops)
-                            if not final_workload or primary_sender or game2_copy_both:assert published>0,markers
+                            if not final_workload or primary_sender or game_copy_both:assert published>0,markers
                             if game_copy:
                                 opened=[x for x in markers if "WBD_M0_ARCH_L4 " in x]
                                 owners=[x for x in markers if "WBD_M0_ARCH_L4_GAME " in x]
@@ -991,8 +995,9 @@ def main():
             bare.append(bare_downlink("after"))
         paced_summary={}
         if paced and len(rows)==2 and all(r["status"]=="MEASURED_EXACT" for r in rows):
-            rx={r["arm"]:r["down_mbps"] for r in rows}
-            tx={r["arm"]:r["origin"]["sent"]*8/r["seconds"]/1e6 for r in rows}
+            rx={r["arm"]:r[direction+"_mbps"] for r in rows}
+            tx_role="client" if direction=="up" else "origin"
+            tx={r["arm"]:r[tx_role]["sent"]*8/r["seconds"]/1e6 for r in rows}
             delta=abs(rx["B"]-rx["C"])
             delta_percent=100*delta/rx["B"] if rx["B"]>0 else None
             matched=all(v>=0.95*paced for v in rx.values()) and delta_percent is not None and delta_percent<=3

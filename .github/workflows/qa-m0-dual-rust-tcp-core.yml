@@ -159,17 +159,18 @@ jobs:
 
   native-game4-copy-paced:
     if: ${{ contains(github.event.head_commit.message, '[native-game4-copy-paced]') || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') }}
-    name: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'Linux x86 Game4 Fixed6 GE10 up uncapped TCP UDP25 client COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'Linux ARM64 Game4 Fixed6 GE10 down TCP25 UDP25 server COPY A/B' || 'Linux x86 Game4 Fixed6 GE10 down TCP25 UDP25 server COPY A/B' }}
+    name: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') && 'Linux ARM64 Game4 Fixed6 GE10 up TCP25 UDP25 bilateral COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'Linux x86 Game4 Fixed6 GE10 up uncapped TCP UDP25 client COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'Linux ARM64 Game4 Fixed6 GE10 down TCP25 UDP25 server COPY A/B' || 'Linux x86 Game4 Fixed6 GE10 down TCP25 UDP25 server COPY A/B' }}
     runs-on: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 8
     env:
+      GAME4_COPY_BOTH: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') && '1' || '0' }}
       GAME4_COPY_ARM: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && '1' || '0' }}
       GAME4_BUILD_ARCH: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'aarch64' || 'x86_64' }}
       GAME4_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && '0cf0f2a4c373dbd12f05e81e214c0adf115022b0' || '40984f4e7817dea685754cd7d50b6f23fe27f1b8' }}
       GAME4_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && '48020333332' || '48008351345' }}
-      GAME4_DIRECTION: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'up' || 'down' }}
+      GAME4_DIRECTION: ${{ (contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') || contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]')) && 'up' || 'down' }}
       GAME4_TCP_CAP: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && '0' || '25' }}
-      GAME4_OUTPUT: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'game4-copy-ge10-client' || contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'game4-copy-arm64-paced' || 'game4-copy-paced' }}
+      GAME4_OUTPUT: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') && 'game4-copy-arm64-both-up' || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'game4-copy-ge10-client' || contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'game4-copy-arm64-paced' || 'game4-copy-paced' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false}
@@ -188,7 +189,7 @@ jobs:
           tar -xf game4-build/bundle.tar -C game4-bundle
           (cd game4-bundle && sha256sum -c SHA256SUMS)
           python3 -c 'import json,os,platform; m=json.load(open("game4-bundle/manifest.json")); assert (m["source_sha"],m["architecture"])==(os.environ["GAME4_BUILD_SHA"],platform.machine())'
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GAME4_BUILD_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/game4-bundle" DUAL_MATRIX_FINAL_NATIVE=mixed DUAL_MATRIX_GAME4_COPY_AB=1 DUAL_MATRIX_GAME4_COPY_ARM="$GAME4_COPY_ARM" DUAL_MATRIX_GAME4_DIAG_TCP_MBPS="$GAME4_TCP_CAP" DUAL_TCP_OUT="$PWD/dual-tcp-out/$GAME4_OUTPUT" DUAL_MATRIX_MODE=game4fixed DUAL_MATRIX_LOSS=10 DUAL_MATRIX_DIRECTION="$GAME4_DIRECTION" WBD_UDP_RATE_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$GAME4_BUILD_SHA" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/game4-bundle" DUAL_MATRIX_FINAL_NATIVE=mixed DUAL_MATRIX_GAME4_COPY_AB=1 DUAL_MATRIX_GAME4_COPY_ARM="$GAME4_COPY_ARM" DUAL_MATRIX_GAME4_COPY_BOTH="$GAME4_COPY_BOTH" DUAL_MATRIX_GAME4_DIAG_TCP_MBPS="$GAME4_TCP_CAP" DUAL_TCP_OUT="$PWD/dual-tcp-out/$GAME4_OUTPUT" DUAL_MATRIX_MODE=game4fixed DUAL_MATRIX_LOSS=10 DUAL_MATRIX_DIRECTION="$GAME4_DIRECTION" WBD_UDP_RATE_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
