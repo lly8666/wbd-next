@@ -2156,6 +2156,10 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    if udp_gate:
     report[game_mode+"_udp_"+udp_direction]={"status":"NOT_MEASURED"}
     test_udp=root/"tools"/"m0_udp_up_capacity.py"
+    if udp_down_ge20:
+     udp_stamp=udp_gate.with_suffix(".release-us")
+     down_header_tool=out/"game4-udp-down-header-scope.py"
+     down_header_tool.write_text("import pathlib,re,subprocess,sys,time\n\ndef after_release(line,stamp_us):\n    m=re.match(r\"^(\\d+)\\.(\\d{6})\\s+IP \",line)\n    return bool(m and stamp_us is not None and int(m[1])*1_000_000+int(m[2])>=stamp_us)\n\ndef release(go,stamp):\n    temporary=go.with_suffix(\".pending\")\n    with temporary.open(\"x\",encoding=\"ascii\") as f:f.write(\"GE20_APPLIED\\n\")\n    if go.exists():raise RuntimeError(\"owned UDP gate already exists\")\n    temporary.replace(go)\n    # Round up on Linux AFTER the atomic publication. No pre-release header\n    # can satisfy the microsecond timestamp cutoff read by Linux tcpdump.\n    at=(time.time_ns()+999)//1000\n    with stamp.open(\"x\",encoding=\"ascii\") as f:f.write(str(at))\n    print(at,flush=True)\n\ndef capture(stamp,packet_filter):\n    child=subprocess.Popen([\"tcpdump\",\"-i\",\"eth0\",\"-Q\",\"out\",\"-n\",\"-p\",\"-s\",\"54\",\n         \"-tt\",\"-l\",packet_filter],stdout=subprocess.PIPE,text=True)\n    at=None\n    accepted=0\n    try:\n        for line in child.stdout:\n            if at is None and stamp.exists():\n                value=stamp.read_text(encoding=\"ascii\").strip()\n                if value:at=int(value)\n            if after_release(line,at):\n                print(line.rstrip(),flush=True)\n                accepted+=1\n                if accepted==8:return 0\n        return 1\n    finally:\n        if child.poll() is None:child.terminate()\n        child.wait()\n        child.stdout.close()\n\nif __name__==\"__main__\":\n    if sys.argv[1]==\"release\":release(pathlib.Path(sys.argv[2]),pathlib.Path(sys.argv[3]))\n    elif sys.argv[1]==\"capture\":sys.exit(capture(pathlib.Path(sys.argv[2]),sys.argv[3]))\n    else:raise RuntimeError(\"unexpected Linux UDP down header scope\")\n",encoding="ascii")
     udp_token=os.urandom(12).hex()
     udp_offered_mbps=400 if (udp_game2_ge20 or udp_down_ge20) else int(os.environ.get("WBD_WL_GAME4_UDP_OFFER_MBPS","400"))
     if udp_offered_mbps not in (100,400):raise RuntimeError("independent routed UDP expects exactly 100 or 400 Mbps offered")
@@ -2170,7 +2174,6 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     lp=out/"linux-tcp-bulk-app.log";wp=out/"windows-tcp-bulk-app.log"
    wt=None
    taps=[]
-   linux_bulk_taps=[]
    shape_attempted=False
    with lp.open("w") as lf,wp.open("w") as wf:
     lt=subprocess.Popen(linux_cmd,stdout=lf,stderr=subprocess.STDOUT)
@@ -2217,8 +2220,15 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
         tap_path=out/(("ge0-" if routed_off else "ge20-")+dev+"-lane"+lane+".log")
         fl=tap_path.open("w");logs.append(fl)
         filt=f"tcp and src host {src} and dst host {dst} and src port {sp} and dst port {dp}"
-        tap=subprocess.Popen([*wsl_base,"timeout","52","tcpdump","-i",dev,"-Q","out","-n","-p",
-                  "-s","64","-c","1","-tt","-l",filt],stdout=fl,stderr=subprocess.STDOUT)
+        bulk_header=udp_down_ge20 and dev=="eth0"
+        if bulk_header:filt+=" and ip[2:2] >= 1200"
+        if bulk_header:
+         # Linux wall-clock gate pre-armed: no pcap -c can consume the count before GO.
+         command=[*wsl_base,"timeout","52","python3","-u",unix(down_header_tool),"capture",unix(udp_stamp),filt]
+        else:
+         command=[*wsl_base,"timeout","52","tcpdump","-i",dev,"-Q","out","-n","-p",
+                  "-s","64","-c","1","-tt","-l",filt]
+        tap=subprocess.Popen(command,stdout=fl,stderr=subprocess.STDOUT)
         taps.append((dev,lane,tap_path,tap))
       for dev,lane,path,tap in taps:ready(path,"listening on",tap,6)
      if paired_ge20 or mixed_gate:
@@ -2233,17 +2243,11 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       windows_cpu_begin=time.monotonic()
      if udp_gate:
       proof["udp_bulk_qdisc_before"]=json.loads(routed_root("snapshot"))
-      with udp_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
-      print(game_mode.upper()+"_UDP_"+udp_direction.upper()+"_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
       if udp_down_ge20:
-       # After release: exact Linux->Windows tuples, eight headers per lane.
-       for lane,port in lanes_bound:
-        path=out/("game4-udp-down-eth0-bulk-lane"+lane+".log")
-        fl=path.open("w");logs.append(fl)
-        filt=f"ip and tcp and src host {peer} and dst host {host} and src port 443 and dst port {port} and ip[2:2] >= 1200"
-        tap=subprocess.Popen([*wsl_base,"timeout","30","tcpdump","-i","eth0","-Q","out","-n","-p",
-                  "-s","54","-c","8","-tt","-l",filt],stdout=fl,stderr=subprocess.STDOUT)
-        linux_bulk_taps.append((lane,path,tap))
+       proof["udp_actual_release_linux_epoch_us"]=int(wsl("python3","-u",unix(down_header_tool),"release",unix(udp_gate),unix(udp_stamp)))
+      else:
+       with udp_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
+      print(game_mode.upper()+"_UDP_"+udp_direction.upper()+"_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
      elif mixed_gate:
       with mixed_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
       print("H1762_MIXED_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
@@ -2260,6 +2264,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      if failed:
       raise RuntimeError(f"{game_mode} bulk endpoint failed: windows="+wp.read_text(errors="replace")[-350:]+
                          " linux="+lp.read_text(errors="replace")[-350:])
+     if udp_down_ge20:
+      report["game4_udp_down_attempt"]={"status":"UNACCEPTED_ENDPOINT_RECEIPTS",
+           "sender":json.loads(lp.read_text().splitlines()[-1]),"receiver":json.loads(wp.read_text().splitlines()[-1])}
      if paired_ge20 or mixed_gate:
       windows_cpu_end=time.monotonic()
       linux_cpu_after=linux_cpu_ticks()
@@ -2285,24 +2292,37 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
         raise RuntimeError(f"real {game_mode} dual qdisc packets/drops missing: "+dev+repr(delta))
        proof["delta"][dev]=delta
        proof["egress_packets"][dev]={}
+      if udp_down_ge20:
+       proof["linux_bulk_egress"]={"status":"NOT_MEASURED","dev":"eth0",
+            "opposite_egress_scope":"WINDOWS_TO_LINUX_REVERSE_NOT_UDP_BULK","minimum_ipv4_bytes":1200,
+            "captured_header_snaplen_bytes":54,"headers_by_lane":{},"checks_by_lane":{}}
+      bulk_header_failures=[]
       for dev,lane,path,tap in taps:
        packet_text=path.read_text(errors="replace")
-       packet,=[s for s in packet_text.splitlines() if re.match(r"^\d+\.\d+\s+IP ",s)]
-       if tap.wait(timeout=1)!=0:raise RuntimeError(f"routed {game_mode} protected lane not seen")
+       packet_lines=[s for s in packet_text.splitlines() if re.match(r"^\d+\.\d+\s+IP ",s)]
+       if udp_down_ge20 and dev=="eth0":
+        rc=tap.wait(timeout=1)
+        wall0=proof["udp_actual_release_linux_epoch_us"]
+        wall1=round(after["wall_unix"]*1_000_000)
+        in_window=[s for s in packet_lines if wall0<=round(float(s.split()[0])*1_000_000)<=wall1]
+        bulk=proof["linux_bulk_egress"]
+        bulk["headers_by_lane"][lane]=len(in_window)
+        bulk["checks_by_lane"][lane]={"capture_rc":rc,"total_headers":len(packet_lines),"after_actual_release":len(in_window)}
+        if rc!=0 or len(packet_lines)!=8 or len(in_window)!=8:
+         bulk_header_failures.append(lane)
+         continue
+        packet=packet_lines[0]
+       else:
+        packet,=packet_lines
+        if tap.wait(timeout=1)!=0:raise RuntimeError(f"routed {game_mode} protected lane not seen")
        proof["egress_packets"][dev][lane]=packet
       proof["status"]="BOTH_EGRESSES_FOUR_LANES_MEASURED" if routed_game4 else "BOTH_EGRESSES_BOTH_LANES_MEASURED"
       if udp_down_ge20:
-       counts={}
-       for lane,path,tap in linux_bulk_taps:
-        count=sum(bool(re.match(r"^\d+\.\d+\s+IP ",s)) for s in path.read_text(errors="replace").splitlines())
-        if tap.wait(timeout=1)!=0 or count!=8:
-         raise RuntimeError("downlink UDP bulk Linux eth0 data-sized headers missing on lane "+lane)
-        counts[lane]=count
-       proof["linux_bulk_egress"]={"status":"FOUR_LINUX_DATA_LANES_AFTER_UDP_RELEASE",
-            "dev":"eth0","opposite_egress_scope":"WINDOWS_TO_LINUX_REVERSE_NOT_UDP_BULK",
-            "minimum_ipv4_bytes":1200,"captured_header_snaplen_bytes":54,"headers_by_lane":counts}
+       if bulk_header_failures:
+        raise RuntimeError("downlink UDP bounded pre-armed Linux bulk header proof missing: "+repr(proof["linux_bulk_egress"]["checks_by_lane"]))
+       proof["linux_bulk_egress"]["status"]="FOUR_LINUX_DATA_LANES_AFTER_UDP_RELEASE"
     finally:
-     for child in (wt,lt,*[tap for _,_,tap in linux_bulk_taps]):
+     for child in (wt,lt):
       if child is None:continue
       if child.poll() is None:child.terminate()
       try:child.wait(timeout=3)
@@ -2310,6 +2330,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      if shape_attempted:routed_root("clear")
      if mixed_gate:mixed_gate.unlink(missing_ok=True)
      if udp_gate:udp_gate.unlink(missing_ok=True)
+     if udp_down_ge20 and udp_gate:
+      udp_stamp.unlink(missing_ok=True)
+      udp_gate.with_suffix(".pending").unlink(missing_ok=True)
    if udp_gate:
     from m0_udp_up_capacity import account, SIZE, SECONDS, ROUTED_TAIL_S
     tx_path,rx_path=(lp,wp) if udp_down_ge20 else (wp,lp)
