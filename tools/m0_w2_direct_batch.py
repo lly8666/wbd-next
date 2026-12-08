@@ -7,6 +7,7 @@ import hashlib, json, os, pathlib, re, shutil, signal, socket, socketserver, str
 from m0_winxdp_pressure_tcp import exchange, active, summarize
 SCENE=os.environ["WBD_DIRECT_BATCH"]
 ROUTED_L4=os.environ.get("WBD_W3_ROUTED_L4")=="1"
+ROUTED_L4_POSTREADY_ISOLATION=os.environ.get("WBD_W3_ROUTED_L4_POSTREADY_ISOLATION")=="1"
 UP_DEV="l4router0" if ROUTED_L4 else "ifbwlm0"
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
@@ -843,7 +844,7 @@ def windows():
                     if SCENE=="lifecycle" or MODE:
                         args+=["--rotate-min","30s" if rotations[i] else "0s","--rotate-max","30s" if rotations[i] else "0s"]
                     oldphysical=h.route_for(TUNNEL)
-                    if SATURATE and SAT_CLEAN:
+                    if SATURATE and SAT_CLEAN and not ROUTED_L4_POSTREADY_ISOLATION:
                         # Install the same four fixture-owned physical routes BEFORE
                         # Wintun READY; avoid admitting hosted-runner connections
                         # during the cold interval. Only the test destination is
@@ -871,6 +872,9 @@ def windows():
                         matching=[r for r in routes if ipaddress.ip_address(TUNNEL) in ipaddress.ip_network(r["DestinationPrefix"])]
                         tun=max(matching,key=lambda r:(ipaddress.ip_network(r["DestinationPrefix"]).prefixlen,-int(r["RouteMetric"])))
                         if tun["DestinationPrefix"]!=TUNNEL+"/32":h.add_fixture_route(TUNNEL+"/32",int(tun["InterfaceIndex"]),tun["NextHop"],isolated)
+                        if ROUTED_L4_POSTREADY_ISOLATION:
+                            for prefix in ("0.0.0.0/2","64.0.0.0/2","128.0.0.0/2","192.0.0.0/2"):
+                                h.add_fixture_route(prefix,int(oldphysical["InterfaceIndex"]),oldphysical["NextHop"],isolated)
                         checks={host:h.route_for(host) for host in (TUNNEL,"8.8.8.8")}
                         save(d/"isolated-route-check.json",checks)
                         assert checks[TUNNEL]["InterfaceAlias"]=="WBDH2442" and checks["8.8.8.8"]["InterfaceIndex"]==oldphysical["InterfaceIndex"]
@@ -887,8 +891,8 @@ def windows():
                 if SATURATE:assert h.route_for(TUNNEL)["InterfaceAlias"]=="WBDH2442"
                 if ROUTED_L4 or WIN_ARCH_JOINT_CLEAN_UP:
                     marker="WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=256"
-                    log=f"/tmp/h2442-{os.environ['GITHUB_RUN_ID']}/out/case-{i}/server.log"
-                    row["l4_before_load"]=h.wsl("grep","-F",marker,log).strip()
+                    server_log=f"/tmp/h2442-{os.environ['GITHUB_RUN_ID']}/out/case-{i}/server.log"
+                    row["l4_before_load"]=h.wsl("grep","-F",marker,server_log).strip()
                 if ROUTED_L4:
                     shape_attempted=True
                     row["netem_before"]=path_cmd("shape",physical)
