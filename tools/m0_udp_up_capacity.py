@@ -307,8 +307,10 @@ if __name__=="__main__":
     elif op=="download-origin":result=send_after_request(sys.argv[2])
     elif op=="download-client":result=receive_from_origin(sys.argv[2],sys.argv[3])
     elif op in ("routed-sender","routed-receiver"):
-        local,remote,token,path=sys.argv[2:]
+        local,remote,token,path,*offer=sys.argv[2:]
+        if offer not in ([],["100"]):raise ValueError("routed UDP offer must be default 400 or explicit 100 Mbps")
         result=routed_upload(op.removeprefix("routed-"),local,remote,token,
-                             lambda:wait_routed_udp_gate(pathlib.Path(path)))
+                             lambda:wait_routed_udp_gate(pathlib.Path(path)),
+                             rate_bps=100_000_000 if offer else ROUTED_RATE)
     else:raise ValueError(op)
     print(json.dumps(result),flush=True)

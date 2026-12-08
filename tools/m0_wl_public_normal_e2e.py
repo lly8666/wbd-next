@@ -2145,8 +2145,12 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     report["game4_udp_up"]={"status":"NOT_MEASURED"}
     test_udp=root/"tools"/"m0_udp_up_capacity.py"
     udp_token=os.urandom(12).hex()
-    linux_cmd=server_cmd("python3","-u",unix(test_udp),"routed-receiver",linux_app4,"10.66.0.2",udp_token,unix(udp_gate))
-    win_cmd=[sys.executable,"-u",str(test_udp),"routed-sender","10.66.0.2",linux_app4,udp_token,str(udp_gate)]
+    udp_offered_mbps=int(os.environ.get("WBD_WL_GAME4_UDP_OFFER_MBPS","400"))
+    if udp_offered_mbps not in (100,400):raise RuntimeError("independent routed UDP expects exactly 100 or 400 Mbps offered")
+    udp_rate=udp_offered_mbps*1_000_000
+    udp_offer_args=["100"] if udp_offered_mbps==100 else []
+    linux_cmd=server_cmd("python3","-u",unix(test_udp),"routed-receiver",linux_app4,"10.66.0.2",udp_token,unix(udp_gate),*udp_offer_args)
+    win_cmd=[sys.executable,"-u",str(test_udp),"routed-sender","10.66.0.2",linux_app4,udp_token,str(udp_gate),*udp_offer_args]
     lp=out/"linux-udp-up-app.log";wp=out/"windows-udp-up-app.log"
    else:
     linux_cmd=server_cmd("python3","-u",unix(app),"server",linux_app4,"10.66.0.2",*linux_bulk_args)
@@ -2266,28 +2270,29 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      if mixed_gate:mixed_gate.unlink(missing_ok=True)
      if udp_gate:udp_gate.unlink(missing_ok=True)
    if udp_gate:
-    from m0_udp_up_capacity import account, SIZE, SECONDS, ROUTED_RATE, ROUTED_TAIL_S
+    from m0_udp_up_capacity import account, SIZE, SECONDS, ROUTED_TAIL_S
     tx=json.loads(wp.read_text().splitlines()[-1])
     rx=json.loads(lp.read_text().splitlines()[-1])
     a,b=tx["locator"],rx["locator"]
     if not (a["token"]==b["token"]==udp_token and a["scope"]==b["scope"]=="PRE_SHAPE_SAME_SOCKET" and
             a["local"]==tx["local"] and a["peer"]==tx["remote"]==b["local"]==[linux_app4,5403] and
             a["local"][0]=="10.66.0.2" and b["peer"]==rx["peer"] and b["peer"][0] in (linux_app4,"10.66.0.2") and
-            tx["target_mbps"]==ROUTED_RATE/1e6 and tx["seconds"]==rx["rx_window_local_s"]==SECONDS and
+            tx["target_mbps"]==udp_offered_mbps and tx["seconds"]==rx["rx_window_local_s"]==SECONDS and
             rx["tail_budget_s"]==ROUTED_TAIL_S and sum(tx["completed_bursts_packet_counts_by_local_s"])+tx["completed_bursts_tail_packets"]==tx["sent"] and
             sum(rx["rx_unique_by_seq_cohort"])==rx["received"]==rx["rx_within_local_window"]+rx["tail_received"] and
             sum(rx["rx_unique_by_local_s"])==rx["rx_within_local_window"] and rx["rx_only_interarrival_samples"]==rx["rx_within_local_window"]-1 and
             rx["rx_only_interarrival_p99_ms"] is not None and rx["sample_oneway_p99_ms"] is None):
      raise RuntimeError("routed Game4 UDP same-socket/offer/window/sequence evidence missing")
     measured=account(tx,rx,require_offer=False)
-    bounds=[min(tx["sent"],ROUTED_RATE*i//(8*SIZE)) for i in range(SECONDS+1)]
+    bounds=[min(tx["sent"],udp_rate*i//(8*SIZE)) for i in range(SECONDS+1)]
     missing=[hi-lo-unique for lo,hi,unique in zip(bounds,bounds[1:],rx["rx_unique_by_seq_cohort"])]
     if min(missing)<0 or sum(missing)!=measured["missing"]:
      raise RuntimeError("routed Game4 UDP sequence cohorts do not match actual sends")
-    qualified=tx["offer_qualified"] and 59.5<=tx["elapsed_s"]<=61.5 and 380<=tx["offer_mbps"]<=405
+    offer_min,offer_max=(95,101.25) if udp_offered_mbps==100 else (380,405)
+    qualified=tx["offer_qualified"] and 59.5<=tx["elapsed_s"]<=61.5 and offer_min<=tx["offer_mbps"]<=offer_max
     report["game4_udp_up"]={**measured,
        "status":"MEASURED_UDP_ACCOUNTED" if qualified else "MEASURED_UDP_BELOW_TARGET_OFFER",
-       "direction":"up","streams":1,"target_offered_mbps":ROUTED_RATE/1e6,"offer_qualified":qualified,
+       "direction":"up","streams":1,"target_offered_mbps":udp_offered_mbps,"offer_qualified":qualified,
        "fixture_injected_delay_ms":400,"fixture_injected_loss_pct":20,"routed_ge20":proof,
        "sender":tx,"receiver":rx,"missing_by_seq_cohort":missing,
        "server_copy_scope":"WHOLE_ARM_LINUX_REVERSE_NOT_BULK_PAYLOAD"}
