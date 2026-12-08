@@ -33,9 +33,11 @@ if os.environ.get("WBD_H2458_TARGETED")=="1":
 
 CROSS_CLEAN=os.environ.get("WBD_H2817_CROSS_CLEAN")=="1"
 CROSS_GE10=os.environ.get("WBD_H2817_CROSS_GE10")=="1"
+CROSS_PAIR=os.environ.get("WBD_H2817_CROSS_PAIR")=="1"
 CAL_SEQ=1<<62
 if CROSS_CLEAN:
     CASES=[dict(CASES[0],loss=10 if CROSS_GE10 else 0,profile=6,rate=0)]
+    if CROSS_PAIR:CASES=[dict(CASES[0],direction=d) for d in ("up","down")]
     SECONDS=35
 
 def wpath(p):
@@ -55,11 +57,12 @@ def control(role,path,body=None):
 def shape(loss,delay,model="iid"):
     return control("relay","/impair",{"loss_pct":loss,"delay_ms":delay,"model":model})
 
-def calibrated_ge10(row):
+def post_ready_shape(row,ge10):
     # Use the already-running business echo service, but disjoint sequences
     # on one calibration socket. Start from the unshaped post-READY session.
     import statistics,struct
-    receipt=row["calibration"]={"target_total_rtt_ms":400,"tolerance_ms":35,"post_ready":True}
+    receipt=row["calibration"]={"post_ready":True}
+    if ge10:receipt.update(target_total_rtt_ms=400,tolerance_ms=35)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
         sock.bind(("10.66.0.2",0));sock.connect(("192.0.2.2",5403));sock.settimeout(2)
         receipt["source"]=sock.getsockname()
@@ -73,6 +76,7 @@ def calibrated_ge10(row):
                 rtt.append(1000*(time.perf_counter()-start))
             return {"p50_ms":statistics.median(rtt),"seq_range":[first,first+20],"samples":len(rtt)}
         receipt["unshaped"]=p50(CAL_SEQ)
+        if not ge10:return shape(0,0)
         delay=round((400-receipt["unshaped"]["p50_ms"])/2)
         assert 1<=delay<=200,receipt
         receipt["one_way_added_ms"]=delay
@@ -81,7 +85,7 @@ def calibrated_ge10(row):
         assert abs(receipt["delay_only"]["p50_ms"]-400)<=receipt["tolerance_ms"],receipt
     return shape(10,delay,"burst")
 
-def ge10_qdisc_delta(before,after):
+def relay_qdisc_delta(before,after):
     deltas={}
     for role,iface in (("client","rcli0"),("server","rsrv0")):
         qa,qb=[next(q for q in shot[role]["qdisc"] if q["kind"]=="netem") for shot in (before,after)]
@@ -91,10 +95,12 @@ def ge10_qdisc_delta(before,after):
             "observed_drop_pct":100*drops/(packets+drops) if packets+drops>0 else None}
     return deltas
 
-def ge10_udp_pair(row,receiver,pair):
+def calibrated_udp_pair(row,receiver,pair):
     result=row["udp"]; cal=row["calibration"]
-    sent_ranges=[cal[k]["seq_range"] for k in ("unshaped","delay_only")]
-    joined={**result,"sent":result["sent"]+42,"received":result["received"]+42,
+    phases=[cal[k] for k in ("unshaped","delay_only") if k in cal]
+    sent_ranges=[phase["seq_range"] for phase in phases]
+    n=sum(phase["samples"] for phase in phases)
+    joined={**result,"sent":result["sent"]+n,"received":result["received"]+n,
         "sent_ranges":result["sent_ranges"]+sent_ranges,"received_ranges":result["received_ranges"]+sent_ranges}
     total=pair(joined,receiver)
     peers_ok={tuple(p) for p in receiver["peers"]}=={tuple(result["local"]),tuple(cal["source"])}
@@ -239,8 +245,10 @@ def case(i):
             elif DIAG and c['isolate']:isolate_background(d,physical,isolated)
             probe()
             print("H2448_NATIVE_COLD_PROBE_PASS case="+str(i),flush=True)
-            if CROSS_GE10:
-                saved_shape=calibrated_ge10(result)
+            if CROSS_PAIR:
+                saved_shape=post_ready_shape(result,False)
+            elif CROSS_GE10:
+                saved_shape=post_ready_shape(result,True)
                 assert saved_shape["loss_model"]=="burst" and saved_shape["loss_target_pct"]==10
                 assert saved_shape["one_way_added_delay_ms"]==result["calibration"]["one_way_added_ms"]
             else:saved_shape=shape(0,0) if CROSS_CLEAN else shape(c["loss"],200)
@@ -257,11 +265,14 @@ def case(i):
                 with ThreadPoolExecutor(2) as pool:
                     udp=pool.submit(udp_client,"192.0.2.2","10.66.0.2",5403,SECONDS)
                     result.update(tcp_client("192.0.2.2",5400,"10.66.0.2",SECONDS,
-                        {"rate":0,"streams":1,"direction":"down","rcvbuf":0},None))
+                        {"rate":0,"streams":1,"direction":c.get("direction","down"),"rcvbuf":0},None))
                     result["udp"]=udp.result()
                 result["relay_after"]=control("relay","/snapshot")
-                if CROSS_GE10:
-                    result["relay_ge10"]=ge10_qdisc_delta(result["relay_before"],result["relay_after"])
+                if CROSS_PAIR:
+                    result["relay_clean"]=relay_qdisc_delta(result["relay_before"],result["relay_after"])
+                    assert all(x["forwarded"]>0 and x["dropped"]==0 for x in result["relay_clean"].values()),result["relay_clean"]
+                elif CROSS_GE10:
+                    result["relay_ge10"]=relay_qdisc_delta(result["relay_before"],result["relay_after"])
                     assert all(x["forwarded"]>0 and x["dropped"]>0 for x in result["relay_ge10"].values()),result["relay_ge10"]
             else:result.update(sink("192.0.2.2",5400,"10.66.0.2",SECONDS,rcvbuf=c.get("rcvbuf",0),connected=(lambda:sample_connected(d,samples)) if DIAG or H2452 else None))
             result.update(c)
@@ -290,23 +301,31 @@ def case(i):
                     "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1","WBD_XDP_RX_STOP","WBD_XDP_TX_STOP"))
                 result["fixed_p2"]="WBD_FEC_MAX_PIPELINE_START depth=2" in cl and "WBD_FEC_MAX_PIPELINE_STOP depth=2" in cl
                 result["w1q_extra_ready_read"]="WBD_M0_ARCH_WIN_RX_EXTRA mode=w1q ready_after_full=1" in cl
+                if CROSS_PAIR:result["fixed6"]="WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6 " in cl
             (d/"route-key.hex").unlink(missing_ok=True)
         try:result["server"]=control("server","/stop")
         except Exception as e:result["server_error"]=repr(e)
         try:unpin_underlay(owned)
         except Exception as e:result["underlay_cleanup_error"]=repr(e)
         src=result.get("server",{}).get("source") or {}
-        if CROSS_CLEAN and i==0:
+        if CROSS_CLEAN and (i==0 or CROSS_PAIR and i>=0):
             sr=result.get("server",{})
             matched_udp=False
             if result.get("udp") and sr.get("udp"):
-                if CROSS_GE10:result["udp_pair"],matched_udp=ge10_udp_pair(result,sr["udp"],udp_pair)
+                if CROSS_GE10 or CROSS_PAIR:result["udp_pair"],matched_udp=calibrated_udp_pair(result,sr["udp"],udp_pair)
                 else:
                     result["udp_pair"]=udp_pair(result["udp"],sr["udp"])
                     matched_udp=result["udp_pair"]["same_origin_socket"]
             cflow=(result.get("flows") or [{}])[0];sflow=(src.get("flows") or [{}])[0]
-            exact=bool(cflow.get("received")) and cflow.get("received")==sflow.get("sent") and cflow.get("rx_sha256")==sflow.get("tx_sha256") and all(
+            up=CASES[i].get("direction","down")=="up"
+            tx,rx=(cflow,sflow) if up else (sflow,cflow)
+            exact=bool(tx.get("sent")) and tx.get("sent")==rx.get("received") and tx.get("tx_sha256")==rx.get("rx_sha256") and all(
                 f.get("rx_end")=="eof" and not f.get("errors") for f in (cflow,sflow))
+            if CROSS_PAIR:
+                result["tcp_goodput_mbps"]=(src if up else result).get("rx_mbps")
+                exact=exact and rx.get("sent")==tx.get("received")==0 and tx.get("rx_sha256")==rx.get("tx_sha256")
+                exact=exact and tx.get("tx_end")=="deadline" and rx.get("tx_end")=="inactive" and bool(result["tcp_goodput_mbps"])
+                exact=exact and result.get("fixed6") and sr.get("fixed6") and result.get("relay_clean")
             accounting=result.get("udp_pair",{})
             attained=(exact and result.get("udp",{}).get("offer_qualified") and result.get("udp",{}).get("received",0)>0
                 and accounting.get("exact_sequence_accounting") and matched_udp
@@ -326,11 +345,13 @@ if __name__=="__main__":
     action=sys.argv[1]
     if action=="cross-clean":
         assert CROSS_CLEAN
-        rows=[case(-2)]
-        save(OUT/"baseline.json",rows)
-        rows.append(case(0))
+        if CROSS_PAIR:rows=[case(i) for i in range(len(CASES))]
+        else:
+            rows=[case(-2)]
+            save(OUT/"baseline.json",rows)
+            rows.append(case(0))
         exact=all(x["status"]=="MEASURED_EXACT" for x in rows)
-        scope="GE10_STEADY_PREFLIGHT" if CROSS_GE10 else "CLEAN_PREFLIGHT"
+        scope="CLEAN_DIRECTION_PAIR" if CROSS_PAIR else "GE10_STEADY_PREFLIGHT" if CROSS_GE10 else "CLEAN_PREFLIGHT"
         finish(rows,scope+("_EXACT" if exact else "_INCOMPLETE"))
         if not exact:raise SystemExit(2)
     elif action=="baseline":

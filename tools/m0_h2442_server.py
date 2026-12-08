@@ -31,8 +31,10 @@ if os.environ.get("WBD_H2458_TARGETED")=="1":
     DIRECT_RATES={-2:600}
 
 CROSS_CLEAN=os.environ.get("WBD_H2817_CROSS_CLEAN")=="1"
+CROSS_PAIR=os.environ.get("WBD_H2817_CROSS_PAIR")=="1"
 if CROSS_CLEAN:
     CASES=[dict(CASES[0],loss=0,profile=6,rate=0)]
+    if CROSS_PAIR:CASES=[dict(CASES[0],direction=d) for d in ("up","down")]
     SECONDS=35
 
 NODE=h.NODE;ORIGIN="h2442origin";procs={};logs={};current=None;folder=None
@@ -103,7 +105,7 @@ def start(i):
         h.save(folder/"origin-route.json",{"route":h.ns(NODE,"ip","route","get","192.0.2.2").stdout})
         spawn("probe",NODE,[sys.executable,APP,"probe","10.66.0.1",45901],folder);waitmark("probe","PROBE_READY")
         if CROSS_CLEAN:
-            spawn("source",ORIGIN,[sys.executable,ROOT/"tools/m0_winxdp_pressure_tcp.py","192.0.2.2",5400,SECONDS,0,"down",1],folder)
+            spawn("source",ORIGIN,[sys.executable,ROOT/"tools/m0_winxdp_pressure_tcp.py","192.0.2.2",5400,SECONDS,0,c.get("direction","down"),1],folder)
             spawn("udp",ORIGIN,["env","WBD_W3_STRESS_UDP_PPS=100","WBD_W3_STRESS_UDP_SIZE=128",
                 sys.executable,ROOT/"tools/m0_dual_tcp_lane_stress_udp.py","origin","192.0.2.2",5403],folder)
             waitmark("udp","UDP_READY")
@@ -133,6 +135,7 @@ def close():
             result["l4_exact"]=any("tx_only=1 actual_zerocopy=0 slots=256 " in l for l in result["carrier"]) and bool(receipts) and all(
                 int(x["published"])>0 and x["published"]==x["completed"] and x["pending"]=="0" for x in receipts)
             result["fixed_p2"]="WBD_FEC_MAX_PIPELINE_START depth=2" in s and "WBD_FEC_MAX_PIPELINE_STOP depth=2" in s
+            if CROSS_PAIR:result["fixed6"]="V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=fixed profile=6 " in s
             result["owner_stop"]="WBD_DUAL_RUST_TCP_OWNER_STOP" in s and "V4_PUBLIC_SHARED_TUN_STOP" in s and "reader_joined=1" in s
     h.save(folder/"result.json",result);current=None;return result
 class Handler(http.server.BaseHTTPRequestHandler):
