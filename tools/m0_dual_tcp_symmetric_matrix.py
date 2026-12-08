@@ -95,6 +95,7 @@ def main():
     from m0_dual_tcp_lane_stress_udp import pair as stress_udp_pair
     from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE, RATE as UDP_RATE
     final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
+    final_udp_owner_diag=os.environ.get("DUAL_MATRIX_FINAL_UDP_OWNER_DIAG")=="1"
     final_udp=final_workload in ("udp","mixed")
     game_tx_steady=os.environ.get("DUAL_MATRIX_GAME_TX_STEADY")=="1"
     udp_up=os.environ.get("DUAL_MATRIX_UDP_UP")=="1"
@@ -227,7 +228,7 @@ def main():
         return {"monotonic_ns":time.monotonic_ns(),"affinity":sorted(os.sched_getaffinity(0)),
                 "cpu_count":os.cpu_count(),"cpu_ticks":[x for x in stat if re.match(r"^cpu(?:\d+)? ",x)],
                 "pressure_and_quota":raw}
-    def thread_cpu(p):
+    def thread_cpu(p, runnable=False):
         # Fixture boundary snapshots only; exited threads are not included.
         tasks={}
         for task in pathlib.Path(f"/proc/{p.pid}/task").iterdir():
@@ -236,6 +237,9 @@ def main():
                 prefix,rest=stat.rsplit(") ",1)
                 a=rest.split()
                 tasks[task.name]={"name":prefix.split(" (",1)[1],"start_ticks":int(a[19]),"ticks":int(a[11])+int(a[12])}
+                if runnable:
+                    sched=task/"schedstat"
+                    tasks[task.name]["schedstat_run_wait_slices"]=list(map(int,sched.read_text().split())) if sched.exists() else None
             except FileNotFoundError:
                 continue
         return tasks
@@ -420,6 +424,7 @@ def main():
                                     if arm=="C":sender_env.append("WBD_M0_ARCH_L7=1")
                                 if arch_trial=="l6" and arm=="C":sender_env.append("WBD_M0_ARCH_L6=1")
                             else:sender_env.extend(["WBD_M0_ARCH_RING_NEXT_HOP="+mac,"WBD_M0_ARCH_RING_PEER="+peer])
+                if final_udp_owner_diag:server_env.append("WBD_PLAN028_EXTERNAL_STAGE_DIAG=1")
                 base_common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",o/"route-key.hex","--outer-repair","on","--outer-mtu","1460"]
                 common=[*base_common,*flags]
                 if downlink_cipher:common.extend(["--record-cipher",row["record_cipher"]])
@@ -484,6 +489,7 @@ def main():
                 if arch_trial in ("l3","l4","l5","l6","l7"):row["runner_capacity_before"]=runner_capacity()
                 if outer_profile:row["outer_link_before"]=outer_link()
                 before={r:cpu(p) for r,p in (("client",client),("server",server))}
+                if final_udp_owner_diag:row["udp_owner_before"]={"threads":thread_cpu(server, runnable=True),"runner":runner_capacity()}
                 if downlink_capacity or native_direction or arch_trial in ("l3","l4","l5","l6","l7"):row["thread_cpu_before"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
                 if auto_gap:
                     # Fixture-only one-second boundary snapshots. Existing
@@ -622,6 +628,7 @@ def main():
                 row["seconds_wall"]=time.monotonic()-start
                 if sampler is not None:sample_stop.set();sampler.join();sampler=None
                 after={r:cpu(p) for r,p in (("client",client),("server",server))}
+                if final_udp_owner_diag:row["udp_owner_after"]={"threads":thread_cpu(server, runnable=True),"runner":runner_capacity()}
                 if downlink_capacity or native_direction or arch_trial in ("l3","l4","l5","l6","l7"):row["thread_cpu_after"]={r:thread_cpu(p) for r,p in (("client",client),("server",server))}
                 if arch_trial in ("l3","l4","l5","l6","l7"):
                     row["client_tun_after"]=tun_receipt()
@@ -743,6 +750,8 @@ def main():
                 for role in ("client","server"):
                     log=(d/(role+".log")).read_text()
                     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
+                    if final_udp_owner_diag and role=="server":
+                        row["udp_owner_stage_samples"]=sum(l.startswith("V4_PUBLIC_M4_EXTERNAL_STAGE_DIAG role=server ") for l in log.splitlines())
                     if arch_trial or final_workload:
                         markers=[x for x in log.splitlines() if any(k in x for k in ("WBD_M0_ARCH_L1 ","WBD_M0_ARCH_L2 ","WBD_M0_ARCH_L2_STOP ","WBD_M0_ARCH_L3 ","WBD_M0_ARCH_L3_READER ","WBD_M0_ARCH_L3_STOP ","WBD_M0_ARCH_L4 ","WBD_M0_ARCH_L4_STOP ","WBD_M0_ARCH_L6 ","WBD_M0_ARCH_L6_STOP ","WBD_M0_ARCH_L7 ","WBD_M0_ARCH_L7_STOP "))]
                         row.setdefault("architecture_receipts",{})[role]=markers
