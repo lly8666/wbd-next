@@ -140,6 +140,8 @@ def main():
     game_copy_ge_sweep=game_copy_ge20 or game_copy_ge5
     game_copy_ge5_matched=game_copy_ge5 and paced==50
     game_copy_off_both=os.environ.get("DUAL_MATRIX_GAME_COPY_OFF_BOTH")=="1"
+    game_copy_off_reverse=os.environ.get("DUAL_MATRIX_GAME_COPY_OFF_REVERSE")=="1"
+    if game_copy_off_reverse:assert game_copy_off_both
     if game4_copy_both and not game_copy_ge_sweep and not game_copy_off_both:assert game4_copy_trial and (mode,loss,paced)==("game4fixed",10,25) and direction in ("up","down")
     paced_direction=direction if game4_copy_both else "down"
     if paced:assert game4_copy_trial and direction==paced_direction and (paced==25 if not game_copy_ge_sweep else game_copy_ge5_matched and not game_copy_ge20 and game4_copy_both and not game4_copy_arm)
@@ -149,15 +151,16 @@ def main():
     game_copy_both=game2_copy_both or game4_copy_both
     game2_copy_arm=os.environ.get("DUAL_MATRIX_GAME2_COPY_ARM")=="1"
     game_copy_lanes=4 if game4_copy_trial else 2
-    game_copy_off=game_copy_trial and (mode,direction,loss)==(("game4off","down",0) if game4_copy_trial else ("game2off","up",0))
+    game2_off_direction,game4_off_direction=("down","up") if game_copy_off_reverse else ("up","down")
+    game_copy_off=game_copy_trial and (mode,direction,loss)==(("game4off",game4_off_direction,0) if game4_copy_trial else ("game2off",game2_off_direction,0))
     game_copy_primary_udp=os.environ.get("DUAL_MATRIX_GAME_COPY_PRIMARY_UDP")=="1"
     game_copy_primary_udp_arm=os.environ.get("DUAL_MATRIX_GAME_COPY_PRIMARY_UDP_ARM")=="1"
     if game_copy_primary_udp_arm:assert game_copy_primary_udp
     if game_copy_off_both:
         assert game_copy_off and final_workload=="mixed" and not (game_copy_ge_sweep or game_copy_reverse or game_copy_primary_udp or paced)
         assert (mode,direction,game2_copy_trial,game4_copy_trial,game2_copy_both,game4_copy_both) in (
-            ("game2off","up",True,False,True,False),
-            ("game4off","down",False,True,False,True),
+            ("game2off",game2_off_direction,True,False,True,False),
+            ("game4off",game4_off_direction,False,True,False,True),
         )
         assert not (game2_copy_arm if game4_copy_trial else game4_copy_arm)
     elif game_copy_primary_udp:
