@@ -321,14 +321,17 @@ routed_game2=routed_game2_off or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"
 routed_game2_up=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UP")=="1"
 routed_game4_off=os.environ.get("WBD_WL_GAME4_ROUTED_OFF_GE0")=="1"
 routed_game4_off_up=os.environ.get("WBD_WL_GAME4_ROUTED_OFF_GE0_UP")=="1"
-routed_game4=routed_game4_off or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"
+routed_game4_ge5_mixed_down=os.environ.get("WBD_WL_GAME4_ROUTED_GE5_MIXED_DOWN")=="1"
+routed_game4=routed_game4_off or routed_game4_ge5_mixed_down or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"
 routed_game4_up=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UP")=="1"
 routed_off=routed_game2_off or routed_game4_off
 routed_game=routed_game2 or routed_game4
+routed_game_loss_pct=0 if routed_off else 5 if routed_game4_ge5_mixed_down else 20
 paired_ge20=os.environ.get("WBD_WL_GAME_GE20_PAIRED")=="1"
 mixed_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_MIXED")=="1"
 mixed_game2_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_MIXED")=="1"
-mixed_routed_ge20=mixed_game4_ge20 or mixed_game2_ge20
+mixed_game4=mixed_game4_ge20 or routed_game4_ge5_mixed_down
+mixed_routed=mixed_game4 or mixed_game2_ge20
 udp_game2_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UDP_UP")=="1"
 udp_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UDP_UP")=="1"
 udp_game2_down_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UDP_DOWN")=="1"
@@ -337,20 +340,23 @@ udp_down_ge20=udp_game2_down_ge20 or udp_game4_down_ge20
 udp_down_offer=int(os.environ.get("WBD_WL_GAME4_UDP_DOWN_OFFER_MBPS","400")) if udp_game4_down_ge20 else 400
 if udp_down_offer not in (50,400):raise RuntimeError("independent downlink UDP expects exactly 50 or 400 Mbps offered")
 udp_routed_ge20=udp_game2_ge20 or udp_game4_ge20 or udp_down_ge20
+if routed_game4_ge5_mixed_down and (routed_off or routed_game2 or routed_game4_up or paired_ge20 or udp_routed_ge20 or
+                                    mixed_game4_ge20 or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"):
+ raise RuntimeError("Game4 GE5 mixed down requires the exclusive routed Fixed6 arm")
 if udp_game4_down_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or routed_game4_up or
-                      mixed_routed_ge20 or udp_game2_ge20 or udp_game4_ge20):
+                      mixed_routed or udp_game2_ge20 or udp_game4_ge20):
  raise RuntimeError("Game4 UDP down requires the exclusive routed Fixed6 GE20 arm")
 if udp_game2_down_ge20 and (not routed_game2 or routed_game4 or routed_off or paired_ge20 or routed_game2_up or
-                           mixed_routed_ge20 or udp_game2_ge20 or udp_game4_ge20 or udp_game4_down_ge20):
+                           mixed_routed or udp_game2_ge20 or udp_game4_ge20 or udp_game4_down_ge20):
  raise RuntimeError("Game2 UDP down requires the exclusive routed Fixed6 GE20 arm")
-if udp_game2_ge20 and (not routed_game2 or routed_game4 or routed_off or paired_ge20 or routed_game2_up or mixed_routed_ge20 or udp_game4_ge20):
+if udp_game2_ge20 and (not routed_game2 or routed_game4 or routed_off or paired_ge20 or routed_game2_up or mixed_routed or udp_game4_ge20):
  raise RuntimeError("Game2 UDP up requires the exclusive routed Fixed6 GE20 arm")
-if udp_game4_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or mixed_game4_ge20):
+if udp_game4_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or mixed_game4):
  raise RuntimeError("Game4 UDP up requires the exclusive routed Fixed6 GE20 arm")
-if mixed_routed_ge20 and (routed_off or paired_ge20 or udp_routed_ge20 or mixed_game4_ge20==mixed_game2_ge20 or
-                          mixed_game4_ge20!=routed_game4 or mixed_game2_ge20!=routed_game2 or
+if mixed_routed and (routed_off or paired_ge20 or udp_routed_ge20 or mixed_game4==mixed_game2_ge20 or
+                     mixed_game4!=routed_game4 or mixed_game2_ge20!=routed_game2 or
                           (routed_game2_up and not mixed_game2_ge20)):
- raise RuntimeError("mixed requires one routed Fixed6 GE20 Game2 or Game4 up/down arm")
+ raise RuntimeError("mixed requires the exclusive routed Game4 Fixed6 GE5 downlink arm" if routed_game4_ge5_mixed_down else "mixed requires one routed Fixed6 GE20 Game2 or Game4 up/down arm")
 routed_owner=routed_topology=None
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
@@ -535,7 +541,7 @@ try:
  if routed_game4_off_up and (not routed_game4_off or routed_game2 or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"):
   raise RuntimeError("exclusive routed Game4 OFF GE0 uplink required")
  if routed_game4_up and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or udp_game4_ge20 or
-                         (mixed_routed_ge20 and not mixed_game4_ge20)):
+                         (mixed_routed and not mixed_game4_ge20)):
   raise RuntimeError("exclusive routed Game4 Fixed6 GE20 TCP uplink required")
  if paired_ge20 and (routed_off or routed_game2==routed_game4):
   raise RuntimeError("one member of the routed Fixed6 Game2/Game4 pair required")
@@ -2162,7 +2168,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     raise RuntimeError(f"actual Linux {game_mode} COPY owner not active before bulk")
    bulk_case=origin_case+"-"+bulk_dir
    bulk_args=["game2-native-origin",bulk_case,"bulk-"+bulk_dir]
-   mixed_gate=(out/(game_mode+"-mixed-"+bulk_case+".go")).resolve() if mixed_routed_ge20 else None
+   mixed_gate=(out/(game_mode+"-mixed-"+bulk_case+".go")).resolve() if mixed_routed else None
    linux_bulk_args=bulk_args+(["mixed-"+bulk_dir,unix(mixed_gate)] if mixed_gate else [])
    win_bulk_args=bulk_args+(["mixed-"+bulk_dir,str(mixed_gate)] if mixed_gate else [])
    if mixed_gate:report[game_mode+"_mixed_"+bulk_dir]={"status":"NOT_MEASURED"}
@@ -2226,13 +2232,14 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        raise RuntimeError(f"{lanes} original protected {game_mode} lane tuples absent")
       host=routed_topology["host"]
       shape_attempted=True
-      before=json.loads(routed_root("shape-ge0" if routed_off else "shape",host))
+      shape_action="shape-ge0" if routed_off else "shape-ge5" if routed_game4_ge5_mixed_down else "shape"
+      before=json.loads(routed_root(shape_action,host))
       proof={"before":before,"protected_lane_client_ports":dict(lanes_bound)}
-      report[game_mode+("_routed_ge0_attempt" if routed_off else "_routed_ge20_attempt")]=proof
+      report[f"{game_mode}_routed_ge{routed_game_loss_pct}_attempt"]=proof
       for dev,src,dst,reverse in (("l4router0",host,peer,False),("eth0",peer,host,True)):
        for lane,port in lanes_bound:
         sp,dp=("443",port) if reverse else (port,"443")
-        tap_path=out/(("ge0-" if routed_off else "ge20-")+dev+"-lane"+lane+".log")
+        tap_path=out/f"ge{routed_game_loss_pct}-{dev}-lane{lane}.log"
         fl=tap_path.open("w");logs.append(fl)
         filt=f"tcp and src host {src} and dst host {dst} and src port {sp} and dst port {dp}"
         bulk_header=udp_down_ge20 and dev=="eth0"
@@ -2268,8 +2275,10 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        with udp_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
       print(game_mode.upper()+"_UDP_"+udp_direction.upper()+"_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
      elif mixed_gate:
+      # The existing helper's literal is a private rendezvous token, not the
+      # impairment profile; only write after verified qdisc readback above.
       with mixed_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
-      print("H1762_MIXED_GE20_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
+      print(f"H1762_MIXED_GE{routed_game_loss_pct}_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
      else:
       wt=subprocess.Popen(win_cmd,stdout=wf,stderr=subprocess.STDOUT)
      if mixed_gate and bulk_dir=="up":
@@ -2406,9 +2415,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     report[game_mode+"_native_"+bulk_dir]={"status":"MEASURED_EXACT","direction":bulk_dir,"streams":1,"rate_mbps":0,
        "rx_mbps":summarize([rx],30)["rx_mbps"],"steady_window_seconds":[10,25],
        "server_copy_scope":"WHOLE_ARM_LINUX_REVERSE_NOT_BULK_PAYLOAD" if bulk_dir=="up" else "WHOLE_ARM_INCLUDING_LINUX_BULK",
-       "fixture_injected_delay_ms":400 if routed_game else 0,"fixture_injected_loss_pct":20 if routed_game and not routed_off else 0,
+       "fixture_injected_delay_ms":400 if routed_game else 0,"fixture_injected_loss_pct":routed_game_loss_pct if routed_game else 0,
        "windows":bulk_win,"linux":bulk_linux,
-       **({("routed_ge0" if routed_off else "routed_ge20"):proof} if routed_game else {"unshaped_before":clean_before,"unshaped_after":clean_link()})}
+       **({f"routed_ge{routed_game_loss_pct}":proof} if routed_game else {"unshaped_before":clean_before,"unshaped_after":clean_link()})}
     if mixed_gate:
      up=bulk_dir=="up"
      sender,receiver=(bulk_win,bulk_linux) if up else (bulk_linux,bulk_win)
