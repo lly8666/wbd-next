@@ -40,6 +40,123 @@ def observe_routed_l4(seconds,proc_identity=None):
         if select.select([0],[],[],max(0,1-(time.monotonic()-tick)))[0]:
             break
 
+def routed_tx_perf_preflight():
+    # Never install tools, change sysctls/permissions, or search the checkout.
+    kernel=pathlib.Path("/usr/lib/linux-tools")/os.uname().release/"perf"
+    versions=sorted(pathlib.Path("/usr/lib").glob("linux-tools-*/perf"),reverse=True)
+    def stock_elf(p):
+        if not (p.is_file() and os.access(p,os.X_OK) and p.stat().st_uid==0
+                and not p.stat().st_mode&0o022 and p.resolve().is_relative_to("/usr")):return False
+        with p.open("rb") as f:return f.read(4)==b"\x7fELF"
+    perf=next((p.resolve() for p in (kernel,*versions,pathlib.Path("/usr/bin/perf")) if stock_elf(p)),None)
+    if perf is None:return {"status":"NOT_RUN_NO_EXISTING_WSL_PERF"}
+    # Preflight the same event and attach permissions, on our own tiny child.
+    with subprocess.Popen([sys.executable,"-c","import time\nt=time.monotonic()+0.70\nwhile time.monotonic()<t: pass"],
+                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as child:
+        try:
+            probe=subprocess.run([str(perf),"stat","-x",";", "-e","cpu-clock","-t",str(child.pid),"--","/usr/bin/sleep","0.25"],
+                capture_output=True,text=True,timeout=3,env={**os.environ,"LC_ALL":"C"})
+        except subprocess.TimeoutExpired:
+            return {"status":"NOT_RUN_WSL_PERF_PREFLIGHT_TIMEOUT"}
+    line=next((x for x in probe.stderr.splitlines() if ";cpu-clock;" in x),"")
+    actual=re.match(r"\s*(\d+(?:\.\d+)?)\s*;",line)
+    if probe.returncode or not actual or float(actual[1])<=0:
+        return {"status":"NOT_RUN_WSL_PERF_EVENT_OR_ATTACH_UNAVAILABLE","perf_rc":probe.returncode}
+    return {"status":"READY","path":str(perf),"sha256":hashlib.sha256(perf.read_bytes()).hexdigest()}
+
+def routed_tx_perf_owner(server_log,proc,proc_birth,now):
+    def fields(task):return (task/"stat").read_text().rsplit(")",1)[1].split()
+    if int(fields(proc)[19])!=proc_birth or (proc/"exe").resolve().name!="wbd-v4-server":return None
+    prefix="V4_PUBLIC_M4_EXTERNAL_STAGE_DIAG role=server "
+    lines=[l for l in server_log.splitlines(keepends=True) if l.endswith("\n") and l.startswith(prefix)][-2:]
+    if len(lines)!=2:return None
+    a,b=({k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",l)} for l in lines)
+    age=now-b["mono_ns"];cpu=b["tx_worker_cpu_ns"]
+    if not (0<=age<=1_000_000_000 and cpu>=5_000_000_000 and a["generation"]==b["generation"]
+            and a["client_port"]==b["client_port"] and b["source_queued"]-a["source_queued"]>=256):
+        return None
+    candidates=[]
+    for comm in (proc/"task").glob("*/comm"):
+        try:
+            if comm.read_text().strip()!="wbd-original-m4":continue
+            task=comm.parent
+            run_ns=int((task/"schedstat").read_text().split()[0])
+            if abs(run_ns-cpu)<=age+200_000_000:
+                candidates.append((int(task.name),int(fields(task)[19])))
+        except FileNotFoundError:continue
+    if len(candidates)!=1:return None
+    tid,birth=candidates[0]
+    return {"tid":tid,"start_ticks":birth,"official_tx_cpu_ns":cpu,"official_sample_age_ns":age}
+
+def routed_tx_perf_leaf(script,pid,tid):
+    # H2748 archived perf-script columns; discard addresses, never record stacks or payload.
+    from collections import Counter
+    events=[]
+    for line in script.splitlines():
+        if not line.strip():continue
+        m=re.fullmatch(r"\s*wbd-original-m4\s+(\d+)/(\d+)\s+(\d+\.\d+):\s+cpu-clock:\s+(?:0x)?[0-9a-fA-F]+\s+(.+?)\s+\(([^()]*)\)\s*",line)
+        if not m or (int(m[1]),int(m[2]))!=(pid,tid):return {"status":"NOT_USABLE_SAMPLE_TID_OR_FORMAT"}
+        sym=re.sub(r"\+0x[0-9a-fA-F]+$","",m[4]);dso=pathlib.Path(m[5]).name
+        if sym in ("[unknown]","unknown") or re.fullmatch(r"(?:0x)?[0-9a-fA-F]+",sym):sym="[unknown]"
+        events.append((float(m[3]),dso,sym))
+    if not events:return {"status":"NOT_USABLE_NO_SAMPLES"}
+    mid=(events[0][0]+events[-1][0])/2
+    total=Counter((d,s) for _,d,s in events)
+    first=Counter((d,s) for t,d,s in events if t<mid)
+    known=sum(n for (_,s),n in total.items() if s!="[unknown]")
+    return {"status":"RECORDED" if len(events)>=500 and known>=0.8*len(events) and 0<first.total()<len(events) else "NOT_USABLE_SYMBOL_COVERAGE",
+        "samples":len(events),"symbolized":known,"first_half_samples":first.total(),
+        "top_leaves":[{"dso":d,"symbol":s,"count":n,"pct":100*n/len(events),"first_half":first[d,s],"second_half":n-first[d,s]}
+            for (d,s),n in total.most_common(16)]}
+
+def routed_tx_perf_record(perf,perf_sha,pid,proc_birth,product_log):
+    import tempfile
+    tool=pathlib.Path(perf)
+    if hashlib.sha256(tool.read_bytes()).hexdigest()!=perf_sha:return {"status":"NOT_RUN_WSL_PERF_BINARY_CHANGED"}
+    proc=pathlib.Path("/proc")/str(pid)
+    product=pathlib.Path(product_log).read_text(errors="replace")
+    owner=routed_tx_perf_owner(product,proc,proc_birth,time.monotonic_ns())
+    if not owner:return {"status":"NOT_RUN_TX_ROLE_OR_REAL_LOAD_UNPROVEN"}
+    tid=owner["tid"];task=proc/"task"/str(tid)
+    def same():
+        return int((proc/"stat").read_text().rsplit(")",1)[1].split()[19])==proc_birth and \
+            int((task/"stat").read_text().rsplit(")",1)[1].split()[19])==owner["start_ticks"]
+    if not same():return {"status":"NOT_RUN_TX_TASK_CHANGED"}
+    with tempfile.TemporaryDirectory(prefix="wbd-owned-tx-perf-") as temp:
+        data=str(pathlib.Path(temp)/"tx.perf")
+        start=time.monotonic_ns()
+        try:
+            rec=subprocess.run([perf,"record","-e","cpu-clock","-F","99","--no-inherit","-t",str(tid),
+                "-o",data,"--","/usr/bin/sleep","8"],capture_output=True,text=True,timeout=9.5)
+        except subprocess.TimeoutExpired:
+            return {"status":"NOT_USABLE_TX_PERF_TIMEOUT",**owner}
+        end=time.monotonic_ns()
+        scope={"frequency_hz":99,"profile_start_ns":start,"profile_end_ns":end,**owner}
+        if rec.returncode or end-start>10_000_000_000 or not same():
+            return {"status":"NOT_USABLE_TX_PERF_EXIT_OR_IDENTITY","perf_rc":rec.returncode,**scope}
+        out=subprocess.run([perf,"script","--ns","-F","comm,pid,tid,time,event,ip,sym,dso","-i",data],
+            capture_output=True,text=True,timeout=4)
+        if out.returncode:return {"status":"NOT_USABLE_PERF_SYMBOLIZE","perf_script_rc":out.returncode,**scope}
+        return {**routed_tx_perf_leaf(out.stdout,pid,tid),**scope}
+
+def routed_tx_perf_window(profile,sender):
+    if profile["status"]!="RECORDED":return profile
+    begin=round(sender["window_start_monotonic_s"]*1e9)
+    end=begin+round(sender["elapsed_s"]*1e9)
+    a,b=profile["profile_start_ns"],profile["profile_end_ns"]
+    if not begin+2_000_000_000<=a<b<=end-2_000_000_000 or b-a>10_000_000_000:
+        return {"status":"NOT_USABLE_OUTSIDE_ACTUAL_TX_WINDOW"}
+    return {**profile,"active_sender_offsets_s":[(a-begin)/1e9,(b-begin)/1e9],
+        "scope":"ONE_ACTUAL_LINUX_TX_ROLE_LEAF_SAMPLE_DIAGNOSTIC_ONLY"}
+
+if __name__=="__main__" and sys.argv[1:2]==["probe-routed-tx-perf"]:
+    print(json.dumps(routed_tx_perf_preflight()),flush=True)
+    sys.exit(0)
+if __name__=="__main__" and sys.argv[1:2]==["record-routed-tx-perf"]:
+    perf,sha,pid,birth,log=sys.argv[2:]
+    print(json.dumps(routed_tx_perf_record(perf,sha,int(pid),int(birth),log)),flush=True)
+    sys.exit(0)
+
 if __name__=="__main__" and sys.argv[1:2]==["observe-routed-l4"]:
     observe_routed_l4(int(sys.argv[2]),tuple(map(int,sys.argv[3:])) or None)
     sys.exit(0)
@@ -54,6 +171,7 @@ ROUTED_L4_OFF_GE0_UP=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0_UP")=="1"
 ROUTED_L4_UDP_UP=os.environ.get("WBD_W3_ROUTED_L4_UDP_UP")=="1"
 ROUTED_L4_UDP_DOWN=os.environ.get("WBD_W3_ROUTED_L4_UDP_DOWN")=="1"
 ROUTED_L4_UDP_DOWN_CPU=os.environ.get("WBD_W3_ROUTED_L4_UDP_DOWN_CPU")=="1"
+ROUTED_L4_UDP_DOWN_PERF=os.environ.get("WBD_W3_ROUTED_L4_UDP_DOWN_PERF")=="1"
 ROUTED_L4_UDP=ROUTED_L4_UDP_UP or ROUTED_L4_UDP_DOWN
 ROUTED_L4_MIXED_DOWN=os.environ.get("WBD_W3_ROUTED_L4_MIXED_DOWN")=="1"
 ROUTED_L4_MIXED_UP=os.environ.get("WBD_W3_ROUTED_L4_MIXED_UP")=="1"
@@ -1015,6 +1133,7 @@ def windows():
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
         assert MODE=="fixed" and SAT_DIRECTION==("up" if ROUTED_L4_MIXED_UP else "down") and WEAK_MATRIX and WEAK_LOSS==20
         assert not (ROTATION_STRESS or UDP_UP or ROUTED_L4_UDP or ROUTED_L4_OFF_GE0 or ROUTED_L4_GAP_DIAG or WIN_ARCH_JOINT)
+    if ROUTED_L4_UDP_DOWN_PERF:assert ROUTED_L4_UDP_DOWN_CPU and ROUTED_L4_UDP_DOWN
     if ROUTED_L4_UDP_DOWN_CPU:assert ROUTED_L4_UDP_DOWN
     if ROUTED_L4_UDP:
         assert ROUTED_L4_UDP_UP!=ROUTED_L4_UDP_DOWN
@@ -1031,6 +1150,16 @@ def windows():
         h.PEER=os.environ["WBD_W3_ROUTED_PEER"]
         assert not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC"),"routed fixture cannot use the on-link MAC override"
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
+    if ROUTED_L4_UDP_DOWN_PERF:
+        try:
+            perf_preflight=json.loads(h.wsl("python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),
+                "probe-routed-tx-perf",timeout=10))
+        except (RuntimeError,subprocess.TimeoutExpired,ValueError):
+            perf_preflight={"status":"NOT_RUN_WSL_PERF_PREFLIGHT"}
+        save(out/"routed-tx-perf-preflight.json",perf_preflight)
+        if perf_preflight["status"]!="READY":
+            print("WBD_ROUTED_L4_NORMAL_UDP_DOWN_TX_PERF "+json.dumps(perf_preflight),flush=True)
+            return 2
     def path_cmd(action,*args):
         payload=h.wsl("python3",h.wpath(root/"tools/m0_w3_wsl_l4_path.py"),action,*args)
         return json.loads(payload) if payload.strip() else None
@@ -1298,6 +1427,17 @@ def windows():
                         # Both real apps share a bounded window including the
                         # full Windows receive tail (60s send + 12s tail).
                         deadline=row["start"]+90
+                        if ROUTED_L4_UDP_DOWN_PERF:
+                            owner=row["server_cpu_before"]
+                            time.sleep(max(0,row["start"]+15-time.monotonic()))
+                            if linux.poll() is None:
+                                try:
+                                    row["udp_tx_perf"]=json.loads(h.wsl("python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),
+                                        "record-routed-tx-perf",perf_preflight["path"],perf_preflight["sha256"],
+                                        str(owner["pid"]),str(owner["start_ticks"]),server_log,timeout=16))
+                                except (RuntimeError,subprocess.TimeoutExpired,ValueError):
+                                    row["udp_tx_perf"]={"status":"NOT_USABLE_OWNED_TX_PROFILE_HELPER"}
+                            else:row["udp_tx_perf"]={"status":"NOT_RUN_SENDER_ENDED"}
                         exited=all(child.wait(timeout=max(0,deadline-time.monotonic()))==0 for child in (linux,windows))
                         key,tx_log,rx_log="udp_down",ln,wl
                     else:
@@ -1305,6 +1445,8 @@ def windows():
                         key,tx_log,rx_log="udp_up",wl,ln
                     if not exited:raise RuntimeError("routed Normal UDP application exit failed")
                     row["business"]={key:json.loads(tx_log.read_text().splitlines()[-1])}
+                    if ROUTED_L4_UDP_DOWN_PERF:
+                        row["udp_tx_perf"]=routed_tx_perf_window(row["udp_tx_perf"],row["business"][key])
                     row["udp_receiver"]=json.loads(rx_log.read_text().splitlines()[-1])
                     row["peer_drain"]={"receipt_present":True,"source":"both_actual_UDP_process_exits"}
                 elif UDP_UP:
@@ -1655,6 +1797,12 @@ def windows():
                                     row["server_cpu_s_per_outer_gib"]=row["server_product_cpu_s"]/(row["outer_bytes"]/2**30)
                                     if row.get("product_cpu_s") is not None:row["combined_cpu_s_per_outer_gib"]=(row["server_product_cpu_s"]+row["product_cpu_s"])/(row["outer_bytes"]/2**30)
                     except Exception as e:row["validation_error"]=repr(e)
+                if ROUTED_L4_UDP_DOWN_PERF:
+                    perf_result=row.get("udp_tx_perf") or {"status":"NOT_RUN_BEFORE_BUSINESS"}
+                    if perf_result["status"]=="RECORDED" and row["status"]!="MEASURED_UDP_ACCOUNTED":
+                        perf_result={"status":"NOT_USABLE_ORIGINAL_BUSINESS_GUARD"}
+                    row["udp_tx_perf"]=perf_result
+                    save(d/"routed-tx-perf-result.json",perf_result)
                 save(d/"result.json",row);rows.append(row)
                 save(out/"direct-batch-summary.json",{"scene":SCENE,"order":order,"rows":rows})
                 print("H2615_DIRECT_CASE "+json.dumps({k:row.get(k) for k in ("arm","mode","rotation_required","status","aggregate_mbps","product_cpu_s_per_gib","product_cpu_s_per_outer_gib","outer_down_mbps","outer_up_mbps","error","task_error","validation_error","server_error","route_cleanup_error")}),flush=True)
@@ -1675,6 +1823,8 @@ def windows():
                 if ROUTED_L4_UDP_DOWN_CPU:
                     print("WBD_ROUTED_L4_NORMAL_UDP_DOWN_CPU_DIAG "+json.dumps(row.get("udp_down_cpu_diag") or
                         {"status":"NOT_MEASURED","validation_error":row.get("validation_error")}),flush=True)
+                if ROUTED_L4_UDP_DOWN_PERF:
+                    print("WBD_ROUTED_L4_NORMAL_UDP_DOWN_TX_PERF "+json.dumps(row["udp_tx_perf"]),flush=True)
                 if ROUTED_L4_OFF_GE0:
                     print("WBD_ROUTED_L4_NORMAL_OFF_GE0 "+json.dumps({k:row.get(k) for k in
                         (("status","direction","added_rtt_ms","loss_pct","netem_delta","effective_fec","l4_bulk_sender")
@@ -1697,7 +1847,8 @@ def windows():
         except subprocess.TimeoutExpired:guest.terminate();guest.wait(8)
         log.close()
     accepted_status="MEASURED_EXACT_MIXED" if ROUTED_L4_MIXED else "MEASURED_UDP_ACCOUNTED" if (UDP_UP or ROUTED_L4_UDP) else "MEASURED_EXACT"
-    return 0 if len(rows)==len(order) and all(x["status"]==accepted_status for x in rows) else 2
+    return 0 if len(rows)==len(order) and all(x["status"]==accepted_status and
+        (not ROUTED_L4_UDP_DOWN_PERF or x.get("udp_tx_perf",{}).get("status")=="RECORDED") for x in rows) else 2
 if __name__=="__main__":
     if sys.argv[1]=="peer":service(sys.argv[2],sys.argv[3])
     elif sys.argv[1]=="guest":guest()
