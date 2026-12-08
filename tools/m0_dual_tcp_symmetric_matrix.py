@@ -101,8 +101,8 @@ def main():
     game4_copy_arm=os.environ.get("DUAL_MATRIX_GAME4_COPY_ARM")=="1"
     game4_copy_both=os.environ.get("DUAL_MATRIX_GAME4_COPY_BOTH")=="1"
     paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
-    if game4_copy_both:assert game4_copy_trial and (mode,direction,loss,paced)==("game4fixed","up",10,25)
-    paced_direction="up" if game4_copy_both else "down"
+    if game4_copy_both:assert game4_copy_trial and (mode,loss,paced)==("game4fixed",10,25) and direction in ("up","down")
+    paced_direction=direction if game4_copy_both else "down"
     if paced:assert game4_copy_trial and paced==25 and direction==paced_direction
     game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
     game2_copy_both=os.environ.get("DUAL_MATRIX_GAME2_COPY_BOTH")=="1"
@@ -1010,7 +1010,7 @@ def main():
         h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**paced_summary,**({"bare_downlink":bare} if downlink_capacity else {})})
         if downlink_capacity:assert all(x["status"]=="MEASURED_EXACT" for x in bare),bare
         assert len(rows)==len(order) and all(r["status"]==("MEASURED_UDP_ACCOUNTED" if udp_only else "MEASURED_EXACT") for r in rows)
-        if game4_copy_both and not game4_copy_arm:assert paced_summary.get("paced_tcp_pair",{}).get("matched") is True,paced_summary
+        if game4_copy_both and (direction=="down" or not game4_copy_arm):assert paced_summary.get("paced_tcp_pair",{}).get("matched") is True,paced_summary
         if downlink_profile:assert all(r.get("profile_record_rc")==r.get("profile_report_rc")==r.get("profile_script_rc")==0 for r in rows),"native CPU profile incomplete"
     finally:
         for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)
