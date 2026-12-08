@@ -1106,7 +1106,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  # performs its ordinary first Disconnect / second Connect. The second
  # generation is separately proved by later CN Direct and Tunnel apps.
  app_runtime=["2",".09","220"] if p029b_b4 else ["2",".09","130"] if p029_gui_reconnect else []
- paired_initial_udp=routed_off or udp_game2_down_ge20
+ paired_initial_udp=routed_off or udp_game2_down_ge20 or game_repair_off_audit
  if paired_initial_udp:
   udp_pair_epoch=secrets.token_hex(12)
   app_runtime=["2",".09","0",udp_pair_epoch]
