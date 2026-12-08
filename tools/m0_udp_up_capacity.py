@@ -311,10 +311,10 @@ if __name__=="__main__":
     elif op in ("routed-sender","routed-receiver","routed-down-sender","routed-down-receiver"):
         local,remote,token,path,*offer=sys.argv[2:]
         down=op.startswith("routed-down-")
-        if offer not in ([],["100"]) or (down and offer):
-            raise ValueError("routed UDP offer must be default 400 or explicit 100 Mbps uplink")
+        if offer not in ([],["50"] if down else ["100"]):
+            raise ValueError("routed UDP offer must be default 400 or the scoped 50 down/100 up")
         result=routed_upload(op.rsplit("-",1)[-1],local,remote,token,
                              lambda:wait_routed_udp_gate(pathlib.Path(path)),
-                             rate_bps=100_000_000 if offer else ROUTED_RATE,down=down)
+                             rate_bps=int(offer[0])*1_000_000 if offer else ROUTED_RATE,down=down)
     else:raise ValueError(op)
     print(json.dumps(result),flush=True)

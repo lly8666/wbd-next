@@ -332,6 +332,8 @@ mixed_routed_ge20=mixed_game4_ge20 or mixed_game2_ge20
 udp_game2_ge20=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UDP_UP")=="1"
 udp_game4_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UDP_UP")=="1"
 udp_down_ge20=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UDP_DOWN")=="1"
+udp_down_offer=int(os.environ.get("WBD_WL_GAME4_UDP_DOWN_OFFER_MBPS","400")) if udp_down_ge20 else 400
+if udp_down_offer not in (50,400):raise RuntimeError("independent downlink UDP expects exactly 50 or 400 Mbps offered")
 udp_routed_ge20=udp_game2_ge20 or udp_game4_ge20 or udp_down_ge20
 if udp_down_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or routed_game4_up or
                       mixed_routed_ge20 or udp_game2_ge20 or udp_game4_ge20):
@@ -638,6 +640,7 @@ try:
  # per *actual* source port, before tuple/AEAD. No unfiltered RX fallback,
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
+ if udp_down_offer==50:server_rx_diag+=" WBD_SHARED_TUN_ROUTE_DIAG=1"
  game_copy_env=""
  game4_copy=game4_native_origin_tcp and os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1"
  if (game2_native_origin_tcp and os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1") or game4_copy:
@@ -2166,12 +2169,12 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     if udp_down_ge20:
      udp_stamp=udp_gate.with_suffix(".release-us")
      down_header_tool=out/"game4-udp-down-header-scope.py"
-     down_header_tool.write_text("import pathlib,re,subprocess,sys,time\n\ndef after_release(line,stamp_us):\n    m=re.match(r\"^(\\d+)\\.(\\d{6})\\s+IP \",line)\n    return bool(m and stamp_us is not None and int(m[1])*1_000_000+int(m[2])>=stamp_us)\n\ndef release(go,stamp):\n    temporary=go.with_suffix(\".pending\")\n    with temporary.open(\"x\",encoding=\"ascii\") as f:f.write(\"GE20_APPLIED\\n\")\n    if go.exists():raise RuntimeError(\"owned UDP gate already exists\")\n    temporary.replace(go)\n    # Round up on Linux AFTER the atomic publication. No pre-release header\n    # can satisfy the microsecond timestamp cutoff read by Linux tcpdump.\n    at=(time.time_ns()+999)//1000\n    with stamp.open(\"x\",encoding=\"ascii\") as f:f.write(str(at))\n    print(at,flush=True)\n\ndef capture(stamp,packet_filter):\n    child=subprocess.Popen([\"tcpdump\",\"-i\",\"eth0\",\"-Q\",\"out\",\"-n\",\"-p\",\"-s\",\"54\",\n         \"-tt\",\"-l\",packet_filter],stdout=subprocess.PIPE,text=True)\n    at=None\n    accepted=0\n    try:\n        for line in child.stdout:\n            if at is None and stamp.exists():\n                value=stamp.read_text(encoding=\"ascii\").strip()\n                if value:at=int(value)\n            if after_release(line,at):\n                print(line.rstrip(),flush=True)\n                accepted+=1\n                if accepted==8:return 0\n        return 1\n    finally:\n        if child.poll() is None:child.terminate()\n        child.wait()\n        child.stdout.close()\n\nif __name__==\"__main__\":\n    if sys.argv[1]==\"release\":release(pathlib.Path(sys.argv[2]),pathlib.Path(sys.argv[3]))\n    elif sys.argv[1]==\"capture\":sys.exit(capture(pathlib.Path(sys.argv[2]),sys.argv[3]))\n    else:raise RuntimeError(\"unexpected Linux UDP down header scope\")\n",encoding="ascii")
+     down_header_tool.write_text("import json,os,pathlib,re,subprocess,sys,time\n\ndef after_release(line,stamp_us):\n    m=re.match(r\"^(\\d+)\\.(\\d{6})\\s+IP \",line)\n    return bool(m and stamp_us is not None and int(m[1])*1_000_000+int(m[2])>=stamp_us)\n\ndef release(go,stamp):\n    temporary=go.with_suffix(\".pending\")\n    with temporary.open(\"x\",encoding=\"ascii\") as f:f.write(\"GE20_APPLIED\\n\")\n    if go.exists():raise RuntimeError(\"owned UDP gate already exists\")\n    temporary.replace(go)\n    # Round up on Linux AFTER the atomic publication. No pre-release header\n    # can satisfy the microsecond timestamp cutoff read by Linux tcpdump.\n    at=(time.time_ns()+999)//1000\n    with stamp.open(\"x\",encoding=\"ascii\") as f:f.write(str(at))\n    print(at,flush=True)\n\ndef capture(stamp,packet_filter):\n    child=subprocess.Popen([\"tcpdump\",\"-i\",\"eth0\",\"-Q\",\"out\",\"-n\",\"-p\",\"-s\",\"54\",\n         \"-tt\",\"-l\",packet_filter],stdout=subprocess.PIPE,text=True)\n    at=None\n    accepted=0\n    try:\n        for line in child.stdout:\n            if at is None and stamp.exists():\n                value=stamp.read_text(encoding=\"ascii\").strip()\n                if value:at=int(value)\n            if after_release(line,at):\n                print(line.rstrip(),flush=True)\n                accepted+=1\n                if accepted==8:return 0\n        return 1\n    finally:\n        if child.poll() is None:child.terminate()\n        child.wait()\n        child.stdout.close()\n\ndef cpu_snapshot(pid):\n    roles={\"wbd-v4-game-tx\":\"game_tx\",\"wbd-v4-shared-t\":\"shared_tun_reader\"}\n    task={}\n    for stat in pathlib.Path(f\"/proc/{pid}/task\").glob(\"*/stat\"):\n        try:head,tail=stat.read_text().rsplit(\")\",1)\n        except FileNotFoundError:continue\n        ident,comm=head.split(\"(\",1)\n        if comm not in roles:continue\n        fields=tail.split()\n        task.setdefault(roles[comm],[]).append(\n            {\"tid\":int(ident.strip()),\"user_ticks\":int(fields[11]),\"system_ticks\":int(fields[12])})\n    print(json.dumps({\"linux_server_pid\":pid,\"monotonic_ns\":time.monotonic_ns(),\n                      \"ticks_per_second\":os.sysconf(\"SC_CLK_TCK\"),\"tasks\":task}),flush=True)\n\nif __name__==\"__main__\":\n    if sys.argv[1]==\"release\":release(pathlib.Path(sys.argv[2]),pathlib.Path(sys.argv[3]))\n    elif sys.argv[1]==\"capture\":sys.exit(capture(pathlib.Path(sys.argv[2]),sys.argv[3]))\n    elif sys.argv[1]==\"cpu\":cpu_snapshot(int(sys.argv[2]))\n    else:raise RuntimeError(\"unexpected Linux UDP down header scope\")\n",encoding="ascii")
     udp_token=os.urandom(12).hex()
-    udp_offered_mbps=400 if (udp_game2_ge20 or udp_down_ge20) else int(os.environ.get("WBD_WL_GAME4_UDP_OFFER_MBPS","400"))
-    if udp_offered_mbps not in (100,400):raise RuntimeError("independent routed UDP expects exactly 100 or 400 Mbps offered")
+    udp_offered_mbps=udp_down_offer if udp_down_ge20 else 400 if udp_game2_ge20 else int(os.environ.get("WBD_WL_GAME4_UDP_OFFER_MBPS","400"))
+    if not udp_down_ge20 and udp_offered_mbps not in (100,400):raise RuntimeError("independent routed UDP expects exactly 100 or 400 Mbps offered")
     udp_rate=udp_offered_mbps*1_000_000
-    udp_offer_args=["100"] if udp_offered_mbps==100 else []
+    udp_offer_args=[] if udp_offered_mbps==400 else [str(udp_offered_mbps)]
     linux_cmd=server_cmd("python3","-u",unix(test_udp),"routed-down-sender" if udp_down_ge20 else "routed-receiver",linux_app4,"10.66.0.2",udp_token,unix(udp_gate),*udp_offer_args)
     win_cmd=[sys.executable,"-u",str(test_udp),"routed-down-receiver" if udp_down_ge20 else "routed-sender","10.66.0.2",linux_app4,udp_token,str(udp_gate),*udp_offer_args]
     lp=out/("linux-udp-"+udp_direction+"-app.log");wp=out/("windows-udp-"+udp_direction+"-app.log")
@@ -2251,6 +2254,10 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      if udp_gate:
       proof["udp_bulk_qdisc_before"]=json.loads(routed_root("snapshot"))
       if udp_down_ge20:
+       if udp_down_offer==50:
+        linux_server_pid=int((out/"linux-server.pid").read_text().strip())
+        proof["udp50_linux_cpu_envelope"]={"scope":"SAME_LINUX_SERVER_THREADS_BEFORE_GATE_TO_SENDER_AND_RECEIVER_EXIT_INCLUDES_TAIL",
+            "before":json.loads(wsl("python3","-u",unix(down_header_tool),"cpu",str(linux_server_pid)))}
        proof["udp_actual_release_linux_epoch_us"]=int(wsl("python3","-u",unix(down_header_tool),"release",unix(udp_gate),unix(udp_stamp)))
       else:
        with udp_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
@@ -2272,6 +2279,8 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       raise RuntimeError(f"{game_mode} bulk endpoint failed: windows="+wp.read_text(errors="replace")[-350:]+
                          " linux="+lp.read_text(errors="replace")[-350:])
      if udp_down_ge20:
+      if udp_down_offer==50:
+       proof["udp50_linux_cpu_envelope"]["after"]=json.loads(wsl("python3","-u",unix(down_header_tool),"cpu",str(linux_server_pid)))
       report["game4_udp_down_attempt"]={"status":"UNACCEPTED_ENDPOINT_RECEIPTS",
            "sender":json.loads(lp.read_text().splitlines()[-1]),"receiver":json.loads(wp.read_text().splitlines()[-1])}
      if paired_ge20 or mixed_gate:
@@ -2364,7 +2373,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     missing=[hi-lo-unique for lo,hi,unique in zip(bounds,bounds[1:],rx["rx_unique_by_seq_cohort"])]
     if min(missing)<0 or sum(missing)!=measured["missing"]:
      raise RuntimeError(f"routed {game_mode} UDP sequence cohorts do not match actual sends")
-    offer_min,offer_max=(95,101.25) if udp_offered_mbps==100 else (380,405)
+    offer_min,offer_max={50:(47.5,50.625),100:(95,101.25),400:(380,405)}[udp_offered_mbps]
     qualified=tx["offer_qualified"] and 59.5<=tx["elapsed_s"]<=61.5 and offer_min<=tx["offer_mbps"]<=offer_max
     report[game_mode+"_udp_"+udp_direction]={**measured,
        "status":"MEASURED_UDP_ACCOUNTED" if qualified else "MEASURED_UDP_BELOW_TARGET_OFFER",
