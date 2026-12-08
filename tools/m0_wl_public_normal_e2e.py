@@ -1985,7 +1985,7 @@ def serve():
   conn,peer=listener.accept()
   with conn:
    conn.settimeout(8)
-   if peer[0]!=remote:raise RuntimeError("unexpected TCP peer")
+   if peer[0]!=remote:raise RuntimeError(f"unexpected TCP peer actual={peer!r} expected_remote={remote!r}")
    expected=("WBD-TCP-NATIVE-"+remote+"-to-"+local).encode()
    data=b""
    while len(data)<len(expected):
@@ -2014,7 +2014,7 @@ while time.monotonic()<deadline:
     chunk=conn.recv(2048)
     if not chunk:break
     echoed+=chunk
-   if echoed!=marker:raise RuntimeError("TCP echo bytes mismatch")
+   if echoed!=marker:raise RuntimeError(f"TCP echo bytes mismatch dial_source={result['dial_source']!r} local={local!r} remote={remote!r}")
    result["client_echo"]=True
    break
  except (OSError,TimeoutError):
