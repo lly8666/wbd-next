@@ -177,6 +177,7 @@ ROUTED_L4_MIXED_DOWN=os.environ.get("WBD_W3_ROUTED_L4_MIXED_DOWN")=="1"
 ROUTED_L4_MIXED_UP=os.environ.get("WBD_W3_ROUTED_L4_MIXED_UP")=="1"
 ROUTED_L4_MIXED=ROUTED_L4_MIXED_DOWN or ROUTED_L4_MIXED_UP
 ROUTED_L4_MIXED_GE_FIRST=ROUTED_L4_MIXED_UP or os.environ.get("WBD_W3_ROUTED_L4_MIXED_GE_FIRST")=="1"
+ROUTED_L4_MIXED_LOW_GE=os.environ.get("WBD_W3_ROUTED_L4_MIXED_LOW_GE")=="1"
 UP_DEV="l4router0" if ROUTED_L4 else "ifbwlm0"
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
@@ -905,7 +906,7 @@ def read_normal_mixed(path):
     [receipt]=[json.loads(l.removeprefix(prefix)) for l in path.read_text(errors="replace").splitlines() if l.startswith(prefix)]
     return receipt
 
-def normal_mixed_account(w,l,locator,*,up=False):
+def normal_mixed_account(w,l,locator,*,up=False,loss=20):
     assert w["role"]=="client" and l["role"]=="server" and w["client_echo"]
     assert w["origin_case"]==l["origin_case"]==locator["token"]
     assert tuple(w["dial_peer"])==(TUNNEL,PORT) and w["dial_local"][0]==LEASE and l["accepted_peer"][0]=="192.0.2.1"
@@ -935,7 +936,7 @@ def normal_mixed_account(w,l,locator,*,up=False):
     drops=b["socket_drops"]
     assert (type(drops) is int and drops>=0) if up else drops is None
     assert b["sample_oneway_p99_ms"] is None and rx["steady_rx_bytes"]>0 and together>=10
-    return {"scope":"NORMAL_ROUTED_GE20_UP_TCP30_UDP20" if up else "NORMAL_ROUTED_GE20_DOWN_TCP30_UDP20","pre_shape_marker_rtt":"NOT_MEASURED",
+    return {"scope":f"NORMAL_ROUTED_GE{loss}_{'UP' if up else 'DOWN'}_TCP30_UDP20","pre_shape_marker_rtt":"NOT_MEASURED",
         "tcp_steady_mbps":summarize([rx],30)["rx_mbps"],"tcp_legacy_steady_max_rx_gap_s":rx["max_rx_gap_s"],
         "tcp_full_30s_max_no_rx_s":rx["mixed_tcp_max_no_rx_s"],
         **({} if up else {"same_windows_rx_seconds_of_15":together}),
@@ -951,7 +952,7 @@ def evaluate(row,peers,physical):
     if ROUTED_L4_MIXED:
         assert not peers
         w,l=row["mixed_apps"]["windows"],row["mixed_apps"]["linux"]
-        row["normal_routed_mix"]=normal_mixed_account(w,l,row["udp_locator"],up=ROUTED_L4_MIXED_UP)
+        row["normal_routed_mix"]=normal_mixed_account(w,l,row["udp_locator"],up=ROUTED_L4_MIXED_UP,loss=row["loss_pct"])
         if ROUTED_L4_MIXED_UP:row["server_copy_scope"]="WHOLE_ARM_REVERSE_CONTROL_NOT_UPLINK_PAYLOAD"
         if ROUTED_L4_MIXED_GE_FIRST:
             gate=row["mixed_ge_release_windows_unix"]
@@ -1128,10 +1129,12 @@ def windows():
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and not (ROTATION_STRESS or UDP_UP)
         assert WEAK_MATRIX and WEAK_LOSS==20 and MODE=="fixed" and SAT_DIRECTION=="down" and SECONDS==180
     if ROUTED_L4_MIXED_GE_FIRST:assert ROUTED_L4_MIXED
+    if ROUTED_L4_MIXED_LOW_GE:assert ROUTED_L4_MIXED_DOWN and ROUTED_L4_MIXED_GE_FIRST and not ROUTED_L4_MIXED_UP
     if ROUTED_L4_MIXED:
         assert ROUTED_L4_MIXED_UP!=ROUTED_L4_MIXED_DOWN
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
-        assert MODE=="fixed" and SAT_DIRECTION==("up" if ROUTED_L4_MIXED_UP else "down") and WEAK_MATRIX and WEAK_LOSS==20
+        assert MODE=="fixed" and SAT_DIRECTION==("up" if ROUTED_L4_MIXED_UP else "down") and WEAK_MATRIX
+        assert WEAK_LOSS in ((5,10) if ROUTED_L4_MIXED_LOW_GE else (20,))
         assert not (ROTATION_STRESS or UDP_UP or ROUTED_L4_UDP or ROUTED_L4_OFF_GE0 or ROUTED_L4_GAP_DIAG or WIN_ARCH_JOINT)
     if ROUTED_L4_UDP_DOWN_PERF:assert ROUTED_L4_UDP_DOWN_CPU and ROUTED_L4_UDP_DOWN
     if ROUTED_L4_UDP_DOWN_CPU:assert ROUTED_L4_UDP_DOWN
@@ -1359,7 +1362,8 @@ def windows():
                         udp_app=start_routed_udp_apps(h,root,d,udp_children,mixed=ROUTED_L4_MIXED)
                         row["udp_locator"]={"token":udp_app[1],"client":[LEASE,udp_app[2]],"origin":[TUNNEL,UDP_LOAD_PORT]}
                     shape_attempted=True
-                    row["netem_before"]=path_cmd("shape-ge0" if ROUTED_L4_OFF_GE0 else "shape",physical)
+                    shape_action="shape-ge0" if ROUTED_L4_OFF_GE0 else f"shape-ge{WEAK_LOSS}" if ROUTED_L4_MIXED_LOW_GE else "shape"
+                    row["netem_before"]=path_cmd(shape_action,physical)
                     if ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP or ROUTED_L4_MIXED:
                         row["routed_counter_clock"]={"windows_wall_unix":time.time(),"windows_monotonic_s":time.monotonic()}
                         args=["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
@@ -1409,6 +1413,7 @@ def windows():
                 if ROUTED_L4_MIXED:
                     gate,_,_,windows,linux,wl,ln=udp_app
                     if ROUTED_L4_MIXED_GE_FIRST:row["mixed_ge_release_windows_unix"]=time.time()
+                    # Private legacy app handshake; applied loss comes from the verified qdiscs above.
                     with gate.open("x",encoding="ascii") as go:go.write("GE20_APPLIED\n")
                     if ROUTED_L4_MIXED_UP:
                         row["mixed_app_completion_budget_s"]=65
@@ -1811,6 +1816,7 @@ def windows():
                     summary={"status":row["status"],"mix":row.get("normal_routed_mix"),
                         "qdisc":row.get("netem_observed_drop_pct"),"samples":row.get("routed_netem_samples")}
                     if ROUTED_L4_MIXED_UP:summary["copy_scope"]=row.get("server_copy_scope")
+                    if ROUTED_L4_MIXED_LOW_GE:summary["requested_ge_loss_pct"]=row["loss_pct"]
                     print("WBD_ROUTED_L4_NORMAL_MIXED_"+tag+" "+json.dumps(summary),flush=True)
                 if ROUTED_L4_UDP_UP:
                     print("WBD_ROUTED_L4_NORMAL_UDP_UP "+json.dumps({"status":row["status"],"rates":row.get("udp_up"),
