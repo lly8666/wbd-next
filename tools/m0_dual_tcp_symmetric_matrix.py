@@ -150,10 +150,12 @@ def main():
     game_copy_lanes=4 if game4_copy_trial else 2
     game_copy_off=game_copy_trial and (mode,direction,loss)==(("game4off","down",0) if game4_copy_trial else ("game2off","up",0))
     game_copy_primary_udp=os.environ.get("DUAL_MATRIX_GAME_COPY_PRIMARY_UDP")=="1"
+    game_copy_primary_udp_arm=os.environ.get("DUAL_MATRIX_GAME_COPY_PRIMARY_UDP_ARM")=="1"
+    if game_copy_primary_udp_arm:assert game_copy_primary_udp
     if game_copy_primary_udp:
         assert (loss,final_workload,UDP_RATE)==(20,"udp",400_000_000) and not (game_copy_ge_sweep or game_copy_reverse or game_copy_both or paced)
         assert (mode,direction,game2_copy_trial,game4_copy_trial) in (("game2fixed","up",True,False),("game4fixed","down",False,True))
-        assert not (game2_copy_arm or game4_copy_arm)
+        assert (game2_copy_arm,game4_copy_arm)==(game_copy_primary_udp_arm and game2_copy_trial,game_copy_primary_udp_arm and game4_copy_trial)
     elif game_copy_ge_sweep:
         assert (loss,game_copy_ge5,game_copy_ge20) in ((5,True,False),(20,False,True)) and (not paced or game_copy_ge5_matched)
         assert (mode,direction,game2_copy_trial,game4_copy_trial,game2_copy_both,game4_copy_both) in (
