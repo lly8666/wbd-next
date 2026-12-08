@@ -44,12 +44,12 @@ def snapshot():
                 item["dev"]=dev;rows[dev]=item
     return {"wall_unix":time.time(),"qdiscs":rows}
 
-def shape(host):
+def shape(host,loss_free=False):
+    impairment=("delay","200ms") if loss_free else ("delay","200ms","20ms","50%","distribution","paretonormal","loss","gemodel",str(h.ge_params(20.)["transition_good_bad_pct"])+"%","25%","90%","0.1%")
     for dev,src,dst,port in ((VETH,host,PEER,"dport"),("eth0",PEER,host,"sport")):
         h.root("tc","qdisc","replace","dev",dev,"root","handle","41:","prio","bands","2","priomap",*["0"]*16)
         h.root("tc","qdisc","add","dev",dev,"parent","41:2","handle","42:","netem",
-               "delay","200ms","20ms","50%","distribution","paretonormal","loss","gemodel",
-               str(h.ge_params(20.)["transition_good_bad_pct"])+"%","25%","90%","0.1%","limit",str(LIMIT))
+               *impairment,"limit",str(LIMIT))
         h.root("tc","filter","add","dev",dev,"parent","41:","protocol","ip","prio","5","u32",
                "match","ip","src",src+"/32","match","ip","dst",dst+"/32","match","ip","protocol","6","0xff",
                "match","ip",port,OUTER_PORT,"0xffff","flowid","41:2")
@@ -57,9 +57,13 @@ def shape(host):
     row["filters"]={dev:h.root("tc","-s","filter","show","dev",dev,"parent","41:").stdout for dev in QDEVS}
     for dev in QDEVS:
         options=row["qdiscs"][dev]["options"]
-        ge=options["loss-gemodel"]
-        assert options["limit"]==LIMIT and options["delay"]=={"delay":.2,"jitter":.02,"correlation":.5},(dev,options)
-        assert all(abs(ge[k]-v)<.000001 for k,v in {"p":.25*(.2-.001)/(.9-.2),"r":.25,"1-h":.9,"1-k":.001}.items()),(dev,ge)
+        if loss_free:
+            delay=options["delay"]
+            assert options["limit"]==LIMIT and delay["delay"]==.2 and delay.get("jitter",0)==0 and not any(k.startswith("loss") for k in options),(dev,options)
+        else:
+            ge=options["loss-gemodel"]
+            assert options["limit"]==LIMIT and options["delay"]=={"delay":.2,"jitter":.02,"correlation":.5},(dev,options)
+            assert all(abs(ge[k]-v)<.000001 for k,v in {"p":.25*(.2-.001)/(.9-.2),"r":.25,"1-h":.9,"1-k":.001}.items()),(dev,ge)
         assert "flowid 41:2" in row["filters"][dev],(dev,row["filters"][dev])
     return row
 
@@ -78,6 +82,7 @@ def teardown():
 if __name__=="__main__":
     action=sys.argv[1]
     if action=="shape":print(json.dumps(shape(sys.argv[2])))
+    elif action=="shape-ge0":print(json.dumps(shape(sys.argv[2],loss_free=True)))
     elif action=="snapshot":print(json.dumps(snapshot()))
     elif action=="clear":clear()
     elif action=="hold":
