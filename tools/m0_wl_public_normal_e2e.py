@@ -22,7 +22,8 @@ timed_rotation=os.environ.get("WBD_XDP_WINDOWS_ROTATION")=="1"
 game2_off_w1q=mode=="game2" and os.environ.get("WBD_WL_GAME2_W1Q_OFF")=="1"
 game2_manual_lease=game2_off_w1q or (mode=="game2-fec" and os.environ.get("WBD_WL_GAME2_FIXED6_MANUAL_LEASE")=="1")
 game2_native_origin_tcp=game2_manual_lease and (game2_off_w1q or os.environ.get("WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP")=="1")
-game4_native_origin_tcp=mode=="game4-fec" and not timed_rotation and os.environ.get("WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP")=="1"
+game4_off_w1q=mode=="game4" and os.environ.get("WBD_WL_GAME4_W1Q_OFF")=="1"
+game4_native_origin_tcp=not timed_rotation and (game4_off_w1q or (mode=="game4-fec" and os.environ.get("WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP")=="1"))
 native_game_origin_tcp=game2_native_origin_tcp or game4_native_origin_tcp
 rotation_report=None
 game_tcp_owned_routes=[]

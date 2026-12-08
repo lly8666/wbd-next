@@ -1771,7 +1771,7 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     let lanes=match configs(&cfg){Ok(v)=>v,Err(e)=>return e};
     let owner_scope=match std::env::var("WBD_M0_ARCH_WIN_GAME").ok().as_deref(){
         Some("w1q")=>Some((2,1)),Some("w1q-game4")=>Some((4,1)),
-        Some("w1q-off")=>Some((2,0)),_=>None,
+        Some("w1q-off")=>Some((2,0)),Some("w1q-game4-off")=>Some((4,0)),_=>None,
     };
     let cooperative=owner_scope.is_some();
     if owner_scope.is_some_and(|(n,fec)|!cfg!(feature="winxdp_native_trial")||lanes.len()!=n||cfg.fec!=fec){return INVALID}

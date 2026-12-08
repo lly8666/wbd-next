@@ -50,6 +50,7 @@ func(g *V4WindowsAuthenticatedGameGroup) nativeGameExpectedWorkersLocked()(uint3
  case "w1q":expectedLanes=2
  case "w1q-game4":expectedLanes=4
  case "w1q-off":expectedLanes,expectedFec=2,0
+ case "w1q-game4-off":expectedLanes,expectedFec=4,0
  default:return 2,nil
  }
  if len(g.members)!=expectedLanes||g.gameFec!=expectedFec{return 0,errV4WindowsOwner}

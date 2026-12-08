@@ -11,7 +11,7 @@ on:
 permissions: {contents: read, actions: read}
 jobs:
   game2-w1q:
-    if: ${{ (contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game2-w1q]') || contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && contains(github.event.head_commit.message, '[arch-win-only]') }}
+    if: ${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game2-w1q]') || contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && contains(github.event.head_commit.message, '[arch-win-only]') }}
     runs-on: windows-2025
     timeout-minutes: 42
     env:
@@ -22,11 +22,12 @@ jobs:
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
       WBD_XDP_WINDOWS_ROTATION: '0'
       WBD_WL_GAME2_W1Q_OFF: ${{ contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && '1' || '0' }}
+      WBD_WL_GAME4_W1Q_OFF: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') && '1' || '0' }}
       WBD_WL_GAME2_FIXED6_MANUAL_LEASE: '1'
       WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP: '1'
-      WBD_WL_PUBLIC_MODES: ${{ contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && 'game2' || (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && 'game4-fec' || 'game2-fec' }}
+      WBD_WL_PUBLIC_MODES: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') && 'game4' || contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && 'game2' || (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && 'game4-fec' || 'game2-fec' }}
       WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP: ${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && '1' || '0' }}
-      WBD_WL_V2_SCENARIO: ${{ contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && 'scenarios/m0-cosmetic-game2-loss0-60s.json' || (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && 'scenarios/plan027-b-game4-fec6-cold-minimum-1m-25ms-loss0-10s.json' || 'scenarios/plan027-b-game2-fec6-cold-minimum-1m-25ms-loss0-10s.json' }}
+      WBD_WL_V2_SCENARIO: ${{ contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') && 'scenarios/m0-cosmetic-game4-loss0-60s.json' || contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && 'scenarios/m0-cosmetic-game2-loss0-60s.json' || (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && 'scenarios/plan027-b-game4-fec6-cold-minimum-1m-25ms-loss0-10s.json' || 'scenarios/plan027-b-game2-fec6-cold-minimum-1m-25ms-loss0-10s.json' }}
       WBD_WL_GAME2_LINUX_COPY: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && '1' || '0' }}
       WBD_WL_GAME2_ROUTED_GE20: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]') && '1' || '0' }}
       WIN_PRODUCT_SOURCE: ${{ contains(github.event.head_commit.message, '[native-win-game2-copy]') && contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]') && '3a015f9133b80641c13d46c15152012f4b2cfc4c' || github.sha }}
@@ -318,20 +319,21 @@ jobs:
             $lanes=2
             $gameMode='game2'
             $w1qSelector='w1q'
-            $game2Off=$env:WBD_WL_GAME2_W1Q_OFF -eq '1'
+            $game4Off=$env:WBD_WL_GAME4_W1Q_OFF -eq '1'
+            $gameOff=$game4Off -or ($env:WBD_WL_GAME2_W1Q_OFF -eq '1')
             $profileTag='Fixed6'
             $wireFec=7
             $serverFec='fixed profile=6'
-            if($game2Off){
-              $w1qSelector='w1q-off'
-              $profileTag='OFF'
-              $wireFec=0
-              $serverFec='off profile=0'
-            }
-            if($env:WBD_WL_PUBLIC_MODES -eq 'game4-fec'){
+            if($env:WBD_WL_PUBLIC_MODES -in @('game4','game4-fec')){
               $lanes=4
               $gameMode='game4'
               $w1qSelector='w1q-game4'
+            }
+            if($gameOff){
+              $w1qSelector=if($game4Off){'w1q-game4-off'}else{'w1q-off'}
+              $profileTag='OFF'
+              $wireFec=0
+              $serverFec='off profile=0'
             }
             $results=Join-Path $PWD ('result/'+$gameMode+'-w1q')
             New-Item -ItemType Directory -Force $results | Out-Null
@@ -343,7 +345,7 @@ jobs:
               elseif(!$routed){$env:WBD_WL_GAME2_COPY_HOST_MAC=$hostMAC}
               $arms=@('w1q')
             }
-            if($game2Off){$arms=@('w1q')}
+            if($gameOff){$arms=@('w1q')}
             foreach($arm in $arms){
               Remove-Item Env:WBD_M0_ARCH_WIN_GAME -ErrorAction SilentlyContinue
               if($arm -eq 'w1q'){$env:WBD_M0_ARCH_WIN_GAME=$w1qSelector}
@@ -375,16 +377,16 @@ jobs:
                 $log -match 'WBD_WINDOWS_TIMER_ROTATION_DUE'){
                 throw "$gameMode $profileTag $arm identity/carrier/profile/traffic/Stop mismatch"
               }
-              if(($lanes -eq 4 -or $game2Off -or $routed) -and (
+              if(($lanes -eq 4 -or $gameOff -or $routed) -and (
                 $log -match 'WBD_WINDOWS_GAME_(LANE_REBUILD_DUE|SINGLE_LANE_READY|SLOT_PROMOTED)' -or
                 [regex]::Matches($log,'(?m)^M0_PLAN027_GAME_NATIVE_STOP_JOIN group=[1-9]\d* tx_finished=true rx_finished=true tx_rc=0 rx_rc=0\s*$').Count -ne 1)){
                 throw "$gameMode $profileTag scope requires no lane rebuild and one clean native Stop join"
               }
-              if($game2Off -and (
-                $log -notmatch '(?m)^WBD_WINDOWS_GAME_COLD_TLS_JOINED lanes=2 fec=0 ' -or
-                $log -notmatch '(?m)^WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE mode=\S+ lanes=2 fec=0 original_authenticated_game_owner=1\s*$' -or
+              if($gameOff -and (
+                $log -notmatch ('(?m)^WBD_WINDOWS_GAME_COLD_TLS_JOINED lanes={0} fec=0 ' -f $lanes) -or
+                $log -notmatch ('(?m)^WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE mode=\S+ lanes={0} fec=0 original_authenticated_game_owner=1\s*$' -f $lanes) -or
                 $server -match '(?m)^WBD_M0_ARCH_L4 ')){
-                throw 'Game2 W1Q OFF requires authenticated cold OFF, actual native OFF attach and the unchanged Linux RAW peer'
+                throw "$gameMode W1Q OFF requires authenticated cold OFF, actual native OFF attach and the unchanged Linux RAW peer"
               }
               if($arm -eq 'dual' -and [regex]::IsMatch($log,'(?m)^WBD_M0_ARCH_WIN_GAME_OWNER ')){throw 'dual control used W1Q'}
               if($arm -eq 'w1q' -and ($owner.Count -ne 1 -or $owner[0].Groups[1].Value -ne $owner[0].Groups[2].Value)){throw 'actual W1Q single Windows worker receipt missing'}
@@ -427,8 +429,9 @@ jobs:
                   $sink=if($bulkDirection -eq 'up'){$bulk.linux}else{$bulk.windows}
                   Write-Output "WIN_${gameTag}_FIXED6_W1Q_L4_$($bulkDirection.ToUpperInvariant()) rx_mbps=$($bulk.rx_mbps) bytes=$($sink.bulk.received) app_echo_rtt_ms=$($bulk.windows.marker_echo_rtt_ms) copy_scope=$($bulk.server_copy_scope) stop=PASS_BOTH_OWNED"
                 }
-              } elseif($game2Off) {
-                Write-Output "WIN_GAME2_OFF_W1Q_PASS source=$env:GITHUB_SHA linux=$env:LINUX_BINARY_SRC dll_sha256=$dll stop=PASS_BOTH_OWNED"
+              } elseif($gameOff) {
+                $gameTag=$gameMode.ToUpperInvariant()
+                Write-Output "WIN_${gameTag}_OFF_W1Q_PASS source=$env:GITHUB_SHA linux=$env:LINUX_BINARY_SRC dll_sha256=$dll stop=PASS_BOTH_OWNED"
               } else {
                 $gameTag=$gameMode.ToUpperInvariant()
                  Write-Output "WIN_${gameTag}_FIXED6_W1Q_AB_PASS arm=$arm source=$env:GITHUB_SHA dll_sha256=$dll stop=PASS_BOTH_OWNED"
@@ -449,7 +452,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: win-game${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && '4' || '2' }}-${{ contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && 'off' || 'fixed6' }}-${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && (contains(github.event.head_commit.message, '[native-win-game2-copy]') && (contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]') && 'w1q-l4-ge20-down' || contains(github.event.head_commit.message, '[native-win-game2-l4-up]') && 'w1q-l4-up' || contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && 'w1q-l4-down' || 'w1q-l4') || (contains(github.event.head_commit.message, '[native-win-game4-l4-up]') && 'w1q-l4-up' || contains(github.event.head_commit.message, '[native-win-game4-l4-down]') && 'w1q-l4-down' || 'w1q-l4')) || (contains(github.event.head_commit.message, '[native-win-game2-w1q-off]') && 'w1q' || 'w1q-ab') }}-${{ github.sha }}
+          name: win-game${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game4-w1q]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && '4' || '2' }}-${{ (contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game2-w1q-off]')) && 'off' || 'fixed6' }}-${{ (contains(github.event.head_commit.message, '[native-win-game2-copy]') || contains(github.event.head_commit.message, '[native-win-game4-copy]')) && (contains(github.event.head_commit.message, '[native-win-game2-copy]') && (contains(github.event.head_commit.message, '[native-win-game2-routed-ge20-down]') && 'w1q-l4-ge20-down' || contains(github.event.head_commit.message, '[native-win-game2-l4-up]') && 'w1q-l4-up' || contains(github.event.head_commit.message, '[native-win-game2-l4-down]') && 'w1q-l4-down' || 'w1q-l4') || (contains(github.event.head_commit.message, '[native-win-game4-l4-up]') && 'w1q-l4-up' || contains(github.event.head_commit.message, '[native-win-game4-l4-down]') && 'w1q-l4-down' || 'w1q-l4')) || ((contains(github.event.head_commit.message, '[native-win-game4-w1q-off]') || contains(github.event.head_commit.message, '[native-win-game2-w1q-off]')) && 'w1q' || 'w1q-ab') }}-${{ github.sha }}
           path: |
             result/game2-w1q/
             result/game4-w1q/
