@@ -114,11 +114,11 @@ def main():
         assert game4_copy_trial and ((game_copy_off and not game4_copy_both and not paced) or (paced==25 and (direction,loss)==(paced_direction,10)))
     if game2_copy_both or game2_copy_arm:
         assert game_copy_trial and not game4_copy_trial
-        assert (game_copy_off and game2_copy_arm and not game2_copy_both) or (direction,loss)==(("up",10) if game2_copy_both and game2_copy_arm else ("down",10))
+        assert (game_copy_off and game2_copy_arm and not game2_copy_both) or (loss==10 and (direction=="down" or (game2_copy_both and direction=="up")))
     if game_copy_trial:
         expected_arch="aarch64" if game2_copy_arm or game4_copy_arm else "x86_64"
         assert platform and os.uname().machine==expected_arch and (mode==f"game{game_copy_lanes}fixed" or game_copy_off) and final_workload=="mixed"
-        assert game_copy_off or (direction,loss) in ((("up",10),("down",10)) if game4_copy_trial or game2_copy_arm else (("up",0),("down",10)))
+        assert game_copy_off or (direction,loss) in ((("up",10),("down",10)) if game4_copy_trial or game2_copy_arm or game2_copy_both else (("up",0),("down",10)))
     final_udp_owner_diag=os.environ.get("DUAL_MATRIX_FINAL_UDP_OWNER_DIAG")=="1"
     final_udp=final_workload in ("udp","mixed")
     game_tx_steady=os.environ.get("DUAL_MATRIX_GAME_TX_STEADY")=="1"
