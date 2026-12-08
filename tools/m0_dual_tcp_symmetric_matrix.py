@@ -99,12 +99,12 @@ def main():
     final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
     game4_copy_trial=os.environ.get("DUAL_MATRIX_GAME4_COPY_AB")=="1"
     paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
-    if paced:assert game4_copy_trial and paced==35
+    if paced:assert game4_copy_trial and paced==35 and direction=="down"
     game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
     game_copy_lanes=4 if game4_copy_trial else 2
     if game_copy_trial:
         assert platform and os.uname().machine=="x86_64" and mode==f"game{game_copy_lanes}fixed" and final_workload=="mixed"
-        assert (direction,loss) in ((("down",10),) if game4_copy_trial else (("up",0),("down",10)))
+        assert (direction,loss) in ((("up",10),("down",10)) if game4_copy_trial else (("up",0),("down",10)))
     final_udp_owner_diag=os.environ.get("DUAL_MATRIX_FINAL_UDP_OWNER_DIAG")=="1"
     final_udp=final_workload in ("udp","mixed")
     game_tx_steady=os.environ.get("DUAL_MATRIX_GAME_TX_STEADY")=="1"
