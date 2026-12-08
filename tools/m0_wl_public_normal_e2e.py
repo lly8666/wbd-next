@@ -337,7 +337,7 @@ if udp_game4_ge20 and (not routed_game4 or routed_game2 or routed_off or paired_
 if mixed_routed_ge20 and (routed_off or paired_ge20 or udp_routed_ge20 or mixed_game4_ge20==mixed_game2_ge20 or
                           mixed_game4_ge20!=routed_game4 or mixed_game2_ge20!=routed_game2 or
                           (routed_game2_up and not mixed_game2_ge20)):
- raise RuntimeError("mixed requires one routed Fixed6 GE20 Game2 up/down or Game4 downlink arm")
+ raise RuntimeError("mixed requires one routed Fixed6 GE20 Game2 or Game4 up/down arm")
 routed_owner=routed_topology=None
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
@@ -517,7 +517,8 @@ try:
  report["linux_server_sha256"]=hashlib.sha256((root/"linux-product"/"wbd-v4-server").read_bytes()).hexdigest()
  if routed_game2_up and (not routed_game2 or routed_off or routed_game4 or paired_ge20):
   raise RuntimeError("exclusive routed Game2 Fixed6 GE20 uplink required")
- if routed_game4_up and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or udp_game4_ge20 or mixed_routed_ge20):
+ if routed_game4_up and (not routed_game4 or routed_game2 or routed_off or paired_ge20 or udp_game4_ge20 or
+                         (mixed_routed_ge20 and not mixed_game4_ge20)):
   raise RuntimeError("exclusive routed Game4 Fixed6 GE20 TCP uplink required")
  if paired_ge20 and (routed_off or routed_game2==routed_game4):
   raise RuntimeError("one member of the routed Fixed6 Game2/Game4 pair required")
@@ -2235,7 +2236,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      if mixed_gate and bulk_dir=="up":
       # Windows TCP can close before the Linux UDP receive tail expires.
       # Keep the two children under one gate-owned bound, not a 5s Linux wait.
-      print("GAME2_MIXED_UP_DRAIN_BOUND wall_cap_s=65 tcp_offer_s=30 udp_offer_s=20 linux_udp_tail_s=12",flush=True)
+      print(f"{game_mode.upper()}_MIXED_UP_DRAIN_BOUND wall_cap_s=65 tcp_offer_s=30 udp_offer_s=20 linux_udp_tail_s=12",flush=True)
       drain_deadline=time.monotonic()+65
       failed=wt.wait(timeout=65)!=0 or lt.wait(timeout=max(.1,drain_deadline-time.monotonic()))!=0
      else:
