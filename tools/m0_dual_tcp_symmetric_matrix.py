@@ -101,24 +101,34 @@ def main():
     game4_copy_arm=os.environ.get("DUAL_MATRIX_GAME4_COPY_ARM")=="1"
     game4_copy_both=os.environ.get("DUAL_MATRIX_GAME4_COPY_BOTH")=="1"
     paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
-    if game4_copy_both:assert game4_copy_trial and (mode,loss,paced)==("game4fixed",10,25) and direction in ("up","down")
+    game_copy_ge20=os.environ.get("DUAL_MATRIX_GAME_COPY_GE20")=="1"
+    if game4_copy_both and not game_copy_ge20:assert game4_copy_trial and (mode,loss,paced)==("game4fixed",10,25) and direction in ("up","down")
     paced_direction=direction if game4_copy_both else "down"
     if paced:assert game4_copy_trial and paced==25 and direction==paced_direction
-    game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
+    game2_copy_trial=os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
+    game_copy_trial=game4_copy_trial or game2_copy_trial
     game2_copy_both=os.environ.get("DUAL_MATRIX_GAME2_COPY_BOTH")=="1"
     game_copy_both=game2_copy_both or game4_copy_both
     game2_copy_arm=os.environ.get("DUAL_MATRIX_GAME2_COPY_ARM")=="1"
     game_copy_lanes=4 if game4_copy_trial else 2
     game_copy_off=game_copy_trial and (mode,direction,loss)==(("game4off","down",0) if game4_copy_trial else ("game2off","up",0))
-    if game4_copy_arm:
-        assert game4_copy_trial and ((game_copy_off and not game4_copy_both and not paced) or (paced==25 and (direction,loss)==(paced_direction,10)))
-    if game2_copy_both or game2_copy_arm:
-        assert game_copy_trial and not game4_copy_trial
-        assert (game_copy_off and game2_copy_arm and not game2_copy_both) or (loss==10 and (direction=="down" or (game2_copy_both and direction=="up")))
+    if game_copy_ge20:
+        assert loss==20 and not paced
+        assert (mode,direction,game2_copy_trial,game4_copy_trial,game2_copy_both,game4_copy_both) in (
+            ("game2fixed","up",True,False,True,False),
+            ("game4fixed","down",False,True,False,True),
+        )
+        assert not (game2_copy_arm if game4_copy_trial else game4_copy_arm)
+    else:
+        if game4_copy_arm:
+            assert game4_copy_trial and ((game_copy_off and not game4_copy_both and not paced) or (paced==25 and (direction,loss)==(paced_direction,10)))
+        if game2_copy_both or game2_copy_arm:
+            assert game_copy_trial and not game4_copy_trial
+            assert (game_copy_off and game2_copy_arm and not game2_copy_both) or (loss==10 and (direction=="down" or (game2_copy_both and direction=="up")))
     if game_copy_trial:
         expected_arch="aarch64" if game2_copy_arm or game4_copy_arm else "x86_64"
         assert platform and os.uname().machine==expected_arch and (mode==f"game{game_copy_lanes}fixed" or game_copy_off) and final_workload=="mixed"
-        assert game_copy_off or (direction,loss) in ((("up",10),("down",10)) if game4_copy_trial or game2_copy_arm or game2_copy_both else (("up",0),("down",10)))
+        assert game_copy_ge20 or game_copy_off or (direction,loss) in ((("up",10),("down",10)) if game4_copy_trial or game2_copy_arm or game2_copy_both else (("up",0),("down",10)))
     final_udp_owner_diag=os.environ.get("DUAL_MATRIX_FINAL_UDP_OWNER_DIAG")=="1"
     final_udp=final_workload in ("udp","mixed")
     game_tx_steady=os.environ.get("DUAL_MATRIX_GAME_TX_STEADY")=="1"
@@ -1010,7 +1020,7 @@ def main():
         h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**paced_summary,**({"bare_downlink":bare} if downlink_capacity else {})})
         if downlink_capacity:assert all(x["status"]=="MEASURED_EXACT" for x in bare),bare
         assert len(rows)==len(order) and all(r["status"]==("MEASURED_UDP_ACCOUNTED" if udp_only else "MEASURED_EXACT") for r in rows)
-        if game4_copy_both and (direction=="down" or not game4_copy_arm):assert paced_summary.get("paced_tcp_pair",{}).get("matched") is True,paced_summary
+        if game4_copy_both and not game_copy_ge20 and (direction=="down" or not game4_copy_arm):assert paced_summary.get("paced_tcp_pair",{}).get("matched") is True,paced_summary
         if downlink_profile:assert all(r.get("profile_record_rc")==r.get("profile_report_rc")==r.get("profile_script_rc")==0 for r in rows),"native CPU profile incomplete"
     finally:
         for name in ("route-key.hex","users.json","key.pem","cert.pem"):(o/name).unlink(missing_ok=True)
