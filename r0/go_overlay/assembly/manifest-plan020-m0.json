@@ -1702,7 +1702,7 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_game_native_io.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_game_native_io.go",
-      "result_blob": "0e38810cc658770d44725d5836fb89ceb77e1ecc"
+      "result_blob": "a33c9d1813381c574302fc486e8aa11ed36314c0"
     },
     {
       "kind": "create",

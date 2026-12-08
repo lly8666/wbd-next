@@ -41,16 +41,18 @@ type v4WindowsGameNativeIOV5 struct{
  Split v4WindowsColdSplitWireV1
  StartupPaddingMode uint32 // off=0, tls=1, flows=2
 }
-// Called under g.mu: exactly one physical worker is expected only for the
-// explicit Game2 or Game4 maximum FEC opt-in on its authenticated group.
+// Called under g.mu: each one-worker opt-in names an exact authenticated
+// lane count and GameFec mode. The default remains two workers.
 func(g *V4WindowsAuthenticatedGameGroup) nativeGameExpectedWorkersLocked()(uint32,error){
  var expectedLanes int
+ expectedFec:=uint8(7)
  switch os.Getenv("WBD_M0_ARCH_WIN_GAME"){
  case "w1q":expectedLanes=2
  case "w1q-game4":expectedLanes=4
+ case "w1q-off":expectedLanes,expectedFec=2,0
  default:return 2,nil
  }
- if len(g.members)!=expectedLanes||g.gameFec!=7{return 0,errV4WindowsOwner}
+ if len(g.members)!=expectedLanes||g.gameFec!=expectedFec{return 0,errV4WindowsOwner}
  return 1,nil
 }
 
