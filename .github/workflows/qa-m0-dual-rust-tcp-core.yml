@@ -443,6 +443,7 @@ jobs:
       WBD_W2_REAL_IP_SMOKE: '1'
       WBD_W3_ROUTED_L4: ${{ contains(github.event.head_commit.message, '[w3-win-ge20-l4-up]') && '1' || '0' }}
       WBD_W3_ROUTED_L4_POSTREADY_ISOLATION: ${{ contains(github.event.head_commit.message, '[w3-win-ge20-l4-postready-fixed]') && '1' || '0' }}
+      WBD_W3_ROUTED_L4_GAP_DIAG: ${{ (contains(github.event.head_commit.message, '[w3-win-ge20-l4-up]') && contains(github.event.head_commit.message, '[w3-win-ge20-l4-down]') && contains(github.event.head_commit.message, '[w3-win-ge20-l4-gap]')) && '1' || '0' }}
       WBD_W3_ARCH_JOINT_CLEAN_UP: ${{ contains(github.event.head_commit.message, '[w3-win-l4-clean-up]') && '1' || '0' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -861,12 +862,13 @@ jobs:
               }
             }
             & python -u tools/m0_w2_direct_batch.py windows
-            if($LASTEXITCODE -ne 0){throw 'pressure case failed'}
-            if($routed){
+            $pressureExit=$LASTEXITCODE
+            if($routed -and ($pressureExit -eq 0 -or $env:WBD_W3_ROUTED_L4_GAP_DIAG -eq '1')){
               $left=@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Where-Object {$_.DestinationPrefix -eq "$serverIP/32"})
               if($left.Count -ne 0){throw 'routed product /32 remains after owned Stop'}
               Write-Output "WBD_ROUTED_L4_SERVER_ESCAPE_REMOVED peer=$serverIP"
             }
+            if($pressureExit -ne 0){throw "pressure case failed (exit $pressureExit)"}
           } finally {
             if($routedOwned){Remove-NetRoute -DestinationPrefix $bootstrapPrefix -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore -Confirm:$false}
             if($neighbor){& netsh.exe interface ipv4 delete neighbors "interface=$($nic[0].InterfaceIndex)" "address=$guestIP" "store=active" | Out-Null}

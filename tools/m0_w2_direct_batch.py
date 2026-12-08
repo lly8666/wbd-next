@@ -4,10 +4,28 @@ Per job sequential arms, independent workload jobs, explicit partial receipts.
 """
 import concurrent.futures as cf
 import hashlib, json, os, pathlib, re, shutil, signal, socket, socketserver, struct, subprocess, sys, threading, time
+def observe_routed_l4(seconds):
+    # Scoped netem statistics only, not a network capture. Stdin stops this WSL child.
+    import select
+    from m0_w3_wsl_l4_path import QDEVS, snapshot
+    until=time.monotonic()+seconds
+    while (tick:=time.monotonic())<until:
+        sample=snapshot()
+        print(json.dumps({"wall_unix":sample["wall_unix"],"qdiscs":{
+            dev:{k:sample["qdiscs"][dev][k] for k in ("packets","drops","backlog","qlen")}
+            for dev in QDEVS}}),flush=True)
+        if select.select([0],[],[],max(0,1-(time.monotonic()-tick)))[0]:
+            break
+
+if __name__=="__main__" and sys.argv[1:2]==["observe-routed-l4"]:
+    observe_routed_l4(int(sys.argv[2]))
+    sys.exit(0)
+
 from m0_winxdp_pressure_tcp import exchange, active, summarize
 SCENE=os.environ["WBD_DIRECT_BATCH"]
 ROUTED_L4=os.environ.get("WBD_W3_ROUTED_L4")=="1"
 ROUTED_L4_POSTREADY_ISOLATION=os.environ.get("WBD_W3_ROUTED_L4_POSTREADY_ISOLATION")=="1"
+ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
 UP_DEV="l4router0" if ROUTED_L4 else "ifbwlm0"
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
@@ -530,8 +548,8 @@ def exact_long(row,peer):
     return row["end"]=="eof" and len(peer)==len(row["flows"]) and all(
         a["sent"]==b["received"] and a["received"]==b["sent"] and a["tx_sha256"]==b["rx_sha256"] and a["rx_sha256"]==b["tx_sha256"] and b["rx_end"]=="eof" and not b["errors"]
         for a,b in zip(row["flows"],sorted(peer,key=lambda x:x["index"])))
-def verify_l4_uplink(row,windows,linux):
-    assert row["direction"]=="up" and row["streams"]==1 and row["rate_mbps"]==0
+def verify_l4_transfer(row,windows,linux,expected_direction):
+    assert expected_direction in ("up","down") and row["direction"]==expected_direction and row["streams"]==1 and row["rate_mbps"]==0
     assert row["l4_before_load"] and "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1" in windows
     assert all(m in windows for m in ("WBD_XDP_TX_READY","WBD_XDP_RX_READY","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP"))
     marks=row["server"]["joint_xsk_receipt"]
@@ -546,6 +564,22 @@ def verify_l4_uplink(row,windows,linux):
     if MODE=="fixed":
         row["p2"]={role:[l for l in data.splitlines() if "WBD_FEC_MAX_PIPELINE_" in l and "depth=2 " in l] for role,data in (("windows",windows),("linux",linux))}
         assert all(any("START" in l for l in lines) and any("STOP" in l for l in lines) for lines in row["p2"].values()),row["p2"]
+    if expected_direction=="down":
+        # The Linux origin sends the crossed app bytes; prove its actual M4 data copied into L4.
+        copy=re.search(r"^WBD_M0_TCP_M4_CLOCK copied=([1-9]\d*)\b",linux,re.M)
+        assert copy,"Linux bulk sender M4 COPY receipt missing"
+        row["l4_bulk_sender"]={"role":"linux-server","m4_data_copied":int(copy[1])}
+
+def routed_l4_down_perf(row,path):
+    flow=row["business"]["long"]["flows"][0]
+    start=flow["window_start_unix"];end=start+flow["window_seconds"]
+    ticks=[json.loads(line)["wall_unix"] for line in path.read_text().splitlines()]
+    assert ticks and ticks[0]<=start+2 and ticks[-1]>=end-2,"netem observation did not bracket the TCP window"
+    gap=flow["max_rx_gap_s"]
+    return {"performance":"HOLD_DIAGNOSTIC_ONLY","original_gap_reproduced":gap>=56,
+            "max_rx_gap_s":gap,"steady_rx_mbps":row["business"]["long"]["rx_mbps"],
+            "window_start_unix":start,"window_end_unix":end,"netem_samples":len(ticks),
+            "max_netem_sample_spacing_s":max(b-a for a,b in zip(ticks,ticks[1:]))}
 
 def evaluate(row,peers,physical):
     arm=row["arm"];data=row.get("business",{})
@@ -702,6 +736,9 @@ def windows():
     if DIRECTION_PLACEMENT:assert DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and not WEAK_MATRIX and not ROTATION_STRESS
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
+    if ROUTED_L4_GAP_DIAG:
+        assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and not (ROTATION_STRESS or UDP_UP)
+        assert WEAK_MATRIX and WEAK_LOSS==20 and MODE=="fixed" and SAT_DIRECTION=="down" and SECONDS==180
     if ROUTED_L4:
         h.PEER=os.environ["WBD_W3_ROUTED_PEER"]
         assert not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC"),"routed fixture cannot use the on-link MAC override"
@@ -758,7 +795,7 @@ def windows():
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
             if ROUTED_L4:row.update(windows_arch="w1q",server_carrier="l4-copy",scope="same Windows runner to routed WSL2 server; post-READY; nominal +400ms")
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
-            p=None;f=None;sampler=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
+            p=None;f=None;sampler=None;netem_observer=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             if DIRECTION_BOUNDARY:row["added_rtt_ms"]=DIRECTION_CASES[i][1]
             if WIN_ARCH_JOINT:row["server_carrier"]="l4" if JOINT_XSK[i] else "raw"
@@ -896,6 +933,12 @@ def windows():
                 if ROUTED_L4:
                     shape_attempted=True
                     row["netem_before"]=path_cmd("shape",physical)
+                    if ROUTED_L4_GAP_DIAG:
+                        row["routed_counter_clock"]={"windows_wall_unix":time.time(),"windows_monotonic_s":time.monotonic()}
+                        with (d/"routed-netem-1hz.jsonl").open("wb") as counter_log:
+                            netem_observer=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
+                                h.wpath(root/"tools/m0_w2_direct_batch.py"),"observe-routed-l4",str(row["seconds"]+80)],
+                                stdin=subprocess.PIPE,stdout=counter_log)
                 elif SATURATE:
                     shape_attempted=True
                     row["shape"]={"delay_ms":0,"loss_pct":0} if unshaped else h.guest_shape(d/"netem",200)
@@ -1024,6 +1067,13 @@ def windows():
                         if not row["peer_drain"]["receipt_present"]:row["peer_drain_error"]="origin exchange receipt missing"
                     except Exception as e:row["peer_drain_error"]=repr(e)
                     row["peer_drain_seconds"]=time.monotonic()-t
+                if netem_observer is not None:
+                    try:
+                        netem_observer.communicate(b"\n",timeout=4)
+                        if netem_observer.returncode:row["netem_observer_error"]="observer exit "+str(netem_observer.returncode)
+                    except subprocess.TimeoutExpired:
+                        netem_observer.kill();netem_observer.communicate()
+                        row["netem_observer_error"]="observer did not stop on stdin"
                 if shape_attempted and not COLD_STOP and not unshaped:
                     try:
                         if ROUTED_L4:path_cmd("clear")
@@ -1192,10 +1242,16 @@ def windows():
                             assert set(row["fixed_grade_readback"])=={grade},row["fixed_grade_readback"]
                             assert set(row["server"]["fixed_grade_readback"])=={grade},row["server"]["fixed_grade_readback"]
                         if ROUTED_L4 or WIN_ARCH_JOINT_CLEAN_UP:
-                            verify_l4_uplink(row,s,(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace"))
+                            verify_l4_transfer(row,s,(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace"),
+                                "up" if WIN_ARCH_JOINT_CLEAN_UP else SAT_DIRECTION)
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
-                        if good and path and not any(k.endswith("error") for k in row):row["status"]="MEASURED_UDP_ACCOUNTED" if UDP_UP else "MEASURED_EXACT"
+                        if good and path and not any(k.endswith("error") for k in row):
+                            if ROUTED_L4_GAP_DIAG:
+                                row["routed_down_perf"]=routed_l4_down_perf(row,d/"routed-netem-1hz.jsonl")
+                            if row.get("routed_down_perf",{}).get("original_gap_reproduced"):
+                                row["status"]="MEASURED_EXACT_PERF_HOLD"
+                            else:row["status"]="MEASURED_UDP_ACCOUNTED" if UDP_UP else "MEASURED_EXACT"
                         if UDP_UP and row.get("udp_up"):
                             delivered=row["udp_up"]["received"]*UDP_SIZE
                             row[row["direction"]+"_mbps"]=row["udp_up"]["delivered_mbps"]
@@ -1245,6 +1301,10 @@ def windows():
                 save(d/"result.json",row);rows.append(row)
                 save(out/"direct-batch-summary.json",{"scene":SCENE,"order":order,"rows":rows})
                 print("H2615_DIRECT_CASE "+json.dumps({k:row.get(k) for k in ("arm","mode","rotation_required","status","aggregate_mbps","product_cpu_s_per_gib","product_cpu_s_per_outer_gib","outer_down_mbps","outer_up_mbps","error","task_error","validation_error","server_error","route_cleanup_error")}),flush=True)
+                if ROUTED_L4_GAP_DIAG:
+                    print("WBD_ROUTED_L4_DOWN_DIAG "+json.dumps(row.get("routed_down_perf") or
+                        {"performance":"HOLD","netem_observer_error":row.get("netem_observer_error"),
+                         "validation_error":row.get("validation_error")}),flush=True)
                 if WIN_ARCH_JOINT_CREDIT:
                     print("H2813_L4_CREDIT "+json.dumps({"case":i,"credit":row["server_xsk_credit"],
                         "status":row["status"],"mbps":row.get("aggregate_mbps"),"windows_cpu_s_gib":row.get("product_cpu_s_per_gib"),
