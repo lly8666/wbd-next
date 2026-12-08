@@ -671,6 +671,31 @@ def probe_phases(tcp,udp,origin,direction):
     return {"scope":"relative to same-arm idle median; no absolute cross-OS one-way latency claim","bulk_direction":direction,
             "sender_wall_drift_s":udp["probe_clock_drift_s"],"origin_wall_drift_s":origin["probe_clock_drift_s"],
             "phases":rows}
+def routed_l4_ready_failure(h,d,peer,rc):
+    log=(d/"client.log").read_text(errors="replace")
+    markers=("WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION","WBD_M0_ARCH_WIN_OWNER",
+             "WBD_WINDOWS_NATIVE_STARTUP_READY","WBD_WINDOWS_INNER_OS_MTU_APPLIED_V1",
+             "WBD_WINDOWS_OS_APPLIED","WBD_WINDOWS_CLIENT_READY")
+    result={"process_exit_code":rc,"receipts":{marker:marker in log for marker in markers}}
+    try:
+        j=h.read(d/"owned-wal.json.n4-owned-wal")["data"]
+        result["wal"]={"phase":j["phase"],"stages":[{"name":r["name"],"state":r["state"]} for r in j["records"]]}
+    except FileNotFoundError:
+        result["wal"]={"phase":"not_present"}
+    except (OSError,ValueError,KeyError,TypeError) as e:
+        result["wal"]={"read_error":type(e).__name__}
+    try:
+        result["live_win32"]=json.loads(h.ps(
+            "$tun='WBDH2442'; function ReadyRoute($dst) { Find-NetRoute -RemoteIPAddress $dst -ErrorAction SilentlyContinue | Where-Object {$_.DestinationPrefix} | Select-Object -First 1 InterfaceIndex,InterfaceAlias,DestinationPrefix,NextHop }; "
+            "@{underlay=@(ReadyRoute '"+peer+"'); business=@(ReadyRoute '"+TUNNEL+"'); "
+            "mtu=@(Get-NetIPInterface -InterfaceAlias $tun -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object InterfaceIndex,NlMtuBytes); "
+            "lease=@(Get-NetIPAddress -InterfaceAlias $tun -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object IPAddress,PrefixLength); "
+            "dns=@(Get-DnsClientServerAddress -InterfaceAlias $tun -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object ServerAddresses)} | ConvertTo-Json -Depth 5 -Compress"
+        ))
+    except (RuntimeError,subprocess.TimeoutExpired,ValueError) as e:
+        result["live_win32"]={"read_error":type(e).__name__}
+    return result
+
 def windows():
     if DIRECTION_PLACEMENT:assert DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and not WEAK_MATRIX and not ROTATION_STRESS
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
@@ -827,7 +852,12 @@ def windows():
                     sampler=threading.Thread(target=h.sample_windows_original_process,args=(p,d/"windows-cpu.jsonl",event),daemon=True);sampler.start()
                     limit=time.monotonic()+55
                     while "WBD_WINDOWS_CLIENT_READY" not in (d/"client.log").read_text(errors="replace"):
-                        if p.poll() is not None or time.monotonic()>limit:raise RuntimeError("product READY absent")
+                        rc=p.poll()
+                        if rc is not None or time.monotonic()>limit:
+                            if ROUTED_L4:
+                                row["routed_ready_failure"]=routed_l4_ready_failure(h,d,peer,rc)
+                                print("WBD_ROUTED_L4_READY_FAILURE "+json.dumps(row["routed_ready_failure"]),flush=True)
+                            raise RuntimeError("product READY absent")
                         time.sleep(.2)
                     h.check_underlay(d,idx)
                     if ROUTED_L4:
