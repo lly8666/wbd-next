@@ -1,4 +1,5 @@
 """Fixture-only one-way UDP offered-load probe in either direction. No echo, TCP or product changes."""
+from array import array
 import json, os, pathlib, socket, struct, sys, time
 
 SIZE=1200
@@ -27,7 +28,7 @@ def send(host,local):
         s.connect((host,PORT))
         return send_connected(s,host)
 
-def send_connected(s,host,*,seconds=None,rate_bps=None):
+def send_connected(s,host,*,seconds=None,rate_bps=None,second_bins=False):
         mixed=seconds is not None
         if not mixed:await_load_gate()
         seconds=SECONDS if seconds is None else seconds
@@ -39,7 +40,9 @@ def send_connected(s,host,*,seconds=None,rate_bps=None):
         error=None
         start=time.monotonic()
         cpu=time.process_time()
+        completed_by_second=[0]*(seconds+1) if second_bins else None
         while count<count_limit and time.monotonic()<start+seconds:
+            if second_bins:before=count
             for _ in range(min(BURST,count_limit-count)):
                 struct.pack_into("!Q",packet,0,count)
                 if SAMPLE_LATENCY and not mixed:
@@ -51,6 +54,8 @@ def send_connected(s,host,*,seconds=None,rate_bps=None):
                     error=repr(e)
                     break
                 count+=1
+            if second_bins:
+                completed_by_second[min(seconds,int(time.monotonic()-start))]+=count-before
             if error:break
             due=start+count*SIZE*8/rate
             remaining=due-time.monotonic()
@@ -63,7 +68,9 @@ def send_connected(s,host,*,seconds=None,rate_bps=None):
                 "offer_mbps":count*SIZE*8/elapsed/1e6,
                 "offer_qualified":count>=.95*count_limit and elapsed>=.95*seconds,
                 "sndbuf":s.getsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF),
-                "app_cpu_s":time.process_time()-cpu,"error":error}
+                "app_cpu_s":time.process_time()-cpu,"error":error,
+                **({"completed_bursts_packet_counts_by_local_s":completed_by_second[:-1],
+                    "completed_bursts_tail_packets":completed_by_second[-1]} if second_bins else {})}
 
 def receive(host):
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
@@ -73,9 +80,19 @@ def receive(host):
         print("UDP_READY",flush=True)
         return receive_bound(s,host)
 
-def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None):
+def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window=None):
         mixed=windows_tcp_start is not None
+        routed=routed_window is not None
+        timed=mixed or routed
         seen=bytearray(COUNT if count_limit is None else count_limit)
+        if routed:
+            gate_start,routed_seconds,rate_bps,tail_s=routed_window
+            end=gate_start+routed_seconds
+            deadline=end+tail_s
+            rx_bins=[0]*routed_seconds
+            tail=reordered=0
+            gaps=array("d")
+            previous_arrival=None
         if mixed:
             end=windows_tcp_start+30
             deadline=end+12
@@ -87,25 +104,25 @@ def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None):
         unique=duplicates=bad=outside=0
         maximum=-1
         first=last=None
-        peer=s.getpeername() if mixed else None
+        peer=s.getpeername() if timed else None
         latency=[]
         start=time.monotonic()
         cpu=time.process_time()
-        while not mixed or time.monotonic()<deadline:
+        while not timed or time.monotonic()<deadline:
             try:
-                if mixed:n,src=s.recv_into(buf),peer
+                if timed:n,src=s.recv_into(buf),peer
                 else:n,src=s.recvfrom_into(buf)
             except socket.timeout:
                 now=time.monotonic()
-                if not mixed and ((last is not None and now-last>=3) or (last is None and now-start>=100)):break
+                if not timed and ((last is not None and now-last>=3) or (last is None and now-start>=100)):break
                 continue
             now=time.monotonic()
-            if mixed and now>=deadline:break
+            if timed and now>=deadline:break
             if first is None:first=now
             last=now
             if peer is None:peer=src
             seq=struct.unpack_from("!Q",buf)[0] if n>=8 else -1
-            sampled=SAMPLE_LATENCY and not mixed and seq>=0 and seq%1024==0
+            sampled=SAMPLE_LATENCY and not timed and seq>=0 and seq%1024==0
             if src!=peer or n!=SIZE or (buf[16:SIZE]!=PADDING[8:] if sampled else buf[8:SIZE]!=PADDING):
                 bad+=1
                 continue
@@ -115,6 +132,13 @@ def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None):
             if seen[seq]:duplicates+=1
             else:
                 seen[seq]=1;unique+=1
+                if routed:
+                    reordered+=seq<maximum
+                    if now<end:
+                        rx_bins[int(now-gate_start)]+=1
+                        if previous_arrival is not None:gaps.append((now-previous_arrival)*1000)
+                        previous_arrival=now
+                    else:tail+=1
                 if mixed:
                     if now<end:
                         offset=now-windows_tcp_start
@@ -132,13 +156,24 @@ def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None):
                 if fields[9]==inode:drops=int(fields[-1]);break
         latency.sort()
         if mixed:gaps.sort()
+        routed_receipt={}
+        if routed:
+            ordered=sorted(gaps)
+            bounds=[rate_bps*i//(8*SIZE) for i in range(routed_seconds+1)]
+            routed_receipt={"rx_window_local_s":routed_seconds,"rx_within_local_window":sum(rx_bins),
+                "rx_unique_by_local_s":rx_bins,"tail_received":tail,"tail_budget_s":tail_s,
+                "rx_unique_by_seq_cohort":[sum(seen[lo:hi]) for lo,hi in zip(bounds,bounds[1:])],
+                "rx_out_of_order_unique":reordered,"rx_only_interarrival_samples":len(ordered),
+                "rx_only_interarrival_p99_ms":ordered[(99*len(ordered)+99)//100-1] if ordered else None,
+                "first_rx_local_offset_s":None if first is None else first-gate_start,
+                "last_rx_local_offset_s":None if last is None else last-gate_start}
         return {"kind":"udp-up-receiver","host":host,"peer":peer,
                 "latency_sample_count":len(latency),"sample_oneway_p99_ms":latency[min(len(latency)-1,(99*len(latency)+99)//100-1)] if latency else None,
                 "received":unique,"max_seq":maximum,"duplicates":duplicates,
                 "bad":bad,"outside":outside,"size":SIZE,
                 "rcvbuf":s.getsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF),
                 "socket_drops":drops,"app_cpu_s":time.process_time()-cpu,
-                "receive_span_s":None if first is None else last-first,
+                "receive_span_s":None if first is None else last-first,**routed_receipt,
                 **({"tcp_window_received":in_window,"tcp_steady_received":steady,"tail_received":tail,
                     "tail_budget_s":12,"tcp_window_bins":rx_tcp_window_bins,
                     "rx_only_interarrival_samples":len(gaps),
@@ -172,10 +207,10 @@ def receive_from_origin(host,local):
         s.send(REQUEST)
         return receive_bound(s,host)
 
-def account(a,b):
+def account(a,b,*,require_offer=True):
     assert a["kind"]=="udp-up-sender" and b["kind"]=="udp-up-receiver"
     assert a["size"]==b["size"]==SIZE and a["seconds"]==SECONDS
-    assert a["offer_qualified"] and not a["error"] and a["sent"]>0,a
+    assert (a["offer_qualified"] or not require_offer) and not a["error"] and a["sent"]>0,a
     assert b["peer"] and b["host"]==a["host"],b
     assert 0<b["received"]<=a["sent"] and b["max_seq"]<a["sent"],(a,b)
     assert not(b["bad"] or b["outside"] or b["duplicates"]),b
@@ -186,6 +221,53 @@ def account(a,b):
             "receiver_socket_drops":b["socket_drops"],
             "sequence_accounted":True,
             "receiver_app_qualified":b["socket_drops"]==0}
+
+ROUTED_RATE=400_000_000
+ROUTED_TAIL_S=12
+
+def wait_routed_udp_gate(path):
+    deadline=time.monotonic()+35
+    while not path.exists() or path.read_text(encoding="ascii").strip()!="GE20_APPLIED":
+        if time.monotonic()>=deadline:raise TimeoutError("routed UDP shape gate not released")
+        time.sleep(.02)
+
+def routed_upload(role,local,remote,token,wait_gate,*,seconds=SECONDS,rate_bps=ROUTED_RATE,tail_s=ROUTED_TAIL_S):
+    # The connected application sockets are held from clean locator through the
+    # complete shaped one-way load. The locator is not a measured datagram.
+    marker=b"WBD-ROUTED-UDP-UP-"+token.encode("ascii")
+    ack=marker+b"-ACK"
+    sender=role=="sender"
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.settimeout(8)
+        if sender:
+            s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
+            s.bind((local,0))
+            s.connect((remote,PORT))
+            if s.send(marker)!=len(marker) or s.recv(96)!=ack:
+                raise RuntimeError("routed UDP clean locator ACK mismatch")
+        else:
+            s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
+            s.bind((local,PORT))
+            print("UDP_ROUTED_RECEIVER_BOUND",flush=True)
+            request,peer=s.recvfrom(96)
+            # In the owned Linux TUN the authenticated client may have the
+            # local NAT source identity. Retain the actual tuple for the arm.
+            if request!=marker or peer[0] not in (local,remote):
+                raise RuntimeError("routed UDP clean locator tuple/nonce mismatch")
+            s.connect(peer)
+            if s.send(ack)!=len(ack):raise RuntimeError("routed UDP clean locator short ACK")
+        located={"scope":"PRE_SHAPE_SAME_SOCKET","token":token,"local":s.getsockname(),"peer":s.getpeername()}
+        print("UDP_ROUTED_LOCATOR_READY",flush=True)
+        wait_gate()
+        local_gate_start=time.monotonic()
+        if sender:
+            s.settimeout(2)
+            report=send_connected(s,remote,seconds=seconds,rate_bps=rate_bps,second_bins=True)
+        else:
+            s.settimeout(.5)
+            report=receive_bound(s,local,count_limit=rate_bps*seconds//(8*SIZE),
+                                 routed_window=(local_gate_start,seconds,rate_bps,tail_s))
+        return {**report,"locator":located}
 
 def fixture_smoke():
     # One cheap real-socket qualification before fan-out, not a product or
@@ -224,5 +306,9 @@ if __name__=="__main__":
     elif op=="sender":result=send(sys.argv[2],sys.argv[3])
     elif op=="download-origin":result=send_after_request(sys.argv[2])
     elif op=="download-client":result=receive_from_origin(sys.argv[2],sys.argv[3])
+    elif op in ("routed-sender","routed-receiver"):
+        local,remote,token,path=sys.argv[2:]
+        result=routed_upload(op.removeprefix("routed-"),local,remote,token,
+                             lambda:wait_routed_udp_gate(pathlib.Path(path)))
     else:raise ValueError(op)
     print(json.dumps(result),flush=True)
