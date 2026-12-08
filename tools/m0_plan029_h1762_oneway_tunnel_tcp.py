@@ -7,7 +7,8 @@ role,local,remote=sys.argv[1:4]
 # Only the explicit Game-padding signed native scene adds a TLS-record-shaped
 # application prefix. This is real kernel TCP, not a claimed TLS handshake.
 extra=sys.argv[4:]
-normal_mixed=len(extra)==5 and extra[0] in ("normal-routed-origin","normal-routed-origin-ge-first") and extra[2:4]==["bulk-down","mixed-down"]
+normal_mixed=len(extra)==5 and ((extra[0] in ("normal-routed-origin","normal-routed-origin-ge-first") and
+    extra[2:4]==["bulk-down","mixed-down"]) or (extra[0]=="normal-routed-origin-ge-first" and extra[2:4]==["bulk-up","mixed-up"]))
 normal_mixed_ge_first=normal_mixed and extra[0]=="normal-routed-origin-ge-first"
 mixed_gate=pathlib.Path(extra[4]) if (normal_mixed or (len(extra)==5 and extra[0]=="game2-native-origin" and
             extra[2:4] in (["bulk-down","mixed-down"],["bulk-up","mixed-up"]))) else None

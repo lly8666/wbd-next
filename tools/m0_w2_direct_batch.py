@@ -30,7 +30,9 @@ ROUTED_L4_OFF_GE0=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0")=="1"
 ROUTED_L4_OFF_GE0_UP=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0_UP")=="1"
 ROUTED_L4_UDP_UP=os.environ.get("WBD_W3_ROUTED_L4_UDP_UP")=="1"
 ROUTED_L4_MIXED_DOWN=os.environ.get("WBD_W3_ROUTED_L4_MIXED_DOWN")=="1"
-ROUTED_L4_MIXED_GE_FIRST=os.environ.get("WBD_W3_ROUTED_L4_MIXED_GE_FIRST")=="1"
+ROUTED_L4_MIXED_UP=os.environ.get("WBD_W3_ROUTED_L4_MIXED_UP")=="1"
+ROUTED_L4_MIXED=ROUTED_L4_MIXED_DOWN or ROUTED_L4_MIXED_UP
+ROUTED_L4_MIXED_GE_FIRST=ROUTED_L4_MIXED_UP or os.environ.get("WBD_W3_ROUTED_L4_MIXED_GE_FIRST")=="1"
 UP_DEV="l4router0" if ROUTED_L4 else "ifbwlm0"
 SATURATE=SCENE=="saturate"
 SAT_CLEAN=os.environ.get("WBD_W3_SAT_CLEAN")=="1"
@@ -338,7 +340,7 @@ def guest():
             b.spawn("batch-tun-capture",b.NODE,["tcpdump","-n","-p","-i","wbds0","-s","96","-B","4096","-w",b.folder/"tun-udp.pcap","udp and port 5403 and host 192.0.2.2"],b.folder)
             b.waitmark("batch-tun-capture","listening on")
         # Routed app peers are launched in ORIGIN by the Windows harness after actual READY.
-        hosts=[] if (ROUTED_L4_UDP_UP or ROUTED_L4_MIXED_DOWN) else [TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
+        hosts=[] if (ROUTED_L4_UDP_UP or ROUTED_L4_MIXED) else [TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
             if UDP_UP:
@@ -643,7 +645,8 @@ def start_routed_udp_apps(h,root,d,children,*,mixed=False):
     if mixed:
         tool=root/"tools/m0_plan029_h1762_oneway_tunnel_tcp.py"
         profile="normal-routed-origin-ge-first" if ROUTED_L4_MIXED_GE_FIRST else "normal-routed-origin"
-        flags=[profile,token,"bulk-down","mixed-down"]
+        side="up" if ROUTED_L4_MIXED_UP else "down"
+        flags=[profile,token,"bulk-"+side,"mixed-"+side]
         linux_args=["server",TUNNEL,LEASE,*flags,h.wpath(gate)]
         windows_args=["client",LEASE,TUNNEL,*flags,str(gate)]
         bound="WBD_NORMAL_MIXED_ORIGIN_BOUND"
@@ -690,21 +693,22 @@ def read_normal_mixed(path):
     [receipt]=[json.loads(l.removeprefix(prefix)) for l in path.read_text(errors="replace").splitlines() if l.startswith(prefix)]
     return receipt
 
-def normal_mixed_account(w,l,locator):
+def normal_mixed_account(w,l,locator,*,up=False):
     assert w["role"]=="client" and l["role"]=="server" and w["client_echo"]
     assert w["origin_case"]==l["origin_case"]==locator["token"]
     assert tuple(w["dial_peer"])==(TUNNEL,PORT) and w["dial_local"][0]==LEASE and l["accepted_peer"][0]=="192.0.2.1"
     assert w["tx_sha256"]==l["rx_sha256"] and l["tx_sha256"]==w["rx_sha256"]
     assert w["rx_eof"] and l["rx_eof"] and "marker_echo_rtt_ms" not in w
-    tx,rx=l["bulk"],w["bulk"]
+    send,recv=(w,l) if up else (l,w)
+    tx,rx=send["bulk"],recv["bulk"]
     assert tx["window_seconds"]==rx["window_seconds"]==30 and tx["tx_end"]=="deadline" and rx["tx_end"]=="inactive"
-    a,b=l["mixed_udp"],w["mixed_udp"]
-    lu,wu=l["mixed_udp_socket"],w["mixed_udp_socket"]
-    assert lu["locator"]==wu["locator"]=="PRE_SHAPE_SAME_SOCKET"
-    assert a["local"]==lu["local"]==wu["peer"]==b["peer"]==locator["origin"]
-    assert a["remote"]==lu["peer"]==wu["local"]==locator["client"]
+    a,b=send["mixed_udp"],recv["mixed_udp"]
+    txloc,rxloc=send["mixed_udp_socket"],recv["mixed_udp_socket"]
+    assert txloc["locator"]==rxloc["locator"]=="PRE_SHAPE_SAME_SOCKET"
+    assert a["local"]==txloc["local"]==rxloc["peer"]==b["peer"]==locator["client" if up else "origin"]
+    assert a["remote"]==txloc["peer"]==rxloc["local"]==locator["origin" if up else "client"]
     expected=25_000_000*20//(8*UDP_SIZE)
-    offset=a["window_start_monotonic_s"]-l["mixed_tcp_window_start_s"]
+    offset=a["window_start_monotonic_s"]-send["mixed_tcp_window_start_s"]
     assert a["size"]==b["size"]==UDP_SIZE and a["seconds"]==20 and a["target_mbps"]==25
     assert a["offer_qualified"] and not a["error"] and .95*expected<=a["sent"]<=expected
     assert 24.75<=a["offer_mbps"]<=25.25 and 19.5<=a["elapsed_s"]<=20.5 and 4.9<=offset<=6 and offset+a["elapsed_s"]<=30
@@ -716,21 +720,27 @@ def normal_mixed_account(w,l,locator):
     assert 0<b["received"]<=a["sent"] and b["max_seq"]<a["sent"] and not (b["bad"] or b["outside"] or b["duplicates"])
     assert b["tcp_window_received"]+b["tail_received"]==b["received"] and b["tail_budget_s"]==12
     assert b["rx_only_interarrival_samples"]==b["tcp_window_received"]-1 and b["rx_only_interarrival_p99_ms"] is not None
-    assert b["socket_drops"] is None and b["sample_oneway_p99_ms"] is None and rx["steady_rx_bytes"]>0 and together>=10
-    return {"scope":"NORMAL_ROUTED_GE20_DOWN_TCP30_UDP20","pre_shape_marker_rtt":"NOT_MEASURED",
+    drops=b["socket_drops"]
+    assert (type(drops) is int and drops>=0) if up else drops is None
+    assert b["sample_oneway_p99_ms"] is None and rx["steady_rx_bytes"]>0 and together>=10
+    return {"scope":"NORMAL_ROUTED_GE20_UP_TCP30_UDP20" if up else "NORMAL_ROUTED_GE20_DOWN_TCP30_UDP20","pre_shape_marker_rtt":"NOT_MEASURED",
         "tcp_steady_mbps":summarize([rx],30)["rx_mbps"],"tcp_legacy_steady_max_rx_gap_s":rx["max_rx_gap_s"],
-        "tcp_full_30s_max_no_rx_s":rx["mixed_tcp_max_no_rx_s"],"same_windows_rx_seconds_of_15":together,
+        "tcp_full_30s_max_no_rx_s":rx["mixed_tcp_max_no_rx_s"],
+        **({} if up else {"same_windows_rx_seconds_of_15":together}),
         "udp_target_mbps":25,"udp_actual_offer_mbps":a["offer_mbps"],"udp_offer_offset_s":offset,
         "udp_sent":a["sent"],"udp_received":b["received"],"udp_missing":a["sent"]-b["received"],
         "udp_in_tcp_window":b["tcp_window_received"],"udp_tail":b["tail_received"],"udp_tail_budget_s":12,
-        "windows_udp_socket_drops":None,"udp_receiver_local_ipg_p99_ms":b["rx_only_interarrival_p99_ms"]}
+        ("linux_udp_socket_drops" if up else "windows_udp_socket_drops"):drops,
+        "udp_receiver_local_ipg_p99_ms":b["rx_only_interarrival_p99_ms"],
+        **({"same_linux_rx_seconds_of_15":together,"receiver_app_qualified":drops==0} if up else {})}
 
 def evaluate(row,peers,physical):
     arm=row["arm"];data=row.get("business",{})
-    if ROUTED_L4_MIXED_DOWN:
+    if ROUTED_L4_MIXED:
         assert not peers
         w,l=row["mixed_apps"]["windows"],row["mixed_apps"]["linux"]
-        row["normal_routed_mix"]=normal_mixed_account(w,l,row["udp_locator"])
+        row["normal_routed_mix"]=normal_mixed_account(w,l,row["udp_locator"],up=ROUTED_L4_MIXED_UP)
+        if ROUTED_L4_MIXED_UP:row["server_copy_scope"]="WHOLE_ARM_REVERSE_CONTROL_NOT_UPLINK_PAYLOAD"
         if ROUTED_L4_MIXED_GE_FIRST:
             gate=row["mixed_ge_release_windows_unix"]
             connect=w["tcp_connect_attempt_unix"];accepted=l["tcp_accepted_unix"]
@@ -904,17 +914,18 @@ def windows():
     if ROUTED_L4_GAP_DIAG:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and not (ROTATION_STRESS or UDP_UP)
         assert WEAK_MATRIX and WEAK_LOSS==20 and MODE=="fixed" and SAT_DIRECTION=="down" and SECONDS==180
-    if ROUTED_L4_MIXED_GE_FIRST:assert ROUTED_L4_MIXED_DOWN
-    if ROUTED_L4_MIXED_DOWN:
+    if ROUTED_L4_MIXED_GE_FIRST:assert ROUTED_L4_MIXED
+    if ROUTED_L4_MIXED:
+        assert ROUTED_L4_MIXED_UP!=ROUTED_L4_MIXED_DOWN
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
-        assert MODE=="fixed" and SAT_DIRECTION=="down" and WEAK_MATRIX and WEAK_LOSS==20
+        assert MODE=="fixed" and SAT_DIRECTION==("up" if ROUTED_L4_MIXED_UP else "down") and WEAK_MATRIX and WEAK_LOSS==20
         assert not (ROTATION_STRESS or UDP_UP or ROUTED_L4_UDP_UP or ROUTED_L4_OFF_GE0 or ROUTED_L4_GAP_DIAG or WIN_ARCH_JOINT)
     if ROUTED_L4_UDP_UP:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
         assert MODE=="fixed" and SAT_DIRECTION=="up" and WEAK_MATRIX and WEAK_LOSS==20
         assert not (ROTATION_STRESS or UDP_UP or ROUTED_L4_OFF_GE0 or ROUTED_L4_GAP_DIAG or WIN_ARCH_JOINT)
     if ROUTED_L4_OFF_GE0_UP:
-        assert ROUTED_L4_OFF_GE0 and not (ROUTED_L4_UDP_UP or ROUTED_L4_MIXED_DOWN or ROUTED_L4_MIXED_GE_FIRST)
+        assert ROUTED_L4_OFF_GE0 and not (ROUTED_L4_UDP_UP or ROUTED_L4_MIXED or ROUTED_L4_MIXED_GE_FIRST)
     if ROUTED_L4_OFF_GE0:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN
         assert MODE=="normal" and SAT_DIRECTION==("up" if ROUTED_L4_OFF_GE0_UP else "down") and WEAK_LOSS==0
@@ -965,6 +976,7 @@ def windows():
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
+        "WBD_W3_ROUTED_L4_MIXED_UP="+("1" if ROUTED_L4_MIXED_UP else "0"),
         "WBD_W3_ROUTED_L4_MIXED_DOWN="+("1" if ROUTED_L4_MIXED_DOWN else "0"),"WBD_W3_ARCH_JOINT="+("1" if WIN_ARCH_JOINT else "0"),"WBD_W3_ARCH_JOINT_CREDIT="+("1" if WIN_ARCH_JOINT_CREDIT else "0"),"WBD_W3_ARCH_JOINT_CLEAN_UP="+("1" if WIN_ARCH_JOINT_CLEAN_UP else "0"),"WBD_W3_ARCH_HOST_MAC="+os.environ.get("WBD_W3_ARCH_HOST_MAC",""),"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("internet" if INTERNET_DAMAGE else "iid"),
         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_ARCH_TRACE="+("1" if WIN_ARCH_TRACE else "0"),"WBD_W3_ARCH_UP_PROBE="+("1" if WIN_ARCH_UP_PROBE else "0"),"WBD_W3_STRESS_UDP_PPS="+os.environ.get("WBD_W3_STRESS_UDP_PPS","625"),"WBD_W3_STRESS_UDP_SIZE="+os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
     rows=[]
@@ -983,7 +995,7 @@ def windows():
             if WIN_ARCH_JOINT:row["server_carrier"]="l4" if JOINT_XSK[i] else "raw"
             if WIN_ARCH_JOINT_CREDIT:row["server_xsk_credit"]=JOINT_CREDIT[i]
             if UDP_UP or ROUTED_L4_UDP_UP:row.update(seconds=UDP_SECONDS,rate_mbps=400,protocol="udp-"+row["direction"],payload_size=UDP_SIZE)
-            if ROUTED_L4_MIXED_DOWN:row.update(seconds=30,protocol="tcp+udp-down",udp_seconds=20,udp_target_mbps=25)
+            if ROUTED_L4_MIXED:row.update(seconds=30,protocol="tcp+udp-"+row["direction"],udp_seconds=20,udp_target_mbps=25)
             delays=dict(zip(("eth0","ifbwlm0"),PLACEMENT_DELAYS[i] if DIRECTION_PLACEMENT else (200,200)))
             if DIRECTION_PLACEMENT:row["shape_delays_ms"]=delays
             unshaped=DIRECTION_BOUNDARY and row["added_rtt_ms"]==0
@@ -1114,13 +1126,13 @@ def windows():
                     server_log=f"/tmp/h2442-{os.environ['GITHUB_RUN_ID']}/out/case-{i}/server.log"
                     row["l4_before_load"]=h.wsl("grep","-F",marker,server_log).strip()
                 if ROUTED_L4:
-                    if ROUTED_L4_UDP_UP or ROUTED_L4_MIXED_DOWN:
+                    if ROUTED_L4_UDP_UP or ROUTED_L4_MIXED:
                         assert row["app_source"]==LEASE and row["l4_before_load"]
-                        udp_app=start_routed_udp_apps(h,root,d,udp_children,mixed=ROUTED_L4_MIXED_DOWN)
+                        udp_app=start_routed_udp_apps(h,root,d,udp_children,mixed=ROUTED_L4_MIXED)
                         row["udp_locator"]={"token":udp_app[1],"client":[LEASE,udp_app[2]],"origin":[TUNNEL,UDP_LOAD_PORT]}
                     shape_attempted=True
                     row["netem_before"]=path_cmd("shape-ge0" if ROUTED_L4_OFF_GE0 else "shape",physical)
-                    if ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP_UP or ROUTED_L4_MIXED_DOWN:
+                    if ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP_UP or ROUTED_L4_MIXED:
                         row["routed_counter_clock"]={"windows_wall_unix":time.time(),"windows_monotonic_s":time.monotonic()}
                         with (d/"routed-netem-1hz.jsonl").open("wb") as counter_log:
                             netem_observer=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
@@ -1163,7 +1175,7 @@ def windows():
                     row["guest_capacity_before"]=h.wsl("sh","-c","cat /proc/stat; echo CPU_PSI; if test -r /proc/pressure/cpu; then cat /proc/pressure/cpu; fi; echo CPU_QUOTA; if test -r /sys/fs/cgroup/cpu.max; then cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat; fi")
                     row["host_capacity_before"]=windows_host_cpu()
                 row["start"]=time.monotonic();appcpu=time.process_time()
-                if ROUTED_L4_MIXED_DOWN:
+                if ROUTED_L4_MIXED:
                     gate,_,_,windows,linux,wl,ln=udp_app
                     if ROUTED_L4_MIXED_GE_FIRST:row["mixed_ge_release_windows_unix"]=time.time()
                     with gate.open("x",encoding="ascii") as go:go.write("GE20_APPLIED\n")
@@ -1265,7 +1277,7 @@ def windows():
                 # FIN reached origin. Preserve the original measurement
                 # window above, then await the real peer receipt BEFORE
                 # clearing impairment or stopping either product owner.
-                if SATURATE and started and "business" in row and not (UDP_UP or ROUTED_L4_UDP_UP or ROUTED_L4_MIXED_DOWN) and (not ROTATION_STRESS or "long" in row["business"]):
+                if SATURATE and started and "business" in row and not (UDP_UP or ROUTED_L4_UDP_UP or ROUTED_L4_MIXED) and (not ROTATION_STRESS or "long" in row["business"]):
                     t=time.monotonic()
                     try:
                         row["peer_drain"]=h.control("server","/drain")
@@ -1461,9 +1473,9 @@ def windows():
                                 row["routed_down_perf"]=routed_l4_down_perf(row,d/"routed-netem-1hz.jsonl")
                             if row.get("routed_down_perf",{}).get("original_gap_reproduced"):
                                 row["status"]="MEASURED_EXACT_PERF_HOLD"
-                            elif ROUTED_L4_MIXED_DOWN:
+                            elif ROUTED_L4_MIXED:
                                 ticks=[json.loads(line)["wall_unix"] for line in (d/"routed-netem-1hz.jsonl").read_text().splitlines()]
-                                tcp=row["business"]["long"]["flows"][0]
+                                tcp=row["mixed_apps"]["linux"]["bulk"] if ROUTED_L4_MIXED_UP else row["business"]["long"]["flows"][0]
                                 start=tcp["window_start_unix"]
                                 assert ticks and ticks[0]<=start+2 and ticks[-1]>=start+30-2,"netem samples did not bracket the mixed TCP window"
                                 row["routed_netem_samples"]=len(ticks)
@@ -1484,6 +1496,7 @@ def windows():
                         if SCENE in LONG or SATURATE and "long" in row["business"]:
                             l=row["business"]["long"];pr=[x for x in row["server"]["peers"] if x.get("kind")=="long" and x["host"]==(TUNNEL if SATURATE else DIRECT)]
                             row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6
+                            if ROUTED_L4_MIXED_UP:row["up_mbps"]=row["normal_routed_mix"]["tcp_steady_mbps"]
                             row["aggregate_mbps"]=row["down_mbps"]+row["up_mbps"]
                             if DOWNLINK_HEADROOM:
                                 u=row["business"].get("headroom",{})
@@ -1524,9 +1537,12 @@ def windows():
                 save(d/"result.json",row);rows.append(row)
                 save(out/"direct-batch-summary.json",{"scene":SCENE,"order":order,"rows":rows})
                 print("H2615_DIRECT_CASE "+json.dumps({k:row.get(k) for k in ("arm","mode","rotation_required","status","aggregate_mbps","product_cpu_s_per_gib","product_cpu_s_per_outer_gib","outer_down_mbps","outer_up_mbps","error","task_error","validation_error","server_error","route_cleanup_error")}),flush=True)
-                if ROUTED_L4_MIXED_DOWN:
-                    print("WBD_ROUTED_L4_NORMAL_MIXED_DOWN "+json.dumps({"status":row["status"],"mix":row.get("normal_routed_mix"),
-                        "qdisc":row.get("netem_observed_drop_pct"),"samples":row.get("routed_netem_samples")}),flush=True)
+                if ROUTED_L4_MIXED:
+                    tag="UP" if ROUTED_L4_MIXED_UP else "DOWN"
+                    summary={"status":row["status"],"mix":row.get("normal_routed_mix"),
+                        "qdisc":row.get("netem_observed_drop_pct"),"samples":row.get("routed_netem_samples")}
+                    if ROUTED_L4_MIXED_UP:summary["copy_scope"]=row.get("server_copy_scope")
+                    print("WBD_ROUTED_L4_NORMAL_MIXED_"+tag+" "+json.dumps(summary),flush=True)
                 if ROUTED_L4_UDP_UP:
                     print("WBD_ROUTED_L4_NORMAL_UDP_UP "+json.dumps({"status":row["status"],"rates":row.get("udp_up"),
                         "qdisc":row.get("netem_observed_drop_pct"),"samples":row.get("routed_netem_samples"),
@@ -1552,7 +1568,7 @@ def windows():
         try:guest.wait(25)
         except subprocess.TimeoutExpired:guest.terminate();guest.wait(8)
         log.close()
-    accepted_status="MEASURED_EXACT_MIXED" if ROUTED_L4_MIXED_DOWN else "MEASURED_UDP_ACCOUNTED" if (UDP_UP or ROUTED_L4_UDP_UP) else "MEASURED_EXACT"
+    accepted_status="MEASURED_EXACT_MIXED" if ROUTED_L4_MIXED else "MEASURED_UDP_ACCOUNTED" if (UDP_UP or ROUTED_L4_UDP_UP) else "MEASURED_EXACT"
     return 0 if len(rows)==len(order) and all(x["status"]==accepted_status for x in rows) else 2
 if __name__=="__main__":
     if sys.argv[1]=="peer":service(sys.argv[2],sys.argv[3])
