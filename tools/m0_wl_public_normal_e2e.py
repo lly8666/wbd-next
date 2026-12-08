@@ -2004,7 +2004,8 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
     raise RuntimeError("exact Game owned origin request/reply/EOF receipt mismatch")
   report["actual_kernel_tcp"]=tcp
   report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if native_game_origin_tcp else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
-  if game2_native_origin_tcp and os.environ.get("WBD_WL_GAME2_L4_BULK_DOWN")=="1":
+  bulk_dir=os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")
+  if game2_native_origin_tcp and bulk_dir in ("up","down"):
    from m0_winxdp_pressure_tcp import summarize
    def clean_link():
     qdisc=json.loads(wsl("tc","-s","-j","qdisc","show","dev","eth0"))
@@ -2015,8 +2016,8 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
    clean_before=clean_link()
    if "WBD_M0_ARCH_L4_GAME role=server lanes=2 owner_rings=1 tx_business_only=1" not in (out/"server.log").read_text(errors="replace"):
     raise RuntimeError("actual Linux Game2 COPY owner not active before bulk")
-   bulk_case=origin_case+"-down"
-   bulk_args=["game2-native-origin",bulk_case,"bulk-down"]
+   bulk_case=origin_case+"-"+bulk_dir
+   bulk_args=["game2-native-origin",bulk_case,"bulk-"+bulk_dir]
    lp=out/"linux-tcp-bulk-app.log";wp=out/"windows-tcp-bulk-app.log"
    wt=None
    with lp.open("w") as lf,wp.open("w") as wf:
@@ -2040,17 +2041,19 @@ sys.exit(0 if ready_since is not None and sent>=24 and len(seen)>=12 else 8)
     return json.loads(line)
    bulk_win,bulk_linux=bulk_receipt(wp),bulk_receipt(lp)
    wr,lr=bulk_win["bulk"],bulk_linux["bulk"]
+   tx,rx=(wr,lr) if bulk_dir=="up" else (lr,wr)
    if not (bulk_win["origin_case"]==bulk_linux["origin_case"]==bulk_case and
            bulk_win["dial_local"][0]=="10.66.0.2" and bulk_win["dial_peer"]==["10.66.0.1",45902] and
            bulk_linux["accepted_peer"][0]=="10.66.0.1" and
            bulk_win["tx_sha256"]==bulk_linux["rx_sha256"] and bulk_win["rx_sha256"]==bulk_linux["tx_sha256"] and
-           wr["window_seconds"]==lr["window_seconds"]==30 and lr["sent"]==wr["received"]>0 and
-           wr["sent"]==lr["received"]==0 and lr["tx_sha256"]==wr["rx_sha256"] and
-           wr["tx_sha256"]==lr["rx_sha256"] and lr["tx_end"]=="deadline" and wr["tx_end"]=="inactive" and
+           tx["window_seconds"]==rx["window_seconds"]==30 and tx["sent"]==rx["received"]>0 and
+           rx["sent"]==tx["received"]==0 and tx["tx_sha256"]==rx["rx_sha256"] and
+           rx["tx_sha256"]==tx["rx_sha256"] and tx["tx_end"]=="deadline" and rx["tx_end"]=="inactive" and
            wr["rx_end"]==lr["rx_end"]=="eof" and not (wr["errors"] or lr["errors"])):
     raise RuntimeError("Game2 bulk exact lease/origin/hash/EOF receipt mismatch")
-   report["game2_native_down"]={"status":"MEASURED_EXACT","direction":"down","streams":1,"rate_mbps":0,
-      "rx_mbps":summarize([wr],30)["rx_mbps"],"steady_window_seconds":[10,25],
+   report["game2_native_"+bulk_dir]={"status":"MEASURED_EXACT","direction":bulk_dir,"streams":1,"rate_mbps":0,
+      "rx_mbps":summarize([rx],30)["rx_mbps"],"steady_window_seconds":[10,25],
+      "server_copy_scope":"WHOLE_ARM_LINUX_REVERSE_NOT_BULK_PAYLOAD" if bulk_dir=="up" else "WHOLE_ARM_INCLUDING_LINUX_BULK",
       "fixture_injected_delay_ms":0,"fixture_injected_loss_pct":0,"unshaped_before":clean_before,
       "unshaped_after":clean_link(),"windows":bulk_win,"linux":bulk_linux}
  else:

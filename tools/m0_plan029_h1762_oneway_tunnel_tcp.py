@@ -5,10 +5,10 @@ role,local,remote=sys.argv[1:4]
 # Only the explicit Game-padding signed native scene adds a TLS-record-shaped
 # application prefix. This is real kernel TCP, not a claimed TLS handshake.
 extra=sys.argv[4:]
-native_origin=len(extra) in (2,3) and extra[0]=="game2-native-origin" and (len(extra)==2 or extra[2]=="bulk-down")
-bulk_down=native_origin and len(extra)==3
-if bulk_down:
-    from m0_winxdp_pressure_tcp import exchange
+native_origin=len(extra) in (2,3) and extra[0]=="game2-native-origin" and (len(extra)==2 or extra[2] in ("bulk-down","bulk-up"))
+bulk_dir=extra[2][5:] if native_origin and len(extra)==3 else ""
+if bulk_dir:
+    from m0_winxdp_pressure_tcp import active,exchange
 if not native_origin and extra not in ([],["tls-startup"]):
     raise RuntimeError("invalid signed TCP scenario selector")
 if role not in ("server","client") or local==remote:
@@ -34,19 +34,19 @@ if role=="server":
                 chunk=accepted.recv(4096)
                 if not chunk:break
                 payload+=chunk
-            if payload!=marker or (not bulk_down and accepted.recv(1)!=b""):
+            if payload!=marker or (not bulk_dir and accepted.recv(1)!=b""):
                 raise RuntimeError("real Linux TUN TCP request/FIN mismatch")
             reply=marker+b"-reply"
             accepted.sendall(reply)
-            if bulk_down:
+            if bulk_dir:
                 if accepted.recv(1)!=b"G":raise RuntimeError("Game2 downlink start marker mismatch")
-                proof["bulk"]=exchange(accepted,30,0,True,False,False)
+                proof["bulk"]=exchange(accepted,30,0,*active(bulk_dir,False),False)
             else:
                 accepted.shutdown(socket.SHUT_WR)
             proof["received_bytes"]=len(payload)
             proof["client_ip"]=peer[0]
             if native_origin:
-                proof.update(origin_case=extra[1],accepted_peer=peer,rx_eof=proof["bulk"]["rx_end"]=="eof" if bulk_down else True,
+                proof.update(origin_case=extra[1],accepted_peer=peer,rx_eof=proof["bulk"]["rx_end"]=="eof" if bulk_dir else True,
                              rx_sha256=hashlib.sha256(payload).hexdigest(),tx_sha256=hashlib.sha256(reply).hexdigest())
 else:
     first=None
@@ -58,28 +58,28 @@ else:
                 client.connect((remote,45902))
                 if client.getsockname()[0]!=local or client.getpeername()!=(remote,45902):
                     raise RuntimeError("Windows real TUN TCP source/peer mismatch")
-                echo_start=time.monotonic_ns() if bulk_down else None
+                echo_start=time.perf_counter_ns() if bulk_dir else None
                 client.sendall(marker)
-                if not bulk_down:client.shutdown(socket.SHUT_WR)
+                if not bulk_dir:client.shutdown(socket.SHUT_WR)
                 reply=b""
                 while len(reply)<len(marker)+6:
                     chunk=client.recv(4096)
                     if not chunk:break
                     reply+=chunk
-                if reply!=marker+b"-reply" or (not bulk_down and client.recv(1)!=b""):
+                if reply!=marker+b"-reply" or (not bulk_dir and client.recv(1)!=b""):
                     raise RuntimeError("Windows TUN TCP echo/FIN mismatch")
-                if bulk_down:
-                    proof["marker_echo_rtt_ms"]=(time.monotonic_ns()-echo_start)/1e6
+                if bulk_dir:
+                    proof["marker_echo_rtt_ms"]=(time.perf_counter_ns()-echo_start)/1e6
                     client.sendall(b"G")
-                    proof["bulk"]=exchange(client,30,0,False,True,True)
+                    proof["bulk"]=exchange(client,30,0,*active(bulk_dir,True),True)
                 proof["echo_bytes"]=len(reply)
                 proof["client_echo"]=True
                 if native_origin:
-                    proof.update(origin_case=extra[1],dial_local=client.getsockname(),dial_peer=client.getpeername(),rx_eof=proof["bulk"]["rx_end"]=="eof" if bulk_down else True,
+                    proof.update(origin_case=extra[1],dial_local=client.getsockname(),dial_peer=client.getpeername(),rx_eof=proof["bulk"]["rx_end"]=="eof" if bulk_dir else True,
                                  tx_sha256=hashlib.sha256(marker).hexdigest(),rx_sha256=hashlib.sha256(reply).hexdigest())
             break
         except (OSError,TimeoutError) as exc:
-            if bulk_down:raise
+            if bulk_dir:raise
             first=first or str(exc)
             time.sleep(.2)
     if not proof.get("client_echo"):
