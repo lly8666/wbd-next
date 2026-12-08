@@ -159,26 +159,28 @@ jobs:
 
   native-game4-copy-paced:
     if: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') || contains(github.event.head_commit.message, '[native-game4-copy-paced]') || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') }}
-    name: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && 'Linux x86 Game4 OFF GE0 down uncapped TCP UDP25 server COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') && 'Linux ARM64 Game4 Fixed6 GE10 up TCP25 UDP25 bilateral COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'Linux x86 Game4 Fixed6 GE10 up uncapped TCP UDP25 client COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'Linux ARM64 Game4 Fixed6 GE10 down TCP25 UDP25 server COPY A/B' || 'Linux x86 Game4 Fixed6 GE10 down TCP25 UDP25 server COPY A/B' }}
+    name: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && 'Linux x86 Game4 OFF GE0 down uncapped TCP UDP25 server COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-x86-both-up]') && 'Linux x86 Game4 Fixed6 GE10 up TCP25 UDP25 bilateral COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') && 'Linux ARM64 Game4 Fixed6 GE10 up TCP25 UDP25 bilateral COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'Linux x86 Game4 Fixed6 GE10 up uncapped TCP UDP25 client COPY A/B' || contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'Linux ARM64 Game4 Fixed6 GE10 down TCP25 UDP25 server COPY A/B' || 'Linux x86 Game4 Fixed6 GE10 down TCP25 UDP25 server COPY A/B' }}
     runs-on: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 8
     env:
-      GAME4_COPY_BOTH: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') && '1' || '0' }}
+      GAME4_COPY_BOTH: ${{ (contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') || contains(github.event.head_commit.message, '[native-game4-copy-x86-both-up]')) && '1' || '0' }}
       GAME4_COPY_ARM: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && '1' || '0' }}
       GAME4_BUILD_ARCH: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'aarch64' || 'x86_64' }}
       GAME4_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && '0cf0f2a4c373dbd12f05e81e214c0adf115022b0' || '40984f4e7817dea685754cd7d50b6f23fe27f1b8' }}
       GAME4_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && '48020333332' || '48008351345' }}
-      GAME4_DIRECTION: ${{ (contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') || contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]')) && 'up' || 'down' }}
+      GAME4_DIRECTION: ${{ (contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') || contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') || contains(github.event.head_commit.message, '[native-game4-copy-x86-both-up]')) && 'up' || 'down' }}
       GAME4_TCP_CAP: ${{ (contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]')) && '0' || '25' }}
       GAME4_MODE: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && 'game4off' || 'game4fixed' }}
       GAME4_LOSS: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && '0' || '10' }}
-      GAME4_OUTPUT: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && 'game4-copy-ge0-off-server' || contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') && 'game4-copy-arm64-both-up' || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'game4-copy-ge10-client' || contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'game4-copy-arm64-paced' || 'game4-copy-paced' }}
+      GAME4_OUTPUT: ${{ contains(github.event.head_commit.message, '[native-game4-copy-ge0-off-server]') && 'game4-copy-ge0-off-server' || contains(github.event.head_commit.message, '[native-game4-copy-x86-both-up]') && 'game4-copy-x86-both-up' || contains(github.event.head_commit.message, '[native-game4-copy-arm64-both-up]') && 'game4-copy-arm64-both-up' || contains(github.event.head_commit.message, '[native-game4-copy-ge10-client]') && 'game4-copy-ge10-client' || contains(github.event.head_commit.message, '[native-game4-copy-arm64]') && 'game4-copy-arm64-paced' || 'game4-copy-paced' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: dual-tcp-native-build-${{ env.GAME4_BUILD_ARCH }}
+          name: ${{ !contains(github.event.head_commit.message, '[native-game4-copy-x86-both-up]') && format('dual-tcp-native-build-{0}', env.GAME4_BUILD_ARCH) || '' }}
+          artifact-ids: ${{ contains(github.event.head_commit.message, '[native-game4-copy-x86-both-up]') && '16144912272' || '' }}
+          merge-multiple: ${{ contains(github.event.head_commit.message, '[native-game4-copy-x86-both-up]') }}
           path: game4-build
           run-id: ${{ env.GAME4_BUILD_RUN }}
           github-token: ${{ github.token }}
