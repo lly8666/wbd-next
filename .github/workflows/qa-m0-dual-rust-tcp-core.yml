@@ -787,6 +787,7 @@ jobs:
           $neighbor=$false
           $routed=$env:WBD_W3_ROUTED_L4 -eq '1'
           $routedOwned=$false
+          $bootstrapPrefix='10.248.82.0/30'
           $serverIP=if($routed){'10.248.82.2'}else{$guestIP}
           try{
             & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root -- sh -c 'command -v iptables >/dev/null || (apt-get update -qq && apt-get install -y -qq iptables)'
@@ -808,7 +809,15 @@ jobs:
             $env:WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4=[string]$hostIP[0].IPAddress
             $env:WBD_PLAN024_NATIVE_VERIFIED_IFINDEX=[string]$nic[0].InterfaceIndex
             if($routed){
-              New-NetRoute -DestinationPrefix "$serverIP/32" -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore | Out-Null
+              # Keep the fixture router .1 and peer .2 reachable without owning the product's server /32.
+              $winPrefixes=@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Select-Object -ExpandProperty DestinationPrefix)
+              $guestRoutes=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -j -4 route show table all | Out-String)
+              if($LASTEXITCODE -ne 0){throw 'routed bootstrap WSL prefix readback unavailable'}
+              @{prefix=$bootstrapPrefix;windows=$winPrefixes;wsl=@($guestRoutes | ConvertFrom-Json)} |
+                ConvertTo-Json -Depth 8 -Compress |
+                python -c 'import ipaddress,json,sys; p=json.load(sys.stdin); net=ipaddress.IPv4Network(p["prefix"]); routes=list(p["windows"])+[r.get("dst","default") for r in p["wsl"]]; conflicts=[r for r in routes if r not in ("default","0.0.0.0/0") and net.overlaps(ipaddress.IPv4Network(r,strict=False))]; assert not conflicts, ("routed test prefix overlaps existing Windows/WSL network",conflicts); print("WBD_ROUTED_L4_BOOTSTRAP_PREFIX_CLEAR "+str(net))'
+              if($LASTEXITCODE -ne 0){throw 'routed bootstrap prefix is not isolated'}
+              New-NetRoute -DestinationPrefix $bootstrapPrefix -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore | Out-Null
               $routedOwned=$true
               $env:WBD_W3_ROUTED_PEER=$serverIP
               $env:WBD_W3_ROUTED_GATEWAY=$guestIP
@@ -845,8 +854,13 @@ jobs:
             }
             & python -u tools/m0_w2_direct_batch.py windows
             if($LASTEXITCODE -ne 0){throw 'pressure case failed'}
+            if($routed){
+              $left=@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Where-Object {$_.DestinationPrefix -eq "$serverIP/32"})
+              if($left.Count -ne 0){throw 'routed product /32 remains after owned Stop'}
+              Write-Output "WBD_ROUTED_L4_SERVER_ESCAPE_REMOVED peer=$serverIP"
+            }
           } finally {
-            if($routedOwned){Remove-NetRoute -DestinationPrefix "$serverIP/32" -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore -Confirm:$false}
+            if($routedOwned){Remove-NetRoute -DestinationPrefix $bootstrapPrefix -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore -Confirm:$false}
             if($neighbor){& netsh.exe interface ipv4 delete neighbors "interface=$($nic[0].InterfaceIndex)" "address=$guestIP" "store=active" | Out-Null}
             Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
             Remove-NetFirewallHyperVRule -Name ($name+'-bare') -ErrorAction SilentlyContinue
