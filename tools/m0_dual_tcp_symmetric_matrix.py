@@ -73,7 +73,8 @@ def peer(role,direction,seconds,streams=1):
         with socket.create_connection((HOST,PORT),timeout=40) as s:work(s)
 
 def udp_primary_peer(role,direction,lease,gate):
-    # Native isolated solo-UDP fixture, with no app TCP or forward locator.
+    # Native source-locked UDP socket, connected before the qdisc gate. It
+    # also supports the single scoped ARM Normal mixed audit on this gate.
     from m0_udp_up_capacity import (PORT as udp_port, REQUEST, RATE, SECONDS, COUNT,
                                     ROUTED_TAIL_S, await_load_gate, send_connected, receive_bound)
     assert role in ("client","origin") and direction in ("up","down")
@@ -157,6 +158,11 @@ def main():
     game2_off_direction,game4_off_direction=("down","up") if game_copy_off_reverse else ("up","down")
     game_copy_off=game_copy_trial and (mode,direction,loss)==(("game4off",game4_off_direction,0) if game4_copy_trial else ("game2off",game2_off_direction,0))
     game_copy_primary_udp=os.environ.get("DUAL_MATRIX_GAME_COPY_PRIMARY_UDP")=="1"
+    arm_outer_timed_udp=os.environ.get("DUAL_MATRIX_ARM_OUTER_TIMED_UDP")=="1"
+    if arm_outer_timed_udp:
+        assert (os.uname().machine,mode,loss,direction,final_workload,repair_audit)==("aarch64","fixed",20,"down","mixed","on")
+        assert platform and not game_copy_trial and not game_copy_primary_udp
+    timed_udp_fixture=game_copy_primary_udp or arm_outer_timed_udp
     game_copy_primary_udp_arm=os.environ.get("DUAL_MATRIX_GAME_COPY_PRIMARY_UDP_ARM")=="1"
     game_copy_primary_udp_reverse=os.environ.get("DUAL_MATRIX_GAME_COPY_PRIMARY_UDP_REVERSE")=="1"
     if game_copy_primary_udp_arm or game_copy_primary_udp_reverse:assert game_copy_primary_udp
@@ -583,7 +589,7 @@ def main():
                     gate=d/"load-go"
                     load_env=["env","WBD_M0_FIXTURE_LOAD_GO="+str(gate)]
                     if paced:load_env.append("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS="+str(paced))
-                    if game_copy_primary_udp:
+                    if timed_udp_fixture:
                         import ipaddress
                         rr=json.loads(h.ns(h.C,"ip","-j","route","get",HOST))[0]
                         udp_lease=rr["prefsrc"]
@@ -631,7 +637,7 @@ def main():
                         for proc in (origin,app):h.until(proc,lambda:"LOAD_READY" in proc.fixture_log.read_text())
                 if wire_cap:wire_shaper_snapshot(row,"before")
                 row["time_namespaces"]={r:os.readlink(f"/proc/{p.pid}/ns/time") for r,p in (("client",client),("server",server),("origin",origin or udp_origin))}
-                if game_copy_primary_udp:
+                if timed_udp_fixture:
                     row["time_namespaces"]["udp_app"]=os.readlink(f"/proc/{udp_app.pid}/ns/time")
                     assert len(set(row["time_namespaces"].values()))==1,row["time_namespaces"]
                 if arch_trial in ("l3","l4","l5","l6","l7"):
@@ -708,7 +714,7 @@ def main():
                     time.sleep(10)
                 if final_workload:
                     row["load_start_unix"]=time.time()
-                    if game_copy_primary_udp:
+                    if timed_udp_fixture:
                         row["native_udp_gate_ns"]=time.monotonic_ns()+100_000_000
                         tmp=gate.with_suffix(".pending")
                         tmp.write_text(str(row["native_udp_gate_ns"]),encoding="ascii")
@@ -750,7 +756,7 @@ def main():
                     row["udp_up"]=udp_up_account(a,b)
                     assert udp_sender.returncode==udp_receiver.returncode==0 and row["udp_up"]["receiver_app_qualified"],row["udp_up"]
                     if direction=="down":assert tuple(b["peer"])==tuple(a["local"])
-                    if game_copy_primary_udp:
+                    if timed_udp_fixture:
                         from m0_udp_up_capacity import PORT as udp_port, ROUTED_TAIL_S
                         c,t=(a,b) if direction=="up" else (b,a)
                         assert tuple(c["fixture_local"])==(udp_lease,udp_port+1) and tuple(c["fixture_peer"])==(HOST,udp_port),c
@@ -760,6 +766,11 @@ def main():
                         assert b["rx_window_local_s"]==seconds and b["tail_budget_s"]==ROUTED_TAIL_S and b["rx_only_interarrival_samples"]>0,b
                         assert sum(b["rx_unique_by_local_s"])==b["rx_within_local_window"] and b["rx_within_local_window"]+b["tail_received"]==b["received"],b
                         row["udp_in_window_mbps"]=b["rx_within_local_window"]*UDP_SIZE*8/seconds/1e6
+                        if arm_outer_timed_udp:
+                            row["arm_outer_udp_timed_window"]={"offer_s":seconds,"tail_s":b["tail_budget_s"],
+                                "max_rx_gap_ms":b["rx_only_interarrival_max_ms"],
+                                "first_rx_offset_s":b["first_rx_local_offset_s"],
+                                "last_rx_offset_s":b["last_rx_local_offset_s"]}
                     else:assert b["latency_sample_count"]>0 and len(set(row["time_namespaces"].values()))==1,b
                 if rotation or arch_mixed:
                     udp_app.wait(timeout=seconds+60 if arch_mixed else seconds+20)

@@ -165,6 +165,7 @@ def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window
                 "rx_unique_by_seq_cohort":[sum(seen[lo:hi]) for lo,hi in zip(bounds,bounds[1:])],
                 "rx_out_of_order_unique":reordered,"rx_only_interarrival_samples":len(ordered),
                 "rx_only_interarrival_p99_ms":ordered[(99*len(ordered)+99)//100-1] if ordered else None,
+                "rx_only_interarrival_max_ms":ordered[-1] if ordered else None,
                 "first_rx_local_offset_s":None if first is None else first-gate_start,
                 "last_rx_local_offset_s":None if last is None else last-gate_start}
         return {"kind":"udp-up-receiver","host":host,"peer":peer,
