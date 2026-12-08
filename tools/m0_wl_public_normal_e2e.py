@@ -1074,7 +1074,8 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  # performs its ordinary first Disconnect / second Connect. The second
  # generation is separately proved by later CN Direct and Tunnel apps.
  app_runtime=["2",".09","220"] if p029b_b4 else ["2",".09","130"] if p029_gui_reconnect else []
- if routed_off:
+ paired_initial_udp=routed_off or udp_game2_down_ge20
+ if paired_initial_udp:
   udp_pair_epoch=secrets.token_hex(12)
   app_runtime=["2",".09","0",udp_pair_epoch]
  la=subprocess.Popen(server_cmd("python3",unix(app),linux_app4,"10.66.0.2",unix(done),*app_runtime),stdout=llog,stderr=subprocess.STDOUT)
@@ -1768,7 +1769,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
   data=json.loads((out/(role+"-app.log")).read_text().strip().splitlines()[-1])
   if data["received"]<12 or data["sent"]<24 or not data["public_ready_seen"] or data["kernel_bind"]!="PASS":
    raise RuntimeError("true "+role+" kernel UDP receipt invalid: "+repr(data))
-  if routed_off and not (data["paired_epoch"]==udp_pair_epoch and data["paired_complete"] and data["post_ready_sent"]>=24 and data["deadline_s"]==35):
+  if paired_initial_udp and not (data["paired_epoch"]==udp_pair_epoch and data["paired_complete"] and data["post_ready_sent"]>=24 and data["deadline_s"]==35):
    raise RuntimeError("paired post-READY UDP window receipt invalid: "+repr(data))
   real[role]=data
  report["actual_kernel_udp"]=real
