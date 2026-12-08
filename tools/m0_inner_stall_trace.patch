@@ -258,7 +258,7 @@ new file mode 100644
 +//! emit packets, touch admission, or update any protocol clock.
 +use std::{cell::Cell, net::SocketAddrV4, sync::{atomic::{AtomicU64,Ordering},OnceLock},
 +    time::Duration};
-+use super::pktkit::time::{Instant,unix_now};
++use super::pktkit::{Instant, unix_now};
 +const WIN: ([u8;4],u16)=([10,66,0,2],54393);
 +const ORIGIN: ([u8;4],u16)=([192,0,2,2],5402);
 +const HOLD: Duration=Duration::from_secs(1);
@@ -436,3 +436,15 @@ new file mode 100644
 +        rx_ack_done();assert_eq!(rx_ack_head(8),None);
 +    }
 +}
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/mod.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/mod.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/mod.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/mod.rs
+@@ -3,6 +3,8 @@
+ #[macro_use]
+ mod macros;
+ mod time;
++#[cfg(feature="m0_v4_probe")]
++pub(super) use time::{Instant, unix_now};
+ mod rand;
+ mod stats;
+ pub(crate) mod vtcp;

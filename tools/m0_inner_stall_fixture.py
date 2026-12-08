@@ -8,9 +8,9 @@ import sys
 import tarfile
 
 BASE = "dbac3587406dab85eb9d555ed943fcdc9203998a"
-TREE = "be3062cc3af1907b6be0ab119453af98816b7f94"
-SOURCE = "a3ca8542d15a9608a058b258d8524efaf3a6d993"
-PATCH_SHA = "6409dacfb69ecb83836731550ee31fb02f7d74423de63baa540fc41067277afd"
+TREE = "e11dda63eed1a4fde82dd0b4dee0439b0d24e897"
+SOURCE = "e49fbbedcf511766d815292c919bb310a6f94950"
+PATCH_SHA = "4d9806a4a4f72cd0cb7de59ed4127ee7ec82ef3b8a8ff203518faf1c5ea8a170"
 PATCH = "tools/m0_inner_stall_trace.patch"
 CLIENT = ("10.66.0.2", 54393)
 ORIGIN = ("192.0.2.2", 5402)
@@ -19,6 +19,7 @@ RUST_FILES = {
     "crates/wbd-engine/src/v4_rust_tcp/flow.rs",
     "crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs",
     "crates/wbd-engine/src/v4_rust_tcp/monitor.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/pktkit/mod.rs",
     "crates/wbd-engine/src/v4_windows_rust_tcp.rs",
     "crates/wbd-engine/src/v4_embedded_go.rs",
     "crates/wbd-engine/src/v4_rust_tcp/stall_trace.rs",
