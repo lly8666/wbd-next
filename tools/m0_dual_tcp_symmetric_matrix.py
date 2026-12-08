@@ -57,7 +57,9 @@ def peer(role,direction,seconds,streams=1):
             await_load_gate()
         os.environ["WBD_W3_WEAK_MATRIX"]="1"
         rotation=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
-        result=exchange(s,seconds,int(os.environ.get("WBD_W3_STRESS_TCP_MBPS","25")) if rotation else 0,*active(direction,role=="client"),rotation)
+        paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
+        rate=paced or (int(os.environ.get("WBD_W3_STRESS_TCP_MBPS","25")) if rotation else 0)
+        result=exchange(s,seconds,rate,*active(direction,role=="client"),rotation,app_pacing=bool(paced))
         print(json.dumps(result),flush=True)
         assert result["rx_end"]=="eof" and not result["errors"]
     if role=="origin":
@@ -96,6 +98,8 @@ def main():
     from m0_udp_up_capacity import account as udp_up_account, SECONDS as UDP_SECONDS, SIZE as UDP_SIZE, RATE as UDP_RATE
     final_workload=os.environ.get("DUAL_MATRIX_FINAL_NATIVE","")
     game4_copy_trial=os.environ.get("DUAL_MATRIX_GAME4_COPY_AB")=="1"
+    paced=int(os.environ.get("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS","0"))
+    if paced:assert game4_copy_trial and paced==35
     game_copy_trial=game4_copy_trial or os.environ.get("DUAL_MATRIX_GAME2_COPY_AB")=="1"
     game_copy_lanes=4 if game4_copy_trial else 2
     if game_copy_trial:
@@ -487,6 +491,7 @@ def main():
                     # The UDP download registration runs before impairment; data still waits at load-go.
                     gate=d/"load-go"
                     load_env=["env","WBD_M0_FIXTURE_LOAD_GO="+str(gate)]
+                    if paced:load_env.append("DUAL_MATRIX_GAME4_DIAG_TCP_MBPS="+str(paced))
                     if final_udp:
                         udp_tool=script.with_name("m0_udp_up_capacity.py")
                         udp_env=[*load_env,"WBD_UDP_SAMPLE_LATENCY=1"]
@@ -960,7 +965,15 @@ def main():
         if downlink_capacity:
             delay_ms=200
             bare.append(bare_downlink("after"))
-        h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**({"bare_downlink":bare} if downlink_capacity else {})})
+        paced_summary={}
+        if paced and len(rows)==2 and all(r["status"]=="MEASURED_EXACT" for r in rows):
+            rx={r["arm"]:r["down_mbps"] for r in rows}
+            tx={r["arm"]:r["origin"]["sent"]*8/r["seconds"]/1e6 for r in rows}
+            delta=abs(rx["B"]-rx["C"])
+            paced_summary={"paced_tcp_pair":{"target_mbps":paced,"sender_socket_mbps":tx,"steady_receiver_mbps":rx,
+                           "receiver_delta_mbps":delta,"matched":delta<=0.05*paced and all(abs(v-paced)<=0.10*paced for v in rx.values())}}
+            print("H2649_GAME4_PACED_AB "+json.dumps(paced_summary),flush=True)
+        h.save(o/"summary.json",{"source_sha":os.environ.get("CANDIDATE_SOURCE",os.environ["GITHUB_SHA"]),"fixture_sha":os.environ["GITHUB_SHA"],"rows":rows,"scope":"same native host and real namespaces; no physical path or cross-platform speed equivalence",**paced_summary,**({"bare_downlink":bare} if downlink_capacity else {})})
         if downlink_capacity:assert all(x["status"]=="MEASURED_EXACT" for x in bare),bare
         assert len(rows)==len(order) and all(r["status"]==("MEASURED_UDP_ACCOUNTED" if udp_only else "MEASURED_EXACT") for r in rows)
         if downlink_profile:assert all(r.get("profile_record_rc")==r.get("profile_report_rc")==r.get("profile_script_rc")==0 for r in rows),"native CPU profile incomplete"

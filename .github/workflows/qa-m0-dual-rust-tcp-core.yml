@@ -65,7 +65,7 @@ jobs:
           python3 -m py_compile tools/m0_udp_up_capacity.py tools/m0_dual_tcp_symmetric_matrix.py tools/m0_w2_direct_batch.py tools/m0_dual_tcp_lane_stress_udp.py
           python3 -u tools/m0_udp_up_capacity.py fixture-smoke
   native:
-    if: ${{ !contains(github.event.head_commit.message, '[native-final-business]') && !contains(github.event.head_commit.message, '[arch-l4-dual-native]') && !contains(github.event.head_commit.message, '[arch-win-only]') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
+    if: ${{ !contains(github.event.head_commit.message, '[native-game4-copy-paced]') && !contains(github.event.head_commit.message, '[native-final-business]') && !contains(github.event.head_commit.message, '[arch-l4-dual-native]') && !contains(github.event.head_commit.message, '[arch-win-only]') && !contains(github.event.head_commit.message, '[game-raw-capacity-default]') && !contains(github.event.head_commit.message, '[normal-fec-capacity-default]') && !contains(github.event.head_commit.message, '[final-native-frozen]') && !contains(github.event.head_commit.message, '[w3-retire-fakeip]') && !contains(github.event.head_commit.message, '[w3-auto-wsl-gap]') && !contains(github.event.head_commit.message, '[w3-win-game4-default]') && !contains(github.event.head_commit.message, '[w3-win-normal-rx]') && !contains(github.event.head_commit.message, '[w3-arm-only]') && (!contains(github.event.head_commit.message, '[w3-frozen-duplex]') && !contains(github.event.head_commit.message, '[w3-upload-settle]') && (contains(github.event.head_commit.message, '[w3-linux-service]') || contains(github.event.head_commit.message, '[w3-win-ready]') || !contains(github.event.head_commit.message, '[w3-target]') || (contains(github.event.head_commit.message, '[w3-turn]') && !contains(github.event.head_commit.message, '[w3-turn-repeat]')))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -156,6 +156,35 @@ jobs:
             dual-tcp-out/
             dual-tcp-build.log
           if-no-files-found: error
+
+  native-game4-copy-paced:
+    if: ${{ contains(github.event.head_commit.message, '[native-game4-copy-paced]') }}
+    name: Linux x86 Game4 Fixed6 GE10 down TCP35 UDP25 server COPY A/B
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dual-tcp-native-build-x86_64
+          path: game4-build
+          run-id: '48008351345'
+          github-token: ${{ github.token }}
+      - name: Run the paced pair using the original uncapped test's exact build
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl
+          mkdir game4-bundle
+          tar -xf game4-build/bundle.tar -C game4-bundle
+          (cd game4-bundle && sha256sum -c SHA256SUMS)
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE=40984f4e7817dea685754cd7d50b6f23fe27f1b8 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/game4-bundle" DUAL_MATRIX_FINAL_NATIVE=mixed DUAL_MATRIX_GAME4_COPY_AB=1 DUAL_MATRIX_GAME4_DIAG_TCP_MBPS=35 DUAL_TCP_OUT="$PWD/dual-tcp-out/game4-copy-paced" DUAL_MATRIX_MODE=game4fixed DUAL_MATRIX_LOSS=10 DUAL_MATRIX_DIRECTION=down WBD_UDP_RATE_MBPS=25 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: game4-copy-paced-evidence
+          path: dual-tcp-out/game4-copy-paced/summary.json
 
   rotation:
     name: ${{ matrix.case }} continuous TCP and UDP
