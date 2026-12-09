@@ -83,16 +83,27 @@ def run_tc(*args):
     from m0_h2228_three_runner_relay import root
     return root("tc",*args).stdout
 
+def read_htb(text,handle,expected_bps=LINE):
+    # Noble's tc class printer is text even with -j. Reuse the text
+    # counter parser already qualified by the native Linux wire shaper.
+    from decimal import Decimal
+    from m0_dual_tcp_symmetric_matrix import tc_text_stats
+    kind="class htb"
+    [head]=[line for line in text.splitlines() if line.split()[:3]==["class","htb",handle]]
+    rates=re.findall(r"\b(rate|ceil)\s+(\d+(?:\.\d+)?)([KMGT]?bit)\b",head)
+    assert len(rates)==2 and set(k for k,_,_ in rates)=={"rate","ceil"},head
+    scale={"bit":1,"Kbit":1000,"Mbit":1000**2,"Gbit":1000**3,"Tbit":1000**4}
+    bps={k:Decimal(n)*scale[u] for k,n,u in rates}
+    assert all(x==expected_bps for x in bps.values()),(head,bps)
+    return {"class":"htb","handle":handle,"options":{k:int(v/8) for k,v in bps.items()},
+        **tc_text_stats(text,kind,handle),"readback":text}
+
 def capacity_snapshot():
     from m0_w3_wsl_l4_path import snapshot
     row=snapshot()
     row["classes"]={};row["filters"]={}
     for dev in DEVICES:
-        classes=json.loads(run_tc("-s","-j","class","show","dev",dev))
-        [item]=[q for q in classes if q["class"]=="htb" and q["handle"]=="43:1"]
-        opts=item["options"]
-        assert opts["rate"]==opts["ceil"]==LINE//8,(dev,opts)
-        row["classes"][dev]=item
+        row["classes"][dev]=read_htb(run_tc("-s","class","show","dev",dev),"43:1")
         text=run_tc("-s","filter","show","dev",dev,"parent","41:")
         assert "flowid 41:2" in text,(dev,text)
         row["filters"][dev]=text

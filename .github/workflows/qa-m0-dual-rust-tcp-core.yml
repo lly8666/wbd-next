@@ -42,6 +42,7 @@ on:
       - 'tools/m0_dual_rust_tcp_*.py'
       - 'tools/m0_winxdp_pressure_tcp.py'
       - 'tools/m0_w2_direct_batch.py'
+      - 'tools/m0_w3_iid_repair.py'
       - 'tools/m0_inner_stall_trace.patch'
       - 'tools/m0_dual_tcp_lane_*.py'
       - '.github/workflows/qa-m0-dual-rust-tcp-core.yml'
