@@ -173,6 +173,8 @@ INNER_HEAD_UP=os.environ.get("WBD_W3_INNER_HEAD_UP")=="1"
 LINUX_FULL_HEAD=os.environ.get("WBD_W3_LINUX_FULL_HEAD")=="1"
 GE0_JITTER_CONTROL=os.environ.get("WBD_W3_GE0_JITTER_CONTROL")=="1"
 GE0_LEAF_CALIBRATION=os.environ.get("WBD_W3_GE0_LEAF_CALIBRATION")=="1"
+UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
+UP100_MBPS=100
 CALIBRATION_SECONDS=10
 CALIBRATION_MBPS=2
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
@@ -343,11 +345,11 @@ class Peer(socketserver.BaseRequestHandler):
                 i=recv(s,1)[0]; s.sendall(b"R")
                 rate,direction,n=LONG.get(SCENE,(TUNNEL_TCP_RATE if host==TUNNEL else MIX_TCP_RATE,"down",1))
                 if SATURATE:
-                    rate,direction,n=(CALIBRATION_MBPS if GE0_LEAF_CALIBRATION else STRESS_TCP_MBPS if ROTATION_STRESS else 0),os.environ["WBD_W3_SAT_DIRECTION"],1
+                    rate,direction,n=(UP100_MBPS if UP100_TCP300 else CALIBRATION_MBPS if GE0_LEAF_CALIBRATION else STRESS_TCP_MBPS if ROTATION_STRESS else 0),os.environ["WBD_W3_SAT_DIRECTION"],1
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
                 row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS,
-                    long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION))
+                    long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION,paced_up100=UP100_TCP300))
             elif op==b"E":
                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
                 s.sendall(data); eof=s.recv(1)==b"";s.shutdown(socket.SHUT_WR)
@@ -600,7 +602,7 @@ def long_flow(host,local,rate,direction,n,source_port=0):
         def run(i):
             with sockets[i] as s:
                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
-                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION)
+                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION,paced_up100=UP100_TCP300)
         with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
         result=summarize(rows,SECONDS)
         if GE0_LEAF_CALIBRATION:result["rx_mbps"]=None
@@ -844,7 +846,20 @@ def routed_normal_tcp300_result(row,samples_path,windows,linux):
     assert ticks and ticks[0]<=start+2 and ticks[-1]>=end-2,"GE readback did not bracket actual receiver window"
     bins=rx["rx_bytes_per_second"]
     refs=(30.1115,3.5274) if up else (57.0,)
-    return {"direction":row["direction"],"scope":"one uncapped TCP application flow over Normal; no UDP or rotation",
+    offer={}
+    if UP100_TCP300:
+        assert up and row["rate_mbps"]==tx["paced_app_target_mbps"]==UP100_MBPS
+        assert 0<tx["paced_app_accepted_window_bytes"]<=tx["sent"]
+        offered=tx["paced_app_accepted_window_bytes"]*8/300/1e6
+        offer={"app_target_mbps":UP100_MBPS,"app_accepted_window_mbps":offered,
+            "app_accepted_window_bytes":tx["paced_app_accepted_window_bytes"],
+            "app_accepted_after_window_bytes":tx["sent"]-tx["paced_app_accepted_window_bytes"],
+            "app_target_shortfall_mbps":max(0,UP100_MBPS-offered),"app_send_timeouts":tx["send_timeouts"],
+            "zero_receive_seconds":sum(n==0 for n in bins),
+            "receive_gap_total_ge_200ms_s":sum(v["duration_s"] for v in rx["rx_gap_episodes_ge_200ms"]),
+            "receive_gap_total_ge_1s_s":sum(v["duration_s"] for v in rx["rx_gap_episodes_ge_200ms"] if v["duration_s"]>=1)}
+    return {"direction":row["direction"],"scope":("one app-paced TCP UP flow over Normal; no UDP or rotation"
+        if UP100_TCP300 else "one uncapped TCP application flow over Normal; no UDP or rotation"),**offer,
         "fec_mode":"fixed6-p2" if MODE=="fixed" else "off",
         "loss_shape":"GE0 / zero actual egress drops" if ROUTED_NORMAL_TCP300_GE0 else "GE20 configure, see observed egress counters",
         "window_seconds_each":300,"drain_budget_s":120,
@@ -1315,6 +1330,10 @@ def windows():
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
     if GE0_LEAF_CALIBRATION:assert GE0_JITTER_CONTROL
+    if UP100_TCP300:
+        assert ROUTED_NORMAL_TCP300 and SAT_DIRECTION=="up" and MODE in ("normal","fixed")
+        assert ROUTED_NORMAL_TCP300_GE0==(MODE=="normal")
+        assert not (GE0_JITTER_CONTROL or GE0_LEAF_CALIBRATION or W1Q_FEEDBACK_AB or LINUX_FULL_HEAD or INNER_HEAD_UP or INNER_STALL or PAIR or ROTATION_STRESS)
     if GE0_JITTER_CONTROL:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (W1Q_FEEDBACK_AB or LINUX_FULL_HEAD or INNER_HEAD_UP or INNER_STALL or PLATFORM_AB or PAIR or ROTATION_STRESS)
@@ -1427,6 +1446,7 @@ def windows():
         "WBD_W3_NORMAL_TCP300="+("1" if ROUTED_NORMAL_TCP300 else "0"),
         "WBD_W3_NORMAL_TCP300_GE0="+("1" if ROUTED_NORMAL_TCP300_GE0 else "0"),
         "WBD_W3_GE0_LEAF_CALIBRATION="+("1" if GE0_LEAF_CALIBRATION else "0"),
+        "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
         "WBD_W3_IID_REPAIR_LOSS="+str(ROUTED_IID),"WBD_W3_IID_REPAIR_FEC6="+str(int(ROUTED_IID_FEC6)),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
@@ -1456,6 +1476,8 @@ def windows():
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             if GE0_JITTER_CONTROL:row.update(jitter_ms=(20,0)[i],ge0_delay_arm=("jitter20","constant")[i])
             if GE0_LEAF_CALIBRATION:row["rate_mbps"]=CALIBRATION_MBPS
+            if UP100_TCP300:row.update(rate_mbps=UP100_MBPS,jitter_ms=20,
+                damage_profile="GE20-paretonormal-20ms-correlated" if WEAK_MATRIX else "GE0-paretonormal-20ms-correlated")
             if DIRECTION_BOUNDARY:row["added_rtt_ms"]=DIRECTION_CASES[i][1]
             if WIN_ARCH_JOINT:row["server_carrier"]="l4" if JOINT_XSK[i] else "raw"
             if WIN_ARCH_JOINT_CREDIT:row["server_xsk_credit"]=JOINT_CREDIT[i]
@@ -1581,7 +1603,7 @@ def windows():
                             raise RuntimeError("product READY absent")
                         time.sleep(.2)
                     if ROUTED_IID:row["iid_times"]["ready"]=time.monotonic()
-                    if LINUX_FULL_HEAD or GE0_JITTER_CONTROL:
+                    if LINUX_FULL_HEAD or GE0_JITTER_CONTROL or UP100_TCP300:
                         routed_l4_underlay_stable(d,peer,idx,os.environ["WBD_W3_ROUTED_GATEWAY"])
                     else:
                         h.check_underlay(d,idx)
@@ -1781,7 +1803,7 @@ def windows():
                     elif INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
                         assert (local,PORT)==(STALL_CLIENT[0],STALL_ORIGIN[1]),(local,PORT)
                         row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1,STALL_CLIENT[1])}
-                    else:row["business"]={"long":long_flow(TUNNEL,local,CALIBRATION_MBPS if GE0_LEAF_CALIBRATION else 0,row["direction"],1)}
+                    else:row["business"]={"long":long_flow(TUNNEL,local,UP100_MBPS if UP100_TCP300 else CALIBRATION_MBPS if GE0_LEAF_CALIBRATION else 0,row["direction"],1)}
                 elif SCENE in LONG:
                     row["business"]={"long":long_flow(DIRECT,local,*LONG[SCENE])}
                 elif SCENE.startswith("short"):row["business"]=short(local,int(SCENE[5:]))
