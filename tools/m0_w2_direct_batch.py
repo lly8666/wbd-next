@@ -1254,6 +1254,42 @@ def routed_l4_ready_failure(h,d,peer,rc):
         result["live_win32"]={"read_error":type(e).__name__}
     return result
 
+
+def routed_l4_underlay_stable(d,peer,idx,gateway):
+    # This lab case dials only after the same best route has settled. Require
+    # both legacy predicates on each observation, not on two different rows.
+    from ipaddress import IPv4Address
+    peer=str(IPv4Address(peer))
+    query=("$ErrorActionPreference='Stop'; Find-NetRoute -RemoteIPAddress '"+peer+
+        "' | Where-Object {$_.DestinationPrefix} | Select-Object -First 1 "+
+        "InterfaceIndex,InterfaceAlias,DestinationPrefix,NextHop,RouteMetric | ConvertTo-Json -Compress")
+    started=time.monotonic()
+    deadline=started+8.0
+    samples=[];last=None;streak=0
+    while time.monotonic()<deadline:
+        remaining=deadline-time.monotonic()
+        if remaining<=0:break
+        row=None;error=None
+        try:
+            p=subprocess.run(["pwsh","-NoProfile","-NonInteractive","-Command",query],
+                capture_output=True,text=True,check=True,timeout=remaining)
+            row=json.loads(p.stdout)
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired,ValueError) as e:
+            error=type(e).__name__
+        now=time.monotonic()
+        valid=(now<=deadline and isinstance(row,dict) and row.get("InterfaceIndex")==idx
+            and row.get("NextHop")==gateway)
+        streak=(streak+1 if row==last else 1) if valid else 0
+        samples.append({"elapsed_s":now-started,"route":row,"error":error,"valid":valid,"streak":streak})
+        if streak==3:break
+        last=row if valid else None
+        time.sleep(max(0,min(0.2,deadline-time.monotonic())))
+    save(d/"underlay-post-ready-stability.json",{"peer":peer,"expected_ifindex":idx,
+        "expected_gateway":gateway,"deadline_s":8.0,"required_streak":3,"stable":streak==3,"samples":samples})
+    if streak!=3:raise RuntimeError("WSL peer route did not settle: "+json.dumps(samples[-1:]))
+    save(d/"underlay-after-apply.json",samples[-1]["route"])
+
+
 def windows():
     if DIRECTION_PLACEMENT:assert DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and not WEAK_MATRIX and not ROTATION_STRESS
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
@@ -1519,10 +1555,13 @@ def windows():
                             raise RuntimeError("product READY absent")
                         time.sleep(.2)
                     if ROUTED_IID:row["iid_times"]["ready"]=time.monotonic()
-                    h.check_underlay(d,idx)
-                    if ROUTED_L4:
-                        underlay=h.route_for(peer)
-                        assert underlay["NextHop"]==os.environ["WBD_W3_ROUTED_GATEWAY"],underlay
+                    if LINUX_FULL_HEAD:
+                        routed_l4_underlay_stable(d,peer,idx,os.environ["WBD_W3_ROUTED_GATEWAY"])
+                    else:
+                        h.check_underlay(d,idx)
+                        if ROUTED_L4:
+                            underlay=h.route_for(peer)
+                            assert underlay["NextHop"]==os.environ["WBD_W3_ROUTED_GATEWAY"],underlay
                     if SATURATE and SAT_CLEAN:
                         import ipaddress
                         routes=json.loads(h.ps("ConvertTo-Json -InputObject @(Get-NetRoute -AddressFamily IPv4 -InterfaceAlias WBDH2442 -PolicyStore ActiveStore | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric) -Compress"))
