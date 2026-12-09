@@ -103,7 +103,7 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
 +                            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
 +                            if head_probe{
 +                                if let OriginalTunIngress::MiddleTcp(frame,_)=&packet{
-+                                    head_counts.record_rejected(generation,full_version,frame);
++                                    head_counts.record_rejected(u64::from(generation),full_version,frame);
 +                                }
 +                            }
 +                            let _=packet;
@@ -116,7 +116,7 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
              if native_tcp_rx.is_some(){
                  eprintln!("WBD_M0_TCP_INGRESS offered={} full={} disconnected={}",middle_offered,middle_full,middle_closed);
 +                #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
-+                if head_probe{head_counts.report(generation);}
++                if head_probe{head_counts.report(u64::from(generation));}
                  eprintln!("WBD_M0_CLIENT_RX_DRAIN enabled={} skipped_polls={} packets={} full_batches={} empty={}",client_rx_drain,rx_drain_skipped_polls,rx_drain_packets,rx_drain_full,rx_drain_empty);
                  // Fixture-only boundary receipt, once at existing RX Stop.
 @@ -8967,4 +8988,6 @@
@@ -137,7 +137,7 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
                              if let Some(run)=logical.take(generation){
                                  native_tcp_owner=Some(run.owner);
 +                                #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
-+                                if tx_server_side{crate::v4_rust_tcp::linux_head_full::owner_claim(generation);}
++                                if tx_server_side{crate::v4_rust_tcp::linux_head_full::owner_claim(u64::from(generation));}
                                  ingress_recv=Some(run.ingress);
                                  tcp_out=run.output;
 @@ -9266,4 +9293,6 @@
