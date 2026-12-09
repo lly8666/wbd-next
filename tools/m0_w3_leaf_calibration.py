@@ -5,6 +5,7 @@ DEVS=("l4router0","eth0")
 LIMIT=262144
 HANDLE=0x420000
 RAW_LIMIT=2_000_000
+ENQUEUE_FIELDS='handle=sch->handle:u32 idx=sch->dev_queue->dev->ifindex:s32 nsid=sch->dev_queue->dev->nd_net.net->ns.inum:u32'
 
 class NotUsable(Exception):
     pass
@@ -19,9 +20,9 @@ def text(path,value,append=False):
     with path.open("a" if append else "w",encoding="ascii") as f:
         f.write(value+"\n")
 
-def snapshot(jitter):
+def snapshot(jitter,devices=DEVS):
     out={}
-    for d in DEVS:
+    for d in devices:
         raw=subprocess.check_output(["tc","-j","-s","qdisc","show","dev",d],timeout=2,stderr=subprocess.DEVNULL)
         qs=[q for q in json.loads(raw) if q["kind"]=="netem"]
         require(len(qs)==1,"NOT_OWNED_LEAF")
@@ -107,7 +108,7 @@ def observe(jitter,*,prequalification=False):
     ix={socket.if_nametoindex(d):d for d in DEVS}
     ns=os.stat("/proc/self/ns/net").st_ino
     # Typed stock BTF args; kernel-side match on this namespace and both actual netem leaves.
-    fields="handle=sch->handle:u32 idx=sch->dev_queue->dev->ifindex:s32 nsid=sch->dev_queue->dev->nd_net.net->ns.inum:u32"
+    fields=ENQUEUE_FIELDS
     filt=f"handle == {HANDLE} && nsid == {ns} && ("+" || ".join(f"idx == {i}" for i in ix)+") && skb != 0"
     stage="INSTANCE_CREATE"
     def op(name):
@@ -232,11 +233,137 @@ def prequalify(host):
             result["shape_restored"]=False
     return result
 
+# Stock trace_probe.c logs registration failures to the shared error ring.
+# Consume just an exact newly owned command; never emit unrelated entries or raw text.
+REASON_CODES={
+    "Invalid probed address or symbol":"INVALID_SYMBOL",
+    "The symbol is not unique":"AMBIGUOUS_SYMBOL",
+    "BTF is not available or not supported":"BTF_UNSUPPORTED_AT_PROBE",
+    "No BTF entry for this probe point":"BTF_FUNCTION_ENTRY_MISSING",
+    "This variable is not found at this probe point":"BTF_ARGUMENT_MISSING",
+    "This is not a pointer to union/structure.":"BTF_NOT_POINTER_STRUCT",
+    "This field is not found.":"BTF_FIELD_MISSING",
+    "Failed to get BTF type info.":"BTF_TYPE_LOOKUP_FAILED",
+    "Unknown type is specified":"UNKNOWN_FETCH_TYPE",
+    "Invalid fetch argument":"INVALID_FETCH_ARGUMENT",
+    "Probe point is not an instruction boundary":"INVALID_INSTRUCTION_BOUNDARY",
+    "Failed to register probe event":"REGISTRATION_REFUSED",
+    "Dereference is too much nested":"DEREFERENCE_DEPTH",
+}
+SLOTS=("EVENT","SYMBOL","SKB_EXPRESSION","QDISC_HANDLE","IFINDEX","NETNS")
+
+def own_parser_reason(stream,command):
+    category=None;matches=[];is_own=False;total=0
+    for line in stream:
+        total+=len(line)
+        if total>65536:return {"parser_reason":"UNAVAILABLE_SIZE_BOUND"}
+        s=line.rstrip("\r\n")
+        if is_own:
+            caret=re.fullmatch(r"( +)\^",s)
+            result={"parser_reason":category}
+            if caret is not None:
+                pos=len(caret[1])-len("  Command: ")
+                for arg,slot in zip(re.finditer(r"\S+",command),SLOTS):
+                    if arg.start()<=pos<arg.end():result["parser_slot"]=slot;break
+            matches.append(result)
+            is_own=False
+        header=re.fullmatch(r"\[\s*\d+\.\d+\]\s+trace_kprobe: error: (.+)",s)
+        if header:
+            category=REASON_CODES.get(header[1],"UNAVAILABLE_NOT_ALLOWLISTED")
+        elif category is not None and s=="  Command: "+command:
+            is_own=True
+        else:
+            category=None
+    return matches[0] if len(matches)==1 else {"parser_reason":"UNAVAILABLE_NO_UNIQUE_OWN_RECORD"}
+
+def inspect_registration():
+    result={"status":"NOT_RUN_NO_EXISTING_TRACEFS","tracing_started":False,"attempts":0,"trace_event_absent":True}
+    root=next((p for p in map(pathlib.Path,("/sys/kernel/tracing","/sys/kernel/debug/tracing"))
+        if (p/"kprobe_events").is_file() and (p/"error_log").is_file()),None)
+    if root is None:return result
+    if not pathlib.Path("/sys/kernel/btf/sch_netem").is_file():
+        return {**result,"status":"NOT_RUN_NO_EXISTING_NETEM_BTF"}
+    group="wbd_leaf_"+secrets.token_hex(10);name=group+"_en"
+    group_dir=root/"events"/group;event=group_dir/name
+    if group_dir.exists():return {**result,"status":"NOT_RUN_FOREIGN_EVENT_GROUP"}
+    command=f"p:{group}/{name} netem_enqueue skb=skb:x64 {ENQUEUE_FIELDS}"
+    try:
+        ring=(root/"error_log").open(encoding="ascii",errors="replace")
+    except OSError:
+        return {**result,"status":"NOT_RUN_ERROR_RING_UNAVAILABLE"}
+    try:
+        with ring:
+            emit({"op":"ENQUEUE_REGISTER","status":"BEGIN","tracing_started":False})
+            result["attempts"]=1
+            try:
+                text(root/"kprobe_events",command,True)
+            except OSError as e:
+                result.update(status="NOT_RUN_ENQUEUE_REGISTER",errno=e.errno)
+                try:result.update(own_parser_reason(ring,command))
+                except OSError:result["parser_reason"]="UNAVAILABLE_READ_FAILED"
+            else:
+                disabled=(event/"enable").is_file() and (event/"enable").read_text().strip()=="0"
+                result.update(status="REGISTERED_DISABLED_NO_LOAD" if disabled else "NOT_USABLE_EVENT_DISABLED_UNVERIFIED",
+                    event_disabled=disabled)
+    finally:
+        try:
+            if event.exists():text(root/"kprobe_events",f"-:{group}/{name}",True)
+            result["trace_event_absent"]=not event.exists() and not group_dir.exists()
+        except OSError:
+            result["trace_event_absent"]=False
+        emit({"op":"OWNED_TRACE_TEARDOWN","status":"OK" if result["trace_event_absent"] else "FAILED"})
+    return result
+
+def prequalify_reason(host):
+    import m0_w3_wsl_l4_path as path
+    from shutil import which
+    host=str(ipaddress.IPv4Address(host))
+    result={"status":"NOT_RUN_EXISTING_STOCK_TOOLS","business_started":False,"tracing_started":False,
+        "eth0_shape_touched":False,"attempts":0}
+    if not all(which(cmd) for cmd in ("tc","ip","sudo")):return result
+    devices=(path.VETH,)
+    baseline=lambda: json.loads(path.h.root("tc","-j","qdisc","show","dev","eth0").stdout)
+    veth_absent=lambda: path.VETH not in {name for _,name in socket.if_nameindex()}
+    ns_absent=lambda: all(row.split()[0]!=path.h.NODE for row in path.h.root("ip","netns","list").stdout.splitlines() if row.strip())
+    before=None;stage="BASELINE"
+    try:
+        before=baseline()
+        require(bool(before) and veth_absent() and ns_absent(),"FOREIGN_OR_UNVERIFIABLE_LAYOUT")
+        stage="OWNED_VETH_LAYOUT"
+        path.configure(host,layout_only=True)
+        path.shape(host,loss_free=True,keep_jitter=True,devices=devices)
+        q0=snapshot(.02,devices)
+        require(not any(any(row.values()) for row in q0.values()),"NONZERO_OWNED_LEAF")
+        stage="ONE_DISABLED_REGISTRATION"
+        result.update(inspect_registration())
+        result["owned_leaf_counters_unchanged"]=q0==snapshot(.02,devices)
+    except NotUsable as e:
+        result["status"]="NOT_RUN_"+str(e)
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as e:
+        result.update(status="NOT_RUN_"+stage,errno=getattr(e,"errno",None))
+    finally:
+        try:
+            if path._owned:path.teardown(devices=devices)
+            result["topology_teardown_ok"]=True
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+            result["topology_teardown_ok"]=False
+        for name,check in (
+            ("eth0_qdisc_equal",lambda: before is not None and before==baseline()),
+            ("veth_absent",veth_absent),("namespace_absent",ns_absent)):
+            try:result[name]=check()
+            except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):result[name]=None
+        result["shape_restored"]=all(result[k] is True for k in
+            ("topology_teardown_ok","eth0_qdisc_equal","veth_absent","namespace_absent"))
+    return result
+
 def cancel(*_):
     raise NotUsable("INTERRUPTED")
 
 if __name__=="__main__":
     signal.signal(signal.SIGTERM,cancel);signal.signal(signal.SIGINT,cancel)
+    if sys.argv[1]=="prequalify-reason":
+        r=prequalify_reason(sys.argv[2]);emit(r)
+        sys.exit(0 if r["status"]=="REGISTERED_DISABLED_NO_LOAD" and r["shape_restored"] and r["trace_event_absent"] and r["owned_leaf_counters_unchanged"] else 2)
     if sys.argv[1]=="prequalify":
         r=prequalify(sys.argv[2]);emit(r)
         sys.exit(0 if r["status"]=="PREQUALIFIED_NO_LOAD" and r["cleanup"] and r["shape_restored"] else 2)

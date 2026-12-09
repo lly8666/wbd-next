@@ -36,28 +36,29 @@ def configure(host,*,layout_only=False):
     return {"host":host,"endpoint":PEER,"server_gateway":nh,"server_route":inside,
             "router_to_server":toward_server,"router_to_windows":toward_win,"previous_eth0_forwarding":_forwarding}
 
-def snapshot():
+def snapshot(devices=QDEVS):
     rows={}
-    for dev in QDEVS:
+    for dev in devices:
         q=json.loads(h.root("tc","-s","-j","qdisc","show","dev",dev).stdout)
         for item in q:
             if item["kind"]=="netem" and item["handle"]=="42:":
                 item["dev"]=dev;rows[dev]=item
     return {"wall_unix":time.time(),"qdiscs":rows}
 
-def shape(host,loss_free=False,loss=20.,*,keep_jitter=False):
+def shape(host,loss_free=False,loss=20.,*,keep_jitter=False,devices=QDEVS):
     delay=("delay","200ms","20ms","50%","distribution","paretonormal")
     impairment=(delay if keep_jitter else ("delay","200ms")) if loss_free else (*delay,"loss","gemodel",str(h.ge_params(loss)["transition_good_bad_pct"])+"%","25%","90%","0.1%")
     for dev,src,dst,port in ((VETH,host,PEER,"dport"),("eth0",PEER,host,"sport")):
+        if dev not in devices:continue
         h.root("tc","qdisc","replace","dev",dev,"root","handle","41:","prio","bands","2","priomap",*["0"]*16)
         h.root("tc","qdisc","add","dev",dev,"parent","41:2","handle","42:","netem",
                *impairment,"limit",str(LIMIT))
         h.root("tc","filter","add","dev",dev,"parent","41:","protocol","ip","prio","5","u32",
                "match","ip","src",src+"/32","match","ip","dst",dst+"/32","match","ip","protocol","6","0xff",
                "match","ip",port,OUTER_PORT,"0xffff","flowid","41:2")
-    row=snapshot()
-    row["filters"]={dev:h.root("tc","-s","filter","show","dev",dev,"parent","41:").stdout for dev in QDEVS}
-    for dev in QDEVS:
+    row=snapshot(devices)
+    row["filters"]={dev:h.root("tc","-s","filter","show","dev",dev,"parent","41:").stdout for dev in devices}
+    for dev in devices:
         options=row["qdiscs"][dev]["options"]
         if loss_free:
             delay=options["delay"]
@@ -71,15 +72,15 @@ def shape(host,loss_free=False,loss=20.,*,keep_jitter=False):
         assert "flowid 41:2" in row["filters"][dev],(dev,row["filters"][dev])
     return row
 
-def clear():
-    for dev in QDEVS:
+def clear(devices=QDEVS):
+    for dev in devices:
         qs=json.loads(h.root("tc","-j","qdisc","show","dev",dev,allow_fail=True).stdout or "[]")
         if any(q["handle"]=="41:" and q["kind"]=="prio" for q in qs):
             h.root("tc","qdisc","del","dev",dev,"root","handle","41:")
 
-def teardown():
+def teardown(*,devices=QDEVS):
     if not _owned:return
-    clear()
+    clear(devices)
     h.root("ip","netns","del",h.NODE)
     if _forwarding is not None:h.root("sysctl","-qw","net.ipv4.conf.eth0.forwarding="+_forwarding)
 
