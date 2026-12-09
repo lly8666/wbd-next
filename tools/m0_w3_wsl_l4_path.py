@@ -44,8 +44,9 @@ def snapshot():
                 item["dev"]=dev;rows[dev]=item
     return {"wall_unix":time.time(),"qdiscs":rows}
 
-def shape(host,loss_free=False,loss=20.):
-    impairment=("delay","200ms") if loss_free else ("delay","200ms","20ms","50%","distribution","paretonormal","loss","gemodel",str(h.ge_params(loss)["transition_good_bad_pct"])+"%","25%","90%","0.1%")
+def shape(host,loss_free=False,loss=20.,*,keep_jitter=False):
+    delay=("delay","200ms","20ms","50%","distribution","paretonormal")
+    impairment=(delay if keep_jitter else ("delay","200ms")) if loss_free else (*delay,"loss","gemodel",str(h.ge_params(loss)["transition_good_bad_pct"])+"%","25%","90%","0.1%")
     for dev,src,dst,port in ((VETH,host,PEER,"dport"),("eth0",PEER,host,"sport")):
         h.root("tc","qdisc","replace","dev",dev,"root","handle","41:","prio","bands","2","priomap",*["0"]*16)
         h.root("tc","qdisc","add","dev",dev,"parent","41:2","handle","42:","netem",
@@ -59,7 +60,8 @@ def shape(host,loss_free=False,loss=20.):
         options=row["qdiscs"][dev]["options"]
         if loss_free:
             delay=options["delay"]
-            assert options["limit"]==LIMIT and delay["delay"]==.2 and delay.get("jitter",0)==0 and not any(k.startswith("loss") for k in options),(dev,options)
+            expected={"delay":.2,"jitter":.02,"correlation":.5} if keep_jitter else {"delay":.2}
+            assert options["limit"]==LIMIT and all(delay.get(k)==v for k,v in expected.items()) and (keep_jitter or delay.get("jitter",0)==0) and not any(k.startswith("loss") for k in options),(dev,options)
         else:
             ge=options["loss-gemodel"]
             assert options["limit"]==LIMIT and options["delay"]=={"delay":.2,"jitter":.02,"correlation":.5},(dev,options)
@@ -84,6 +86,7 @@ if __name__=="__main__":
     action=sys.argv[1]
     if action=="shape":print(json.dumps(shape(sys.argv[2])))
     elif action=="shape-ge0":print(json.dumps(shape(sys.argv[2],loss_free=True)))
+    elif action=="shape-ge0-long":print(json.dumps(shape(sys.argv[2],loss_free=True,keep_jitter=True)))
     elif action=="shape-ge5":print(json.dumps(shape(sys.argv[2],loss=5.)))
     elif action=="shape-ge10":print(json.dumps(shape(sys.argv[2],loss=10.)))
     elif action=="snapshot":print(json.dumps(snapshot()))

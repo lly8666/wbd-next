@@ -167,6 +167,7 @@ ROUTED_L4=os.environ.get("WBD_W3_ROUTED_L4")=="1"
 ROUTED_L4_POSTREADY_ISOLATION=os.environ.get("WBD_W3_ROUTED_L4_POSTREADY_ISOLATION")=="1"
 ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
 ROUTED_NORMAL_TCP300=os.environ.get("WBD_W3_NORMAL_TCP300")=="1"
+ROUTED_NORMAL_TCP300_GE0=os.environ.get("WBD_W3_NORMAL_TCP300_GE0")=="1"
 INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
 if INNER_STALL:
     from m0_inner_stall_fixture import CLIENT as STALL_CLIENT, ORIGIN as STALL_ORIGIN
@@ -749,7 +750,7 @@ def verify_l4_transfer(row,windows,linux,expected_direction):
     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in linux and any("reader_joined=1" in l for l in linux.splitlines() if "V4_PUBLIC_SHARED_TUN_STOP" in l)
     wmode="WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6 revision=1 applied=1 " if MODE=="fixed" else "WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode=normal "
     lmode="V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode="+("fixed profile=6 " if MODE=="fixed" else "off ")
-    row["effective_fec"]=routed_off_fec_receipts(windows,linux) if ROUTED_L4_OFF_GE0 or (ROUTED_IID and not ROUTED_IID_FEC6) else {
+    row["effective_fec"]=routed_off_fec_receipts(windows,linux) if ROUTED_L4_OFF_GE0 or (ROUTED_NORMAL_TCP300_GE0 and MODE=="normal") or (ROUTED_IID and not ROUTED_IID_FEC6) else {
         role:[l for l in data.splitlines() if marker in l] for role,data,marker in
         (("windows",windows,wmode),("linux",linux,lmode))}
     assert all(row["effective_fec"].values()),row["effective_fec"]
@@ -791,7 +792,7 @@ def verify_l4_transfer(row,windows,linux,expected_direction):
         copy=re.search(r"^WBD_M0_TCP_M4_CLOCK copied=([1-9]\d*)\b",linux,re.M)
         assert copy,"Linux bulk sender M4 COPY receipt missing"
         row["l4_bulk_sender"]={"role":"linux-server","m4_data_copied":int(copy[1])}
-    elif ROUTED_L4_OFF_GE0_UP or ROUTED_IID:
+    elif ROUTED_L4_OFF_GE0_UP or ROUTED_IID or ROUTED_NORMAL_TCP300:
         row["server_copy_scope"]="WHOLE_ARM_REVERSE_CONTROL_NOT_UPLINK_PAYLOAD"
 
 def routed_normal_tcp300_result(row,samples_path,windows,linux):
@@ -804,17 +805,25 @@ def routed_normal_tcp300_result(row,samples_path,windows,linux):
     assert rx["rx_end"]=="eof" and not tx["errors"] and not rx["errors"]
     assert tx["sent"]==rx["received"]>0 and tx["tx_sha256"]==rx["rx_sha256"]
     assert len(rx["rx_bytes_per_second"])==300
-    sender_log=windows if up else linux
-    [(f,p)]=[(int(a),int(b)) for a,b in re.findall(
-        r"^WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=([1-9]\d*) repair_copied=([1-9]\d*)\b",sender_log,re.M)]
-    assert f>0 and p>0
+    f=p=0
+    if MODE=="fixed":
+        sender_log=windows if up else linux
+        [(f,p)]=[(int(a),int(b)) for a,b in re.findall(
+            r"^WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=([1-9]\d*) repair_copied=([1-9]\d*)\b",sender_log,re.M)]
+        assert f>0 and p>0
+    if ROUTED_NORMAL_TCP300_GE0:
+        assert set(row["netem_delta"])=={"eth0","l4router0"}
+        assert all(q["bytes"]>0 and q["packets"]>0 and q["drops"]==0 for q in row["netem_delta"].values())
+        assert row["netem_observed_drop_pct"]=={"eth0":0.0,"l4router0":0.0}
     ticks=[json.loads(x)["wall_unix"] for x in samples_path.read_text().splitlines()]
     start=rx["window_start_unix"];end=start+300
     assert ticks and ticks[0]<=start+2 and ticks[-1]>=end-2,"GE readback did not bracket actual receiver window"
     bins=rx["rx_bytes_per_second"]
     refs=(30.1115,3.5274) if up else (57.0,)
-    return {"direction":row["direction"],"scope":"one uncapped TCP application flow over Normal Fixed6/P2; no UDP or rotation",
-        "loss_shape":"GE20 configure, see observed egress counters","window_seconds_each":300,"drain_budget_s":120,
+    return {"direction":row["direction"],"scope":"one uncapped TCP application flow over Normal; no UDP or rotation",
+        "fec_mode":"fixed6-p2" if MODE=="fixed" else "off",
+        "loss_shape":"GE0 / zero actual egress drops" if ROUTED_NORMAL_TCP300_GE0 else "GE20 configure, see observed egress counters",
+        "window_seconds_each":300,"drain_budget_s":120,
         "received_bytes":rx["received"],"rx_sha256":rx["rx_sha256"],"eof":True,
         "window_goodput_mbps":8*sum(bins)/300/1e6,"steady_goodput_mbps":8*sum(bins[10:295])/285/1e6,
         "first_rx_elapsed_s":rx["first_rx_elapsed_s"],"last_rx_elapsed_s":rx["last_rx_elapsed_s"],
@@ -1248,7 +1257,11 @@ def windows():
             or OUTER_MTU_WIRE_CASE or ROUTED_L4_UDP or ROUTED_L4_MIXED or ROUTED_L4_OFF_GE0)
     if ROUTED_NORMAL_TCP300:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN and TARGET
-        assert MODE=="fixed" and SAT_DIRECTION in ("up","down") and WEAK_MATRIX and INTERNET_DAMAGE and WEAK_LOSS==20 and SECONDS==300
+        assert SAT_DIRECTION in ("up","down") and SECONDS==300
+        if ROUTED_NORMAL_TCP300_GE0:
+            assert MODE in ("normal","fixed") and not WEAK_MATRIX and WEAK_LOSS==0
+        else:
+            assert MODE=="fixed" and WEAK_MATRIX and INTERNET_DAMAGE and WEAK_LOSS==20
         assert not (PAIR or ROTATION_STRESS or ROUTED_IID or INNER_STALL or ROUTED_L4_GAP_DIAG or WIN_READY or ROUTED_L4_UDP or ROUTED_L4_MIXED or OUTER_MTU_WIRE_CASE)
     if OUTER_MTU_WIRE_CASE:
         assert OUTER_MTU_WIRE_CASE in ("ge20-on","ge0-on","ge20-off")
@@ -1337,6 +1350,7 @@ def windows():
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
         "WBD_W3_INNER_STALL="+("1" if INNER_STALL else "0"),
         "WBD_W3_NORMAL_TCP300="+("1" if ROUTED_NORMAL_TCP300 else "0"),
+        "WBD_W3_NORMAL_TCP300_GE0="+("1" if ROUTED_NORMAL_TCP300_GE0 else "0"),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
         "WBD_W3_IID_REPAIR_LOSS="+str(ROUTED_IID),"WBD_W3_IID_REPAIR_FEC6="+str(int(ROUTED_IID_FEC6)),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
@@ -1406,7 +1420,7 @@ def windows():
                         row["pipeline_depth"]=2 if WIN_P2_TUNE or arm=="C" else 0
                         env["WBD_FEC_MAX_PIPELINE"]=str(row["pipeline_depth"])
                     env.pop("WBD_M0_ACK_PROBE",None);env.pop("WBD_M0_TRACE_RETRANS",None)
-                    if WEAK_MATRIX:
+                    if WEAK_MATRIX or ROUTED_NORMAL_TCP300_GE0:
                         env.pop("WBD_M0_NATIVE_PACE_MBPS",None);env.pop("WBD_M0_NATIVE_PACE80",None)
                     if os.environ.get("WBD_W3_PACE_CEILING"):
                         env.pop("WBD_M0_NATIVE_PACE_MBPS",None);env.pop("WBD_M0_NATIVE_PACE80",None)
@@ -1510,7 +1524,7 @@ def windows():
                         udp_app=start_routed_udp_apps(h,root,d,udp_children,mixed=ROUTED_L4_MIXED)
                         row["udp_locator"]={"token":udp_app[1],"client":[LEASE,udp_app[2]],"origin":[TUNNEL,UDP_LOAD_PORT]}
                     shape_attempted=True
-                    shape_action="shape-ge0" if ROUTED_L4_OFF_GE0 else f"shape-ge{WEAK_LOSS}" if ROUTED_L4_MIXED_LOW_GE else "shape"
+                    shape_action="shape-ge0-long" if ROUTED_NORMAL_TCP300_GE0 else "shape-ge0" if ROUTED_L4_OFF_GE0 else f"shape-ge{WEAK_LOSS}" if ROUTED_L4_MIXED_LOW_GE else "shape"
                     row["netem_before"]=iid_router("damage",str(ROUTED_IID)) if ROUTED_IID else path_cmd(shape_action,physical)
                     if ROUTED_NORMAL_TCP300:
                         time.sleep(.5)
@@ -1699,7 +1713,7 @@ def windows():
                                         assert a["handle"]==b["handle"] and a["options"]==b["options"],(dev,a,b)
                                     delta[dev]={k:int(after["qdiscs"][key][k])-int(before["qdiscs"][key][k]) for k in ("bytes","packets","drops")}
                                 row["netem_delta"]=delta
-                                if WEAK_MATRIX:
+                                if WEAK_MATRIX or ROUTED_NORMAL_TCP300_GE0:
                                     row["netem_observed_drop_pct"]={dev:100*q["drops"]/(q["packets"]+q["drops"]) for dev,q in delta.items() if q["packets"]+q["drops"]>0}
                     except Exception as e:row["netem_snapshot_error"]=repr(e)
                 # The local app's receive EOF does not prove the opposite
