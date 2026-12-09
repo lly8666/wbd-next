@@ -171,6 +171,7 @@ ROUTED_NORMAL_TCP300_GE0=os.environ.get("WBD_W3_NORMAL_TCP300_GE0")=="1"
 INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
 INNER_HEAD_UP=os.environ.get("WBD_W3_INNER_HEAD_UP")=="1"
 LINUX_FULL_HEAD=os.environ.get("WBD_W3_LINUX_FULL_HEAD")=="1"
+GE0_JITTER_CONTROL=os.environ.get("WBD_W3_GE0_JITTER_CONTROL")=="1"
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
 if INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
@@ -824,6 +825,16 @@ def routed_normal_tcp300_result(row,samples_path,windows,linux):
         assert set(row["netem_delta"])=={"eth0","l4router0"}
         assert all(q["bytes"]>0 and q["packets"]>0 and q["drops"]==0 for q in row["netem_delta"].values())
         assert row["netem_observed_drop_pct"]=={"eth0":0.0,"l4router0":0.0}
+        if GE0_JITTER_CONTROL:
+            expected_jitter={"jitter20":.02,"constant":0}[row["ge0_delay_arm"]]
+            for snapshot in ("netem_before","long_qdisc_stable_before_tcp","netem_after"):
+                qdiscs=row[snapshot]["qdiscs"]
+                assert set(qdiscs)=={"eth0","l4router0"}
+                for q in qdiscs.values():
+                    opt=q["options"];delay=opt["delay"]
+                    assert delay["delay"]==.2 and delay.get("jitter",0)==expected_jitter
+                    assert delay.get("correlation",0)==(.5 if expected_jitter else 0)
+                    assert not any(k.startswith("loss") for k in opt)
     ticks=[json.loads(x)["wall_unix"] for x in samples_path.read_text().splitlines()]
     start=rx["window_start_unix"];end=start+300
     assert ticks and ticks[0]<=start+2 and ticks[-1]>=end-2,"GE readback did not bracket actual receiver window"
@@ -1299,6 +1310,9 @@ def windows():
     if LINUX_FULL_HEAD:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
+    if GE0_JITTER_CONTROL:
+        assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
+        assert not (W1Q_FEEDBACK_AB or LINUX_FULL_HEAD or INNER_HEAD_UP or INNER_STALL or PLATFORM_AB or PAIR or ROTATION_STRESS)
     if W1Q_FEEDBACK_AB:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (INNER_STALL or INNER_HEAD_UP or PAIR or WIN_READY or WIN_ARCH or ROTATION_STRESS)
@@ -1396,6 +1410,7 @@ def windows():
     elif FOLLOW and MODE.startswith("game"):
         order=["B","B"]
         rotations=[True,False] if MODE in ("game2off","game4fixed") else [False,True]
+    if GE0_JITTER_CONTROL:order=["B","B"];rotations=[False,False]
     if W1Q_FEEDBACK_AB:order=["C","B"] if W1Q_FEEDBACK_REVERSE else ["B","C"];rotations=[False,False]
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
@@ -1422,17 +1437,18 @@ def windows():
             time.sleep(.2)
         for i,arm in enumerate(order):
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
-            if W1Q_FEEDBACK_AB and i==1:
+            if (W1Q_FEEDBACK_AB or GE0_JITTER_CONTROL) and i==1:
                 assert rows[0]["status"]=="MEASURED_EXACT" and rows[0]["stop"] and rows[0]["server"]["stop"]
                 assert rows[0]["route_cleanup"] and all(r.get("absent") for r in rows[0]["route_cleanup"])
                 assert rows[0]["arm"]==order[0] and arm==order[1]
                 assert not path_cmd("snapshot")["qdiscs"],"first arm owned netem still present before the second"
                 row["previous_arm_owned_stop_before_next"]=rows[0]["arm"]
-                if not W1Q_FEEDBACK_REVERSE:row["baseline_owned_stop_before_candidate"]=True
+                if W1Q_FEEDBACK_AB and not W1Q_FEEDBACK_REVERSE:row["baseline_owned_stop_before_candidate"]=True
             if ROUTED_L4:row.update(windows_arch="w1q",server_carrier="l4-copy",scope="same Windows runner to routed WSL2 server; post-READY; nominal +400ms")
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
             p=None;f=None;sampler=None;netem_observer=None;udp_children=[];udp_app=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
+            if GE0_JITTER_CONTROL:row.update(jitter_ms=(20,0)[i],ge0_delay_arm=("jitter20","constant")[i])
             if DIRECTION_BOUNDARY:row["added_rtt_ms"]=DIRECTION_CASES[i][1]
             if WIN_ARCH_JOINT:row["server_carrier"]="l4" if JOINT_XSK[i] else "raw"
             if WIN_ARCH_JOINT_CREDIT:row["server_xsk_credit"]=JOINT_CREDIT[i]
@@ -1455,6 +1471,9 @@ def windows():
                     if WIN_READY:
                         assert identity["source_sha"]==(os.environ.get("EXPECTED_CANDIDATE_WIN_SHA",os.environ["GITHUB_SHA"]) if arm=="C" else os.environ["EXPECTED_PRODUCT_SHA"])
                         row["windows_variant"]="candidate" if arm=="C" else "baseline"
+                    if GE0_JITTER_CONTROL:
+                        assert arm=="B" and identity["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"] and identity["lab"] is False
+                        if i==1:assert identity==rows[0]["identity"]
                     if W1Q_FEEDBACK_AB:
                         assert arm in ("B","C")
                         want=os.environ["EXPECTED_W1Q_FEEDBACK_CANDIDATE_SHA"] if arm=="C" else os.environ["EXPECTED_PRODUCT_SHA"]
@@ -1555,7 +1574,7 @@ def windows():
                             raise RuntimeError("product READY absent")
                         time.sleep(.2)
                     if ROUTED_IID:row["iid_times"]["ready"]=time.monotonic()
-                    if LINUX_FULL_HEAD:
+                    if LINUX_FULL_HEAD or GE0_JITTER_CONTROL:
                         routed_l4_underlay_stable(d,peer,idx,os.environ["WBD_W3_ROUTED_GATEWAY"])
                     else:
                         h.check_underlay(d,idx)
@@ -1598,6 +1617,7 @@ def windows():
                         row["udp_locator"]={"token":udp_app[1],"client":[LEASE,udp_app[2]],"origin":[TUNNEL,UDP_LOAD_PORT]}
                     shape_attempted=True
                     shape_action="shape-ge0-long" if ROUTED_NORMAL_TCP300_GE0 else "shape-ge0" if ROUTED_L4_OFF_GE0 else f"shape-ge{WEAK_LOSS}" if ROUTED_L4_MIXED_LOW_GE else "shape"
+                    if GE0_JITTER_CONTROL and row["ge0_delay_arm"]=="constant":shape_action="shape-ge0"
                     row["netem_before"]=iid_router("damage",str(ROUTED_IID)) if ROUTED_IID else path_cmd(shape_action,physical)
                     if ROUTED_NORMAL_TCP300:
                         time.sleep(.5)
@@ -2015,6 +2035,11 @@ def windows():
                                 raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
                                 row["normal_tcp300"]=routed_normal_tcp300_result(row,d/"routed-netem-1hz.jsonl",s,raw)
                                 print("WBD_NORMAL_TCP300 "+json.dumps(row["normal_tcp300"]),flush=True)
+                                if GE0_JITTER_CONTROL:
+                                    assert row["server"]["server_identity"]["source_sha"]==os.environ["EXPECTED_LINUX_SHA"]
+                                    if i==1:assert row["server"]["server_identity"]["sha256"]==rows[0]["server"]["server_identity"]["sha256"]
+                                    print("WBD_M0_GE0_DELAY_ARM "+json.dumps({"arm":row["ge0_delay_arm"],
+                                        "received_bytes":row["normal_tcp300"]["received_bytes"],"jitter_ms":row["jitter_ms"]}),flush=True)
                                 if W1Q_FEEDBACK_AB:
                                     from m0_w1q_feedback_ab import receipt as feedback_receipt
                                     row["w1q_feedback_ab"]=feedback_receipt(row,s)
