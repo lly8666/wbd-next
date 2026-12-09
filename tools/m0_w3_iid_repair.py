@@ -3,6 +3,7 @@ import json, math, pathlib, re, socket, struct, sys, time
 
 LINE=50_000_000
 OFFER=33_700_000
+FIXED6_OFFER=14_500_000
 WARMUP=10
 STEADY=60
 SECONDS=WARMUP+STEADY
@@ -27,7 +28,7 @@ def gate(path):
         time.sleep(.02)
 
 def send(s,host,*,seconds,rate_bps,second_bins):
-    assert (seconds,rate_bps,second_bins)==(SECONDS,OFFER,True)
+    assert seconds==SECONDS and rate_bps in (OFFER,FIXED6_OFFER) and second_bins
     wall=time.time()
     start=time.monotonic()
     windows=[0]*seconds
@@ -54,12 +55,12 @@ def send(s,host,*,seconds,rate_bps,second_bins):
             break
     return {"sent":n,"sent_payload_bytes":octets,"offer_mbps":octets*8/seconds/1e6,
         "seconds":seconds,"elapsed_s":time.monotonic()-start,"window_start_unix":wall,
-        "warmup_s":WARMUP,"steady_s":STEADY,"payload_bytes_by_second":windows,
+        "warmup_s":WARMUP,"steady_s":STEADY,"payload_bytes_by_second":windows,"target_bps":rate_bps,
         "socket_sndbuf":s.getsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF)}
 
 def receive(s,host,*,count_limit,routed_window):
     gate_start,seconds,rate_bps,tail_s=routed_window
-    assert (seconds,rate_bps,tail_s)==(SECONDS,OFFER,TAIL)
+    assert seconds==SECONDS and rate_bps in (OFFER,FIXED6_OFFER) and tail_s==TAIL
     deadline=gate_start+seconds+tail_s
     seen=bytearray(count_limit+1000)
     n=octets=duplicates=bad=0
@@ -231,11 +232,16 @@ def repair_report(row,text,proven_no_host_drop):
     assert lo>=SECONDS*.99
     capacity_lo,capacity_hi=LINE/8*lo,LINE/8*hi
     load=row["iid_udp"]
-    healthy=(same_layer and f/capacity_hi>=.95*V3_START and load["offered_mbps"]>=.95*OFFER/1e6 and
-        load["steady_offered_mbps"]>=.95*OFFER/1e6 and proven_no_host_drop and ru==0 and load["socket_drops"]==0 and
-        cursor["checked_once"]>0 and all(d["htb_other_drops"]==0 for d in data.values()))
+    fixed6=row["mode"]=="fixed"
+    offer=(FIXED6_OFFER if fixed6 else OFFER)/1e6
+    assert row["rate_mbps"]==offer
+    offer_qualified=load["offered_mbps"]>=.95*offer and load["steady_offered_mbps"]>=.95*offer
+    healthy=(not fixed6 and same_layer and f/capacity_hi>=.95*V3_START and offer_qualified and
+        proven_no_host_drop and ru==0 and load["socket_drops"]==0 and cursor["checked_once"]>0
+        and all(d["htb_other_drops"]==0 for d in data.values()))
     cap="PASS" if 10*charged<=f else "FAIL"
-    if loss!=30:verdict="NOT_APPLICABLE_AT_THIS_LOSS"
+    if fixed6:verdict="NOT_APPLICABLE_TO_FEC6_HISTORICAL_FEC_OFF_GATE"
+    elif loss!=30:verdict="NOT_APPLICABLE_AT_THIS_LOSS"
     elif not same_layer:verdict="NOT_MEASURED_C_LEDGER_LAYER_MISMATCH"
     elif not healthy:verdict="CAPACITY_OR_FEEDBACK_NOT_QUALIFIED"
     elif ra/capacity_hi>=.06:verdict="PASS"
@@ -249,7 +255,9 @@ def repair_report(row,text,proven_no_host_drop):
         "R_actual_over_C_interval":[ra/capacity_hi,ra/capacity_lo] if same_layer else None,
         "R_charged_over_C_interval":[charged/capacity_hi,charged/capacity_lo] if same_layer else None,
         "F_over_C_interval":[f/capacity_hi,f/capacity_lo] if same_layer else None,"R_actual_over_F_R_K":ra/(f+charged+k),
-        "qualified_sustained_load":healthy,"observed_endpoint_driver_gate":proven_no_host_drop,"scoped_ack_gap_examined":cursor["checked_once"],
+        "fec_mode":"fixed6" if fixed6 else "off","actual_fec_copy":row["iid_fec6_actual"] if fixed6 else None,
+        "offer_target_mbps":offer,"offer_qualified":offer_qualified,"qualified_sustained_load":healthy,
+        "observed_endpoint_driver_gate":proven_no_host_drop,"scoped_ack_gap_examined":cursor["checked_once"],
         "cap_10pct":cap,"floor_30pct_R_over_C":verdict,
         "linux_tx":"REVERSE_CONTROL_ONLY_NO_INDEPENDENT_LINUX_DATA_RETRANSMIT_GRADE","egress":data}
 
@@ -257,9 +265,10 @@ if __name__=="__main__":
     action,*args=sys.argv[1:]
     if action in ("sender","receiver"):
         from m0_udp_up_capacity import routed_upload
-        local,remote,token,path=args
+        local,remote,token,path,*profile=args
+        assert profile in ([],["fixed6"]),profile
         r=routed_upload(action,local,remote,token,lambda:gate(pathlib.Path(path)),
-            seconds=SECONDS,rate_bps=OFFER,tail_s=TAIL,send_fn=send,recv_fn=receive)
+            seconds=SECONDS,rate_bps=FIXED6_OFFER if profile else OFFER,tail_s=TAIL,send_fn=send,recv_fn=receive)
     elif action=="cap":r=capacity(args[0])
     elif action=="damage":r=damage(int(args[0]))
     elif action=="snapshot":r=capacity_snapshot()

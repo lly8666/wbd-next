@@ -172,9 +172,11 @@ if INNER_STALL:
 OUTER_MTU_WIRE_CASE=os.environ.get("WBD_W3_OUTER_MTU_WIRE_CASE","")
 OUTER_MTU_REPAIR="off" if OUTER_MTU_WIRE_CASE=="ge20-off" else "on"
 ROUTED_IID=int(os.environ.get("WBD_W3_IID_REPAIR_LOSS") or "0")
+ROUTED_IID_FEC6=os.environ.get("WBD_W3_IID_REPAIR_FEC6")=="1"
 if ROUTED_IID:
     import m0_w3_iid_repair as iid
     assert ROUTED_IID in iid.PCT
+    IID_OFFER=iid.FIXED6_OFFER if ROUTED_IID_FEC6 else iid.OFFER
 ROUTED_L4_OFF_GE0=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0")=="1"
 ROUTED_L4_OFF_GE0_UP=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0_UP")=="1"
 ROUTED_L4_UDP_UP=os.environ.get("WBD_W3_ROUTED_L4_UDP_UP")=="1"
@@ -735,7 +737,7 @@ def routed_off_fec_receipts(windows,linux):
     return {"windows":win,"linux":server}
 
 def verify_l4_transfer(row,windows,linux,expected_direction):
-    rate=iid.OFFER/1e6 if ROUTED_IID else UDP_ROUTED_RATE//1_000_000 if ROUTED_L4_UDP else 0
+    rate=IID_OFFER/1e6 if ROUTED_IID else UDP_ROUTED_RATE//1_000_000 if ROUTED_L4_UDP else 0
     assert expected_direction in ("up","down") and row["direction"]==expected_direction and row["streams"]==1 and row["rate_mbps"]==rate
     assert row["l4_before_load"] and "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1" in windows
     assert all(m in windows for m in ("WBD_XDP_TX_READY","WBD_XDP_RX_READY","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP"))
@@ -745,14 +747,14 @@ def verify_l4_transfer(row,windows,linux,expected_direction):
     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in linux and any("reader_joined=1" in l for l in linux.splitlines() if "V4_PUBLIC_SHARED_TUN_STOP" in l)
     wmode="WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6 revision=1 applied=1 " if MODE=="fixed" else "WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode=normal "
     lmode="V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode="+("fixed profile=6 " if MODE=="fixed" else "off ")
-    row["effective_fec"]=routed_off_fec_receipts(windows,linux) if ROUTED_L4_OFF_GE0 or ROUTED_IID else {
+    row["effective_fec"]=routed_off_fec_receipts(windows,linux) if ROUTED_L4_OFF_GE0 or (ROUTED_IID and not ROUTED_IID_FEC6) else {
         role:[l for l in data.splitlines() if marker in l] for role,data,marker in
         (("windows",windows,wmode),("linux",linux,lmode))}
     assert all(row["effective_fec"].values()),row["effective_fec"]
     if MODE=="fixed":
         row["p2"]={role:[l for l in data.splitlines() if "WBD_FEC_MAX_PIPELINE_" in l and "depth=2 " in l] for role,data in (("windows",windows),("linux",linux))}
         p2_roles=row["p2"].values()
-        if ROUTED_L4_UDP_UP:
+        if ROUTED_L4_UDP_UP or ROUTED_IID_FEC6:
             # P2 is a sender pipeline; a Linux receive-only app need not start it.
             win=row["p2"]["windows"]
             assert any(re.search(r"STOP .*source_copied=[1-9]\d* repair_copied=[1-9]\d*",l) for l in win),win
@@ -761,6 +763,13 @@ def verify_l4_transfer(row,windows,linux,expected_direction):
             rx=re.findall(r"^V4_PUBLIC_FEC2_EGRESS_DIAG role=server side=rx .*?fec_source=(\d+) fec_parity=(\d+)",linux,re.M)
             assert any(int(source)>0 and int(parity)>0 for source,parity in rx),"Linux real incoming FEC source/parity receipt missing"
             row["server_copy_scope"]="WHOLE_ARM_REVERSE_CONTROL_NOT_UPLINK_PAYLOAD"
+            if ROUTED_IID_FEC6:
+                [copied]=[(int(a),int(b)) for line in win for a,b in
+                    re.findall(r"^WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=([1-9]\d*) repair_copied=([1-9]\d*)\b",line)]
+                row["iid_fec6_actual"]={"profile":6,"windows_pipeline_depth":2,
+                    "windows_copied_source":copied[0],"windows_copied_fec_parity":copied[1],
+                    "linux_rx_fec_source_observed":max(int(a) for a,_ in rx),
+                    "linux_rx_fec_parity_observed":max(int(b) for _,b in rx)}
         elif ROUTED_L4_UDP_DOWN:
             # Native TCP M4 clock explicitly excludes inner UDP. Fixed's P2
             # Stop separately counts actual kind2 source / kind3 repair copies.
@@ -864,8 +873,9 @@ def start_routed_udp_apps(h,root,d,children,*,mixed=False):
         ready="WBD_NORMAL_MIXED_UDP_LOCATOR_READY" if ROUTED_L4_MIXED_GE_FIRST else "WBD_NORMAL_MIXED_SOCKETS_READY"
     elif ROUTED_IID:
         tool=root/"tools/m0_w3_iid_repair.py"
-        linux_args=["receiver",TUNNEL,LEASE,token,h.wpath(gate)]
-        windows_args=["sender",LEASE,TUNNEL,token,str(gate)]
+        profile=["fixed6"] if ROUTED_IID_FEC6 else []
+        linux_args=["receiver",TUNNEL,LEASE,token,h.wpath(gate),*profile]
+        windows_args=["sender",LEASE,TUNNEL,token,str(gate),*profile]
         bound="UDP_ROUTED_RECEIVER_BOUND"
         ready="UDP_ROUTED_LOCATOR_READY"
     else:
@@ -1198,7 +1208,7 @@ def windows():
     if INNER_STALL:assert ROUTED_L4_GAP_DIAG and TARGET and not (WIN_READY or DIRECTION_BOUNDARY or PAIR)
     if ROUTED_IID:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN and TARGET
-        assert MODE=="normal" and SAT_DIRECTION=="up" and WEAK_LOSS==0
+        assert MODE==("fixed" if ROUTED_IID_FEC6 else "normal") and SAT_DIRECTION=="up" and WEAK_LOSS==0
         assert not (WEAK_MATRIX or WIN_READY or ROTATION_STRESS or PAIR or INNER_STALL or ROUTED_L4_GAP_DIAG
             or OUTER_MTU_WIRE_CASE or ROUTED_L4_UDP or ROUTED_L4_MIXED or ROUTED_L4_OFF_GE0)
     if OUTER_MTU_WIRE_CASE:
@@ -1288,7 +1298,7 @@ def windows():
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
         "WBD_W3_INNER_STALL="+("1" if INNER_STALL else "0"),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
-        "WBD_W3_IID_REPAIR_LOSS="+str(ROUTED_IID),
+        "WBD_W3_IID_REPAIR_LOSS="+str(ROUTED_IID),"WBD_W3_IID_REPAIR_FEC6="+str(int(ROUTED_IID_FEC6)),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
         "WBD_W3_ROUTED_L4_UDP_DOWN="+("1" if ROUTED_L4_UDP_DOWN else "0"),
         "WBD_W3_ROUTED_L4_UDP_DOWN_CPU="+("1" if ROUTED_L4_UDP_DOWN_CPU else "0"),
@@ -1311,7 +1321,7 @@ def windows():
             if WIN_ARCH_JOINT:row["server_carrier"]="l4" if JOINT_XSK[i] else "raw"
             if WIN_ARCH_JOINT_CREDIT:row["server_xsk_credit"]=JOINT_CREDIT[i]
             if UDP_UP or ROUTED_L4_UDP:row.update(seconds=UDP_SECONDS,rate_mbps=400,protocol="udp-"+row["direction"],payload_size=UDP_SIZE)
-            if ROUTED_IID:row.update(seconds=iid.SECONDS,rate_mbps=iid.OFFER/1e6,protocol="udp-up",
+            if ROUTED_IID:row.update(seconds=iid.SECONDS,rate_mbps=IID_OFFER/1e6,protocol="udp-up",
                 payload_mix=dict(zip(iid.SIZES,(1,99))),added_rtt_ms=2*iid.DELAY_MS,loss_pct=ROUTED_IID,jitter_ms=0,
                 damage_profile="IID_RANDOM_NO_CORRELATION",scope="same Win runner, native W1Q uplink to routed WSL Linux L4 COPY")
             if ROUTED_L4_MIXED:row.update(seconds=30,protocol="tcp+udp-"+row["direction"],udp_seconds=20,udp_target_mbps=25)
@@ -1453,6 +1463,8 @@ def windows():
                     server_log=f"/tmp/h2442-{os.environ['GITHUB_RUN_ID']}/out/case-{i}/server.log"
                     row["l4_before_load"]=h.wsl("grep","-F",marker,server_log).strip()
                 if ROUTED_L4:
+                    if ROUTED_IID_FEC6:
+                        assert int(json.loads(row["interface"])["NlMtu"])>=iid.SIZES[1]+28,"Fixed6 TUN cannot carry the matched IPv4 UDP template"
                     if ROUTED_IID or ROUTED_L4_UDP or ROUTED_L4_MIXED:
                         assert row["app_source"]==LEASE and row["l4_before_load"]
                         udp_app=start_routed_udp_apps(h,root,d,udp_children,mixed=ROUTED_L4_MIXED)
@@ -1526,6 +1538,7 @@ def windows():
                     with gate.open("x",encoding="ascii") as go:go.write("IID_APPLIED\n")
                     if windows.wait(timeout=iid.SECONDS+10)!=0:raise RuntimeError("IID UDP sender exit failed")
                     row["business"]={"iid_udp":json.loads(wl.read_text().splitlines()[-1])}
+                    assert row["business"]["iid_udp"]["target_bps"]==IID_OFFER
                     # Leave the actual feedback path open for the final flight.
                     # The origin retains its independent 12s app receive tail.
                     time.sleep(2)
@@ -1645,7 +1658,7 @@ def windows():
                 # FIN reached origin. Preserve the original measurement
                 # window above, then await the real peer receipt BEFORE
                 # clearing impairment or stopping either product owner.
-                if SATURATE and started and "business" in row and not (UDP_UP or ROUTED_L4_UDP or ROUTED_L4_MIXED) and (not ROTATION_STRESS or "long" in row["business"]):
+                if SATURATE and started and "business" in row and not (ROUTED_IID or UDP_UP or ROUTED_L4_UDP or ROUTED_L4_MIXED) and (not ROTATION_STRESS or "long" in row["business"]):
                     t=time.monotonic()
                     try:
                         row["peer_drain"]=h.control("server","/drain")
@@ -1772,6 +1785,7 @@ def windows():
                         if "business" in row:
                             assert udp_app[4].wait(timeout=iid.TAIL+4)==0,"IID UDP origin didn't finish receive tail"
                             row["udp_receiver"]=json.loads(udp_app[6].read_text().splitlines()[-1])
+                            row["peer_drain"]={"receipt_present":True,"source":"both_actual_IID_UDP_process_exits"}
                         if "netem_before" in row:
                             before,after=row["netem_before"],iid_router("snapshot")
                             row["netem_after"]=after
