@@ -232,7 +232,8 @@ def wait_routed_udp_gate(path):
         if time.monotonic()>=deadline:raise TimeoutError("routed UDP shape gate not released")
         time.sleep(.02)
 
-def routed_upload(role,local,remote,token,wait_gate,*,seconds=SECONDS,rate_bps=ROUTED_RATE,tail_s=ROUTED_TAIL_S,down=False):
+def routed_upload(role,local,remote,token,wait_gate,*,seconds=SECONDS,rate_bps=ROUTED_RATE,tail_s=ROUTED_TAIL_S,down=False,
+                  send_fn=send_connected,recv_fn=receive_bound):
     # The connected application sockets are held from clean locator through the
     # complete shaped one-way load. The locator is not a measured datagram.
     marker=(b"WBD-ROUTED-UDP-DOWN-" if down else b"WBD-ROUTED-UDP-UP-")+token.encode("ascii")
@@ -265,10 +266,10 @@ def routed_upload(role,local,remote,token,wait_gate,*,seconds=SECONDS,rate_bps=R
         local_gate_start=time.monotonic()
         if sender:
             s.settimeout(2)
-            report=send_connected(s,remote,seconds=seconds,rate_bps=rate_bps,second_bins=True)
+            report=send_fn(s,remote,seconds=seconds,rate_bps=rate_bps,second_bins=True)
         else:
             s.settimeout(.5)
-            report=receive_bound(s,local,count_limit=rate_bps*seconds//(8*SIZE),
+            report=recv_fn(s,local,count_limit=rate_bps*seconds//(8*SIZE),
                                  routed_window=(local_gate_start,seconds,rate_bps,tail_s))
         return {**report,"locator":located}
 

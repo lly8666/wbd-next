@@ -171,6 +171,10 @@ if INNER_STALL:
     from m0_inner_stall_fixture import CLIENT as STALL_CLIENT, ORIGIN as STALL_ORIGIN
 OUTER_MTU_WIRE_CASE=os.environ.get("WBD_W3_OUTER_MTU_WIRE_CASE","")
 OUTER_MTU_REPAIR="off" if OUTER_MTU_WIRE_CASE=="ge20-off" else "on"
+ROUTED_IID=int(os.environ.get("WBD_W3_IID_REPAIR_LOSS") or "0")
+if ROUTED_IID:
+    import m0_w3_iid_repair as iid
+    assert ROUTED_IID in iid.PCT
 ROUTED_L4_OFF_GE0=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0")=="1"
 ROUTED_L4_OFF_GE0_UP=os.environ.get("WBD_W3_ROUTED_L4_OFF_GE0_UP")=="1"
 ROUTED_L4_UDP_UP=os.environ.get("WBD_W3_ROUTED_L4_UDP_UP")=="1"
@@ -457,7 +461,7 @@ def guest():
         import m0_w3_wsl_l4_path as l4_path
         for c in b.CASES:
             c["joint_xsk"]=True
-            if OUTER_MTU_WIRE_CASE:c["outer_repair"]=OUTER_MTU_REPAIR
+            if OUTER_MTU_WIRE_CASE or ROUTED_IID:c["outer_repair"]=OUTER_MTU_REPAIR
             if MODE=="fixed":c["fec_pipeline"]="2"
             if INNER_STALL:c["inner_stall"]=True
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
@@ -492,7 +496,7 @@ def guest():
             b.spawn("batch-tun-capture",b.NODE,["tcpdump","-n","-p","-i","wbds0","-s","96","-B","4096","-w",b.folder/"tun-udp.pcap","udp and port 5403 and host 192.0.2.2"],b.folder)
             b.waitmark("batch-tun-capture","listening on")
         # Routed app peers are launched in ORIGIN by the Windows harness after actual READY.
-        hosts=[] if (ROUTED_L4_UDP or ROUTED_L4_MIXED) else [TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
+        hosts=[] if (ROUTED_IID or ROUTED_L4_UDP or ROUTED_L4_MIXED) else [TUNNEL] if SATURATE else [DIRECT]+([TUNNEL] if SCENE in ("mixed","dns") else [])
         for j,host in enumerate(hosts):
             key="batch-peer-"+str(j)
             if UDP_UP:
@@ -731,7 +735,7 @@ def routed_off_fec_receipts(windows,linux):
     return {"windows":win,"linux":server}
 
 def verify_l4_transfer(row,windows,linux,expected_direction):
-    rate=UDP_ROUTED_RATE//1_000_000 if ROUTED_L4_UDP else 0
+    rate=iid.OFFER/1e6 if ROUTED_IID else UDP_ROUTED_RATE//1_000_000 if ROUTED_L4_UDP else 0
     assert expected_direction in ("up","down") and row["direction"]==expected_direction and row["streams"]==1 and row["rate_mbps"]==rate
     assert row["l4_before_load"] and "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1" in windows
     assert all(m in windows for m in ("WBD_XDP_TX_READY","WBD_XDP_RX_READY","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP"))
@@ -741,7 +745,7 @@ def verify_l4_transfer(row,windows,linux,expected_direction):
     assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in linux and any("reader_joined=1" in l for l in linux.splitlines() if "V4_PUBLIC_SHARED_TUN_STOP" in l)
     wmode="WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6 revision=1 applied=1 " if MODE=="fixed" else "WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode=normal "
     lmode="V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode="+("fixed profile=6 " if MODE=="fixed" else "off ")
-    row["effective_fec"]=routed_off_fec_receipts(windows,linux) if ROUTED_L4_OFF_GE0 else {
+    row["effective_fec"]=routed_off_fec_receipts(windows,linux) if ROUTED_L4_OFF_GE0 or ROUTED_IID else {
         role:[l for l in data.splitlines() if marker in l] for role,data,marker in
         (("windows",windows,wmode),("linux",linux,lmode))}
     assert all(row["effective_fec"].values()),row["effective_fec"]
@@ -776,7 +780,7 @@ def verify_l4_transfer(row,windows,linux,expected_direction):
         copy=re.search(r"^WBD_M0_TCP_M4_CLOCK copied=([1-9]\d*)\b",linux,re.M)
         assert copy,"Linux bulk sender M4 COPY receipt missing"
         row["l4_bulk_sender"]={"role":"linux-server","m4_data_copied":int(copy[1])}
-    elif ROUTED_L4_OFF_GE0_UP:
+    elif ROUTED_L4_OFF_GE0_UP or ROUTED_IID:
         row["server_copy_scope"]="WHOLE_ARM_REVERSE_CONTROL_NOT_UPLINK_PAYLOAD"
 
 def routed_l4_down_perf(row,path):
@@ -858,6 +862,12 @@ def start_routed_udp_apps(h,root,d,children,*,mixed=False):
         windows_args=["client",LEASE,TUNNEL,*flags,str(gate)]
         bound="WBD_NORMAL_MIXED_ORIGIN_BOUND"
         ready="WBD_NORMAL_MIXED_UDP_LOCATOR_READY" if ROUTED_L4_MIXED_GE_FIRST else "WBD_NORMAL_MIXED_SOCKETS_READY"
+    elif ROUTED_IID:
+        tool=root/"tools/m0_w3_iid_repair.py"
+        linux_args=["receiver",TUNNEL,LEASE,token,h.wpath(gate)]
+        windows_args=["sender",LEASE,TUNNEL,token,str(gate)]
+        bound="UDP_ROUTED_RECEIVER_BOUND"
+        ready="UDP_ROUTED_LOCATOR_READY"
     else:
         tool=root/"tools/m0_udp_up_capacity.py"
         if ROUTED_L4_UDP_DOWN:
@@ -1028,6 +1038,12 @@ def evaluate(row,peers,physical):
             return p["protocol"]==x["protocol"] and p["query"][4:]==x["query"][4:] and p["answer"][4:]==x["answer"][4:] and (not cn_smoke or (p.get("resolver")== (DIRECT if direct_dns else DNS) and (p.get("peer")==physical)==direct_dns))
         return len(data["dns"])==2*len(NAMES) and all(x["exact"] and any(matches(x,p) for p in dns) for x in data["dns"]) and len(data["echoes"])==2*sum(len(ips) for ips in NAMES.values()) and echoes(data["echoes"])
     if SATURATE:
+        if ROUTED_IID:
+            assert not peers and row["udp_locator"]["client"][0]!=physical
+            row["iid_udp"]=iid.verify_application(data["iid_udp"],row["udp_receiver"],row["udp_locator"])
+            return (row["rotation_promoted"]==row["rotation_retired"]==0
+                and all(q["bytes"]>0 and q["packets"]>0 and q["drops"]>0 for q in row["netem_delta"].values())
+                and set(row["netem_delta"])==set(iid.DEVICES))
         if ROUTED_L4_UDP:
             key="udp_down" if ROUTED_L4_UDP_DOWN else "udp_up"
             tx,rx=data[key],row["udp_receiver"]
@@ -1180,6 +1196,11 @@ def windows():
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
     if INNER_STALL:assert ROUTED_L4_GAP_DIAG and TARGET and not (WIN_READY or DIRECTION_BOUNDARY or PAIR)
+    if ROUTED_IID:
+        assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN and TARGET
+        assert MODE=="normal" and SAT_DIRECTION=="up" and WEAK_LOSS==0
+        assert not (WEAK_MATRIX or WIN_READY or ROTATION_STRESS or PAIR or INNER_STALL or ROUTED_L4_GAP_DIAG
+            or OUTER_MTU_WIRE_CASE or ROUTED_L4_UDP or ROUTED_L4_MIXED or ROUTED_L4_OFF_GE0)
     if OUTER_MTU_WIRE_CASE:
         assert OUTER_MTU_WIRE_CASE in ("ge20-on","ge0-on","ge20-off")
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SAT_DIRECTION=="up" and SATURATE and not WIN_READY
@@ -1225,6 +1246,8 @@ def windows():
     def path_cmd(action,*args):
         payload=h.wsl("python3",h.wpath(root/"tools/m0_w3_wsl_l4_path.py"),action,*args)
         return json.loads(payload) if payload.strip() else None
+    def iid_router(action,*args):
+        return json.loads(h.wsl("python3",h.wpath(root/"tools/m0_w3_iid_repair.py"),action,*args))
     if WIN_ARCH_JOINT:assert DIRECTION_BOUNDARY and WIN_ARCH=="w1q" and not WIN_ARCH_BASE and WIN_ARCH_SAME and SATURATE and ROTATION_STRESS and not WEAK_MATRIX
     if WIN_ARCH_JOINT_CREDIT:assert WIN_ARCH_JOINT and MODE=="fixed" and PAIR_REPEAT
     if WIN_ARCH_JOINT_CLEAN_UP:assert WIN_ARCH_JOINT and MODE=="fixed" and not (ROUTED_L4 or WIN_ARCH_JOINT_CREDIT or STRESS_ROTATE) and STRESS_TCP_MBPS==0
@@ -1265,6 +1288,7 @@ def windows():
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
         "WBD_W3_INNER_STALL="+("1" if INNER_STALL else "0"),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
+        "WBD_W3_IID_REPAIR_LOSS="+str(ROUTED_IID),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
         "WBD_W3_ROUTED_L4_UDP_DOWN="+("1" if ROUTED_L4_UDP_DOWN else "0"),
         "WBD_W3_ROUTED_L4_UDP_DOWN_CPU="+("1" if ROUTED_L4_UDP_DOWN_CPU else "0"),
@@ -1287,6 +1311,9 @@ def windows():
             if WIN_ARCH_JOINT:row["server_carrier"]="l4" if JOINT_XSK[i] else "raw"
             if WIN_ARCH_JOINT_CREDIT:row["server_xsk_credit"]=JOINT_CREDIT[i]
             if UDP_UP or ROUTED_L4_UDP:row.update(seconds=UDP_SECONDS,rate_mbps=400,protocol="udp-"+row["direction"],payload_size=UDP_SIZE)
+            if ROUTED_IID:row.update(seconds=iid.SECONDS,rate_mbps=iid.OFFER/1e6,protocol="udp-up",
+                payload_mix=dict(zip(iid.SIZES,(1,99))),added_rtt_ms=2*iid.DELAY_MS,loss_pct=ROUTED_IID,jitter_ms=0,
+                damage_profile="IID_RANDOM_NO_CORRELATION",scope="same Win runner, native W1Q uplink to routed WSL Linux L4 COPY")
             if ROUTED_L4_MIXED:row.update(seconds=30,protocol="tcp+udp-"+row["direction"],udp_seconds=20,udp_target_mbps=25)
             delays=dict(zip(("eth0","ifbwlm0"),PLACEMENT_DELAYS[i] if DIRECTION_PLACEMENT else (200,200)))
             if DIRECTION_PLACEMENT:row["shape_delays_ms"]=delays
@@ -1378,6 +1405,10 @@ def windows():
                         # subsequently pinned to the actual product TUN interface.
                         for prefix in ("0.0.0.0/2","64.0.0.0/2","128.0.0.0/2","192.0.0.0/2"):
                             h.add_fixture_route(prefix,int(oldphysical["InterfaceIndex"]),oldphysical["NextHop"],isolated)
+                    if ROUTED_IID:
+                        shape_attempted=True
+                        row["iid_capacity_ready"]=iid_router("cap",physical)
+                        row["iid_times"]={"launch":time.monotonic()}
                     f=(d/"client.log").open("w");p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,text=True,cwd=h.BIN,env=env)
                     sampler=threading.Thread(target=h.sample_windows_original_process,args=(p,d/"windows-cpu.jsonl",event),daemon=True);sampler.start()
                     limit=time.monotonic()+55
@@ -1389,6 +1420,7 @@ def windows():
                                 print("WBD_ROUTED_L4_READY_FAILURE "+json.dumps(row["routed_ready_failure"]),flush=True)
                             raise RuntimeError("product READY absent")
                         time.sleep(.2)
+                    if ROUTED_IID:row["iid_times"]["ready"]=time.monotonic()
                     h.check_underlay(d,idx)
                     if ROUTED_L4:
                         underlay=h.route_for(peer)
@@ -1421,13 +1453,13 @@ def windows():
                     server_log=f"/tmp/h2442-{os.environ['GITHUB_RUN_ID']}/out/case-{i}/server.log"
                     row["l4_before_load"]=h.wsl("grep","-F",marker,server_log).strip()
                 if ROUTED_L4:
-                    if ROUTED_L4_UDP or ROUTED_L4_MIXED:
+                    if ROUTED_IID or ROUTED_L4_UDP or ROUTED_L4_MIXED:
                         assert row["app_source"]==LEASE and row["l4_before_load"]
                         udp_app=start_routed_udp_apps(h,root,d,udp_children,mixed=ROUTED_L4_MIXED)
                         row["udp_locator"]={"token":udp_app[1],"client":[LEASE,udp_app[2]],"origin":[TUNNEL,UDP_LOAD_PORT]}
                     shape_attempted=True
                     shape_action="shape-ge0" if ROUTED_L4_OFF_GE0 else f"shape-ge{WEAK_LOSS}" if ROUTED_L4_MIXED_LOW_GE else "shape"
-                    row["netem_before"]=path_cmd(shape_action,physical)
+                    row["netem_before"]=iid_router("damage",str(ROUTED_IID)) if ROUTED_IID else path_cmd(shape_action,physical)
                     if ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP or ROUTED_L4_MIXED:
                         row["routed_counter_clock"]={"windows_wall_unix":time.time(),"windows_monotonic_s":time.monotonic()}
                         args=["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
@@ -1489,6 +1521,14 @@ def windows():
                     row["mixed_apps"]={"windows":wins,"linux":origin}
                     row["business"]={"long":summarize([wins["bulk"]],30)}
                     row["peer_drain"]={"receipt_present":True,"source":"both_actual_mixed_process_exits"}
+                elif ROUTED_IID:
+                    gate,_,_,windows,linux,wl,ln=udp_app
+                    with gate.open("x",encoding="ascii") as go:go.write("IID_APPLIED\n")
+                    if windows.wait(timeout=iid.SECONDS+10)!=0:raise RuntimeError("IID UDP sender exit failed")
+                    row["business"]={"iid_udp":json.loads(wl.read_text().splitlines()[-1])}
+                    # Leave the actual feedback path open for the final flight.
+                    # The origin retains its independent 12s app receive tail.
+                    time.sleep(2)
                 elif ROUTED_L4_UDP:
                     gate,_,_,windows,linux,wl,ln=udp_app
                     with gate.open("x",encoding="ascii") as go:go.write("GE20_APPLIED\n")
@@ -1581,7 +1621,7 @@ def windows():
                     row["server_cpu_sample_seconds"]=(z["monotonic_ns"]-a["monotonic_ns"])/1e9
             except Exception as e:row["error"]=repr(e)
             finally:
-                if shape_attempted:
+                if shape_attempted and not ROUTED_IID:
                     try:
                         if "netem_before" in row:
                             before=row["netem_before"];after=path_cmd("snapshot") if ROUTED_L4 else h.snapshot();row["netem_after"]=after
@@ -1612,7 +1652,7 @@ def windows():
                         if not row["peer_drain"]["receipt_present"]:row["peer_drain_error"]="origin exchange receipt missing"
                     except Exception as e:row["peer_drain_error"]=repr(e)
                     row["peer_drain_seconds"]=time.monotonic()-t
-                for child in udp_children:
+                for child in (() if ROUTED_IID else udp_children):
                     if child.poll() is None:child.terminate()
                     try:child.wait(timeout=3)
                     except subprocess.TimeoutExpired:child.kill()
@@ -1624,7 +1664,7 @@ def windows():
                     except subprocess.TimeoutExpired:
                         netem_observer.kill();netem_observer.communicate()
                         row["netem_observer_error"]="observer did not stop on stdin"
-                if shape_attempted and not COLD_STOP and not unshaped:
+                if shape_attempted and not ROUTED_IID and not COLD_STOP and not unshaped:
                     try:
                         if ROUTED_L4:path_cmd("clear")
                         else:h.guest_shape(d/"netem",0)
@@ -1656,8 +1696,10 @@ def windows():
                                     row["cold_stop_error"]="candidate TLS already completed before Stop"
                             else:row["cold_stop_error"]="no new cold candidate port before Stop"
                         stop_at=time.monotonic()
+                        if ROUTED_IID:row["iid_times"]["stop_signal"]=stop_at
                         p.stdin.write("stop\n");p.stdin.flush();p.wait(25)
                         row["stop_elapsed_s"]=time.monotonic()-stop_at
+                        if ROUTED_IID:row["iid_times"]["joined"]=time.monotonic()
                     except Exception as e:
                         row["stop_error"]=repr(e);p.terminate();p.wait(8)
                     event.set();sampler.join(5);f.close()
@@ -1725,6 +1767,22 @@ def windows():
                             row["product_cpu_s"]=samples[-1]["cpu_total_s"]-samples[0]["cpu_total_s"]
                             row["product_cpu_sample_seconds"]=samples[-1]["monotonic_s"]-samples[0]["monotonic_s"]
                             row["peak_rss"]=max(x["working_set_bytes"] for x in samples)
+                if ROUTED_IID and shape_attempted:
+                    try:
+                        if "business" in row:
+                            assert udp_app[4].wait(timeout=iid.TAIL+4)==0,"IID UDP origin didn't finish receive tail"
+                            row["udp_receiver"]=json.loads(udp_app[6].read_text().splitlines()[-1])
+                        if "netem_before" in row:
+                            before,after=row["netem_before"],iid_router("snapshot")
+                            row["netem_after"]=after
+                            row["netem_delta"]={dev:{k:after["qdiscs"][dev][k]-before["qdiscs"][dev][k]
+                                for k in ("packets","drops","bytes")} for dev in iid.DEVICES}
+                    except Exception as e:row["iid_tail_error"]=repr(e)
+                    finally:
+                        for child in udp_children:
+                            if child.poll() is None:child.terminate();child.wait(5)
+                        try:path_cmd("clear")
+                        except Exception as e:row["shape_clear_error"]=repr(e)
                 if shape_attempted and COLD_STOP:
                     try:h.guest_shape(d/"netem",0)
                     except Exception as e:row["shape_clear_error"]=repr(e)
@@ -1797,6 +1855,10 @@ def windows():
                         good=evaluate(row,row["server"]["peers"],physical)
                         path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):
+                            if ROUTED_IID:
+                                raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
+                                row["iid_outer_repair"]=iid.repair_report(row,s,iid.endpoint_health(s,raw))
+                                print("WBD_IID_OUTER_REPAIR "+json.dumps(row["iid_outer_repair"]),flush=True)
                             if OUTER_MTU_WIRE_CASE:
                                 row["outer_mtu_wire"]=outer_mtu_wire_report(s,OUTER_MTU_WIRE_CASE)
                                 print("WBD_OUTER_MTU_WIRE "+json.dumps(row["outer_mtu_wire"]),flush=True)
@@ -1836,7 +1898,7 @@ def windows():
                                     raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
                                     row["udp_down_cpu_diag"]=routed_udp_down_active_cpu(row,raw,samples)
                                 row["status"]="MEASURED_UDP_ACCOUNTED" if row[udp_key]["offer_qualified"] else "MEASURED_UDP_BELOW_TARGET_OFFER"
-                            else:row["status"]="MEASURED_UDP_ACCOUNTED" if UDP_UP else "MEASURED_EXACT"
+                            else:row["status"]="MEASURED_IID_REPAIR" if ROUTED_IID else "MEASURED_UDP_ACCOUNTED" if UDP_UP else "MEASURED_EXACT"
                         udp_stats=row.get("udp_down" if ROUTED_L4_UDP_DOWN else "udp_up")
                         if (UDP_UP or ROUTED_L4_UDP) and udp_stats:
                             delivered=udp_stats["received"]*UDP_SIZE
@@ -1935,7 +1997,7 @@ def windows():
         try:guest.wait(25)
         except subprocess.TimeoutExpired:guest.terminate();guest.wait(8)
         log.close()
-    accepted_status="MEASURED_EXACT_MIXED" if ROUTED_L4_MIXED else "MEASURED_UDP_ACCOUNTED" if (UDP_UP or ROUTED_L4_UDP) else "MEASURED_EXACT"
+    accepted_status="MEASURED_IID_REPAIR" if ROUTED_IID else "MEASURED_EXACT_MIXED" if ROUTED_L4_MIXED else "MEASURED_UDP_ACCOUNTED" if (UDP_UP or ROUTED_L4_UDP) else "MEASURED_EXACT"
     return 0 if len(rows)==len(order) and all(x["status"]==accepted_status and
         (not ROUTED_L4_UDP_DOWN_PERF or x.get("udp_tx_perf",{}).get("status")=="RECORDED") for x in rows) else 2
 if __name__=="__main__":
