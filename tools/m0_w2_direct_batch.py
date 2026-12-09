@@ -756,7 +756,7 @@ def routed_off_fec_receipts(windows,linux):
     return {"windows":win,"linux":server}
 
 def verify_l4_transfer(row,windows,linux,expected_direction):
-    rate=IID_OFFER/1e6 if ROUTED_IID else UDP_ROUTED_RATE//1_000_000 if ROUTED_L4_UDP else 0
+    rate=IID_OFFER/1e6 if ROUTED_IID else UDP_ROUTED_RATE//1_000_000 if ROUTED_L4_UDP else UP100_MBPS if UP100_TCP300 else 0
     assert expected_direction in ("up","down") and row["direction"]==expected_direction and row["streams"]==1 and row["rate_mbps"]==rate
     assert row["l4_before_load"] and "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1" in windows
     assert all(m in windows for m in ("WBD_XDP_TX_READY","WBD_XDP_RX_READY","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP"))
