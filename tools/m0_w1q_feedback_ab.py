@@ -49,7 +49,13 @@ def stage():
         return json.loads((root/name).read_text(encoding="utf-8-sig"))
     r=read(src,"w1q-feedback-source.json"); b=read(base,"identity.json")
     dll=read(src,"current-dll-manifest.json"); go=read(src,"timer-go-manifest.json")
-    assert r["schema"]=="W1Q_FEEDBACK_AB_1" and r["base_sha"]==WIN and r["fixture_sha"]==fixture and r["patch_sha256"]==sha(patch)
+    reverse=os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
+    build_fixture="c473fad0605ce1d1c5e7986fb85a8484fae5bddf" if reverse else fixture
+    build_run="48264872381" if reverse else os.environ["GITHUB_RUN_ID"]
+    assert r["schema"]=="W1Q_FEEDBACK_AB_1" and r["base_sha"]==WIN and r["fixture_sha"]==build_fixture and r["patch_sha256"]==sha(patch)
+    if reverse:
+        assert r["source_sha"]=="2679889427648bc806f0d0553c0283185930a9a7"
+        assert dll["dll"]=="bdda79ff8c06b5021ce340aaf74046eb82fafd203f4563583c0655837244bcc2"
     assert r["paths"]==FILES and all(re.fullmatch("[0-9a-f]{40}",r[k]) for k in ("source_sha","tree_sha"))
     assert r["source_sha"]!=WIN and r["source_sha"]==dll["source_sha"]==go["source_sha"]
     assert dll["lab"] is False and b["lab"] is False and dll["features"]==b["features"]==FEATURES
@@ -59,10 +65,10 @@ def stage():
     assert dll["dll"]!=WIN_DLL
     dst=pathlib.Path("carrier-ab/C");dst.mkdir(exist_ok=False)
     for f in ("wbd_engine.dll","wbd-client-embedded.exe"):shutil.copyfile(src/f,dst/f)
-    c=dict(source_sha=r["source_sha"],artifact_run=os.environ["GITHUB_RUN_ID"],carrier="WinXDP",exe=go["exe"],dll=dll["dll"],features=dll["features"],lab=dll["lab"])
+    c=dict(source_sha=r["source_sha"],artifact_run=build_run,carrier="WinXDP",exe=go["exe"],dll=dll["dll"],features=dll["features"],lab=dll["lab"])
     (dst/"identity.json").write_text(json.dumps(c)+"\n",encoding="utf-8")
     out=pathlib.Path("h2442-out");out.mkdir(exist_ok=True)
-    (out/"w1q-feedback-build.json").write_text(json.dumps({"candidate_source":r,"candidate":c,"baseline":b})+"\n",encoding="utf-8")
+    (out/"w1q-feedback-build.json").write_text(json.dumps({"candidate_source":r,"candidate":c,"baseline":b,"test_fixture_sha":fixture,"reverse":reverse})+"\n",encoding="utf-8")
     env("EXPECTED_W1Q_FEEDBACK_CANDIDATE_SHA",r["source_sha"])
     print("WBD_W1Q_FEEDBACK_PAIR "+json.dumps({"baseline":b,"candidate":c,"patch":r["patch_sha256"]}))
 def receipt(row,win_log):

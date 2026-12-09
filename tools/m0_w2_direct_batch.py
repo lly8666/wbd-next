@@ -171,6 +171,7 @@ ROUTED_NORMAL_TCP300_GE0=os.environ.get("WBD_W3_NORMAL_TCP300_GE0")=="1"
 INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
 INNER_HEAD_UP=os.environ.get("WBD_W3_INNER_HEAD_UP")=="1"
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
+W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
 if INNER_STALL or INNER_HEAD_UP:
     from m0_inner_stall_fixture import CLIENT as STALL_CLIENT, ORIGIN as STALL_ORIGIN
 OUTER_MTU_WIRE_CASE=os.environ.get("WBD_W3_OUTER_MTU_WIRE_CASE","")
@@ -1353,7 +1354,7 @@ def windows():
     elif FOLLOW and MODE.startswith("game"):
         order=["B","B"]
         rotations=[True,False] if MODE in ("game2off","game4fixed") else [False,True]
-    if W1Q_FEEDBACK_AB:order=["B","C"];rotations=[False,False]
+    if W1Q_FEEDBACK_AB:order=["C","B"] if W1Q_FEEDBACK_REVERSE else ["B","C"];rotations=[False,False]
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
@@ -1381,8 +1382,10 @@ def windows():
             if W1Q_FEEDBACK_AB and i==1:
                 assert rows[0]["status"]=="MEASURED_EXACT" and rows[0]["stop"] and rows[0]["server"]["stop"]
                 assert rows[0]["route_cleanup"] and all(r.get("absent") for r in rows[0]["route_cleanup"])
-                assert not path_cmd("snapshot")["qdiscs"],"baseline owned netem still present before candidate"
-                row["baseline_owned_stop_before_candidate"]=True
+                assert rows[0]["arm"]==order[0] and arm==order[1]
+                assert not path_cmd("snapshot")["qdiscs"],"first arm owned netem still present before the second"
+                row["previous_arm_owned_stop_before_next"]=rows[0]["arm"]
+                if not W1Q_FEEDBACK_REVERSE:row["baseline_owned_stop_before_candidate"]=True
             if ROUTED_L4:row.update(windows_arch="w1q",server_carrier="l4-copy",scope="same Windows runner to routed WSL2 server; post-READY; nominal +400ms")
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
             p=None;f=None;sampler=None;netem_observer=None;udp_children=[];udp_app=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
