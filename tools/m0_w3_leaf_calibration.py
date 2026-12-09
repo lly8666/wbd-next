@@ -1,5 +1,5 @@
 """Metadata-only smoke of the lab's owned netem leaf; stdout is aggregate JSON."""
-import json, os, pathlib, re, secrets, select, signal, socket, subprocess, sys, time
+import ipaddress, json, os, pathlib, re, secrets, select, signal, socket, subprocess, sys, time
 
 DEVS=("l4router0","eth0")
 LIMIT=262144
@@ -94,7 +94,7 @@ def account(raw,stat,matched_names,dev_by_index,deltas):
             "post_rank_late_count":moved if not ties[d] else None,"cross_cpu_timestamp_ties":ties[d]}
     return result
 
-def observe(jitter):
+def observe(jitter,*,prequalification=False):
     group="wbd_leaf_"+secrets.token_hex(5)
     names=(group+"_en",group+"_de")
     status={"status":"NOT_RUN","cleanup":True,"kernel":os.uname().release}
@@ -110,6 +110,11 @@ def observe(jitter):
     fields="handle=sch->handle:u32 idx=sch->dev_queue->dev->ifindex:s32 nsid=sch->dev_queue->dev->nd_net.net->ns.inum:u32"
     filt=f"handle == {HANDLE} && nsid == {ns} && ("+" || ".join(f"idx == {i}" for i in ix)+") && skb != 0"
     stage="INSTANCE_CREATE"
+    def op(name):
+        if prequalification:emit({"op":name,"status":"BEGIN"})
+        return name if prequalification else stage
+    def done(name):
+        if prequalification:emit({"op":name,"status":"OK"})
     try:
         inst.mkdir();own=True
         text(inst/"tracing_on","0");text(inst/"trace_clock","mono")
@@ -118,12 +123,24 @@ def observe(jitter):
         require(1<=cpus<=32,"UNQUALIFIED_TRACE_CPU_COUNT")
         text(inst/"buffer_size_kb",str(min(1024,8192//cpus)));text(inst/"options"/"overwrite","0")
         stage="NETEM_BTF_PROBE_REGISTRATION"
+        if prequalification:require((inst/"tracing_on").read_text().strip()=="0","TRACING_NOT_DISABLED")
         for spec,name in zip(("p","r64"),names):
-            if spec=="p":fun,identity="netem_enqueue","skb"
-            else:fun,identity="netem_dequeue","$retval"
+            if spec=="p":fun,identity,side="netem_enqueue","skb","ENQUEUE"
+            else:fun,identity,side="netem_dequeue","$retval","DEQUEUE_RETURN"
+            stage=op(side+"_REGISTER")
             text(root/"kprobe_events",f"{spec}:{group}/{name} {fun} skb={identity}:x64 {fields}",True);created.append(name)
+            done(stage)
             ev=inst/"events"/group/name
-            text(ev/"filter",filt);text(ev/"enable","1")
+            stage=op(side+"_FILTER");text(ev/"filter",filt)
+            if prequalification:require((ev/"filter").read_text().strip() not in ("","none"),"FILTER_NOT_ACTIVE")
+            done(stage)
+            stage=op(side+"_ENABLE");text(ev/"enable","1")
+            if prequalification:require((ev/"enable").read_text().strip()=="1","ENABLE_NOT_ACTIVE")
+            done(stage)
+        if prequalification:
+            require((inst/"tracing_on").read_text().strip()=="0","TRACING_NOT_DISABLED")
+            status.update(status="PREQUALIFIED_NO_LOAD",tracing_started=False)
+            return status
         stage="COUNTERS_AT_ARM"
         before=rundown(jitter)
         text(inst/"tracing_on","1");armed=True
@@ -165,15 +182,62 @@ def observe(jitter):
             try:text(root/"kprobe_events",f"-:{group}/{name}",True)
             except OSError:status["cleanup"]=False
         if own and inst.exists():status["cleanup"]=False
-        if created:
+        if created or (prequalification and own):
             try:
                 if any(group+"/" in x for x in (root/"kprobe_events").read_text().splitlines()):status["cleanup"]=False
             except OSError:status["cleanup"]=False
+        if prequalification:
+            status["tracing_started"]=False
+            emit({"op":"OWNED_TRACE_TEARDOWN","status":"OK" if status["cleanup"] else "FAILED"})
     return status
+
+def prequalify(host):
+    # This never starts the normal product or a measurement arm.
+    import m0_w3_wsl_l4_path as path
+    from shutil import which
+    host=str(ipaddress.IPv4Address(host))
+    result={"status":"NOT_RUN_EXISTING_STOCK_TOOLS","shape_restored":True,"business_started":False}
+    if not all(which(cmd) for cmd in ("tc","ip","sudo")):return result
+    stage="TOPOLOGY_OWNERSHIP"
+    before=None
+    try:
+        baseline=lambda: json.loads(path.h.root("tc","-j","qdisc","show","dev","eth0").stdout)
+        before=baseline()
+        require(bool(before) and all(q["handle"]=="0:" for q in before),"FOREIGN_ETH0_QDISC")
+        require(path.VETH not in {name for _,name in socket.if_nameindex()} and
+            all(row.split()[0]!=path.h.NODE for row in path.h.root("ip","netns","list").stdout.splitlines() if row.strip()),
+            "FOREIGN_TOPOLOGY")
+        stage="LAYOUT_ONLY"
+        path.configure(host,layout_only=True)
+        stage="OWNED_LEAF_LAYOUT"
+        path.shape(host,loss_free=True,keep_jitter=True)
+        q0=snapshot(.02)
+        require(not any(any(values.values()) for values in q0.values()),"NONZERO_INITIAL_LEAF")
+        result.update(observe(.02,prequalification=True))
+        q1=snapshot(.02)
+        result["leaf_counters_unchanged"]=q0==q1
+        if q0!=q1:result["status"]="NOT_USABLE_LEAF_TRAFFIC_IN_PREFLIGHT"
+    except NotUsable as e:
+        result["status"]="NOT_RUN_"+str(e)
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+        result["status"]="NOT_RUN_"+stage
+    finally:
+        try:
+            owned=path._owned
+            if owned:path.teardown()
+            if owned:
+                result["shape_restored"]=before==baseline() and path.VETH not in {name for _,name in socket.if_nameindex()} and all(
+                    row.split()[0]!=path.h.NODE for row in path.h.root("ip","netns","list").stdout.splitlines() if row.strip())
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+            result["shape_restored"]=False
+    return result
 
 def cancel(*_):
     raise NotUsable("INTERRUPTED")
 
 if __name__=="__main__":
     signal.signal(signal.SIGTERM,cancel);signal.signal(signal.SIGINT,cancel)
+    if sys.argv[1]=="prequalify":
+        r=prequalify(sys.argv[2]);emit(r)
+        sys.exit(0 if r["status"]=="PREQUALIFIED_NO_LOAD" and r["cleanup"] and r["shape_restored"] else 2)
     emit(observe({"jitter20":.02,"constant":0}[sys.argv[1]]))

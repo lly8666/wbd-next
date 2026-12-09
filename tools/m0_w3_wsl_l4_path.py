@@ -12,9 +12,9 @@ OUTER_PORT="443"
 _owned=False
 _forwarding=None
 
-def configure(host):
+def configure(host,*,layout_only=False):
     global _owned,_forwarding
-    _forwarding=h.root("sysctl","-n","net.ipv4.conf.eth0.forwarding").stdout.strip()
+    if not layout_only:_forwarding=h.root("sysctl","-n","net.ipv4.conf.eth0.forwarding").stdout.strip()
     h.root("ip","netns","add",h.NODE);_owned=True
     h.root("ip","link","add",VETH,"type","veth","peer","name",WAN,"netns",h.NODE)
     h.root("ip","addr","add",GW+"/30","dev",VETH)
@@ -24,6 +24,7 @@ def configure(host):
     run("ip","addr","add",PEER+"/30","dev",WAN)
     run("ip","link","set",WAN,"up")
     run("ip","route","add",host+"/32","via",GW,"dev",WAN)
+    if layout_only:return
     run("iptables","-A","OUTPUT","-o",WAN,"-p","tcp","--sport",OUTER_PORT,"--tcp-flags","RST","RST","-j","DROP")
     for dev in QDEVS:h.root("sysctl","-qw","net.ipv4.conf."+dev+".forwarding=1")
     run("ping","-c","1","-W","2",GW)
@@ -80,7 +81,7 @@ def teardown():
     if not _owned:return
     clear()
     h.root("ip","netns","del",h.NODE)
-    h.root("sysctl","-qw","net.ipv4.conf.eth0.forwarding="+_forwarding)
+    if _forwarding is not None:h.root("sysctl","-qw","net.ipv4.conf.eth0.forwarding="+_forwarding)
 
 if __name__=="__main__":
     action=sys.argv[1]
