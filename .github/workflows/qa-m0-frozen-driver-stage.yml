@@ -1,0 +1,58 @@
+name: M0 scoped frozen Windows driver test preparation
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-frozen-driver-stage.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  stage:
+    if: ${{ contains(github.event.head_commit.message, '[m0-stage-f6f84-driver-fixture]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Copy only pinned installer package bytes without using them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_run=45914310196
+          source_artifact=15160769876
+          source_sha=f6f84a873ec97eb70c9122acb99f6b379c030879
+          archive_sha=feef6023d5405c0ee7bfe4ade3aaf4456494b8042d6e99e744a94e5ec06aa878
+          test "$(gh run view "$source_run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source_sha success"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$source_run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="winxdp-release" and .expired==false) | (.id|tostring)+" "+.digest')" = "$source_artifact sha256:$archive_sha"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$source_artifact/zip" > "$RUNNER_TEMP/m0-driver-origin.zip"
+          echo "$archive_sha  $RUNNER_TEMP/m0-driver-origin.zip" | sha256sum --check --strict
+          mkdir -m 700 fixture-driver-stage
+          python3 - "$RUNNER_TEMP/m0-driver-origin.zip" "$source_run" "$source_artifact" "$source_sha" "$archive_sha" <<'PY'
+          import hashlib, io, json, pathlib, sys, zipfile
+          original, run, artifact, source, outer_sha = sys.argv[1:]
+          name = 'WBD-Windows-amd64-WinXDP.zip'
+          with zipfile.ZipFile(original) as a:
+              assert a.namelist().count(name)==1
+              package = a.read(name)
+          with zipfile.ZipFile(io.BytesIO(package)) as a:
+              manifest = json.loads(a.read('package-manifest.json').decode('utf-8-sig'))
+              assert manifest['source_sha']==source
+              assert 'WBD.exe' in manifest['files'] and 'wbd-client.exe' in manifest['files']
+              for k, expected in manifest['files'].items():
+                  assert a.namelist().count(k)==1 and hashlib.sha256(a.read(k)).hexdigest()==expected
+          out = pathlib.Path('fixture-driver-stage')
+          (out/name).write_bytes(package)
+          receipt = {'scope':'same repository internal test fixture only, no installation', 'original_run':int(run),
+                     'original_artifact':int(artifact), 'original_source_sha':source, 'original_archive_sha256':outer_sha,
+                     'package':name, 'package_sha256':hashlib.sha256(package).hexdigest(), 'package_bytes':len(package)}
+          (out/'driver-fixture-provenance.json').write_text(json.dumps(receipt, indent=2)+'\n', encoding='utf-8')
+          print('M0_FIXTURE_DRIVER_STAGED '+json.dumps(receipt))
+          PY
+          rm -f "$RUNNER_TEMP/m0-driver-origin.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-frozen-driver-f6f84a8-fixture
+          path: fixture-driver-stage/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
