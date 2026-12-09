@@ -22,8 +22,11 @@ jobs:
           source_artifact=15160769876
           source_sha=f6f84a873ec97eb70c9122acb99f6b379c030879
           archive_sha=feef6023d5405c0ee7bfe4ade3aaf4456494b8042d6e99e744a94e5ec06aa878
-          test "$(gh run view "$source_run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source_sha success"
+          test "$(gh run view "$source_run" -R "$GITHUB_REPOSITORY" --json headSha --jq '.headSha')" = "$source_sha"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/140229740782" --jq '.name+" "+.conclusion+" "+(.run_id|tostring)')" = "build success $source_run"
+          echo M0_DRIVER_BUILD_JOB_IDENTITY_OK
           test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$source_run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="winxdp-release" and .expired==false) | (.id|tostring)+" "+.digest')" = "$source_artifact sha256:$archive_sha"
+          echo M0_DRIVER_ARTIFACT_IDENTITY_OK
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$source_artifact/zip" > "$RUNNER_TEMP/m0-driver-origin.zip"
           echo "$archive_sha  $RUNNER_TEMP/m0-driver-origin.zip" | sha256sum --check --strict
           mkdir -m 700 fixture-driver-stage
