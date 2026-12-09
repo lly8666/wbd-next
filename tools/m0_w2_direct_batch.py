@@ -172,6 +172,9 @@ INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
 INNER_HEAD_UP=os.environ.get("WBD_W3_INNER_HEAD_UP")=="1"
 LINUX_FULL_HEAD=os.environ.get("WBD_W3_LINUX_FULL_HEAD")=="1"
 GE0_JITTER_CONTROL=os.environ.get("WBD_W3_GE0_JITTER_CONTROL")=="1"
+GE0_LEAF_CALIBRATION=os.environ.get("WBD_W3_GE0_LEAF_CALIBRATION")=="1"
+CALIBRATION_SECONDS=10
+CALIBRATION_MBPS=2
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
 if INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
@@ -262,7 +265,7 @@ MIX_TCP_RATE=1 if GAME_TARGET else 125
 TUNNEL_TCP_RATE=50 if TCP50 else MIX_TCP_RATE
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
-PORT=5402; UPORT=5403; SECONDS=300 if ROUTED_NORMAL_TCP300 else int(os.environ.get("WBD_W3_STRESS_SECONDS","360")) if ROTATION_STRESS else (120 if PLATFORM_AB else (180 if WEAK_MATRIX else (120 if SATURATE else 180)))
+PORT=5402; UPORT=5403; SECONDS=CALIBRATION_SECONDS if GE0_LEAF_CALIBRATION else 300 if ROUTED_NORMAL_TCP300 else int(os.environ.get("WBD_W3_STRESS_SECONDS","360")) if ROTATION_STRESS else (120 if PLATFORM_AB else (180 if WEAK_MATRIX else (120 if SATURATE else 180)))
 def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf-8")
 def seq_ranges(values):
     runs=[]
@@ -340,11 +343,11 @@ class Peer(socketserver.BaseRequestHandler):
                 i=recv(s,1)[0]; s.sendall(b"R")
                 rate,direction,n=LONG.get(SCENE,(TUNNEL_TCP_RATE if host==TUNNEL else MIX_TCP_RATE,"down",1))
                 if SATURATE:
-                    rate,direction,n=(STRESS_TCP_MBPS if ROTATION_STRESS else 0),os.environ["WBD_W3_SAT_DIRECTION"],1
+                    rate,direction,n=(CALIBRATION_MBPS if GE0_LEAF_CALIBRATION else STRESS_TCP_MBPS if ROTATION_STRESS else 0),os.environ["WBD_W3_SAT_DIRECTION"],1
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
                 row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS,
-                    long_tcp=ROUTED_NORMAL_TCP300))
+                    long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION))
             elif op==b"E":
                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
                 s.sendall(data); eof=s.recv(1)==b"";s.shutdown(socket.SHUT_WR)
@@ -597,9 +600,10 @@ def long_flow(host,local,rate,direction,n,source_port=0):
         def run(i):
             with sockets[i] as s:
                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
-                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300)
+                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION)
         with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
         result=summarize(rows,SECONDS)
+        if GE0_LEAF_CALIBRATION:result["rx_mbps"]=None
         if observed is not None:result["inner_stall_tuple"]=observed
         return result
     finally:
@@ -1310,6 +1314,7 @@ def windows():
     if LINUX_FULL_HEAD:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
+    if GE0_LEAF_CALIBRATION:assert GE0_JITTER_CONTROL
     if GE0_JITTER_CONTROL:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (W1Q_FEEDBACK_AB or LINUX_FULL_HEAD or INNER_HEAD_UP or INNER_STALL or PLATFORM_AB or PAIR or ROTATION_STRESS)
@@ -1323,7 +1328,7 @@ def windows():
             or OUTER_MTU_WIRE_CASE or ROUTED_L4_UDP or ROUTED_L4_MIXED or ROUTED_L4_OFF_GE0)
     if ROUTED_NORMAL_TCP300:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN and TARGET
-        assert SAT_DIRECTION in ("up","down") and SECONDS==300
+        assert SAT_DIRECTION in ("up","down") and SECONDS==(CALIBRATION_SECONDS if GE0_LEAF_CALIBRATION else 300)
         if ROUTED_NORMAL_TCP300_GE0:
             assert MODE in ("normal","fixed") and not WEAK_MATRIX and WEAK_LOSS==0
         else:
@@ -1421,6 +1426,7 @@ def windows():
         "WBD_W3_LINUX_FULL_HEAD="+("1" if LINUX_FULL_HEAD else "0"),
         "WBD_W3_NORMAL_TCP300="+("1" if ROUTED_NORMAL_TCP300 else "0"),
         "WBD_W3_NORMAL_TCP300_GE0="+("1" if ROUTED_NORMAL_TCP300_GE0 else "0"),
+        "WBD_W3_GE0_LEAF_CALIBRATION="+("1" if GE0_LEAF_CALIBRATION else "0"),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
         "WBD_W3_IID_REPAIR_LOSS="+str(ROUTED_IID),"WBD_W3_IID_REPAIR_FEC6="+str(int(ROUTED_IID_FEC6)),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
@@ -1446,9 +1452,10 @@ def windows():
                 if W1Q_FEEDBACK_AB and not W1Q_FEEDBACK_REVERSE:row["baseline_owned_stop_before_candidate"]=True
             if ROUTED_L4:row.update(windows_arch="w1q",server_carrier="l4-copy",scope="same Windows runner to routed WSL2 server; post-READY; nominal +400ms")
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
-            p=None;f=None;sampler=None;netem_observer=None;udp_children=[];udp_app=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
+            p=None;f=None;sampler=None;netem_observer=None;leaf_observer=None;leaf_ready=False;udp_children=[];udp_app=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             if GE0_JITTER_CONTROL:row.update(jitter_ms=(20,0)[i],ge0_delay_arm=("jitter20","constant")[i])
+            if GE0_LEAF_CALIBRATION:row["rate_mbps"]=CALIBRATION_MBPS
             if DIRECTION_BOUNDARY:row["added_rtt_ms"]=DIRECTION_CASES[i][1]
             if WIN_ARCH_JOINT:row["server_carrier"]="l4" if JOINT_XSK[i] else "raw"
             if WIN_ARCH_JOINT_CREDIT:row["server_xsk_credit"]=JOINT_CREDIT[i]
@@ -1627,7 +1634,22 @@ def windows():
                             before=row["netem_before"]["qdiscs"][dev]
                             assert q["handle"]==before["handle"] and q["options"]==before["options"]
                         row["long_qdisc_stable_before_tcp"]=stable
-                    if ROUTED_NORMAL_TCP300 or ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP or ROUTED_L4_MIXED:
+                    if GE0_LEAF_CALIBRATION:
+                        leaf_report=d/"leaf-calibration.jsonl"
+                        with leaf_report.open("wb") as recept:
+                            leaf_observer=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
+                                h.wpath(root/"tools/m0_w3_leaf_calibration.py"),row["ge0_delay_arm"]],
+                                stdin=subprocess.PIPE,stdout=recept,stderr=subprocess.DEVNULL)
+                        end=time.monotonic()+12
+                        while time.monotonic()<end:
+                            lines=leaf_report.read_text().splitlines()
+                            if lines and leaf_report.read_text().endswith("\n"):
+                                leaf_ready=json.loads(lines[0]).get("status")=="READY"
+                                break
+                            if leaf_observer.poll() is not None:break
+                            time.sleep(.1)
+                        if not leaf_ready:raise RuntimeError("stock WSL netem metrology not ready")
+                    if (ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION) or ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP or ROUTED_L4_MIXED:
                         row["routed_counter_clock"]={"windows_wall_unix":time.time(),"windows_monotonic_s":time.monotonic()}
                         args=["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
                             h.wpath(root/"tools/m0_w2_direct_batch.py"),"observe-routed-l4",str(row["seconds"]+80)]
@@ -1759,7 +1781,7 @@ def windows():
                     elif INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
                         assert (local,PORT)==(STALL_CLIENT[0],STALL_ORIGIN[1]),(local,PORT)
                         row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1,STALL_CLIENT[1])}
-                    else:row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1)}
+                    else:row["business"]={"long":long_flow(TUNNEL,local,CALIBRATION_MBPS if GE0_LEAF_CALIBRATION else 0,row["direction"],1)}
                 elif SCENE in LONG:
                     row["business"]={"long":long_flow(DIRECT,local,*LONG[SCENE])}
                 elif SCENE.startswith("short"):row["business"]=short(local,int(SCENE[5:]))
@@ -1820,6 +1842,15 @@ def windows():
                         if not row["peer_drain"]["receipt_present"]:row["peer_drain_error"]="origin exchange receipt missing"
                     except Exception as e:row["peer_drain_error"]=repr(e)
                     row["peer_drain_seconds"]=time.monotonic()-t
+                if leaf_observer is not None:
+                    try:
+                        leaf_observer.communicate(b"stop\n" if leaf_ready and "business" in row else b"abort\n",timeout=32)
+                        rows_leaf=[json.loads(t) for t in leaf_report.read_text().splitlines()]
+                        row["leaf_monitor"]=rows_leaf[-1] if rows_leaf else {"status":"NOT_RUN_NO_RECEIPT","cleanup":False}
+                    except (OSError,ValueError,subprocess.TimeoutExpired):
+                        # The Linux observer has its own 28s wait and finally removes its instance/probes.
+                        row["leaf_monitor"]={"status":"NOT_RUN_OBSERVER_FAILED","cleanup":False}
+                    print("WBD_GE0_LEAF_MONITOR "+json.dumps({"arm":row["ge0_delay_arm"],**row["leaf_monitor"]}),flush=True)
                 for child in (() if ROUTED_IID else udp_children):
                     if child.poll() is None:child.terminate()
                     try:child.wait(timeout=3)
@@ -2031,7 +2062,11 @@ def windows():
                             if OUTER_MTU_WIRE_CASE:
                                 row["outer_mtu_wire"]=outer_mtu_wire_report(s,OUTER_MTU_WIRE_CASE)
                                 print("WBD_OUTER_MTU_WIRE "+json.dumps(row["outer_mtu_wire"]),flush=True)
-                            if ROUTED_NORMAL_TCP300:
+                            if GE0_LEAF_CALIBRATION:
+                                assert row["leaf_monitor"]["status"]=="METROLOGY_EXACT" and row["leaf_monitor"]["cleanup"]
+                                assert row["server"]["server_identity"]["source_sha"]==os.environ["EXPECTED_LINUX_SHA"]
+                                if i==1:assert row["server"]["server_identity"]["sha256"]==rows[0]["server"]["server_identity"]["sha256"]
+                            if ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION:
                                 raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
                                 row["normal_tcp300"]=routed_normal_tcp300_result(row,d/"routed-netem-1hz.jsonl",s,raw)
                                 print("WBD_NORMAL_TCP300 "+json.dumps(row["normal_tcp300"]),flush=True)
@@ -2100,9 +2135,15 @@ def windows():
                                 row["combined_cpu_s_per_gib"]=(row["product_cpu_s"]+row["server_product_cpu_s"])/(delivered/2**30)
                         if SCENE in LONG or SATURATE and "long" in row["business"]:
                             l=row["business"]["long"];pr=[x for x in row["server"]["peers"] if x.get("kind")=="long" and x["host"]==(TUNNEL if SATURATE else DIRECT)]
-                            row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6
-                            if ROUTED_L4_MIXED_UP:row["up_mbps"]=row["normal_routed_mix"]["tcp_steady_mbps"]
-                            row["aggregate_mbps"]=row["down_mbps"]+row["up_mbps"]
+                            if GE0_LEAF_CALIBRATION:
+                                [tx]=l["flows"];[rx]=pr
+                                assert tx["window_seconds"]==rx["window_seconds"]==CALIBRATION_SECONDS
+                                assert tx["tx_shutdown_elapsed_s"]>=CALIBRATION_SECONDS-.02
+                                row["calibration_app_bytes"]=rx["received"]
+                            else:
+                                row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6
+                                if ROUTED_L4_MIXED_UP:row["up_mbps"]=row["normal_routed_mix"]["tcp_steady_mbps"]
+                                row["aggregate_mbps"]=row["down_mbps"]+row["up_mbps"]
                             if DOWNLINK_HEADROOM:
                                 u=row["business"].get("headroom",{})
                                 row["total_first_payload_mbps"]=row["aggregate_mbps"]+u.get("steady_rx_mbps",0)
@@ -2183,6 +2224,7 @@ def windows():
                         "udp_roundtrip_missing":(row.get("udp_pair") or {}).get("roundtrip_missing"),
                         "xsk":row.get("server",{}).get("joint_xsk_receipt"),
                         "xsk_credit":row.get("server",{}).get("joint_xsk_credit_receipt")}),flush=True)
+                if GE0_LEAF_CALIBRATION and row["status"]!="MEASURED_EXACT":break
                 if FOLLOW and row.get("route_cleanup_error"):break
         h.control("server","/finish")
     finally:
