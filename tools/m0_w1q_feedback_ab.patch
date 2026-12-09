@@ -1,0 +1,60 @@
+diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+--- a/crates/wbd-engine/src/v4_windows_native_runtime.rs
++++ b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+@@ -1168,5 +1168,5 @@
+      direct_notify:Arc<WakeEvent>,
+      tcp_control:Option<Receiver<TcpColdCommand>>,
+-     mut tcp:Option<NormalTcp>,mut cooperative_rx:Option<RxOwner>,
++     mut tcp:Option<NormalTcp>,mut cooperative_rx:Option<RxOwner>,feedback_deferred:&mut u64,
+      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
+      let root_counters=Arc::clone(&counters);
+@@ -1391,5 +1391,13 @@
+              // receive pressure. Service one more bounded RX turn before
+              // the existing parity service; retain every TX/FEC quota.
+-             if interleave_rx&&rx_full{
++             // A complete queued inner turn gets the next unchanged
++             // owner pump instead of another optional RX batch ahead of it.
++             #[cfg(feature="winxdp_native_trial")]
++             let defer_extra_rx=interleave_rx&&rx_full&&!fixed&&!auto&&rotation.is_none()
++                 && match tcp.as_ref(){Some(t)=>t.has_w1q_middle_turn()?,None=>false};
++             #[cfg(not(feature="winxdp_native_trial"))]
++             let defer_extra_rx=false;
++             if defer_extra_rx{*feedback_deferred+=1;}
++             if interleave_rx&&rx_full&&!defer_extra_rx{
+                  if let Some(rx)=cooperative_rx.as_mut(){
+                      match rx(RxCommand::Drive(true,None),&mut []){
+@@ -2333,9 +2341,13 @@
+          if cooperative{eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});}
+          if tcp.is_some(){crate::v4_rust_tcp::monitor::begin();}
+-         let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
+-             Arc::clone(&tx_counters),fixed,auto_policy.is_some(),sack_negotiated,
+-             split,direct_sender,Arc::clone(&rx_notify_for_tx),
+-             tcp_receiver,tcp,cooperative_rx,
+-             #[cfg(feature="winxdp_native_trial")] tx_rotation);
++         let mut w1q_feedback_deferred=0u64;
++         let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
++             Arc::clone(&tx_counters),fixed,auto_policy.is_some(),sack_negotiated,
++             split,direct_sender,Arc::clone(&rx_notify_for_tx),
++             tcp_receiver,tcp,cooperative_rx,&mut w1q_feedback_deferred,
++             #[cfg(feature="winxdp_native_trial")] tx_rotation);
++         if cooperative{
++             eprintln!("WBD_M0_W1Q_FEEDBACK_DEFER_STOP turns={w1q_feedback_deferred}");
++         }
+          if rc!=OK{
+              eprintln!("WBD_WINDOWS_NATIVE_WORKER_FAILURE role=TX rc={}",rc);
+diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+--- a/crates/wbd-engine/src/v4_windows_rust_tcp.rs
++++ b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+@@ -166,5 +166,11 @@
+         self.tunnel_ready.len()<BATCH&&self.local_ready.len()<LOCAL_SOFT
+     }
+-    pub(crate) fn local_blocked(&self)->bool{self.local_ready.len()>=LOCAL_SOFT}
++    pub(crate) fn local_blocked(&self)->bool{self.local_ready.len()>=LOCAL_SOFT}
++    // W1Q uses the existing shared FIFO. Read the remaining work using
++    // the same service quantum, not a larger capacity or a second pump.
++    pub(crate) fn has_w1q_middle_turn(&self)->Result<bool,i32>{
++        let q=self.inbox.lock().map_err(|_|BAD_STAGE)?;
++        Ok(q.middle.len()+self.middle_ready.len()>=INPUT_TURN)
++    }
+     pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{self.tunnel_ready.pop_front()}
+     // After draining already-generated output into a real carrier batch,

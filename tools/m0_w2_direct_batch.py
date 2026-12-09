@@ -170,6 +170,7 @@ ROUTED_NORMAL_TCP300=os.environ.get("WBD_W3_NORMAL_TCP300")=="1"
 ROUTED_NORMAL_TCP300_GE0=os.environ.get("WBD_W3_NORMAL_TCP300_GE0")=="1"
 INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
 INNER_HEAD_UP=os.environ.get("WBD_W3_INNER_HEAD_UP")=="1"
+W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 if INNER_STALL or INNER_HEAD_UP:
     from m0_inner_stall_fixture import CLIENT as STALL_CLIENT, ORIGIN as STALL_ORIGIN
 OUTER_MTU_WIRE_CASE=os.environ.get("WBD_W3_OUTER_MTU_WIRE_CASE","")
@@ -1255,6 +1256,9 @@ def windows():
     import m0_winxdp_pressure_client as h
     if INNER_STALL:assert ROUTED_L4_GAP_DIAG and TARGET and not (WIN_READY or DIRECTION_BOUNDARY or PAIR)
     if INNER_HEAD_UP:assert ROUTED_NORMAL_TCP300_GE0 and ROUTED_NORMAL_TCP300 and MODE=="normal" and SAT_DIRECTION=="up" and not INNER_STALL
+    if W1Q_FEEDBACK_AB:
+        assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
+        assert not (INNER_STALL or INNER_HEAD_UP or PAIR or WIN_READY or WIN_ARCH or ROTATION_STRESS)
     if ROUTED_IID:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN and TARGET
         assert MODE==("fixed" if ROUTED_IID_FEC6 else "normal") and SAT_DIRECTION=="up" and WEAK_LOSS==0
@@ -1349,6 +1353,7 @@ def windows():
     elif FOLLOW and MODE.startswith("game"):
         order=["B","B"]
         rotations=[True,False] if MODE in ("game2off","game4fixed") else [False,True]
+    if W1Q_FEEDBACK_AB:order=["B","C"];rotations=[False,False]
     log=(out/"server-control.log").open("w")
     guest=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--cd",h.wpath(root),"--exec","env",
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
@@ -1373,6 +1378,11 @@ def windows():
             time.sleep(.2)
         for i,arm in enumerate(order):
             d=out/("case-"+str(i));d.mkdir();row={"arm":arm,"scene":SCENE,"mode":MODE,"status":"INCOMPLETE","rotation_required":rotations[i],"dns_required":not(FOLLOW and MODE in ("fixed","game2off","auto","game4off","game4fixed"))}
+            if W1Q_FEEDBACK_AB and i==1:
+                assert rows[0]["status"]=="MEASURED_EXACT" and rows[0]["stop"] and rows[0]["server"]["stop"]
+                assert rows[0]["route_cleanup"] and all(r.get("absent") for r in rows[0]["route_cleanup"])
+                assert not path_cmd("snapshot")["qdiscs"],"baseline owned netem still present before candidate"
+                row["baseline_owned_stop_before_candidate"]=True
             if ROUTED_L4:row.update(windows_arch="w1q",server_carrier="l4-copy",scope="same Windows runner to routed WSL2 server; post-READY; nominal +400ms")
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
             p=None;f=None;sampler=None;netem_observer=None;udp_children=[];udp_app=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
@@ -1398,6 +1408,11 @@ def windows():
                     base=root/"carrier-ab"/arm;identity=h.read(base/"identity.json");row["identity"]=identity
                     if WIN_READY:
                         assert identity["source_sha"]==(os.environ.get("EXPECTED_CANDIDATE_WIN_SHA",os.environ["GITHUB_SHA"]) if arm=="C" else os.environ["EXPECTED_PRODUCT_SHA"])
+                        row["windows_variant"]="candidate" if arm=="C" else "baseline"
+                    if W1Q_FEEDBACK_AB:
+                        assert arm in ("B","C")
+                        want=os.environ["EXPECTED_W1Q_FEEDBACK_CANDIDATE_SHA"] if arm=="C" else os.environ["EXPECTED_PRODUCT_SHA"]
+                        assert identity["source_sha"]==want and identity["lab"] is False
                         row["windows_variant"]="candidate" if arm=="C" else "baseline"
                     for file,key in (("wbd-client-embedded.exe","exe"),("wbd_engine.dll","dll")):
                         assert hashlib.sha256((base/file).read_bytes()).hexdigest()==identity[key]
@@ -1951,6 +1966,10 @@ def windows():
                                 raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
                                 row["normal_tcp300"]=routed_normal_tcp300_result(row,d/"routed-netem-1hz.jsonl",s,raw)
                                 print("WBD_NORMAL_TCP300 "+json.dumps(row["normal_tcp300"]),flush=True)
+                                if W1Q_FEEDBACK_AB:
+                                    from m0_w1q_feedback_ab import receipt as feedback_receipt
+                                    row["w1q_feedback_ab"]=feedback_receipt(row,s)
+                                    print("WBD_W1Q_FEEDBACK_AB_CASE "+json.dumps(row["w1q_feedback_ab"]),flush=True)
                                 if INNER_HEAD_UP:
                                     from m0_inner_head_up_fixture import trace_report
                                     [receiver]=row["server"]["peers"]
