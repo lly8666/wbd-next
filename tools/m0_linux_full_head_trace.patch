@@ -1,0 +1,290 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/mod.rs b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/mod.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+@@ -4,4 +4,6 @@
+ mod ipv4;
+ mod flow;
++#[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++pub(crate) mod linux_head_full;
+ pub(crate) mod client_owner;
+ #[cfg(target_os="windows")]
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/flow.rs b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/flow.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+@@ -99,4 +99,10 @@
+             ..ConnConfig::default()
+         });
++        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++        let conn={
++            let mut c=conn;
++            if middle{c.linux_full_generation=super::linux_head_full::bound(tuple.src,tuple.dst);}
++            c
++        };
+         Ok(Self { tuple, mtu, conn })
+     }
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -15,4 +15,6 @@
+ 
+ use crate::v4_rust_tcp::pktkit::time::Instant;
++#[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++use crate::v4_rust_tcp::linux_head_full as full_head;
+ use std::net::SocketAddr;
+ use std::sync::Arc;
+@@ -634,4 +636,6 @@
+ pub struct Conn {
+     cfg: ConnConfig,
++    #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++    pub(crate) linux_full_generation:u64,
+ 
+     state: State,
+@@ -978,4 +982,6 @@
+         Self {
+             cfg: cfg.clone(),
++            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++            linux_full_generation:0,
+             state: State::Closed,
+             closed: false,
+@@ -1338,4 +1344,8 @@
+     /// Low-frequency snapshot from the existing owner, not an independent timer.
+     pub(crate) fn m0_probe(&self,leg:&'static str,id:u64,wall_ns:u128) {
++        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++        if self.linux_full_generation!=0{
++            if let Some(r)=self.recv_buf.as_ref(){full_head::pulse(self.linux_full_generation,r.nxt());}
++        }
+         let now=wall_clock();
+         let delay=|d:Option<Instant>|d.map(|t|if t>=now{t.duration_since(now).as_micros() as i64}else{-(now.duration_since(t).as_micros() as i64)});
+@@ -3133,5 +3143,12 @@
+                 rb.sack_promotion_flush(seg.seq,end)
+             } else { None };
++            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++            let full_active=full_head::data_begin(self.linux_full_generation);
+             let ofo=self.process_data(seg,flush.is_none());
++            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++            if full_active{
++                let next=self.recv_buf.as_ref().map_or(nxt,|r|r.nxt());
++                full_head::data_end(self.linux_full_generation,nxt,next,seg.seq,seg.payload.len());
++            }
+             let dup = self.recv_buf.as_mut().unwrap().take_dup();
+             if self.sack_ok && dup.is_some() {
+diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
+--- a/crates/wbd-engine/src/v4_embedded_go.rs
++++ b/crates/wbd-engine/src/v4_embedded_go.rs
+@@ -8699,4 +8699,7 @@
+             let mut middle_full=0u64;
+             let mut middle_closed=0u64;
++            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++            let (head_probe,mut head_counts)=(rx_server_side&&crate::v4_rust_tcp::linux_head_full::on(),
++                crate::v4_rust_tcp::linux_head_full::Counts::default());
+             // Existing opt-in research probe only; one timestamp per 128
+             // authenticated inputs, no production clock call per packet.
+@@ -8779,12 +8782,28 @@
+                     middle_offered+=1;
+                     let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
++                    #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++                    let full_version=if head_probe{crate::v4_rust_tcp::linux_head_full::version()}else{0};
+                     let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes,at)){
+                         Ok(())=>{
+-                            if admitted_this_batch==0{wake.signal();}
+-                            admitted_this_batch+=1;
++                            if admitted_this_batch==0{
++                                wake.signal();
++                                #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++                                if head_probe{crate::v4_rust_tcp::linux_head_full::wake_called();}
++                            }
++                            admitted_this_batch+=1;
+                             true
+                         },
+-                        Err(TrySendError::Full(_))=>{middle_full+=1;false},
+-                        Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
++                        Err(TrySendError::Full(packet))=>{
++                            middle_full+=1;
++                            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++                            if head_probe{
++                                if let OriginalTunIngress::MiddleTcp(frame,_)=&packet{
++                                    head_counts.record_rejected(generation,full_version,frame);
++                                }
++                            }
++                            let _=packet;
++                            false
++                        },
++                        Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
+                     };
+                     if let Some(now)=at{
+@@ -8866,4 +8885,6 @@
+             if native_tcp_rx.is_some(){
+                 eprintln!("WBD_M0_TCP_INGRESS offered={} full={} disconnected={}",middle_offered,middle_full,middle_closed);
++                #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++                if head_probe{head_counts.report(generation);}
+                 eprintln!("WBD_M0_CLIENT_RX_DRAIN enabled={} skipped_polls={} packets={} full_batches={} empty={}",client_rx_drain,rx_drain_skipped_polls,rx_drain_packets,rx_drain_full,rx_drain_empty);
+                 // Fixture-only boundary receipt, once at existing RX Stop.
+@@ -8967,4 +8988,6 @@
+             #[cfg(feature="fec2_product_record")]
+             let mut socket_snapshot_errors=0u64;
++            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++            let head_tx_observe=tx_server_side&&crate::v4_rust_tcp::linux_head_full::on();
+             let mut tx_storage=Vec::<TxDispatch>::with_capacity(32);
+             let mut tx_pending=Vec::<(crate::memory::UniqueBuffer,usize)>::with_capacity(32);
+@@ -9069,4 +9092,6 @@
+             };
+             'native_tx: while !stop_tx.load(Ordering::Acquire){
++                #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++                if head_tx_observe{crate::v4_rust_tcp::linux_head_full::phase(1,tcp_out.len());}
+                 if let Some(logical)=&native_tcp_logical{
+                     if logical.is_active(generation){
+@@ -9074,4 +9099,6 @@
+                             if let Some(run)=logical.take(generation){
+                                 native_tcp_owner=Some(run.owner);
++                                #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++                                if tx_server_side{crate::v4_rust_tcp::linux_head_full::owner_claim(generation);}
+                                 ingress_recv=Some(run.ingress);
+                                 tcp_out=run.output;
+@@ -9266,4 +9293,6 @@
+                             Some(Ok(OriginalTunIngress::MiddleTcp(frame,queued_at)))=>{
+                                 let Some(owner)=native_tcp_owner.as_mut()else{continue};
++                                #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++                                if head_tx_observe{crate::v4_rust_tcp::linux_head_full::phase(2,tcp_out.len());}
+                                 middle_dequeued+=1;
+                                 if let Some(at)=queued_at{
+@@ -9272,4 +9301,6 @@
+                                     middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);
+                                     middle_dwell_max_us=middle_dwell_max_us.max(us);
++                                    #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++                                    if head_tx_observe{crate::v4_rust_tcp::linux_head_full::dequeue_sample();}
+                                     if now.duration_since(middle_dwell_last)>=Duration::from_secs(1){
+                                         middle_dwell_last=now;
+@@ -9600,4 +9631,6 @@
+                             else if !direct_raw_blocked&&direct_can_wait{direct_tun.as_ref().map(|r|(r.tun.readiness_fd(),1))}
+                             else{None};
++                        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++                        if head_tx_observe{crate::v4_rust_tcp::linux_head_full::phase(3,tcp_out.len());}
+                         match owner.service_with_input(Duration::from_nanos(wait),input){
+                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/linux_head_full.rs b/crates/wbd-engine/src/v4_rust_tcp/linux_head_full.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/wbd-engine/src/v4_rust_tcp/linux_head_full.rs
+@@ -0,0 +1,122 @@
++//! Scope: single synthetic Linux Normal/off receiver. Observe a real rejected inner DATA segment.
++use std::{cell::Cell,net::SocketAddrV4,sync::{OnceLock,atomic::{AtomicBool,AtomicU64,Ordering::SeqCst}},time::{Instant,SystemTime,UNIX_EPOCH}};
++const WIN:([u8;4],u16)=([10,66,0,2],54393);
++const LIN:([u8;4],u16)=([192,0,2,2],5402);
++const MAX_AGE_MS:u64=5_000;
++static VERSION:AtomicU64=AtomicU64::new(0);
++static GEN:AtomicU64=AtomicU64::new(0);
++static NEXT:AtomicU64=AtomicU64::new(0);
++static STAMP:AtomicU64=AtomicU64::new(0);
++static WAKE:AtomicU64=AtomicU64::new(0);
++static DEQUEUE_SAMPLE:AtomicU64=AtomicU64::new(0);
++static OWNER_PHASE:AtomicU64=AtomicU64::new(0);
++static FIRST:OnceLock<Hit>=OnceLock::new();
++static RESOLVED:AtomicBool=AtomicBool::new(false);
++thread_local!{static OWNER_GEN:Cell<u64>=const{Cell::new(0)};}
++#[derive(Clone,Copy)]
++struct Hit{generation:u64,head:u32,at:u64}
++#[derive(Default)]
++pub(crate) struct Counts {full:u64,other:u64,not_data:u64,flow_data:u64,unstable:u64,unbound:u64,stale:u64,stable:u64,head:u64,later:u64,earlier:u64}
++fn ms()->u64{
++    static EPOCH:OnceLock<Instant>=OnceLock::new();
++    EPOCH.get_or_init(Instant::now).elapsed().as_millis() as u64+1
++}
++fn wall()->u128{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()}
++pub(crate) fn on()->bool{
++    static ON:OnceLock<bool>=OnceLock::new();
++    *ON.get_or_init(||std::env::var_os("WBD_M0_LINUX_FULL_HEAD").as_deref()==Some(std::ffi::OsStr::new("1")))
++}
++pub(crate) fn owner_claim(generation:u64){
++    if !on(){return}
++    OWNER_GEN.with(|x|x.set(generation));
++    VERSION.fetch_add(1,SeqCst);
++    GEN.store(0,SeqCst);STAMP.store(0,SeqCst);
++    VERSION.fetch_add(1,SeqCst);
++    phase(1,0);
++}
++pub(crate) fn bound(src:SocketAddrV4,dst:SocketAddrV4)->u64{
++    let pair=((src.ip().octets(),src.port()),(dst.ip().octets(),dst.port()));
++    if !on()||pair!=(LIN,WIN){return 0}
++    let g=OWNER_GEN.with(Cell::get);
++    if g!=0{eprintln!("WBD_LINUX_FULL_HEAD stage=bound generation={g} wall_ns={}",wall());}
++    g
++}
++fn owned(g:u64)->bool{g!=0&&OWNER_GEN.with(Cell::get)==g}
++fn covers(seq:u32,len:usize,nxt:u32)->bool{(nxt.wrapping_sub(seq) as usize)<len}
++fn after(a:u32,b:u32)->bool{(a.wrapping_sub(b) as i32)>0}
++pub(crate) fn phase(kind:u8,out_pending:usize){
++    let v=OWNER_PHASE.load(SeqCst);
++    if (v as u8)==kind && (((v as u32)>>8) as usize)==out_pending{return}
++    OWNER_PHASE.store((ms()<<32)|((out_pending as u64)<<8)|u64::from(kind),SeqCst);
++}
++pub(crate) fn wake_called(){WAKE.store(ms(),SeqCst);}
++pub(crate) fn dequeue_sample(){DEQUEUE_SAMPLE.store(ms(),SeqCst);}
++pub(crate) fn version()->u64{VERSION.load(SeqCst)}
++fn start(g:u64)->bool{if !owned(g){return false};VERSION.fetch_add(1,SeqCst);true}
++fn finish(g:u64,nxt:u32){
++    GEN.store(g,SeqCst);NEXT.store(u64::from(nxt),SeqCst);STAMP.store(ms(),SeqCst);
++    VERSION.fetch_add(1,SeqCst);
++}
++pub(crate) fn pulse(g:u64,nxt:u32){
++    if start(g){finish(g,nxt)}
++}
++pub(crate) fn data_begin(g:u64)->bool{start(g)}
++pub(crate) fn data_end(g:u64,prev:u32,next:u32,seq:u32,len:usize){
++    finish(g,next);
++    if let Some(f)=FIRST.get().filter(|f|f.generation==g&&f.head==prev&&covers(seq,len,f.head)&&after(next,f.head)){
++        if !RESOLVED.swap(true,SeqCst){
++            eprintln!("WBD_LINUX_FULL_HEAD stage=owner_advanced generation={g} head={prev} consumed_seq={seq} consumed_len={len} new_nxt={next} since_full_ms={} wall_ns={}",ms().saturating_sub(f.at),wall());
++        }
++    }
++}
++enum Kind {Other,NotData,Data(u32,usize)}
++fn parse(ip:&[u8])->Kind{
++    if ip.len()<40||ip[0]!=0x45||ip[9]!=6{return Kind::Other}
++    let p=|i:usize|u16::from_be_bytes([ip[i],ip[i+1]]);
++    if ip[12..16]!=WIN.0||ip[16..20]!=LIN.0||p(20)!=WIN.1||p(22)!=LIN.1{return Kind::Other}
++    let end=20+usize::from(ip[32]>>4)*4;
++    if end<40||end>=ip.len()||ip[33]&0x17!=0x10||usize::from(p(2))!=ip.len(){return Kind::NotData}
++    Kind::Data(u32::from_be_bytes(ip[24..28].try_into().unwrap()),ip.len()-end)
++}
++impl Counts{
++    pub(crate) fn record_rejected(&mut self,generation:u64,before:u64,frame:&[u8]){
++        self.full+=1;
++        let (seq,len)=match parse(frame){
++            Kind::Other=>{self.other+=1;return},
++            Kind::NotData=>{self.not_data+=1;return},
++            Kind::Data(s,n)=>{self.flow_data+=1;(s,n)},
++        };
++        let during=version();let g=GEN.load(SeqCst);let head=NEXT.load(SeqCst) as u32;let stamped=STAMP.load(SeqCst);
++        if before!=during||during&1!=0||during!=version(){self.unstable+=1;return}
++        if during==0||g!=generation||g==0||stamped==0{self.unbound+=1;return}
++        let now=ms();let age=now.saturating_sub(stamped);
++        if age>MAX_AGE_MS{self.stale+=1;return}
++        self.stable+=1;
++        if covers(seq,len,head){
++            self.head+=1;
++            let ph=OWNER_PHASE.load(SeqCst);
++            if FIRST.set(Hit{generation,head,at:now}).is_ok(){
++                let age_or_missing=|v:u64|if v==0{-1}else{now.saturating_sub(v) as i64};
++                eprintln!("WBD_LINUX_FULL_HEAD stage=actual_reject generation={generation} head={head} reject_seq={seq} reject_len={len} stable_version={during} frontier_age_ms={age} observed_phase={} phase_age_ms={} observed_out_pending={} wake_call_age_ms={} deque_sample_age_ms={} wall_ns={}",
++                    ph as u8,age_or_missing(ph>>32),(ph as u32)>>8,age_or_missing(WAKE.load(SeqCst)),age_or_missing(DEQUEUE_SAMPLE.load(SeqCst)),wall());
++            }
++        }else if after(seq,head){self.later+=1}else{self.earlier+=1}
++    }
++    pub(crate) fn report(&self,generation:u64){
++        eprintln!("WBD_LINUX_FULL_HEAD stage=rx_stop generation={generation} full={} other={} not_data={} flow_data={} unstable={} unbound={} stale={} stable={} head={} later={} earlier={}",self.full,self.other,self.not_data,self.flow_data,self.unstable,self.unbound,self.stale,self.stable,self.head,self.later,self.earlier);
++    }
++}
++#[cfg(test)]
++mod tests{
++    use super::*;
++    #[test]
++    fn stall_trace_linux_full_exact_data_range_and_tuple(){
++        let mut p=[0u8;45];p[0]=0x45;p[2..4].copy_from_slice(&45u16.to_be_bytes());p[9]=6;
++        p[12..16].copy_from_slice(&WIN.0);p[16..20].copy_from_slice(&LIN.0);
++        p[20..22].copy_from_slice(&WIN.1.to_be_bytes());p[22..24].copy_from_slice(&LIN.1.to_be_bytes());
++        p[24..28].copy_from_slice(&u32::MAX.to_be_bytes());p[32]=0x50;p[33]=0x10;
++        assert!(matches!(parse(&p),Kind::Data(u32::MAX,5)));assert!(covers(u32::MAX,5,0));assert!(!covers(u32::MAX,5,4));
++        p[33]=0x12;assert!(matches!(parse(&p),Kind::NotData));
++        p[21]^=1;assert!(matches!(parse(&p),Kind::Other));
++    }
++}

@@ -170,9 +170,10 @@ ROUTED_NORMAL_TCP300=os.environ.get("WBD_W3_NORMAL_TCP300")=="1"
 ROUTED_NORMAL_TCP300_GE0=os.environ.get("WBD_W3_NORMAL_TCP300_GE0")=="1"
 INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
 INNER_HEAD_UP=os.environ.get("WBD_W3_INNER_HEAD_UP")=="1"
+LINUX_FULL_HEAD=os.environ.get("WBD_W3_LINUX_FULL_HEAD")=="1"
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
-if INNER_STALL or INNER_HEAD_UP:
+if INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
     from m0_inner_stall_fixture import CLIENT as STALL_CLIENT, ORIGIN as STALL_ORIGIN
 OUTER_MTU_WIRE_CASE=os.environ.get("WBD_W3_OUTER_MTU_WIRE_CASE","")
 OUTER_MTU_REPAIR="off" if OUTER_MTU_WIRE_CASE=="ge20-off" else "on"
@@ -495,9 +496,11 @@ def guest():
         if PROFILE_SCREEN=="quantum8" and SAT_DIRECTION=="down" and i!=BASELINE_INDEX:
             b.CASES[i]["native_pace_quantum8"]=True
         if INNER_HEAD_UP:os.environ["WBD_M0_INNER_HEAD_UP"]="1"
+        if LINUX_FULL_HEAD:os.environ["WBD_M0_LINUX_FULL_HEAD"]="1"
         try:result=original_start(i)
         finally:
             if INNER_HEAD_UP:os.environ.pop("WBD_M0_INNER_HEAD_UP",None)
+            if LINUX_FULL_HEAD:os.environ.pop("WBD_M0_LINUX_FULL_HEAD",None)
         if FOLLOW:
             # Passive kernel notification stream, no product hot-path probe.
             b.spawn("batch-route-events",b.NODE,["stdbuf","-oL","ip","-ts","monitor","link","route","neigh"],b.folder)
@@ -587,7 +590,7 @@ def long_flow(host,local,rate,direction,n,source_port=0):
     try:
         observed=None
         if source_port:
-            assert (INNER_STALL or INNER_HEAD_UP) and n==1
+            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD) and n==1
             observed=(sockets[0].getsockname(),sockets[0].getpeername())
             assert observed==(STALL_CLIENT,STALL_ORIGIN),observed
         def run(i):
@@ -1257,6 +1260,9 @@ def windows():
     import m0_winxdp_pressure_client as h
     if INNER_STALL:assert ROUTED_L4_GAP_DIAG and TARGET and not (WIN_READY or DIRECTION_BOUNDARY or PAIR)
     if INNER_HEAD_UP:assert ROUTED_NORMAL_TCP300_GE0 and ROUTED_NORMAL_TCP300 and MODE=="normal" and SAT_DIRECTION=="up" and not INNER_STALL
+    if LINUX_FULL_HEAD:
+        assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
+        assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
     if W1Q_FEEDBACK_AB:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (INNER_STALL or INNER_HEAD_UP or PAIR or WIN_READY or WIN_ARCH or ROTATION_STRESS)
@@ -1361,6 +1367,7 @@ def windows():
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
         "WBD_W3_INNER_STALL="+("1" if INNER_STALL else "0"),
         "WBD_W3_INNER_HEAD_UP="+("1" if INNER_HEAD_UP else "0"),
+        "WBD_W3_LINUX_FULL_HEAD="+("1" if LINUX_FULL_HEAD else "0"),
         "WBD_W3_NORMAL_TCP300="+("1" if ROUTED_NORMAL_TCP300 else "0"),
         "WBD_W3_NORMAL_TCP300_GE0="+("1" if ROUTED_NORMAL_TCP300_GE0 else "0"),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
@@ -1690,7 +1697,7 @@ def windows():
                             udp=pool.submit(headroom_flow,TUNNEL,local)
                             row["business"]["long"]=tcp.result()
                             row["business"]["headroom"]=udp.result()
-                    elif INNER_STALL or INNER_HEAD_UP:
+                    elif INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
                         assert (local,PORT)==(STALL_CLIENT[0],STALL_ORIGIN[1]),(local,PORT)
                         row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1,STALL_CLIENT[1])}
                     else:row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1)}
@@ -1973,6 +1980,11 @@ def windows():
                                     from m0_w1q_feedback_ab import receipt as feedback_receipt
                                     row["w1q_feedback_ab"]=feedback_receipt(row,s)
                                     print("WBD_W1Q_FEEDBACK_AB_CASE "+json.dumps(row["w1q_feedback_ab"]),flush=True)
+                                if LINUX_FULL_HEAD:
+                                    from m0_linux_full_head_fixture import report as linux_full_report
+                                    [receiver]=row["server"]["peers"]
+                                    row["linux_full_head"]=linux_full_report(raw,receiver)
+                                    print("WBD_LINUX_FULL_RESULT "+json.dumps(row["linux_full_head"]),flush=True)
                                 if INNER_HEAD_UP:
                                     from m0_inner_head_up_fixture import trace_report
                                     [receiver]=row["server"]["peers"]
