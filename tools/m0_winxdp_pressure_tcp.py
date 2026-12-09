@@ -3,13 +3,15 @@ import hashlib,json,socket,sys,time,threading,os
 BLOCK=bytes(range(256))*256
 # Same business window; separate bounded TCP drain on both peers.
 DRAIN_SECONDS=120 if os.environ.get("WBD_XDP_STRESS_PHASE") in ("carrier-abba","normal-tune","normal-efficiency","maximum-memory","pool-qualification") else 65
-def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False):
+def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False):
     drain_seconds=120 if long_tcp else DRAIN_SECONDS
-    if paced_up100 and (not long_tcp or rate!=100 or ((send,receive)!=(True,False) if windows else (send,receive)!=(False,True))):
+    if paced_up100 and not paired_cpu100 and (not long_tcp or rate!=100 or ((send,receive)!=(True,False) if windows else (send,receive)!=(False,True))):
         raise ValueError("paced TCP300 requires the 100 Mbps application uplink fixture")
+    if paired_cpu100 and (not paced_up100 or not long_tcp or rate!=100 or send==receive):
+        raise ValueError("paired CPU requires one application-paced 100 Mbps TCP300 flow")
     if long_tcp and (seconds!=300 or (rate and not paced_up100) or send==receive):
         raise ValueError("long TCP instrumentation requires one uncapped 300s direction")
-    app_pacing=windows or app_pacing
+    app_pacing=windows or app_pacing or paired_cpu100
     sock.settimeout(.5)
     result={"sent":0,"received":0,"tx_sha256":"","rx_sha256":"","tx_end":"inactive","rx_end":"inactive","steady_rx_bytes":0,"max_rx_gap_s":0}
     result["socket_sndbuf"]=sock.getsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF)
@@ -27,6 +29,9 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     start=time.monotonic();errors=[]
     rotation=not long_tcp and os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
     result.update(window_start_unix=time.time(),window_seconds=seconds)
+    if paired_cpu100:
+        result.update(clock_monotonic_ns=int(start*1e9),cpu100_app_pacer="CUMULATIVE_PYTHON_64K")
+        if send:result["steady_accepted_bytes"]=0
     if on_window_start is not None:on_window_start(start)
     if rotation:result.update(max_full_window_rx_gap_s=0.0,rx_gaps_ge_1s=0,rx_gaps_ge_3s=0,rx_gaps_ge_10s=0)
     def tx():
@@ -46,7 +51,10 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                     except socket.timeout:result["send_timeouts"]+=1;continue
                     if not n:raise RuntimeError("send returned zero")
                     result["sent"]+=n;h.update(BLOCK[:n])
-                    if paced_up100 and time.monotonic()<deadline:result["paced_app_accepted_window_bytes"]+=n
+                    if paced_up100:
+                        accepted=time.monotonic()
+                        if accepted<deadline:result["paced_app_accepted_window_bytes"]+=n
+                        if paired_cpu100 and start+10<=accepted<deadline-5:result["steady_accepted_bytes"]+=n
                 result["tx_end"]="deadline"
             if not send:
                 while result["rx_end"]=="inactive" and time.monotonic()<start+seconds+drain_seconds:time.sleep(.02)

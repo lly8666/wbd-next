@@ -24,11 +24,15 @@ def owned_shared_tun_cpu(pid,start_ticks):
             "hz":hz,"user_ticks":int(ticks[11]),"system_ticks":int(ticks[12]),"sched_run_ns":run,"sched_wait_ns":wait}
     return read
 
-def observe_routed_l4(seconds,proc_identity=None):
+def observe_routed_l4(seconds,proc_identity=None,cpu100_identity=None):
     # Scoped netem/owned-thread statistics, never a network capture. Stdin stops this WSL child.
     import select
     from m0_w3_wsl_l4_path import QDEVS, snapshot
     shared_cpu=owned_shared_tun_cpu(*proc_identity) if proc_identity else None
+    cpu100=None
+    if cpu100_identity:
+        from m0_w3_cpu100_fixture import guest_cpu_sampler
+        cpu100=guest_cpu_sampler(cpu100_identity)
     until=time.monotonic()+seconds
     while (tick:=time.monotonic())<until:
         sample=snapshot()
@@ -36,6 +40,7 @@ def observe_routed_l4(seconds,proc_identity=None):
             dev:{k:sample["qdiscs"][dev][k] for k in ("packets","drops","backlog","qlen")}
             for dev in QDEVS}}
         if shared_cpu:row["shared_tun_cpu"]=shared_cpu()
+        if cpu100:row["cpu100_guest"]=cpu100()
         print(json.dumps(row),flush=True)
         if select.select([0],[],[],max(0,1-(time.monotonic()-tick)))[0]:
             break
@@ -158,7 +163,9 @@ if __name__=="__main__" and sys.argv[1:2]==["record-routed-tx-perf"]:
     sys.exit(0)
 
 if __name__=="__main__" and sys.argv[1:2]==["observe-routed-l4"]:
-    observe_routed_l4(int(sys.argv[2]),tuple(map(int,sys.argv[3:])) or None)
+    if sys.argv[3:4]==["cpu100"]:
+        observe_routed_l4(int(sys.argv[2]),cpu100_identity=tuple(map(int,sys.argv[4:])))
+    else:observe_routed_l4(int(sys.argv[2]),tuple(map(int,sys.argv[3:])) or None)
     sys.exit(0)
 
 from m0_winxdp_pressure_tcp import exchange, active, summarize
@@ -174,6 +181,7 @@ LINUX_FULL_HEAD=os.environ.get("WBD_W3_LINUX_FULL_HEAD")=="1"
 GE0_JITTER_CONTROL=os.environ.get("WBD_W3_GE0_JITTER_CONTROL")=="1"
 GE0_LEAF_CALIBRATION=os.environ.get("WBD_W3_GE0_LEAF_CALIBRATION")=="1"
 UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
+CPU100_PAIRED=os.environ.get("WBD_W3_CPU100_PAIRED")=="1"
 UP100_MBPS=100
 CALIBRATION_SECONDS=10
 CALIBRATION_MBPS=2
@@ -349,7 +357,7 @@ class Peer(socketserver.BaseRequestHandler):
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
                 row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS,
-                    long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION,paced_up100=UP100_TCP300))
+                    long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED))
             elif op==b"E":
                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
                 s.sendall(data); eof=s.recv(1)==b"";s.shutdown(socket.SHUT_WR)
@@ -447,6 +455,15 @@ def service(host,kind):
 def guest():
     import http.server
     import m0_winxdp_pressure_server as b
+    if CPU100_PAIRED:
+        from m0_w3_cpu100_fixture import proc_cpu
+        product_cpu=b.product_cpu
+        def cpu_and_origin():
+            # Baseline /cpu clocks/identity remain intact; only our fixed app PID is added.
+            value=product_cpu()
+            origin=proc_cpu(b.procs["batch-peer-0"].pid)
+            return {**value,"cpu100_origin":[origin["pid"],origin["start_ticks"]]}
+        b.product_cpu=cpu_and_origin
     b.CASES=[dict(b.CASES[0]) for _ in range(len(DIRECTION_CASES) if DIRECTION_BOUNDARY else (4 if PAIR_REPEAT else 3))]
     if TARGET:
         if PAIR and PAIR_REPEAT:
@@ -602,7 +619,7 @@ def long_flow(host,local,rate,direction,n,source_port=0):
         def run(i):
             with sockets[i] as s:
                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
-                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION,paced_up100=UP100_TCP300)
+                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not GE0_LEAF_CALIBRATION,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED)
         with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
         result=summarize(rows,SECONDS)
         if GE0_LEAF_CALIBRATION:result["rx_mbps"]=None
@@ -848,7 +865,7 @@ def routed_normal_tcp300_result(row,samples_path,windows,linux):
     refs=(30.1115,3.5274) if up else (57.0,)
     offer={}
     if UP100_TCP300:
-        assert up and row["rate_mbps"]==tx["paced_app_target_mbps"]==UP100_MBPS
+        assert (up or CPU100_PAIRED) and row["rate_mbps"]==tx["paced_app_target_mbps"]==UP100_MBPS
         assert 0<tx["paced_app_accepted_window_bytes"]<=tx["sent"]
         offered=tx["paced_app_accepted_window_bytes"]*8/300/1e6
         offer={"app_target_mbps":UP100_MBPS,"app_accepted_window_mbps":offered,
@@ -858,7 +875,7 @@ def routed_normal_tcp300_result(row,samples_path,windows,linux):
             "zero_receive_seconds":sum(n==0 for n in bins),
             "receive_gap_total_ge_200ms_s":sum(v["duration_s"] for v in rx["rx_gap_episodes_ge_200ms"]),
             "receive_gap_total_ge_1s_s":sum(v["duration_s"] for v in rx["rx_gap_episodes_ge_200ms"] if v["duration_s"]>=1)}
-    return {"direction":row["direction"],"scope":("one app-paced TCP UP flow over Normal; no UDP or rotation"
+    return {"direction":row["direction"],"scope":("one app-paced TCP "+row["direction"].upper()+" flow over Normal; no UDP or rotation"
         if UP100_TCP300 else "one uncapped TCP application flow over Normal; no UDP or rotation"),**offer,
         "fec_mode":"fixed6-p2" if MODE=="fixed" else "off",
         "loss_shape":"GE0 / zero actual egress drops" if ROUTED_NORMAL_TCP300_GE0 else "GE20 configure, see observed egress counters",
@@ -1331,9 +1348,11 @@ def windows():
         assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
     if GE0_LEAF_CALIBRATION:assert GE0_JITTER_CONTROL
     if UP100_TCP300:
-        assert ROUTED_NORMAL_TCP300 and SAT_DIRECTION=="up" and MODE in ("normal","fixed")
+        assert ROUTED_NORMAL_TCP300 and (SAT_DIRECTION=="up" or CPU100_PAIRED) and MODE in ("normal","fixed")
         assert ROUTED_NORMAL_TCP300_GE0==(MODE=="normal")
         assert not (GE0_JITTER_CONTROL or GE0_LEAF_CALIBRATION or W1Q_FEEDBACK_AB or LINUX_FULL_HEAD or INNER_HEAD_UP or INNER_STALL or PAIR or ROTATION_STRESS)
+    if CPU100_PAIRED:
+        assert UP100_TCP300 and MODE=="fixed" and not ROUTED_NORMAL_TCP300_GE0 and SAT_DIRECTION in ("up","down")
     if GE0_JITTER_CONTROL:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (W1Q_FEEDBACK_AB or LINUX_FULL_HEAD or INNER_HEAD_UP or INNER_STALL or PLATFORM_AB or PAIR or ROTATION_STRESS)
@@ -1447,6 +1466,7 @@ def windows():
         "WBD_W3_NORMAL_TCP300_GE0="+("1" if ROUTED_NORMAL_TCP300_GE0 else "0"),
         "WBD_W3_GE0_LEAF_CALIBRATION="+("1" if GE0_LEAF_CALIBRATION else "0"),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
+        "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
         "WBD_W3_IID_REPAIR_LOSS="+str(ROUTED_IID),"WBD_W3_IID_REPAIR_FEC6="+str(int(ROUTED_IID_FEC6)),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
@@ -1472,7 +1492,7 @@ def windows():
                 if W1Q_FEEDBACK_AB and not W1Q_FEEDBACK_REVERSE:row["baseline_owned_stop_before_candidate"]=True
             if ROUTED_L4:row.update(windows_arch="w1q",server_carrier="l4-copy",scope="same Windows runner to routed WSL2 server; post-READY; nominal +400ms")
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
-            p=None;f=None;sampler=None;netem_observer=None;leaf_observer=None;leaf_ready=False;udp_children=[];udp_app=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
+            p=None;f=None;sampler=None;cpu100_sampler=None;netem_observer=None;leaf_observer=None;leaf_ready=False;udp_children=[];udp_app=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             if GE0_JITTER_CONTROL:row.update(jitter_ms=(20,0)[i],ge0_delay_arm=("jitter20","constant")[i])
             if GE0_LEAF_CALIBRATION:row["rate_mbps"]=CALIBRATION_MBPS
@@ -1678,6 +1698,16 @@ def windows():
                         if ROUTED_L4_UDP_DOWN_CPU:
                             owner=row["server_cpu_before"]=h.control("server","/cpu")
                             args.extend([str(owner["pid"]),str(owner["start_ticks"])])
+                        if CPU100_PAIRED:
+                            from m0_w3_cpu100_fixture import guest_clock_sample,windows_cpu_samples
+                            owner,clock=guest_clock_sample(h.control)
+                            row["cpu100_clock_offsets"]=[clock]
+                            row["server_cpu_before"]=owner
+                            args.extend(["cpu100",str(owner["pid"]),str(owner["start_ticks"]),
+                                         *map(str,owner["cpu100_origin"])])
+                            cpu100_sampler=threading.Thread(target=windows_cpu_samples,
+                                args=(p,d/"cpu100-host-1hz.jsonl",event,windows_host_cpu),daemon=True)
+                            cpu100_sampler.start()
                         with (d/"routed-netem-1hz.jsonl").open("wb") as counter_log:
                             netem_observer=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=counter_log)
                 elif SATURATE:
@@ -1712,7 +1742,8 @@ def windows():
                     elif SAT_CLEAN:
                         actual=[q for q in row["netem_before"]["qdiscs"].values() if q.get("kind")=="netem" and q.get("dev") in ("eth0","ifbwlm0")]
                         assert len(actual)==2 and all(q["options"]["limit"]==SAT_NETEM_LIMIT and abs(q["options"]["delay"]["delay"]-delays[q["dev"]]/1000)<.000001 and abs(q["options"]["delay"].get("jitter",0)-WEAK_JITTER/1000)<.000001 for q in actual),actual
-                if SATURATE and not ROUTED_L4_UDP_DOWN_CPU:row["server_cpu_before"]=h.control("server","/cpu")
+                if SATURATE and not ROUTED_L4_UDP_DOWN_CPU and "server_cpu_before" not in row:
+                    row["server_cpu_before"]=h.control("server","/cpu")
                 if WIN_ARCH_CAPACITY:
                     row["guest_capacity_before"]=h.wsl("sh","-c","cat /proc/stat; echo CPU_PSI; if test -r /proc/pressure/cpu; then cat /proc/pressure/cpu; fi; echo CPU_QUOTA; if test -r /sys/fs/cgroup/cpu.max; then cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat; fi")
                     row["host_capacity_before"]=windows_host_cpu()
@@ -1827,7 +1858,13 @@ def windows():
                     row["host_capacity_after"]=windows_host_cpu()
                     row["guest_capacity_after"]=h.wsl("sh","-c","cat /proc/stat; echo CPU_PSI; if test -r /proc/pressure/cpu; then cat /proc/pressure/cpu; fi; echo CPU_QUOTA; if test -r /sys/fs/cgroup/cpu.max; then cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat; fi")
                 if SATURATE:
-                    a=row["server_cpu_before"];z=h.control("server","/cpu");row["server_cpu_after"]=z
+                    a=row["server_cpu_before"]
+                    if CPU100_PAIRED:
+                        z,clock=guest_clock_sample(h.control)
+                        row["cpu100_clock_offsets"].append(clock)
+                        assert a["cpu100_origin"]==z["cpu100_origin"]
+                    else:z=h.control("server","/cpu")
+                    row["server_cpu_after"]=z
                     assert (a["pid"],a["start_ticks"],a["hz"],a["exe"])==(z["pid"],z["start_ticks"],z["hz"],z["exe"]), (a,z)
                     row["server_product_cpu_s"]=(z["cpu_ticks"]-a["cpu_ticks"])/a["hz"]
                     row["server_cpu_sample_seconds"]=(z["monotonic_ns"]-a["monotonic_ns"])/1e9
@@ -1923,7 +1960,9 @@ def windows():
                         if ROUTED_IID:row["iid_times"]["joined"]=time.monotonic()
                     except Exception as e:
                         row["stop_error"]=repr(e);p.terminate();p.wait(8)
-                    event.set();sampler.join(5);f.close()
+                    event.set();sampler.join(5)
+                    if cpu100_sampler is not None:cpu100_sampler.join(5)
+                    f.close()
                     s=(d/"client.log").read_text(errors="replace")
                     game_mode=MODE.startswith("game")
                     row["stop"]=p.returncode==0 and ("WBD_WINDOWS_GAME_NATIVE_DISCONNECTED" if game_mode else "WBD_WINDOWS_NATIVE_DISCONNECTED_V1") in s
@@ -2092,6 +2131,10 @@ def windows():
                                 raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
                                 row["normal_tcp300"]=routed_normal_tcp300_result(row,d/"routed-netem-1hz.jsonl",s,raw)
                                 print("WBD_NORMAL_TCP300 "+json.dumps(row["normal_tcp300"]),flush=True)
+                                if CPU100_PAIRED:
+                                    from m0_w3_cpu100_fixture import arm_receipt
+                                    row["cpu100"]=arm_receipt(row,d)
+                                    print("WBD_CPU100_ARM_RESULT "+json.dumps(row["cpu100"]),flush=True)
                                 if GE0_JITTER_CONTROL:
                                     assert row["server"]["server_identity"]["source_sha"]==os.environ["EXPECTED_LINUX_SHA"]
                                     if i==1:assert row["server"]["server_identity"]["sha256"]==rows[0]["server"]["server_identity"]["sha256"]
