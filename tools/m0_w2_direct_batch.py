@@ -182,6 +182,12 @@ GE0_JITTER_CONTROL=os.environ.get("WBD_W3_GE0_JITTER_CONTROL")=="1"
 GE0_LEAF_CALIBRATION=os.environ.get("WBD_W3_GE0_LEAF_CALIBRATION")=="1"
 UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
 CPU100_PAIRED=os.environ.get("WBD_W3_CPU100_PAIRED")=="1"
+DOWN_HEAD_TCP300=os.environ.get("WBD_W3_DOWN_HEAD_TCP300")=="1"
+DOWN_HEAD_ON=os.environ.get("WBD_W3_DOWN_HEAD_ON")=="1" if DOWN_HEAD_TCP300 else False
+DOWN_HEAD_PORT=int(os.environ["WBD_W3_DOWN_HEAD_PORT"]) if DOWN_HEAD_TCP300 else 0
+if DOWN_HEAD_TCP300:
+    from m0_down_head_fixture import app_locator,trace_report as down_head_report
+    DOWN_CLIENT,DOWN_ORIGIN=app_locator(DOWN_HEAD_PORT)
 UP100_MBPS=100
 CALIBRATION_SECONDS=10
 CALIBRATION_MBPS=2
@@ -519,10 +525,14 @@ def guest():
         if PROFILE_SCREEN=="quantum8" and SAT_DIRECTION=="down" and i!=BASELINE_INDEX:
             b.CASES[i]["native_pace_quantum8"]=True
         if INNER_HEAD_UP:os.environ["WBD_M0_INNER_HEAD_UP"]="1"
+        if DOWN_HEAD_TCP300:
+            os.environ.pop("WBD_M0_DOWN_HEAD_PORT",None)
+            if DOWN_HEAD_ON:os.environ["WBD_M0_DOWN_HEAD_PORT"]=str(DOWN_HEAD_PORT)
         if LINUX_FULL_HEAD:os.environ["WBD_M0_LINUX_FULL_HEAD"]="1"
         try:result=original_start(i)
         finally:
             if INNER_HEAD_UP:os.environ.pop("WBD_M0_INNER_HEAD_UP",None)
+            if DOWN_HEAD_TCP300:os.environ.pop("WBD_M0_DOWN_HEAD_PORT",None)
             if LINUX_FULL_HEAD:os.environ.pop("WBD_M0_LINUX_FULL_HEAD",None)
         if FOLLOW:
             # Passive kernel notification stream, no product hot-path probe.
@@ -613,9 +623,10 @@ def long_flow(host,local,rate,direction,n,source_port=0):
     try:
         observed=None
         if source_port:
-            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD) and n==1
+            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD or DOWN_HEAD_TCP300) and n==1
             observed=(sockets[0].getsockname(),sockets[0].getpeername())
-            assert observed==(STALL_CLIENT,STALL_ORIGIN),observed
+            expected=(DOWN_CLIENT,DOWN_ORIGIN) if DOWN_HEAD_TCP300 else (STALL_CLIENT,STALL_ORIGIN)
+            assert observed==expected,observed
         def run(i):
             with sockets[i] as s:
                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
@@ -1353,6 +1364,8 @@ def windows():
         assert not (GE0_JITTER_CONTROL or GE0_LEAF_CALIBRATION or W1Q_FEEDBACK_AB or LINUX_FULL_HEAD or INNER_HEAD_UP or INNER_STALL or PAIR or ROTATION_STRESS)
     if CPU100_PAIRED:
         assert UP100_TCP300 and MODE=="fixed" and not ROUTED_NORMAL_TCP300_GE0 and SAT_DIRECTION in ("up","down")
+    if DOWN_HEAD_TCP300:
+        assert CPU100_PAIRED and SAT_DIRECTION=="down" and PORT==DOWN_ORIGIN[1]
     if GE0_JITTER_CONTROL:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (W1Q_FEEDBACK_AB or LINUX_FULL_HEAD or INNER_HEAD_UP or INNER_STALL or PLATFORM_AB or PAIR or ROTATION_STRESS)
@@ -1467,6 +1480,9 @@ def windows():
         "WBD_W3_GE0_LEAF_CALIBRATION="+("1" if GE0_LEAF_CALIBRATION else "0"),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
+        "WBD_W3_DOWN_HEAD_TCP300="+("1" if DOWN_HEAD_TCP300 else "0"),
+        "WBD_W3_DOWN_HEAD_ON="+("1" if DOWN_HEAD_ON else "0"),
+        "WBD_W3_DOWN_HEAD_PORT="+str(DOWN_HEAD_PORT),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
         "WBD_W3_IID_REPAIR_LOSS="+str(ROUTED_IID),"WBD_W3_IID_REPAIR_FEC6="+str(int(ROUTED_IID_FEC6)),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
@@ -1540,6 +1556,10 @@ def windows():
                     if INNER_HEAD_UP:
                         assert identity["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"]
                         env["WBD_M0_INNER_HEAD_UP"]="1"
+                    if DOWN_HEAD_TCP300:
+                        assert identity["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"]
+                        env.pop("WBD_M0_DOWN_HEAD_PORT",None)
+                        if DOWN_HEAD_ON:env["WBD_M0_DOWN_HEAD_PORT"]=str(DOWN_HEAD_PORT)
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     if ROUTED_L4:
@@ -1831,6 +1851,9 @@ def windows():
                             udp=pool.submit(headroom_flow,TUNNEL,local)
                             row["business"]["long"]=tcp.result()
                             row["business"]["headroom"]=udp.result()
+                    elif DOWN_HEAD_TCP300:
+                        assert (local,PORT)==(DOWN_CLIENT[0],DOWN_ORIGIN[1]),(local,PORT)
+                        row["business"]={"long":long_flow(TUNNEL,local,UP100_MBPS,"down",1,DOWN_CLIENT[1])}
                     elif INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
                         assert (local,PORT)==(STALL_CLIENT[0],STALL_ORIGIN[1]),(local,PORT)
                         row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1,STALL_CLIENT[1])}
@@ -2135,6 +2158,11 @@ def windows():
                                     from m0_w3_cpu100_fixture import arm_receipt
                                     row["cpu100"]=arm_receipt(row,d)
                                     print("WBD_CPU100_ARM_RESULT "+json.dumps(row["cpu100"]),flush=True)
+                                if DOWN_HEAD_TCP300:
+                                    [receiver]=row["business"]["long"]["flows"]
+                                    received=down_head_report(s,raw,receiver,DOWN_HEAD_PORT,DOWN_HEAD_ON)
+                                    row["down_head100"]={**received,"enabled":DOWN_HEAD_ON}
+                                    print("WBD_DOWN_HEAD100_ARM "+json.dumps(row["down_head100"]),flush=True)
                                 if GE0_JITTER_CONTROL:
                                     assert row["server"]["server_identity"]["source_sha"]==os.environ["EXPECTED_LINUX_SHA"]
                                     if i==1:assert row["server"]["server_identity"]["sha256"]==rows[0]["server"]["server_identity"]["sha256"]

@@ -1,0 +1,436 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/mod.rs b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/mod.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+@@ -3,6 +3,8 @@
+ mod pktkit;
+ mod ipv4;
+ mod flow;
++#[cfg(feature="m0_v4_probe")]
++pub(crate) mod down_head_trace;
+ pub(crate) mod client_owner;
+ #[cfg(target_os="windows")]
+ pub(crate) mod monitor;
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/flow.rs b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/flow.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+@@ -98,6 +98,12 @@
+             mtu_probing: MtuProbing::Off,
+             ..ConnConfig::default()
+         });
++        #[cfg(feature="m0_v4_probe")]
++        let conn = {
++            let mut conn=conn;
++            if middle{conn.down_head_role=super::down_head_trace::bind(tuple.src,tuple.dst);}
++            conn
++        };
+         Ok(Self { tuple, mtu, conn })
+     }
+     fn append(&self, segments: Segments, out: &mut Packets) -> io::Result<()> {
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -14,6 +14,8 @@
+ //! trait.
+ 
+ use crate::v4_rust_tcp::pktkit::time::Instant;
++#[cfg(feature="m0_v4_probe")]
++use crate::v4_rust_tcp::down_head_trace as down_head;
+ use std::net::SocketAddr;
+ use std::sync::Arc;
+ use std::time::Duration;
+@@ -633,6 +635,8 @@
+ /// them as `Vec<Vec<u8>>` so the caller can decide how to actually transmit.
+ pub struct Conn {
+     cfg: ConnConfig,
++    #[cfg(feature="m0_v4_probe")]
++    pub(crate) down_head_role:Option<down_head::Role>,
+ 
+     state: State,
+     closed: bool,
+@@ -977,6 +981,8 @@
+ 
+         Self {
+             cfg: cfg.clone(),
++            #[cfg(feature="m0_v4_probe")]
++            down_head_role:None,
+             state: State::Closed,
+             closed: false,
+             send_buf: None,
+@@ -3079,6 +3085,16 @@
+         None
+     }
+ 
++    #[cfg(feature="m0_v4_probe")]
++    fn down_head_ack_before(&self,seg:&Segment)->Option<(u32,down_head::Frame,u32,usize)>{
++        if self.down_head_role!=Some(down_head::Role::Send)||!seg.has_flag(flags::ACK){return None}
++        let h=down_head::ack_head(seg.ack)?;
++        let a=self.send_buf.as_ref()?.una();
++        let f=down_head::Frame::from_fields(seg.seq,seg.ack,seg.payload.len(),seg.window,
++            get_timestamp(&seg.options),get_sack_blocks(&seg.options).into_iter().map(|x|(x.left,x.right)));
++        Some((h,f,a,self.relay_send_available()))
++    }
++
+     fn handle_data_state(&mut self, seg: &Segment) -> Vec<Vec<u8>> {
+         // Some ACK is owed; `ack_now` if it must not be delayed.
+         let mut need_ack = false;
+@@ -3086,12 +3102,26 @@
+         let mut sack_only = false;
+         let mut preflush_sent = false;
+ 
+-        let Some(old_ack)=self.check_paws(seg) else {
+-            return self.take_outgoing();
+-        };
+-
+-        if seg.has_flag(flags::ACK) && !self.process_ack(seg,old_ack) {
+-            return self.take_outgoing();
++        #[cfg(feature="m0_v4_probe")]
++        let down_ack=self.down_head_ack_before(seg);
++        let Some(old_ack)=self.check_paws(seg) else {
++            #[cfg(feature="m0_v4_probe")]
++            if let Some((h,f,a,credit))=down_ack{
++                f.emit("linux_owner_ack_paws_reject",h,0,u64::from(a),u64::from(a),credit,credit);
++            }
++            return self.take_outgoing();
++        };
++
++        if seg.has_flag(flags::ACK) {
++            let ok=self.process_ack(seg,old_ack);
++            #[cfg(feature="m0_v4_probe")]
++            if let Some((h,f,a,credit))=down_ack{
++                let z=self.send_buf.as_ref().map_or(a,|s|s.una());
++                f.emit("linux_owner_ack",h,u8::from(ok),u64::from(a),u64::from(z),
++                    credit,self.relay_send_available());
++                down_head::tx_close(z);
++            }
++            if !ok{return self.take_outgoing();}
+         }
+         self.note_alive();
+         #[cfg(feature="m0_v4_probe")]
+@@ -3133,6 +3163,11 @@
+                 rb.sack_promotion_flush(seg.seq,end)
+             } else { None };
+             let ofo=self.process_data(seg,flush.is_none());
++            #[cfg(feature="m0_v4_probe")]
++            if self.down_head_role==Some(down_head::Role::Recv){
++                let rb=self.recv_buf.as_ref().unwrap();
++                down_head::win_owner(nxt,rb.nxt(),rb.has_ooo(),seg.seq,seg.payload.len(),get_timestamp(&seg.options));
++            }
+             let dup = self.recv_buf.as_mut().unwrap().take_dup();
+             if self.sack_ok && dup.is_some() {
+                 self.dsack_out = dup;
+@@ -4909,6 +4944,10 @@
+                 self.pace_wait();
+                 break;
+             }
++            #[cfg(feature="m0_v4_probe")]
++            if self.down_head_role==Some(down_head::Role::Send)&&!fin&&seq==una&&self.relay_send_available()==0{
++                down_head::tx_start(false,seq,len,una,0);
++            }
+             self.resend(seq, len, fin);
+         }
+     }
+@@ -5659,6 +5698,12 @@
+                 // the window; the rest follows as ACKs open cwnd.
+                 let room = self.send_mss() as u32;
+                 if let Some((seq, len, fin)) = self.score.head(room) {
++                    #[cfg(feature="m0_v4_probe")]
++                    if self.down_head_role==Some(down_head::Role::Send)&&!fin{
++                        if let Some(sb)=self.send_buf.as_ref(){
++                            down_head::tx_start(true,seq,len,sb.una(),self.relay_send_available());
++                        }
++                    }
+                     self.resend(seq, len, fin);
+                     if frto && !black_hole && self.ca == LossState::Loss {
+                         self.frto = Frto::First {
+diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+--- a/crates/wbd-engine/src/v4_windows_rust_tcp.rs
++++ b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+@@ -212,6 +212,8 @@
+         if ip.len()>=40&&ip[0]==0x45&&ip[9]==6&&
+             ip.len()==20+usize::from(ip[32]>>4)*4&&ip[33]&0x17==0x10{
+             self.middle_ack_attempts+=1;self.middle_ack_copied+=u64::from(copied);
++            #[cfg(feature="m0_v4_probe")]
++            crate::v4_rust_tcp::down_head_trace::win_ack(ip,copied);
+             // Reuse existing retransmission trace, restricted to the main
+             // test flow. The actual attempt clock is before XDP submit,
+             // accepted-prefix receipt is recorded after submit returns.
+@@ -313,6 +315,8 @@
+     // existing inbox batch instead of making another full payload copy.
+     pub(crate) fn deliver_owned(&mut self,tun:&mut WintunTx,packet:Vec<u8>)->Result<bool,i32>{
+         if self.inbox.is_some()&&is_direct_tcp_ipv4(&packet){
++            #[cfg(feature="m0_v4_probe")]
++            crate::v4_rust_tcp::down_head_trace::win_data(&packet,"win_auth_data",1);
+             self.middle.push(packet);
+             return Ok(true)
+         }
+@@ -334,6 +338,12 @@
+     fn transfer(&mut self,q:&mut Inbox){
+         let n=self.middle.len().min(INGRESS_CAP.saturating_sub(q.middle.len()));
+         let lost=self.middle.len()-n;
++        #[cfg(feature="m0_v4_probe")]
++        if crate::v4_rust_tcp::down_head_trace::enabled(){
++            for (i,p) in self.middle.iter().enumerate(){
++                crate::v4_rust_tcp::down_head_trace::win_data(p,"win_data_enqueue",u8::from(i<n));
++            }
++        }
+         q.dropped+=lost as u64;q.middle.extend(self.middle.drain(..n));self.middle.clear();
+         q.peak=q.peak.max(q.middle.len());
+         q.local.append(&mut self.local);
+diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
+--- a/crates/wbd-engine/src/v4_embedded_go.rs
++++ b/crates/wbd-engine/src/v4_embedded_go.rs
+@@ -6647,12 +6647,16 @@
+ #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+ pub(crate) struct NativeM4Clock{
+     pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,edt:Option<Instant>,edt_group_pos:u8,
++    #[cfg(feature="m0_v4_probe")]
++    down_data:Option<(u32,crate::v4_rust_tcp::down_head_trace::Frame)>,
+ }
+ #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+ impl NativeM4Clock{
+     pub(crate) fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
+         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0||20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
+-        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,edt:None,edt_group_pos:0})
++        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,edt:None,edt_group_pos:0,
++            #[cfg(feature="m0_v4_probe")]
++            down_data:crate::v4_rust_tcp::down_head_trace::linux_data(ip),})
+     }
+     // A Game logical source can have multiple independent physical PNs.
+     // First successful actual copy wins; an all-failed attempt still starts
+@@ -8778,6 +8782,8 @@
+                     let Some((sender,wake))=&native_tcp_rx else{return false};
+                     middle_offered+=1;
+                     let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
++                    #[cfg(feature="m0_v4_probe")]
++                    let observed=crate::v4_rust_tcp::down_head_trace::linux_ack(&bytes).map(|v|(v,Instant::now(),middle_full));
+                     let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes,at)){
+                         Ok(())=>{
+                             if admitted_this_batch==0{wake.signal();}
+@@ -8787,6 +8793,11 @@
+                         Err(TrySendError::Full(_))=>{middle_full+=1;false},
+                         Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
+                     };
++                    #[cfg(feature="m0_v4_probe")]
++                    if let Some(((h,f),arrived,full))=observed{
++                        let status=if admitted{1}else if middle_full!=full{2}else{3};
++                        f.emit("linux_ack_enqueue",h,status,arrived.elapsed().as_micros() as u64,0,0,0);
++                    }
+                     if let Some(now)=at{
+                         if now.duration_since(middle_diag_last)>=Duration::from_secs(1){
+                             middle_diag_last=now;
+@@ -9655,6 +9666,10 @@
+                         }
+                         #[cfg(feature="m0_v4_probe")]
+                         {
++                            if let Some((h,f))=receipt.down_data{
++                                f.emit("linux_m4_data",h,u8::from(receipt.copied),
++                                    receipt.at.elapsed().as_micros() as u64,0,0,0);
++                            }
+                             let seq=u32::from_be_bytes(receipt.header[24..28].try_into().unwrap());
+                             if crate::v4_rust_tcp::m0_sack_sample_enabled()&&crate::v4_rust_tcp::m0_sack_sample_seq(seq){
+                                 let src=u16::from_be_bytes(receipt.header[20..22].try_into().unwrap());
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/down_head_trace.rs b/crates/wbd-engine/src/v4_rust_tcp/down_head_trace.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/wbd-engine/src/v4_rust_tcp/down_head_trace.rs
+@@ -0,0 +1,200 @@
++//! Scoped, default-off fixture overlay. Decoded inner metadata only.
++use std::{cell::RefCell, net::SocketAddrV4,
++    sync::{OnceLock,atomic::{AtomicBool,AtomicU64,Ordering::Relaxed}},
++    time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
++
++const LEASE:[u8;4]=[10,66,0,2];
++const ORIGIN:[u8;4]=[192,0,2,2];
++const ORIGIN_PORT:u16=5402;
++const VALID:u64=1<<32;
++const HOLD:Duration=Duration::from_millis(225);
++const LIMIT:u64=192;
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum Role{Send,Recv}
++static TALLY:AtomicU64=AtomicU64::new(0);
++static CHOSEN:[AtomicU64;2]=[AtomicU64::new(0),AtomicU64::new(0)];
++static ACTIVE:[AtomicU64;2]=[AtomicU64::new(0),AtomicU64::new(0)];
++static SKIPPED:AtomicBool=AtomicBool::new(false);
++
++fn port()->Option<u16>{
++    static PORT:OnceLock<Option<u16>>=OnceLock::new();
++    *PORT.get_or_init(||match std::env::var("WBD_M0_DOWN_HEAD_PORT").as_deref(){
++        Ok("54393")=>Some(54393),Ok("54394")=>Some(54394),_=>None
++    })
++}
++fn role(src:([u8;4],u16),dst:([u8;4],u16))->Option<Role>{
++    let win=(LEASE,port()?);
++    let linux=(ORIGIN,ORIGIN_PORT);
++    if (src,dst)==(linux,win){Some(Role::Send)}
++    else if (src,dst)==(win,linux){Some(Role::Recv)}
++    else{None}
++}
++fn after(a:u32,b:u32)->bool{(a.wrapping_sub(b) as i32)>0}
++fn covers(seq:u32,len:usize,h:u32)->bool{(h.wrapping_sub(seq) as usize)<len}
++fn wall()->u128{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()}
++fn mono()->u128{
++    static EPOCH:OnceLock<Instant>=OnceLock::new();
++    EPOCH.get_or_init(Instant::now).elapsed().as_nanos()
++}
++pub(crate) fn enabled()->bool{port().is_some()}
++
++pub(crate) fn bind(src:SocketAddrV4,dst:SocketAddrV4)->Option<Role>{
++    let r=role((src.ip().octets(),src.port()),(dst.ip().octets(),dst.port()))?;
++    eprintln!("WBD_DOWN_HEAD stage=bound role={r:?} local_port={} peer_port={} wall_ns={} mono_ns={}",
++        src.port(),dst.port(),wall(),mono());
++    Some(r)
++}
++
++fn budget()->bool{
++    let n=TALLY.fetch_add(1,Relaxed);
++    if n<LIMIT{return true}
++    if !SKIPPED.swap(true,Relaxed){
++        eprintln!("WBD_DOWN_HEAD stage=budget_exhausted skipped=1 wall_ns={} mono_ns={}",wall(),mono());
++    }
++    false
++}
++
++#[derive(Clone,Copy,Default)]
++pub(crate) struct Frame{
++    seq:u32,ack:u32,len:usize,window:u16,ts:Option<(u32,u32)>,sacks:[u32;8],n:usize,
++}
++impl Frame{
++    pub(crate) fn from_fields(seq:u32,ack:u32,len:usize,window:u16,ts:Option<(u32,u32)>,
++        sacks:impl IntoIterator<Item=(u32,u32)>)->Self{
++        let mut result=Self{seq,ack,len,window,ts,..Default::default()};
++        for (a,b) in sacks.into_iter().take(4){
++            result.sacks[result.n*2]=a;result.sacks[result.n*2+1]=b;result.n+=1;
++        }
++        result
++    }
++    fn decode(ip:&[u8],r:Role)->Option<Self>{
++        if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x10==0||ip[33]&7!=0{return None}
++        let s=(ip[12..16].try_into().ok()?,u16::from_be_bytes(ip[20..22].try_into().ok()?));
++        let d=(ip[16..20].try_into().ok()?,u16::from_be_bytes(ip[22..24].try_into().ok()?));
++        if role(s,d)!=Some(r){return None}
++        let pos=20+usize::from(ip[32]>>4)*4;
++        if pos<40||pos>ip.len(){return None}
++        let num=|i|u32::from_be_bytes(ip[i..i+4].try_into().unwrap());
++        let mut f=Self{seq:num(24),ack:num(28),len:ip.len()-pos,window:u16::from_be_bytes(ip[34..36].try_into().ok()?),..Default::default()};
++        let mut i=40;
++        while i<pos{
++            match ip[i]{
++                0=>break,1=>{i+=1;continue},_=>{}
++            }
++            if i+1>=pos {return None}
++            let n=usize::from(ip[i+1]);
++            if n<2 || i+n>pos {return None}
++            if ip[i]==8&&n==10{f.ts=Some((num(i+2),num(i+6)));}
++            if ip[i]==5&&n>=10&&(n-2)%8==0&&(n-2)/8<=4{
++                f.n=(n-2)/8;
++                for j in 0..f.n*2{f.sacks[j]=num(i+2+j*4);}
++            }
++            i+=n;
++        }
++        Some(f)
++    }
++    pub(crate) fn emit(self,stage:&str,head:u32,status:u8,a:u64,b:u64,credit_a:usize,credit_b:usize){
++        if !budget(){return}
++        let Self{seq,ack,len,window,ts,sacks,n}=self;
++        let ti=ts.unwrap_or((0,0));
++        eprintln!("WBD_DOWN_HEAD stage={stage} head={head} seq={seq} ack={ack} len={len} status={status} before={a} after={b} credit_before={credit_a} credit_after={credit_b} wnd={window} ts_present={} tsval={} tsecr={} sacks={:?} wall_ns={} mono_ns={}",
++            u8::from(ts.is_some()),ti.0,ti.1,&sacks[..n*2],wall(),mono());
++    }
++}
++
++pub(crate) fn tx_start(is_rto:bool,seq:u32,len:u32,una:u32,credit:usize){
++    let i=if is_rto{0}else{1};
++    let h=VALID|u64::from(seq);
++    if CHOSEN[i].compare_exchange(0,h,Relaxed,Relaxed).is_ok(){
++        ACTIVE[i].store(h,Relaxed);
++        Frame{seq,len:len as usize,..Default::default()}.emit(
++            if is_rto{"linux_rto"}else{"linux_recovery"},seq,1,u64::from(una),u64::from(una),credit,credit);
++    }else if ACTIVE[i].load(Relaxed)==h&&is_rto{
++        Frame{seq,len:len as usize,..Default::default()}.emit("linux_rto_repeat",seq,1,u64::from(una),u64::from(una),credit,credit);
++    }
++}
++fn active_heads()->[Option<u32>;2]{
++    ACTIVE.each_ref().map(|v|{let x=v.load(Relaxed);(x&VALID!=0).then_some(x as u32)})
++}
++pub(crate) fn linux_data(ip:&[u8])->Option<(u32,Frame)>{
++    let heads=active_heads();
++    if heads.iter().all(Option::is_none){return None}
++    let f=Frame::decode(ip,Role::Send)?;
++    let h=heads.into_iter().flatten().find(|h|covers(f.seq,f.len,*h))?;
++    Some((h,f))
++}
++pub(crate) fn ack_head(ack:u32)->Option<u32>{
++    active_heads().into_iter().flatten().find(|h|after(ack,*h))
++}
++pub(crate) fn linux_ack(ip:&[u8])->Option<(u32,Frame)>{
++    if active_heads().iter().all(Option::is_none){return None}
++    let f=Frame::decode(ip,Role::Recv)?;
++    Some((ack_head(f.ack)?,f))
++}
++pub(crate) fn tx_close(after_una:u32){
++    for x in &ACTIVE{
++        let old=x.load(Relaxed);
++        if old&VALID!=0&&after(after_una,old as u32){x.store(0,Relaxed);}
++    }
++}
++
++#[derive(Default)]
++struct Rx{waiting:Option<(u32,Instant)>,held:Option<u32>,reply:Option<(u32,u32)>,seen:u8}
++thread_local!{static RX:RefCell<Rx>=RefCell::new(Rx::default());}
++fn open(r:&mut Rx,now:Instant)->Option<u32>{
++    if let Some(h)=r.held{return Some(h)}
++    let (seq,since)=r.waiting?;
++    if now.saturating_duration_since(since)<HOLD||r.seen==2{return None}
++    r.seen+=1;r.held=Some(seq);
++    Frame::default().emit("win_head_held",seq,1,now.saturating_duration_since(since).as_micros() as u64,0,0,0);
++    Some(seq)
++}
++pub(crate) fn win_data(ip:&[u8],stage:&str,status:u8){
++    if !enabled(){return}
++    let h=RX.with(|c|open(&mut c.borrow_mut(),Instant::now()));
++    if let Some(h)=h{
++        if let Some(f)=Frame::decode(ip,Role::Send).filter(|f|covers(f.seq,f.len,h)){
++            f.emit(stage,h,status,0,0,0,0);
++        }
++    }
++}
++pub(crate) fn win_owner(before:u32,after_nxt:u32,ooo:bool,seq:u32,len:usize,ts:Option<(u32,u32)>){
++    RX.with(|c|{
++        let mut r=c.borrow_mut();
++        let now=Instant::now();
++        if let Some(h)=open(&mut r,now).filter(|h|covers(seq,len,*h)){
++            let exact=Frame::from_fields(seq,0,len,0,ts,[]);
++            exact.emit("win_owner_data",h,u8::from(after(after_nxt,h)),u64::from(before),u64::from(after_nxt),0,0);
++        }
++        if let Some(h)=r.held.filter(|&h|after(after_nxt,h)){
++            r.held=None;r.reply=Some((h,after_nxt));
++        }
++        if !ooo{r.waiting=None;}
++        else if r.waiting.map(|x|x.0)!=Some(after_nxt){r.waiting=Some((after_nxt,now));}
++    })
++}
++pub(crate) fn win_ack(ip:&[u8],copied:bool){
++    if !enabled(){return}
++    RX.with(|c|{
++        let mut r=c.borrow_mut();
++        if let Some((h,nxt))=r.reply{
++            if let Some(f)=Frame::decode(ip,Role::Recv).filter(|f|!after(nxt,f.ack)){
++                f.emit("win_ack_submit",h,u8::from(copied),u64::from(h),u64::from(nxt),0,0);
++                if copied{r.reply=None;}
++            }
++        }
++    })
++}
++
++#[cfg(test)]
++mod tests{
++    use super::*;
++    #[test]
++    fn down_head_wraparound_is_not_numeric_order(){
++        assert!(covers(u32::MAX,2,0));
++        assert!(after(1,u32::MAX));
++        assert!(!after(u32::MAX,1));
++        assert!(!covers(1,1,0));
++    }
++}
