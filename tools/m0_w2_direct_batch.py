@@ -169,7 +169,8 @@ ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
 ROUTED_NORMAL_TCP300=os.environ.get("WBD_W3_NORMAL_TCP300")=="1"
 ROUTED_NORMAL_TCP300_GE0=os.environ.get("WBD_W3_NORMAL_TCP300_GE0")=="1"
 INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
-if INNER_STALL:
+INNER_HEAD_UP=os.environ.get("WBD_W3_INNER_HEAD_UP")=="1"
+if INNER_STALL or INNER_HEAD_UP:
     from m0_inner_stall_fixture import CLIENT as STALL_CLIENT, ORIGIN as STALL_ORIGIN
 OUTER_MTU_WIRE_CASE=os.environ.get("WBD_W3_OUTER_MTU_WIRE_CASE","")
 OUTER_MTU_REPAIR="off" if OUTER_MTU_WIRE_CASE=="ge20-off" else "on"
@@ -491,7 +492,10 @@ def guest():
         b.CASES[i]["real_ip_direct"]=False
         if PROFILE_SCREEN=="quantum8" and SAT_DIRECTION=="down" and i!=BASELINE_INDEX:
             b.CASES[i]["native_pace_quantum8"]=True
-        result=original_start(i)
+        if INNER_HEAD_UP:os.environ["WBD_M0_INNER_HEAD_UP"]="1"
+        try:result=original_start(i)
+        finally:
+            if INNER_HEAD_UP:os.environ.pop("WBD_M0_INNER_HEAD_UP",None)
         if FOLLOW:
             # Passive kernel notification stream, no product hot-path probe.
             b.spawn("batch-route-events",b.NODE,["stdbuf","-oL","ip","-ts","monitor","link","route","neigh"],b.folder)
@@ -581,7 +585,7 @@ def long_flow(host,local,rate,direction,n,source_port=0):
     try:
         observed=None
         if source_port:
-            assert INNER_STALL and n==1
+            assert (INNER_STALL or INNER_HEAD_UP) and n==1
             observed=(sockets[0].getsockname(),sockets[0].getpeername())
             assert observed==(STALL_CLIENT,STALL_ORIGIN),observed
         def run(i):
@@ -1250,6 +1254,7 @@ def windows():
     if UDP_UP:assert PLATFORM_AB and DIRECTION_BOUNDARY and SATURATE and SAT_CLEAN and MODE in ("fixed","normal") and not WEAK_MATRIX and not ROTATION_STRESS
     import m0_winxdp_pressure_client as h
     if INNER_STALL:assert ROUTED_L4_GAP_DIAG and TARGET and not (WIN_READY or DIRECTION_BOUNDARY or PAIR)
+    if INNER_HEAD_UP:assert ROUTED_NORMAL_TCP300_GE0 and ROUTED_NORMAL_TCP300 and MODE=="normal" and SAT_DIRECTION=="up" and not INNER_STALL
     if ROUTED_IID:
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN and TARGET
         assert MODE==("fixed" if ROUTED_IID_FEC6 else "normal") and SAT_DIRECTION=="up" and WEAK_LOSS==0
@@ -1349,6 +1354,7 @@ def windows():
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
         "WBD_W3_INNER_STALL="+("1" if INNER_STALL else "0"),
+        "WBD_W3_INNER_HEAD_UP="+("1" if INNER_HEAD_UP else "0"),
         "WBD_W3_NORMAL_TCP300="+("1" if ROUTED_NORMAL_TCP300 else "0"),
         "WBD_W3_NORMAL_TCP300_GE0="+("1" if ROUTED_NORMAL_TCP300_GE0 else "0"),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
@@ -1402,6 +1408,9 @@ def windows():
                     if INNER_STALL:
                         assert identity["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"]
                         env["WBD_M0_INNER_STALL_TRACE"]="1"
+                    if INNER_HEAD_UP:
+                        assert identity["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"]
+                        env["WBD_M0_INNER_HEAD_UP"]="1"
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
                     if ROUTED_L4:
@@ -1663,7 +1672,7 @@ def windows():
                             udp=pool.submit(headroom_flow,TUNNEL,local)
                             row["business"]["long"]=tcp.result()
                             row["business"]["headroom"]=udp.result()
-                    elif INNER_STALL:
+                    elif INNER_STALL or INNER_HEAD_UP:
                         assert (local,PORT)==(STALL_CLIENT[0],STALL_ORIGIN[1]),(local,PORT)
                         row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1,STALL_CLIENT[1])}
                     else:row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1)}
@@ -1942,6 +1951,11 @@ def windows():
                                 raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
                                 row["normal_tcp300"]=routed_normal_tcp300_result(row,d/"routed-netem-1hz.jsonl",s,raw)
                                 print("WBD_NORMAL_TCP300 "+json.dumps(row["normal_tcp300"]),flush=True)
+                                if INNER_HEAD_UP:
+                                    from m0_inner_head_up_fixture import trace_report
+                                    [receiver]=row["server"]["peers"]
+                                    row["inner_head_up"]=trace_report(s,raw,receiver)
+                                    print("WBD_UP_HEAD_RESULT "+json.dumps(row["inner_head_up"]),flush=True)
                             if ROUTED_L4_GAP_DIAG:
                                 row["routed_down_perf"]=routed_l4_down_perf(row,d/"routed-netem-1hz.jsonl")
                             if INNER_STALL:
