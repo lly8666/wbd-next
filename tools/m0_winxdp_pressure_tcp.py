@@ -3,23 +3,26 @@ import hashlib,json,socket,sys,time,threading,os
 BLOCK=bytes(range(256))*256
 # Same business window; separate bounded TCP drain on both peers.
 DRAIN_SECONDS=120 if os.environ.get("WBD_XDP_STRESS_PHASE") in ("carrier-abba","normal-tune","normal-efficiency","maximum-memory","pool-qualification") else 65
-def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None):
+def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False):
+    drain_seconds=120 if long_tcp else DRAIN_SECONDS
+    if long_tcp and (seconds!=300 or rate or send==receive):
+        raise ValueError("long TCP instrumentation requires one uncapped 300s direction")
     app_pacing=windows or app_pacing
     sock.settimeout(.5)
     result={"sent":0,"received":0,"tx_sha256":"","rx_sha256":"","tx_end":"inactive","rx_end":"inactive","steady_rx_bytes":0,"max_rx_gap_s":0}
     result["socket_sndbuf"]=sock.getsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF)
     result["socket_rcvbuf"]=sock.getsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF)
     result["send_timeouts"]=0
-    result["drain_budget_s"]=DRAIN_SECONDS
+    result["drain_budget_s"]=drain_seconds
     result["last_rx_elapsed_s"]=None
     result["rx_eof_elapsed_s"]=None
     result["rx_after_business_bytes"]=0
     result["tx_shutdown_elapsed_s"]=None
-    if os.environ.get("WBD_W3_WEAK_MATRIX")=="1":
+    if os.environ.get("WBD_W3_WEAK_MATRIX")=="1" or (long_tcp and receive):
         result["rx_bytes_per_second"]=[0]*int(__import__("math").ceil(seconds))
         result["first_rx_elapsed_s"]=None
     start=time.monotonic();errors=[]
-    rotation=os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
+    rotation=not long_tcp and os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
     result.update(window_start_unix=time.time(),window_seconds=seconds)
     if on_window_start is not None:on_window_start(start)
     if rotation:result.update(max_full_window_rx_gap_s=0.0,rx_gaps_ge_1s=0,rx_gaps_ge_3s=0,rx_gaps_ge_10s=0)
@@ -42,7 +45,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                     result["sent"]+=n;h.update(BLOCK[:n])
                 result["tx_end"]="deadline"
             if not send:
-                while result["rx_end"]=="inactive" and time.monotonic()<start+seconds+DRAIN_SECONDS:time.sleep(.02)
+                while result["rx_end"]=="inactive" and time.monotonic()<start+seconds+drain_seconds:time.sleep(.02)
             sock.shutdown(socket.SHUT_WR)
             result["tx_shutdown_elapsed_s"]=time.monotonic()-start
         except Exception as e:errors.append("tx:"+repr(e));result["tx_end"]="error"
@@ -50,12 +53,33 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     def rx():
         h=hashlib.sha256();buf=bytearray(262144);last=start;last_in_window=start
         measure_window=on_window_start is not None and receive
+        long_receive=long_tcp and receive
+        if long_receive:
+            long_last=0.0
+            result.update(max_full_window_rx_gap_s=0.0,max_steady_window_rx_gap_s=0.0,
+                          rx_gaps_ge_200ms=0,rx_gap_episodes_ge_200ms=[])
+            for secs in (1,5,10,30,57):result[f"rx_gaps_ge_{secs}s"]=0
+            def long_gap(until,resume_bytes=None):
+                nonlocal long_last
+                end=min(until,seconds)
+                full=max(0.,end-long_last)
+                steady=max(0.,min(until,seconds-5)-max(long_last,10))
+                result["max_full_window_rx_gap_s"]=max(result["max_full_window_rx_gap_s"],full)
+                result["max_steady_window_rx_gap_s"]=max(result["max_steady_window_rx_gap_s"],steady)
+                if full>=.2:
+                    result["rx_gaps_ge_200ms"]+=1
+                    result["rx_gap_episodes_ge_200ms"].append({
+                        "start_s":long_last,"end_s":end,"duration_s":full,
+                        "steady_clipped_duration_s":steady,"resume_bytes":resume_bytes,
+                        "end_censored":resume_bytes is None})
+                    for secs in (1,5,10,30,57):result[f"rx_gaps_ge_{secs}s"]+=int(full>=secs)
+                long_last=end
         if measure_window:
             rx_bins=[0]*seconds
             last_business_rx=start
             business_gap=0.0
         try:
-            while time.monotonic()<start+seconds+DRAIN_SECONDS:
+            while time.monotonic()<start+seconds+drain_seconds:
                 try:n=sock.recv_into(buf)
                 except socket.timeout:continue
                 now=time.monotonic()
@@ -65,6 +89,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                     rx_bins[int(now-start)]+=n
                     business_gap=max(business_gap,now-last_business_rx)
                     last_business_rx=now
+                if long_receive and now<start+seconds:long_gap(now-start,n)
                 if "rx_bytes_per_second" in result:
                     if result["first_rx_elapsed_s"] is None:result["first_rx_elapsed_s"]=now-start
                     second=int(now-start)
@@ -84,6 +109,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
             result["rx_end"]="timeout"
         except Exception as e:errors.append("rx:"+repr(e));result["rx_end"]="error"
         finally:
+            if long_receive:long_gap(seconds)
             if measure_window:
                 result["mixed_tcp_rx_window_bins"]=rx_bins
                 result["mixed_tcp_max_no_rx_s"]=max(business_gap,start+seconds-last_business_rx)
@@ -96,7 +122,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     t=threading.Thread(target=tx);r=threading.Thread(target=rx);t.start();r.start()
     # Join both against the SAME absolute deadline. A completed TX thread
     # must not shorten the RX drain to five seconds after the business window.
-    join_deadline=start+seconds+DRAIN_SECONDS+2
+    join_deadline=start+seconds+drain_seconds+2
     for worker in (t,r):
         worker.join(max(0,join_deadline-time.monotonic()))
     if t.is_alive() or r.is_alive():

@@ -12,7 +12,9 @@ normal_mixed=len(extra)==5 and ((extra[0] in ("normal-routed-origin","normal-rou
 normal_mixed_ge_first=normal_mixed and extra[0]=="normal-routed-origin-ge-first"
 mixed_gate=pathlib.Path(extra[4]) if (normal_mixed or (len(extra)==5 and extra[0]=="game2-native-origin" and
             extra[2:4] in (["bulk-down","mixed-down"],["bulk-up","mixed-up"]))) else None
-native_origin=(len(extra) in (2,3) and extra[0]=="game2-native-origin" and
+game_tcp300=(len(extra)==4 and extra[0]=="game2-native-origin" and
+             extra[2] in ("bulk-up","bulk-down") and extra[3]=="tcp300")
+native_origin=game_tcp300 or (len(extra) in (2,3) and extra[0]=="game2-native-origin" and
                (len(extra)==2 or extra[2] in ("bulk-down","bulk-up"))) or mixed_gate is not None
 bulk_dir=extra[2][5:] if native_origin and len(extra)>=3 else ""
 mixed_udp_sender=role==("client" if bulk_dir=="up" else "server")
@@ -77,6 +79,9 @@ def prepare_mixed_socket(udp):
     udp.settimeout(2 if mixed_udp_sender else .5)
 
 def bulk_exchange(tcp,udp):
+    if game_tcp300:
+        print(f"WBD_GAME4_TCP300_WINDOW_START role={role} direction={bulk_dir} seconds=300 rate_mbps=0",flush=True)
+        return exchange(tcp,300,0,*active(bulk_dir,role=="client"),role=="client",long_tcp=True)
     if udp is None:return exchange(tcp,30,0,*active(bulk_dir,role=="client"),role=="client")
     from m0_udp_up_capacity import SIZE,receive_bound,send_connected
     started=threading.Event()
@@ -104,13 +109,13 @@ if role=="server":
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener, ExitStack() as stack:
         udp=udp_endpoint(stack)
         listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        listener.bind((local,tcp_port));listener.listen(1);listener.settimeout(26)
+        listener.bind((local,tcp_port));listener.listen(1);listener.settimeout(60 if game_tcp300 else 26)
         print("WBD_NORMAL_MIXED_ORIGIN_BOUND" if normal_mixed else "PLAN029_H1762_REAL_LINUX_TUN_TCP_READY",flush=True)
         if normal_mixed_ge_first:prepare_mixed_socket(udp)
         accepted,peer=listener.accept()
         if normal_mixed_ge_first:proof["tcp_accepted_unix"]=time.time()
         with accepted:
-            accepted.settimeout(8)
+            accepted.settimeout(30 if game_tcp300 else 8)
             normal_tcp_buffers(accepted)
             expected_peer="192.0.2.1" if normal_mixed else "10.66.0.1" if native_origin else remote
             if peer[0]!=expected_peer:raise RuntimeError(f"foreign real TUN TCP source: accepted={peer!r} expected_ip={expected_peer!r}" if native_origin else "foreign real TUN TCP source")
@@ -149,6 +154,9 @@ else:
                     # The original routed Normal dial budget, only for this shaped connect.
                     client.settimeout(35)
                     proof["tcp_connect_budget_s"]=35
+                    proof["tcp_connect_attempt_unix"]=time.time()
+                if game_tcp300:
+                    client.settimeout(35)
                     proof["tcp_connect_attempt_unix"]=time.time()
                 client.connect((remote,tcp_port))
                 if normal_mixed_ge_first:client.settimeout(3)

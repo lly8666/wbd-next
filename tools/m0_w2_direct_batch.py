@@ -166,6 +166,7 @@ SCENE=os.environ["WBD_DIRECT_BATCH"]
 ROUTED_L4=os.environ.get("WBD_W3_ROUTED_L4")=="1"
 ROUTED_L4_POSTREADY_ISOLATION=os.environ.get("WBD_W3_ROUTED_L4_POSTREADY_ISOLATION")=="1"
 ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
+ROUTED_NORMAL_TCP300=os.environ.get("WBD_W3_NORMAL_TCP300")=="1"
 INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
 if INNER_STALL:
     from m0_inner_stall_fixture import CLIENT as STALL_CLIENT, ORIGIN as STALL_ORIGIN
@@ -255,7 +256,7 @@ MIX_TCP_RATE=1 if GAME_TARGET else 125
 TUNNEL_TCP_RATE=50 if TCP50 else MIX_TCP_RATE
 LONG={"down250":(250,"down",1),"up250":(250,"up",1),"down500":(500,"down",1),"up500":(500,"up",1),"duplex700":(350,"duplex",4)}
 DIRECT="192.0.2.3"; TUNNEL="192.0.2.2"; LEASE="10.66.0.2"; DNS="10.66.0.1"
-PORT=5402; UPORT=5403; SECONDS=int(os.environ.get("WBD_W3_STRESS_SECONDS","360")) if ROTATION_STRESS else (120 if PLATFORM_AB else (180 if WEAK_MATRIX else (120 if SATURATE else 180)))
+PORT=5402; UPORT=5403; SECONDS=300 if ROUTED_NORMAL_TCP300 else int(os.environ.get("WBD_W3_STRESS_SECONDS","360")) if ROTATION_STRESS else (120 if PLATFORM_AB else (180 if WEAK_MATRIX else (120 if SATURATE else 180)))
 def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf-8")
 def seq_ranges(values):
     runs=[]
@@ -336,7 +337,8 @@ class Peer(socketserver.BaseRequestHandler):
                     rate,direction,n=(STRESS_TCP_MBPS if ROTATION_STRESS else 0),os.environ["WBD_W3_SAT_DIRECTION"],1
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
-                row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS))
+                row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS,
+                    long_tcp=ROUTED_NORMAL_TCP300))
             elif op==b"E":
                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
                 s.sendall(data); eof=s.recv(1)==b"";s.shutdown(socket.SHUT_WR)
@@ -463,7 +465,7 @@ def guest():
         import m0_w3_wsl_l4_path as l4_path
         for c in b.CASES:
             c["joint_xsk"]=True
-            if OUTER_MTU_WIRE_CASE or ROUTED_IID:c["outer_repair"]=OUTER_MTU_REPAIR
+            if OUTER_MTU_WIRE_CASE or ROUTED_IID or ROUTED_NORMAL_TCP300:c["outer_repair"]=OUTER_MTU_REPAIR
             if MODE=="fixed":c["fec_pipeline"]="2"
             if INNER_STALL:c["inner_stall"]=True
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
@@ -505,7 +507,7 @@ def guest():
                 b.spawn(key,b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_udp_up_capacity.py","receiver" if case_direction(i)=="up" else "download-origin",host],b.folder)
                 b.waitmark(key,"UDP_READY")
                 continue
-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+case_direction(i),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+case_direction(i),"WBD_W3_NORMAL_TCP300="+("1" if ROUTED_NORMAL_TCP300 else "0"),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
             b.waitmark(key,"BATCH_READY")
         if ROTATION_STRESS:
             b.spawn("batch-stress-udp",b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_dual_tcp_lane_stress_udp.py","origin",TUNNEL,UPORT],b.folder)
@@ -584,7 +586,7 @@ def long_flow(host,local,rate,direction,n,source_port=0):
         def run(i):
             with sockets[i] as s:
                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
-                return exchange(s,SECONDS,rate/n,*active(direction,True),True)
+                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300)
         with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
         result=summarize(rows,SECONDS)
         if observed is not None:result["inner_stall_tuple"]=observed
@@ -791,6 +793,39 @@ def verify_l4_transfer(row,windows,linux,expected_direction):
         row["l4_bulk_sender"]={"role":"linux-server","m4_data_copied":int(copy[1])}
     elif ROUTED_L4_OFF_GE0_UP or ROUTED_IID:
         row["server_copy_scope"]="WHOLE_ARM_REVERSE_CONTROL_NOT_UPLINK_PAYLOAD"
+
+def routed_normal_tcp300_result(row,samples_path,windows,linux):
+    [win]=row["business"]["long"]["flows"]
+    [guest]=row["server"]["peers"]
+    up=row["direction"]=="up"
+    tx,rx=(win,guest) if up else (guest,win)
+    assert tx["window_seconds"]==rx["window_seconds"]==300 and tx["tx_end"]=="deadline"
+    assert min(tx["drain_budget_s"],rx["drain_budget_s"])==120 and tx["tx_shutdown_elapsed_s"]>=299.99
+    assert rx["rx_end"]=="eof" and not tx["errors"] and not rx["errors"]
+    assert tx["sent"]==rx["received"]>0 and tx["tx_sha256"]==rx["rx_sha256"]
+    assert len(rx["rx_bytes_per_second"])==300
+    sender_log=windows if up else linux
+    [(f,p)]=[(int(a),int(b)) for a,b in re.findall(
+        r"^WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=([1-9]\d*) repair_copied=([1-9]\d*)\b",sender_log,re.M)]
+    assert f>0 and p>0
+    ticks=[json.loads(x)["wall_unix"] for x in samples_path.read_text().splitlines()]
+    start=rx["window_start_unix"];end=start+300
+    assert ticks and ticks[0]<=start+2 and ticks[-1]>=end-2,"GE readback did not bracket actual receiver window"
+    bins=rx["rx_bytes_per_second"]
+    refs=(30.1115,3.5274) if up else (57.0,)
+    return {"direction":row["direction"],"scope":"one uncapped TCP application flow over Normal Fixed6/P2; no UDP or rotation",
+        "loss_shape":"GE20 configure, see observed egress counters","window_seconds_each":300,"drain_budget_s":120,
+        "received_bytes":rx["received"],"rx_sha256":rx["rx_sha256"],"eof":True,
+        "window_goodput_mbps":8*sum(bins)/300/1e6,"steady_goodput_mbps":8*sum(bins[10:295])/285/1e6,
+        "first_rx_elapsed_s":rx["first_rx_elapsed_s"],"last_rx_elapsed_s":rx["last_rx_elapsed_s"],
+        "rx_eof_elapsed_s":rx["rx_eof_elapsed_s"],"max_full_window_rx_gap_s":rx["max_full_window_rx_gap_s"],
+        "max_steady_window_rx_gap_s":rx["max_steady_window_rx_gap_s"],"rx_gaps_ge_200ms":rx["rx_gaps_ge_200ms"],
+        "legacy_max_rx_gap_s":rx["max_rx_gap_s"],"rx_gap_episodes_ge_200ms":rx["rx_gap_episodes_ge_200ms"],
+        "gap_counts":{str(x):rx[f"rx_gaps_ge_{x}s"] for x in (1,5,10,30,57)},
+        "historical_max_gap_reference_s_not_paired":refs,
+        "sender_copied_fec_source":f,"sender_copied_fec_parity":p,
+        "receiver":"linux" if up else "windows","qdisc_samples":len(ticks),
+        "observed_drop_pct":row["netem_observed_drop_pct"]}
 
 def routed_l4_down_perf(row,path):
     flow=row["business"]["long"]["flows"][0]
@@ -1211,6 +1246,10 @@ def windows():
         assert MODE==("fixed" if ROUTED_IID_FEC6 else "normal") and SAT_DIRECTION=="up" and WEAK_LOSS==0
         assert not (WEAK_MATRIX or WIN_READY or ROTATION_STRESS or PAIR or INNER_STALL or ROUTED_L4_GAP_DIAG
             or OUTER_MTU_WIRE_CASE or ROUTED_L4_UDP or ROUTED_L4_MIXED or ROUTED_L4_OFF_GE0)
+    if ROUTED_NORMAL_TCP300:
+        assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SATURATE and SAT_CLEAN and TARGET
+        assert MODE=="fixed" and SAT_DIRECTION in ("up","down") and WEAK_MATRIX and INTERNET_DAMAGE and WEAK_LOSS==20 and SECONDS==300
+        assert not (PAIR or ROTATION_STRESS or ROUTED_IID or INNER_STALL or ROUTED_L4_GAP_DIAG or WIN_READY or ROUTED_L4_UDP or ROUTED_L4_MIXED or OUTER_MTU_WIRE_CASE)
     if OUTER_MTU_WIRE_CASE:
         assert OUTER_MTU_WIRE_CASE in ("ge20-on","ge0-on","ge20-off")
         assert ROUTED_L4 and ROUTED_L4_POSTREADY_ISOLATION and SAT_DIRECTION=="up" and SATURATE and not WIN_READY
@@ -1297,6 +1336,7 @@ def windows():
         "GITHUB_SHA="+os.environ["GITHUB_SHA"],"GITHUB_RUN_ID="+os.environ["GITHUB_RUN_ID"],"RUNNER_TEMP=/tmp","PATH="+h.GUEST_PATH,
         "WBD_H2476_PEER="+peer,"WBD_W3_ROUTED_L4="+("1" if ROUTED_L4 else "0"),
         "WBD_W3_INNER_STALL="+("1" if INNER_STALL else "0"),
+        "WBD_W3_NORMAL_TCP300="+("1" if ROUTED_NORMAL_TCP300 else "0"),
         "WBD_W3_OUTER_MTU_WIRE_CASE="+OUTER_MTU_WIRE_CASE,
         "WBD_W3_IID_REPAIR_LOSS="+str(ROUTED_IID),"WBD_W3_IID_REPAIR_FEC6="+str(int(ROUTED_IID_FEC6)),
         "WBD_W3_ROUTED_L4_UDP_UP="+("1" if ROUTED_L4_UDP_UP else "0"),
@@ -1472,7 +1512,15 @@ def windows():
                     shape_attempted=True
                     shape_action="shape-ge0" if ROUTED_L4_OFF_GE0 else f"shape-ge{WEAK_LOSS}" if ROUTED_L4_MIXED_LOW_GE else "shape"
                     row["netem_before"]=iid_router("damage",str(ROUTED_IID)) if ROUTED_IID else path_cmd(shape_action,physical)
-                    if ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP or ROUTED_L4_MIXED:
+                    if ROUTED_NORMAL_TCP300:
+                        time.sleep(.5)
+                        stable=path_cmd("snapshot")
+                        assert set(stable["qdiscs"])==set(row["netem_before"]["qdiscs"])=={"eth0","l4router0"}
+                        for dev,q in stable["qdiscs"].items():
+                            before=row["netem_before"]["qdiscs"][dev]
+                            assert q["handle"]==before["handle"] and q["options"]==before["options"]
+                        row["long_qdisc_stable_before_tcp"]=stable
+                    if ROUTED_NORMAL_TCP300 or ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP or ROUTED_L4_MIXED:
                         row["routed_counter_clock"]={"windows_wall_unix":time.time(),"windows_monotonic_s":time.monotonic()}
                         args=["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
                             h.wpath(root/"tools/m0_w2_direct_batch.py"),"observe-routed-l4",str(row["seconds"]+80)]
@@ -1876,6 +1924,10 @@ def windows():
                             if OUTER_MTU_WIRE_CASE:
                                 row["outer_mtu_wire"]=outer_mtu_wire_report(s,OUTER_MTU_WIRE_CASE)
                                 print("WBD_OUTER_MTU_WIRE "+json.dumps(row["outer_mtu_wire"]),flush=True)
+                            if ROUTED_NORMAL_TCP300:
+                                raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
+                                row["normal_tcp300"]=routed_normal_tcp300_result(row,d/"routed-netem-1hz.jsonl",s,raw)
+                                print("WBD_NORMAL_TCP300 "+json.dumps(row["normal_tcp300"]),flush=True)
                             if ROUTED_L4_GAP_DIAG:
                                 row["routed_down_perf"]=routed_l4_down_perf(row,d/"routed-netem-1hz.jsonl")
                             if INNER_STALL:

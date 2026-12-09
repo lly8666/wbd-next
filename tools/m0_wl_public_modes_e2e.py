@@ -14,9 +14,10 @@ root=pathlib.Path.cwd()
 out=root/"result"/"wl-public"
 # Independent all-Python-thread stack before the 185s minimal mode cutoff.
 # File remains open through the child test, no stdout or GitHub needed.
+game_tcp300=os.environ.get("WBD_WL_GAME4_TCP300")=="1"
 if os.environ.get("WBD_WL_PUBLIC_MODES","").endswith("-fec"):
  _mode_stack=(out/"gamefec-mode-stack.txt").open("w")
- faulthandler.dump_traceback_later(145,file=_mode_stack,exit=False)
+ faulthandler.dump_traceback_later(650 if game_tcp300 else 145,file=_mode_stack,exit=False)
  atexit.register(lambda:(faulthandler.cancel_dump_traceback_later(),_mode_stack.close()))
 try:
  modes=select_source_locked_modes(
@@ -68,6 +69,9 @@ for mode in modes:
   else 690 if slow else 165)
  if env.get("WBD_XDP_WINDOWS_ROTATION")=="1":mode_seconds=330 if mode.startswith("game") else 225
  if env.get("WBD_XDP_CANDIDATE_FAILURE")=="1":mode_seconds=420
+ if game_tcp300:
+  # 300s actual sender window + up to 120s drain; separate preflight and Stop.
+  mode_seconds=720
  # H1907: only this EXACT signed Normal original-owner 10-GiB challenge
  # gets 900s inside its separate 1060s PID supervisor and the existing
  # 24-minute Windows step watchdog. Never widen ordinary 165s Normal.

@@ -30,6 +30,7 @@ mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
 # The signed 4×5 Game matrix validates its FEC suffix before booting WSL2;
 # derive this from the selected original mode BEFORE parsing the case.
 game_fixed=mode.endswith("-fec")
+game_tcp300=os.environ.get("WBD_WL_GAME4_TCP300")=="1"
 configured_mtu=configured_native_test_mtu()
 native_outer=native_outer_choice(os.environ.get('WBD_WL_NATIVE_OUTER_MTU_REQUEST','legacy1400'))
 plan028_owned_switch=os.environ.get('WBD_PLAN028_WSL_OWNED_SWITCH','0')=='1'
@@ -301,7 +302,7 @@ if game_fixed:
  (out/"gamefec-cold-stage.txt").unlink(missing_ok=True)
  game_cold_stage("COLD_E2E_STARTED")
  _e2e_stack=(out/"gamefec-e2e-stack.txt").open("w")
- faulthandler.dump_traceback_later(105,file=_e2e_stack,exit=False)
+ faulthandler.dump_traceback_later(615 if game_tcp300 else 105,file=_e2e_stack,exit=False)
  atexit.register(lambda:(faulthandler.cancel_dump_traceback_later(),_e2e_stack.close()))
 game_mode=mode[:5] if is_game else ""
 lanes=int(game_mode[-1]) if is_game else 1
@@ -372,6 +373,11 @@ udp_down_ge20=udp_game2_down_ge20 or udp_game4_down_ge20
 udp_down_offer=int(os.environ.get("WBD_WL_GAME4_UDP_DOWN_OFFER_MBPS","400")) if udp_game4_down_ge20 else 400
 if udp_down_offer not in (50,400):raise RuntimeError("independent downlink UDP expects exactly 50 or 400 Mbps offered")
 udp_routed_ge20=udp_game2_ge20 or udp_game4_ge20 or udp_down_ge20
+if game_tcp300 and not (mode=="game4-fec" and game4_native_origin_tcp and routed_game4 and
+                        os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1" and outer_repair=="on" and
+                        os.environ.get("GITHUB_ACTIONS")=="true" and
+                        not (routed_game2 or routed_off or paired_ge20 or iid_active or mixed_routed or udp_routed_ge20)):
+ raise RuntimeError("Game4 TCP300 requires the exclusive routed Fixed6 GE20 CI scope")
 if iid_active and (routed_off or routed_game2_up or routed_game4_up or mixed_routed or paired_ge20 or
                    udp_routed_ge20 or game_repair_off_audit or
                    any(os.environ.get(flag)=="1" for flag in ("WBD_WL_GAME2_ROUTED_GE20","WBD_WL_GAME4_ROUTED_GE20"))):
@@ -2244,7 +2250,8 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    if f"WBD_M0_ARCH_L4_GAME role=server lanes={lanes} owner_rings=1 tx_business_only=1" not in (out/"server.log").read_text(errors="replace"):
     raise RuntimeError(f"actual Linux {game_mode} COPY owner not active before bulk")
    bulk_case=origin_case+"-"+bulk_dir
-   bulk_args=["game2-native-origin",bulk_case,"bulk-"+bulk_dir]
+   bulk_seconds=300 if game_tcp300 else 30
+   bulk_args=["game2-native-origin",bulk_case,"bulk-"+bulk_dir]+(["tcp300"] if game_tcp300 else [])
    mixed_gate=(out/(game_mode+"-mixed-"+bulk_case+".go")).resolve() if mixed_routed else None
    linux_bulk_args=bulk_args+(["mixed-"+bulk_dir,unix(mixed_gate)] if mixed_gate else [])
    win_bulk_args=bulk_args+(["mixed-"+bulk_dir,str(mixed_gate)] if mixed_gate else [])
@@ -2357,8 +2364,23 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       with mixed_gate.open("x",encoding="ascii") as gate:gate.write("GE20_APPLIED\n")
       print(f"H1762_MIXED_GE{routed_game_loss_pct}_APPLIED both_egresses="+("four" if lanes==4 else "two")+"_lanes_armed",flush=True)
      else:
+      if game_tcp300:
+       # A listening local socket does not dial. Require both same qdisc
+       # readbacks after arming the authenticated tuples, before the SYN.
+       predial=json.loads(routed_root("snapshot"))
+       if any(predial["qdiscs"][dev]["options"]!=before["qdiscs"][dev]["options"] or
+              predial["qdiscs"][dev]["handle"]!=before["qdiscs"][dev]["handle"]
+              for dev in ("l4router0","eth0")):
+        raise RuntimeError("Game4 TCP300 dual GE20 changed before dial")
+       proof["tcp300_pre_dial_qdiscs"]=predial
+       proof["tcp300_dial_released_windows_unix"]=time.time()
+       print(f"WBD_GAME4_TCP300_POST_SHAPE_DIAL direction={bulk_dir} seconds=300 rate_mbps=0 lanes=4",flush=True)
+       absolute_deadline=time.monotonic()+500
       wt=subprocess.Popen(win_cmd,stdout=wf,stderr=subprocess.STDOUT)
-     if mixed_gate and bulk_dir=="up":
+     if game_tcp300:
+      failed=(wt.wait(timeout=max(.1,absolute_deadline-time.monotonic()))!=0 or
+              lt.wait(timeout=max(.1,absolute_deadline-time.monotonic()))!=0)
+     elif mixed_gate and bulk_dir=="up":
       # Windows TCP can close before the Linux UDP receive tail expires.
       # Keep the two children under one gate-owned bound, not a 5s Linux wait.
       print(f"{game_mode.upper()}_MIXED_UP_DRAIN_BOUND wall_cap_s=65 tcp_offer_s=30 udp_offer_s=20 linux_udp_tail_s=12",flush=True)
@@ -2389,7 +2411,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       proof["egress_packets"]={}
       proof["delta"]={}
       for dev in ("l4router0","eth0"):
-       old=(proof["udp_bulk_qdisc_before"] if udp_gate else before)["qdiscs"][dev]
+       old=(proof["udp_bulk_qdisc_before"] if udp_gate else proof["tcp300_pre_dial_qdiscs"] if game_tcp300 else before)["qdiscs"][dev]
        new=after["qdiscs"][dev]
        if old["options"]!=new["options"] or old["handle"]!=new["handle"] or (udp_gate and
            (old["options"]!=before["qdiscs"][dev]["options"] or old["handle"]!=before["qdiscs"][dev]["handle"])):
@@ -2397,6 +2419,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        delta={k:int(new[k])-int(old[k]) for k in ("bytes","packets","drops")}
        if not (delta["bytes"]>0 and delta["packets"]>0 and (delta["drops"]==0 if routed_off else delta["drops"]>0)):
         raise RuntimeError(f"real {game_mode} dual qdisc packets/drops missing: "+dev+repr(delta))
+       if game_tcp300:delta["observed_drop_pct"]=100*delta["drops"]/(delta["packets"]+delta["drops"])
        proof["delta"][dev]=delta
        proof["egress_packets"][dev]={}
       if udp_down_ge20:
@@ -2484,13 +2507,29 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
             bulk_win["dial_local"][0]=="10.66.0.2" and bulk_win["dial_peer"]==["10.66.0.1",45902] and
             bulk_linux["accepted_peer"][0]=="10.66.0.1" and
             bulk_win["tx_sha256"]==bulk_linux["rx_sha256"] and bulk_win["rx_sha256"]==bulk_linux["tx_sha256"] and
-            tx["window_seconds"]==rx["window_seconds"]==30 and tx["sent"]==rx["received"]>0 and
+            tx["window_seconds"]==rx["window_seconds"]==bulk_seconds and tx["sent"]==rx["received"]>0 and
             rx["sent"]==tx["received"]==0 and tx["tx_sha256"]==rx["rx_sha256"] and
             rx["tx_sha256"]==tx["rx_sha256"] and tx["tx_end"]=="deadline" and rx["tx_end"]=="inactive" and
             wr["rx_end"]==lr["rx_end"]=="eof" and not (wr["errors"] or lr["errors"])):
      raise RuntimeError(f"{game_mode} bulk exact lease/origin/hash/EOF receipt mismatch")
+    if game_tcp300:
+     bins=rx["rx_bytes_per_second"]
+     if not (bulk_win["tcp_connect_attempt_unix"]>=proof["tcp300_dial_released_windows_unix"] and
+             tx["tx_shutdown_elapsed_s"]>=300 and len(bins)==300 and
+             sum(bins)+rx["rx_after_business_bytes"]==rx["received"] and sum(bins[10:295])==rx["steady_rx_bytes"] and
+             wr["drain_budget_s"]==lr["drain_budget_s"]==120):
+      raise RuntimeError("Game4 TCP300 post-shape dial/window/EOF or RX accounting mismatch")
+     report["game4_tcp300"]={
+       "status":"MEASURED_SINGLE_UNCAPPED_TCP300","direction":bulk_dir,
+       "application_window_s":300,"receiver_window_mbps":sum(bins)*8/(300*1e6),
+       "receiver_window_bytes":sum(bins),"receiver_tail_bytes":rx["rx_after_business_bytes"],
+       "receiver":("linux" if bulk_dir=="up" else "windows"),
+       "receiver_local_max_gap_s":rx["max_full_window_rx_gap_s"],
+       "receiver_local_steady_max_gap_s":rx["max_steady_window_rx_gap_s"],
+       "receiver_local_gaps_ge_200ms":rx["rx_gaps_ge_200ms"]}
+     print("WBD_GAME4_TCP300_DATA "+json.dumps(report["game4_tcp300"],sort_keys=True),flush=True)
     report[game_mode+"_native_"+bulk_dir]={"status":"MEASURED_EXACT","direction":bulk_dir,"streams":1,"rate_mbps":0,
-       "rx_mbps":summarize([rx],30)["rx_mbps"],"steady_window_seconds":[10,25],
+       "rx_mbps":summarize([rx],bulk_seconds)["rx_mbps"],"steady_window_seconds":[10,bulk_seconds-5],
        "server_copy_scope":"WHOLE_ARM_LINUX_REVERSE_NOT_BULK_PAYLOAD" if bulk_dir=="up" else "WHOLE_ARM_INCLUDING_LINUX_BULK",
        "fixture_injected_delay_ms":400 if routed_game else 0,"fixture_injected_loss_pct":routed_game_loss_pct if routed_game else 0,
        "windows":bulk_win,"linux":bulk_linux,

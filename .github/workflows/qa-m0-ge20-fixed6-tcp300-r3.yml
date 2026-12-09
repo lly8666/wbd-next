@@ -1,0 +1,21 @@
+name: M0 GE20 Fixed6 TCP 300s R3
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-ge20-fixed6-tcp300-r3.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  normal:
+    if: ${{ contains(github.event.head_commit.message, '[m0-ge20-fec6-long-triple]') }}
+    uses: ./.github/workflows/qa-m0-dual-rust-tcp-core.yml
+    with:
+      normal_tcp300: true
+  game4:
+    if: ${{ contains(github.event.head_commit.message, '[m0-ge20-fec6-long-triple]') }}
+    uses: ./.github/workflows/qa-m0-win-game2-w1q.yml
+    with:
+      game4_tcp300: true
