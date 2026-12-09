@@ -330,17 +330,26 @@ def run(a,timeout=30):
  p=subprocess.run(wrapped,capture_output=True,text=True,timeout=timeout+25)
  if p.returncode:raise RuntimeError(str(a[:4])+": "+(p.stderr or p.stdout)[-600:])
  return p.stdout.strip()
+iid_loss=int(os.environ.get("WBD_WL_GAME_IID_LOSS") or "0")
+iid_active=bool(iid_loss)
+if iid_active:
+ import m0_wl_game_iid as iid
+ if (iid_loss not in iid.LOSS or mode not in iid.RATE or outer_repair!="on"
+     or os.environ.get("GITHUB_ACTIONS")!="true"):
+  raise RuntimeError("exclusive native Game Fixed6 IID CI scope required")
+ report["game_iid"]={"status":"NOT_MEASURED","iid_loss_pct":iid_loss,"added_rtt_ms":2*iid.DELAY_MS,
+                     "owner_clock":{},"target_app_mbps":iid.RATE[mode]/1e6}
 routed_game2_off=os.environ.get("WBD_WL_GAME2_ROUTED_OFF_GE0")=="1"
 routed_game2_off_up=os.environ.get("WBD_WL_GAME2_ROUTED_OFF_GE0_UP")=="1"
 routed_game2_ge10_mixed_down=os.environ.get("WBD_WL_GAME2_ROUTED_GE10_MIXED_DOWN")=="1"
 routed_game2_ge5_mixed_down=os.environ.get("WBD_WL_GAME2_ROUTED_GE5_MIXED_DOWN")=="1"
-routed_game2=routed_game2_off or routed_game2_ge10_mixed_down or routed_game2_ge5_mixed_down or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"
+routed_game2=(iid_active and mode=="game2-fec") or routed_game2_off or routed_game2_ge10_mixed_down or routed_game2_ge5_mixed_down or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"
 routed_game2_up=os.environ.get("WBD_WL_GAME2_ROUTED_GE20_UP")=="1"
 routed_game4_off=os.environ.get("WBD_WL_GAME4_ROUTED_OFF_GE0")=="1"
 routed_game4_off_up=os.environ.get("WBD_WL_GAME4_ROUTED_OFF_GE0_UP")=="1"
 routed_game4_ge5_mixed_down=os.environ.get("WBD_WL_GAME4_ROUTED_GE5_MIXED_DOWN")=="1"
 routed_game4_ge10_mixed_down=os.environ.get("WBD_WL_GAME4_ROUTED_GE10_MIXED_DOWN")=="1"
-routed_game4=routed_game4_off or routed_game4_ge5_mixed_down or routed_game4_ge10_mixed_down or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"
+routed_game4=(iid_active and mode=="game4-fec") or routed_game4_off or routed_game4_ge5_mixed_down or routed_game4_ge10_mixed_down or os.environ.get("WBD_WL_GAME4_ROUTED_GE20")=="1"
 routed_game4_up=os.environ.get("WBD_WL_GAME4_ROUTED_GE20_UP")=="1"
 routed_off=routed_game2_off or routed_game4_off
 routed_game=routed_game2 or routed_game4
@@ -363,6 +372,10 @@ udp_down_ge20=udp_game2_down_ge20 or udp_game4_down_ge20
 udp_down_offer=int(os.environ.get("WBD_WL_GAME4_UDP_DOWN_OFFER_MBPS","400")) if udp_game4_down_ge20 else 400
 if udp_down_offer not in (50,400):raise RuntimeError("independent downlink UDP expects exactly 50 or 400 Mbps offered")
 udp_routed_ge20=udp_game2_ge20 or udp_game4_ge20 or udp_down_ge20
+if iid_active and (routed_off or routed_game2_up or routed_game4_up or mixed_routed or paired_ge20 or
+                   udp_routed_ge20 or game_repair_off_audit or
+                   any(os.environ.get(flag)=="1" for flag in ("WBD_WL_GAME2_ROUTED_GE20","WBD_WL_GAME4_ROUTED_GE20"))):
+ raise RuntimeError("Game IID scope cannot combine with GE, mixed, OFF, or paired cases")
 if routed_game2_ge5_mixed_down and (routed_off or routed_game4 or routed_game2_up or paired_ge20 or udp_routed_ge20 or
                                    routed_game2_ge10_mixed_down or mixed_game2_ge20 or os.environ.get("WBD_WL_GAME2_ROUTED_GE20")=="1"):
  raise RuntimeError("Game2 GE5 mixed down requires the exclusive routed Fixed6 arm")
@@ -397,6 +410,8 @@ def server_cmd(*a):
 def wsl(*a,timeout=30):return run(server_cmd(*a),timeout)
 def routed_root(action,*a):
  return run([*wsl_base,"python3","-u",unix(root/"tools"/"m0_w3_wsl_l4_path.py"),action,*a])
+def iid_router(action,*a):
+ return json.loads(run([*wsl_base,"python3","-u",unix(root/"tools"/"m0_wl_game_iid.py"),action,*a]))
 def unix(p):
  q=pathlib.Path(p).resolve()
  return "/mnt/"+q.drive[0].lower()+"/"+"/".join(q.relative_to(q.anchor).parts)
@@ -584,16 +599,16 @@ try:
    scope=(not routed_game2 and mode==("game4" if routed_game4_off else "game4-fec") and game4_native_origin_tcp and
           os.environ.get("WBD_M0_ARCH_WIN_GAME")==("w1q-game4-off" if routed_game4_off else "w1q-game4") and
           os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1" and
-          (os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" if (udp_game4_ge20 or udp_down_ge20)
+          (os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" if (iid_active or udp_game4_ge20 or udp_down_ge20)
            else os.environ.get("WBD_WL_GAME4_L4_BULK_DIR")==("up" if (routed_game4_up or routed_game4_off_up) else "down")) and
           os.environ["LINUX_BINARY_SRC"]=="40984f4e7817dea685754cd7d50b6f23fe27f1b8")
   else:
    expected_linux="40984f4e7817dea685754cd7d50b6f23fe27f1b8" if paired_ge20 else "9bab9a8d7e3eee782014d96f795569f03f836235"
    scope=(mode==("game2" if routed_game2_off else "game2-fec") and game2_native_origin_tcp and
-          (not (paired_ge20 or routed_game2_up or mixed_game2 or udp_game2_ge20 or udp_game2_down_ge20) or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q") and
+          (not (iid_active or paired_ge20 or routed_game2_up or mixed_game2 or udp_game2_ge20 or udp_game2_down_ge20) or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q") and
           os.environ.get("WBD_WL_GAME2_LINUX_COPY")=="1" and
           (not routed_game2_off_up or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q-off") and
-          (os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" if (udp_game2_ge20 or udp_game2_down_ge20)
+          (os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" if (iid_active or udp_game2_ge20 or udp_game2_down_ge20)
            else os.environ.get("WBD_WL_GAME2_L4_BULK_DIR")==("up" if (routed_game2_up or routed_game2_off_up) else "down")) and
           os.environ["LINUX_BINARY_SRC"]==expected_linux)
   if not (scope and not timed_rotation and os.environ.get("WBD_WL_V2_SCENARIO","")=="" and
@@ -612,6 +627,7 @@ try:
   peer=routed_topology["endpoint"]
   if peer!=os.environ["WBD_W3_ROUTED_PEER"] or routed_topology["server_interface"]!="wan0":
    raise RuntimeError(f"routed {game_mode} original server path mismatch")
+  if iid_active:report["game_iid"]["cap_ready"]=iid_router("cap",routed_topology["host"])
  else:
   ip=wsl("ip","-4","-o","addr","show","dev","eth0")
   m=re.search(r"\binet (\d+(?:\.\d+){3})/",ip)
@@ -985,6 +1001,7 @@ try:
   # A read-only route probe must NOT add an IPv6 route or WFP rule.
   from m0_plan029_d4_ipv6_route_probe import snapshot as ipv6_route_snapshot
   ipv6_probe_before=ipv6_route_snapshot("pre_original_os_apply")
+ if iid_active:report["game_iid"]["owner_clock"]["launch"]=time.monotonic()
  w=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,
                     text=True,env=client_env)
  game_cold_stage("COLD_CLIENT_SPAWNED")
@@ -1543,6 +1560,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  winlog=(out/"client.log").read_text(errors="replace")
  if "WBD_WINDOWS_OS_APPLIED" not in winlog:raise RuntimeError("Windows public READY lacks native OS Applied")
  report["windows_ready"]="PASS_TRUE_TLS_RUST_WINTUN_NPCAP_OS_WAL"
+ if iid_active:report["game_iid"]["owner_clock"]["ready"]=time.monotonic()
  if native_outer!="legacy1400":
   # Independently validate the numeric receipt emitted by the REAL
   # same-generation Windows N4 owner before READY; no hand-fed inner MTU.
@@ -2188,7 +2206,33 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
   report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if native_game_origin_tcp else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
   bulk_dir=(os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","") if game2_native_origin_tcp else
             os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","") if game4_copy else "")
-  if bulk_dir in ("up","down") or udp_routed_ge20:
+  if iid_active:
+   if bulk_dir or linux_app4!="10.66.0.1":raise RuntimeError("Game IID requires only the original Windows UDP uplink")
+   win_log=(out/"client.log").read_text(errors="replace")
+   server_log=(out/"server.log").read_text(errors="replace")
+   if not ("WBD_WINDOWS_CLIENT_READY" in win_log and "WBD_WINDOWS_OS_APPLIED" in win_log and
+           f"WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode={game_mode} auto_lease=false lease=10.66.0.2/32 " in win_log and
+           f"WBD_M0_ARCH_L4_GAME role=server lanes={lanes} owner_rings=1 tx_business_only=1" in server_log):
+    raise RuntimeError("exact Game IID authenticated READY and Linux COPY ownership required")
+   route_script=("$p=$env:WBD_W3_ROUTED_PEER+'/32'; "
+    "$o=@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Where-Object {$_.DestinationPrefix -eq $p}); "
+    "$i=@(Find-NetRoute -RemoteIPAddress '10.66.0.1' | Where-Object {$_.DestinationPrefix}); "
+    "ConvertTo-Json -InputObject @{outer=@($o | Select-Object InterfaceIndex,NextHop); "
+    "inner=@($i | Select-Object InterfaceAlias,InterfaceIndex)} -Depth 4 -Compress")
+   win_routes=json.loads(run(["powershell.exe","-NoProfile","-NonInteractive","-Command",route_script],timeout=12))
+   outer,=win_routes["outer"];inner,=win_routes["inner"]
+   if (outer["InterfaceIndex"]!=int(os.environ["WBD_PLAN024_NATIVE_VERIFIED_IFINDEX"]) or
+       outer["NextHop"]!=os.environ["WBD_W3_ROUTED_GATEWAY"] or inner["InterfaceAlias"]!="WBDWLMAIN"):
+    raise RuntimeError("Game IID original physical /32 or inner route mismatch")
+   report[game_mode+"_post_ready_routes"]=win_routes
+   rows=re.findall(rf"V4_PUBLIC_GAME_GROUP_LANE_READY role=server lanes={lanes} lane=(\d+) client_port=(\d+) server_port=443 protected_TLS=1 original_Rust_M4=1 grouped_commit=1",server_log)
+   if sorted(x[0] for x in rows)!=[str(i) for i in range(1,lanes+1)] or len({x[1] for x in rows})!=lanes:
+    raise RuntimeError("Game IID authenticated per-lane port 443 tuple evidence missing")
+   game_iid=report["game_iid"]
+   game_iid["authenticated_client_ports"]=dict(rows)
+   iid.run_case(game_iid,root,out,mode,routed_topology["host"],peer,dict(rows),iid_loss,wsl_base,server_cmd,unix,ready,iid_router)
+   report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_AND_MEASURED_IID_UDP_UP_ONLY"
+  elif bulk_dir in ("up","down") or udp_routed_ge20:
    from m0_winxdp_pressure_tcp import summarize
    def clean_link():
     qdisc=json.loads(wsl("tc","-s","-j","qdisc","show","dev","eth0"))
@@ -3555,7 +3599,9 @@ print(json.dumps(result),flush=True)
   from m0_winxdp_game_download import restore_routes
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()
  game_due_first_fault()
+ if iid_active:report["game_iid"]["owner_clock"]["stop"]=time.monotonic()
  stop_windows(w)
+ if iid_active:report["game_iid"]["owner_clock"]["join"]=time.monotonic()
  stop_marker="WBD_WINDOWS_GAME_NATIVE_DISCONNECTED" if is_game else "WBD_WINDOWS_NATIVE_DISCONNECTED_V1"
  if w.returncode!=0 or stop_marker not in (out/"client.log").read_text():
   if is_game:
@@ -4271,6 +4317,16 @@ print(json.dumps(result),flush=True)
      "enabled":expected,"game_lanes":lanes}
   if not (win_ok and linux_ok):
    raise RuntimeError("original Game two-OS Rust outer repair effective mismatch")
+  if iid_active:
+   gi=report["game_iid"]
+   gi["outer_repair"]=report["original_outer_repair_effective"]
+   gi["cap_at_owned_stop"]=iid_router("snapshot")
+   iid.verify_filters(gi["cap_at_owned_stop"],routed_topology["host"])
+   gi["ledgers"]=iid.ledgers(gi,windows,linux,lanes)
+   gi["status"]="MEASURED_GAME_IID"
+   print("WBD_GAME_IID_JOINED "+json.dumps({"target":iid_loss,"mode":mode,
+         "app":{k:gi["app"][k] for k in ("offered_mbps","steady_offered_mbps","sent","received","missing","max_consecutive_missing","late")},
+         "ledgers":gi["ledgers"],"egress":gi["egress"]}),flush=True)
   if game_repair_off_audit:
    report["game_outer_repair_off_audit"]=game_outer_repair_off_receipt(windows,linux,lanes)
    print("WBD_GAME_OUTER_REPAIR_OFF_AUDIT "+json.dumps(report["game_outer_repair_off_audit"]),flush=True)
