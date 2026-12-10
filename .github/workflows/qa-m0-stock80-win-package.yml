@@ -1,0 +1,133 @@
+name: M0 stock Windows package for six severity runs
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-stock80-win-package.yml']
+permissions:
+  contents: read
+jobs:
+  stock-win-package:
+    if: ${{ contains(github.event.head_commit.message, '[m0-stock80-win-package]') }}
+    runs-on: windows-2025
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Bind exact frozen stock product source (Windows)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $source='234bd76f29a7a5b71fef4b319bcf85067b9ac464'
+          git checkout --detach $source
+          if($LASTEXITCODE -ne 0 -or (git rev-parse HEAD).Trim() -ne $source){throw 'frozen stock Windows source checkout mismatch'}
+          "WBD_PARITY_WIRE_SOURCE=$source" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          if(git status --porcelain --untracked-files=no){throw 'frozen stock source is not clean'}
+          Write-Output ('WBD_STOCK80_BUILD_SOURCE='+$source)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: "1.23.12", cache: false}
+      - name: Assemble and compile exact original Go cold client
+        shell: pwsh
+        run: |
+          if($env:WBD_INNER_STALL_SOURCE){$env:GITHUB_SHA=$env:WBD_INNER_STALL_SOURCE}
+          elseif($env:WBD_PARITY_WIRE_SOURCE){$env:GITHUB_SHA=$env:WBD_PARITY_WIRE_SOURCE}
+          elseif($env:WBD_W1Q_FEEDBACK_AB_SOURCE){$env:GITHUB_SHA=$env:WBD_W1Q_FEEDBACK_AB_SOURCE}
+          python tools/prepare_windows_wiring.py
+          if($LASTEXITCODE -ne 0){throw 'original Go assembly failed'}
+          New-Item -ItemType Directory -Force xdp-build | Out-Null
+          Push-Location legacy
+          try{
+            if(!$env:WBD_PARITY_WIRE_SOURCE -and !$env:WBD_W1Q_FEEDBACK_AB_SOURCE){
+              go test -tags wbd_v4_embedded_go -run '^(TestM0WindowsNative(RotationBounds|CanceledTickNeverMasqueradesAsMTUDrift)|TestM0WindowsRustTCPRealIPColdNoDomainOrFakeJournal|TestPlan029GoColdRustThreeModesDnsEqualAllowedNoBackup|TestPlan029BAllOffIgnoresInactiveBusinessCapacity|TestM0PLAN029BGame2Game4ThreeRouteModesColdV4|TestPlan029BThreeGenerationsAdvancedOrdinaryAllNoStaleWriter|TestH2378EmbeddedGeolocationCNAndColdDefault|TestH2378ManualUpdateActualSnapshotAndFailurePreservesOld)$' -count=1 ./cmd/wbd-client
+              if($LASTEXITCODE -ne 0){throw 'Windows rotation bounds unit failed'}
+              go test -tags wbd_v4_embedded_go -run '^TestH2702WindowsGameColdCancelWakesSender$' -count=1 -v ./internal/realityfront
+              if($LASTEXITCODE -ne 0){throw 'cold cancellation regression failed'}
+            }
+            go build -trimpath -tags wbd_v4_embedded_go -o ../xdp-build/wbd-client-embedded.exe ./cmd/wbd-client
+            if($LASTEXITCODE -ne 0){throw 'original Go client build failed'}
+          }finally{Pop-Location}
+          $goSource=if($env:WBD_INNER_STALL_SOURCE){$env:WBD_INNER_STALL_SOURCE}else{$env:GITHUB_SHA}
+          [ordered]@{source_sha=$goSource;exe=(Get-FileHash xdp-build/wbd-client-embedded.exe).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/timer-go-manifest.json
+      - name: H1394 pin official ISA-L Win64 static prerequisite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          choco install nasm -y --no-progress
+          if($LASTEXITCODE -ne 0){throw 'native ISA-L NASM prerequisite failed'}
+          $nasm=@('C:\Program Files\NASM','C:\ProgramData\chocolatey\bin') |
+            Where-Object {Test-Path (Join-Path $_ 'nasm.exe')} | Select-Object -First 1
+          if(-not $nasm){throw 'ISA-L NASM missing after install'}
+          Add-Content -Path $env:GITHUB_PATH -Value $nasm
+          git clone --quiet https://github.com/intel/isa-l.git isa-l
+          if($LASTEXITCODE -ne 0){throw 'official ISA-L clone failed'}
+          git -C isa-l checkout --quiet c387163fcbca62701d646149564c550c78a4f985
+          if((git -C isa-l rev-parse HEAD).Trim() -ne 'c387163fcbca62701d646149564c550c78a4f985'){throw 'official pinned ISA-L source mismatch'}
+      - name: H1394 build official static ISA-L for real MSVC release DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          # The actual Windows native runner can have a different VS edition/year.
+          # Require the installed x64 MSVC tools, not a hard-coded Enterprise path.
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if(-not (Test-Path -LiteralPath $vswhere)){throw 'VS installer vswhere missing: cannot build pinned native ISA-L'}
+          $vsroot=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
+            Select-Object -First 1
+          if([string]::IsNullOrWhiteSpace($vsroot)){throw 'No installed native MSVC x64 toolchain'}
+          $vcvars=Join-Path $vsroot 'VC\Auxiliary\Build\vcvars64.bat'
+          if(-not (Test-Path -LiteralPath $vcvars)){throw 'Installed MSVC lacks vcvars64.bat'}
+          $nativeBuild='call "'+$vcvars+'" && where nmake && cd isa-l && nmake /f Makefile.nmake'
+          & cmd.exe /d /s /c $nativeBuild
+          if($LASTEXITCODE -ne 0){throw 'Native ISA-L MSVC static build failed'}
+          Write-Output 'H1396_WIN_NATIVE_ISAL_VSWHERE_MSVC_BUILD_PASS'
+      - name: Build current release WinXDP DLL with native ISA-L
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'Rust toolchain'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if($LASTEXITCODE -ne 0){throw 'official XDP SDK unavailable'}
+          $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          $archive=Get-ChildItem isa-l -Recurse -Filter isa-l_static.lib -File | Select-Object -First 1
+          if(-not $archive){throw 'ISA-L archive missing'}
+          $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
+          $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          New-Item -ItemType Directory -Force xdp-build | Out-Null
+          $env:WBD_XDP_PRESSURE_LAB='0'
+          if($env:WBD_PARITY_WIRE_SOURCE){
+            if((git rev-parse HEAD).Trim() -ne $env:WBD_PARITY_WIRE_SOURCE){throw 'parity smoke build checked out wrong source'}
+            $env:GITHUB_SHA=$env:WBD_PARITY_WIRE_SOURCE
+            $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
+          }
+          cmd.exe /d /s /c $cmd
+          if($LASTEXITCODE -ne 0){throw 'native ISA-L A/B build failed'}
+          [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
+      - name: Verify stock source and record exact binary fingerprints
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $source='234bd76f29a7a5b71fef4b319bcf85067b9ac464'
+          $e=Get-Content xdp-build/timer-go-manifest.json -Raw | ConvertFrom-Json
+          $d=Get-Content xdp-build/current-dll-manifest.json -Raw | ConvertFrom-Json
+          if($e.source_sha -ne $source -or $d.source_sha -ne $source -or $d.lab -ne $false -or (git rev-parse HEAD).Trim() -ne $source){throw 'stock manifests do not prove exact frozen source/features'}
+          if(@(Get-ChildItem xdp-build -File).Count -ne 4){throw 'unexpected entries in stock package'}
+          $exe=(Get-FileHash xdp-build/wbd-client-embedded.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $dll=(Get-FileHash xdp-build/wbd_engine.dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($e.exe -ne $exe -or $d.dll -ne $dll){throw 'stock manifest differs from actual file'}
+          $expected_exe='c613fc0eb38a846f7f71b54d6dfb87688c4625176cdd403a4cab73d108695a0f'
+          $expected_dll='d78efe40c8af854d8bc0168548f7b055ff33ef09406e3652c3653f2432aa5f57'
+          $exe_match=$exe -eq $expected_exe
+          $dll_match=$dll -eq $expected_dll
+          Write-Output "WBD_STOCK80_WIN_PACKAGE source=$source exe=$exe dll=$dll exe_identical=$exe_match dll_identical=$dll_match"
+          if(-not ($exe_match -and $dll_match)){
+            Write-Output '::warning::Exact stock source rebuilt but binary fingerprints differ; measurement must not silently substitute this package.'
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: m0-stock-win234bd76-severity-only, path: 'xdp-build/', if-no-files-found: error, retention-days: 1}
