@@ -57,8 +57,8 @@ def prepare():
     (pathlib.Path(os.environ["RUNNER_TEMP"])/"inner-stall-source.json").write_text(json.dumps(receipt)+"\n",encoding="utf-8")
     export_env({"WBD_INNER_STALL_SOURCE":source,"WBD_M0_ROUTE4_BUILD":"1"})
     print("WBD_ROUTE4_BUILD "+json.dumps(receipt))
-def verify():
-    fixture=os.environ["GITHUB_SHA"]
+def verify(reused_fixture=None):
+    fixture=reused_fixture or os.environ["GITHUB_SHA"]
     _,digest=unlocks(fixture)
     with tarfile.open("linux-quality-candidate/bundle.tar","r:") as f:
         def j(name):
@@ -81,8 +81,54 @@ def verify():
     joined={"windows":w,"linux":l,"note":"same frozen bases; separate diagnostic binaries, not baseline hashes"}
     p=pathlib.Path("h2442-out");p.mkdir(exist_ok=True)
     (p/"inner-stall-build-identity.json").write_text(json.dumps(joined)+"\n",encoding="utf-8")
-    export_env({"EXPECTED_LINUX_SHA":l["source_sha"],"EXPECTED_PRODUCT_SHA":w["source_sha"],"FROZEN_WIN_RUN":os.environ["GITHUB_RUN_ID"]})
+    export_env({"EXPECTED_LINUX_SHA":l["source_sha"],"EXPECTED_PRODUCT_SHA":w["source_sha"],"FROZEN_WIN_RUN":"48481608186" if reused_fixture else os.environ["GITHUB_RUN_ID"]})
     print("WBD_ROUTE4_PAIR "+json.dumps(joined))
+def verify_tail_packages():
+    verify("a9675757630f32df76c2f7ed321ed72f65944791")
+
+def precise_windows_clock_ns():
+    import ctypes
+    ticks=ctypes.c_uint64()
+    ctypes.windll.kernel32.GetSystemTimePreciseAsFileTime(ctypes.byref(ticks))
+    return (ticks.value-116444736000000000)*100
+
+class WslClock:
+    """One owned persistent command; never launch WSL anew per clock edge."""
+    def __init__(self,script):
+        import queue,threading
+        self.queue=queue.Queue()
+        self.serial=0
+        self.proc=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--exec","python3","-u",script,"clock"],
+                                   stdin=subprocess.PIPE,stdout=subprocess.PIPE,encoding="ascii")
+        def relay():
+            for line in self.proc.stdout:self.queue.put(line.rstrip("\n"))
+        threading.Thread(target=relay,name="owned-clock-read",daemon=True).start()
+        try:assert self.queue.get(timeout=8)=="CLOCK_READY","no persistent WSL clock READY"
+        except Exception:
+            self.close()
+            raise
+    def sample(self):
+        self.serial+=1
+        m0=time.perf_counter_ns()
+        w0=precise_windows_clock_ns()
+        self.proc.stdin.write(str(self.serial)+"\n");self.proc.stdin.flush()
+        q=self.queue.get(timeout=2)
+        w1=precise_windows_clock_ns()
+        m1=time.perf_counter_ns()
+        seq,guest=map(int,q.split())
+        assert seq==self.serial and 0<=w1-w0<=250_000_000,"no exact <=250ms clock response"
+        assert abs((w1-w0)-(m1-m0))<=10_000_000,"Windows precise clock offset changed during clock response"
+        return [guest-w1,guest-w0]
+    def close(self):
+        self.proc.stdin.close()
+        try:self.proc.wait(2)
+        except subprocess.TimeoutExpired:
+            self.proc.terminate();self.proc.wait(3)
+def clock_echo():
+    print("CLOCK_READY",flush=True)
+    for line in sys.stdin:
+        assert re.fullmatch("[0-9]{1,3}",line.strip())
+        print(line.strip(),time.time_ns(),flush=True)
 def auth_rows(log,role,host,with_fec=False):
     pattern=re.compile(r"WBD_ROUTE4_EVT role=([a-z]+) seq=(\d+) len=(\d+) inner_seq=(\d+) inner_len=(\d+) pn=(\d+) outcome=(\d+)")
     stop_pat=re.compile(r"WBD_ROUTE4_STOP role=([a-z]+) host=([.0-9]+) retained=(\d+) overflow=(\d+) invalid=(\d+) unresolved=(\d+)(?: fec_recovered=(\d+) fec_decoder_rejects=(\d+))?")
@@ -232,11 +278,17 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
         assert 16<=row["netem_observed_drop_pct"][dev]<=24
     assert row["peer_drain"]["receipt_present"],"not a real application drain"
     duration=tx["window_seconds"]
-    timed=duration==180
+    natural_end=duration==52
+    timed=duration in (52,180)
     window=row.get("witness_app_window_s",[4,16])
-    assert duration==rx["window_seconds"] and duration in (18,180)
+    assert duration==rx["window_seconds"] and duration in (18,52,180)
     assert tx["pressure_window_s"]==rx["pressure_window_s"]==window
     assert (window[0] in (40,60,80,105,130) and window[1]-window[0]==12) if timed else window==[4,16]
+    if natural_end:
+        assert window==[40,52] and leaf["natural_end"] and row["witness_quiet_tail"]["quiet"]
+        [a,z]=row["witness_quiet_tail"]["reads"]
+        assert z["wall_unix"]-a["wall_unix"]>=.20 and z["counts"]==a["counts"]
+        assert rx["rx_end"]==tx["rx_end"]=="eof" and tx["sent"]==rx["received"] and tx["tx_sha256"]==rx["rx_sha256"]
     anchors=row["witness_clock_offsets"]
     assert len(anchors)==2 and all(0<=z-a<=250_000_000 for a,z in anchors)
     # Measured control round-trip bounds plus the fixture clock-tolerance pads,
@@ -262,7 +314,11 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
         assert abs(plan["app_anchor_us"]-rx["witness_clock_ns"][1]//1000)<=20_000
         assert plan["win_us"]==[plan["app_anchor_us"]+(window[0]-2)*1_000_000,plan["app_anchor_us"]+(window[1]+2)*1_000_000]
         assert leaf["timed_plan"][:3]==[token,*[v*1000 for v in plan["guest_us"]]]
-        assert c0>=plan["guest_us"][0]*1000 and abs(c3-plan["guest_us"][1]*1000)<100_000_000
+        assert c0>=plan["guest_us"][0]*1000
+        if natural_end:
+            assert c3-c0<=24_100_000_000
+            assert c3>=round(row["witness_quiet_tail"]["reads"][-1]["wall_unix"]*1e9)
+        else:assert abs(c3-plan["guest_us"][1]*1000)<100_000_000
     for role,log,p in (("windows",win_log,win),("linux",linux_log,linux)):
         [m]=re.findall(rf"^WBD_ROUTE4_WITNESS_CLOCK role={role} start_us=(\d+) stop_us=(\d+) wall_error_us=(\d+) emissions=(\d+)$",log,re.M)
         begin,end,err,em=map(int,m)
@@ -372,4 +428,4 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
                 "actual_arm_windows_us":actual_windows["windows"],"rto_counts":rto_counts["linux"]} if timed else {})}
 
 if __name__=="__main__":
-    {"prepare":prepare,"verify":verify}[sys.argv[1]]()
+    {"prepare":prepare,"verify":verify,"verify-tail-packages":verify_tail_packages,"clock":clock_echo}[sys.argv[1]]()

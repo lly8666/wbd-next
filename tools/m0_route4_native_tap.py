@@ -80,8 +80,9 @@ def wait_at(target,wall,mono):
     assert abs(time.time_ns()-target)<100_000_000,"capture clock did not stay aligned"
 
 def collect(dst,out,mode=""):
-    witness=mode in ("witness80","witness180")
-    timed=mode=="witness180"
+    natural_end=mode=="witness52-tail"
+    witness=mode in ("witness80","witness180","witness52-tail")
+    timed=mode in ("witness180","witness52-tail")
     timed_plan=None
     assert ipaddress.IPv4Address(dst).is_private and not ipaddress.IPv4Address(dst).is_loopback
     packages=subprocess.check_output(["dpkg-query","-W","-f=${binary:Package}\\t${Version}\\n","tcpdump","libpcap0.8t64"],text=True,timeout=5)
@@ -118,13 +119,20 @@ def collect(dst,out,mode=""):
             if timed:
                 assert start<a+1_000_000_000,"both tap sockets not listening close to the plan"
                 print(json.dumps({"status":"TIMED_LISTENING","token":token,"guest_ns":start}),flush=True)
-                wait_at(b,arm_wall,arm_mono)
+                if natural_end:
+                    # Bound extent by the owned arm and CAP, but close only
+                    # after real EOF + a matching quiet, empty qdisc receipt.
+                    hard=arm_mono+a-arm_wall+24_000_000_000
+                    rem=max(0,(hard-time.monotonic_ns())/1e9)
+                    assert select.select([0],[],[],rem)[0],"no complete natural EOF observation"
+                    assert sys.stdin.buffer.readline()==b"stop\n","natural-end capture aborted"
+                else:wait_at(b,arm_wall,arm_mono)
             else:
                 print(json.dumps({"status":"READY","capture":"pinned libpcap","cap":CAP,"snap":54,"kernel":os.uname().release}),flush=True)
                 if not select.select([0],[],[],65 if witness else 50)[0] or sys.stdin.buffer.readline().strip()!=b"stop":
                     raise RuntimeError("no authorized owned pressure Stop")
             stop=time.time_ns()
-            if not timed:time.sleep(.65)
+            if not timed or natural_end:time.sleep(.35 if natural_end else .65)
             deadline=time.monotonic()+7;stats=[]
             for p,log in ps:
                 assert p.poll() is None,"capture exhausted or exited before Stop"
@@ -155,7 +163,7 @@ def collect(dst,out,mode=""):
                 if p.poll() is None:p.kill();p.wait(3)
     print(json.dumps({"status":("ROUTE_TWO_TAP_WITNESS" if witness else "ROUTE_TWO_TAP_POSITIVE") if ok else "ROUTE_TWO_TAP_INCOMPLETE",
        **({"clock_ns":[start,lo,hi,stop],"union_row_width":UNION.size} if witness else {}),
-       **({"timed_plan":timed_plan} if timed else {}),
+       **({"timed_plan":timed_plan,"natural_end":natural_end} if timed else {}),
       "scope":"one owned 80M GE20 short witness, header snap54" if witness else "12s owned 100M GE0 pressure only, header snap54","kernel":os.uname().release,
       "tuple":["10.248.82.2",443,dst,41031],"pkttypes":[0,4],"pcap_stats":stats,
       "packets_and_drops":[[x,z] for x,y,z in stats],"data_rows":[n0-ack0,n1-ack1],
@@ -164,5 +172,5 @@ def collect(dst,out,mode=""):
     return 0 if ok else 2
 
 if __name__=="__main__":
-    assert sys.argv[3:] in ([],["witness80"],["witness180"])
+    assert sys.argv[3:] in ([],["witness80"],["witness180"],["witness52-tail"])
     sys.exit(collect(sys.argv[1],sys.argv[2],sys.argv[3] if len(sys.argv)==4 else ""))

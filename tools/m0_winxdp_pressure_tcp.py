@@ -8,14 +8,14 @@ def pressure_next_due(previous,n,rate,accepted):
     return max(previous+n/(rate*125000),accepted)
 
 def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False):
-    witness=pressure in ("witness80","witness180")
-    if pressure not in (False,True,"witness80","witness180"):raise ValueError("unknown bounded window")
-    if pressure=="witness180":
+    witness=pressure in ("witness80","witness180","witness52")
+    if pressure not in (False,True,"witness80","witness180","witness52"):raise ValueError("unknown bounded window")
+    if pressure in ("witness180","witness52"):
         start_offset=int(os.environ["WBD_W3_WITNESS_OFFSET"])
         assert start_offset in (40,60,80,105,130)
         window=(start_offset,start_offset+12)
     else:window=(4,16) if witness else (2,10)
-    if pressure and ((seconds,rate)!=((180 if pressure=="witness180" else 18,80) if witness else (12,100)) or send==receive or long_tcp):
+    if pressure and ((seconds,rate)!=((180 if pressure=="witness180" else 52 if pressure=="witness52" else 18,80) if witness else (12,100)) or send==receive or long_tcp):
         raise ValueError("not the exact scoped short pressure flow")
     drain_seconds=120 if long_tcp else DRAIN_SECONDS
     if paced_up100 and not paired_cpu100 and (not long_tcp or rate!=100 or ((send,receive)!=(True,False) if windows else (send,receive)!=(False,True))):
