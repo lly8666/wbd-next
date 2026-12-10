@@ -1,0 +1,687 @@
+diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
+--- a/crates/wbd-engine/src/v4_embedded_go.rs
++++ b/crates/wbd-engine/src/v4_embedded_go.rs
+@@ -4575,7 +4575,7 @@
+ pub(crate) struct NativeTcpRun{
+     pub(crate) owner:NativeTcpOwner,
+     pub(crate) ingress:Receiver<OriginalTunIngress>,
+-    pub(crate) output:VecDeque<Vec<u8>>,
++    pub(crate) output:VecDeque<(Vec<u8>,Option<M0SparseRetry>)>,
+     pub(crate) ready:NativeTcpOutput,
+     pub(crate) wakeup:Option<OriginalTunIngress>,
+     pub(crate) deferred:Option<SharedTunPacket>,
+@@ -6646,7 +6646,12 @@
+     backpressure:bool,failed:bool,invalidate_route:bool,
+ }
+ #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
++type M0SparseRetry=Box<crate::v4_rust_tcp::route4::retry::Ticket>;
++#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
++type M0TcpLoan=(crate::memory::UniqueBuffer,usize,Option<M0SparseRetry>);
++#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+ pub(crate) struct NativeM4Clock{
++    sparse_retry:Option<M0SparseRetry>,
+     route4_ts:Option<(u32,u32)>,
+     pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,edt:Option<Instant>,edt_group_pos:u8,
+ }
+@@ -6654,8 +6659,25 @@
+ impl NativeM4Clock{
+     pub(crate) fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
+         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0||20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
+-        Some(Self{route4_ts:if crate::v4_rust_tcp::route4::witness(){crate::v4_rust_tcp::route4::inner_ts(ip)}else{None},header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,edt:None,edt_group_pos:0})
++        Some(Self{sparse_retry:None,route4_ts:if crate::v4_rust_tcp::route4::witness()&&!crate::v4_rust_tcp::route4::retry::enabled(){crate::v4_rust_tcp::route4::inner_ts(ip)}else{None},header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,edt:None,edt_group_pos:0})
+     }
++    fn bind_sparse(&mut self,retry:Option<M0SparseRetry>,origin:Option<wbd_types::buffer_contract::BufferOrigin>,ip:&[u8]){
++        self.sparse_retry=retry.filter(|t|{
++            let valid=origin.is_some()&&t.origin==origin&&t.same_inner(ip);
++            if !valid{crate::v4_rust_tcp::route4::retry::invalid();}
++            valid
++        });
++    }
++    fn settle_sparse(&mut self,generation:u32,ready:&[crate::memory::FrozenRecord],
++        copied:usize,exact_l4_fixed:bool,times:(u64,u64))->Option<u64>{
++        let t=self.sparse_retry.take()?;
++        let pn=t.fixed_source_pn.filter(|p|exact_l4_fixed&&self.copied
++            &&self.pn.is_some_and(|known|known.0==*p)
++            &&ready.iter().take(copied).filter(|rec|rec.metadata().pn.0==*p).count()==1);
++        if self.copied&&pn.is_none(){crate::v4_rust_tcp::route4::retry::invalid();}
++        crate::v4_rust_tcp::route4::retry::settled(*t,generation,pn,times);
++        pn
++    }
+     // A Game logical source can have multiple independent physical PNs.
+     // First successful actual copy wins; an all-failed attempt still starts
+     // inner recovery. No later copy advances the same TCP attempt.
+@@ -6672,6 +6694,114 @@
+         if !self.copied{self.edt=None;self.edt_group_pos=0;}
+     }
+ }
++#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
++fn m0_rto_copy_m1(frame:&[u8],slab:&mut crate::memory::UniqueBuffer){
++    slab.writable()[14..14+frame.len()].copy_from_slice(frame);
++}
++#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
++fn m0_rto_bind_m1(slab:&crate::memory::UniqueBuffer,retry:Option<M0SparseRetry>)->Option<M0SparseRetry>{
++    retry.map(|mut t|{t.origin=Some(slab.origin());t})
++}
++
++
++#[cfg(all(test,target_os="linux",target_arch="x86_64",target_env="gnu"))]
++#[test]
++#[ignore = "isolated native Linux/veth AF_XDP COPY sparse observer calibration"]
++fn m0_linux_rto_sparse_copy_prefix(){
++    use crate::v4_rust_tcp::{m0_owned_retry_pair,route4::{self,retry}};
++    use wbd_types::{LaneKey,RecordPn,SeqOffset,TunnelKey};
++    use wbd_types::buffer_contract::FrozenMetadata;
++    assert!(retry::enabled());
++    let path="m0retry0";
++    let ifindex=std::fs::read_to_string("/sys/class/net/m0retry0/ifindex").unwrap().trim().parse::<u32>().unwrap();
++    let outer=Ipv4Tuple{src_ip:&[192,0,2,1],dst_ip:&[192,0,2,2],src_port:443,dst_port:41031};
++    let presentation=Presentation{ack32:1,advertised_window:65535,ip_id:1,persona:PacketPersona::Legacy};
++    let carrier=ScopedRawIpv4Tx::open(path,ifindex,1).expect("isolated normal L4");
++    assert!(carrier.route4_xsk_bound());
++    let all_credit=||{
++        let end=Instant::now()+Duration::from_secs(3);
++        loop{
++            if carrier.xsk_owner_credit().expect("not raw fallback").0==16{return}
++            assert!(Instant::now()<end,"actual L4 descriptors and UMEM must return");
++            std::thread::yield_now();
++        }
++    };
++    all_credit();
++    for actual in [15usize,16usize]{
++        let (frames,mark)=retry::timer(true,||{
++            let (old,rto)=m0_owned_retry_pair();
++            let control=old.clone();
++            let mut packets:Vec<_>=(0..17).map(|_|control.clone()).collect();
++            packets[14]=old;packets[actual]=rto;
++            let mut frames=Vec::new();
++            for tcp in packets{retry::append_test(tcp,&mut frames)?;}
++            Ok(frames)
++        }).unwrap();
++        assert_eq!(mark.as_ref().map(|(i,_)|*i),Some(actual));
++        let mut fifo=VecDeque::new();
++        retry::enqueue(&mut fifo,frames,mark);
++        assert!(fifo[14].1.is_none(),"old same-head/TCP-timestamp frame matched");
++        assert_eq!(fifo.iter().filter(|(_,tag)|tag.is_some()).count(),1);
++        let mut arena=Arena::new(11,32,2048,32,1_000_000).unwrap();
++        let mut records=Vec::with_capacity(17);
++        let mut clocks=Vec::with_capacity(17);
++        let now=Instant::now();
++        for (i,(frame,tag)) in fifo.into_iter().enumerate(){
++            let mut slab=arena.allocate().unwrap();
++            m0_rto_copy_m1(&frame,&mut slab);
++            let mut tag=m0_rto_bind_m1(&slab,tag);
++            let origin=tag.as_ref().map(|_|slab.origin());
++            let n=frame.len();
++            let mut receipt=NativeM4Clock::from_inner(&slab.writable()[14..14+n],now).unwrap();
++            // Test-only PN assigned to a synthetic frozen record; the
++            // business Fixed kind2 sealing path is compiled, not run here.
++            let pn=RecordPn(100+i as u64);
++            if let Some(t)=tag.as_mut(){t.fixed_source_pn=Some(pn.0);}
++            receipt.bind_sparse(tag,origin,&slab.writable()[14..14+n]);
++            assert_eq!(receipt.sparse_retry.is_some(),i==actual);
++            receipt.pn=Some(pn);
++            let meta=FrozenMetadata{lane:LaneKey{tunnel:TunnelKey{slot:1,generation:1},slot:1,generation:1},
++                pn,seq:SeqOffset(1024+(i as u64)*512),carrier_snapshot:1};
++            let frozen=slab.freeze(14..14+n,meta).unwrap();
++            records.push(frozen);clocks.push(receipt);
++        }
++        let before=route4::stamp();
++        let report=carrier.send_fec_multimsg_at(1,&records,outer,&[presentation;17],None);
++        let after=route4::stamp();
++        let prefix=report.outcome.accepted_prefix;
++        assert_eq!(prefix,16,"real ring report: {:?}",report.outcome);
++        assert!(report.outcome.uncertain_index.is_none());
++        let ready:Vec<_>=records.iter().map(|r|(r.metadata().pn,r.bytes().len() as u64)).collect();
++        let mut credited=Vec::new();
++        for (i,r) in clocks.iter_mut().enumerate(){
++            r.settle(&ready,prefix,Instant::now());
++            assert_eq!(r.copied,i<prefix);
++            if let Some(pn)=r.settle_sparse(1,&records,prefix,carrier.route4_xsk_bound(),(before,after)){
++                credited.push(pn);
++            }
++        }
++        let expected=if actual==15{vec![115]}else{Vec::new()};
++        assert_eq!(credited,expected);
++        all_credit();
++        println!("M0_RTO_SPARSE_CAL actual_timer=1 exact_wrap=1 exact_owned_queue=1 m1_origin=1 synthetic_record_pn=1 real_prefix={prefix} old_credit=0 retry_index={actual} credited={} drained=1",credited.len());
++    }
++    assert_eq!(carrier.stop_until(Instant::now()+Duration::from_secs(3)),
++        wbd_platform::r1::StopResult::Drained);
++    drop(carrier);
++    route4::finish("linux");
++    let p=std::path::PathBuf::from(std::env::var_os("WBD_M0_ROUTE4_BIN").unwrap()).with_extension("retry.bin");
++    let bytes=std::fs::read(&p).unwrap();
++    std::fs::remove_file(&p).unwrap();
++    assert_eq!(&bytes[..4],b"R4S1");
++    assert_eq!(bytes.len(),8+2*60);
++    assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()),2);
++    let rows:Vec<_>=bytes[8..].chunks_exact(60).collect();
++    let u64at=|r:&[u8],at:usize|u64::from_le_bytes(r[at..at+8].try_into().unwrap());
++    assert_eq!((u64at(rows[0],0),u64at(rows[0],8),rows[0][54]),(1,115,1));
++    assert_eq!((u64at(rows[1],0),u64at(rows[1],8),rows[1][54]),(2,0,0));
++    assert!(rows.iter().all(|r|u64at(r,16)<=u64at(r,24)&&u64at(r,24)<=u64at(r,32)));
++}
++
+ #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+ #[test]
+ fn native_m4_clock_only_counts_actual_copied_prefix(){
+@@ -7149,7 +7279,7 @@
+ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
+     stop:&AtomicBool,ifindex:u32,ifname:&str,tx_storage:&mut Vec<TxDispatch>,
+     dedicated_ingress:bool,
+-    pending:&mut Vec<(crate::memory::UniqueBuffer,usize)>,
++    pending:&mut Vec<M0TcpLoan>,
+     prefetched:&mut Vec<crate::memory::UniqueBuffer>,
+     ready_records:&mut Vec<crate::memory::FrozenRecord>,
+     presentations:&mut Vec<Presentation>,
+@@ -7317,7 +7447,7 @@
+                         // kernel TUN consumption. No post-read slot failure.
+                         reserved.writable()[14..14+len]
+                             .copy_from_slice(&jumbo_read[..len]);
+-                        pending.push((reserved,len));
++                        pending.push((reserved,len,None));
+                         #[cfg(feature="fec2_product_record")]
+                         if fec_ingress_on{
+                             ingress.fec_m1_ingress[1].fetch_add(1,Ordering::Relaxed);
+@@ -7463,10 +7593,13 @@
+         // Apply the same existing FEC source budget at the actual seal turn;
+         // excess unsealed loans stay in the original pending FIFO.
+         let turn_sources=pending.len().min(read_cap);
+-        for (_source_index,(mut slab,n)) in pending.drain(..turn_sources).enumerate(){
++        for (_source_index,(mut slab,n,retry)) in pending.drain(..turn_sources).enumerate(){
+             if stop.load(Ordering::Acquire){failed=true;break}
++            let origin=retry.as_ref().map(|_|slab.origin());
+             let native_receipt=if native_m4_clock{
+-                NativeM4Clock::from_inner(&slab.writable()[14..14+n],started).map(|r|{
++                let inner=&slab.writable()[14..14+n];
++                NativeM4Clock::from_inner(inner,started).map(|mut r|{
++                    r.bind_sparse(retry,origin,inner);
+                     let i=native_clock_receipts.len();native_clock_receipts.push(r);i
+                 })
+             }else{None};
+@@ -7489,12 +7622,17 @@
+                 if n>budget.record_payload_mtu.saturating_sub(14){
+                     e.counters.fec_m1_stage[4].fetch_add(1,Ordering::Relaxed);
+                 }
++                let prior_sources=e.fec2_staged_pns.len();
+                 match original_fixed_stage_source(e,slab,n,budget,loop_now()){
+                     Ok(true)=>{
+                         if let Some(i)=native_receipt {
+                             // The synchronous source callback just staged one kind2 PN.
+                             if let Some(&(pn,2,_))=e.fec2_staged_pns.last(){
+                                 native_clock_receipts[i].pn=Some(wbd_types::RecordPn(pn));
++                                if let Some(t)=native_clock_receipts[i].sparse_retry.as_mut(){
++                                    if e.fec2_staged_pns.len()==prior_sources+1{t.fixed_source_pn=Some(pn);}
++                                    else{crate::v4_rust_tcp::route4::retry::invalid();}
++                                }
+                             }
+                         }
+                         accepted+=1;
+@@ -7753,8 +7891,11 @@
+         plan_native_edt(owner,native_clock_receipts,actual_firstsend,base,mono,native_edt_mode)
+     }else{None};
+     let m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
+-    let witness_before=(m4_submit_at.is_some()&&crate::v4_rust_tcp::route4::witness())
++    let sparse=crate::v4_rust_tcp::route4::retry::enabled();
++    let witness_before=(!sparse&&m4_submit_at.is_some()&&crate::v4_rust_tcp::route4::witness())
+         .then(crate::v4_rust_tcp::route4::stamp);
++    let sparse_before=(sparse&&native_clock_receipts.iter().any(|r|r.sparse_retry.is_some()))
++        .then(crate::v4_rust_tcp::route4::stamp);
+     let report=if stop.load(Ordering::Acquire)||admitted==0{None}else{
+         let tuple=if server_side{Ipv4Tuple{
+             src_ip:&flow.server_ip,dst_ip:&flow.client_ip,
+@@ -7770,11 +7911,18 @@
+             raw.send_kernel_multimsg_at(generation,ready_records.as_slice(),tuple,presentations.as_slice(),times)
+         })
+     };
++    let sparse_submit=sparse_before.map(|a|(a,crate::v4_rust_tcp::route4::stamp()));
+     let witness_window=witness_before.map(|a|(a,crate::v4_rust_tcp::route4::stamp()));
+     if let Some(at)=m4_submit_at{
+         let copied=report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted));
+         for receipt in native_clock_receipts.iter_mut(){receipt.settle(actual_firstsend,copied,at);}
+-        if crate::v4_rust_tcp::route4::mode_matches(fec_scope)&&server_side&&
++        if let Some(times)=sparse_submit{
++            for r in native_clock_receipts.iter_mut().filter(|r|r.sparse_retry.is_some()){
++                let _=r.settle_sparse(generation,ready_records,copied,
++                    fec_scope&&server_side&&raw.route4_xsk_bound(),times);
++            }
++        }
++        if !sparse&&crate::v4_rust_tcp::route4::mode_matches(fec_scope)&&server_side&&
+             witness_window.map_or(true,|(a,b)|crate::v4_rust_tcp::route4::active_at(a)&&crate::v4_rust_tcp::route4::active_at(b)){
+             for receipt in native_clock_receipts.iter().filter(|x|x.copied){
+                 let Some(inner)=crate::v4_rust_tcp::route4::inner(&receipt.header,receipt.len)else{continue};
+@@ -8986,7 +9134,7 @@
+             #[cfg(feature="fec2_product_record")]
+             let mut socket_snapshot_errors=0u64;
+             let mut tx_storage=Vec::<TxDispatch>::with_capacity(32);
+-            let mut tx_pending=Vec::<(crate::memory::UniqueBuffer,usize)>::with_capacity(32);
++            let mut tx_pending=Vec::<M0TcpLoan>::with_capacity(32);
+             let mut tx_prefetched=Vec::<crate::memory::UniqueBuffer>::with_capacity(8);
+             let mut tx_records=Vec::<crate::memory::FrozenRecord>::with_capacity(32);
+             let mut tx_presentations=Vec::<Presentation>::with_capacity(32);
+@@ -9014,7 +9162,7 @@
+             let mut active_jumbo=None::<PendingOriginalJumbo>;
+             let mut deferred_shared=None::<SharedTunPacket>;
+             let mut wakeup_shared=None::<OriginalTunIngress>;
+-            let mut tcp_out=VecDeque::<Vec<u8>>::new();
++            let mut tcp_out=VecDeque::<(Vec<u8>,Option<M0SparseRetry>)>::new();
+             let native_round_robin=dual_tcp&&std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0"));
+             let fair_native_turn=native_round_robin&&if tx_server_side{
+                 std::env::var_os("WBD_M0_NATIVE_INGRESS_FIRST").as_deref()!=Some(std::ffi::OsStr::new("0"))
+@@ -9047,7 +9195,7 @@
+             let mut local_ready_joins=0u64;let mut local_ready_flushes=0u64;let mut local_ready_segments=0u64;
+             // Actual local TCP replies use the existing generation TUN writer;
+             // middle segments use the original M1 slab / M3 / RAW sender.
+-            let mut publish_tcp=|owner:&mut NativeTcpOwner,mut out:NativeTcpOutput,pending:&mut VecDeque<Vec<u8>>,held:&mut Vec<Vec<u8>>,group:Option<[u8;12]>|{
++            let mut publish_tcp=|owner:&mut NativeTcpOwner,mut out:NativeTcpOutput,pending:&mut VecDeque<(Vec<u8>,Option<M0SparseRetry>)>,held:&mut Vec<Vec<u8>>,group:Option<[u8;12]>|{
+                 if out.local.is_empty()&&out.tunnel.is_empty()&&held.is_empty(){return}
+                 publish_calls+=1;
+                 local_batch_max=local_batch_max.max(out.local.len());
+@@ -9083,7 +9231,7 @@
+                         write_local(held);held.clear();
+                     }
+                 }else{write_local(&out.local);}
+-                pending.extend(out.tunnel);
++                crate::v4_rust_tcp::route4::retry::enqueue(pending,out.tunnel,out.route4_retry.take());
+                 pending_peak=pending_peak.max(pending.len());
+             };
+             'native_tx: while !stop_tx.load(Ordering::Acquire){
+@@ -9104,14 +9252,16 @@
+                         // Only unsealed local M1 loans are carried over; frozen
+                         // records/FEC/repair remain with the retiring carrier.
+                         let mut output=VecDeque::new();
+-                        for (mut slab,n) in tx_pending.drain(..){
+-                            output.push_back(slab.writable()[14..14+n].to_vec());
++                        for (mut slab,n,_) in tx_pending.drain(..){
++                            output.push_back((slab.writable()[14..14+n].to_vec(),None));
+                         }
+-                        output.append(&mut jumbo_queue);
+-                        output.append(&mut tcp_out);
++                        output.extend(jumbo_queue.drain(..).map(|frame|(frame,None)));
++                        // Activity carried across a retirement is not the
++                        // observed fixture generation. It cannot inherit a tag.
++                        output.extend(tcp_out.drain(..).map(|(frame,_)|(frame,None)));
+                         tx_prefetched.clear();
+                         logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),
+-                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
++                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),..NativeTcpOutput::default()},
+                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
+                     }
+                     }
+@@ -9218,7 +9368,7 @@
+                         // Do not create a queue or wait for a packet. An empty
+                         // read falls straight through to the existing owner.
+                         let direct_source_due=direct_ready_first&&input_turns==0&&!direct_empty&&!direct_raw_blocked;
+-                        if let Some(frame)=tcp_out.front().filter(|_|output_first&&!direct_source_due){
++                        if let Some((frame,_))=tcp_out.front().filter(|_|output_first&&!direct_source_due){
+                             let loan=if let Some(slab)=tx_prefetched.pop(){Ok(slab)}else{let Ok(mut e)=tx_cell.lock()else{break};
+                                 if e.phase!=PH_ACTIVE{break}
+                                 #[cfg(feature="fec2_product_record")]
+@@ -9235,11 +9385,13 @@
+                             let n=frame.len();
+                             if n>M0_SMALL_ARENA_PAYLOAD{
+                                 if native_round_robin&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
+-                                jumbo_queue.push_back(tcp_out.pop_front().unwrap());continue
++                                jumbo_queue.push_back(tcp_out.pop_front().unwrap().0);continue
+                             }
+-                            slab.writable()[14..14+n].copy_from_slice(frame);
++                            m0_rto_copy_m1(frame,&mut slab);
+                             if native_round_robin&&!native_m4_clock&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
+-                            tcp_out.pop_front();tx_pending.push((slab,n));continue
++                            let (_,retry)=tcp_out.pop_front().unwrap();
++                            let retry=m0_rto_bind_m1(&slab,retry);
++                            tx_pending.push((slab,n,retry));continue
+                         }
+                         if input_turns==32{
+                             if !local_ready.is_empty(){
+@@ -9280,7 +9432,7 @@
+                             publish_tcp(owner,NativeTcpOutput::default(),&mut tcp_out,&mut local_ready,None);
+                         }
+                         match next{
+-                            Some(Ok(OriginalTunIngress::Small(buf,n)))=>tx_pending.push((buf,n)),
++                            Some(Ok(OriginalTunIngress::Small(buf,n)))=>tx_pending.push((buf,n,None)),
+                             Some(Ok(OriginalTunIngress::Jumbo(buf)))=>jumbo_queue.push_back(buf),
+                             Some(Ok(OriginalTunIngress::MiddleTcp(frame,queued_at)))=>{
+                                 let Some(owner)=native_tcp_owner.as_mut()else{continue};
+@@ -9326,7 +9478,7 @@
+                                         Ok(mut slab)=>{
+                                             let n=buf.len();
+                                             slab.writable()[14..14+n].copy_from_slice(buf.as_slice());
+-                                            tx_pending.push((slab,n));
++                                            tx_pending.push((slab,n,None));
+                                         },
+                                         Err(_)=>{deferred_shared=Some(buf);break}
+                                     }
+@@ -9409,7 +9561,7 @@
+                                                         Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);continue}
+                                                     }
+                                                     if len>M0_SMALL_ARENA_PAYLOAD{jumbo_queue.push_back(frame.to_vec());}
+-                                                    else{slab.writable()[14..14+len].copy_from_slice(frame);tx_pending.push((slab,len));}
++                                                    else{slab.writable()[14..14+len].copy_from_slice(frame);tx_pending.push((slab,len,None));}
+                                                 }
+                                                 router.delivered.fetch_add(batch.observed as u64,Ordering::Relaxed);
+                                                 if batch.observed!=0{continue}
+@@ -9800,14 +9952,16 @@
+                         // Only unsealed local M1 loans are carried over; frozen
+                         // records/FEC/repair remain with the retiring carrier.
+                         let mut output=VecDeque::new();
+-                        for (mut slab,n) in tx_pending.drain(..){
+-                            output.push_back(slab.writable()[14..14+n].to_vec());
++                        for (mut slab,n,_) in tx_pending.drain(..){
++                            output.push_back((slab.writable()[14..14+n].to_vec(),None));
+                         }
+-                        output.append(&mut jumbo_queue);
+-                        output.append(&mut tcp_out);
++                        output.extend(jumbo_queue.drain(..).map(|frame|(frame,None)));
++                        // Activity carried across a retirement is not the
++                        // observed fixture generation. It cannot inherit a tag.
++                        output.extend(tcp_out.drain(..).map(|(frame,_)|(frame,None)));
+                         tx_prefetched.clear();
+                         logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),
+-                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
++                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),..NativeTcpOutput::default()},
+                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
+                     }
+             }
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -1622,7 +1622,7 @@
+     pub fn take_outgoing(&mut self) -> Vec<Vec<u8>> {
+         self.last_marks = std::mem::take(&mut self.outgoing_ecn);
+         let packets=std::mem::take(&mut self.outgoing);
+-        if cfg!(target_os="linux")&&self.cfg.local_port==5402&&self.cfg.remote_port==54393&&crate::v4_rust_tcp::route4::witness(){
++        if cfg!(target_os="linux")&&self.cfg.local_port==5402&&self.cfg.remote_port==54393&&crate::v4_rust_tcp::route4::witness()&&!crate::v4_rust_tcp::route4::retry::enabled(){
+             for packet in &packets{crate::v4_rust_tcp::route4::emitted(packet,false);}
+         }
+         packets
+@@ -4852,7 +4852,11 @@
+         let payload=if fin{&[][..]}else{self.send_buf.as_ref().unwrap().data_at(seq,payload_len)};
+         self.outgoing.push(seg.marshal_payload(payload));
+         if cfg!(target_os="linux")&&route4_rto&&!fin&&seq==una&&self.cfg.local_port==5402&&self.cfg.remote_port==54393&&crate::v4_rust_tcp::route4::witness(){
+-            if let Some(wire)=self.outgoing.last(){crate::v4_rust_tcp::route4::emitted(wire,true);}
++            if let Some(wire)=self.outgoing.last(){
++                if crate::v4_rust_tcp::route4::retry::enabled(){
++                    crate::v4_rust_tcp::route4::retry::generated(wire);
++                }else{crate::v4_rust_tcp::route4::emitted(wire,true);}
++            }
+         }
+         let tsval = self.ts_now();
+         #[cfg(feature="m0_v4_probe")]
+@@ -6614,6 +6618,39 @@
+         assert!(rst.has_flag(flags::RST));
+     }
+ 
++    // Pure calibration: use the ordinary timer and its single real serialized
++    // retry. Freeze only the existing unit-test clock so timestamps collide
++    // deterministically with the earlier, still-owned DATA object.
++    #[cfg(target_os="linux")]
++    pub(crate) fn m0_owned_retry_pair() -> (Vec<u8>,Vec<u8>) {
++        freeze();
++        let mut client_cfg=cfg(54393,5402);
++        client_cfg.enable_timestamps=true;
++        let mut server_cfg=cfg(5402,54393);
++        server_cfg.enable_timestamps=true;
++        let mut client=Conn::new(client_cfg);
++        let mut server=Conn::new(server_cfg);
++        drive_handshake(&mut client,&mut server);
++        let (len,mut first)=server.write(&[0;128]);
++        assert_eq!(len,128);
++        assert_eq!(first.len(),1);
++        assert!(server.rto_deadline.is_some());
++        let before=server.stats.timeouts;
++        server.rto_deadline=Some(test_now());
++        server.pto_deadline=None;
++        server.reo_deadline=None;
++        let mut retry=server.tick();
++        assert_eq!(server.stats.timeouts,before+1);
++        assert_eq!(retry.len(),1);
++        let old=first.remove(0);let new=retry.remove(0);
++        let a=parse(&old);let b=parse(&new);
++        assert_eq!((a.seq,a.payload.len()),(b.seq,b.payload.len()));
++        assert_eq!(get_timestamp(&a.options),get_timestamp(&b.options));
++        assert!(get_timestamp(&a.options).is_some());
++        assert_ne!(old.as_ptr(),new.as_ptr());
++        (old,new)
++    }
++
+     fn established(port: u16) -> (Conn, Conn) {
+         let mut client = Conn::new(cfg(port, 80));
+         let mut server = Conn::new(cfg(80, port));
+@@ -13183,3 +13220,6 @@
+         assert!(p.a.ecn.sent_ce() > 0, "never marked");
+     }
+ }
++
++#[cfg(all(test,target_os="linux"))]
++pub(crate) use tests::m0_owned_retry_pair;
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/flow.rs b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/flow.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+@@ -102,6 +102,9 @@
+     }
+     fn append(&self, segments: Segments, out: &mut Packets) -> io::Result<()> {
+         for (tcp, ecn) in segments.packets.into_iter().zip(segments.ecn) {
++            #[cfg(target_os="linux")]
++            super::route4::retry::append(self.tuple,tcp,ecn,self.mtu,out)?;
++            #[cfg(not(target_os="linux"))]
+             out.push(ipv4::encode(self.tuple, tcp, ecn, self.mtu)?);
+         }
+         Ok(())
+@@ -146,6 +149,8 @@
+ pub(crate) struct ClientOutput {
+     pub(crate) local: Packets,
+     pub(crate) tunnel: Packets,
++    #[cfg(target_os="linux")]
++    pub(crate) route4_retry:Option<(usize,Box<super::route4::retry::Ticket>)>,
+ }
+ 
+ /// One application 4-tuple, with distinct TCP sequence spaces for the
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs b/crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs
+@@ -243,7 +243,14 @@
+         let due:Vec<_>=self.deadlines.range(..=(now,u64::MAX)).take(32).copied().collect();
+         for (_,id) in due{
+             let Some(e)=self.flows.get_mut(&id)else{continue};
+-            out.tunnel.extend(e.flow.tick(now)?);
++            let (frames,retry)=super::route4::retry::timer(
++                super::route4::retry::matches(e.tuple),||e.flow.tick(now))?;
++            if let Some((index,ticket))=retry{
++                if out.route4_retry.is_none(){
++                    out.route4_retry=Some((out.tunnel.len()+index,ticket));
++                }else{super::route4::retry::invalid();}
++            }
++            out.tunnel.extend(frames);
+             self.refresh(id)?;
+             if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
+         }
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/route4.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+@@ -219,6 +219,11 @@
+     }
+ }
+ pub(crate) fn finish(role:&str){
++    #[cfg(target_os="linux")]
++    if role=="linux"&&retry::enabled(){
++        if let Some(path)=binary_path(){retry::stop(path);}
++        return
++    }
+     let Some(h)=host() else{return};
+     let Ok(mut l)=ledger().lock() else{return};
+     if l.dumped{return}
+@@ -268,3 +273,163 @@
+         h[23]^=1;assert_eq!(inner(&h,92),None);
+     }
+ }
++
++#[cfg(target_os="linux")]
++pub(crate) mod retry {
++    use super::*;
++    use std::cell::Cell;
++    use wbd_types::buffer_contract::BufferOrigin;
++
++    const LIMIT:usize=512;
++    static ENABLED:OnceLock<bool>=OnceLock::new();
++    static GENERATED:AtomicU64=AtomicU64::new(0);
++    static INVALID:AtomicU64=AtomicU64::new(0);
++    static ROWS:OnceLock<Mutex<Vec<Completion>>>=OnceLock::new();
++
++    pub(crate) fn enabled()->bool{
++        *ENABLED.get_or_init(||witness()&&mode_matches(true)
++            &&std::env::var("WBD_M0_ROUTE4_RTO_SPARSE").as_deref()==Ok("1"))
++    }
++    pub(crate) fn matches(t:super::super::ipv4::Tuple)->bool{
++        enabled()&&t.src.ip().octets()==INNER_TO&&t.dst.ip().octets()==INNER_FROM
++            &&t.src.port()==54393&&t.dst.port()==5402
++    }
++    #[derive(Clone,Copy)]
++    pub(crate) struct Ticket{
++        id:u64,inner:Key,ts:(u32,u32),at:u64,
++        pub(crate) origin:Option<BufferOrigin>,
++        pub(crate) fixed_source_pn:Option<u64>,
++    }
++    #[derive(Clone,Copy)]
++    struct Capture{active:bool,raw:Option<(usize,Ticket)>,wrapped:Option<(usize,usize,Ticket)>}
++    const OFF:Capture=Capture{active:false,raw:None,wrapped:None};
++    thread_local!{static CURRENT:Cell<Capture>=const{Cell::new(OFF)};}
++    pub(crate) fn invalid(){INVALID.fetch_add(1,Relaxed);}
++    // This cell spans one real server timer only. Neither an address nor a
++    // comparison by TCP header can identify a later queue element.
++    pub(crate) fn timer<F>(active:bool,run:F)
++      ->std::io::Result<(Vec<Vec<u8>>,Option<(usize,Box<Ticket>)>)>
++      where F:FnOnce()->std::io::Result<Vec<Vec<u8>>>{
++        if !active{return run().map(|packets|(packets,None))}
++        let previous=CURRENT.with(|slot|slot.replace(Capture{active:true,..OFF}));
++        if previous.active{invalid();}
++        let result=run();
++        let captured=CURRENT.with(|slot|slot.replace(previous));
++        let packets=result?;
++        let mark=captured.wrapped.and_then(|(index,ptr,t)|{
++            if packets.get(index).is_some_and(|p|p.as_ptr() as usize==ptr){
++                Some((index,Box::new(t)))
++            }else{invalid();None}
++        });
++        if captured.raw.is_some(){invalid();}
++        Ok((packets,mark))
++    }
++    pub(crate) fn generated(tcp:&[u8]){
++        CURRENT.with(|slot|{
++            let mut c=slot.get();
++            if !c.active{return}
++            let id=GENERATED.fetch_add(1,Relaxed)+1;
++            if id>LIMIT as u64{return}
++            if c.raw.is_some()||c.wrapped.is_some(){invalid();return}
++            if tcp.len()<20||tcp[0..2]!=5402u16.to_be_bytes()||tcp[2..4]!=54393u16.to_be_bytes()
++                ||tcp[13]&7!=0{invalid();return}
++            let off=usize::from(tcp[12]>>4)*4;
++            let Some(ts)=timestamps(tcp)else{invalid();return};
++            if off<20||off>=tcp.len(){invalid();return}
++            c.raw=Some((tcp.as_ptr() as usize,Ticket{
++                id,inner:(u32::from_be_bytes(tcp[4..8].try_into().unwrap()),tcp.len()-off),
++                ts,at:stamp(),origin:None,fixed_source_pn:None
++            }));
++            slot.set(c);
++        });
++    }
++
++    // Borrow a pointer only for the exact before/after wrap of the same live
++    // moved Vec; the output is subsequently bound to its owned FIFO slot.
++    pub(crate) fn append(tuple:super::super::ipv4::Tuple,tcp:Vec<u8>,
++      ecn:super::super::pktkit::vtcp::ecn::IpEcn,mtu:u16,out:&mut Vec<Vec<u8>>)
++      ->std::io::Result<()>{
++        let mark=if enabled(){take_raw(&tcp)}else{None};
++        let ip=super::super::ipv4::encode(tuple,tcp,ecn,mtu)?;
++        if let Some(t)=mark{wrapped(out.len(),&ip,t);}
++        out.push(ip);Ok(())
++    }
++    pub(crate) fn enqueue(out:&mut std::collections::VecDeque<(Vec<u8>,Option<Box<Ticket>>)>,
++      packets:Vec<Vec<u8>>,mark:Option<(usize,Box<Ticket>)>){
++        if let Some((index,t))=mark{
++            let mut ticket=Some(t);
++            out.extend(packets.into_iter().enumerate()
++                .map(|(i,frame)|(frame,if i==index{ticket.take()}else{None})));
++            if ticket.is_some(){invalid();}
++        }else{out.extend(packets.into_iter().map(|frame|(frame,None)));}
++    }
++    #[cfg(test)]
++    pub(crate) fn append_test(tcp:Vec<u8>,out:&mut Vec<Vec<u8>>)->std::io::Result<()>{
++        use std::net::SocketAddrV4;
++        use super::super::ipv4::Tuple;
++        let t=Tuple{src:SocketAddrV4::new(INNER_FROM.into(),5402),dst:SocketAddrV4::new(INNER_TO.into(),54393)};
++        append(t,tcp,super::super::pktkit::vtcp::ecn::IpEcn::NOT_ECT,1500,out)
++    }
++    fn take_raw(tcp:&[u8])->Option<Ticket>{
++        CURRENT.with(|slot|{
++            let mut c=slot.get();
++            let (ptr,t)=c.raw?;
++            if ptr!=tcp.as_ptr() as usize{return None}
++            c.raw=None;slot.set(c);Some(t)
++        })
++    }
++    fn wrapped(index:usize,ip:&[u8],t:Ticket){
++        if !t.same_inner(ip){invalid();return}
++        CURRENT.with(|slot|{
++            let mut c=slot.get();
++            c.wrapped=Some((index,ip.as_ptr() as usize,t));slot.set(c);
++        });
++    }
++    impl Ticket{
++        pub(crate) fn same_inner(&self,ip:&[u8])->bool{
++            inner(ip,ip.len())==Some(self.inner)&&inner_ts(ip)==Some(self.ts)
++        }
++    }
++    struct Completion{t:Ticket,gen:u32,pn:Option<u64>,submit:(u64,u64)}
++    pub(crate) fn settled(t:Ticket,gen:u32,pn:Option<u64>,submit:(u64,u64)){
++        if pn.is_some()&&pn!=t.fixed_source_pn{invalid();return}
++        if let Ok(mut rows)=ROWS.get_or_init(||Mutex::new(Vec::new())).lock(){
++            if rows.len()>=LIMIT{invalid();return}
++            rows.push(Completion{t,gen,pn,submit});
++        }else{invalid();}
++    }
++    pub(super) fn stop(path:&PathBuf){
++        let generated=GENERATED.load(Relaxed);
++        let mut resolved=0usize;let mut copied=0usize;
++        let output=(||->std::io::Result<()>{
++            let mut rows=ROWS.get_or_init(||Mutex::new(Vec::new())).lock()
++                .map_err(|_|std::io::Error::other("sparse RTO receipt lock"))?;
++            rows.sort_unstable_by_key(|r|r.t.id);
++            if rows.windows(2).any(|p|p[0].t.id==p[1].t.id){invalid();}
++            resolved=rows.len();copied=rows.iter().filter(|r|r.pn.is_some()).count();
++            // Local fixture output only; no address, plaintext or per-packet stdout.
++            let mut f=BufWriter::new(std::fs::File::create(path.with_extension("retry.bin"))?);
++            f.write_all(b"R4S1")?;f.write_all(&(resolved as u32).to_le_bytes())?;
++            for r in rows.iter(){
++                let mut b=[0u8;56];
++                b[..8].copy_from_slice(&r.t.id.to_le_bytes());
++                b[8..16].copy_from_slice(&r.pn.unwrap_or(0).to_le_bytes());
++                b[16..24].copy_from_slice(&r.t.at.to_le_bytes());
++                b[24..32].copy_from_slice(&r.submit.0.to_le_bytes());
++                b[32..40].copy_from_slice(&r.submit.1.to_le_bytes());
++                b[40..44].copy_from_slice(&r.t.inner.0.to_le_bytes());
++                b[44..48].copy_from_slice(&r.t.ts.0.to_le_bytes());
++                b[48..52].copy_from_slice(&r.t.ts.1.to_le_bytes());
++                b[52..54].copy_from_slice(&(r.t.inner.1 as u16).to_le_bytes());
++                b[54]=u8::from(r.pn.is_some());
++                f.write_all(&b)?;
++                f.write_all(&r.gen.to_le_bytes())?;
++            }
++            f.flush()
++        })();
++        if output.is_err(){invalid();}
++        eprintln!("WBD_ROUTE4_RTO_SPARSE_STOP generated={} resolved={} copied={} unresolved={} overflow={} invalid={} row_width=60",
++            generated,resolved,copied,generated.saturating_sub(resolved as u64),
++            generated.saturating_sub(LIMIT as u64),INVALID.load(Relaxed));
++    }
++}
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/mod.rs b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/mod.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+@@ -140,3 +140,6 @@
+         assert_eq!(got, payload);
+     }
+ }
++
++#[cfg(all(test,target_os="linux"))]
++pub(crate) use pktkit::vtcp::conn::m0_owned_retry_pair;
