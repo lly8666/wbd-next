@@ -61,21 +61,23 @@ def row(h,anc,flags,addr,direction):
     payload=total-20-doff
     return (int.from_bytes(h[38:42],"big"),payload), (sec*1_000_000_000+ns,h[22])
 
-def certify(a,b,lo,hi):
+def certify(a,b,lo,hi,include_keys=False):
     # IP endpoints and ports are already exact in the kernel filter.
     # Any duplicate is ambiguous, never paired by time; timings here only bound capture.
     selected={k for d in (a,b) for k,items in d.items() if any(lo<=t<=hi for t,_ in items)}
     bad={"unmatched":0,"ambiguous":0,"order_or_ttl":0}
-    matches=0
+    matches=0;keys=[]
     for k in selected:
         aa,bb=a.get(k,[]),b.get(k,[])
         if not aa or not bb:bad["unmatched"]+=1
         elif len(aa)!=1 or len(bb)!=1:bad["ambiguous"]+=1
         elif aa[0][0]>bb[0][0] or aa[0][1]!=bb[0][1]+1:bad["order_or_ttl"]+=1
-        else:matches+=1
-    return {"eligible":len(selected),"matched":matches,**bad}
+        else:
+            matches+=1
+            if include_keys:keys.append(k)
+    return {"eligible":len(selected),"matched":matches,**bad,**({"keys":sorted(keys)} if include_keys else {})}
 
-def main(dst):
+def main(dst,include_keys=False):
     # Exactly the private runner's owned source/destination tuple. Never bind delivery capture outside these interfaces.
     packed=socket.inet_aton(dst)
     assert packed[0]==10 or packed[0]==172 and 16<=packed[1]<=31 or packed[:2]==b"\xc0\xa8","not a private runner destination"
@@ -103,7 +105,7 @@ def main(dst):
         stats=[struct.unpack("=II",s.getsockopt(263,6,8)) for s in taps]
         consistent=abs((time.time_ns()-start)-(time.monotonic_ns()-mono))<50_000_000
         lo,hi=start+500_000_000,(stop or start)-500_000_000
-        join=certify(*data,lo,hi)
+        join=certify(*data,lo,hi,include_keys)
         passed=(stop is not None and hi-lo>=8_000_000_000 and consistent and not any(trunc+overflow)
             and stats==[(n,0) for n in counts] and join["matched"]>=64 and join["matched"]==join["eligible"])
         report={"status":"ROUTE_TWO_TAP_EXACT" if passed else "ROUTE_TWO_TAP_INCOMPLETE",
@@ -115,4 +117,5 @@ def main(dst):
     return 0 if passed else 2
 
 if __name__=="__main__":
-    sys.exit(main(sys.argv[1]))
+    assert len(sys.argv)==2 or sys.argv[2:]==["route4"]
+    sys.exit(main(sys.argv[1],len(sys.argv)==3))
