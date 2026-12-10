@@ -2,7 +2,7 @@ name: M0 WSL header tap preflight
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
-    paths: [.github/workflows/qa-m0-wsl-header-tap.yml]
+    paths: [.github/workflows/qa-m0-wsl-header-tap.yml, tools/m0_wsl_header_seal.py]
 permissions:
   contents: read
 jobs:
@@ -162,4 +162,41 @@ jobs:
               Write-Output 'M0_TAP_OWNED_WSL_REMOVED'
             }
             Remove-Item -Path $source -ErrorAction SilentlyContinue
+          }
+  wsl-veth-seal:
+    if: contains(github.event.head_commit.message, '[m0-wsl-header-seal]')
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Seal and drain a header-only tap during isolated traffic
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference='Stop'
+          $distro="WBDSeal$env:GITHUB_RUN_ID"
+          $root=Join-Path $env:RUNNER_TEMP $distro
+          $image=Join-Path $root 'ubuntu.wsl'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          try {
+            & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $image 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+            if($LASTEXITCODE -ne 0){throw 'pinned stock WSL download failed'}
+            if((Get-FileHash $image -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'pinned WSL digest mismatch'}
+            $dest=Join-Path $root 'distro'
+            New-Item -ItemType Directory -Path $dest | Out-Null
+            & python tools/m0_wl_windows_bounded_cmd.py 210 wsl.exe --import $distro $dest $image --version 2
+            if($LASTEXITCODE -ne 0){throw 'owned WSL2 import failed'}
+            & python tools/m0_wl_windows_bounded_cmd.py 45 wsl.exe -d $distro -u root --exec python3 -u tools/m0_wsl_header_seal.py
+            if($LASTEXITCODE -ne 0){throw 'isolated observer did not qualify'}
+          } finally {
+            $owned=((& wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','') -split '\r?\n'
+            if($owned.Trim() -contains $distro){
+              & python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --unregister $distro
+              if($LASTEXITCODE -ne 0){throw 'owned WSL distro cleanup failed'}
+              $remaining=((& wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','') -split '\r?\n'
+              if($remaining.Trim() -contains $distro){throw 'owned WSL distro still present'}
+              Write-Output 'M0_SEAL_OWNED_WSL_REMOVED'
+            }
           }
