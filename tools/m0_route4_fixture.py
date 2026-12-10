@@ -263,9 +263,17 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
     import struct
     cap=1<<19
     host=leaf["tuple"][2]
-    assert leaf["status"]=="ROUTE_TWO_TAP_WITNESS" and leaf["sockets_closed"] and leaf["pcap_deleted"]
+    afload=tx["window_seconds"]==70
+    assert leaf["status"]=="ROUTE_TWO_TAP_WITNESS" and leaf["sockets_closed"]
+    if afload:
+        assert leaf["observer"]=="AF_PACKET_OWNED_SEAL" and leaf["payload_disk_bytes"]==0
+        assert leaf["stats_after_drain"]==[[0,0],[0,0]]
+        counters=leaf["admission_counts"]
+    else:
+        assert leaf["pcap_deleted"]
+        counters=leaf["pcap_stats"]
     assert leaf["clock_consistent"] and leaf["pkttypes"]==[0,4] and tuple(leaf["tuple"])==("10.248.82.2",443,host,41031)
-    assert all(a==b and not c and a<cap for a,b,c in leaf["pcap_stats"])
+    assert len(counters)==2 and all(a==b and not c and 0<a<cap for a,b,c in counters)
     assert leaf["truncated"]==leaf["overflow"]==[0,0]
     assert row["loss_pct"]==20 and row["jitter_ms"]==20 and row["added_rtt_ms"]==400
     q=row["witness_tail"]
@@ -279,9 +287,9 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
     assert row["peer_drain"]["receipt_present"],"not a real application drain"
     duration=tx["window_seconds"]
     natural_end=duration==52
-    timed=duration in (52,180)
+    timed=duration in (52,70,180)
     window=row.get("witness_app_window_s",[4,16])
-    assert duration==rx["window_seconds"] and duration in (18,52,180)
+    assert duration==rx["window_seconds"] and duration in (18,52,70,180)
     assert tx["pressure_window_s"]==rx["pressure_window_s"]==window
     assert (window[0] in (40,60,80,105,130) and window[1]-window[0]==12) if timed else window==[4,16]
     if natural_end:
@@ -353,6 +361,18 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
         lo=max(lo,w0+off_hi+wp,l0+lp)
         hi=min(hi,w1+off_lo-wp,l1-lp)
     assert hi-lo>=10_000_000,"no common guarded steady window"
+    continued={}
+    if afload:
+        seal=leaf["seal_complete_guest_ns"]//1000
+        assert 0<=seal-c3//1000<200_000,"uncertain close boundary"
+        # The first complete local second after the latest possible seal.
+        def post(bins,offset):
+            start=max(0,(offset+999_999)//1_000_000+1)
+            seq=bins[start:start+10]
+            assert len(bins)==70 and len(seq)==10 and min(seq)>0,"10 positive app seconds after seal not proved"
+            return {"seconds":[start,start+10],"bytes":sum(seq)}
+        continued={"seal_guest_us":seal,"source":post(tx["accepted_tx_per_second"],seal-app_l),
+                   "receiver":post(rx["rx_bytes_per_second"],seal-off_lo-app_w)}
     raw=linux.with_suffix(".emission.bin").read_bytes()
     assert raw[:4]==b"R4E1" and int.from_bytes(raw[4:8],"little")==em and len(raw)==8+24*em and 0<em<cap
     events=defaultdict(list);attempts=defaultdict(list)
@@ -424,6 +444,7 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
             "authenticated_later_same_head_not_owner":True,"qualified_positive_source_records":len(available),
             "router_keys":len(tap),"witnesses":hits,"windows_recovered_outputs":wfec[0],
             "windows_decoder_rejects":wfec[1],
+            **({"acquisition":leaf["observer"],"same_domain_admission":counters,"business_after_seal":continued} if afload else {}),
             **({"declared_app_window_s":window,"actual_arm_guest_us":actual_windows["linux"],
                 "actual_arm_windows_us":actual_windows["windows"],"rto_counts":rto_counts["linux"]} if timed else {})}
 
