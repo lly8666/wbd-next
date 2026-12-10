@@ -51,13 +51,15 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-
 diff --git a/crates/wbd-engine/src/v4_rust_tcp/mod.rs b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
 --- a/crates/wbd-engine/src/v4_rust_tcp/mod.rs
 +++ b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
-@@ -138,3 +138,6 @@
+@@ -138,3 +138,8 @@
          assert_eq!(got, payload);
      }
  }
 +
 +#[cfg(all(test,target_os="linux"))]
 +pub(crate) use ipv4::{encode as m0_retry_wrap,Tuple as M0RetryTuple};
++#[cfg(all(test,target_os="linux"))]
++pub(crate) use pktkit::vtcp::{conn::m0_owned_retry_pair,ecn::IpEcn as M0RetryEcn};
 diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
 --- a/crates/wbd-engine/src/v4_embedded_go.rs
 +++ b/crates/wbd-engine/src/v4_embedded_go.rs
@@ -75,7 +77,7 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
 +#[test]
 +#[ignore = "isolated native Linux/veth AF_XDP COPY calibration"]
 +fn m0_linux_rto_actual_copy_prefix(){
-+    use crate::v4_rust_tcp::{m0_retry_wrap,M0RetryTuple,pktkit::vtcp::{conn::m0_owned_retry_pair,ecn::IpEcn}};
++    use crate::v4_rust_tcp::{m0_retry_wrap,m0_owned_retry_pair,M0RetryTuple,M0RetryEcn};
 +    use std::net::SocketAddrV4;
 +    use wbd_types::{LaneKey,RecordPn,SeqOffset,TunnelKey};
 +    use wbd_types::buffer_contract::FrozenMetadata;
@@ -106,7 +108,7 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
 +        for (i,tcp) in input.into_iter().enumerate(){
 +            let owned=tcp.as_ptr()==rto_object;
 +            if owned{wrapped_seen+=1;}
-+            let frame=m0_retry_wrap(tcp_tuple,tcp,IpEcn::NOT_ECT,1500).unwrap();
++            let frame=m0_retry_wrap(tcp_tuple,tcp,M0RetryEcn::NOT_ECT,1500).unwrap();
 +            let mut slab=arena.allocate().unwrap();
 +            m0_native_tcp_stage_owned(&frame,&mut slab);
 +            let origin=slab.origin();

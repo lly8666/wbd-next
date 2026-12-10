@@ -95,7 +95,13 @@ jobs:
           git apply --index "$RUNNER_TEMP/m0-linux-rto.patch"
           test "$(git diff --cached --name-only | sort | paste -sd ' ' -)" = "crates/wbd-engine/src/v4_embedded_go.rs crates/wbd-engine/src/v4_rust_tcp/mod.rs crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs"
           rustup toolchain install 1.85.1 --profile minimal
-          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record --no-run --message-format=json > "$RUNNER_TEMP/retry-build.jsonl"
+          if cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record --no-run --message-format=json > "$RUNNER_TEMP/retry-build.jsonl"; then
+            :
+          else
+            status=$?
+            python3 -c 'import json,sys; v=(json.loads(l) for l in open(sys.argv[1]) if l.startswith("{")); print("".join(x["message"].get("rendered") or x["message"]["message"]+"\n" for x in v if x.get("reason")=="compiler-message" and x["message"]["level"]=="error"))' "$RUNNER_TEMP/retry-build.jsonl" || true
+            exit "$status"
+          fi
           binary="$(python3 -c 'import json,sys; v=[x["executable"] for x in map(json.loads,open(sys.argv[1])) if x.get("reason")=="compiler-artifact" and x.get("profile",{}).get("test") and x.get("executable") and x["target"]["name"]=="wbd_engine"]; assert len(v)==1,v; print(v[0])' "$RUNNER_TEMP/retry-build.jsonl")"
           test -x "$binary"
           tx="m0-rto-tx-$GITHUB_RUN_ID"; rx="m0-rto-rx-$GITHUB_RUN_ID"
