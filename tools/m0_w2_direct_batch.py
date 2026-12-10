@@ -2345,7 +2345,9 @@ def windows():
                                 if row.get("server_product_cpu_s") is not None and row["outer_bytes"]:
                                     row["server_cpu_s_per_outer_gib"]=row["server_product_cpu_s"]/(row["outer_bytes"]/2**30)
                                     if row.get("product_cpu_s") is not None:row["combined_cpu_s_per_outer_gib"]=(row["server_product_cpu_s"]+row["product_cpu_s"])/(row["outer_bytes"]/2**30)
-                    except Exception as e:row["validation_error"]=repr(e)
+                    except Exception as e:
+                        row["validation_error"]=repr(e)
+                        if GE0_ROUTE4_PRESSURE:row["status"]="PRESSURE_NOT_QUALIFIED"
                 if ROUTED_L4_UDP_DOWN_PERF:
                     perf_result=row.get("udp_tx_perf") or {"status":"NOT_RUN_BEFORE_BUSINESS"}
                     if perf_result["status"]=="RECORDED" and row["status"]!="MEASURED_UDP_ACCOUNTED":
@@ -2399,6 +2401,7 @@ def windows():
         log.close()
     accepted_status="MEASURED_IID_REPAIR" if ROUTED_IID else "MEASURED_EXACT_MIXED" if ROUTED_L4_MIXED else "MEASURED_UDP_ACCOUNTED" if (UDP_UP or ROUTED_L4_UDP) else "MEASURED_EXACT"
     return 0 if len(rows)==len(order) and all(x["status"]==accepted_status and
+        (not GE0_ROUTE4_PRESSURE or not x.get("validation_error")) and
         (not ROUTED_L4_UDP_DOWN_PERF or x.get("udp_tx_perf",{}).get("status")=="RECORDED") for x in rows) else 2
 if __name__=="__main__":
     if sys.argv[1]=="peer":service(sys.argv[2],sys.argv[3])

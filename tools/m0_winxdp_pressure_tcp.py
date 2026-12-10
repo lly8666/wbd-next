@@ -3,6 +3,10 @@ import hashlib,json,socket,sys,time,threading,os
 BLOCK=bytes(range(256))*256
 # Same business window; separate bounded TCP drain on both peers.
 DRAIN_SECONDS=120 if os.environ.get("WBD_XDP_STRESS_PHASE") in ("carrier-abba","normal-tune","normal-efficiency","maximum-memory","pool-qualification") else 65
+def pressure_next_due(previous,n,rate,accepted):
+    # A late send doesn't bank multiple blocks for the measurement window.
+    return max(previous+n/(rate*125000),accepted)
+
 def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False):
     if pressure and (seconds!=12 or rate!=100 or send==receive or long_tcp):raise ValueError("not the exact short 100M pressure flow")
     drain_seconds=120 if long_tcp else DRAIN_SECONDS
@@ -43,17 +47,21 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                 import struct
                 sock.setsockopt(socket.SOL_SOCKET,47,struct.pack("=Q",int(rate*125000)))
             deadline=start+seconds
+            pressure_due=start
             if send:
                 while time.monotonic()<deadline:
                     if app_pacing and rate:
-                        due=start+result["sent"]/(rate*125000)
+                        due=pressure_due if pressure else start+result["sent"]/(rate*125000)
                         remaining=due-time.monotonic()
                         if remaining>0:time.sleep(min(remaining,.02));continue
                     try:n=sock.send(BLOCK)
                     except socket.timeout:result["send_timeouts"]+=1;continue
                     if not n:raise RuntimeError("send returned zero")
                     result["sent"]+=n;h.update(BLOCK[:n])
-                    if pressure and 2<=time.monotonic()-start<10:result["pressure_tx_bytes"]+=n
+                    if pressure:
+                        accepted=time.monotonic()
+                        pressure_due=pressure_next_due(pressure_due,n,rate,accepted)
+                        if 2<=accepted-start<10:result["pressure_tx_bytes"]+=n
                     if paced_up100:
                         accepted=time.monotonic()
                         if accepted<deadline:result["paced_app_accepted_window_bytes"]+=n
