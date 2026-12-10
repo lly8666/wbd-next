@@ -1,0 +1,92 @@
+name: M0 Windows W1Q readiness owner unit
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths:
+      - '.github/workflows/qa-m0-win-w1q-readiness-unit.yml'
+      - 'tools/m0_route4_w1q_readiness.patch'
+permissions:
+  contents: read
+jobs:
+  native-w1q-readiness:
+    if: ${{ contains(github.event.head_commit.message, '[m0-win-w1q-readiness-unit]') }}
+    runs-on: windows-2025
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Reproduce the frozen Windows post-auth tree and stage only the readiness fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          fixture=2173ad47fd72efb49184123a9744c3603356e04e
+          overlay="$RUNNER_TEMP/m0-w1q-readiness.patch"
+          git show "$GITHUB_SHA:tools/m0_route4_w1q_readiness.patch" > "$overlay"
+          git config core.autocrlf false
+          git checkout --detach "$fixture"
+          GITHUB_SHA="$fixture" python tools/m0_route4_fixture.py prepare
+          test "$(git rev-parse HEAD)" = 8049e4076527a01c291579b3cdced3ca955e8ab1
+          test "$(git rev-parse 'HEAD^{tree}')" = 53381e76861ee5365131b35e55308518f65a0f01
+          allowed="$(printf '%s\n' \
+            'crates/wbd-engine/src/v4_rust_tcp/client_owner.rs' \
+            'crates/wbd-engine/src/v4_rust_tcp/flow.rs' \
+            'crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs' \
+            'crates/wbd-engine/src/v4_windows_native_runtime.rs' \
+            'crates/wbd-engine/src/v4_windows_rust_tcp.rs' )"
+          test "$(git apply --numstat "$overlay" | cut -f3 | LC_ALL=C sort)" = "$allowed"
+          git apply --index --check "$overlay"
+          git apply --index "$overlay"
+          test "$(git diff --cached --name-only)" = "$allowed"
+          test "$(git write-tree)" = 6580cc52602e57fe8ef608ca28ad5d36171183d3
+          echo "M0_W1Q_READINESS_SOURCE_OK base=8049e4076527a01c291579b3cdced3ca955e8ab1 overlay_tree=6580cc52602e57fe8ef608ca28ad5d36171183d3 fixture=$GITHUB_SHA"
+      - name: Prepare pinned Windows MSVC test prerequisites, no product packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'Rust toolchain'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if($LASTEXITCODE -ne 0){throw 'existing Windows XDP SDK'}
+          $include=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          if(!$include){throw 'XDP SDK header absent'}
+          Add-Content $env:GITHUB_ENV "WBD_XDP_SDK_INCLUDE=$include"
+          if(!(Get-Command nasm -ErrorAction SilentlyContinue)){
+            choco install nasm -y --no-progress
+            if($LASTEXITCODE -ne 0){throw 'native ISA-L NASM prerequisite'}
+            $nasm=@('C:\Program Files\NASM','C:\ProgramData\chocolatey\bin') | Where-Object {Test-Path (Join-Path $_ 'nasm.exe')} | Select-Object -First 1
+            if(!$nasm){throw 'NASM executable missing'}
+            Add-Content $env:GITHUB_PATH $nasm
+          }
+          git clone --quiet https://github.com/intel/isa-l.git isa-l
+          if($LASTEXITCODE -ne 0){throw 'existing ISA-L checkout'}
+          git -C isa-l checkout --quiet c387163fcbca62701d646149564c550c78a4f985
+          if($LASTEXITCODE -ne 0 -or (git -C isa-l rev-parse HEAD).Trim() -ne 'c387163fcbca62701d646149564c550c78a4f985'){throw 'pinned ISA-L source mismatch'}
+      - name: Execute exactly one native Windows readiness test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$false
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          $vcvars=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if(!(Test-Path -LiteralPath $vcvars)){throw 'native MSVC x64 missing'}
+          $build='call "'+$vcvars+'" && cd isa-l && nmake /f Makefile.nmake'
+          & cmd.exe /d /s /c $build
+          if($LASTEXITCODE -ne 0){throw 'native ISA-L static prerequisite'}
+          $lib=Get-ChildItem isa-l -Recurse -Filter isa-l_static.lib -File | Select-Object -First 1
+          if(!$lib){throw 'native ISA-L archive absent'}
+          $env:WBD_ISAL_PREFIX=$lib.Directory.FullName
+          $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
+          $env:WBD_XDP_PRESSURE_LAB='0'
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          $name='v4_windows_owner::native_runtime::rust_tcp::tests::w1q_shared_inbox_readiness_rejects_stale_head'
+          $cmd='call "'+$vcvars+'" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' '+$name+' -- --exact'
+          $log=@(& cmd.exe /d /s /c $cmd 2>&1)
+          $rc=$LASTEXITCODE
+          $raw=$log -join [Environment]::NewLine
+          Write-Output $raw
+          $ok="(?m)^\s*test $([regex]::Escape($name)) \.\.\. ok\s*$"
+          if($rc -ne 0 -or [regex]::Matches($raw,'(?m)^running 1 test\s*$').Count -ne 1 -or
+            [regex]::Matches($raw,$ok).Count -ne 1 -or $raw -notmatch 'test result: ok\. 1 passed; 0 failed;'){
+            throw 'exact Windows W1Q readiness test did not pass as a one-test run'
+          }

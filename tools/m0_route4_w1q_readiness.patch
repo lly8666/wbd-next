@@ -1,0 +1,226 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs b/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs
+@@ -61,6 +61,12 @@
+         Ok(())
+     }
+     pub(crate) fn next_deadline(&self)->Option<Instant>{self.deadlines.first().map(|(d,_)|*d)}
++    #[cfg(target_os="windows")]
++    pub(crate) fn m0_w1q_recv_readiness(&self,src:SocketAddrV4,dst:SocketAddrV4)->Option<(u64,u32,bool)>{
++        let id=*self.keys.get(&Tuple{src,dst})?;
++        let (rcv_nxt,has_ooo)=self.flows.get(&id)?.flow.m0_w1q_recv_readiness()?;
++        Some((id,rcv_nxt,has_ooo))
++    }
+     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
+         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Ok(None)};
+         self.local_in.add(p.segment.flags,p.segment.payload.len());
+@@ -211,6 +217,12 @@
+         eprintln!("WBD_DUAL_TCP_WIRE role=client local_in={:?} local_out={:?} middle_in={:?} middle_out={:?}",self.local_in,self.local_out,self.middle_in,self.middle_out);
+     }
+ }
++#[cfg(all(test,target_os="windows"))]
++pub(crate) mod windows_readiness_test{
++    pub(crate) use super::super::{
++        ipv4::{encode,Packet,Tuple},pktkit::vtcp::{Conn,ConnConfig,ecn::IpEcn},
++    };
++}
+ #[cfg(test)]
+ mod tests{
+     use super::*;
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/flow.rs b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/flow.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+@@ -182,6 +182,10 @@
+         self.middle.conn.m0_probe("client-middle",id,wall_ns);
+     }
+     pub(crate) fn tuple(&self) -> Tuple { self.middle.tuple }
++    #[cfg(target_os="windows")]
++    pub(crate) fn m0_w1q_recv_readiness(&self)->Option<(u32,bool)>{
++        self.middle.conn.m0_w1q_recv_readiness()
++    }
+     fn begin_turn(&mut self){self.local.conn.begin_native_turn();self.middle.conn.begin_native_turn();}
+     pub(crate) fn middle_edt_rate(&self,seq:u32,len:u32)->Option<(u64,Option<Instant>)>{
+         self.middle.conn.native_edt_rate(seq,len)
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -2518,6 +2518,12 @@
+ 
+     /// RCV.NXT and the RCV.WND segments are checked against: what we
+     /// advertised, or more if a read has freed room since.
++    #[cfg(target_os="windows")]
++    pub(crate) fn m0_w1q_recv_readiness(&self)->Option<(u32,bool)>{
++        if !self.is_established(){return None}
++        self.recv_buf.as_ref().map(|rb|(rb.nxt(),rb.has_ooo()))
++    }
++
+     fn rcv_space(&self) -> Option<(u32, u32)> {
+         let rb = self.recv_buf.as_ref()?;
+         let rcv_nxt = rb.nxt();
+diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+--- a/crates/wbd-engine/src/v4_windows_native_runtime.rs
++++ b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+@@ -1173,6 +1173,8 @@
+      let arch=std::env::var("WBD_M0_ARCH_WIN").unwrap_or_default();
+      let direct_rx=arch=="w1d";
+      let interleave_rx=arch=="w1q";
++     let observe_w1q_head=interleave_rx&&crate::v4_rust_tcp::route4::post_enabled();
++     let mut w1q_readiness=self::rust_tcp::W1qReadinessLatch::default();
+      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
+      let mut extra_rx_used=false;
+      let mut ip_id=1u16;
+@@ -1209,6 +1211,7 @@
+              return OK
+          }
+          let (rx_progress,rx_wait,rx_full)=if let Some(rx)=cooperative_rx.as_mut(){
++             if observe_w1q_head{w1q_readiness.capture(tcp.as_ref());}
+              match rx(RxCommand::Drive(true,if direct_rx{tcp.as_mut()}else{None}),&mut []){
+                  Ok(RxStep::Stop)=>return OK,
+                  Ok(RxStep::Progress{worked,wait_ms,full})=>(worked,wait_ms,full),
+@@ -1392,6 +1395,7 @@
+              // the existing parity service; retain every TX/FEC quota.
+              if interleave_rx&&rx_full{
+                  if let Some(rx)=cooperative_rx.as_mut(){
++                     if observe_w1q_head{w1q_readiness.capture(tcp.as_ref());}
+                      match rx(RxCommand::Drive(true,None),&mut []){
+                          Ok(RxStep::Stop)=>return Ok(true),
+                          Ok(RxStep::Progress{worked,..})=>{
+diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+--- a/crates/wbd-engine/src/v4_windows_rust_tcp.rs
++++ b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+@@ -4,6 +4,26 @@
+ //! existing worker boundary, with actual Wintun and XDP attempt receipts.
+ use super::*;
+ use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput,windows_direct_owner::DirectOwner};
++use std::net::{Ipv4Addr,SocketAddrV4};
++
++const W1Q_POSTAUTH_SRC:SocketAddrV4=SocketAddrV4::new(Ipv4Addr::new(10,66,0,2),54393);
++const W1Q_POSTAUTH_DST:SocketAddrV4=SocketAddrV4::new(Ipv4Addr::new(192,0,2,2),5402);
++
++#[derive(Clone,Copy,Debug,Eq,PartialEq)]
++struct W1qReadiness{generation:u64,flow_id:u64,rcv_nxt:u32,has_ooo:bool}
++
++// One same-thread scratch value; never passed to Drive, an inbox, or a wire record.
++#[derive(Default)]
++pub(crate) struct W1qReadinessLatch(Option<W1qReadiness>);
++impl W1qReadinessLatch{
++    pub(crate) fn capture(&mut self,owner:Option<&NormalTcp>){
++        self.0=owner.and_then(NormalTcp::w1q_readiness);
++    }
++    #[cfg(test)]
++    fn matches_held_head(&self,owner:&NormalTcp,tag:W1qReadiness,seq:u32)->bool{
++        self.0==Some(tag)&&tag.has_ooo&&seq==tag.rcv_nxt&&owner.w1q_readiness()==Some(tag)
++    }
++}
+ 
+ const INGRESS_CAP:usize=1024;
+ const LOCAL_SOFT:usize=256;
+@@ -157,6 +177,10 @@
+     // Same bounded FIFO and receipt order as the original inbox, now
+     // exclusively owned by the cooperative executor; no lock or wake.
+     pub(crate) fn enable_direct_rx(&mut self){self.direct_inbox=Some(Inbox::default());}
++    fn w1q_readiness(&self)->Option<W1qReadiness>{
++        let (flow_id,rcv_nxt,has_ooo)=self.owner.m0_w1q_recv_readiness(W1Q_POSTAUTH_SRC,W1Q_POSTAUTH_DST)?;
++        Some(W1qReadiness{generation:self.generation,flow_id,rcv_nxt,has_ooo})
++    }
+     fn output(&mut self,out:ClientOutput){
+         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
+         self.local_peak=self.local_peak.max(self.local_ready.len());
+@@ -464,6 +488,97 @@
+         assert_eq!(owner.parse_errors,0);
+     }
+     #[test]
++    fn w1q_shared_inbox_readiness_rejects_stale_head(){
++        use crate::v4_rust_tcp::client_owner::windows_readiness_test::{encode as ipv4_encode,Packet,Tuple,Conn,ConnConfig,IpEcn};
++        const MTU:u16=1389;
++        let tuple=Tuple{src:W1Q_POSTAUTH_SRC,dst:W1Q_POSTAUTH_DST};
++        let wake=WakeEvent::new_auto().unwrap();
++        let encode=|tuple,seg|ipv4_encode(tuple,seg,IpEcn::NOT_ECT,MTU).unwrap();
++        let parse=|wire:&[u8]|Packet::parse(wire).unwrap().unwrap();
++        let conn=|t:Tuple|Conn::new(ConnConfig{
++            local_port:t.src.port(),remote_port:t.dst.port(),mss:1200,pacing:false,nodelay:true,..Default::default()
++        });
++        let connected=|generation,tuple:Tuple| {
++            let (mut owner,mut rx)=NormalTcp::new(MTU,generation).unwrap();
++            let (send,read)=return_channel();
++            let mut app=conn(tuple);
++            let mut middle=conn(tuple.reverse());
++            assert!(owner.local(&encode(tuple,app.connect().remove(0))));
++            assert!(owner.pump(&send,&wake).unwrap());
++            while let Ok(wire)=read.try_recv(){
++                for ack in app.handle_segment(&parse(&wire).segment){
++                    assert!(owner.local(&encode(tuple,ack)));
++                }
++            }
++            read.finish_turn().unwrap();
++            let syn=parse(&owner.pop_tunnel().unwrap());
++            for reply in middle.accept_syn(&syn.segment){
++                assert!(rx.capture_middle(&encode(tuple.reverse(),reply)));
++            }
++            rx.publish_to(&wake,None).unwrap();
++            assert!(owner.pump(&send,&wake).unwrap());
++            while let Some(wire)=owner.pop_tunnel(){middle.handle_segment(&parse(&wire).segment);}
++            assert!(app.is_established()&&middle.is_established()&&owner.direct_inbox.is_none());
++            (owner,rx,middle,send,read)
++        };
++
++        let mut latch=W1qReadinessLatch::default();
++        let (unrelated,_,_,_,_)=connected(1,Tuple{src:std::net::SocketAddrV4::new(*tuple.src.ip(),54394),..tuple});
++        latch.capture(Some(&unrelated));
++        assert_eq!(latch.0,None);
++        let open_hole=|owner:&mut NormalTcp,rx:&mut TcpRx,middle:&mut Conn,send:&ReturnTx,read:&ReturnRx| {
++            let expected=vec![0x59;2400];
++            let (accepted,mut segments)=middle.write(&expected);
++            assert_eq!(accepted,expected.len());
++            assert!(segments.len()>1);
++            let head=encode(tuple.reverse(),segments.remove(0));
++            let head_seq=parse(&head).segment.seq;
++            let before=owner.w1q_readiness().unwrap();
++            assert_eq!((before.rcv_nxt,before.has_ooo),(head_seq,false));
++            for tail in segments{assert!(rx.capture_middle(&encode(tuple.reverse(),tail)));}
++            rx.publish_to(&wake,None).unwrap();
++            assert!(owner.pump(send,&wake).unwrap());
++            while let Ok(wire)=read.try_recv(){assert!(parse(&wire).segment.payload.is_empty());}
++            read.finish_turn().unwrap();
++            let held=owner.w1q_readiness().unwrap();
++            assert_eq!(held,W1qReadiness{has_ooo:true,..before});
++            (held,head,expected)
++        };
++
++        let (mut owner,mut rx,mut middle,send,read)=connected(7,tuple);
++        let (held,head,expected)=open_hole(&mut owner,&mut rx,&mut middle,&send,&read);
++        latch.capture(Some(&owner)); // same immutable pre-Drive call as both W1Q turns
++        assert!(latch.matches_held_head(&owner,held,held.rcv_nxt));
++        assert!(!latch.matches_held_head(&owner,held,held.rcv_nxt.wrapping_add(1)));
++        assert!(rx.capture_middle(&head));
++        rx.publish_to(&wake,None).unwrap();
++        assert!(latch.matches_held_head(&owner,held,held.rcv_nxt)); // queued, not consumed
++        assert!(owner.pump(&send,&wake).unwrap());
++        assert!(!latch.matches_held_head(&owner,held,held.rcv_nxt)); // stale even before recapture
++        latch.capture(Some(&owner));
++        let advanced=latch.0.unwrap();
++        assert_eq!(advanced,W1qReadiness{
++            rcv_nxt:held.rcv_nxt.wrapping_add(expected.len() as u32),has_ooo:false,..held
++        });
++        let mut got=Vec::new();
++        while let Ok(wire)=read.try_recv(){got.extend(parse(&wire).segment.payload);}
++        read.finish_turn().unwrap();
++        assert_eq!(got,expected);
++        assert_eq!(owner.parse_errors,0);
++
++        let (mut newer,mut rx,mut middle,send,read)=connected(8,tuple);
++        let (next,_,_)=open_hole(&mut newer,&mut rx,&mut middle,&send,&read);
++        assert_eq!(next.flow_id,held.flow_id); // each real ClientOwner can reuse numeric id 1
++        assert_ne!(next.generation,held.generation);
++        assert!(!latch.matches_held_head(&newer,held,held.rcv_nxt));
++        // Same numeric id, seq, and OOO state cannot make an old namespace live.
++        let old_generation=W1qReadiness{generation:held.generation,..next};
++        let stale=W1qReadinessLatch(Some(old_generation));
++        assert!(!stale.matches_held_head(&newer,old_generation,next.rcv_nxt));
++        latch.capture(Some(&newer));
++        assert!(latch.matches_held_head(&newer,next,next.rcv_nxt));
++    }
++    #[test]
+     fn native_one_shot_timer_signals_real_deadline(){
+         let timer=DeadlineTimer::new().unwrap();
+         let h=timer.arm(Some(Instant::now()+Duration::from_millis(3))).unwrap().unwrap();
