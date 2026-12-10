@@ -57,7 +57,7 @@ jobs:
             git apply --index --check "$runtime_patch"
             git apply --index "$runtime_patch"
             actual_runtime="$(git write-tree)"
-            test "$actual_runtime" = 4be900d47619088a4d01342c18fd9cf06ef14e2a
+            test "$actual_runtime" = 28c700d0dff48eb5f00c3ff59b03b5c001f9d5be
             test "$(git diff --name-only 6580cc52602e57fe8ef608ca28ad5d36171183d3 "$actual_runtime")" = "$allowed_runtime"
             echo "M0_W1Q_HEAD_RUNTIME_SOURCE_OK base=6580cc52602e57fe8ef608ca28ad5d36171183d3 overlay_tree=$actual_runtime fixture=$GITHUB_SHA"
           fi

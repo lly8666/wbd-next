@@ -49,7 +49,7 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
      let Some(h)=host() else{return};
      let Ok(mut l)=ledger().lock() else{return};
      if l.dumped{return}
-@@ -266,23 +270,130 @@
+@@ -266,23 +270,137 @@
      use std::net::SocketAddr;
      use crate::v4_fec2_live_rx::{FirstDelivery,ReceiveError};
      type PostKey=(u32,u16,u32,u32);
@@ -57,6 +57,7 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
 -    static POST:OnceLock<Mutex<Store>>=OnceLock::new();
 -    struct Store{rows:Vec<[u8;48]>,overflow:u64,invalid:u64}
 +    type HeadTag=(u64,u64,u32,bool); // generation, actual ClientOwner id, RCV.NXT, has OOO
++    const HEAD_DWELL_US:u64=225_000;
 +    const HEAD_US:u64=6_000_000;
 +    const HEAD_ROWS:usize=8;
 +    #[derive(Clone,Copy,Debug,Eq,PartialEq)]
@@ -64,7 +65,7 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
 +    #[derive(Clone,Copy,Debug)]
 +    struct Watch{tag:HeadTag,at:u64,until:u64,source:Option<Source>,addr:Option<usize>,moved:bool,prefix:bool}
 +    #[derive(Clone,Copy,Debug)]
-+    enum Head{Waiting,Held(Watch),Closed}
++    enum Head{Waiting,Settling(HeadTag,u64),Held(Watch),Closed}
 +    thread_local!{
 +        static HEAD:std::cell::Cell<Head>=const{std::cell::Cell::new(Head::Waiting)};
 +        static HEAD_OWNER:std::cell::Cell<u8>=const{std::cell::Cell::new(0)};
@@ -88,12 +89,18 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
 +        }
 +        fn sync(&mut self,candidate:Option<HeadTag>,at:u64,arm:bool)->Option<(Option<Watch>,&'static str)>{
 +            match *self{
-+                Self::Waiting if arm=>{
-+                    let tag=candidate.filter(|t|t.3)?;
++                Self::Waiting|Self::Settling(_,_) if arm=>{
++                    let Some(tag)=candidate.filter(|t|t.3)else{*self=Self::Waiting;return None};
++                    let since=match *self{
++                        Self::Settling(old,since) if old==tag=>since,
++                        _=>{*self=Self::Settling(tag,at);return None}
++                    };
++                    if at.saturating_sub(since)<HEAD_DWELL_US{return None}
 +                    let w=Watch{tag,at,until:at+HEAD_US,source:None,addr:None,moved:false,prefix:false};
 +                    *self=Self::Held(w);
 +                    Some((Some(w),"latched"))
 +                }
++                Self::Settling(tag,_) if candidate!=Some(tag)=>{*self=Self::Waiting;None}
 +                Self::Held(w) if at>=w.until||candidate!=Some(w.tag)=>{
 +                    *self=Self::Closed;
 +                    Some((None,if at>=w.until{"expired"}else{"stale"}))
@@ -188,7 +195,7 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
          active_at(us).then_some(us)
      }
      fn k(ip:&[u8])->Option<PostKey>{
-@@ -290,15 +401,16 @@
+@@ -290,15 +408,16 @@
          let (v,e)=timestamps(&ip[20..])?;
          Some((seq,n as u16,v,e))
      }
@@ -208,7 +215,7 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
          let mut row=[0u8;48];
          row[0]=stage;row[1]=code;row[2]=index;row[3]=pending;
          row[4..6].copy_from_slice(&key.1.to_le_bytes());
-@@ -313,7 +425,8 @@
+@@ -313,7 +432,8 @@
      }
      pub(crate) fn post_fec(pn:u64,block:u64,index:u8,ip:&[u8],result:&Result<Vec<FirstDelivery>,ReceiveError>){
          let Some(us)=now()else{return};
@@ -218,7 +225,7 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
          let code=match result{
              Ok(v)=>{
                  let mut direct=0;
-@@ -340,32 +453,47 @@
+@@ -340,32 +460,47 @@
      }
      pub(crate) fn post_dispatch(frame:&FirstDelivery){
          let Some(us)=now()else{return};
@@ -272,7 +279,7 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
      }
      fn write(path:&PathBuf,s:&Store)->std::io::Result<()>{
          let mut f=BufWriter::new(std::fs::File::create(path)?);
-@@ -374,16 +502,70 @@
+@@ -374,16 +509,82 @@
          for row in &s.rows{f.write_all(row)?}
          f.flush()
      }
@@ -299,30 +306,42 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
 +        assert!(!h.source(src,1));
 +        assert!(h.sync(Some((7,1,900,false)),2,true).is_none());
 +        assert!(h.sync(Some(tag),3,false).is_none()); // a pump cannot arm
-+        assert!(h.sync(Some(tag),4,true).is_some());
-+        assert!(!h.source(Source{key:(901,500,3,4),..src},5));
-+        assert!(h.source(src,6));
-+        assert!(!h.source(Source{pn:22,..src},7)); // exact header with another auth PN
-+        assert!(!h.dispatch(key,9,2,b,8)); // foreign FEC block
-+        assert!(!h.dispatch((tag.2,500,3,5),8,2,b,8)); // same head but not the chosen exact timestamp key
-+        assert!(h.dispatch(key,8,2,a,9));
-+        assert!(!h.dispatch(key,8,2,b,10));
-+        assert!(!h.prefix(key,a,true,11)); // still not moved into real shared inbox staging
-+        h.moved(b,12);
-+        assert!(!h.prefix(key,b,true,13));
-+        h.moved(a,14);
-+        assert!(h.prefix(key,a,true,15));
-+        assert!(!h.wire(b,16));
-+        assert!(h.wire(a,16));
++        let transient=10;
++        assert!(h.sync(Some(tag),transient,true).is_none());
++        assert!(h.sync(Some(tag),transient+224_999,true).is_none());
++        assert!(!h.source(src,transient+224_999));
++        assert!(h.sync(Some((7,1,900,false)),transient+225_000,true).is_none());
++        let new_frontier=transient+225_001;
++        assert!(h.sync(Some((7,1,901,true)),new_frontier,true).is_none());
++        let stable=new_frontier+224_999;
++        assert!(h.sync(Some(tag),stable,true).is_none()); // restart on changed RCV.NXT
++        assert!(h.sync(Some(tag),stable+224_999,true).is_none());
++        let at=stable+225_000;
++        let (latched,_)=h.sync(Some(tag),at,true).unwrap();
++        assert_eq!(latched.unwrap().until,at+6_000_000); // six seconds begins at qualification
++        assert!(!h.source(Source{key:(901,500,3,4),..src},at+1));
++        assert!(h.source(src,at+2));
++        assert!(!h.source(Source{pn:22,..src},at+3)); // exact header with another auth PN
++        assert!(!h.dispatch(key,9,2,b,at+4)); // foreign FEC block
++        assert!(!h.dispatch((tag.2,500,3,5),8,2,b,at+4)); // same head but not the chosen exact timestamp key
++        assert!(h.dispatch(key,8,2,a,at+5));
++        assert!(!h.dispatch(key,8,2,b,at+6));
++        assert!(!h.prefix(key,a,true,at+7)); // still not moved into real shared inbox staging
++        h.moved(b,at+8);
++        assert!(!h.prefix(key,b,true,at+9));
++        h.moved(a,at+10);
++        assert!(h.prefix(key,a,true,at+11));
++        assert!(!h.wire(b,at+12));
++        assert!(h.wire(a,at+12));
 +        let mut expired=h;
-+        assert_eq!(expired.sync(Some(tag),4+HEAD_US,false).unwrap().1,"expired");
-+        assert!(!expired.wire(a,4+HEAD_US));
++        assert_eq!(expired.sync(Some(tag),at+HEAD_US,false).unwrap().1,"expired");
++        assert!(!expired.wire(a,at+HEAD_US));
 +        let mut advanced=h;
-+        assert_eq!(advanced.sync(Some((7,1,1400,false)),17,false).unwrap().1,"stale");
-+        assert!(!advanced.wire(a,17));
-+        assert_eq!(h.sync(Some((8,1,900,true)),17,false).unwrap().1,"stale");
-+        assert!(!h.wire(a,17));
-+        assert!(h.sync(Some(tag),18,true).is_none()); // never arm another head
++        assert_eq!(advanced.sync(Some((7,1,1400,false)),at+13,false).unwrap().1,"stale");
++        assert!(!advanced.wire(a,at+13));
++        assert_eq!(h.sync(Some((8,1,900,true)),at+13,false).unwrap().1,"stale");
++        assert!(!h.wire(a,at+13));
++        assert!(h.sync(Some(tag),at+14,true).is_none()); // never arm another head
 +    }
 +
 +    pub(super) fn post_stop(){
