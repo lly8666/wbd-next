@@ -1,0 +1,14 @@
+name: M0 probe GE20 TCP300 downlink R1
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-held300-probe-down-r1.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  down:
+    if: ${{ contains(github.event.head_commit.message, '[m0-held300-probe-down]') }}
+    uses: ./.github/workflows/qa-m0-held300-probe-down.yml
+    with:
+      replica: 1

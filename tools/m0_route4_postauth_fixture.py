@@ -189,8 +189,9 @@ def _held_join(linux,win,head):
         return "EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED",1
     return "EXACT_OWNER_PROCESSED_WITHOUT_PROVED_HEAD_ADVANCE",1
 
-def held_report(wlog,llog,private,row,tx,rx,*,multi=False):
-    seconds=180 if multi else 96
+def held_report(wlog,llog,private,row,tx,rx,*,multi=False,held300=False):
+    assert not held300 or multi
+    seconds=300 if held300 else 180 if multi else 96
     assert row["status"]=="MEASURED_EXACT" and row["stop"] and row["server"]["stop"]
     assert row["route_cleanup"] and all(x.get("absent") for x in row["route_cleanup"])
     assert row["peer_drain"]["receipt_present"]
@@ -240,6 +241,15 @@ def held_report(wlog,llog,private,row,tx,rx,*,multi=False):
         "zero_seconds":received.count(0),"gaps_ge_1s":rx["rx_gaps_ge_1s"],
         "first_original":"NOT_ATTRIBUTED","cross_endpoint_clock":"NOT_USED_FOR_ABSENCE",
         "reverse_ack_submission":"NOT_MEASURED"}
+    if held300:
+        assert tx["drain_budget_s"]==rx["drain_budget_s"]==120
+        bins=rx["rx_gap_episodes_ge_200ms"]
+        safe.update(gaps_ge_5s=rx["rx_gaps_ge_5s"],gaps_ge_10s=rx["rx_gaps_ge_10s"],
+                    steady_gaps_ge_5s=sum(x["steady_clipped_duration_s"]>=5 for x in bins),
+                    steady_gaps_ge_10s=sum(x["steady_clipped_duration_s"]>=10 for x in bins),
+                    receive_sha256=rx["rx_sha256"],drain_budget_s=120,
+                    windows_watch_scope="FIRST_THREE_DWELL_QUALIFIED_HEADS_UP_TO_6S_AND_TWO_CANDIDATES_EACH",
+                    linux_sparse_cap=HELD_CAP_LINUX)
     if multi:return {**safe,**read_held_multi(private,wlog,linux)}
     latched,result,fec,disp,prefix,owner,written=_only(wlog,
         r"^WBD_ROUTE4_POST_HEAD_SCOPE latched=([01]) result=([a-z_]+) fec=([01]) dispatch=([01]) prefix=([01]) owner=([01]) private_written=([01])$")

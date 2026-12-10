@@ -190,7 +190,9 @@ WITNESS80=os.environ.get("WBD_W3_GE20_RTO80")=="1"
 WITNESS_AFLOAD=os.environ.get("WBD_W3_GE20_AFLOAD")=="1"
 HELD_HEAD=os.environ.get("WBD_W3_HELD_HEAD96")=="1"
 HELD_MULTI=os.environ.get("WBD_W3_HELD_HEAD180")=="1"
+HELD300=os.environ.get("WBD_W3_HELD_HEAD300")=="1"
 assert not HELD_MULTI or HELD_HEAD
+assert not HELD300 or (HELD_MULTI and HELD_HEAD)
 WITNESS_POST=os.environ.get("WBD_W3_GE20_POSTAUTH")=="1"
 WITNESS_TAIL=os.environ.get("WBD_W3_GE20_RTO52_TAIL")=="1" and not WITNESS_AFLOAD
 WITNESS_RETIRE_TWO=os.environ.get("WBD_W3_GE20_RTO52_RETIRE_TWO")=="1"
@@ -201,7 +203,7 @@ if WITNESS_LONG:
     WITNESS_OFFSET=(38,28,54)[WITNESS_SLOT-1] if WITNESS_POST else 40 if WITNESS_RETIRE_TWO else (40,60,80,105,130)[WITNESS_SLOT-1]
     WITNESS_TOKEN=f'{os.environ["GITHUB_RUN_ID"]}:{WITNESS_SLOT}'
     os.environ["WBD_W3_WITNESS_OFFSET"]=str(WITNESS_OFFSET)
-ROUTE4_PACER="held180" if HELD_MULTI else "held96" if HELD_HEAD else "witness96" if WITNESS_POST else "witness70" if WITNESS_AFLOAD else "witness52" if WITNESS_TAIL else "witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
+ROUTE4_PACER="held300" if HELD300 else "held180" if HELD_MULTI else "held96" if HELD_HEAD else "witness96" if WITNESS_POST else "witness70" if WITNESS_AFLOAD else "witness52" if WITNESS_TAIL else "witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
 ROUTE4_CLIENT,ROUTE4_ORIGIN=("10.66.0.2",54393),("192.0.2.2",5402)
 SHORT_GE0=GE0_LEAF_CALIBRATION or GE0_ROUTE_TAPS
 UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
@@ -213,7 +215,7 @@ if DOWN_HEAD_TCP300:
     from m0_down_head_fixture import app_locator,wall_anchor as down_wall_anchor,trace_report as down_head_report
     DOWN_CLIENT,DOWN_ORIGIN=app_locator(DOWN_HEAD_PORT)
 UP100_MBPS=100
-CALIBRATION_SECONDS=180 if HELD_MULTI else 96 if HELD_HEAD or WITNESS_POST else 70 if WITNESS_AFLOAD else 52 if WITNESS_TAIL else 180 if WITNESS_LONG else 18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
+CALIBRATION_SECONDS=300 if HELD300 else 180 if HELD_MULTI else 96 if HELD_HEAD or WITNESS_POST else 70 if WITNESS_AFLOAD else 52 if WITNESS_TAIL else 180 if WITNESS_LONG else 18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
 CALIBRATION_MBPS=80 if WITNESS80 else 100 if GE0_ROUTE4_PRESSURE else 2
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
@@ -1592,6 +1594,7 @@ def windows():
         "WBD_W3_GE20_POSTAUTH="+("1" if WITNESS_POST else "0"),
         "WBD_W3_HELD_HEAD96="+("1" if HELD_HEAD else "0"),
         "WBD_W3_HELD_HEAD180="+("1" if HELD_MULTI else "0"),
+        "WBD_W3_HELD_HEAD300="+("1" if HELD300 else "0"),
         "WBD_W3_HELD_HEAD_ROOT="+(h.wpath(private) if private is not None else ""),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_STOCK80_TCP300="+("1" if STOCK80_TCP300 else "0"),
@@ -2508,8 +2511,8 @@ def windows():
                                     if HELD_HEAD:
                                         from m0_route4_postauth_fixture import held_report
                                         raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
-                                        row["held96"]=held_report(s,raw,private,row,tx,rx,multi=HELD_MULTI)
-                                        tag="HELD180" if HELD_MULTI else "HELD96"
+                                        row["held96"]=held_report(s,raw,private,row,tx,rx,multi=HELD_MULTI,held300=HELD300)
+                                        tag="HELD300" if HELD300 else "HELD180" if HELD_MULTI else "HELD96"
                                         print(f"WBD_{tag}_SAFE_SUMMARY "+json.dumps(row["held96"]),flush=True)
                                         save(d/(tag.lower()+"-safe.json"),row["held96"])
                                     elif WITNESS80:
