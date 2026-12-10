@@ -1,0 +1,165 @@
+name: M0 WSL header tap preflight
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: [.github/workflows/qa-m0-wsl-header-tap.yml]
+permissions:
+  contents: read
+jobs:
+  wsl-veth-taps:
+    if: contains(github.event.head_commit.message, '[m0-wsl-header-tap]')
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Open two header-only taps on isolated WSL interfaces
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference='Stop'
+          $distro="WBDTap$env:GITHUB_RUN_ID"
+          $root=Join-Path $env:RUNNER_TEMP $distro
+          $image=Join-Path $root 'ubuntu.wsl'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $source=Join-Path $PWD 'm0-wsl-tap-preflight.py'
+          @'
+          """One owned stock-kernel two-tap SYN preflight, no WBD, no payload capture."""
+          import ctypes as C
+          import json
+          import os
+          import select
+          import socket
+          import struct
+          import subprocess as sp
+          import sys
+          import time
+          
+          SRC, DST = "192.0.2.2", "192.0.2.6"
+          PORT, SPORT = 5402, 54393
+          
+          class Filter(C.Structure):
+              _fields_ = [("code",C.c_ushort),("jt",C.c_ubyte),("jf",C.c_ubyte),("k",C.c_uint32)]
+          
+          class Program(C.Structure):
+              _fields_ = [("len",C.c_ushort),("filter",C.POINTER(Filter))]
+          
+          def open_tap(dev, direction):
+              # ETH_P_ALL is needed for the tx-device packet socket tap. Protocol zero
+              # keeps capture inactive until the filter and exact interface are bound.
+              s = socket.socket(socket.AF_PACKET,socket.SOCK_RAW,0)
+              p = []
+              def op(code,k=0): p.append((code,0,0,k))
+              def eq(k): p.append((0x15,0,-1,k))
+              def check(code,off,val): op(code,off);eq(val)
+              check(0x20,0xfffff004,direction)  # SKF_AD_PKTTYPE: HOST=0, OUTGOING=4
+              check(0x28,12,0x0800)
+              check(0x30,14,0x45)
+              check(0x30,23,6)
+              op(0x28,20);op(0x54,0x3fff);eq(0)
+              check(0x20,26,int.from_bytes(socket.inet_aton(SRC),"big"))
+              check(0x20,30,int.from_bytes(socket.inet_aton(DST),"big"))
+              check(0x28,34,SPORT);check(0x28,36,PORT)
+              op(0x30,47);op(0x54,0x12);eq(0x02)
+              op(0x30,46);op(0x54,0xf0);op(0x74,2);op(0x04,34)
+              op(0x16)  # return L2+IPv4+TCP headers only, including SYN options
+              op(0x06,0)
+              filters = (Filter * len(p))(*[Filter(c,j,len(p)-i-2 if f==-1 else f,k)
+                                            for i,(c,j,f,k) in enumerate(p)])
+              prog = Program(len(filters),filters)
+              lib = C.CDLL(None,use_errno=True)
+              if lib.setsockopt(s.fileno(),socket.SOL_SOCKET,26,C.byref(prog),C.sizeof(prog)):
+                  raise OSError(C.get_errno(),"SO_ATTACH_FILTER on owned tap")
+              s.bind((dev,3))
+              return s
+          
+          def observe():
+              with open_tap("wtin",0) as ingress, open_tap("wtout",4) as egress:
+                  sockets = [ingress,egress]
+                  rows = {s:[] for s in sockets}
+                  print("TAPS_READY",flush=True)
+                  deadline = time.monotonic()+8
+                  while time.monotonic()<deadline:
+                      ready,_,_=select.select(sockets,[],max(0,deadline-time.monotonic()))
+                      for s in ready:
+                          h,addr=s.recvfrom(128)
+                          assert len(rows[s])<4,"duplicate bound exceeded"
+                          total=int.from_bytes(h[16:18],"big")
+                          doff=(h[46]>>4)*4
+                          assert 20<=doff<=60 and len(h)==34+doff and total==20+doff,"not an exact zero-payload SYN header"
+                          # Only this isolated pair and one SYN; do not write raw headers.
+                          rows[s].append((addr[2],h[22],h[26:34],h[34:50]+h[52:34+doff],len(h)))
+                      if all(rows.values()):
+                          # Drain both socket queues briefly; any duplicate is rejected.
+                          deadline=min(deadline,time.monotonic()+.12)
+                  stats=[struct.unpack("=II",s.getsockopt(263,6,8)) for s in sockets]
+                  assert stats==[(1,0),(1,0)] and all(len(rows[s])==1 for s in sockets),(stats,[len(rows[s]) for s in sockets])
+                  a,b=[rows[s][0] for s in sockets]
+                  assert a[0]==0 and b[0]==4 and a[1]==b[1]+1 and a[2:]==b[2:],"different/unforwarded header"
+                  result={"status":"TWO_TAP_EXACT","scope":"isolated-veth-not-product-path","kernel":os.uname().release,
+                          "pkttypes":[a[0],b[0]],"packets_and_drops":stats,"ttl_step":a[1]-b[1],"header_bytes":a[4],"tcp_payload_bytes":0}
+              print(json.dumps({**result,"sockets_closed":True}),flush=True)
+          
+          def ip(*a):
+              return sp.run(["ip",*a],check=True,text=True,capture_output=True,timeout=5).stdout
+          
+          def child(ns,*args):
+              return sp.Popen(["ip","netns","exec",ns,sys.executable,"-u",*args],stdout=sp.PIPE,text=True)
+          
+          def ready(p,expected):
+              assert select.select([p.stdout],[],[],5)[0] and p.stdout.readline().strip()==expected,expected
+          
+          if len(sys.argv)>1:
+              assert sys.argv[1]=="observe"
+              observe()
+              sys.exit(0)
+          
+          assert "microsoft" in os.uname().release.lower(),"not actual WSL kernel"
+          owned,children=[],[]
+          prefix="wbdtap_"+str(os.getpid())
+          src,rt,dst=(prefix+x for x in ("s","r","d"))
+          try:
+              for n in (src,rt,dst):
+                  ip("netns","add",n);owned.append(n)
+              ip("-n",src,"link","add","wtsrc","type","veth","peer","name","wtin","netns",rt)
+              ip("-n",rt,"link","add","wtout","type","veth","peer","name","wtdst","netns",dst)
+              for n,d,a in ((src,"wtsrc",SRC),(rt,"wtin","192.0.2.1"),(rt,"wtout","192.0.2.5"),(dst,"wtdst",DST)):
+                  ip("-n",n,"addr","add",a+"/30","dev",d);ip("-n",n,"link","set",d,"up")
+              ip("-n",src,"route","add",DST+"/32","via","192.0.2.1","dev","wtsrc")
+              ip("-n",dst,"route","add",SRC+"/32","via","192.0.2.5","dev","wtdst")
+              sp.run(["ip","netns","exec",rt,"sysctl","-qw","net.ipv4.ip_forward=1"],check=True,timeout=5)
+              listener=child(dst,"-c","import socket;s=socket.socket();s.settimeout(8);s.bind(('192.0.2.6',5402));s.listen();print('LISTEN_READY',flush=True);c,_=s.accept();c.close();s.close()")
+              children.append(listener);ready(listener,"LISTEN_READY")
+              p=child(rt,os.path.abspath(__file__),"observe");children.append(p);ready(p,"TAPS_READY")
+              sp.run(["ip","netns","exec",src,sys.executable,"-c","import socket;s=socket.socket();s.settimeout(3);s.bind(('192.0.2.2',54393));s.connect(('192.0.2.6',5402));s.close()"],check=True,timeout=5)
+              out=p.communicate(timeout=10)[0].strip()
+              assert p.returncode==0 and json.loads(out)["status"]=="TWO_TAP_EXACT","tap receipt failed"
+              assert listener.wait(8)==0,"isolated origin did not accept"
+              print(out,flush=True)
+          finally:
+              for c in children:
+                  if c.poll() is None: c.kill();c.wait(3)
+              for n in reversed(owned): ip("netns","del",n)
+              assert not set(owned)&{x.split()[0] for x in ip("netns","list").splitlines()}
+              print(json.dumps({"status":"OWNED_NETNS_REMOVED","namespaces":len(owned)}),flush=True)
+          '@ | Set-Content -Path $source -Encoding utf8
+          try {
+            & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $image 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+            if($LASTEXITCODE -ne 0){throw 'pinned stock WSL download failed'}
+            if((Get-FileHash $image -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'pinned WSL digest mismatch'}
+            $dest=Join-Path $root 'distro'
+            New-Item -ItemType Directory -Path $dest | Out-Null
+            & python tools/m0_wl_windows_bounded_cmd.py 210 wsl.exe --import $distro $dest $image --version 2
+            if($LASTEXITCODE -ne 0){throw 'owned WSL2 import failed'}
+            & python tools/m0_wl_windows_bounded_cmd.py 60 wsl.exe -d $distro -u root --exec python3 -u m0-wsl-tap-preflight.py
+            if($LASTEXITCODE -ne 0){throw 'isolated preflight did not qualify'}
+          } finally {
+            $owned=((& wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','') -split '\r?\n'
+            if($owned.Trim() -contains $distro){
+              & python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --unregister $distro
+              if($LASTEXITCODE -ne 0){throw 'owned WSL distro cleanup failed'}
+              Write-Output 'M0_TAP_OWNED_WSL_REMOVED'
+            }
+            Remove-Item -Path $source -ErrorAction SilentlyContinue
+          }
