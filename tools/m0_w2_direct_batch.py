@@ -182,6 +182,7 @@ GE0_JITTER_CONTROL=os.environ.get("WBD_W3_GE0_JITTER_CONTROL")=="1"
 GE0_LEAF_CALIBRATION=os.environ.get("WBD_W3_GE0_LEAF_CALIBRATION")=="1"
 GE0_ROUTE_TAPS=os.environ.get("WBD_W3_GE0_ROUTE_TAPS")=="1"
 GE0_ROUTE4=os.environ.get("WBD_W3_GE0_ROUTE4")=="1"
+GE0_ROUTE4_FIXED=os.environ.get("WBD_W3_GE0_ROUTE4_FIXED")=="1"
 ROUTE4_CLIENT,ROUTE4_ORIGIN=("10.66.0.2",54393),("192.0.2.2",5402)
 SHORT_GE0=GE0_LEAF_CALIBRATION or GE0_ROUTE_TAPS
 UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
@@ -465,7 +466,9 @@ def service(host,kind):
 def guest():
     import http.server
     import m0_winxdp_pressure_server as b
-    if GE0_ROUTE4:os.environ["WBD_M0_ROUTE4_HOST"]=os.environ["WBD_W3_HOST"]
+    if GE0_ROUTE4:
+        os.environ["WBD_M0_ROUTE4_HOST"]=os.environ["WBD_W3_HOST"]
+        os.environ["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
     if CPU100_PAIRED:
         from m0_w3_cpu100_fixture import proc_cpu
         product_cpu=b.product_cpu
@@ -1365,8 +1368,9 @@ def windows():
         assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
     if GE0_LEAF_CALIBRATION:assert GE0_JITTER_CONTROL
     if GE0_ROUTE4:assert GE0_ROUTE_TAPS
+    if GE0_ROUTE4_FIXED:assert GE0_ROUTE4
     if GE0_ROUTE_TAPS:
-        assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="down"
+        assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE==("fixed" if GE0_ROUTE4_FIXED else "normal") and SAT_DIRECTION=="down"
         assert not (GE0_LEAF_CALIBRATION or GE0_JITTER_CONTROL or UP100_TCP300 or PAIR or WEAK_MATRIX)
     if UP100_TCP300:
         assert ROUTED_NORMAL_TCP300 and (SAT_DIRECTION=="up" or CPU100_PAIRED) and MODE in ("normal","fixed")
@@ -1490,6 +1494,7 @@ def windows():
         "WBD_W3_GE0_LEAF_CALIBRATION="+("1" if GE0_LEAF_CALIBRATION else "0"),
         "WBD_W3_GE0_ROUTE_TAPS="+("1" if GE0_ROUTE_TAPS else "0"),
         "WBD_W3_GE0_ROUTE4="+("1" if GE0_ROUTE4 else "0"),
+        "WBD_W3_GE0_ROUTE4_FIXED="+("1" if GE0_ROUTE4_FIXED else "0"),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
         "WBD_W3_DOWN_HEAD_TCP300="+("1" if DOWN_HEAD_TCP300 else "0"),
@@ -1520,7 +1525,7 @@ def windows():
                 if W1Q_FEEDBACK_AB and not W1Q_FEEDBACK_REVERSE:row["baseline_owned_stop_before_candidate"]=True
             if ROUTED_L4:row.update(windows_arch="w1q",server_carrier="l4-copy",scope="same Windows runner to routed WSL2 server; post-READY; nominal +400ms")
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
-            route4_keys=[]
+            route4_keys=[];route4_ambiguities=[]
             p=None;f=None;sampler=None;cpu100_sampler=None;netem_observer=None;leaf_observer=None;leaf_ready=False;udp_children=[];udp_app=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             if GE0_JITTER_CONTROL:row.update(jitter_ms=(20,0)[i],ge0_delay_arm=("jitter20","constant")[i])
@@ -1564,7 +1569,9 @@ def windows():
                     route=d/"route-key.hex";route.write_text(hashlib.sha256(("H2442-TEST-ONLY/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_SHA"]).encode()).hexdigest()+"\n")
                     cn=d/"cn.txt";cn.write_text(DIRECT+"/32\n");domains=d/"cn-domains.txt";domains.write_text("cn\n")
                     env=os.environ.copy();env["WBD_PLAN029_NATIVE_V3_TRIAL"]="1";env["WBD_PLAN029_CN_RULES_FILE"]=str(domains)
-                    if GE0_ROUTE4:env["WBD_M0_ROUTE4_HOST"]=physical
+                    if GE0_ROUTE4:
+                        env["WBD_M0_ROUTE4_HOST"]=physical
+                        env["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
                     if INNER_STALL:
                         assert identity["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"]
                         env["WBD_M0_INNER_STALL_TRACE"]="1"
@@ -1717,7 +1724,7 @@ def windows():
                         leaf_report=d/("route-taps.jsonl" if GE0_ROUTE_TAPS else "leaf-calibration.jsonl")
                         with leaf_report.open("wb") as recept:
                             leaf_observer=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
-                                h.wpath(root/"tools"/module),argument]+(["route4"] if GE0_ROUTE4 else []),
+                                h.wpath(root/"tools"/module),argument]+(["route4-fixed" if GE0_ROUTE4_FIXED else "route4"] if GE0_ROUTE4 else []),
                                 stdin=subprocess.PIPE,stdout=recept,stderr=subprocess.DEVNULL)
                         end=time.monotonic()+12
                         while time.monotonic()<end:
@@ -1955,6 +1962,7 @@ def windows():
                         row["leaf_monitor"]=rows_leaf[-1] if rows_leaf else {"status":"NOT_RUN_NO_RECEIPT","cleanup":False}
                         if GE0_ROUTE_TAPS and leaf_observer.returncode!=0:row["leaf_observer_rc"]=leaf_observer.returncode
                         if GE0_ROUTE4:route4_keys=row["leaf_monitor"].pop("keys",[])
+                        if GE0_ROUTE4_FIXED:route4_ambiguities=row["leaf_monitor"].pop("ambiguous_keys",[])
                     except (OSError,ValueError,subprocess.TimeoutExpired):
                         # The Linux observer has its own 28s wait and finally removes its instance/probes.
                         row["leaf_monitor"]={"status":"NOT_RUN_OBSERVER_FAILED","cleanup":False}
@@ -2173,14 +2181,19 @@ def windows():
                                 row["outer_mtu_wire"]=outer_mtu_wire_report(s,OUTER_MTU_WIRE_CASE)
                                 print("WBD_OUTER_MTU_WIRE "+json.dumps(row["outer_mtu_wire"]),flush=True)
                             if GE0_ROUTE_TAPS:
-                                assert row["leaf_monitor"]["status"]=="ROUTE_TWO_TAP_EXACT" and row["leaf_monitor"]["sockets_closed"] and "leaf_observer_rc" not in row,row.get("leaf_monitor")
+                                assert row["leaf_monitor"]["status"]==("ROUTE_TWO_TAP_POSITIVE" if GE0_ROUTE4_FIXED else "ROUTE_TWO_TAP_EXACT") and row["leaf_monitor"]["sockets_closed"] and "leaf_observer_rc" not in row,row.get("leaf_monitor")
                                 assert row["server"]["server_identity"]["source_sha"]==os.environ["EXPECTED_LINUX_SHA"]
                                 if GE0_ROUTE4:
-                                    from m0_route4_fixture import report as four_point_report
+                                    from m0_route4_fixture import report as four_point_report,fixed_report
                                     raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
-                                    row["route4"]=four_point_report(s,raw,row["leaf_monitor"],route4_keys)
+                                    if GE0_ROUTE4_FIXED:
+                                        p2=re.findall(r"^WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=(\d+) repair_copied=(\d+)",raw,re.M)
+                                        assert len(p2)==1 and all(int(v)>0 for v in p2[0]),p2
+                                        row["route4"]=fixed_report(s,raw,row["leaf_monitor"],route4_keys,route4_ambiguities)
+                                        row["route4"]["source_parity_p2_stop"]=list(map(int,p2[0]))
+                                    else:row["route4"]=four_point_report(s,raw,row["leaf_monitor"],route4_keys)
                                     print("WBD_ROUTE4_CALIBRATION "+json.dumps(row["route4"]),flush=True)
-                                    assert row["route4"]["status"]=="ROUTE4_EXACT",row["route4"]
+                                    assert row["route4"]["status"]==("ROUTE4_FIXED_POSITIVE" if GE0_ROUTE4_FIXED else "ROUTE4_EXACT"),row["route4"]
                             if GE0_LEAF_CALIBRATION:
                                 assert row["leaf_monitor"]["status"]=="METROLOGY_EXACT" and row["leaf_monitor"]["cleanup"]
                                 assert row["server"]["server_identity"]["source_sha"]==os.environ["EXPECTED_LINUX_SHA"]

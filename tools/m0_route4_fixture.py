@@ -12,7 +12,8 @@ import time
 BASE={"windows":"234bd76f29a7a5b71fef4b319bcf85067b9ac464","linux":"40984f4e7817dea685754cd7d50b6f23fe27f1b8"}
 COMMON=("crates/wbd-engine/src/v4_rust_tcp/mod.rs","crates/wbd-engine/src/v4_rust_tcp/route4.rs")
 PLATFORM={
-    "windows":("crates/wbd-engine/src/v4_windows_native_runtime.rs","crates/wbd-engine/src/v4_windows_rust_tcp.rs"),
+    "windows":("crates/wbd-engine/src/v4_windows_native_runtime.rs","crates/wbd-engine/src/v4_windows_rust_tcp.rs",
+               "crates/wbd-engine/src/v4_windows_fec2_owner.rs","crates/wbd-engine/src/v4_fec2_live_rx.rs","crates/wbd-engine/src/v4_owner_crypto.rs"),
     "linux":("crates/wbd-engine/src/v4_embedded_go.rs","crates/wbd-platform/src/linux_raw_carrier.rs"),
 }
 PATCH="tools/m0_route4_trace.patch"
@@ -76,20 +77,21 @@ def verify():
     (p/"inner-stall-build-identity.json").write_text(json.dumps(joined)+"\n",encoding="utf-8")
     export_env({"EXPECTED_LINUX_SHA":l["source_sha"],"EXPECTED_PRODUCT_SHA":w["source_sha"],"FROZEN_WIN_RUN":os.environ["GITHUB_RUN_ID"]})
     print("WBD_ROUTE4_PAIR "+json.dumps(joined))
-def auth_rows(log,role,host):
+def auth_rows(log,role,host,with_fec=False):
     pattern=re.compile(r"WBD_ROUTE4_EVT role=([a-z]+) seq=(\d+) len=(\d+) inner_seq=(\d+) inner_len=(\d+) pn=(\d+) outcome=(\d+)")
-    stop_pat=re.compile(r"WBD_ROUTE4_STOP role=([a-z]+) host=([.0-9]+) retained=(\d+) overflow=(\d+) invalid=(\d+) unresolved=(\d+)")
+    stop_pat=re.compile(r"WBD_ROUTE4_STOP role=([a-z]+) host=([.0-9]+) retained=(\d+) overflow=(\d+) invalid=(\d+) unresolved=(\d+)(?: fec_recovered=(\d+) fec_decoder_rejects=(\d+))?")
     events=[];stops=[]
     for line in log.splitlines():
         if line.startswith("WBD_ROUTE4_EVT "):
             m=pattern.fullmatch(line);assert m and m[1]==role,line
             wire_seq,wire_len,inner_seq,inner_len,pn,outcome=map(int,m.groups()[1:])
-            assert wire_len>0 and outcome in (1,2,3,4,5) and (role!="linux" or (outcome==1 and inner_len>0))
+            assert wire_len>0 and outcome in (1,2,3,4,5,6,7,8) and (role!="linux" or (outcome==1 and inner_len>0))
             events.append(((wire_seq,wire_len),(inner_seq,inner_len),pn,outcome))
         elif line.startswith("WBD_ROUTE4_STOP "):
             m=stop_pat.fullmatch(line);assert m and (m[1],m[2])==(role,host),line
-            stops.append(tuple(map(int,m.groups()[2:])))
-    assert stops==[(len(events),0,0,0)] and events,"incomplete endpoint observation"
+            stops.append(tuple(int(x or 0) for x in m.groups()[2:]))
+    assert len(stops)==1 and stops[0][:4]==(len(events),0,0,0) and events,"incomplete endpoint observation"
+    if with_fec:return events,{"recovered_frame_outputs":stops[0][4],"decoder_rejects":stops[0][5]}
     return events
 
 def report(win,linux,leaf,keys):
@@ -127,6 +129,55 @@ def report(win,linux,leaf,keys):
         "linux_target_outside_tap_positive_keys":sum(k not in actual for k,_,_,_ in all_rows["linux"]),
         "win_auth_target_outside_tap_positive_keys":sum(k not in actual and inner[1]>0 and status==1 for k,inner,_,status in all_rows["windows"]),
         "outside_or_unmapped":"not attributed; no inferred loss"}
+
+def fixed_report(win,linux,leaf,keys,ambiguity):
+    from collections import Counter,defaultdict
+    assert leaf["status"]=="ROUTE_TWO_TAP_POSITIVE" and leaf["sockets_closed"] and leaf["pkttypes"]==[0,4]
+    assert leaf["unmatched"]==leaf["order_or_ttl"]==0 and leaf["tuple"][:2]==["10.248.82.2",443] and leaf["tuple"][3]==41031
+    actual={tuple(x) for x in keys}
+    ambiguous={tuple(k):tuple(n) for k,n in ambiguity}
+    assert len(actual)==len(keys)==leaf["matched"]
+    assert len(ambiguous)==len(ambiguity)==leaf["ambiguous"] and not actual.intersection(ambiguous)
+    assert all(min(n)>=1 and max(n)>1 for n in ambiguous.values())
+    assert len(actual)+len(ambiguous)==leaf["eligible"]
+    host=leaf["tuple"][2]
+    tables={};stats={}
+    for role,log in (("linux",linux),("windows",win)):
+        rows,stats[role]=auth_rows(log,role,host,with_fec=True);t=defaultdict(list)
+        for k,inner,pn,kind in rows:t[k].append((inner,pn,kind))
+        tables[role]=t
+    ll,ww=tables["linux"],tables["windows"]
+    original=lambda v:v[0][1]>0 and v[2]==1
+    lt={k for k,vs in ll.items() if any(original(x) for x in vs)}
+    wt={k for k,vs in ww.items() if any(original(x) for x in vs)}
+    target=(lt|wt)&actual
+    outside=(lt|wt)-(actual|set(ambiguous))
+    bounded_ambiguous=(lt|wt)&set(ambiguous)
+    result=Counter();matched_source=defaultdict(set)
+    for k in target:
+        a,b=ll.get(k,[]),ww.get(k,[])
+        if len(a)>1 or len(b)>1:result["endpoint_ambiguous"]+=1
+        elif not a or not b:result["missing_endpoint"]+=1
+        elif not original(b[0]):result["not_original_source_auth"]+=1
+        elif a[0][1]!=b[0][1]:result["mismatched_pn"]+=1
+        elif a[0][0]!=b[0][0]:result["inner_identity_mismatch"]+=1
+        else:
+            result["exact"]+=1;matched_source[a[0][0]].add((k,a[0][1]))
+    wc=Counter(v[2] for vs in ww.values() for v in vs)
+    qualified=result["exact"]>=64 and result["exact"]==len(target) and not outside and wc[6]>0
+    return {"status":"ROUTE4_FIXED_POSITIVE" if qualified else "ROUTE4_FIXED_INCOMPLETE",
+        "scope":"GE0 Fixed6/P2, exact published original source PN versus original authenticated Win source; positive unique cohort only",
+        "router_qualified_keys":len(actual),"router_ambiguous_keys":len(ambiguous),"target_ambiguous_excluded":len(bounded_ambiguous),
+        "router_duplicate_multiplicity":[list(n) for n in ambiguous.values()],
+        "eligible_known_target":len(target),"same_flow_same_pn_four_point":result["exact"],
+        "unmapped_router_keys":len(actual-target),"target_outside_router_window_or_unmatched":len(outside),
+        "endpoint_ambiguous":result["endpoint_ambiguous"],"missing_endpoint":result["missing_endpoint"],
+        "not_original_source_auth":result["not_original_source_auth"],"mismatched_pn":result["mismatched_pn"],
+        "inner_identity_mismatch":result["inner_identity_mismatch"],
+        "linux_target_published_xsk":sum(len(ll[k]) for k in lt),"win_actual_original_target_source_auth":sum(original(x) for k in wt for x in ww[k]),
+        "win_authenticated_parity":wc[6],"win_preparse_reject":wc[3],"win_no_origin_auth_proof":wc[8],"win_invalid_authenticated_source_shape":wc[7],
+        "win_decoder_outputs":stats["windows"],"same_inner_multiple_distinct_record_pn":sum(len(v)>1 for v in matched_source.values()),
+        "same_key_outer_reappearance":"ambiguity and multiplicity only; no retransmit or negative attribution inferred"}
 
 if __name__=="__main__":
     {"prepare":prepare,"verify":verify}[sys.argv[1]]()
