@@ -123,3 +123,163 @@ def post_report(wlog,llog,win,post,linux,row,tx,rx):
         "rto_captured":totals["linux"][1],"classification":dict(tally),"witnesses":witnesses,
         "stage_counts":dict(Counter(x[0] for x in a)),"absence_not_failure":True,
         "first_original":"NOT_ATTRIBUTED","reverse_ack_submission":"NOT_MEASURED"}
+
+# Two positive-only joins. Runtime metadata never leaves RUNNER_TEMP.
+HELD_LINUX=struct.Struct("<QQQQQIIIHBBI")
+HELD_CAP_LINUX=512
+HELD_CAP_WINDOWS=8
+HEAD_ENDS=("stop","expired","stale","prefix_rejected","owner_no_advance","owner_advanced")
+
+def _bounded_rows(path,magic,spec,limit):
+    with path.open("rb") as stream:
+        b=stream.read(8+limit*spec.size+1)
+    assert len(b)>=8 and b[:4]==magic,"wrong scoped ledger magic"
+    n=int.from_bytes(b[4:8],"little")
+    assert n<=limit and len(b)==8+n*spec.size,"wrong scoped ledger width/count"
+    return list(spec.iter_unpack(memoryview(b)[8:]))
+
+def _only(log,pattern):
+    found=re.findall(pattern,log,re.M)
+    assert len(found)==1,"missing or repeated scoped Stop receipt"
+    return found[0]
+
+def _held_join(linux,win,head):
+    if head is None:return "INCONCLUSIVE_NO_HELD_HEAD",0
+    _,_,frontier,start,expires,close,_=head
+    end=min(expires,close)
+    stages={}
+    for r in win:
+        stage=r[0]
+        assert stage in (1,2,3,4) and stage not in stages and r[4]>0,"ambiguous or wrong scoped Win row"
+        assert start<=r[9]<=end and ((frontier-r[5])&MASK)<r[4],"Win row outside exact held head"
+        stages[stage]=r
+    if not stages:return "INCONCLUSIVE_NO_ORIGINAL_AUTH_SOURCE",0
+    assert list(stages)==list(range(1,len(stages)+1)),"missing or reordered Win stage"
+    first=stages[1]
+    key=first[5],first[4],first[6],first[7]
+    assert all((r[5],r[4],r[6],r[7])==key and first[9]<=r[9] for r in stages.values()),"Win stage identity mismatch"
+    assert all(a[9]<=b[9] for a,b in zip(win,win[1:])),"nonmonotonic Win stage"
+    assert first[10]>0,"unconfirmed original authenticated PN"
+    matches=[r for r in linux if r[9]==1 and r[1]==first[10]
+             and (r[5],r[8],r[6],r[7])==key]
+    if len(matches)!=1:return "INCONCLUSIVE_NO_UNIQUE_ACTUAL_COPY_AUTH_JOIN",0
+    code=first[1]
+    if code in range(11,18):
+        assert len(stages)==1
+        return "EXACT_AUTH_SOURCE_FEC_ERROR",1
+    if code in (2,3,4):
+        assert len(stages)==1
+        return "EXACT_AUTH_SOURCE_NO_MATCHED_DIRECT_OUTPUT",1
+    if code!=1:return "EXACT_AUTH_SOURCE_FEC_OUTPUT_AMBIGUOUS",1
+    if 2 not in stages:return "EXACT_FEC_DIRECT_OUTPUT_DISPATCH_UNRESOLVED",1
+    d=stages[2]
+    assert d[1]==0 and (d[2],d[11])==(first[2],first[11]),"dispatch does not match exact direct block/source slot"
+    if 3 not in stages:return "EXACT_DIRECT_DISPATCH_PREFIX_UNRESOLVED",1
+    pre=stages[3]
+    assert pre[1] in (0,1),"invalid actual prefix receipt"
+    if pre[1]==0:
+        assert 4 not in stages
+        return "EXACT_WIN_PREFIX_REFUSED",1
+    if 4 not in stages:return "EXACT_PREFIX_ACCEPTED_OWNER_UNRESOLVED",1
+    o=stages[4]
+    assert o[9]<=o[11]<=end,"owner completion outside held scope"
+    if not o[1]&1:return "EXACT_OWNER_ENTERED_PROCESS_DATA_NOT_CALLED",1
+    n0=o[10]&MASK;n1=o[10]>>32
+    if (o[1]&48)==48 and n0==frontier and ((n0-key[0])&MASK)<key[1]<=((n1-key[0])&MASK)<(1<<31):
+        return "EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED",1
+    return "EXACT_OWNER_PROCESSED_WITHOUT_PROVED_HEAD_ADVANCE",1
+
+def held_report(wlog,llog,private,row,tx,rx):
+    assert row["status"]=="MEASURED_EXACT" and row["stop"] and row["server"]["stop"]
+    assert row["route_cleanup"] and all(x.get("absent") for x in row["route_cleanup"])
+    assert row["peer_drain"]["receipt_present"]
+    assert (row["seconds"],row["rate_mbps"],row["loss_pct"],row["jitter_ms"],row["added_rtt_ms"],row["direction"],row["streams"])==(96,80,20,20,400,"down",1)
+    assert tx["window_seconds"]==rx["window_seconds"]==96 and tx["tx_shutdown_elapsed_s"]>=95.98
+    assert tx["rx_end"]==rx["rx_end"]=="eof" and not tx["errors"] and not rx["errors"]
+    assert 0<tx["sent"]==rx["received"] and tx["tx_sha256"]==rx["rx_sha256"]
+    assert re.fullmatch(r"[0-9a-f]{64}",rx["rx_sha256"])
+    offered=tx["accepted_tx_per_second"];received=rx["rx_bytes_per_second"]
+    assert len(offered)==len(received)==96 and sum(offered)>0 and sum(received)>0
+    q=row["witness_tail"]["qdiscs"]
+    assert set(q)=={"eth0","l4router0"}
+    for dev,c in q.items():
+        b=row["netem_before"]["qdiscs"][dev]
+        assert (c["handle"],c["options"])==(b["handle"],b["options"])
+        assert c["options"]["delay"]=={"delay":.2,"jitter":.02,"correlation":.5}
+        assert "loss-gemodel" in c["options"] and c["backlog"]==c["qlen"]==0
+        assert 16<=row["netem_observed_drop_pct"][dev]<=24
+    p2_source,p2_parity=map(int,_only(llog,r"^WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=(\d+) repair_copied=(\d+)\b"))
+    assert p2_source>0 and p2_parity>0
+    xdp=[dict(re.findall(r"(\w+)=(\S+)",l)) for l in wlog.splitlines() if l.startswith("WBD_XDP_RX_STOP ")]
+    assert xdp and all(x["dropped"]==x["truncated"]=="0" and x["stats_hr"]=="0x00000000" for x in xdp)
+    xsk=[dict(re.findall(r"(\w+)=(\d+)",l)) for l in llog.splitlines() if l.startswith("WBD_M0_ARCH_L4_STOP ")]
+    assert xsk and all(x["full"]==x["pending"]=="0" and x["published"]==x["completed"] for x in xsk)
+    assert sum(int(x["published"]) for x in xsk)>0
+    generated,resolved,copied,unresolved,overflow,invalid=map(int,_only(llog,
+        r"^WBD_ROUTE4_RTO_SPARSE_STOP generated=(\d+) resolved=(\d+) copied=(\d+) unresolved=(\d+) overflow=(\d+) invalid=(\d+) row_width=60$"))
+    assert generated==resolved<=HELD_CAP_LINUX and unresolved==overflow==invalid==0,"Linux sparse coverage incomplete"
+    linux=_bounded_rows(private/"linux.retry.bin",b"R4S1",HELD_LINUX,HELD_CAP_LINUX)
+    assert len(linux)==resolved and len({r[11] for r in linux})<=1,"Linux STOP table/generation mismatch"
+    assert all(r[0]==i and 0<r[2]<=r[3]<=r[4] and r[8]>0 and r[10]==0
+        and r[9] in (0,1) and bool(r[1])==bool(r[9]) and r[11]>0
+        for i,r in enumerate(linux,1)),"Linux sparse owner/attempt receipt invalid"
+    actual=[r[1] for r in linux if r[9]]
+    assert len(actual)==len(set(actual))==copied,"Linux actual copied PN is not unique"
+    latched,result,fec,disp,prefix,owner,written=_only(wlog,
+        r"^WBD_ROUTE4_POST_HEAD_SCOPE latched=([01]) result=([a-z_]+) fec=([01]) dispatch=([01]) prefix=([01]) owner=([01]) private_written=([01])$")
+    count=_only(wlog,r"^WBD_ROUTE4_POST_STORE rows=(\d+) cap=8 overflow=0 invalid=0 written=1 row_width=48$")
+    win=_bounded_rows(private/"win.bin",b"R4A1",A,HELD_CAP_WINDOWS)
+    assert int(count)==len(win) and list(map(int,(fec,disp,prefix,owner)))==[sum(r[0]==k for r in win) for k in (1,2,3,4)]
+    head=None
+    side=private/"win.head-private"
+    if latched=="1":
+        assert written=="1" and result in HEAD_ENDS
+        with side.open("rb") as stream:rec=stream.read(257)
+        assert len(rec)<=256
+        m=re.fullmatch(rb"R4H1 (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) ([a-z_]+)\r?\n?",rec)
+        assert m and m[7].decode()==result,"Windows private head scope missing/invalid"
+        gen,flow,frontier,start,expires,close=map(int,m.groups()[:6])
+        assert gen>0 and flow>0 and frontier<=MASK and 0<start<=close and expires-start==6_000_000
+        head=(gen,flow,frontier,start,expires,close,result)
+    else:
+        assert result=="not_latched" and written=="0" and not side.exists() and not win
+    label,matched=_held_join(linux,win,head)
+    return {"scope":"WINDOWS_W1Q_WSL_LINUX_L4_COPY_FIXED6_P2_DOWN",
+        "status":"DIAGNOSTIC_ONLY", "classification":label,"exact_join_count":matched,
+        "linux_rto_generated":generated,"linux_rto_copied":copied,
+        "windows_latched":int(latched),"windows_close":result,
+        "windows_stage_counts":list(map(int,(fec,disp,prefix,owner))),
+        "peer_eof_hash_and_stop_exact":True,"observation_loss_or_invalid":0,
+        "ge_loss_pct":row["netem_observed_drop_pct"],"rtt_ms":400,"jitter_ms":20,
+        "duration_s":96,"nominal_app_mbps":80,
+        "whole_app_rx_mbps":rx["received"]*8/96e6,"matched_bytes":rx["received"],
+        "in_window_app_offered_mbps":sum(offered)*8/96e6,
+        "in_window_app_received_mbps":sum(received)*8/96e6,
+        "max_rx_gap_s":rx["max_full_window_rx_gap_s"],
+        "max_steady_rx_gap_s":rx["max_steady_window_rx_gap_s"],
+        "zero_seconds":received.count(0),"gaps_ge_1s":rx["rx_gaps_ge_1s"],
+        "first_original":"NOT_ATTRIBUTED","cross_endpoint_clock":"NOT_USED_FOR_ABSENCE",
+        "reverse_ack_submission":"NOT_MEASURED"}
+
+def held_selftest():
+    l=(1,44,10,20,30,1000,7,8,100,1,0,2)
+    f=(1,1,3,0,100,1000,7,8,0,110,44,1234)
+    d=(2,0,3,0,100,1000,7,8,0,120,0,1234)
+    a=(3,1,0,0,100,1000,7,8,0,130,0,0)
+    o=(4,49,0,0,100,1000,7,8,0,140,1000|(1100<<32),150)
+    h=(2,1,1000,100,6_000_100,150,"owner_advanced")
+    assert HELD_LINUX.size==60 and A.size==48
+    assert _held_join([l],[f,d,a,o],h)==("EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED",1)
+    assert _held_join([l],[f,d],h)==("EXACT_DIRECT_DISPATCH_PREFIX_UNRESOLVED",1)
+    assert _held_join([l],[f,d,(3,0,*a[2:])],h)==("EXACT_WIN_PREFIX_REFUSED",1)
+    assert _held_join([l],[],h)==("INCONCLUSIVE_NO_ORIGINAL_AUTH_SOURCE",0)
+    assert _held_join([l],[],None)==("INCONCLUSIVE_NO_HELD_HEAD",0)
+    assert _held_join([(1,0,*l[2:9],0,0,2)],[f],h)==("INCONCLUSIVE_NO_UNIQUE_ACTUAL_COPY_AUTH_JOIN",0)
+    assert _held_join([l,l],[f],h)==("INCONCLUSIVE_NO_UNIQUE_ACTUAL_COPY_AUTH_JOIN",0)
+    assert _held_join([l],[(1,2,*f[2:])],h)==("EXACT_AUTH_SOURCE_NO_MATCHED_DIRECT_OUTPUT",1)
+    print("HELD96 join contract: 8/8 scope/positive/negative cases")
+
+if __name__=="__main__":
+    import sys
+    assert sys.argv[1:]==["held96-selftest"]
+    held_selftest()

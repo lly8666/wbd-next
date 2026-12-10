@@ -21,9 +21,18 @@ def is_witness(fixture):
     return b"[m0-ge20-rto80]" in git("show","-s","--format=%B",fixture)
 def postauth(fixture):
     return b"[m0-ge20-postauth]" in git("show","-s","--format=%B",fixture)
-def allowed(role,witness=False,post=False):
+def held_head(fixture):
+    return b"[m0-ge20-held-head]" in git("show","-s","--format=%B",fixture)
+HELD_EXTRA_LINUX=("crates/wbd-engine/src/v4_rust_tcp/flow.rs","crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs")
+HELD_EXTRA_WINDOWS=("crates/wbd-engine/src/v4_rust_tcp/client_owner.rs","crates/wbd-engine/src/v4_rust_tcp/flow.rs")
+HELD_TREE={
+    "linux":"cf218b40e2c5f6ad390e070dfe51611a3787a40c",
+    "windows":"28c700d0dff48eb5f00c3ff59b03b5c001f9d5be",
+}
+def allowed(role,witness=False,post=False,held=False):
     conn=("crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs",) if (witness and role=="linux") or (post and role=="windows") else ()
-    return sorted((*COMMON,*PLATFORM[role],*conn))
+    extra=(HELD_EXTRA_LINUX if role=="linux" else HELD_EXTRA_WINDOWS) if held else ()
+    return sorted((*COMMON,*PLATFORM[role],*conn,*extra))
 def git(*a,data=None,env=None):
     return subprocess.run(["git","-c","core.autocrlf=false",*a],check=True,input=data,env=env,stdout=subprocess.PIPE).stdout
 def rev(x):return git("rev-parse",x).decode().strip()
@@ -31,11 +40,22 @@ def unlocks(fixture):
     assert os.environ["GITHUB_ACTIONS"]=="true"
     assert re.fullmatch("[0-9a-f]{40}",fixture)
     msg=git("show","-s","--format=%B",fixture)
-    patch="tools/m0_route4_witness180.patch" if b"[m0-ge20-rto180-five]" in msg or b"[m0-ge20-postauth]" in msg else "tools/m0_route4_witness80.patch" if b"[m0-ge20-rto80]" in msg else PATCH
+    patch="tools/m0_route4_witness180.patch" if b"[m0-ge20-rto180-five]" in msg or b"[m0-ge20-postauth]" in msg or b"[m0-ge20-held-head]" in msg else "tools/m0_route4_witness80.patch" if b"[m0-ge20-rto80]" in msg else PATCH
     raw=git("show",fixture+":"+patch)
     return raw,hashlib.sha256(raw).hexdigest()
 def post_patch(fixture):
     return git("show",fixture+":tools/m0_route4_postauth.patch")
+def held_layers(fixture,role):
+    paths=("tools/m0_route4_rto_sparse.patch",) if role=="linux" else (
+        "tools/m0_route4_postauth.patch","tools/m0_route4_w1q_readiness.patch","tools/m0_route4_w1q_head_runtime.patch")
+    return [git("show",fixture+":"+p) for p in paths]
+def held_digest(raw,fixture,role):
+    return hashlib.sha256(raw+b"".join(held_layers(fixture,role))).hexdigest()
+def apply_held(layer,files):
+    # Each incremental slice has an exact OS-specific source allowlist.
+    actual={l.split("\t")[-1] for l in git("apply","--numstat","-",data=layer).decode().splitlines()}
+    assert actual and actual<=set(files)
+    git("apply","--check","--index","-",data=layer);git("apply","--index","-",data=layer)
 def export_env(values):
     with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8",newline="\n") as f:
         for k,v in values.items():f.write(f"{k}={v}\n")
@@ -46,8 +66,10 @@ def prepare():
     raw,digest=unlocks(fixture)
     base_files=allowed(role,is_witness(fixture))
     post=postauth(fixture)
+    held=held_head(fixture)
     assert not post or role=="windows"
-    files=allowed(role,is_witness(fixture),post)
+    assert not held or (is_witness(fixture) and not post)
+    files=allowed(role,is_witness(fixture),post or (held and role=="windows"),held)
     args=["--index",*["--include="+p for p in base_files],"-"]
     git("checkout","--detach",BASE[role])
     git("apply","--check",*args,data=raw);git("apply",*args,data=raw)
@@ -56,8 +78,12 @@ def prepare():
         args=["--index",*["--include="+p for p in files],"-"]
         git("apply","--check",*args,data=added);git("apply",*args,data=added)
         digest=hashlib.sha256(raw+added).hexdigest()
+    if held:
+        for layer in held_layers(fixture,role):apply_held(layer,files)
+        digest=held_digest(raw,fixture,role)
     assert sorted(git("diff","--cached","--name-only").decode().splitlines())==files
     tree=git("write-tree").decode().strip()
+    if held:assert tree==HELD_TREE[role],"scoped held-head source tree mismatch"
     env=os.environ.copy()
     for key in ("AUTHOR","COMMITTER"):
         env.update({f"GIT_{key}_NAME":"M0 CI",f"GIT_{key}_EMAIL":"m0-ci@example.invalid",f"GIT_{key}_DATE":"1735689600 +0000"})
@@ -67,11 +93,14 @@ def prepare():
     assert (rev("HEAD"),rev("HEAD^"),rev("HEAD^{tree}"))==(source,BASE[role],tree)
     receipt=dict(schema="M0_ROUTE4_LEDGER_V1",platform=role,base_sha=BASE[role],fixture_sha=fixture,tree_sha=tree,source_sha=source,patch_sha256=digest,paths=files)
     (pathlib.Path(os.environ["RUNNER_TEMP"])/"inner-stall-source.json").write_text(json.dumps(receipt)+"\n",encoding="utf-8")
-    export_env({"WBD_INNER_STALL_SOURCE":source,"WBD_M0_ROUTE4_BUILD":"1"})
+    export_env({"WBD_INNER_STALL_SOURCE":source,"WBD_M0_ROUTE4_BUILD":"1",
+                **({"WBD_M0_HELD_HEAD_BUILD":"1"} if held else {})})
     print("WBD_ROUTE4_BUILD "+json.dumps(receipt))
 def verify(reused_fixture=None,linux_fixture=None,win_run_override=None):
     fixture=reused_fixture or os.environ["GITHUB_SHA"]
     post=postauth(fixture)
+    held=held_head(fixture)
+    if held:assert not (reused_fixture or linux_fixture or win_run_override or post)
     if post:assert linux_fixture=="a9675757630f32df76c2f7ed321ed72f65944791"
     with tarfile.open("linux-quality-candidate/bundle.tar","r:") as f:
         def j(name):
@@ -87,11 +116,14 @@ def verify(reused_fixture=None,linux_fixture=None,win_run_override=None):
         role_fixture=(linux_fixture or fixture) if role=="linux" else fixture
         raw,digest=unlocks(role_fixture)
         if role=="windows" and post:digest=hashlib.sha256(raw+post_patch(fixture)).hexdigest()
+        if held:
+            digest=held_digest(raw,fixture,role)
+            assert r["tree_sha"]==HELD_TREE[role]
         assert r["schema"]=="M0_ROUTE4_LEDGER_V1" and r["platform"]==role
         assert r["base_sha"]==BASE[role] and r["fixture_sha"]==role_fixture and r["patch_sha256"]==digest
         assert all(re.fullmatch("[0-9a-f]{40}",r[k]) for k in ("source_sha","tree_sha"))
         assert r["source_sha"]!=r["base_sha"]
-        assert r["paths"]==allowed(role,is_witness(role_fixture),post and role=="windows")
+        assert r["paths"]==allowed(role,is_witness(role_fixture),(post or held) and role=="windows",held)
     assert w["source_sha"]==dll["source_sha"]==go["source_sha"]
     assert l["source_sha"]==manifest["source_sha"] and manifest["architecture"]=="x86_64"
     joined={"windows":w,"linux":l,"note":"same frozen bases; separate diagnostic binaries, not baseline hashes"}

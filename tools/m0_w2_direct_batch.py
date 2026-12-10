@@ -186,6 +186,7 @@ GE0_ROUTE4_FIXED=os.environ.get("WBD_W3_GE0_ROUTE4_FIXED")=="1"
 GE0_ROUTE4_PRESSURE=os.environ.get("WBD_W3_GE0_ROUTE4_PRESSURE")=="1"
 WITNESS80=os.environ.get("WBD_W3_GE20_RTO80")=="1"
 WITNESS_AFLOAD=os.environ.get("WBD_W3_GE20_AFLOAD")=="1"
+HELD_HEAD=os.environ.get("WBD_W3_HELD_HEAD96")=="1"
 WITNESS_POST=os.environ.get("WBD_W3_GE20_POSTAUTH")=="1"
 WITNESS_TAIL=os.environ.get("WBD_W3_GE20_RTO52_TAIL")=="1" and not WITNESS_AFLOAD
 WITNESS_RETIRE_TWO=os.environ.get("WBD_W3_GE20_RTO52_RETIRE_TWO")=="1"
@@ -196,7 +197,7 @@ if WITNESS_LONG:
     WITNESS_OFFSET=(38,28,54)[WITNESS_SLOT-1] if WITNESS_POST else 40 if WITNESS_RETIRE_TWO else (40,60,80,105,130)[WITNESS_SLOT-1]
     WITNESS_TOKEN=f'{os.environ["GITHUB_RUN_ID"]}:{WITNESS_SLOT}'
     os.environ["WBD_W3_WITNESS_OFFSET"]=str(WITNESS_OFFSET)
-ROUTE4_PACER="witness96" if WITNESS_POST else "witness70" if WITNESS_AFLOAD else "witness52" if WITNESS_TAIL else "witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
+ROUTE4_PACER="held96" if HELD_HEAD else "witness96" if WITNESS_POST else "witness70" if WITNESS_AFLOAD else "witness52" if WITNESS_TAIL else "witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
 ROUTE4_CLIENT,ROUTE4_ORIGIN=("10.66.0.2",54393),("192.0.2.2",5402)
 SHORT_GE0=GE0_LEAF_CALIBRATION or GE0_ROUTE_TAPS
 UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
@@ -208,7 +209,7 @@ if DOWN_HEAD_TCP300:
     from m0_down_head_fixture import app_locator,wall_anchor as down_wall_anchor,trace_report as down_head_report
     DOWN_CLIENT,DOWN_ORIGIN=app_locator(DOWN_HEAD_PORT)
 UP100_MBPS=100
-CALIBRATION_SECONDS=96 if WITNESS_POST else 70 if WITNESS_AFLOAD else 52 if WITNESS_TAIL else 180 if WITNESS_LONG else 18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
+CALIBRATION_SECONDS=96 if HELD_HEAD or WITNESS_POST else 70 if WITNESS_AFLOAD else 52 if WITNESS_TAIL else 180 if WITNESS_LONG else 18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
 CALIBRATION_MBPS=80 if WITNESS80 else 100 if GE0_ROUTE4_PRESSURE else 2
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
@@ -480,7 +481,14 @@ def service(host,kind):
 def guest():
     import http.server
     import m0_winxdp_pressure_server as b
-    if GE0_ROUTE4:
+    if HELD_HEAD:
+        private=pathlib.Path(os.environ["WBD_W3_HELD_HEAD_ROOT"])
+        assert private.is_dir()
+        os.environ["WBD_M0_ROUTE4_HOST"]=os.environ["WBD_W3_HOST"]
+        os.environ["WBD_M0_ROUTE4_FIXED"]="1"
+        os.environ["WBD_M0_ROUTE4_BIN"]=str(private/"linux.bin")
+        os.environ["WBD_M0_ROUTE4_RTO_SPARSE"]="1"
+    elif GE0_ROUTE4:
         os.environ["WBD_M0_ROUTE4_HOST"]=os.environ["WBD_W3_HOST"]
         os.environ["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
         if GE0_ROUTE4_PRESSURE:os.environ["WBD_M0_ROUTE4_BIN"]=str(b.OUT/"case-0/route4-endpoint.bin")
@@ -1407,6 +1415,11 @@ def windows():
     if LINUX_FULL_HEAD:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
+    if HELD_HEAD:
+        assert GE0_ROUTE4 and GE0_ROUTE_TAPS and GE0_ROUTE4_PRESSURE and GE0_ROUTE4_FIXED and WITNESS80
+        assert MODE=="fixed" and ROUTED_L4 and ROUTED_NORMAL_TCP300 and not ROUTED_NORMAL_TCP300_GE0
+        assert WEAK_MATRIX and INTERNET_DAMAGE and WEAK_LOSS==WEAK_JITTER==20
+        assert SAT_DIRECTION=="down" and STATIC and TARGET and not (PAIR or ROTATION_STRESS or WITNESS_LONG)
     if GE0_LEAF_CALIBRATION:assert GE0_JITTER_CONTROL
     if GE0_ROUTE4:assert GE0_ROUTE_TAPS
     if WITNESS_LONG:assert WITNESS80
@@ -1480,6 +1493,8 @@ def windows():
         h.PEER=os.environ["WBD_W3_ROUTED_PEER"]
         assert not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC"),"routed fixture cannot use the on-link MAC override"
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
+    private=pathlib.Path(os.environ["RUNNER_TEMP"])/"m0-held-head-private" if HELD_HEAD else None
+    if private is not None:private.mkdir(exist_ok=False)
     if ROUTED_L4_UDP_DOWN_PERF:
         try:
             perf_preflight=json.loads(h.wsl("python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),
@@ -1551,6 +1566,8 @@ def windows():
         "WBD_W3_GE20_RTO52_RETIRE_TWO="+("1" if WITNESS_RETIRE_TWO else "0"),
         "WBD_W3_GE20_AFLOAD="+("1" if WITNESS_AFLOAD else "0"),
         "WBD_W3_GE20_POSTAUTH="+("1" if WITNESS_POST else "0"),
+        "WBD_W3_HELD_HEAD96="+("1" if HELD_HEAD else "0"),
+        "WBD_W3_HELD_HEAD_ROOT="+(h.wpath(private) if private is not None else ""),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
         "WBD_W3_DOWN_HEAD_TCP300="+("1" if DOWN_HEAD_TCP300 else "0"),
@@ -1625,7 +1642,13 @@ def windows():
                     route=d/"route-key.hex";route.write_text(hashlib.sha256(("H2442-TEST-ONLY/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_SHA"]).encode()).hexdigest()+"\n")
                     cn=d/"cn.txt";cn.write_text(DIRECT+"/32\n");domains=d/"cn-domains.txt";domains.write_text("cn\n")
                     env=os.environ.copy();env["WBD_PLAN029_NATIVE_V3_TRIAL"]="1";env["WBD_PLAN029_CN_RULES_FILE"]=str(domains)
-                    if GE0_ROUTE4:
+                    if HELD_HEAD:
+                        for key in ("WBD_M0_ROUTE4_HOST","WBD_M0_ROUTE4_BIN","WBD_M0_ROUTE4_WINDOW",
+                                    "WBD_M0_ROUTE4_WINDOW_ID","WBD_M0_ROUTE4_WITNESS80"):
+                            env.pop(key,None)
+                        env["WBD_M0_ROUTE4_POST_HEAD_ONLY"]="1"
+                        env["WBD_M0_ROUTE4_POST_BIN"]=str(private/"win.bin")
+                    elif GE0_ROUTE4:
                         env["WBD_M0_ROUTE4_HOST"]=physical
                         env["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
                         if GE0_ROUTE4_PRESSURE:env["WBD_M0_ROUTE4_BIN"]=str(d/"route4-endpoint.bin")
@@ -1780,7 +1803,7 @@ def windows():
                             before=row["netem_before"]["qdiscs"][dev]
                             assert q["handle"]==before["handle"] and q["options"]==before["options"]
                         row["long_qdisc_stable_before_tcp"]=stable
-                    if SHORT_GE0 and not WITNESS_POST:
+                    if SHORT_GE0 and not (WITNESS_POST or HELD_HEAD):
                         module="m0_route4_afpacket_tap.py" if WITNESS_AFLOAD else "m0_route4_native_tap.py" if GE0_ROUTE4_PRESSURE else "m0_w3_route_taps.py" if GE0_ROUTE_TAPS else "m0_w3_leaf_calibration.py"
                         argument=physical if GE0_ROUTE_TAPS else row["ge0_delay_arm"]
                         leaf_report=d/("route-taps.jsonl" if GE0_ROUTE_TAPS else "leaf-calibration.jsonl")
@@ -1950,6 +1973,9 @@ def windows():
                     elif INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
                         assert (local,PORT)==(STALL_CLIENT[0],STALL_ORIGIN[1]),(local,PORT)
                         row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1,STALL_CLIENT[1])}
+                    elif HELD_HEAD:
+                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])
+                        row["business"]={"long":long_flow(TUNNEL,local,CALIBRATION_MBPS,"down",1,ROUTE4_CLIENT[1])}
                     elif GE0_ROUTE4:
                         if WITNESS80:
                             def clock_edge():
@@ -2076,7 +2102,7 @@ def windows():
                         if not row["peer_drain"]["receipt_present"]:row["peer_drain_error"]="origin exchange receipt missing"
                     except Exception as e:row["peer_drain_error"]=repr(e)
                     row["peer_drain_seconds"]=time.monotonic()-t
-                if WITNESS80 and (leaf_ready or WITNESS_POST) and "business" in row:
+                if WITNESS80 and (leaf_ready or WITNESS_POST or HELD_HEAD) and "business" in row:
                     try:
                         deadline=time.monotonic()+3.5
                         stable=[]
@@ -2331,7 +2357,7 @@ def windows():
                             if OUTER_MTU_WIRE_CASE:
                                 row["outer_mtu_wire"]=outer_mtu_wire_report(s,OUTER_MTU_WIRE_CASE)
                                 print("WBD_OUTER_MTU_WIRE "+json.dumps(row["outer_mtu_wire"]),flush=True)
-                            if GE0_ROUTE_TAPS:
+                            if GE0_ROUTE_TAPS and not HELD_HEAD:
                                 if not WITNESS_POST:
                                     assert row["leaf_monitor"]["status"]==("ROUTE_TWO_TAP_WITNESS" if WITNESS80 else "ROUTE_TWO_TAP_POSITIVE" if GE0_ROUTE4_FIXED else "ROUTE_TWO_TAP_EXACT") and row["leaf_monitor"]["sockets_closed"] and "leaf_observer_rc" not in row,row.get("leaf_monitor")
                                 assert row["server"]["server_identity"]["source_sha"]==os.environ["EXPECTED_LINUX_SHA"]
@@ -2450,7 +2476,13 @@ def windows():
                                 if GE0_ROUTE_TAPS:
                                     assert 0<tx["sent"]==rx["received"] and tx["tx_sha256"]==rx["rx_sha256"] and tx["rx_end"]==rx["rx_end"]=="eof"
                                     row["calibration_app_mbps"]=rx["received"]*8/CALIBRATION_SECONDS/1e6
-                                    if WITNESS80:
+                                    if HELD_HEAD:
+                                        from m0_route4_postauth_fixture import held_report
+                                        raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
+                                        row["held96"]=held_report(s,raw,private,row,tx,rx)
+                                        print("WBD_HELD96_SAFE_SUMMARY "+json.dumps(row["held96"]),flush=True)
+                                        save(d/"held96-safe.json",row["held96"])
+                                    elif WITNESS80:
                                         from m0_route4_fixture import witness80_report
                                         assert not row.get("witness_plan_error"),row.get("witness_plan_error")
                                         assert "witness_runtime_io" in row
@@ -2520,7 +2552,8 @@ def windows():
                                     if row.get("product_cpu_s") is not None:row["combined_cpu_s_per_outer_gib"]=(row["server_product_cpu_s"]+row["product_cpu_s"])/(row["outer_bytes"]/2**30)
                     except Exception as e:
                         row["validation_error"]=repr(e)
-                        if WITNESS80:row["status"]="WITNESS80_INCONCLUSIVE_COVERAGE_OR_FIXTURE"
+                        if HELD_HEAD:row["status"]="HELD96_INCOMPLETE_COVERAGE_OR_FIXTURE"
+                        elif WITNESS80:row["status"]="WITNESS80_INCONCLUSIVE_COVERAGE_OR_FIXTURE"
                         elif GE0_ROUTE4_PRESSURE:row["status"]="PRESSURE_NOT_QUALIFIED"
                 if ROUTED_L4_UDP_DOWN_PERF:
                     perf_result=row.get("udp_tx_perf") or {"status":"NOT_RUN_BEFORE_BUSINESS"}
@@ -2570,12 +2603,16 @@ def windows():
                 if FOLLOW and row.get("route_cleanup_error"):break
         h.control("server","/finish")
     finally:
-        try:guest.wait(25)
-        except subprocess.TimeoutExpired:guest.terminate();guest.wait(8)
-        log.close()
+        try:
+            try:guest.wait(25)
+            except subprocess.TimeoutExpired:guest.terminate();guest.wait(8)
+        finally:
+            log.close()
+            if private is not None:shutil.rmtree(private)
     accepted_status="MEASURED_IID_REPAIR" if ROUTED_IID else "MEASURED_EXACT_MIXED" if ROUTED_L4_MIXED else "MEASURED_UDP_ACCOUNTED" if (UDP_UP or ROUTED_L4_UDP) else "MEASURED_EXACT"
     return 0 if len(rows)==len(order) and all(x["status"]==accepted_status and
         (not GE0_ROUTE4_PRESSURE or not x.get("validation_error")) and
+        (not HELD_HEAD or x.get("held96",{}).get("status")=="DIAGNOSTIC_ONLY") and
         (not ROUTED_L4_UDP_DOWN_PERF or x.get("udp_tx_perf",{}).get("status")=="RECORDED") for x in rows) else 2
 if __name__=="__main__":
     if sys.argv[1]=="peer":service(sys.argv[2],sys.argv[3])
