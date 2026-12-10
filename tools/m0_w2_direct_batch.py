@@ -186,11 +186,12 @@ GE0_ROUTE4_FIXED=os.environ.get("WBD_W3_GE0_ROUTE4_FIXED")=="1"
 GE0_ROUTE4_PRESSURE=os.environ.get("WBD_W3_GE0_ROUTE4_PRESSURE")=="1"
 WITNESS80=os.environ.get("WBD_W3_GE20_RTO80")=="1"
 WITNESS_TAIL=os.environ.get("WBD_W3_GE20_RTO52_TAIL")=="1"
+WITNESS_RETIRE_TWO=os.environ.get("WBD_W3_GE20_RTO52_RETIRE_TWO")=="1"
 WITNESS_LONG=WITNESS_TAIL or os.environ.get("WBD_W3_GE20_RTO180")=="1"
 WITNESS_SLOT=int(os.environ["WBD_W3_WITNESS_SLOT"]) if WITNESS_LONG else 0
 if WITNESS_LONG:
     assert 1<=WITNESS_SLOT<=5
-    WITNESS_OFFSET=(40,60,80,105,130)[WITNESS_SLOT-1]
+    WITNESS_OFFSET=40 if WITNESS_RETIRE_TWO else (40,60,80,105,130)[WITNESS_SLOT-1]
     WITNESS_TOKEN=f'{os.environ["GITHUB_RUN_ID"]}:{WITNESS_SLOT}'
     os.environ["WBD_W3_WITNESS_OFFSET"]=str(WITNESS_OFFSET)
 ROUTE4_PACER="witness52" if WITNESS_TAIL else "witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
@@ -1407,7 +1408,8 @@ def windows():
     if GE0_LEAF_CALIBRATION:assert GE0_JITTER_CONTROL
     if GE0_ROUTE4:assert GE0_ROUTE_TAPS
     if WITNESS_LONG:assert WITNESS80
-    if WITNESS_TAIL:assert WITNESS_SLOT==1 and WITNESS_OFFSET==40
+    if WITNESS_RETIRE_TWO:assert WITNESS_TAIL
+    if WITNESS_TAIL:assert WITNESS_SLOT in ((1,2) if WITNESS_RETIRE_TWO else (1,)) and WITNESS_OFFSET==40
     if WITNESS80:assert GE0_ROUTE4_PRESSURE and WEAK_MATRIX and INTERNET_DAMAGE and WEAK_LOSS==20 and WEAK_JITTER==20
     if GE0_ROUTE4_PRESSURE:assert GE0_ROUTE4_FIXED
     if GE0_ROUTE4_FIXED:assert GE0_ROUTE4
@@ -1542,6 +1544,7 @@ def windows():
         "WBD_W3_GE20_RTO80="+("1" if WITNESS80 else "0"),
         "WBD_W3_GE20_RTO180="+("1" if WITNESS_LONG else "0"),"WBD_W3_WITNESS_SLOT="+str(WITNESS_SLOT),
         "WBD_W3_GE20_RTO52_TAIL="+("1" if WITNESS_TAIL else "0"),
+        "WBD_W3_GE20_RTO52_RETIRE_TWO="+("1" if WITNESS_RETIRE_TWO else "0"),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
         "WBD_W3_DOWN_HEAD_TCP300="+("1" if DOWN_HEAD_TCP300 else "0"),
@@ -1776,7 +1779,7 @@ def windows():
                         leaf_report=d/("route-taps.jsonl" if GE0_ROUTE_TAPS else "leaf-calibration.jsonl")
                         with leaf_report.open("wb") as recept:
                             leaf_observer=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
-                                h.wpath(root/"tools"/module),argument]+([h.wpath(d/"route4-router.bin")]+(["witness52-tail"] if WITNESS_TAIL else ["witness180"] if WITNESS_LONG else ["witness80"] if WITNESS80 else []) if GE0_ROUTE4_PRESSURE else ["route4-fixed" if GE0_ROUTE4_FIXED else "route4"] if GE0_ROUTE4 else []),
+                                h.wpath(root/"tools"/module),argument]+([h.wpath(d/"route4-router.bin")]+(["witness52-retire"] if WITNESS_RETIRE_TWO else ["witness52-tail"] if WITNESS_TAIL else ["witness180"] if WITNESS_LONG else ["witness80"] if WITNESS80 else []) if GE0_ROUTE4_PRESSURE else ["route4-fixed" if GE0_ROUTE4_FIXED else "route4"] if GE0_ROUTE4 else []),
                                 stdin=subprocess.PIPE,stdout=recept,stderr=subprocess.DEVNULL)
                         end=time.monotonic()+12
                         while time.monotonic()<end:

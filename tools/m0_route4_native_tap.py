@@ -80,9 +80,11 @@ def wait_at(target,wall,mono):
     assert abs(time.time_ns()-target)<100_000_000,"capture clock did not stay aligned"
 
 def collect(dst,out,mode=""):
-    natural_end=mode=="witness52-tail"
-    witness=mode in ("witness80","witness180","witness52-tail")
-    timed=mode in ("witness180","witness52-tail")
+    retire=mode=="witness52-retire"
+    natural_end=mode in ("witness52-tail","witness52-retire")
+    witness=natural_end or mode in ("witness80","witness180")
+    timed=natural_end or mode=="witness180"
+    quiet_wait_ns=None
     timed_plan=None
     assert ipaddress.IPv4Address(dst).is_private and not ipaddress.IPv4Address(dst).is_loopback
     packages=subprocess.check_output(["dpkg-query","-W","-f=${binary:Package}\\t${Version}\\n","tcpdump","libpcap0.8t64"],text=True,timeout=5)
@@ -132,7 +134,13 @@ def collect(dst,out,mode=""):
                 if not select.select([0],[],[],65 if witness else 50)[0] or sys.stdin.buffer.readline().strip()!=b"stop":
                     raise RuntimeError("no authorized owned pressure Stop")
             stop=time.time_ns()
-            if not timed or natural_end:time.sleep(.35 if natural_end else .65)
+            if retire:
+                # tcpdump 4.99.4 uses a 1000ms read timeout unless overridden.
+                # After the proven quiet tail, allow the final partial block
+                # to retire; the unchanged exact capture-count gate decides.
+                wait_start=time.monotonic_ns();time.sleep(1.35)
+                quiet_wait_ns=time.monotonic_ns()-wait_start
+            elif not timed or natural_end:time.sleep(.35 if natural_end else .65)
             deadline=time.monotonic()+7;stats=[]
             for p,log in ps:
                 assert p.poll() is None,"capture exhausted or exited before Stop"
@@ -164,6 +172,7 @@ def collect(dst,out,mode=""):
     print(json.dumps({"status":("ROUTE_TWO_TAP_WITNESS" if witness else "ROUTE_TWO_TAP_POSITIVE") if ok else "ROUTE_TWO_TAP_INCOMPLETE",
        **({"clock_ns":[start,lo,hi,stop],"union_row_width":UNION.size} if witness else {}),
        **({"timed_plan":timed_plan,"natural_end":natural_end} if timed else {}),
+       **({"post_quiet_wait_ns":quiet_wait_ns} if retire else {}),
       "scope":"one owned 80M GE20 short witness, header snap54" if witness else "12s owned 100M GE0 pressure only, header snap54","kernel":os.uname().release,
       "tuple":["10.248.82.2",443,dst,41031],"pkttypes":[0,4],"pcap_stats":stats,
       "packets_and_drops":[[x,z] for x,y,z in stats],"data_rows":[n0-ack0,n1-ack1],
@@ -172,5 +181,5 @@ def collect(dst,out,mode=""):
     return 0 if ok else 2
 
 if __name__=="__main__":
-    assert sys.argv[3:] in ([],["witness80"],["witness180"],["witness52-tail"])
+    assert sys.argv[3:] in ([],["witness80"],["witness180"],["witness52-tail"],["witness52-retire"])
     sys.exit(collect(sys.argv[1],sys.argv[2],sys.argv[3] if len(sys.argv)==4 else ""))
