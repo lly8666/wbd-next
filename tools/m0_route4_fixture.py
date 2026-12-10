@@ -365,14 +365,22 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
     if afload:
         seal=leaf["seal_complete_guest_ns"]//1000
         assert 0<=seal-c3//1000<200_000,"uncertain close boundary"
+        cold=leaf["cold_after_eof"]
+        assert leaf["seal_complete_guest_ns"]<=cold["frozen_guest_ns"]<=cold["start_guest_ns"]<=cold["end_guest_ns"]
+        assert cold["process_cpu_ns"]>=0
+        # Timed pipe release is only sent after actual reciprocal app EOF/drain.
+        assert cold["start_guest_ns"]//1000>=row["witness_eof_release_win_ns"]//1000+off_lo
         # The first complete local second after the latest possible seal.
         def post(bins,offset):
             start=max(0,(offset+999_999)//1_000_000+1)
             seq=bins[start:start+10]
-            assert len(bins)==70 and len(seq)==10 and min(seq)>0,"10 positive app seconds after seal not proved"
-            return {"seconds":[start,start+10],"bytes":sum(seq)}
+            assert len(bins)==70
+            return {"seconds":[start,start+10],"bytes":sum(seq),"positive_bins":sum(n>0 for n in seq),
+                    "zero_seconds":[start+i for i,n in enumerate(seq) if not n],"complete":len(seq)==10}
         continued={"seal_guest_us":seal,"source":post(tx["accepted_tx_per_second"],seal-app_l),
                    "receiver":post(rx["rx_bytes_per_second"],seal-off_lo-app_w)}
+        continued["status"]="PROVED" if all(r["complete"] and r["positive_bins"]==10 for r in
+                                               (continued["source"],continued["receiver"])) else "NOT_PROVED"
     raw=linux.with_suffix(".emission.bin").read_bytes()
     assert raw[:4]==b"R4E1" and int.from_bytes(raw[4:8],"little")==em and len(raw)==8+24*em and 0<em<cap
     events=defaultdict(list);attempts=defaultdict(list)
@@ -425,7 +433,9 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
                 available.append((k[0],k[1],p[0],p[7],w[8]+off_hi+wp))
     for ident in attempts:
         tag,e=inspect(ident)
-        if tag in ("WINDOWS_PRE","ROUTER_EGRESS","ROUTER_INGRESS"):
+        if tag in ("WINDOWS_PRE","ROUTER_EGRESS","ROUTER_INGRESS") and afload and continued["status"]!="PROVED":
+            tag="MISSING_STAGE_UNQUALIFIED_POST_SEAL"
+        elif tag in ("WINDOWS_PRE","ROUTER_EGRESS","ROUTER_INGRESS"):
             later=[(time,pn) for seq,n,pn,at,time in available if seq==ident[0] and n>=ident[1] and pn!=e["pn"] and at>e["xsk_bracket_us"][1]]
             if not later:tag="NO_LATER_EXACT_SAME_HEAD_CUTOFF"
             else:
@@ -437,7 +447,8 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
         counts[tag]+=1
         if len(hits)<48 and e is not None:hits.append({"result":tag,**e})
     negative={k:v for k,v in counts.items() if k.endswith("_NOT_OBSERVED_BY_CUTOFF")}
-    state="WITNESSED_BOUNDARY" if negative else "INCONCLUSIVE_NO_QUALIFYING_MISSING_HOP"
+    state=("INCONCLUSIVE_POST_SEAL_BUSINESS" if afload and continued["status"]!="PROVED" else
+           "WITNESSED_BOUNDARY" if negative else "INCONCLUSIVE_NO_QUALIFYING_MISSING_HOP")
     return {"status":state,"scope":"bounded 80M GE20, observations through T only, not physical drop",
             "common_guest_us":[lo,hi],"guest_minus_windows_us":[off_lo,off_hi],"clock_receipts":clocks,
             "target_rto_observations":dict(counts),"first_original":"NOT_ATTRIBUTED",

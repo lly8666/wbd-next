@@ -2092,7 +2092,13 @@ def windows():
                     except Exception as exc:row["witness_tail_error"]=repr(exc)
                 if leaf_observer is not None:
                     try:
-                        if WITNESS_TAIL:
+                        if WITNESS_AFLOAD:
+                            flows=row.get("business",{}).get("long",{}).get("flows",[])
+                            finished=(leaf_ready and len(flows)==1 and flows[0].get("rx_end")=="eof"
+                                      and row.get("peer_drain",{}).get("receipt_present") and "witness_plan" in row)
+                            if finished:row["witness_eof_release_win_ns"]=time.time_ns()
+                            cmd=(f"M0RTO1_RELEASE {row['witness_plan']['token']}\n".encode("ascii") if finished else b"abort\n")
+                        elif WITNESS_TAIL:
                             finished=leaf_ready and "business" in row and row.get("peer_drain",{}).get("receipt_present") and row.get("witness_quiet_tail",{}).get("quiet")
                             cmd=b"stop\n" if finished else b"abort\n"
                         else:cmd=None if WITNESS_LONG else b"stop\n" if leaf_ready and "business" in row else b"abort\n"
@@ -2448,6 +2454,8 @@ def windows():
                                         row["route4_witness80"]=witness80_report(s,raw,row["leaf_monitor"],d/"route4-router.bin",
                                             d/"route4-endpoint.bin",h.SERVER/("case-"+str(i))/"route4-endpoint.bin",row,tx,rx)
                                         print("WBD_ROUTE4_WITNESS80 "+json.dumps({"application":row["witness_app_mbps"],"qdisc":row["netem_observed_drop_pct"],**row["route4_witness80"]}),flush=True)
+                                        if WITNESS_AFLOAD:
+                                            assert row["route4_witness80"]["business_after_seal"]["status"]=="PROVED","10 positive app seconds after seal not proved"
                                     elif GE0_ROUTE4_PRESSURE:
                                         assert tx['pressure_window_s']==rx['pressure_window_s']==[2,10]
                                         row['pressure_app_mbps']={k:v*8/8e6 for k,v in (('offered',tx['pressure_tx_bytes']),('delivered',rx['pressure_rx_bytes']))}

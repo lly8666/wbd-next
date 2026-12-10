@@ -133,10 +133,17 @@ def run(host,out):
     sameclock=abs((time.time_ns()-wall)-(time.monotonic_ns()-mono))<50_000_000
     lo,hi=start+500_000_000,stop-500_000_000
     assert hi-lo>=10_000_000_000
+    frozen=time.time_ns()
+    print(json.dumps({"status":"SEALED_WAITING_FOR_EOF","token":token,"sockets_closed":True,
+                      "seal_complete_guest_ns":seal_complete,"frozen_guest_ns":frozen}),flush=True)
+    assert select.select([0],[],[],75)[0],"no EOF release for sealed observer"
+    assert sys.stdin.readline().split()==["M0RTO1_RELEASE",token],"wrong or absent EOF release for sealed observer"
+    cold_start=time.time_ns();cold_cpu=time.process_time_ns()
     maps=tuple(t.table() for t in taps)
     report=certify(*maps,lo,hi,False,False)
     healthy=healthy and sameclock and report["matched"]>=64
     write_union(out,maps,start,lo,hi)
+    cold_end=time.time_ns();cold_cpu=time.process_time_ns()-cold_cpu
     print(json.dumps({"status":"ROUTE_TWO_TAP_WITNESS" if healthy else "ROUTE_TWO_TAP_INCOMPLETE",
         "observer":"AF_PACKET_OWNED_SEAL", "scope":"one 70s 80M GE20 arm, about 16s observed; header numbers only",
         "tuple":["10.248.82.2",443,host,41031],"pkttypes":[0,4],"kernel":os.uname().release,
@@ -146,7 +153,8 @@ def run(host,out):
         "nondata":[t.acks for t in taps],"overflow":[int(t.n>=CAP) for t in taps],
         "clock_consistent":sameclock,"sockets_closed":True,"payload_disk_bytes":0,
         "positive_common_s":(hi-lo)/1e9,"clock_ns":[start,lo,hi,stop],"timed_plan":[token,a,b,wall],
-        "seal_complete_guest_ns":seal_complete,**report}),flush=True)
+        "seal_complete_guest_ns":seal_complete,"cold_after_eof":{"frozen_guest_ns":frozen,
+            "start_guest_ns":cold_start,"end_guest_ns":cold_end,"process_cpu_ns":cold_cpu},**report}),flush=True)
     return 0 if healthy else 2
 
 if __name__=="__main__":
