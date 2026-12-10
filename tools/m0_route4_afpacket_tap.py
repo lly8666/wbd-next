@@ -36,6 +36,7 @@ def filter_for(host,direction):
 
 class Tap:
     def __init__(self,dev,direction,host):
+        direction={"in":0,"out":4}[direction]  # Linux PACKET_HOST / PACKET_OUTGOING.
         self.s=socket.socket(socket.AF_PACKET,socket.SOCK_RAW,0)
         self.direction=direction
         self.raw=bytearray(CAP*ROW.size)
