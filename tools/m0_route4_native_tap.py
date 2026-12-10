@@ -19,6 +19,8 @@ CAP=1<<19
 TAPS=(("l4router0","in"),("eth0","out"))
 PIN_PACKAGE="tcpdump\t4.99.4-3ubuntu4.24.04.1\nlibpcap0.8t64\t1.10.4-4.1ubuntu3.2\n"
 KEY=struct.Struct("<IIIII")
+UNION=struct.Struct("<IHHIIIIII")
+NO_TIME=(1<<32)-1
 
 def pcap(path):
     rows=defaultdict(list);count=0;nondata=0;incompatible=0
@@ -47,7 +49,29 @@ def pcap(path):
             rows[k].append((sec*1_000_000_000+sub*unit,h[22]))
     return rows,count,nondata,incompatible
 
-def collect(dst,out):
+def write_union(path,tables,raw_start,lo,hi):
+    """Each selected key records both multiplicities, including a real zero."""
+    with Path(path).open("wb") as stream:
+        stream.write(struct.pack("<4sQQQ",b"RTF2",raw_start,lo,hi))
+        for k in tables[0].keys()|tables[1].keys():
+            sides=[];edge=False
+            for t in tables:
+                good=[]
+                for stamp,ttl in t.get(k,()):
+                    if lo<=stamp<=hi:good.append((stamp,ttl))
+                    else:edge=True
+                sides.append(good)
+            a,b=sides
+            flags=int(edge)
+            if len(a)==len(b)==1 and (a[0][0]>b[0][0] or a[0][1]!=b[0][1]+1):flags|=2
+            def span(x):
+                if not x:return NO_TIME,NO_TIME
+                stamps=[(t-raw_start)//1000 for t,_ in x]
+                assert 0<=min(stamps)<=max(stamps)<NO_TIME
+                return min(stamps),max(stamps)
+            stream.write(UNION.pack(*k,flags,len(a),len(b),*span(a),*span(b)))
+
+def collect(dst,out,witness=False):
     assert ipaddress.IPv4Address(dst).is_private and not ipaddress.IPv4Address(dst).is_loopback
     packages=subprocess.check_output(["dpkg-query","-W","-f=${binary:Package}\\t${Version}\\n","tcpdump","libpcap0.8t64"],text=True,timeout=5)
     assert sorted(x.replace(":amd64","") for x in packages.splitlines())==sorted(PIN_PACKAGE.splitlines()),packages
@@ -70,7 +94,7 @@ def collect(dst,out):
                 time.sleep(.05)
             start=time.time_ns();begin=time.monotonic_ns()
             print(json.dumps({"status":"READY","capture":"pinned libpcap","cap":CAP,"snap":54,"kernel":os.uname().release}),flush=True)
-            if not select.select([0],[],[],50)[0] or sys.stdin.buffer.readline().strip()!=b"stop":
+            if not select.select([0],[],[],65 if witness else 50)[0] or sys.stdin.buffer.readline().strip()!=b"stop":
                 raise RuntimeError("no authorized owned pressure Stop")
             stop=time.time_ns();time.sleep(.65)
             deadline=time.monotonic()+7;stats=[]
@@ -87,17 +111,23 @@ def collect(dst,out):
             sameclock=abs((time.time_ns()-start)-(time.monotonic_ns()-begin))<50_000_000
             join=certify(a,b,lo,hi,True,True)
             assert hi-lo>=10_000_000_000
-            ok=(stats==[(n0,n0,0),(n1,n1,0)] and max(n0,n1)<CAP and not (bad0 or bad1)
-                and sameclock and join["matched"]>=64 and join["unmatched"]==join["order_or_ttl"]==0)
-            with Path(out).open("wb") as stream:
-                stream.write(b"RTF1")
-                for k in join.pop("keys"):stream.write(KEY.pack(*k,1,1,0))
-                for k,(x,y) in join.pop("ambiguous_keys"):stream.write(KEY.pack(*k,x,y,1))
+            healthy=(stats==[(n0,n0,0),(n1,n1,0)] and max(n0,n1)<CAP and not (bad0 or bad1) and sameclock)
+            if witness:
+                write_union(out,(a,b),start,lo,hi)
+                ok=healthy and join["matched"]>=64
+                join.pop("keys");join.pop("ambiguous_keys")
+            else:
+                ok=healthy and join["matched"]>=64 and join["unmatched"]==join["order_or_ttl"]==0
+                with Path(out).open("wb") as stream:
+                    stream.write(b"RTF1")
+                    for k in join.pop("keys"):stream.write(KEY.pack(*k,1,1,0))
+                    for k,(x,y) in join.pop("ambiguous_keys"):stream.write(KEY.pack(*k,x,y,1))
         finally:
             for p,_ in ps:
                 if p.poll() is None:p.kill();p.wait(3)
-    print(json.dumps({"status":"ROUTE_TWO_TAP_POSITIVE" if ok else "ROUTE_TWO_TAP_INCOMPLETE",
-      "scope":"12s owned 100M GE0 pressure only, header snap54","kernel":os.uname().release,
+    print(json.dumps({"status":("ROUTE_TWO_TAP_WITNESS" if witness else "ROUTE_TWO_TAP_POSITIVE") if ok else "ROUTE_TWO_TAP_INCOMPLETE",
+       **({"clock_ns":[start,lo,hi,stop],"union_row_width":UNION.size} if witness else {}),
+      "scope":"one owned 80M GE20 short witness, header snap54" if witness else "12s owned 100M GE0 pressure only, header snap54","kernel":os.uname().release,
       "tuple":["10.248.82.2",443,dst,41031],"pkttypes":[0,4],"pcap_stats":stats,
       "packets_and_drops":[[x,z] for x,y,z in stats],"data_rows":[n0-ack0,n1-ack1],
       "truncated":[bad0,bad1],"overflow":[int(n0>=CAP),int(n1>=CAP)],"positive_common_s":(hi-lo)/1e9,
@@ -105,4 +135,5 @@ def collect(dst,out):
     return 0 if ok else 2
 
 if __name__=="__main__":
-    sys.exit(collect(sys.argv[1],sys.argv[2]))
+    assert sys.argv[3:] in ([],["witness80"])
+    sys.exit(collect(sys.argv[1],sys.argv[2],bool(sys.argv[3:])))

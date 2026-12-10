@@ -17,14 +17,19 @@ PLATFORM={
     "linux":("crates/wbd-engine/src/v4_embedded_go.rs","crates/wbd-platform/src/linux_raw_carrier.rs"),
 }
 PATCH="tools/m0_route4_trace.patch"
-def allowed(role):return sorted((*COMMON,*PLATFORM[role]))
+def is_witness(fixture):
+    return b"[m0-ge20-rto80]" in git("show","-s","--format=%B",fixture)
+def allowed(role,witness=False):
+    conn=("crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs",) if witness and role=="linux" else ()
+    return sorted((*COMMON,*PLATFORM[role],*conn))
 def git(*a,data=None,env=None):
     return subprocess.run(["git","-c","core.autocrlf=false",*a],check=True,input=data,env=env,stdout=subprocess.PIPE).stdout
 def rev(x):return git("rev-parse",x).decode().strip()
 def unlocks(fixture):
     assert os.environ["GITHUB_ACTIONS"]=="true"
     assert re.fullmatch("[0-9a-f]{40}",fixture)
-    raw=git("show",fixture+":"+PATCH)
+    patch="tools/m0_route4_witness80.patch" if is_witness(fixture) else PATCH
+    raw=git("show",fixture+":"+patch)
     return raw,hashlib.sha256(raw).hexdigest()
 def export_env(values):
     with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8",newline="\n") as f:
@@ -34,7 +39,7 @@ def prepare():
     role="windows" if sys.platform=="win32" else "linux" if sys.platform=="linux" else None
     assert role and rev("HEAD")==fixture
     raw,digest=unlocks(fixture)
-    files=allowed(role)
+    files=allowed(role,is_witness(fixture))
     args=["--index",*["--include="+p for p in files],"-"]
     git("checkout","--detach",BASE[role])
     git("apply","--check",*args,data=raw);git("apply",*args,data=raw)
@@ -69,7 +74,7 @@ def verify():
         assert r["base_sha"]==BASE[role] and r["fixture_sha"]==fixture and r["patch_sha256"]==digest
         assert all(re.fullmatch("[0-9a-f]{40}",r[k]) for k in ("source_sha","tree_sha"))
         assert r["source_sha"]!=r["base_sha"]
-        assert r["paths"]==allowed(role)
+        assert r["paths"]==allowed(role,is_witness(fixture))
     assert w["source_sha"]==dll["source_sha"]==go["source_sha"]
     assert l["source_sha"]==manifest["source_sha"] and manifest["architecture"]=="x86_64"
     joined={"windows":w,"linux":l,"note":"same frozen bases; separate diagnostic binaries, not baseline hashes"}
@@ -204,6 +209,134 @@ def pressure_report(win_log,linux_log,leaf,router,win,linux):
         assert all(w>0 and d in (1,2,3,4,5,6,7,8) and (role!="linux" or (u>0 and d==1)) for (_,w),(_,u),_,d in obs)
         rows[role]=obs,{"recovered_frame_outputs":int(stop[0]),"decoder_rejects":int(stop[1])}
     return fixed_report(win_log,linux_log,leaf,keys,amb,rows)
+
+def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
+    """Bounded metadata only. Follow a unique timeout to a copied immutable PN."""
+    from collections import Counter,defaultdict
+    import struct
+    cap=1<<19
+    host=leaf["tuple"][2]
+    assert leaf["status"]=="ROUTE_TWO_TAP_WITNESS" and leaf["sockets_closed"] and leaf["pcap_deleted"]
+    assert leaf["clock_consistent"] and leaf["pkttypes"]==[0,4] and tuple(leaf["tuple"])==("10.248.82.2",443,host,41031)
+    assert all(a==b and not c and a<cap for a,b,c in leaf["pcap_stats"])
+    assert leaf["truncated"]==leaf["overflow"]==[0,0]
+    assert row["loss_pct"]==20 and row["jitter_ms"]==20 and row["added_rtt_ms"]==400
+    q=row["witness_tail"]
+    assert set(q["qdiscs"])=={"eth0","l4router0"}
+    for dev,qd in q["qdiscs"].items():
+        before=row["netem_before"]["qdiscs"][dev]
+        assert (qd["handle"],qd["options"])==(before["handle"],before["options"])
+        assert qd["options"]["delay"]=={"delay":.2,"jitter":.02,"correlation":.5}
+        assert "loss-gemodel" in qd["options"] and qd["backlog"]==qd["qlen"]==0
+        assert 16<=row["netem_observed_drop_pct"][dev]<=24
+    assert row["peer_drain"]["receipt_present"],"not a real application drain"
+    assert tx["pressure_window_s"]==rx["pressure_window_s"]==[4,16] and tx["window_seconds"]==rx["window_seconds"]==18
+    anchors=row["witness_clock_offsets"]
+    assert len(anchors)==2 and all(0<=z-a<=250_000_000 for a,z in anchors)
+    # Measured control round-trip bounds plus the fixture clock-tolerance pads,
+    # never nearest-time matching. Linux and tap times share the same guest.
+    off_lo=(min(a for a,_ in anchors)-100_000_000)//1000
+    off_hi=(max(z for _,z in anchors)+100_000_000+999)//1000
+    assert off_hi-off_lo<=400_000
+    c0,c1,c2,c3=leaf["clock_ns"]
+    data=router.read_bytes()
+    assert 28<=len(data)<=28+32*cap*2 and (len(data)-28)%32==0
+    assert struct.unpack("<4sQQQ",data[:28])==(b"RTF2",c0,c1,c2)
+    tap={}
+    for s,n,flag,a,b,p0,p1,q0,q1 in struct.iter_unpack("<IHHIIIIII",memoryview(data)[28:]):
+        assert n and flag<=3 and ((a or b) or flag&1) and (s,n) not in tap
+        for count,x,y in ((a,p0,p1),(b,q0,q1)):
+            assert (count and 0<=x<=y<(1<<32)-1) or (not count and x==y==(1<<32)-1)
+        tap[s,n]=(flag,a,b,p0+c0//1000,q0+c0//1000)
+    clocks={};out={}
+    for role,log,p in (("windows",win_log,win),("linux",linux_log,linux)):
+        [m]=re.findall(rf"^WBD_ROUTE4_WITNESS_CLOCK role={role} start_us=(\d+) stop_us=(\d+) wall_error_us=(\d+) emissions=(\d+)$",log,re.M)
+        begin,end,err,em=map(int,m)
+        assert 0<=err<=50_000 and 0<begin<end and 0<=em<cap
+        clocks[role]=(begin,end,max(10_000,err),em)
+        raw=p.read_bytes();n=int.from_bytes(raw[4:8],"little")
+        assert raw[:4]==b"R4P2" and len(raw)==8+48*n and 0<n<cap
+        assert log.splitlines().count(f"WBD_ROUTE4_NATIVE_STORE role={role} rows={n} limit={cap} row_width=48")==1
+        [stop]=re.findall(rf"^WBD_ROUTE4_STOP role={role} host={re.escape(host)} retained={n} overflow=0 invalid=0 unresolved=0 fec_recovered=(\d+) fec_decoder_rejects=(\d+)$",log,re.M)
+        rows=list(struct.iter_unpack("<QIIHHBB2xQQII",memoryview(raw)[8:]))
+        assert all(begin<=x[7]<=x[8]<=end and x[3] for x in rows),"endpoint timestamp/outcome out of exact coverage"
+        assert all((x[5]==1 and x[6]==1 and x[4] and x[0]) for x in rows) if role=="linux" else all(1<=x[5]<=8 and x[6]==0 for x in rows)
+        out[role]=(rows,list(map(int,stop)))
+    wb,we,wp,_=clocks["windows"];lb,le,lp,em=clocks["linux"]
+    app_l=tx["witness_clock_ns"][1]//1000
+    app_w=rx["witness_clock_ns"][1]//1000
+    lo=max((c1+999)//1000,wb+off_hi+wp,lb+lp,app_l+4_000_000,app_w+off_hi+4_000_000)
+    hi=min(c2//1000,we+off_lo-wp,le-lp,app_l+16_000_000,app_w+off_lo+16_000_000)
+    assert hi-lo>=10_000_000,"no common guarded steady window"
+    raw=linux.with_suffix(".emission.bin").read_bytes()
+    assert raw[:4]==b"R4E1" and int.from_bytes(raw[4:8],"little")==em and len(raw)==8+24*em and 0<em<cap
+    events=defaultdict(list);attempts=defaultdict(list)
+    for z,n,why,v,e,t in struct.iter_unpack("<IHBxIIQ",memoryview(raw)[8:]):
+        assert why in (1,2) and n and lb<=t<=le
+        (attempts if why==2 else events)[z,n,v,e].append(t)
+    wrows,wfec=out["windows"];lrows,lfec=out["linux"]
+    lw=defaultdict(list);ww=defaultdict(list);mi=defaultdict(list)
+    for p in lrows:
+        lw[p[1],p[3]].append(p)
+        mi[p[2],p[4],p[9],p[10]].append(p)
+    for w in wrows:ww[w[1],w[3]].append(w)
+    assert sum(w[5]==6 for w in wrows)>0,"original authenticated parity path not seen"
+    def inspect(ident):
+        c,e=attempts[ident],events[ident]
+        if len(c)!=1 or len(e)!=1 or c[0]>e[0]:return "AMBIGUOUS_EMISSION",None
+        p=mi[ident]
+        if len(p)!=1:return ("NOT_COPIED_OR_NOT_JOINED" if not p else "AMBIGUOUS_COPIED_PN"),None
+        p=p[0]
+        if not lo<=c[0]<=e[0]<=p[7]<=p[8]<=hi-500_000:return "OUTSIDE_GUARDED_WINDOW",None
+        k=p[1],p[3]
+        flag,a,b,ta,tb=tap.get(k,(0,0,0,0,0));vs=ww[k]
+        evidence={"inner_seq":ident[0],"inner_len":ident[1],"tsval":ident[2],"tsecr":ident[3],"pn":p[0],
+                  "wire_key":k,"rto_emit_us":c[0],"taken_us":e[0],"xsk_bracket_us":list(p[7:9]),
+                  "router_counts":[a,b],"router_first_us":[ta if a else None,tb if b else None]}
+        if flag&1 or a>1 or b>1 or len(vs)>1 or len(lw[k])!=1:return "AMBIGUOUS_OR_EDGE",evidence
+        if flag&2 or b and not a or vs and not b:return "OBSERVATION_CONTRADICTION",evidence
+        if (a and ta+lp<p[7]) or (b and tb>hi):return "LATE_OR_OUTSIDE_GUARD",evidence
+        if vs:
+            w=vs[0]
+            evidence["win_outcome"]=w[5]
+            evidence["win_bound_us"]=[w[7]+off_lo-wp,w[8]+off_hi+wp]
+            if evidence["win_bound_us"][1]>hi or evidence["win_bound_us"][0]<lo or w[7]+off_hi+wp<tb:
+                return "LATE_OR_OUTSIDE_GUARD",evidence
+            if w[5]==1 and w[0]==p[0] and (w[2],w[4])==ident[:2]:return "EXACT_ORIGINAL_AUTH",evidence
+            return "WIN_PRE_SEEN_AUTH_UNPROVEN",evidence
+        return "WINDOWS_PRE" if b else "ROUTER_EGRESS" if a else "ROUTER_INGRESS",evidence
+    counts=Counter();hits=[];available=[]
+    # Later corroborating source may be a non-RTO retry; tag it explicitly
+    # as same-head later authentic original, not TCP owner advance.
+    for k,ps in mi.items():
+        if len(ps)!=1 or len(events[k])!=1:continue
+        p=ps[0];key=p[1],p[3];ws=ww[key]
+        if len(ws)!=1 or len(lw[key])!=1:continue
+        w=ws[0];uu=tap.get(key)
+        if uu and uu[:3]==(0,1,1) and w[5]==1 and w[0]==p[0] and (w[2],w[4])==k[:2] and w[7]+off_hi+wp>=uu[4] and w[7]+off_lo-wp>=lo:
+            if lo<=events[k][0]<=p[7]<=p[8]<=hi-500_000 and p[7]-lp<=uu[3]<=uu[4]<=hi and w[8]+off_hi+wp<=hi-500_000:
+                available.append((k[0],k[1],p[0],p[7],w[8]+off_hi+wp))
+    for ident in attempts:
+        tag,e=inspect(ident)
+        if tag in ("WINDOWS_PRE","ROUTER_EGRESS","ROUTER_INGRESS"):
+            later=[(time,pn) for seq,n,pn,at,time in available if seq==ident[0] and n>=ident[1] and pn!=e["pn"] and at>e["xsk_bracket_us"][1]]
+            if not later:tag="NO_LATER_EXACT_SAME_HEAD_CUTOFF"
+            else:
+                cutoff,pn=min(later)
+                if any(v is not None and v>cutoff for v in e["router_first_us"]):tag="LATE_OR_OUTSIDE_GUARD"
+                else:
+                    tag+="_NOT_OBSERVED_BY_CUTOFF"
+                    e.update({"later_auth_pn":pn,"cutoff_guest_us":cutoff})
+        counts[tag]+=1
+        if len(hits)<48 and e is not None:hits.append({"result":tag,**e})
+    negative={k:v for k,v in counts.items() if k.endswith("_NOT_OBSERVED_BY_CUTOFF")}
+    state="WITNESSED_BOUNDARY" if negative else "INCONCLUSIVE_NO_QUALIFYING_MISSING_HOP"
+    return {"status":state,"scope":"bounded 80M GE20, observations through T only, not physical drop",
+            "common_guest_us":[lo,hi],"guest_minus_windows_us":[off_lo,off_hi],"clock_receipts":clocks,
+            "target_rto_observations":dict(counts),"first_original":"NOT_ATTRIBUTED",
+            "authenticated_later_same_head_not_owner":True,"qualified_positive_source_records":len(available),
+            "router_keys":len(tap),"witnesses":hits,"windows_recovered_outputs":wfec[0],
+            "windows_decoder_rejects":wfec[1]}
 
 if __name__=="__main__":
     {"prepare":prepare,"verify":verify}[sys.argv[1]]()
