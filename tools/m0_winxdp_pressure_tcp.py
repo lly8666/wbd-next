@@ -7,7 +7,7 @@ def pressure_next_due(previous,n,rate,accepted):
     # A late send doesn't bank multiple blocks for the measurement window.
     return max(previous+n/(rate*125000),accepted)
 
-def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False):
+def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False,paced_down80=False):
     witness=pressure in ("witness80","witness180","witness52","witness70","witness96","held96","held180")
     if pressure not in (False,True,"witness80","witness180","witness52","witness70","witness96","held96","held180"):raise ValueError("unknown bounded window")
     if pressure in ("held96","held180"):window=(10,seconds-5)
@@ -23,9 +23,12 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
         raise ValueError("paced TCP300 requires the 100 Mbps application uplink fixture")
     if paired_cpu100 and (not paced_up100 or not long_tcp or rate!=100 or send==receive):
         raise ValueError("paired CPU requires one application-paced 100 Mbps TCP300 flow")
-    if long_tcp and (seconds!=300 or (rate and not paced_up100) or send==receive):
-        raise ValueError("long TCP instrumentation requires one uncapped 300s direction")
-    app_pacing=windows or app_pacing or paired_cpu100
+    if paced_down80 and (not long_tcp or (seconds,rate)!=(300,80) or pressure or paced_up100 or paired_cpu100
+            or (send,receive)!=((False,True) if windows else (True,False))):
+        raise ValueError("stock 80 Mbps fixture requires one Linux to Windows TCP300 flow")
+    if long_tcp and (seconds!=300 or (rate and not (paced_up100 or paced_down80)) or send==receive):
+        raise ValueError("long TCP instrumentation requires one scoped 300s direction")
+    app_pacing=windows or app_pacing or paired_cpu100 or paced_down80
     sock.settimeout(.5)
     result={"sent":0,"received":0,"tx_sha256":"","rx_sha256":"","tx_end":"inactive","rx_end":"inactive","steady_rx_bytes":0,"max_rx_gap_s":0}
     result["socket_sndbuf"]=sock.getsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF)
@@ -33,7 +36,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     result["send_timeouts"]=0
     if pressure:result.update(pressure_window_s=list(window),pressure_tx_bytes=0,pressure_rx_bytes=0)
     if pressure in ("witness70","witness96","held96","held180") and send:result["accepted_tx_per_second"]=[0]*seconds
-    if paced_up100 and send:result.update(paced_app_target_mbps=rate,paced_app_accepted_window_bytes=0)
+    if (paced_up100 or paced_down80) and send:result.update(paced_app_target_mbps=rate,paced_app_accepted_window_bytes=0)
     result["drain_budget_s"]=drain_seconds
     result["last_rx_elapsed_s"]=None
     result["rx_eof_elapsed_s"]=None
@@ -50,6 +53,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
         result.update(clock_monotonic_ns=int(start*1e9),cpu100_app_pacer="CUMULATIVE_PYTHON_64K")
         if send:result["steady_accepted_bytes"]=0
     if on_window_start is not None:on_window_start(start)
+    if paced_down80 and windows:print("WBD_STOCK80_RECEIVER_WINDOW_STARTED seconds=300 target_app_mbps=80",flush=True)
     if rotation:result.update(max_full_window_rx_gap_s=0.0,rx_gaps_ge_1s=0,rx_gaps_ge_3s=0,rx_gaps_ge_10s=0)
     def tx():
         h=hashlib.sha256()
@@ -62,7 +66,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
             if send:
                 while time.monotonic()<deadline:
                     if app_pacing and rate:
-                        due=pressure_due if pressure else start+result["sent"]/(rate*125000)
+                        due=pressure_due if (pressure or paced_down80) else start+result["sent"]/(rate*125000)
                         remaining=due-time.monotonic()
                         if remaining>0:time.sleep(min(remaining,.02));continue
                     try:n=sock.send(BLOCK)
@@ -74,8 +78,9 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                         pressure_due=pressure_next_due(pressure_due,n,rate,accepted)
                         if window[0]<=accepted-start<window[1]:result["pressure_tx_bytes"]+=n
                         if pressure in ("witness70","witness96","held96","held180") and 0<=accepted-start<seconds:result["accepted_tx_per_second"][int(accepted-start)]+=n
-                    if paced_up100:
+                    if paced_up100 or paced_down80:
                         accepted=time.monotonic()
+                        if paced_down80:pressure_due=pressure_next_due(pressure_due,n,rate,accepted)
                         if accepted<deadline:result["paced_app_accepted_window_bytes"]+=n
                         if paired_cpu100 and start+10<=accepted<deadline-5:result["steady_accepted_bytes"]+=n
                 result["tx_end"]="deadline"
@@ -94,6 +99,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
             result.update(max_full_window_rx_gap_s=0.0,max_steady_window_rx_gap_s=0.0,
                           rx_gaps_ge_200ms=0,rx_gap_episodes_ge_200ms=[])
             for secs in (1,5,10,30,57):result[f"rx_gaps_ge_{secs}s"]=0
+            if paced_down80:result["rx_steady_long_gap_counts"]={"5":0,"10":0}
             def long_gap(until,resume_bytes=None):
                 nonlocal long_last
                 end=min(until,seconds)
@@ -104,10 +110,13 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                 result["max_steady_window_rx_gap_s"]=max(result["max_steady_window_rx_gap_s"],steady)
                 if full>=.2:
                     result["rx_gaps_ge_200ms"]+=1
-                    result["rx_gap_episodes_ge_200ms"].append({
-                        "start_s":long_last,"end_s":end,"duration_s":full,
-                        "steady_clipped_duration_s":steady,"resume_bytes":resume_bytes,
-                        "end_censored":resume_bytes is None})
+                    if not paced_down80 or full>=5:
+                        result["rx_gap_episodes_ge_200ms"].append({
+                            "start_s":long_last,"end_s":end,"duration_s":full,
+                            "steady_clipped_duration_s":steady,"resume_bytes":resume_bytes,
+                            "end_censored":resume_bytes is None})
+                    if paced_down80:
+                        for secs in (5,10):result["rx_steady_long_gap_counts"][str(secs)]+=int(steady>=secs)
                     for secs in (1,5,10,30,57):result[f"rx_gaps_ge_{secs}s"]+=int(full>=secs)
                 long_last=end
         if measure_window:

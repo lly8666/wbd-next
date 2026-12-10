@@ -1,0 +1,14 @@
+name: M0 stock GE20 80M down TCP300 R1
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-stock80-tcp300-r1.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  down:
+    if: ${{ contains(github.event.head_commit.message, '[m0-stock80-tcp300-six]') }}
+    uses: ./.github/workflows/qa-m0-stock80-tcp300.yml
+    with:
+      replica: 1
