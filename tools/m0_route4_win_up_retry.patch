@@ -1,0 +1,519 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs b/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs
+@@ -199,7 +199,20 @@
+         let due:Vec<_>=self.deadlines.range(..=(now,u64::MAX)).take(32).copied().collect();
+         for (_,id) in due{
+             let Some(e)=self.flows.get_mut(&id)else{continue};
+-            let o=e.flow.tick(now)?;out.local.extend(o.local);out.tunnel.extend(o.tunnel);self.refresh(id)?;
++            #[cfg(target_os="windows")]
++            let o={
++                use super::win_up_retry as r;
++                let (o,tag)=if r::matches(e.tuple){r::timer(||e.flow.tick(now))}
++                    else{(e.flow.tick(now),None)};
++                if let Some((i,t))=tag{
++                    if out.win_retry.is_none(){out.win_retry=Some((out.tunnel.len()+i,t));}
++                    else{r::invalid();}
++                }
++                o?
++            };
++            #[cfg(not(target_os="windows"))]
++            let o=e.flow.tick(now)?;
++            out.local.extend(o.local);out.tunnel.extend(o.tunnel);self.refresh(id)?;
+             if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
+         }
+         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/flow.rs b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/flow.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+@@ -102,6 +102,9 @@
+     }
+     fn append(&self, segments: Segments, out: &mut Packets) -> io::Result<()> {
+         for (tcp, ecn) in segments.packets.into_iter().zip(segments.ecn) {
++            #[cfg(target_os="windows")]
++            super::win_up_retry::wrap(self.tuple,tcp,ecn,self.mtu,out)?;
++            #[cfg(not(target_os="windows"))]
+             out.push(ipv4::encode(self.tuple, tcp, ecn, self.mtu)?);
+         }
+         Ok(())
+@@ -146,6 +149,8 @@
+ pub(crate) struct ClientOutput {
+     pub(crate) local: Packets,
+     pub(crate) tunnel: Packets,
++    #[cfg(target_os="windows")]
++    pub(crate) win_retry:super::win_up_retry::Mark,
+ }
+ 
+ /// One application 4-tuple, with distinct TCP sequence spaces for the
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/mod.rs b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/mod.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+@@ -7,6 +7,8 @@
+ #[cfg(target_os="windows")]
+ pub(crate) mod monitor;
+ #[cfg(target_os="windows")]
++pub(crate) mod win_up_retry;
++#[cfg(target_os="windows")]
+ pub(crate) mod windows_direct_owner;
+ // Snapshot expressions are evaluated immediately; only their owned values
+ // survive the turn. Linux retains the historical research sink.
+@@ -138,3 +140,6 @@
+         assert_eq!(got, payload);
+     }
+ }
++
++#[cfg(all(test,target_os="windows"))]
++pub(crate) use pktkit::vtcp::conn::m0_win_up_owned_retry_pair;
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -5659,7 +5659,14 @@
+                 // the window; the rest follows as ACKs open cwnd.
+                 let room = self.send_mss() as u32;
+                 if let Some((seq, len, fin)) = self.score.head(room) {
+-                    self.resend(seq, len, fin);
++                    #[cfg(target_os="windows")]
++                    let rto_out=self.outgoing.len();
++                    self.resend(seq, len, fin);
++                    #[cfg(target_os="windows")]
++                    if !zero_window&&!fin&&self.cfg.local_port==54393&&self.cfg.remote_port==5402
++                        &&self.outgoing.len()==rto_out+1{
++                        crate::v4_rust_tcp::win_up_retry::generated(&self.outgoing[rto_out]);
++                    }
+                     if frto && !black_hole && self.ca == LossState::Loss {
+                         self.frto = Frto::First {
+                             head_end: seq.wrapping_add(len),
+@@ -6607,6 +6614,30 @@
+         assert!(rst.has_flag(flags::RST));
+     }
+ 
++    // The frozen test clock keeps the earlier original and real retry keys equal.
++    #[cfg(target_os="windows")]
++    pub(crate) fn m0_win_up_owned_retry_pair() -> (Vec<u8>,Vec<u8>) {
++        freeze();
++        let mut sender=cfg(54393,5402);sender.enable_timestamps=true;
++        let mut remote=cfg(5402,54393);remote.enable_timestamps=true;
++        let (mut a,mut b)=(Conn::new(sender),Conn::new(remote));
++        drive_handshake(&mut a,&mut b);
++        let (n,mut first)=a.write(&[0;128]);assert_eq!(n,128);
++        assert_eq!(first.len(),1);
++        assert!(a.rto_deadline.is_some());
++        let before=a.stats.timeouts;
++        a.rto_deadline=Some(test_now());a.pto_deadline=None;a.reo_deadline=None;
++        let mut retry=a.tick();
++        assert_eq!(a.stats.timeouts,before+1);
++        assert_eq!(retry.len(),1);
++        let (old,new)=(first.remove(0),retry.remove(0));
++        let (p,q)=(parse(&old),parse(&new));
++        assert_eq!((p.seq,p.payload.len()),(q.seq,q.payload.len()));
++        assert_eq!(get_timestamp(&p.options),get_timestamp(&q.options));
++        assert!(get_timestamp(&p.options).is_some());
++        assert_ne!(old.as_ptr(),new.as_ptr());(old,new)
++    }
++
+     fn established(port: u16) -> (Conn, Conn) {
+         let mut client = Conn::new(cfg(port, 80));
+         let mut server = Conn::new(cfg(80, port));
+@@ -13176,3 +13207,6 @@
+         assert!(p.a.ecn.sent_ce() > 0, "never marked");
+     }
+ }
++
++#[cfg(all(test,target_os="windows"))]
++pub(crate) use tests::m0_win_up_owned_retry_pair;
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/win_up_retry.rs b/crates/wbd-engine/src/v4_rust_tcp/win_up_retry.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/wbd-engine/src/v4_rust_tcp/win_up_retry.rs
+@@ -0,0 +1,193 @@
++//! CI-only witness; no wire metadata, queue policy, or payload recording.
++use std::{cell::{Cell,RefCell},collections::VecDeque,io::{self,BufWriter,Write},
++    path::PathBuf,sync::OnceLock,time::{Instant,SystemTime,UNIX_EPOCH}};
++use super::{ipv4::{self,Tuple},pktkit::vtcp::ecn::IpEcn};
++const CAP:u64=512;
++const WIN:[u8;4]=[10,66,0,2];
++const SERVER:[u8;4]=[192,0,2,2];
++const SRC:u16=54393;
++const DST:u16=5402;
++type Key=(u32,u16,u32,u32);
++pub(crate) type Mark=Option<(usize,Box<Ticket>)>;
++pub(crate) struct Ticket{ id:u64,key:Key,emitted:u64,gen:u32 }
++#[derive(Default)]
++struct Journal{generated:u64,invalid:u64,rows:Vec<Row>}
++struct Capture{on:bool,raw:Option<(usize,Ticket)>,wrapped:Mark}
++const OFF:Capture=Capture{on:false,raw:None,wrapped:None};
++thread_local!{
++    static ACTIVE:Cell<u32>=const{Cell::new(0)};
++    static CAPTURE:RefCell<Capture>=const{RefCell::new(OFF)};
++    static JOURNAL:RefCell<Journal>=RefCell::new(Journal::default());
++}
++fn path()->Option<&'static PathBuf>{
++    static PATH:OnceLock<Option<PathBuf>>=OnceLock::new();
++    PATH.get_or_init(||std::env::var_os("WBD_M0_ROUTE4_WIN_UP_RETRY_BIN").map(PathBuf::from)).as_ref()
++}
++pub(crate) fn begin(scope:bool,gen:u32)->bool{
++    let on=scope&&gen!=0&&path().is_some();
++    ACTIVE.with(|a|a.set(if on{gen}else{0}));on
++}
++fn enabled()->bool{ACTIVE.with(Cell::get)!=0}
++pub(crate) fn matches(tuple:Tuple)->bool{
++    enabled()&&tuple.src.ip().octets()==WIN&&tuple.dst.ip().octets()==SERVER
++        &&tuple.src.port()==SRC&&tuple.dst.port()==DST
++}
++pub(crate) fn stamp()->u64{
++    static CLOCK:OnceLock<(Instant,u64)>=OnceLock::new();
++    let (at,start)=CLOCK.get_or_init(||(Instant::now(),SystemTime::now().duration_since(UNIX_EPOCH)
++        .map_or(0,|x|x.as_micros() as u64)));
++    start.saturating_add(at.elapsed().as_micros() as u64)
++}
++pub(crate) fn invalid(){JOURNAL.with(|j|j.borrow_mut().invalid+=1);}
++fn key(tcp:&[u8])->Option<Key>{
++    if tcp.len()<20||tcp[..2]!=SRC.to_be_bytes()||tcp[2..4]!=DST.to_be_bytes()||tcp[13]&7!=0{return None}
++    let off=usize::from(tcp[12]>>4)*4;
++    let span=u16::try_from(tcp.len().checked_sub(off)?).ok()?;
++    if off<20||span==0{return None}
++    let mut opts=tcp.get(20..off)?;
++    let mut ts=None;
++    while let Some((&kind,rest))=opts.split_first(){
++        if kind==0{break}
++        if kind==1{opts=rest;continue}
++        let len=usize::from(*rest.first()?);
++        if len<2||len>opts.len(){return None}
++        if kind==8{
++            if len!=10||ts.is_some(){return None}
++            ts=Some((u32::from_be_bytes(opts[2..6].try_into().ok()?),
++                u32::from_be_bytes(opts[6..10].try_into().ok()?)));
++        }
++        opts=&opts[len..];
++    }
++    let (v,e)=ts?;
++    Some((u32::from_be_bytes(tcp[4..8].try_into().ok()?),span,v,e))
++}
++fn inner(ip:&[u8])->Option<Key>{
++    let h=ip.get(..20)?;
++    if h[0]!=0x45||h[9]!=6||h[12..16]!=WIN||h[16..20]!=SERVER
++        ||usize::from(u16::from_be_bytes(h[2..4].try_into().ok()?))!=ip.len(){return None}
++    key(&ip[20..])
++}
++pub(crate) fn timer<T>(run:impl FnOnce()->T)->(T,Mark){
++    let prev=CAPTURE.with(|c|c.replace(Capture{on:true,..OFF}));
++    let value=run();
++    let done=CAPTURE.with(|c|c.replace(prev));
++    if done.raw.is_some(){invalid();}
++    (value,done.wrapped)
++}
++pub(crate) fn generated(tcp:&[u8]){
++    CAPTURE.with(|c|{
++        let mut c=c.borrow_mut();
++        let gen=ACTIVE.with(Cell::get);
++        if !c.on||gen==0{return}
++        let id=JOURNAL.with(|j|{let mut j=j.borrow_mut();j.generated+=1;j.generated});
++        if id>CAP{return}
++        let Some(key)=key(tcp)else{invalid();return};
++        if c.raw.is_some()||c.wrapped.is_some(){invalid();return}
++        c.raw=Some((tcp.as_ptr() as usize,Ticket{id,key,emitted:stamp(),gen}));
++    })
++}
++pub(crate) fn wrap(tuple:Tuple,tcp:Vec<u8>,ecn:IpEcn,mtu:u16,out:&mut Vec<Vec<u8>>)->io::Result<()>{
++    let ticket=CAPTURE.with(|c|{
++        let mut c=c.borrow_mut();
++        if c.raw.as_ref().is_some_and(|(ptr,_)|*ptr==tcp.as_ptr() as usize){c.raw.take().map(|(_,t)|t)}
++        else{None}
++    });
++    // Address is used only before consuming the exact live Vec; never used again.
++    let ip=ipv4::encode(tuple,tcp,ecn,mtu)?;
++    if let Some(t)=ticket{
++        if inner(&ip)==Some(t.key){
++            CAPTURE.with(|c|c.borrow_mut().wrapped=Some((out.len(),Box::new(t))));
++        }else{invalid();}
++    }
++    out.push(ip);Ok(())
++}
++#[derive(Default)]
++pub(crate) struct Queue{read:usize,pending:VecDeque<(usize,Box<Ticket>)>}
++impl Queue{
++    pub(crate) fn attach(&mut self,already:usize,adding:usize,mark:Mark){
++        if let Some((i,t))=mark{
++            if i<adding{self.pending.push_back((self.read+already+i,t));}else{invalid();}
++        }
++    }
++    pub(crate) fn pop(&mut self)->Option<Box<Ticket>>{
++        // Called only for an existing successful pop of the original data FIFO.
++        let i=self.read;
++        let &(next,_)=self.pending.front()?;
++        self.read+=1;
++        let t=if i==next{self.pending.pop_front().map(|(_,t)|t)}else{None};
++        if self.pending.is_empty(){self.read=0;}
++        t
++    }
++}
++pub(crate) struct Seat{t:Box<Ticket>,slot:usize,pn:u64,gen:u32}
++impl Seat{
++    pub(crate) fn source(t:Box<Ticket>,ip:&[u8],slot:usize,pn:u64,gen:u32,exact:bool)->Option<Self>{
++        if !exact||gen!=t.gen||pn==0||inner(ip)!=Some(t.key){invalid();return None}
++        Some(Self{t,slot,pn,gen})
++    }
++    pub(crate) fn finish(self,outcome:wbd_platform::TxBatchOutcome,total:usize,meta:(u64,u32,usize),kind:u8,ts:(u64,u64)){
++        if self.slot>=total||outcome.accepted_prefix>total||kind!=2||self.pn!=meta.0
++            ||outcome.uncertain_index.is_some_and(|i|i!=outcome.accepted_prefix||i>=total)
++            ||!(self.t.emitted<=ts.0&&ts.0<=ts.1){invalid();return}
++        let copied=self.slot<outcome.accepted_prefix;
++        JOURNAL.with(|j|j.borrow_mut().rows.push(Row{seat:self,copied,ts}));
++    }
++    pub(crate) fn slot(&self)->usize{self.slot}
++}
++struct Row{seat:Seat,copied:bool,ts:(u64,u64)}
++fn encode(j:&Journal,w:&mut impl Write)->io::Result<()>{
++    w.write_all(b"R4S1")?;
++    w.write_all(&(j.rows.len() as u32).to_le_bytes())?;
++    for r in &j.rows{
++        let mut row=[0u8;60];
++        let t=&r.seat.t;
++        row[..8].copy_from_slice(&t.id.to_le_bytes());
++        if r.copied{row[8..16].copy_from_slice(&r.seat.pn.to_le_bytes());}
++        row[16..24].copy_from_slice(&t.emitted.to_le_bytes());
++        row[24..32].copy_from_slice(&r.ts.0.to_le_bytes());
++        row[32..40].copy_from_slice(&r.ts.1.to_le_bytes());
++        row[40..44].copy_from_slice(&t.key.0.to_le_bytes());
++        row[44..48].copy_from_slice(&t.key.2.to_le_bytes());
++        row[48..52].copy_from_slice(&t.key.3.to_le_bytes());
++        row[52..54].copy_from_slice(&t.key.1.to_le_bytes());
++        row[54]=u8::from(r.copied);
++        row[56..60].copy_from_slice(&r.seat.gen.to_le_bytes());
++        w.write_all(&row)?;
++    }
++    Ok(())
++}
++pub(crate) fn stop(){
++    ACTIVE.with(|a|a.set(0));
++    let Some(path)=path()else{return};
++    JOURNAL.with(|j|{
++        let mut j=std::mem::take(&mut *j.borrow_mut());
++        j.rows.sort_unstable_by_key(|r|r.seat.t.id);
++        let output=(||->io::Result<()>{
++            let mut f=BufWriter::new(std::fs::File::create(path)?);
++            encode(&j,&mut f)?;f.flush()
++        })();
++        if output.is_err(){j.invalid+=1;}
++        let copied=j.rows.iter().filter(|r|r.copied).count();
++        eprintln!("WBD_ROUTE4_WIN_UP_RTO_SPARSE_STOP generated={} resolved={} copied={} unresolved={} overflow={} invalid={} row_width=60",
++            j.generated,j.rows.len(),copied,j.generated.saturating_sub(j.rows.len() as u64),
++            j.generated.saturating_sub(CAP),j.invalid);
++    });
++}
++#[cfg(test)]
++pub(crate) fn test_begin(gen:u32){ACTIVE.with(|a|a.set(gen));}
++#[cfg(test)]
++pub(crate) fn test_bytes()->Vec<u8>{
++    ACTIVE.with(|a|a.set(0));
++    JOURNAL.with(|j|{
++        let j=std::mem::take(&mut *j.borrow_mut());
++        assert_eq!((j.generated,j.invalid,j.rows.len()),(2,0,2));
++        let mut bytes=Vec::new();encode(&j,&mut bytes).unwrap();bytes
++    })
++}
++
++#[cfg(test)]
++pub(crate) fn wrap_test(tcp:Vec<u8>,out:&mut Vec<Vec<u8>>)->io::Result<()>{
++    use std::net::SocketAddrV4;
++    let tuple=Tuple{src:SocketAddrV4::new(WIN.into(),SRC),dst:SocketAddrV4::new(SERVER.into(),DST)};
++    wrap(tuple,tcp,IpEcn::NOT_ECT,1500,out)
++}
+diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+--- a/crates/wbd-engine/src/v4_windows_native_runtime.rs
++++ b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+@@ -511,8 +511,11 @@
+      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
+      // No Vec, Go call, thread pool or shared registry lookup per packet.
+      let mut source_len=[0usize;BATCH];
+-     let mut source_sample=[None;BATCH];
+-     let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
++     use crate::v4_rust_tcp::win_up_retry as rto;
++     let mut source_sample=[None;BATCH];
++     let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
++     let mut retries:[Option<Box<rto::Ticket>>;BATCH]=std::array::from_fn(|_|None);
++     let mut retry_seats=Vec::<rto::Seat>::new();
+      let mut count=0;
+      let mut captured=0usize;
+      let mut direct=0usize;
+@@ -532,8 +535,8 @@
+      while count<admitted {
+          if counters.stopping.load(Ordering::Acquire){break}
+          if let Some(t)=tcp.as_mut(){
+-             if let Some(p)=t.pop_tunnel(){
+-                 source_len[count]=p.len();generated[count]=Some(p);count+=1;
++             if let Some((p,retry))=t.pop_tunnel(){
++                 retries[count]=retry;source_len[count]=p.len();generated[count]=Some(p);count+=1;
+                  if count==BATCH{break}
+                  continue
+              }
+@@ -629,6 +632,10 @@
+                          &mut e,cfg.epoch,cfg.luid,cfg.ifindex,source(j),MAX_IPV4
+                      )?;
+                      meta[total]=(pn,seq,used);
++                     if let Some(t)=retries[j].take(){
++                         let exact=pipeline&&e.fec2_tx.as_ref().is_some_and(|s|s.pipeline_enabled()&&s.profile_index()==6);
++                         if let Some(seat)=rto::Seat::source(t,source(j),total,pn,e.generation,exact){retry_seats.push(seat);}
++                     }
+                      total+=1;
+                      if pipeline{
+                          // Same proportional row quota and two-flight scheduler
+@@ -747,7 +754,15 @@
+      let (_,last_seq,last_used)=meta[total-1];
+      counters.tx_seq.store(last_seq.wrapping_add(last_used as u32),Ordering::Release);
+      let attempt_at=tcp.as_ref().map(|_|Instant::now());
+-     let result=batch.submit(&lens[..total]);
++     let retry_enter=(!retry_seats.is_empty()).then(rto::stamp);
++     let result=batch.submit(&lens[..total]);
++     if let Some(enter)=retry_enter{
++         let times=(enter,rto::stamp());
++         for seat in retry_seats{
++             let slot=seat.slot();
++             seat.finish(result,total,meta[slot],kinds[slot],times);
++         }
++     }
+      if trace_source{
+          let at=trace_wall_ns();
+          for i in 0..count{
+@@ -2302,13 +2317,14 @@
+      // Arm existing five AEAD/PN Health controls after genuine Wintun/NPF
+      // validation and before the first native TX turn; the server still
+      // requires an authenticated peer Health to promote its shared /32.
+-     {
++     let retry_generation={
+          let mut e=match lane.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
+          if !v3_ready(&e,config.epoch,config.luid,config.ifindex)
+              ||e.role_server{return BAD_STAGE}
+          let Some(m)=e.m2.as_mut()else{return BAD_STAGE};
+          m.health.arm_client_cold_ready(m2_clock().0);
+-     }
++         e.generation
++     };
+      let arch=std::env::var("WBD_M0_ARCH_WIN").unwrap_or_default();
+      let cooperative=cfg!(feature="winxdp_native_trial")&&matches!(arch.as_str(),"w1"|"w1d"|"w1q");
+      let mut tcp=tcp;
+@@ -2327,7 +2343,10 @@
+      let tx_lane=Arc::clone(&lane);let tx_stop=Arc::clone(&stop);
+      let tx_notify=Arc::clone(&notify);let tx_counters=Arc::clone(&counters);
+      let rx_notify_for_tx=Arc::clone(&rx_notify);
+-     let tx=thread::Builder::new().name("wbd-native-tx".into()).spawn(move||{
++     let retry_scope=cooperative&&arch=="w1q"&&fixed&&auto_policy.is_none();
++     let tx=thread::Builder::new().name("wbd-native-tx".into()).spawn(move||{
++         use crate::v4_rust_tcp::win_up_retry as rto;
++         let retry_on=rto::begin(retry_scope,retry_generation);
+          set_native_thread_name(&NATIVE_TX_WIDE);
+          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={}",unsafe{GetCurrentThreadId()});
+          if cooperative{eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});}
+@@ -2342,6 +2361,7 @@
+              tx_counters.worker_error.store(rc,Ordering::Release);
+              let _=tx_stop.wake();
+          }
++         if retry_on{rto::stop();}
+          crate::v4_rust_tcp::monitor::finish();
+          rc
+      }).expect("Rust TX worker spawn");
+diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+--- a/crates/wbd-engine/src/v4_windows_rust_tcp.rs
++++ b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+@@ -134,6 +134,7 @@
+     direct_inbox:Option<Inbox>,
+     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
+     timer:DeadlineTimer,generation:u64,carrier:&'static str,
++    win_retry:crate::v4_rust_tcp::win_up_retry::Queue,
+     local_attempts:u64,middle_attempts:u64,middle_copied:u64,parse_errors:u64,
+     local_peak:usize,tunnel_peak:usize,
+     middle_ack_attempts:u64,middle_ack_copied:u64,middle_batch_count:u64,middle_batch_packets:u64,middle_batch_max:usize,
+@@ -150,7 +151,7 @@
+         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier={}",generation,mtu,carrier);
+         Ok((Self{owner:ClientOwner::new(mtu,mtu),direct:None,mtu,inbox:Arc::clone(&inbox),
+             direct_inbox:None,middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
+-            timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
++            timer,generation,carrier,win_retry:Default::default(),local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
+             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
+             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now())},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
+     }
+@@ -158,6 +159,7 @@
+     // exclusively owned by the cooperative executor; no lock or wake.
+     pub(crate) fn enable_direct_rx(&mut self){self.direct_inbox=Some(Inbox::default());}
+     fn output(&mut self,out:ClientOutput){
++        self.win_retry.attach(self.tunnel_ready.len(),out.tunnel.len(),out.win_retry);
+         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
+         self.local_peak=self.local_peak.max(self.local_ready.len());
+         self.tunnel_peak=self.tunnel_peak.max(self.tunnel_ready.len());
+@@ -166,7 +168,9 @@
+         self.tunnel_ready.len()<BATCH&&self.local_ready.len()<LOCAL_SOFT
+     }
+     pub(crate) fn local_blocked(&self)->bool{self.local_ready.len()>=LOCAL_SOFT}
+-    pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{self.tunnel_ready.pop_front()}
++    pub(crate) fn pop_tunnel(&mut self)->Option<(Vec<u8>,Option<Box<crate::v4_rust_tcp::win_up_retry::Ticket>>)>{
++        let ip=self.tunnel_ready.pop_front()?;Some((ip,self.win_retry.pop()))
++    }
+     // After draining already-generated output into a real carrier batch,
+     // let that batch settle before reading more application data if the
+     // owner still holds authenticated Middle inputs from its previous turn.
+@@ -187,7 +191,7 @@
+         }
+         let d=self.direct.as_mut().unwrap();
+         match d.local(ip){
+-            Ok(local)=>self.output(ClientOutput{local,tunnel:Vec::new()}),
++            Ok(local)=>self.output(ClientOutput{local,..ClientOutput::default()}),
+             Err(_)=>self.parse_errors+=1,
+         }
+         Ok(())
+@@ -269,7 +273,7 @@
+             if let Some(d)=self.direct.as_mut(){
+                 let (local,ready)=d.service(Instant::now()).map_err(|_|BAD_STAGE)?;
+                 progressed|=ready||!local.is_empty();
+-                self.output(ClientOutput{local,tunnel:Vec::new()});
++                self.output(ClientOutput{local,..ClientOutput::default()});
+             }
+         }
+         progressed|=self.flush_local(send,wake)?;
+@@ -372,6 +376,47 @@
+ mod tests{
+     use super::*;
+     #[test]
++    fn m0_win_up_rto_exact_owned_fixed_prefix(){
++        use crate::v4_rust_tcp::{m0_win_up_owned_retry_pair,win_up_retry as rto};
++        use wbd_platform::{TxBatchOutcome,TxError};
++        let (mut owner,_rx)=NormalTcp::new(1500,17).unwrap();
++        rto::test_begin(17);
++        for copied in [true,false]{
++            owner.output(ClientOutput{tunnel:vec![vec![1]],..ClientOutput::default()});
++            let (tunnel,mark)=rto::timer(||{
++                let (old,retry)=m0_win_up_owned_retry_pair();
++                let mut frames=Vec::new();
++                rto::wrap_test(old,&mut frames).unwrap();
++                rto::wrap_test(retry,&mut frames).unwrap();
++                frames
++            });
++            assert_eq!(mark.as_ref().map(|(i,_)|*i),Some(1));
++            owner.output(ClientOutput{tunnel,win_retry:mark,..ClientOutput::default()});
++            assert!(owner.pop_tunnel().unwrap().1.is_none());
++            assert!(owner.pop_tunnel().unwrap().1.is_none(),"old same-key packet is not the retry");
++            let (ip,tag)=owner.pop_tunnel().unwrap();
++            assert!(owner.pop_tunnel().is_none());
++            // Test-only immutable kind2 source PN, with another kind2 then parity before it.
++            let seat=rto::Seat::source(tag.unwrap(),&ip,2,91,17,true).unwrap();
++            let start=rto::stamp();
++            let out=if copied{TxBatchOutcome::copied_all(3)}else{
++                TxBatchOutcome{accepted_prefix:1,uncertain_index:Some(1),error:Some(TxError::IoUncertain)}
++            };
++            seat.finish(out,3,(91,18,1320),2,(start,rto::stamp()));
++        }
++        let raw=rto::test_bytes();
++        assert_eq!(&raw[..8],b"R4S1\x02\x00\x00\x00");
++        assert_eq!(raw.len(),128);
++        let at=|r:&[u8],n|u64::from_le_bytes(r[n..n+8].try_into().unwrap());
++        for (i,r) in raw[8..].chunks_exact(60).enumerate(){
++            assert_eq!(at(r,0),i as u64+1);
++            assert_eq!((at(r,8),r[54]),if i==0{(91,1)}else{(0,0)});
++            assert!(at(r,16)<=at(r,24)&&at(r,24)<=at(r,32));
++            assert_eq!(u16::from_le_bytes(r[52..54].try_into().unwrap()),128);
++            assert_eq!(u32::from_le_bytes(r[56..60].try_into().unwrap()),17);
++        }
++    }
++    #[test]
+     fn w2_ready_batch_preserves_credit_fifo(){
+         let q=Arc::new(Mutex::new(ReturnBatch{packets:VecDeque::new(),borrowed:0}));
+         let tx=ReturnTx::Batch(q.clone());

@@ -1,0 +1,469 @@
+diff --git a/crates/wbd-engine/src/lib.rs b/crates/wbd-engine/src/lib.rs
+--- a/crates/wbd-engine/src/lib.rs
++++ b/crates/wbd-engine/src/lib.rs
+@@ -58,6 +58,8 @@
+ // Common native TCP owner for Linux and Windows product.
+ #[cfg(any(test, all(feature="m0_v4_embedded_go", any(target_os="linux", target_os="windows"))))]
+ mod v4_rust_tcp;
++#[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++mod v4_route4_up_probe;
+ /// PLAN026 pure Make-Before-Break lane generation state for Windows NativeOwner.
+ /// Unit-testable without Npcap, Wintun or Go; no new crypto owner.
+ #[cfg(any(target_os="windows", test))]
+diff --git a/crates/wbd-engine/src/v4_fec2_live_rx.rs b/crates/wbd-engine/src/v4_fec2_live_rx.rs
+--- a/crates/wbd-engine/src/v4_fec2_live_rx.rs
++++ b/crates/wbd-engine/src/v4_fec2_live_rx.rs
+@@ -183,6 +183,10 @@
+         let deliveries=self.accept_authenticated(scope,rec.kind,rec.payload,now)?;
+         Ok((pn,deliveries))
+     }
++    #[cfg(feature="m0_v4_probe")]
++    pub(crate) fn route4_observe_source<'a>(&self,payload:&'a [u8])->Option<fec_v2::Source<'a>>{
++        fec_v2::parse_source(payload,self.budget).ok()
++    }
+     /// Only callable from the original worker AFTER its single moved
+     /// ReplayProtectedLaneRx has admitted AEAD and a unique PN. There is
+     /// no independent decryptor, seq/PN acceptance or peer grant here.
+diff --git a/crates/wbd-engine/src/v4_owner_crypto.rs b/crates/wbd-engine/src/v4_owner_crypto.rs
+--- a/crates/wbd-engine/src/v4_owner_crypto.rs
++++ b/crates/wbd-engine/src/v4_owner_crypto.rs
+@@ -5,6 +5,10 @@
+ //! crypto or business delivery path.
+ #![forbid(unsafe_code)]
+ 
++#[cfg(all(target_os="linux",feature="m0_v4_probe"))]
++pub(crate) type NativeTcpIngress<'a> = dyn FnMut(Vec<u8>,Option<crate::v4_route4_up_probe::Token>)->bool + 'a;
++#[cfg(all(target_os="linux",not(feature="m0_v4_probe")))]
++pub(crate) type NativeTcpIngress<'a> = dyn FnMut(Vec<u8>)->bool + 'a;
+ use crate::cold_v4::{ColdV4Error, ExpectedRustOwner, UntrustedColdV4};
+ use crate::memory::UniqueBuffer;
+ use crate::runtime::{QueueLimits, RxOwner, RxPacket, TxOwner,TxDispatch};
+@@ -425,7 +429,8 @@
+     pub(crate) fn consume_original(&mut self,mut slab:UniqueBuffer,
+         len:usize,tun:&ScopedTunSink,now:MonoNs,
+         authenticated_client_ip:Option<[u8;4]>,
+-        mut native_tcp:Option<&mut dyn FnMut(Vec<u8>)->bool>,
++        mut native_tcp:Option<&mut NativeTcpIngress<'_>>,
++        #[cfg(feature="m0_v4_probe")] up:Option<&crate::v4_route4_up_probe::Shared>,
+     )->BackgroundRxReceipt{
+         let mut receipt=BackgroundRxReceipt::default();
+         if tun.generation()!=self.generation||tun.is_stopping()
+@@ -479,12 +484,21 @@
+             if opened.kind==2{
+                 receipt.quality_source_pn=Some(opened.pn);
+             }
++            #[cfg(feature="m0_v4_probe")]
++            let observed=up.filter(|p|opened.kind==2&&p.armed()).and_then(|p|{
++                let s=blocks.route4_observe_source(opened.payload)?;
++                p.auth(opened.pn,s.block_id,s.source_index,s.frame)
++            });
+             match blocks.accept_authenticated(*exact,opened.kind,opened.payload,now){
+                 Ok(deliveries)=>{
+                     if opened.kind==2{receipt.fec_rx[1]+=1}else{receipt.fec_rx[3]+=1}
+                     receipt.authenticated_data_pn=Some(opened.pn);
+                     if deliveries.is_empty(){receipt.pending=1}
+                     for first in deliveries{
++                        #[cfg(feature="m0_v4_probe")]
++                        let observed=observed.filter(|p|p.exact_direct(first.block_id,first.index,first.recovered,&first.frame));
++                        #[cfg(feature="m0_v4_probe")]
++                        if let (Some(u),Some(p))=(up,observed){u.record(2,p,0,0);}
+                         if first.recovered{receipt.fec_rx[5]+=1}else{receipt.fec_rx[4]+=1}
+                         if !crate::v4_session_address::admitted_client_source(&first.frame,authenticated_client_ip){
+                             receipt.fec_rx[8]+=1;receipt.failed+=1;continue
+@@ -506,7 +520,7 @@
+                                             u16::from_be_bytes([tcp[2],tcp[3]]),std::time::Instant::now()))
+                                     })
+                                 }else{None};
+-                                let admitted=consume(first.frame);
++                                let admitted=consume(first.frame,#[cfg(feature="m0_v4_probe")] observed);
+                                 #[cfg(feature="m0_v4_probe")]
+                                 if let Some((seq,len,src,dst,at))=sample{
+                                     eprintln!("WBD_M0_FEC_SAMPLE event=handoff seq={} len={} src={} dst={} at={:?} block={} index={} recovered={} admitted={}",
+@@ -581,7 +595,7 @@
+                 }
+                 if business.get(9)==Some(&6){
+                     if let Some(consume)=native_tcp.as_deref_mut(){
+-                        if consume(business.to_vec()){receipt.native_tcp_admitted+=1}
++                        if consume(business.to_vec(),#[cfg(feature="m0_v4_probe")] None){receipt.native_tcp_admitted+=1}
+                         else{receipt.failed+=1}
+                         return
+                     }
+diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
+--- a/crates/wbd-engine/src/v4_embedded_go.rs
++++ b/crates/wbd-engine/src/v4_embedded_go.rs
+@@ -4521,7 +4521,7 @@
+     // before the original Normal/FEC seals it, never a second crypto path.
+     Shared(SharedTunPacket),
+     // Already authenticated and lease-admitted middle TCP, to the sole TX owner.
+-    MiddleTcp(Vec<u8>,Option<Instant>),
++    MiddleTcp{frame:Vec<u8>,queued_at:Option<Instant>,#[cfg(feature="m0_v4_probe")] up:Option<Box<crate::v4_route4_up_probe::Token>>},
+ }
+ // PLAN028 real Linux process TUN ingress: exactly ONE kernel reader in this
+ // process, independent of every session's duplicated Rust TUN *writer*.
+@@ -6222,7 +6222,8 @@
+     rx_pending:&mut Vec<crate::memory::UniqueBuffer>,
+     // Actual kernel receive count and would-block, not delivered IP count.
+     raw_batch_receipt:&mut (usize,bool),
+-    mut native_tcp:Option<&mut dyn FnMut(Vec<u8>)->bool>,
++    mut native_tcp:Option<&mut crate::v4_owner_crypto::NativeTcpIngress<'_>>,
++    #[cfg(feature="m0_v4_probe")] up_rx:Option<&crate::v4_route4_up_probe::Shared>,
+     mature:&Arc<Mutex<NormalFirstSendM2>>,
+     #[cfg(feature="fec2_product_record")]
+     fec_stats:&LoopCounts,
+@@ -6352,7 +6353,8 @@
+         let when=loop_now();
+         let receipt=owner.consume_original(
+             slab,len,tun,when,authenticated_client_ip,
+-            native_tcp.as_mut().map(|f| &mut **f as &mut dyn FnMut(Vec<u8>)->bool));
++            native_tcp.as_mut().map(|f| &mut **f as &mut crate::v4_owner_crypto::NativeTcpIngress<'_>),
++            #[cfg(feature="m0_v4_probe")] up_rx);
+         // Do not let a replay-unique, AEAD-valid but retired WBC4
+         // Receipt share a frame with Health/Quality and then update
+         // authenticated activity, window grades or outer ACK shadows.
+@@ -8653,6 +8655,10 @@
+     #[cfg(feature="fec2_product_record")]
+     let egress_diag=std::env::var("WBD_FEC_EGRESS_DIAG")
+         .ok().as_deref()==Some("1");
++    #[cfg(feature="m0_v4_probe")]
++    let route4_up_tx=crate::v4_route4_up_probe::Shared::start(generation,rx_server_side&&native_tcp_rx.is_some());
++    #[cfg(feature="m0_v4_probe")]
++    let route4_up_rx=route4_up_tx.clone();
+     let shutdown=Arc::new(AtomicBool::new(false));
+     let stats=Arc::clone(&e.counters);
+     #[cfg(feature="fec2_product_record")]
+@@ -8774,11 +8780,14 @@
+                 // the consumer may have cleared the eventfd meanwhile.
+                 // No batching delay, no extra queue or change to admission.
+                 let mut admitted_this_batch=0usize;
+-                let mut native_tcp_input=|bytes:Vec<u8>|->bool{
++                let mut native_tcp_input=|bytes:Vec<u8>,#[cfg(feature="m0_v4_probe")] up:Option<crate::v4_route4_up_probe::Token>|->bool{
+                     let Some((sender,wake))=&native_tcp_rx else{return false};
+                     middle_offered+=1;
+                     let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
+-                    let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes,at)){
++                    let attempt=sender.try_send(OriginalTunIngress::MiddleTcp{frame:bytes,queued_at:at,#[cfg(feature="m0_v4_probe")] up:up.map(Box::new)});
++                    #[cfg(feature="m0_v4_probe")]
++                    let probe_stage=up.map(|_|crate::v4_route4_up_probe::send_stage(&attempt));
++                    let admitted=match attempt{
+                         Ok(())=>{
+                             if admitted_this_batch==0{wake.signal();}
+                             admitted_this_batch+=1;
+@@ -8787,6 +8796,8 @@
+                         Err(TrySendError::Full(_))=>{middle_full+=1;false},
+                         Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
+                     };
++                    #[cfg(feature="m0_v4_probe")]
++                    if let (Some(s),Some(tok),Some(stage))=(route4_up_rx.as_deref(),up,probe_stage){s.record(stage,tok,0,0);}
+                     if let Some(now)=at{
+                         if now.duration_since(middle_diag_last)>=Duration::from_secs(1){
+                             middle_diag_last=now;
+@@ -8801,7 +8812,8 @@
+                     rx_flow,generation,rx_server_side,rx_peer_persona,
+                     rx_assigned_ip,&raw_for_rx,&tun_for_rx,
+                     &stop_rx,&mut rx_pending,&mut raw_batch_receipt,
+-                    if native_tcp_rx.is_some(){Some(&mut native_tcp_input)}else{None},&mature,
++                    if native_tcp_rx.is_some(){Some(&mut native_tcp_input)}else{None},
++                    #[cfg(feature="m0_v4_probe")] route4_up_rx.as_deref(),&mature,
+                     #[cfg(feature="fec2_product_record")]
+                     &stats_rx,
+                     #[cfg(feature="fec2_product_record")]
+@@ -9254,7 +9266,7 @@
+                             ingress_with_pending+=u64::from(!tcp_out.is_empty());
+                         }
+                         let group=if local_ready_group{
+-                            match &next{Some(Ok(OriginalTunIngress::MiddleTcp(frame,_)))=>native_ready_data_key(frame),_=>None}
++                            match &next{Some(Ok(OriginalTunIngress::MiddleTcp{frame,..}))=>native_ready_data_key(frame),_=>None}
+                         }else{None};
+                         if !local_ready.is_empty()&&group!=native_ready_data_key(&local_ready[0]){
+                             let owner=native_tcp_owner.as_mut().expect("native local ready owner");
+@@ -9263,7 +9275,7 @@
+                         match next{
+                             Some(Ok(OriginalTunIngress::Small(buf,n)))=>tx_pending.push((buf,n)),
+                             Some(Ok(OriginalTunIngress::Jumbo(buf)))=>jumbo_queue.push_back(buf),
+-                            Some(Ok(OriginalTunIngress::MiddleTcp(frame,queued_at)))=>{
++                            Some(Ok(OriginalTunIngress::MiddleTcp{frame,queued_at,#[cfg(feature="m0_v4_probe")] up}))=>{
+                                 let Some(owner)=native_tcp_owner.as_mut()else{continue};
+                                 middle_dequeued+=1;
+                                 if let Some(at)=queued_at{
+@@ -9277,7 +9289,7 @@
+                                             generation,now,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us,tcp_out.len());
+                                     }
+                                 }
+-                                match owner.middle(&frame){Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
++                                match owner.middle_with_probe(&frame,#[cfg(feature="m0_v4_probe")] route4_up_tx.as_deref(),#[cfg(feature="m0_v4_probe")] up.as_deref().copied()){Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
+                             },
+                             Some(Ok(OriginalTunIngress::Shared(buf)))=>{
+                                 if let Some(owner)=native_tcp_owner.as_mut(){
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -1188,6 +1188,10 @@
+ 
+     /// True once we have observed the remote's FIN.
+     #[inline]
++    #[cfg(feature="m0_v4_probe")]
++    pub(crate) fn route4_receive_frontier(&self)->Option<(u32,bool)>{
++        self.recv_buf.as_ref().map(|rb|(rb.nxt(),rb.has_ooo()))
++    }
+     pub fn fin_received(&self) -> bool {
+         self.fin_recvd_signaled
+     }
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/flow.rs b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/flow.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+@@ -323,6 +323,8 @@
+         eprintln!("WBD_M0_TCP_ORIGIN wall_ns={} id={} connected={} interest={:?} eof={} write_closed={} ack_drain={}",
+             wall_ns,id,self.connected,self.interest(),self.origin_eof,self.origin_write_closed,self.ack_drain);
+     }
++    #[cfg(feature="m0_v4_probe")]
++    pub(crate) fn route4_receive_frontier(&self)->Option<(u32,bool)>{self.middle.conn.route4_receive_frontier()}
+     pub(crate) fn tuple(&self) -> Tuple { self.middle.tuple.reverse() }
+     pub(crate) fn socket(&self) -> &TcpStream { &self.stream }
+     pub(crate) fn interest(&self) -> Interest {
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs b/crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs
+@@ -75,6 +75,7 @@
+     parity:bool,parse_scratch:Segment,
+     // One current ready flow; reconcile before M4/service, not per input.
+     pending_refresh:Option<u64>,
++    #[cfg(feature="m0_v4_probe")] route4_up:crate::v4_route4_up_probe::OwnerProbe,
+ }
+ impl Owner{
+     pub(crate) fn new(server:bool,local_mtu:u16,middle_mtu:u16,wake:Arc<Wake>)->io::Result<Self>{
+@@ -84,7 +85,8 @@
+             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
+             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
+             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
+-            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None})
++            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,
++            #[cfg(feature="m0_v4_probe")] route4_up:Default::default()})
+     }
+     fn insert(&mut self,tuple:Tuple,flow:ServerFlow)->io::Result<()>{
+         let id=self.next_id;self.next_id+=1;
+@@ -130,6 +132,12 @@
+     }
+     /// Caller is the same generation's post-authentication LINK path.
+     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
++        self.middle_with_probe(ip,#[cfg(feature="m0_v4_probe")] None,#[cfg(feature="m0_v4_probe")] None)
++    }
++    pub(crate) fn middle_with_probe(&mut self,ip:&[u8],
++        #[cfg(feature="m0_v4_probe")] scope:Option<&crate::v4_route4_up_probe::Shared>,
++        #[cfg(feature="m0_v4_probe")] token:Option<crate::v4_route4_up_probe::Token>,
++    )->io::Result<ClientOutput>{
+         if let Some(c)=self.client.as_mut(){return c.middle(ip)}
+         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Err(io::ErrorKind::InvalidData.into())};
+         self.middle_in.add(p.segment.flags,p.segment.payload.len());
+@@ -139,7 +147,17 @@
+         if self.pending_refresh!=current{self.finish_middle_turn()?;}
+         if let Some(id)=current{
+             let e=self.flows.get_mut(&id).unwrap();
+-            out.tunnel=e.flow.on_packet(&p)?;
++            #[cfg(feature="m0_v4_probe")] let before=scope.and_then(|_|e.flow.route4_receive_frontier());
++            let handled=e.flow.on_packet(&p);
++            #[cfg(feature="m0_v4_probe")]
++            if let Some(s)=scope{
++                let after=e.flow.route4_receive_frontier();
++                if let (Some(t),Some((b,_)),Some((a,_)))=(token,before,after){
++                    if t.exact_owner(id,before,ip){s.record(if handled.is_ok(){6}else{7},t,b,a);}
++                }
++                self.route4_up.observe(s,id,after,tuple.src,tuple.dst);
++            }
++            out.tunnel=handled?;
+             // Retire closed flows immediately; ordinary same-flow inputs
+             // need only one OS readiness/deadline reconciliation per turn.
+             if e.finished(){self.refresh(id)?;}else{self.pending_refresh=Some(id);}
+diff --git a/crates/wbd-engine/src/v4_route4_up_probe.rs b/crates/wbd-engine/src/v4_route4_up_probe.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/wbd-engine/src/v4_route4_up_probe.rs
+@@ -0,0 +1,189 @@
++//! Runner-private diagnostic only; never enabled through product settings.
++use std::{io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf,
++    sync::{Arc,Mutex,atomic::{AtomicU64,Ordering::SeqCst}},time::Instant};
++
++#[derive(Clone,Copy,Debug,Eq,PartialEq)]
++pub(crate) struct Key{addr:u64, ports:u32, seq:u32, n:u32, ts:u32, te:u32}
++pub(crate) fn key(ip:&[u8])->Option<Key>{
++    let h=usize::from(*ip.first()?&15)*4;
++    if ip[0]>>4!=4||h<20||*ip.get(9)?!=6||u16::from_be_bytes(ip.get(6..8)?.try_into().ok()?)&0x3fff!=0{return None}
++    let total=usize::from(u16::from_be_bytes(ip.get(2..4)?.try_into().ok()?));
++    let tcp=ip.get(h..total)?;
++    let th=usize::from(*tcp.get(12)?>>4)*4;
++    if th<20||th>=tcp.len()||*tcp.get(13)?&7!=0{return None}
++    let mut opt=tcp.get(20..th)?;
++    let mut ts=None;
++    while let Some(&kind)=opt.first(){
++        match kind{0=>break,1=>{opt=&opt[1..];continue},_=>{}}
++        let l=usize::from(*opt.get(1)?);
++        if l<2||l>opt.len(){return None}
++        if kind==8{
++            if l!=10||ts.is_some(){return None}
++            ts=Some((u32::from_be_bytes(opt[2..6].try_into().ok()?),
++                     u32::from_be_bytes(opt[6..10].try_into().ok()?)));
++        }
++        opt=&opt[l..];
++    }
++    let (ts,te)=ts?;
++    Some(Key{addr:u64::from_be_bytes(ip.get(12..20)?.try_into().ok()?),ports:u32::from_be_bytes(tcp.get(..4)?.try_into().ok()?),
++             seq:u32::from_be_bytes(tcp.get(4..8)?.try_into().ok()?),n:(tcp.len()-th) as u32,ts,te})
++}
++#[derive(Clone,Copy,Debug,Eq,PartialEq)]
++struct Head{addr:u64,ports:u32,flow:u64,nxt:u32}
++#[derive(Clone,Copy,Debug,Eq,PartialEq)]
++pub(crate) struct Token{episode:u64, slot:u8, head:Head, key:Key,pn:u64,block:u64,index:u8}
++impl Token{
++    pub(crate) fn exact_direct(self,block:u64,index:u8,recovered:bool,ip:&[u8])->bool{
++        !recovered&&self.block==block&&self.index==index&&key(ip)==Some(self.key)
++    }
++    pub(crate) fn exact_owner(self,flow:u64,before:Option<(u32,bool)>,ip:&[u8])->bool{
++        self.head.flow==flow&&before==Some((self.head.nxt,true))&&key(ip)==Some(self.key)
++    }
++}
++#[derive(Default)]
++pub(crate) struct OwnerProbe{settle:Option<(Head,u64)>, active:Option<(Head,u64,u64)>, last:Option<Head>, episodes:u64}
++pub(crate) struct Shared{
++    generation:u32, path:PathBuf, start:Instant, stamp:AtomicU64,
++    addr:AtomicU64,ports_nxt:AtomicU64,flow:AtomicU64,until:AtomicU64, slots:AtomicU64,
++    rows:Mutex<Vec<(u8,Token,u64,u32,u32)>>, dropped:AtomicU64, episodes_started:AtomicU64,
++}
++impl Shared{
++    pub(crate) fn start(generation:u32,server:bool)->Option<Arc<Self>>{
++        if !server{return None}
++        let path=std::env::var_os("WBD_M0_ROUTE4_LINUX_UP_RX")?;
++        let path=PathBuf::from(path);
++        if !path.is_absolute(){return None}
++        Some(Arc::new(Self{generation,path,start:Instant::now(),stamp:AtomicU64::new(0),addr:AtomicU64::new(0),ports_nxt:AtomicU64::new(0),
++            flow:AtomicU64::new(0),until:AtomicU64::new(0),slots:AtomicU64::new(0),rows:Mutex::new(Vec::with_capacity(36)),dropped:AtomicU64::new(0),episodes_started:AtomicU64::new(0)}))
++    }
++    fn us(&self)->u64{self.start.elapsed().as_micros().min(u64::MAX as u128) as u64}
++    pub(crate) fn armed(&self)->bool{let v=self.stamp.load(SeqCst);v>=2&&v&1==0}
++    fn set(&self,h:Head,episode:u64,until:u64){
++        self.stamp.store(episode*2+1,SeqCst);
++        self.addr.store(h.addr,SeqCst);
++        self.ports_nxt.store((u64::from(h.ports)<<32)|u64::from(h.nxt),SeqCst);
++        self.flow.store(h.flow,SeqCst);self.until.store(until,SeqCst);
++        self.slots.store(episode<<8,SeqCst);
++        self.stamp.store(episode*2,SeqCst);
++        self.episodes_started.store(episode,SeqCst);
++    }
++    pub(crate) fn auth(&self,pn:u64,block:u64,index:u8,ip:&[u8])->Option<Token>{
++        if pn==0{return None}
++        let stamp=self.stamp.load(SeqCst);
++        if stamp<2||stamp&1!=0{return None}
++        let pnxt=self.ports_nxt.load(SeqCst);
++        let head=Head{addr:self.addr.load(SeqCst),ports:(pnxt>>32) as u32,
++                      flow:self.flow.load(SeqCst),nxt:pnxt as u32};
++        let until=self.until.load(SeqCst);
++        if self.stamp.load(SeqCst)!=stamp{return None}
++        let k=key(ip)?;
++        if head.addr!=k.addr||head.ports!=k.ports||head.nxt.wrapping_sub(k.seq)>=k.n||self.us()>=until{return None}
++        let episode=stamp/2;
++        let old=self.slots.load(SeqCst);
++        if old>>8!=episode||old&255>=2{return None}
++        self.slots.compare_exchange(old,old+1,SeqCst,SeqCst).ok()?;
++        if self.stamp.load(SeqCst)!=stamp{return None}
++        let tok=Token{episode,slot:((old&255)+1) as u8,head,key:k,pn,block,index};
++        self.record(1,tok,0,0);Some(tok)
++    }
++    pub(crate) fn record(&self,stage:u8,t:Token,before:u32,after:u32){
++        if let Ok(mut l)=self.rows.try_lock(){
++            if l.len()<36{l.push((stage,t,self.us(),before,after));return}
++        }
++        self.dropped.fetch_add(1,SeqCst);
++    }
++}
++impl OwnerProbe{
++    pub(crate) fn observe(&mut self,s:&Shared,flow:u64,view:Option<(u32,bool)>,src:std::net::SocketAddrV4,dst:std::net::SocketAddrV4){
++        let now=s.us();
++        let addr=(u64::from(u32::from(*src.ip()))<<32)|u64::from(u32::from(*dst.ip()));
++        let ports=(u32::from(src.port())<<16)|u32::from(dst.port());
++        let head=view.and_then(|(nxt,ooo)|ooo.then_some(Head{addr,ports,flow,nxt}));
++        if let Some((old,_,deadline))=self.active{
++            if now<deadline && (flow!=old.flow||head==Some(old)){return}
++            s.stamp.store(0,SeqCst);self.active=None;self.last=Some(old);self.settle=None;
++        }
++        if self.episodes>=3{return}
++        let Some(h)=head else{if self.settle.is_some_and(|(s,_)|s.flow==flow){self.settle=None;}return};
++        if Some(h)==self.last{return}
++        let since=match self.settle{
++            Some((old,since)) if old==h=>since,
++            _=>{self.settle=Some((h,now));return}
++        };
++        if now.saturating_sub(since)<225_000{return}
++        self.episodes+=1;
++        let until=now.saturating_add(6_000_000);
++        self.active=Some((h,self.episodes,until));
++        s.set(h,self.episodes,until);
++    }
++}
++impl Drop for Shared{
++    fn drop(&mut self){
++        let Ok(rows)=self.rows.get_mut() else{return};
++        let mut filename=self.path.as_os_str().to_os_string();
++        filename.push(format!(".{}.tsv",self.generation));
++        let Ok(f)=std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(filename)else{return};
++        let mut w=std::io::BufWriter::new(f);
++        let _=writeln!(w,"R4L1\tgeneration\t{}\tdropped\t{}\tepisodes\t{}",self.generation,self.dropped.load(SeqCst),self.episodes_started.load(SeqCst));
++        for &(st,t,at,b,a) in rows{
++            let k=t.key;
++            let _=writeln!(w,"{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
++                st,t.episode,t.slot,at,t.head.flow,t.head.nxt,k.addr,k.ports,t.pn,k.seq,k.n,k.ts,k.te,t.block,t.index,
++                (u64::from(b)<<32)|u64::from(a));
++        }
++    }
++}
++
++pub(crate) fn send_stage<T>(outcome:&Result<(),std::sync::mpsc::TrySendError<T>>)->u8{
++    match outcome{
++        Ok(())=>3,Err(std::sync::mpsc::TrySendError::Full(_))=>4,
++        Err(std::sync::mpsc::TrySendError::Disconnected(_))=>5,
++    }
++}
++
++#[cfg(all(test,feature="m0_v4_embedded_go"))]
++mod tests{
++    use super::*;
++    use crate::v4_embedded_go::OriginalTunIngress;
++    use std::sync::mpsc::{sync_channel,TrySendError};
++
++    #[test]
++    fn route4_linux_up_exact_original_owned_and_inbox_outcomes(){
++        let mut ip=vec![0u8;53];
++        ip[0]=0x45;ip[2..4].copy_from_slice(&53u16.to_be_bytes());ip[9]=6;
++        ip[12..20].copy_from_slice(&[10,0,0,1,10,0,0,2]);
++        ip[20..24].copy_from_slice(&[1,2,0,80]);
++        ip[24..28].copy_from_slice(&u32::MAX.to_be_bytes());
++        ip[32]=0x80;ip[33]=0x10;
++        ip[40..52].copy_from_slice(&[1,1,8,10,0,0,0,7,0,0,0,8]);
++        let k=key(&ip).unwrap();
++        let t=Token{episode:1,slot:1,head:Head{addr:k.addr,ports:k.ports,flow:10,nxt:k.seq},
++                    key:k,pn:101,block:22,index:3};
++        assert_eq!((k.n,k.ts,k.te),(1,7,8));
++        assert!(t.exact_direct(22,3,false,&ip));
++        assert!(!t.exact_direct(22,3,true,&ip));
++        assert!(!t.exact_direct(22,2,false,&ip));
++        assert!(!t.exact_owner(11,Some((k.seq,true)),&ip));
++        assert!(!t.exact_owner(10,Some((0,true)),&ip));
++        assert!(t.exact_owner(10,Some((k.seq,true)),&ip));
++        let mut wrong=ip.clone();wrong[15]=3;
++        assert!(!t.exact_owner(10,Some((k.seq,true)),&wrong));
++        assert!(!t.exact_direct(22,3,false,&wrong));
++
++        let (tx,rx)=sync_channel(1);
++        let row=|token|OriginalTunIngress::MiddleTcp{frame:ip.clone(),queued_at:None,up:Some(Box::new(token))};
++        let other=Token{pn:102,slot:2,..t};
++        let accepted=tx.try_send(row(t));assert_eq!(send_stage(&accepted),3);
++        let full=tx.try_send(row(other));assert_eq!(send_stage(&full),4);
++        match full{
++            Err(TrySendError::Full(OriginalTunIngress::MiddleTcp{up:Some(v),..}))=>assert_eq!(*v,other),
++            _=>panic!("expected full with the unadmitted token"),
++        }
++        match rx.recv(){
++            Ok(OriginalTunIngress::MiddleTcp{up:Some(v),..})=>assert_eq!(*v,t),
++            _=>panic!("the actual inbox must own only its accepted token"),
++        }
++        drop(rx);
++        let closed=tx.try_send(row(other));assert_eq!(send_stage(&closed),5);
++    }
++}
