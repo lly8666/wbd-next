@@ -1,0 +1,160 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -6607,6 +6607,39 @@
+         assert!(rst.has_flag(flags::RST));
+     }
+ 
++    // Pure calibration: use the ordinary timer and its single real serialized
++    // retry. Freeze only the existing unit-test clock so timestamps collide
++    // deterministically with the earlier, still-owned DATA object.
++    #[cfg(target_os="linux")]
++    pub(crate) fn m0_owned_retry_pair() -> (Vec<u8>,Vec<u8>) {
++        freeze();
++        let mut client_cfg=cfg(54393,5402);
++        client_cfg.enable_timestamps=true;
++        let mut server_cfg=cfg(5402,54393);
++        server_cfg.enable_timestamps=true;
++        let mut client=Conn::new(client_cfg);
++        let mut server=Conn::new(server_cfg);
++        drive_handshake(&mut client,&mut server);
++        let (len,mut first)=server.write(&[0;128]);
++        assert_eq!(len,128);
++        assert_eq!(first.len(),1);
++        assert!(server.rto_deadline.is_some());
++        let before=server.stats.timeouts;
++        server.rto_deadline=Some(test_now());
++        server.pto_deadline=None;
++        server.reo_deadline=None;
++        let mut retry=server.tick();
++        assert_eq!(server.stats.timeouts,before+1);
++        assert_eq!(retry.len(),1);
++        let old=first.remove(0);let new=retry.remove(0);
++        let a=parse(&old);let b=parse(&new);
++        assert_eq!((a.seq,a.payload.len()),(b.seq,b.payload.len()));
++        assert_eq!(get_timestamp(&a.options),get_timestamp(&b.options));
++        assert!(get_timestamp(&a.options).is_some());
++        assert_ne!(old.as_ptr(),new.as_ptr());
++        (old,new)
++    }
++
+     fn established(port: u16) -> (Conn, Conn) {
+         let mut client = Conn::new(cfg(port, 80));
+         let mut server = Conn::new(cfg(80, port));
+@@ -13176,3 +13209,6 @@
+         assert!(p.a.ecn.sent_ce() > 0, "never marked");
+     }
+ }
++
++#[cfg(all(test,target_os="linux"))]
++pub(crate) use tests::m0_owned_retry_pair;
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/mod.rs b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/mod.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+@@ -138,3 +138,6 @@
+         assert_eq!(got, payload);
+     }
+ }
++
++#[cfg(all(test,target_os="linux"))]
++pub(crate) use ipv4::{encode as m0_retry_wrap,Tuple as M0RetryTuple};
+diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
+--- a/crates/wbd-engine/src/v4_embedded_go.rs
++++ b/crates/wbd-engine/src/v4_embedded_go.rs
+@@ -6670,6 +6670,87 @@
+         if !self.copied{self.edt=None;self.edt_group_pos=0;}
+     }
+ }
++#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
++#[inline]
++fn m0_native_tcp_stage_owned(frame:&[u8],slab:&mut crate::memory::UniqueBuffer){
++    let n=frame.len();
++    slab.writable()[14..14+n].copy_from_slice(frame);
++}
++#[cfg(all(test,target_os="linux",target_arch="x86_64",target_env="gnu"))]
++#[test]
++#[ignore = "isolated native Linux/veth AF_XDP COPY calibration"]
++fn m0_linux_rto_actual_copy_prefix(){
++    use crate::v4_rust_tcp::{m0_retry_wrap,M0RetryTuple,pktkit::vtcp::{conn::m0_owned_retry_pair,ecn::IpEcn}};
++    use std::net::SocketAddrV4;
++    use wbd_types::{LaneKey,RecordPn,SeqOffset,TunnelKey};
++    use wbd_types::buffer_contract::FrozenMetadata;
++    assert_eq!(std::env::var("WBD_M0_RTO_COPY_CAL").as_deref(),Ok("1"),"isolated CI fixture required");
++    let source=Ipv4Addr::new(192,0,2,1);
++    let peer=Ipv4Addr::new(192,0,2,2);
++    let path="m0retry0";
++    let ifindex=std::fs::read_to_string("/sys/class/net/m0retry0/ifindex").unwrap().trim().parse::<u32>().unwrap();
++    let tcp_tuple=M0RetryTuple{src:SocketAddrV4::new(source,5402),dst:SocketAddrV4::new(peer,54393)};
++    let s=source.octets();let d=peer.octets();
++    let outer=Ipv4Tuple{src_ip:&s,dst_ip:&d,src_port:443,dst_port:41031};
++    let presentation=Presentation{ack32:1,advertised_window:65535,ip_id:1,persona:PacketPersona::Legacy};
++    for accepted_retry in [true,false]{
++        let (prior,retry)=m0_owned_retry_pair();
++        let rto_object=retry.as_ptr();
++        let control=prior.clone();
++        let old=14usize;
++        let actual=if accepted_retry{15}else{16};
++        let mut input:Vec<_>=(0..17).map(|_|control.clone()).collect();
++        input[old]=prior;input[actual]=retry;
++        let mut arena=Arena::new(11,32,2048,32,1_000_000).unwrap();
++        let mut records=Vec::with_capacity(17);
++        let mut clocks=Vec::with_capacity(17);
++        let mut copied_origin=None;
++        let mut origins=Vec::with_capacity(17);
++        let now=Instant::now();
++        let mut wrapped_seen=0;
++        for (i,tcp) in input.into_iter().enumerate(){
++            let owned=tcp.as_ptr()==rto_object;
++            if owned{wrapped_seen+=1;}
++            let frame=m0_retry_wrap(tcp_tuple,tcp,IpEcn::NOT_ECT,1500).unwrap();
++            let mut slab=arena.allocate().unwrap();
++            m0_native_tcp_stage_owned(&frame,&mut slab);
++            let origin=slab.origin();
++            if owned{assert!(copied_origin.replace(origin).is_none());}
++            let n=frame.len();
++            let mut receipt=NativeM4Clock::from_inner(&slab.writable()[14..14+n],now).unwrap();
++            let pn=RecordPn(100+i as u64);
++            receipt.pn=Some(pn);
++            let meta=FrozenMetadata{lane:LaneKey{tunnel:TunnelKey{slot:1,generation:1},slot:1,generation:1},
++                pn,seq:SeqOffset(1024+(i as u64)*512),carrier_snapshot:1};
++            let rec=slab.freeze(14..14+n,meta).unwrap();
++            assert_eq!(rec.origin(),origin);
++            origins.push(origin);clocks.push(receipt);records.push(rec);
++        }
++        assert_eq!(wrapped_seen,1);
++        let tag=copied_origin.expect("real RTO object must cross original wrapping and M1");
++        assert_eq!(origins[actual],tag);
++        assert_ne!(origins[old],tag);
++        let carrier=ScopedRawIpv4Tx::open(path,ifindex,1).expect("real isolated normal L4 AF_XDP COPY");
++        assert_eq!(carrier.xsk_owner_credit().expect("not raw fallback").0,16);
++        let report=carrier.send_fec_multimsg_at(1,&records,outer,&[presentation;17],None);
++        let prefix=report.outcome.accepted_prefix;
++        assert_eq!(prefix,16,"real ring report: {:?}",report.outcome);
++        assert!(report.outcome.uncertain_index.is_none());
++        let ready:Vec<_>=records.iter().map(|r|(r.metadata().pn,r.bytes().len() as u64)).collect();
++        let mut credited=Vec::new();
++        for (i,receipt) in clocks.iter_mut().enumerate(){
++            receipt.settle(&ready,prefix,Instant::now());
++            assert_eq!(receipt.copied,i<prefix);
++            if receipt.copied&&origins[i]==tag{credited.push(receipt.pn.unwrap());}
++        }
++        if accepted_retry{assert_eq!(credited,vec![RecordPn(115)]);}
++        else{assert!(credited.is_empty(),"unsent actual retry or old copy got credit");}
++        assert_eq!(carrier.stop_until(Instant::now()+Duration::from_secs(3)),
++            wbd_platform::r1::StopResult::Drained);
++        println!("M0_RTO_COPY_CAL actual_timer=1 same_inner_tuple=1 same_head_timestamp=1 real_prefix={prefix} submitted=17 old_credit=0 retry_index={actual} credited={} drained=1",credited.len());
++    }
++}
++
+ #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+ #[test]
+ fn native_m4_clock_only_counts_actual_copied_prefix(){
+@@ -9218,7 +9299,7 @@
+                                 if native_round_robin&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
+                                 jumbo_queue.push_back(tcp_out.pop_front().unwrap());continue
+                             }
+-                            slab.writable()[14..14+n].copy_from_slice(frame);
++                            m0_native_tcp_stage_owned(frame,&mut slab);
+                             if native_round_robin&&!native_m4_clock&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
+                             tcp_out.pop_front();tx_pending.push((slab,n));continue
+                         }
