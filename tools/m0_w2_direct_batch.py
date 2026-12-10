@@ -186,7 +186,7 @@ DOWN_HEAD_TCP300=os.environ.get("WBD_W3_DOWN_HEAD_TCP300")=="1"
 DOWN_HEAD_ON=os.environ.get("WBD_W3_DOWN_HEAD_ON")=="1" if DOWN_HEAD_TCP300 else False
 DOWN_HEAD_PORT=int(os.environ["WBD_W3_DOWN_HEAD_PORT"]) if DOWN_HEAD_TCP300 else 0
 if DOWN_HEAD_TCP300:
-    from m0_down_head_fixture import app_locator,trace_report as down_head_report
+    from m0_down_head_fixture import app_locator,wall_anchor as down_wall_anchor,trace_report as down_head_report
     DOWN_CLIENT,DOWN_ORIGIN=app_locator(DOWN_HEAD_PORT)
 UP100_MBPS=100
 CALIBRATION_SECONDS=10
@@ -468,6 +468,7 @@ def guest():
             # Baseline /cpu clocks/identity remain intact; only our fixed app PID is added.
             value=product_cpu()
             origin=proc_cpu(b.procs["batch-peer-0"].pid)
+            if DOWN_HEAD_TCP300:value["trace_guest_wall_anchor"]=down_wall_anchor()
             return {**value,"cpu100_origin":[origin["pid"],origin["start_ticks"]]}
         b.product_cpu=cpu_and_origin
     b.CASES=[dict(b.CASES[0]) for _ in range(len(DIRECTION_CASES) if DIRECTION_BOUNDARY else (4 if PAIR_REPEAT else 3))]
@@ -1720,7 +1721,9 @@ def windows():
                             args.extend([str(owner["pid"]),str(owner["start_ticks"])])
                         if CPU100_PAIRED:
                             from m0_w3_cpu100_fixture import guest_clock_sample,windows_cpu_samples
+                            if DOWN_HEAD_TCP300:windows_wall=down_wall_anchor()
                             owner,clock=guest_clock_sample(h.control)
+                            if DOWN_HEAD_TCP300:row["down_anchors"]=[[windows_wall,owner["trace_guest_wall_anchor"],clock]]
                             row["cpu100_clock_offsets"]=[clock]
                             row["server_cpu_before"]=owner
                             args.extend(["cpu100",str(owner["pid"]),str(owner["start_ticks"]),
@@ -1883,7 +1886,9 @@ def windows():
                 if SATURATE:
                     a=row["server_cpu_before"]
                     if CPU100_PAIRED:
+                        if DOWN_HEAD_TCP300:windows_wall=down_wall_anchor()
                         z,clock=guest_clock_sample(h.control)
+                        if DOWN_HEAD_TCP300:row["down_anchors"].append([windows_wall,z["trace_guest_wall_anchor"],clock])
                         row["cpu100_clock_offsets"].append(clock)
                         assert a["cpu100_origin"]==z["cpu100_origin"]
                     else:z=h.control("server","/cpu")
@@ -2160,7 +2165,7 @@ def windows():
                                     print("WBD_CPU100_ARM_RESULT "+json.dumps(row["cpu100"]),flush=True)
                                 if DOWN_HEAD_TCP300:
                                     [receiver]=row["business"]["long"]["flows"]
-                                    received=down_head_report(s,raw,receiver,DOWN_HEAD_PORT,DOWN_HEAD_ON)
+                                    received=down_head_report(s,raw,receiver,DOWN_HEAD_PORT,DOWN_HEAD_ON,row.get('down_anchors',[]))
                                     row["down_head100"]={**received,"enabled":DOWN_HEAD_ON}
                                     print("WBD_DOWN_HEAD100_ARM "+json.dumps(row["down_head100"]),flush=True)
                                 if GE0_JITTER_CONTROL:

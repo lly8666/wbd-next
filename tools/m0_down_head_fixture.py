@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 
 BASE={"windows":"234bd76f29a7a5b71fef4b319bcf85067b9ac464","linux":"40984f4e7817dea685754cd7d50b6f23fe27f1b8"}
 ROOT="crates/wbd-engine/src/"
@@ -39,10 +40,10 @@ def prepare():
     for key in ("AUTHOR","COMMITTER"):
         env.update({f"GIT_{key}_NAME":"M0 CI",f"GIT_{key}_EMAIL":"m0-ci@example.invalid",f"GIT_{key}_DATE":"1735689600 +0000"})
     source=git("-c","commit.gpgSign=false","commit-tree",tree,"-p",BASE[role],"-F","-",
-        data=f"lab: down-only inner TCP metadata {role}\n".encode(),env=env).decode().strip()
+        data=f"lab: down-only inner TCP stopped ledger metadata {role}\n".encode(),env=env).decode().strip()
     git("checkout","--detach",source)
     assert (rev("HEAD"),rev("HEAD^"),rev("HEAD^{tree}"))==(source,BASE[role],tree)
-    receipt=dict(schema="M0_DOWN_HEAD_V1",platform=role,base_sha=BASE[role],fixture_sha=fixture,tree_sha=tree,source_sha=source,patch_sha256=digest,paths=files)
+    receipt=dict(schema="M0_DOWN_HEAD_LEDGER_V2",platform=role,base_sha=BASE[role],fixture_sha=fixture,tree_sha=tree,source_sha=source,patch_sha256=digest,paths=files)
     (pathlib.Path(os.environ["RUNNER_TEMP"])/"inner-stall-source.json").write_text(json.dumps(receipt)+"\n",encoding="utf-8")
     export_env({"WBD_INNER_STALL_SOURCE":source,"WBD_M0_DOWN_HEAD_BUILD":"1"})
     print("WBD_DOWN_HEAD_BUILD "+json.dumps(receipt))
@@ -60,7 +61,7 @@ def verify():
     dll=json.loads((d/"current-dll-manifest.json").read_text(encoding="utf-8-sig"))
     go=json.loads((d/"timer-go-manifest.json").read_text(encoding="utf-8-sig"))
     for role,r in (("windows",w),("linux",l)):
-        assert r["schema"]=="M0_DOWN_HEAD_V1" and r["platform"]==role
+        assert r["schema"]=="M0_DOWN_HEAD_LEDGER_V2" and r["platform"]==role
         assert r["base_sha"]==BASE[role] and r["fixture_sha"]==fixture and r["patch_sha256"]==digest
         assert all(re.fullmatch("[0-9a-f]{40}",r[k]) for k in ("source_sha","tree_sha"))
         assert r["source_sha"]!=r["base_sha"]
@@ -89,90 +90,151 @@ def parse_trace(log):
         rows.append(n)
     return rows
 
-def trace_report(win,linux,receiver,port,enabled):
-    """Match only positive witness rows; missing rows are not a loss verdict."""
+def wall_anchor():
+    lo=time.monotonic_ns()
+    wall=time.time_ns()
+    hi=time.monotonic_ns()
+    return [lo,wall,hi]
+
+def guest_wall_offset(anchors):
+    assert len(anchors)==2
+    intervals=[]
+    for w,l,d in anchors:
+        wlo,ww,whi=w
+        llo,lw,lhi=l
+        dlo,dhi=d
+        assert 0<=whi-wlo<=50_000_000 and 0<=lhi-llo<=50_000_000 and dlo<=dhi
+        intervals.append([lw-lhi+dlo-(ww-wlo),lw-llo+dhi-(ww-whi)])
+    low=min(i[0] for i in intervals)
+    high=max(i[1] for i in intervals)
+    assert 0<=high-low<=750_000_000
+    return (low,high)
+
+def trace_report(win,linux,receiver,port,enabled,anchors=()):
+    """Verify the actual observable intersection; join by inner identity and local order."""
+    from collections import Counter, defaultdict
     w,l=map(parse_trace,(win,linux))
-    freq=lambda rows:{kind:sum(x["stage"]==kind for x in rows) for kind in sorted({x["stage"] for x in rows})}
-    counts={"windows":freq(w),"linux":freq(l)}
+    counts={"windows":dict(Counter(x["stage"] for x in w)),"linux":dict(Counter(x["stage"] for x in l))}
     info={"counts":counts,"port":port,"first_original":"UNOBSERVED_PRE_SELECTION",
-          "clock_rule":"exact metadata identity across OS; gap matched by Windows-local wall anchor; no cross-OS latency inferred"}
+          "clock_rule":"Windows and guest wall anchors bracket local control RTT, no cross-OS latency inferred"}
     if not enabled:
         assert not w and not l,"OFF arm unexpectedly emitted trace metadata"
         return {"status":"OFF_CONFIRMED",**info}
-    wt=counts["windows"];lt=counts["linux"]
-    wscope=[(x.get("local_port"),x.get("peer_port")) for x in w if x["stage"]=="bound"]
-    lscope=[(x.get("local_port"),x.get("peer_port")) for x in l if x["stage"]=="bound"]
-    both=wscope==[(port,5402)] and lscope==[(5402,port)]
-    if not both or wt.get("budget_exhausted") or lt.get("budget_exhausted"):
-        return {"status":"TRACE_INCOMPLETE","scope":[wscope,lscope],**info}
-    start=int(receiver["window_start_unix"]*1e9)
-    gaps=[g for g in receiver["rx_gap_episodes_ge_200ms"] if g["duration_s"]>=.2]
+    def index(rows):
+        d=defaultdict(list)
+        for x in rows:
+            anchor=x["stage"] in ("bound","ledger_stop")
+            d[x["stage"],None if anchor else x.get("head")].append(x)
+        return d
+    wi,li=map(index,(w,l))
+    def coverage(rows,by,local,remote):
+        bound=by["bound",None]
+        stop=by["ledger_stop",None]
+        assert len(bound)==len(stop)==1,"missing bound/Stop receipt"
+        a,b=bound[0],stop[0]
+        assert (a["local_port"],a["peer_port"],a["binds"])==(local,remote,1),"wrong bound"
+        count=b["retained"]
+        assert count==len(rows)-2 and b["attempted"]==count and b["overflow"]==b["skipped"]==0,"event loss or ledger overflow"
+        assert all(a["mono_ns"]<=x["mono_ns"]<=b["mono_ns"] for x in rows),"local observation outside scope"
+        assert all(abs((x["wall_ns"]-a["wall_ns"])-(x["mono_ns"]-a["mono_ns"]))<=50_000_000
+                   for x in rows),"wall clock step within observation"
+        return a,b
+    try:
+        wb,we=coverage(w,wi,port,5402);lb,le=coverage(l,li,5402,port)
+        off0,off1=guest_wall_offset(anchors)
+        off0-=100_000_000;off1+=100_000_000
+        start=round(receiver["window_start_unix"]*1e9)
+        lo=max(10.,(wb["wall_ns"]-start)/1e9,(lb["wall_ns"]-off0-start)/1e9)
+        hi=min(295.,(we["wall_ns"]-start)/1e9,(le["wall_ns"]-off1-start)/1e9)
+        assert lo<=10.001 and hi>=294.999,"real complete steady observation intersection missing"
+    except (AssertionError,KeyError,ValueError) as exc:
+        return {"status":"TRACE_COVERAGE_INCOMPLETE","reason":str(exc),
+                "observability":{"windows_stop":wi["ledger_stop",None],"linux_stop":li["ledger_stop",None]},**info}
+
+    info.update(common_steady_window_s=[lo,hi],wall_offset_ns=[off0,off1],
+                observability={"windows_stop":we,"linux_stop":le},
+                ack_enqueue_stamp="begin of try_send; before field is approximate call-to-receipt microseconds")
+    gaps=[g for g in receiver["rx_gap_episodes_ge_200ms"] if g["duration_s"]>=.2 and
+          not g["end_censored"] and g["start_s"]>=lo and g["end_s"]<=hi]
     def gap_of(row):
         t=(row["wall_ns"]-start)/1e9
-        return next((g for g in gaps if g["start_s"]-.35<=t<=g["end_s"]+.35),None)
-    def by(rows,stage,head=None):
-        return [x for x in rows if x["stage"]==stage and (head is None or x.get("head")==head)]
-    def auth(x):
-        return (x.get("seq"),x.get("ack"),x.get("tsval"),x.get("tsecr"),x.get("wnd"),x["sacks"])
-    def data(x):
-        return (x.get("seq"),x.get("len"),x.get("tsval"),x.get("tsecr"))
-    def time(x):
-        return x["mono_ns"]
-    advancing=lambda a,b: 0<((a-b)&0xffffffff)<0x80000000
-    cases=[]
-    starts=by(l,"linux_rto")+by(l,"linux_recovery")
-    visited=set()
-    for pick in starts:
-        h=pick["head"]
-        if h in visited:continue
-        visited.add(h)
-        held=next((x for x in by(w,"win_head_held",h) if gap_of(x) is not None),None)
-        if not held:continue
-        gp=gap_of(held)
-        case={"head":h,"trigger":pick["stage"],"gap":gp,"positive":[],"local_explicit":[]}
-        for frame in by(l,"linux_m4_data",h):
-            if frame.get("ts_present")!=1 or frame["status"]!=1:continue
-            dkey=data(frame)
-            arrived=[x for x in by(w,"win_auth_data",h) if x.get("ts_present")==1 and data(x)==dkey]
-            read=[x for x in by(w,"win_data_enqueue",h) if x.get("ts_present")==1 and data(x)==dkey]
-            for drop in read:
-                if drop["status"]==0 and arrived and gap_of(drop)==gp:
-                    case["local_explicit"].append({"boundary":"WINDOWS_INNER_INBOX_REJECTED","data":dkey,"windows_mono_ns":time(drop)})
-            if not (arrived and any(x["status"]==1 for x in read)):continue
-            for owner in by(w,"win_owner_data",h):
-                if (owner.get("ts_present")!=1 or data(owner)!=dkey or owner["status"]!=1
-                    or not advancing(owner["after"],h) or gap_of(owner)!=gp):continue
-                for ack in by(w,"win_ack_submit",h):
-                    if ack.get("ts_present")!=1 or not advancing(ack["ack"],h):continue
-                    aid=auth(ack)
-                    if not ack["status"]:
-                        case["local_explicit"].append({"boundary":"WINDOWS_ACK_NOT_IN_ACCEPTED_PREFIX","ack":aid,"windows_mono_ns":time(ack)})
-                        continue
-                    en=[x for x in by(l,"linux_ack_enqueue",h) if x.get("ts_present")==1 and auth(x)==aid]
-                    for rejected in en:
-                        if rejected["status"] in (2,3):
-                            case["local_explicit"].append({"boundary":"LINUX_AUTH_ACK_QUEUE_FULL" if rejected["status"]==2 else "LINUX_AUTH_ACK_QUEUE_DISCONNECTED",
-                                "ack":aid,"linux_mono_ns":time(rejected)})
-                    if not any(x["status"]==1 for x in en):continue
-                    veto=[x for x in by(l,"linux_owner_ack_paws_reject",h) if auth(x)==aid]
-                    if veto:case["local_explicit"].append({"boundary":"LINUX_OWNER_EXPLICIT_PAWS_REJECT","ack":aid,"linux_mono_ns":time(veto[0])})
-                    for proc in by(l,"linux_owner_ack",h):
-                        if auth(proc)!=aid or not advancing(proc["after"],h):continue
-                        case["positive"].append({"data":dkey,"ack":aid,"rcv_nxt":[owner["before"],owner["after"]],
-                            "snd_una":[proc["before"],proc["after"]],"relay_credit":[proc["credit_before"],proc["credit_after"]],
-                            "owner_mono_ns":{"windows":time(owner),"linux":time(proc)}})
-        case["positive"]=case["positive"][:4]
-        case["local_explicit"]=case["local_explicit"][:4]
-        if case["positive"] or case["local_explicit"]:cases.append(case)
-    status=("EXPLICIT_BOUNDARY_WITNESS" if any(c["local_explicit"] for c in cases) else
-            "CORRELATED_RECOVERY_ONLY" if any(c["positive"] for c in cases) else
-            "NO_ATTRIBUTION" if gaps else "NO_REPRODUCTION")
-    return {"status":status,"witnesses":cases,"observed_receive_gaps":len(gaps),**info}
+        return next((g for g in gaps if g["start_s"]-.075<=t<=g["end_s"]+.25),None)
+    def lwindow(x):
+        return start+int(lo*1e9)<=x["wall_ns"]-off1 and x["wall_ns"]-off0<=start+int(hi*1e9)
+    def fingerprint(x,kind):
+        if x.get("ts_present")!=1:return None
+        fields=("seq","len","tsval","tsecr") if kind=="data" else ("seq","ack","tsval","tsecr","wnd","sacks")
+        return tuple(x.get(k) for k in fields)
+    def exact(by,stage,h,k,seq):
+        if seq is None:return None
+        r=[x for x in by[stage,h] if fingerprint(x,k)==seq]
+        return r[0] if len(r)==1 else None
+    ahead=lambda a,b:0<((a-b)&0xffffffff)<0x80000000
+    before_or_equal=lambda a,b:0<=((b-a)&0xffffffff)<0x80000000
+    local_order=lambda *x:all(a["mono_ns"]<=b["mono_ns"] for a,b in zip(x,x[1:]))
+    starts=defaultdict(list)
+    for x in l:
+        if x["stage"] in ("linux_rto","linux_rto_repeat","linux_recovery") and lwindow(x):
+            starts[x["head"]].append(x)
+    matched=[h for h in starts if wi["win_head_held",h]]
+    results=[]
+    for h in matched:
+        witnessed=[];rejected=[]
+        declared=sorted(starts[h],key=lambda x:x["mono_ns"])
+        for source in li["linux_m4_data",h]:
+            if source["status"]!=1 or not lwindow(source) or not local_order(declared[0],source):continue
+            k=fingerprint(source,"data")
+            if exact(li,"linux_m4_data",h,"data",k) is not source:continue
+            auth=exact(wi,"win_auth_data",h,"data",k)
+            accepted=exact(wi,"win_data_enqueue",h,"data",k)
+            if not auth or not accepted or not local_order(auth,accepted):continue
+            gap=gap_of(accepted)
+            if not accepted["status"]:
+                if gap:rejected.append({"boundary":"WINDOWS_AUTH_DATA_QUEUE_REJECTED","gap":gap,"data":k,"side":"windows","mono_ns":accepted["mono_ns"]})
+                continue
+            owner=exact(wi,"win_owner_data",h,"data",k)
+            if not owner or not owner["status"] or not local_order(accepted,owner):continue
+            if not (before_or_equal(owner["before"],h) and ahead(owner["after"],h)):continue
+            gap=gap_of(owner)
+            if not gap:continue
+            for ack in wi["win_ack_submit",h]:
+                ident=fingerprint(ack,"ack")
+                if ident is None or not (local_order(owner,ack) and ahead(ack["ack"],h)):continue
+                if exact(wi,"win_ack_submit",h,"ack",ident) is not ack:continue
+                if not ack["status"]:
+                    rejected.append({"boundary":"WINDOWS_ACK_NOT_IN_ACCEPTED_PREFIX","gap":gap,"ack":ident,"side":"windows","mono_ns":ack["mono_ns"]})
+                    continue
+                enqueue=exact(li,"linux_ack_enqueue",h,"ack",ident)
+                if not enqueue or not lwindow(enqueue) or not local_order(source,enqueue):continue
+                if enqueue["status"] in (2,3):
+                    rejected.append({"boundary":"LINUX_AUTH_ACK_QUEUE_REJECTED","reason":enqueue["status"],"gap":gap,"ack":ident,"side":"linux","mono_ns":enqueue["mono_ns"]})
+                    continue
+                paws=exact(li,"linux_owner_ack_paws_reject",h,"ack",ident)
+                if paws and local_order(enqueue,paws):
+                    rejected.append({"boundary":"LINUX_OWNER_ACK_PAWS_REJECT","gap":gap,"ack":ident,"side":"linux","mono_ns":paws["mono_ns"]})
+                proc=exact(li,"linux_owner_ack",h,"ack",ident)
+                if not proc or not proc["status"] or not lwindow(proc) or not local_order(enqueue,proc):continue
+                if not (before_or_equal(proc["before"],h) and ahead(proc["after"],h)):continue
+                witnessed.append({"gap":gap,"data":k,"feedback":ident,"windows_frontier":[owner["before"],owner["after"]],
+                    "linux_frontier":[proc["before"],proc["after"]],"relay_credit":[proc["credit_before"],proc["credit_after"]],
+                    "windows_order_ns":[auth["mono_ns"],accepted["mono_ns"],owner["mono_ns"],ack["mono_ns"]],
+                    "linux_order_ns":[source["mono_ns"],enqueue["mono_ns"],proc["mono_ns"]]})
+        if witnessed or rejected:
+            results.append({"head":h,"rto_count":sum(x["stage"] in ("linux_rto","linux_rto_repeat") for x in declared),
+                "recovery_witnesses":witnessed[:4],"boundary_witnesses":rejected[:4],
+                "same_gap_recovery_and_reject":any(x["gap"]==z["gap"] and z["mono_ns"]<=x[z["side"]+"_order_ns"][-1]
+                    for x in witnessed for z in rejected)})
+    status=("MATCHED_BOUNDARY_AND_RECOVERY" if any(x["same_gap_recovery_and_reject"] for x in results) else
+        "MATCHED_RECOVERY_ONLY" if any(x["recovery_witnesses"] for x in results) else
+        "EXPLICIT_BOUNDARY_SIDE_EVIDENCE" if any(x["boundary_witnesses"] for x in results) else
+        "MATCHED_HEAD_NOT_ATTRIBUTED" if matched else "NO_MATCHED_HEAD" if gaps else "NO_REPRODUCTION")
+    return {"status":status,"witnesses":results[:12],"observed_steady_gaps":len(gaps),
+        "linux_qualified_heads":len(starts),"windows_held_heads":sum(k[0]=="win_head_held" for k in wi),
+        "shared_heads":len(matched),"shared_head_examples":matched[:12],**info}
 
 def paired(base,replica,order):
     base=pathlib.Path(base)
-    expected=["off","on"] if replica<=2 else ["on","off"]
-    assert 1<=replica<=4 and order==expected
+    assert replica==1 and order==["off","on"]
     report={"scope":"same binary and runner; experimental probe support compiled in, OFF is not original stock bytes",
             "runner":os.environ.get("RUNNER_NAME"),"order":order,"replica":replica,"arms":{}}
     for p,arm in enumerate(order):
@@ -190,8 +252,11 @@ def paired(base,replica,order):
     x,z=[report["arms"][k] for k in ("off","on")]
     assert x["server_hash"]==z["server_hash"] and x["win_identity"]==z["win_identity"]
     a,b=[u["window_goodput_mbps"] for u in (x,z)]
-    report["same_workload_for_perturbation_check"]=all(97<=v<=103 for v in (
-        a,b,x["app_accepted_window_mbps"],z["app_accepted_window_mbps"])) and abs(a-b)*100/min(a,b)<=3
+    ca,cb=[r["cpu"].get("sender_accepted_steady_mbps") for r in (x,z)]
+    sa,sb=[r["steady_goodput_mbps"] for r in (x,z)]
+    report["same_workload_for_perturbation_check"]=all(v is not None and 97<=v<=103 for v in (
+        a,b,sa,sb,ca,cb,x["app_accepted_window_mbps"],z["app_accepted_window_mbps"])) and (
+        abs(a-b)*100/min(a,b)<=3 and abs(sa-sb)*100/min(sa,sb)<=3)
     (base/"down-head100-pair.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     print("WBD_DOWN_HEAD100_PAIR "+json.dumps(report),flush=True)
 
