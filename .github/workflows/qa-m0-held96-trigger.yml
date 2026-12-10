@@ -1,0 +1,34 @@
+name: M0 Held-Head 96s exact two-runner diagnostic
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-held96-trigger.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: m0-held96-44ab1156-offline-fallback
+  cancel-in-progress: false
+jobs:
+  original_event_check:
+    if: ${{ github.event.before == '44ab115618e80b509e72ab88d0e5720a8fa9d0cd' && contains(github.event.head_commit.message, '[m0-ge20-held96-wrapper]') && contains(github.event.head_commit.message, '[m0-ge20-held-head]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      absence_confirmed: ${{ steps.prior.outputs.go }}
+    steps:
+      - name: Guard against any visible run of the original exact SHA
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGINAL_SHA: 44ab115618e80b509e72ab88d0e5720a8fa9d0cd
+        shell: bash
+        run: |
+          set -euo pipefail
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$ORIGINAL_SHA&per_page=100" --jq '[.workflow_runs[] | select(.head_sha=="44ab115618e80b509e72ab88d0e5720a8fa9d0cd" and .workflow_id==431481748)] | length')"
+          test "$count" = 0 || { echo "Original Actions already exists; no duplicate business"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; }
+          echo "go=yes" >> "$GITHUB_OUTPUT"
+  held-two-runners:
+    needs: original_event_check
+    if: ${{ needs.original_event_check.outputs.absence_confirmed == 'yes' }}
+    uses: lly8666/wbd-next/.github/workflows/qa-m0-dual-rust-tcp-core.yml@44ab115618e80b509e72ab88d0e5720a8fa9d0cd
