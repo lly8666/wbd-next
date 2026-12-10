@@ -69,7 +69,7 @@ def prepare():
     (pathlib.Path(os.environ["RUNNER_TEMP"])/"inner-stall-source.json").write_text(json.dumps(receipt)+"\n",encoding="utf-8")
     export_env({"WBD_INNER_STALL_SOURCE":source,"WBD_M0_ROUTE4_BUILD":"1"})
     print("WBD_ROUTE4_BUILD "+json.dumps(receipt))
-def verify(reused_fixture=None,linux_fixture=None):
+def verify(reused_fixture=None,linux_fixture=None,win_run_override=None):
     fixture=reused_fixture or os.environ["GITHUB_SHA"]
     post=postauth(fixture)
     if post:assert linux_fixture=="a9675757630f32df76c2f7ed321ed72f65944791"
@@ -97,12 +97,18 @@ def verify(reused_fixture=None,linux_fixture=None):
     joined={"windows":w,"linux":l,"note":"same frozen bases; separate diagnostic binaries, not baseline hashes"}
     p=pathlib.Path("h2442-out");p.mkdir(exist_ok=True)
     (p/"inner-stall-build-identity.json").write_text(json.dumps(joined)+"\n",encoding="utf-8")
-    export_env({"EXPECTED_LINUX_SHA":l["source_sha"],"EXPECTED_PRODUCT_SHA":w["source_sha"],"FROZEN_WIN_RUN":"48481608186" if reused_fixture else os.environ["GITHUB_RUN_ID"]})
+    export_env({"EXPECTED_LINUX_SHA":l["source_sha"],"EXPECTED_PRODUCT_SHA":w["source_sha"],"FROZEN_WIN_RUN":win_run_override or ("48481608186" if reused_fixture else os.environ["GITHUB_RUN_ID"])})
     print("WBD_ROUTE4_PAIR "+json.dumps(joined))
 def verify_tail_packages():
     verify("a9675757630f32df76c2f7ed321ed72f65944791")
 def verify_post_packages():
-    verify(linux_fixture="a9675757630f32df76c2f7ed321ed72f65944791")
+    current=os.environ["GITHUB_SHA"]
+    linux="a9675757630f32df76c2f7ed321ed72f65944791"
+    if b"[m0-ge20-postauth-late]" in git("show","-s","--format=%B",current):
+        frozen="2173ad47fd72efb49184123a9744c3603356e04e"
+        assert unlocks(current)==unlocks(frozen) and post_patch(current)==post_patch(frozen)
+        verify(frozen,linux,win_run_override="48516472314")
+    else:verify(linux_fixture=linux)
 
 def precise_windows_clock_ns():
     import ctypes

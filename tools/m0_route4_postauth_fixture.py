@@ -30,7 +30,7 @@ def post_report(wlog,llog,win,post,linux,row,tx,rx):
         assert 16<=row["netem_observed_drop_pct"][dev]<=24
     plan=row["witness_plan"];token=plan["token"]
     assert re.fullmatch(r"[0-9]+:[1-3]",token)
-    offset=(38,48,56)[int(token[-1])-1]
+    offset=(38,28,54)[int(token[-1])-1]
     assert tx["pressure_window_s"]==rx["pressure_window_s"]==[offset,offset+12]
     wa=rx["witness_clock_ns"][1]//1000;la=tx["witness_clock_ns"][1]//1000
     assert abs(wa-plan["app_anchor_us"])<=20_000

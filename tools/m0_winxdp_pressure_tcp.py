@@ -12,7 +12,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     if pressure not in (False,True,"witness80","witness180","witness52","witness70","witness96"):raise ValueError("unknown bounded window")
     if pressure in ("witness180","witness52","witness70","witness96"):
         start_offset=int(os.environ["WBD_W3_WITNESS_OFFSET"])
-        assert start_offset in ((38,48,56) if pressure=="witness96" else (40,60,80,105,130))
+        assert start_offset in ((38,28,54) if pressure=="witness96" else (40,60,80,105,130))
         window=(start_offset,start_offset+12)
     else:window=(4,16) if witness else (2,10)
     if pressure and ((seconds,rate)!=((96 if pressure=="witness96" else 180 if pressure=="witness180" else 70 if pressure=="witness70" else 52 if pressure=="witness52" else 18,80) if witness else (12,100)) or send==receive or long_tcp):
