@@ -81,7 +81,7 @@ jobs:
                   print("TAPS_READY",flush=True)
                   deadline = time.monotonic()+8
                   while time.monotonic()<deadline:
-                      ready,_,_=select.select(sockets,[],max(0,deadline-time.monotonic()))
+                      ready,_,_=select.select(sockets,[],[],max(0,deadline-time.monotonic()))
                       for s in ready:
                           h,addr=s.recvfrom(128)
                           assert len(rows[s])<4,"duplicate bound exceeded"
