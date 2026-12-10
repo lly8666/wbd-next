@@ -23,6 +23,10 @@ def postauth(fixture):
     return b"[m0-ge20-postauth]" in git("show","-s","--format=%B",fixture)
 def held_head(fixture):
     return b"[m0-ge20-held-head]" in git("show","-s","--format=%B",fixture)
+def held_multi(fixture):
+    return b"[m0-ge20-held180]" in git("show","-s","--format=%B",fixture)
+HELD_MULTI_LINUX_FIXTURE="dcb21bff445591f58e45ebce892795c9b9d65a44"
+HELD_MULTI_WIN_TREE="c62fc3befcf67f0334ac691316ced5a0a27efb1b"
 HELD_EXTRA_LINUX=("crates/wbd-engine/src/v4_rust_tcp/flow.rs","crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs")
 HELD_EXTRA_WINDOWS=("crates/wbd-engine/src/v4_rust_tcp/client_owner.rs","crates/wbd-engine/src/v4_rust_tcp/flow.rs")
 HELD_TREE={
@@ -48,7 +52,10 @@ def post_patch(fixture):
 def held_layers(fixture,role):
     paths=("tools/m0_route4_rto_sparse.patch",) if role=="linux" else (
         "tools/m0_route4_postauth.patch","tools/m0_route4_w1q_readiness.patch","tools/m0_route4_w1q_head_runtime.patch")
+    if role=="windows" and held_multi(fixture):paths+=("tools/m0_route4_w1q_head_multi.patch",)
     return [git("show",fixture+":"+p) for p in paths]
+def held_tree(role,fixture):
+    return HELD_MULTI_WIN_TREE if role=="windows" and held_multi(fixture) else HELD_TREE[role]
 def held_digest(raw,fixture,role):
     return hashlib.sha256(raw+b"".join(held_layers(fixture,role))).hexdigest()
 def apply_held(layer,files):
@@ -83,7 +90,7 @@ def prepare():
         digest=held_digest(raw,fixture,role)
     assert sorted(git("diff","--cached","--name-only").decode().splitlines())==files
     tree=git("write-tree").decode().strip()
-    if held:assert tree==HELD_TREE[role],"scoped held-head source tree mismatch"
+    if held:assert tree==held_tree(role,fixture),"scoped held-head source tree mismatch"
     env=os.environ.copy()
     for key in ("AUTHOR","COMMITTER"):
         env.update({f"GIT_{key}_NAME":"M0 CI",f"GIT_{key}_EMAIL":"m0-ci@example.invalid",f"GIT_{key}_DATE":"1735689600 +0000"})
@@ -94,13 +101,16 @@ def prepare():
     receipt=dict(schema="M0_ROUTE4_LEDGER_V1",platform=role,base_sha=BASE[role],fixture_sha=fixture,tree_sha=tree,source_sha=source,patch_sha256=digest,paths=files)
     (pathlib.Path(os.environ["RUNNER_TEMP"])/"inner-stall-source.json").write_text(json.dumps(receipt)+"\n",encoding="utf-8")
     export_env({"WBD_INNER_STALL_SOURCE":source,"WBD_M0_ROUTE4_BUILD":"1",
-                **({"WBD_M0_HELD_HEAD_BUILD":"1"} if held else {})})
+                **({"WBD_M0_HELD_HEAD_BUILD":"1"} if held else {}),
+                **({"WBD_M0_HELD_MULTI_BUILD":"1"} if held_multi(fixture) else {})})
     print("WBD_ROUTE4_BUILD "+json.dumps(receipt))
 def verify(reused_fixture=None,linux_fixture=None,win_run_override=None):
     fixture=reused_fixture or os.environ["GITHUB_SHA"]
     post=postauth(fixture)
     held=held_head(fixture)
-    if held:assert not (reused_fixture or linux_fixture or win_run_override or post)
+    multi=held_multi(fixture)
+    if multi:assert held and linux_fixture==HELD_MULTI_LINUX_FIXTURE and not (reused_fixture or win_run_override or post)
+    elif held:assert not (reused_fixture or linux_fixture or win_run_override or post)
     if post:assert linux_fixture=="a9675757630f32df76c2f7ed321ed72f65944791"
     with tarfile.open("linux-quality-candidate/bundle.tar","r:") as f:
         def j(name):
@@ -118,7 +128,7 @@ def verify(reused_fixture=None,linux_fixture=None,win_run_override=None):
         if role=="windows" and post:digest=hashlib.sha256(raw+post_patch(fixture)).hexdigest()
         if held:
             digest=held_digest(raw,fixture,role)
-            assert r["tree_sha"]==HELD_TREE[role]
+            assert r["tree_sha"]==held_tree(role,role_fixture)
         assert r["schema"]=="M0_ROUTE4_LEDGER_V1" and r["platform"]==role
         assert r["base_sha"]==BASE[role] and r["fixture_sha"]==role_fixture and r["patch_sha256"]==digest
         assert all(re.fullmatch("[0-9a-f]{40}",r[k]) for k in ("source_sha","tree_sha"))
@@ -126,6 +136,7 @@ def verify(reused_fixture=None,linux_fixture=None,win_run_override=None):
         assert r["paths"]==allowed(role,is_witness(role_fixture),(post or held) and role=="windows",held)
     assert w["source_sha"]==dll["source_sha"]==go["source_sha"]
     assert l["source_sha"]==manifest["source_sha"] and manifest["architecture"]=="x86_64"
+    if multi:assert l["source_sha"]=="79ca06a144f6ef051e1437712c5874686f252525"
     joined={"windows":w,"linux":l,"note":"same frozen bases; separate diagnostic binaries, not baseline hashes"}
     p=pathlib.Path("h2442-out");p.mkdir(exist_ok=True)
     (p/"inner-stall-build-identity.json").write_text(json.dumps(joined)+"\n",encoding="utf-8")
@@ -505,4 +516,4 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
                 "actual_arm_windows_us":actual_windows["windows"],"rto_counts":rto_counts["linux"]} if timed else {})}
 
 if __name__=="__main__":
-    {"prepare":prepare,"verify":verify,"verify-tail-packages":verify_tail_packages,"verify-post-packages":verify_post_packages,"clock":clock_echo}[sys.argv[1]]()
+    {"prepare":prepare,"verify":verify,"verify-tail-packages":verify_tail_packages,"verify-post-packages":verify_post_packages,"verify-held180-packages":lambda:verify(linux_fixture=HELD_MULTI_LINUX_FIXTURE),"clock":clock_echo}[sys.argv[1]]()

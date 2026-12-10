@@ -1,0 +1,573 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/route4.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+@@ -270,30 +270,59 @@
+     use std::net::SocketAddr;
+     use crate::v4_fec2_live_rx::{FirstDelivery,ReceiveError};
+     type PostKey=(u32,u16,u32,u32);
+-    type HeadTag=(u64,u64,u32,bool); // generation, actual ClientOwner id, RCV.NXT, has OOO
++    type HeadTag=(u64,u64,u32,bool); // generation, real owner id, RCV.NXT, has OOO
++    type Ticket=(usize,usize); // private episode/candidate, both one-based
+     const HEAD_DWELL_US:u64=225_000;
+     const HEAD_US:u64=6_000_000;
+     const HEAD_ROWS:usize=8;
++    const HEADS:usize=3;
++    const CANDIDATES:usize=2;
+     #[derive(Clone,Copy,Debug,Eq,PartialEq)]
+     struct Source{key:PostKey,pn:u64,block:u64,index:u8}
++    #[derive(Clone,Copy,Debug,Eq,PartialEq)]
++    enum Leg{Auth(Option<usize>),Dispatch(usize),Moved(usize),Prefix(usize),Owner,Done}
+     #[derive(Clone,Copy,Debug)]
+-    struct Watch{tag:HeadTag,at:u64,until:u64,source:Option<Source>,addr:Option<usize>,moved:bool,prefix:bool}
++    struct Candidate{src:Source,leg:Leg}
+     #[derive(Clone,Copy,Debug)]
+-    enum Head{Waiting,Settling(HeadTag,u64),Held(Watch),Closed}
++    struct Watch{id:usize,tag:HeadTag,until:u64,c:[Option<Candidate>;CANDIDATES]}
++    #[derive(Clone,Copy,Debug)]
++    enum Head{Waiting,Settling(HeadTag,u64),Held(Watch),Muted(HeadTag),Closed}
+     thread_local!{
+         static HEAD:std::cell::Cell<Head>=const{std::cell::Cell::new(Head::Waiting)};
+-        static HEAD_OWNER:std::cell::Cell<u8>=const{std::cell::Cell::new(0)};
++        static HEAD_OWNER:std::cell::Cell<Option<(Ticket,bool)>>=const{std::cell::Cell::new(None)};
+     }
+     static HEAD_ONLY:OnceLock<bool>=OnceLock::new();
++    static MULTI:OnceLock<bool>=OnceLock::new();
+     static OUT:OnceLock<Option<PathBuf>>=OnceLock::new();
+     static POST:OnceLock<Mutex<Store>>=OnceLock::new();
+-    struct Store{rows:Vec<[u8;48]>,overflow:u64,invalid:u64,head:Option<(HeadTag,u64,u64)>,
+-        head_end:Option<(u64,&'static str)>,head_dumped:bool}
+-
++    struct Scope{tag:HeadTag,at:u64,until:u64,first:usize,end:Option<(usize,u64,&'static str)>}
++    struct Store{rows:Vec<[u8;48]>,overflow:u64,invalid:u64,heads:Vec<Scope>,head_dumped:bool}
++    impl Store{
++        fn new(cap:usize)->Self{Self{rows:Vec::with_capacity(cap),overflow:0,invalid:0,heads:Vec::new(),head_dumped:false}}
++        fn begin(&mut self,tag:HeadTag,at:u64,until:u64,multi:bool)->Option<usize>{
++            if self.head_dumped||self.heads.len()>=(if multi{HEADS}else{1})
++                ||self.heads.last().is_some_and(|h|h.end.is_none())
++                ||self.heads.iter().any(|h| (h.tag.0,h.tag.1,h.tag.2)==(tag.0,tag.1,tag.2)){
++                return None
++            }
++            self.heads.push(Scope{tag,at,until,first:self.rows.len(),end:None});
++            Some(self.heads.len())
++        }
++        fn close(&mut self,id:usize,at:u64,why:&'static str){
++            if id==self.heads.len(){
++                if let Some(h)=self.heads.last_mut(){
++                    if h.end.is_none(){h.end=Some((self.rows.len(),at,why));}
++                }
++            }
++        }
++    }
+     pub(super) fn head_only_requested()->bool{
+         *HEAD_ONLY.get_or_init(||std::env::var("WBD_M0_ROUTE4_POST_HEAD_ONLY").as_deref()==Ok("1"))
+     }
+-    fn limit()->usize{if head_only_requested(){HEAD_ROWS}else{PRESSURE_CAP}}
++    fn multi_requested()->bool{
++        head_only_requested()&&*MULTI.get_or_init(||std::env::var("WBD_M0_ROUTE4_POST_HEAD_MULTI").as_deref()==Ok("1"))
++    }
++    fn limit()->usize{if multi_requested(){HEAD_ROWS*HEADS}else if head_only_requested(){HEAD_ROWS}else{PRESSURE_CAP}}
+     fn in_head<T>(f:impl FnOnce(&mut Head)->T)->T{
+         HEAD.with(|cell|{let mut s=cell.get();let r=f(&mut s);cell.set(s);r})
+     }
+@@ -301,7 +330,17 @@
+         fn watch(&mut self,at:u64)->Option<&mut Watch>{
+             match self{Self::Held(w) if at<w.until=>Some(w),_=>None}
+         }
+-        fn sync(&mut self,candidate:Option<HeadTag>,at:u64,arm:bool)->Option<(Option<Watch>,&'static str)>{
++        fn close(&mut self,id:usize,multi:bool)->bool{
++            if let Self::Held(w)=*self{
++                if w.id==id{
++                    *self=if multi{Self::Muted(w.tag)}else{Self::Closed};return true
++                }
++            }
++            false
++        }
++        fn sync(&mut self,candidate:Option<HeadTag>,at:u64,arm:bool,multi:bool,
++            claim:impl FnOnce(HeadTag,u64,u64)->Option<usize>)->Option<(usize,&'static str)>{
++            if matches!(*self,Self::Muted(old) if candidate!=Some(old)){*self=Self::Waiting;}
+             match *self{
+                 Self::Waiting|Self::Settling(_,_) if arm=>{
+                     let Some(tag)=candidate.filter(|t|t.3)else{*self=Self::Waiting;return None};
+@@ -310,49 +349,63 @@
+                         _=>{*self=Self::Settling(tag,at);return None}
+                     };
+                     if at.saturating_sub(since)<HEAD_DWELL_US{return None}
+-                    let w=Watch{tag,at,until:at+HEAD_US,source:None,addr:None,moved:false,prefix:false};
+-                    *self=Self::Held(w);
+-                    Some((Some(w),"latched"))
++                    let until=at+HEAD_US;
++                    *self=if let Some(id)=claim(tag,at,until){
++                        Self::Held(Watch{id,tag,until,c:[None;CANDIDATES]})
++                    }else{Self::Muted(tag)};
++                    None
+                 }
+                 Self::Settling(tag,_) if candidate!=Some(tag)=>{*self=Self::Waiting;None}
+                 Self::Held(w) if at>=w.until||candidate!=Some(w.tag)=>{
+-                    *self=Self::Closed;
+-                    Some((None,if at>=w.until{"expired"}else{"stale"}))
++                    self.close(w.id,multi);
++                    Some((w.id,if at>=w.until{"expired"}else{"stale"}))
+                 }
+                 _=>None
+             }
+         }
+-        fn source(&mut self,src:Source,at:u64)->bool{
+-            let Some(w)=self.watch(at)else{return false};
+-            if w.tag.2!=src.key.0||w.source.is_some(){return false}
+-            w.source=Some(src);true
++        fn source(&mut self,src:Source,addr:Option<usize>,at:u64,multi:bool)->Option<Ticket>{
++            let w=self.watch(at)?;
++            if w.tag.2!=src.key.0||w.c.iter().flatten().any(|old|old.src.pn==src.pn){return None}
++            let i=w.c[..(if multi{CANDIDATES}else{1})].iter().position(Option::is_none)?;
++            w.c[i]=Some(Candidate{src,leg:Leg::Auth(addr)});
++            Some((w.id,i+1))
+         }
+-        fn dispatch(&mut self,key:PostKey,block:u64,index:u8,addr:usize,at:u64)->bool{
+-            let Some(w)=self.watch(at)else{return false};
+-            if w.addr.is_some()||!w.source.is_some_and(|p|p.key==key&&p.block==block&&p.index==index){return false}
+-            w.addr=Some(addr);true
++        fn step(&mut self,at:u64,find:impl Fn(&Candidate)->bool,next:Leg)->Option<Ticket>{
++            let w=self.watch(at)?;
++            let mut matches=w.c.iter().enumerate().filter(|(_,c)|c.as_ref().is_some_and(&find)).map(|(i,_)|i);
++            let i=matches.next()?;
++            if matches.next().is_some(){return None}
++            w.c[i].as_mut()?.leg=next;
++            Some((w.id,i+1))
+         }
+-        fn moved(&mut self,addr:usize,at:u64){
+-            if let Some(w)=self.watch(at){if w.addr==Some(addr){w.moved=true;}}
++        fn dispatch(&mut self,key:PostKey,block:u64,index:u8,addr:usize,at:u64,multi:bool,recovered:bool)->Option<Ticket>{
++            self.step(at,|c|c.src.key==key&&c.src.block==block&&c.src.index==index
++                &&if multi{!recovered&&c.leg==Leg::Auth(Some(addr))}else{matches!(c.leg,Leg::Auth(_))},
++                Leg::Dispatch(addr))
+         }
+-        fn prefix(&mut self,key:PostKey,addr:usize,copied:bool,at:u64)->bool{
+-            let Some(w)=self.watch(at)else{return false};
+-            if !w.moved||w.prefix||w.addr!=Some(addr)||!w.source.is_some_and(|p|p.key==key){return false}
+-            w.prefix=copied;true
++        fn moved(&mut self,addr:usize,at:u64){let _=self.step(at,|c|c.leg==Leg::Dispatch(addr),Leg::Moved(addr));}
++        fn prefix(&mut self,key:PostKey,addr:usize,copied:bool,at:u64)->Option<Ticket>{
++            self.step(at,|c|c.src.key==key&&c.leg==Leg::Moved(addr),if copied{Leg::Prefix(addr)}else{Leg::Done})
+         }
+-        fn wire(&mut self,addr:usize,at:u64)->bool{
+-            self.watch(at).is_some_and(|w|w.prefix&&w.addr==Some(addr))
++        fn wire(&mut self,addr:usize,at:u64)->Option<Ticket>{
++            // The exact Vec is now being consumed. Never retain its address after this call.
++            self.step(at,|c|c.leg==Leg::Prefix(addr),Leg::Owner)
+         }
++        fn owner(&mut self,t:Ticket,key:PostKey,at:u64)->Option<&mut Candidate>{
++            let w=self.watch(at)?;
++            if w.id!=t.0{return None}
++            w.c[t.1-1].as_mut().filter(|c|c.src.key==key&&c.leg==Leg::Owner)
++        }
+     }
+     fn sync_head(tag:Option<HeadTag>,allow_arm:bool){
+         if !head_only_requested()||!post_enabled(){return}
+         let at=stamp();
+         let on=active_at(at);
+-        if let Some((scope,why))=in_head(|h|h.sync(if on{tag}else{None},at,on&&allow_arm)){
+-            if let Ok(mut s)=slot().lock(){
+-                if let Some(w)=scope{s.head=Some((w.tag,w.at,w.until));}
+-                else{s.head_end=Some((at,why));}
+-            }
++        let multi=multi_requested();
++        let ended=in_head(|h|h.sync(if on{tag}else{None},at,on&&allow_arm,multi,
++            |tag,start,until|slot().lock().ok()?.begin(tag,start,until,multi)));
++        if let Some((id,why))=ended{
++            if let Ok(mut s)=slot().lock(){s.close(id,at,why);}
+         }
+     }
+     pub(crate) fn post_head_pre_drive(tag:Option<HeadTag>){sync_head(tag,true);}
+@@ -363,9 +416,9 @@
+     pub(crate) fn post_prefix_armed()->bool{
+         if head_only_requested(){post_head_armed()}else{post_enabled()}
+     }
+-    fn head_close(at:u64,why:&'static str){
+-        if in_head(|h|{if matches!(h,Head::Held(_)){*h=Head::Closed;true}else{false}}){
+-            if let Ok(mut s)=slot().lock(){s.head_end=Some((at,why));}
++    fn head_close(id:usize,at:u64,why:&'static str){
++        if in_head(|h|h.close(id,multi_requested())){
++            if let Ok(mut s)=slot().lock(){s.close(id,at,why);}
+         }
+     }
+     fn head_addr(ip:&[u8])->usize{ip.as_ptr() as usize}
+@@ -373,18 +426,19 @@
+         if head_only_requested(){in_head(|h|h.moved(head_addr(ip),stamp()));}
+     }
+     pub(crate) struct HeadWire;
+-    impl Drop for HeadWire{fn drop(&mut self){HEAD_OWNER.with(|s|s.set(0));}}
++    impl Drop for HeadWire{fn drop(&mut self){HEAD_OWNER.with(|s|s.set(None));}}
+     pub(crate) fn post_head_wire(ip:&[u8])->Option<HeadWire>{
+-        if !head_only_requested()||!in_head(|h|h.wire(head_addr(ip),stamp())){return None}
+-        HEAD_OWNER.with(|s|s.set(1));Some(HeadWire)
++        if !head_only_requested(){return None}
++        let t=in_head(|h|h.wire(head_addr(ip),stamp()))?;
++        HEAD_OWNER.with(|s|s.set(Some((t,false))));Some(HeadWire)
+     }
+     pub(crate) fn post_head_flow(id:u64){
+-        if !head_only_requested(){return}
+-        if HEAD_OWNER.with(|s|s.get()==1)&&in_head(|h|h.watch(stamp()).is_some_and(|w|w.tag.1==id)){
+-            HEAD_OWNER.with(|s|s.set(2));
++        let Some((t,false))=HEAD_OWNER.with(|s|s.get())else{return};
++        if in_head(|h|h.watch(stamp()).is_some_and(|w|w.id==t.0&&w.tag.1==id)){
++            HEAD_OWNER.with(|s|s.set(Some((t,true))));
+         }
+     }
+-    pub(crate) struct Seed{key:PostKey,us:u64}
++    pub(crate) struct Seed{key:PostKey,us:u64,ticket:Option<Ticket>}
+ 
+     fn path()->Option<&'static PathBuf>{
+         OUT.get_or_init(||std::env::var_os("WBD_M0_ROUTE4_POST_BIN").map(PathBuf::from)
+@@ -393,8 +447,7 @@
+     }
+     pub(crate) fn post_enabled()->bool{path().is_some()}
+     fn slot()->&'static Mutex<Store>{
+-        POST.get_or_init(||Mutex::new(Store{rows:Vec::with_capacity(limit()),overflow:0,invalid:0,
+-            head:None,head_end:None,head_dumped:false}))
++        POST.get_or_init(||Mutex::new(Store::new(limit())))
+     }
+     fn malformed(){if let Ok(mut s)=slot().lock(){s.invalid+=1;}}
+     fn now()->Option<u64>{
+@@ -415,11 +468,16 @@
+         if key.is_none(){malformed();}
+         key
+     }
+-    fn record(stage:u8,code:u8,index:u8,pending:u8,key:PostKey,ack:u32,us:u64,a:u64,b:u64){
++    fn record(ticket:Option<Ticket>,stage:u8,code:u8,index:u8,pending:u8,key:PostKey,ack:u32,us:u64,a:u64,b:u64){
+         let Ok(mut s)=slot().lock()else{return};
+         if s.rows.len()==limit(){s.overflow+=1;return}
+         let mut row=[0u8;48];
+         row[0]=stage;row[1]=code;row[2]=index;row[3]=pending;
++        if let Some((id,candidate))=ticket{
++            let Some(h)=s.heads.last().filter(|h|id==s.heads.len()&&h.end.is_none())else{return};
++            if s.rows.len()-h.first==HEAD_ROWS{s.overflow+=1;return}
++            if multi_requested(){row[6]=candidate as u8;}
++        }
+         row[4..6].copy_from_slice(&key.1.to_le_bytes());
+         row[8..12].copy_from_slice(&key.0.to_le_bytes());
+         row[12..16].copy_from_slice(&key.2.to_le_bytes());
+@@ -433,7 +491,7 @@
+     pub(crate) fn post_fec(pn:u64,block:u64,index:u8,ip:&[u8],result:&Result<Vec<FirstDelivery>,ReceiveError>){
+         let Some(us)=now()else{return};
+         let Some(key)=eligible(ip,us)else{return};
+-        if head_only_requested()&&!in_head(|h|h.source(Source{key,pn,block,index},us)){return}
++        let mut direct_addr=None;
+         let code=match result{
+             Ok(v)=>{
+                 let mut direct=0;
+@@ -441,7 +499,7 @@
+                 let mut mismatch=false;
+                 for out in v.iter().filter(|o|o.block_id==block&&o.index==index){
+                     if k(&out.frame)!=Some(key){mismatch=true;}
+-                    else if out.recovered{recovered+=1;}else{direct+=1;}
++                    else if out.recovered{recovered+=1;}else{direct+=1;direct_addr=Some(head_addr(&out.frame));}
+                 }
+                 if mismatch||direct+recovered>1{5}
+                 else if direct==1{1}
+@@ -456,60 +514,84 @@
+                 ReceiveError::Codec=>17,
+             },
+         };
+-        record(1,code,index,0,key,0,us,pn,block);
++        let ticket=if head_only_requested(){
++            // Only borrow the address from this unique direct result, never a same-key lookalike.
++            let addr=direct_addr.filter(|_|code==1);
++            let Some(t)=in_head(|h|h.source(Source{key,pn,block,index},addr,us,multi_requested()))else{return};
++            Some(t)
++        }else{None};
++        record(ticket,1,code,index,0,key,0,us,pn,block);
+     }
+     pub(crate) fn post_dispatch(frame:&FirstDelivery){
+         let Some(us)=now()else{return};
+         if let Some(key)=eligible(&frame.frame,us){
+-            if head_only_requested()&&!in_head(|h|h.dispatch(key,frame.block_id,frame.index,head_addr(&frame.frame),us)){return}
+-            record(2,u8::from(frame.recovered),frame.index,0,key,0,us,0,frame.block_id);
++            let ticket=if head_only_requested(){
++                let Some(t)=in_head(|h|h.dispatch(key,frame.block_id,frame.index,head_addr(&frame.frame),
++                    us,multi_requested(),frame.recovered))else{return};
++                Some(t)
++            }else{None};
++            record(ticket,2,u8::from(frame.recovered),frame.index,0,key,0,us,0,frame.block_id);
+         }
+     }
+     pub(crate) fn post_prefix(ip:&[u8],copied:bool){
+         let Some(us)=now()else{return};
+         if let Some(key)=eligible(ip,us){
+-            if head_only_requested()&&!in_head(|h|h.prefix(key,head_addr(ip),copied,us)){return}
+-            record(3,u8::from(copied),0,0,key,0,us,0,0);
+-            if head_only_requested()&&!copied{head_close(us,"prefix_rejected");}
++            let ticket=if head_only_requested(){
++                let Some(t)=in_head(|h|h.prefix(key,head_addr(ip),copied,us))else{return};
++                Some(t)
++            }else{None};
++            record(ticket,3,u8::from(copied),0,0,key,0,us,0,0);
++            if let Some((id,_))=ticket{if !copied&&!multi_requested(){head_close(id,us,"prefix_rejected");}}
+         }
+     }
+     pub(crate) fn post_owner_seed(local:Option<SocketAddr>,remote:Option<SocketAddr>,
+         seq:u32,n:usize,ts:Option<(u32,u32)>)->Option<Seed>{
+         if n==0||local!=Some(SocketAddr::from((INNER_TO,54393)))||
+             remote!=Some(SocketAddr::from((INNER_FROM,5402))){return None}
+-        if head_only_requested()&&!HEAD_OWNER.with(|s|s.get()==2){return None}
++        let ticket=if head_only_requested(){Some(HEAD_OWNER.with(|s|s.get()).filter(|(_,owner)|*owner)?.0)}else{None};
+         let us=now()?;
+         let Some((v,e))=ts else{malformed();return None};
+         let Ok(length)=u16::try_from(n) else{malformed();return None};
+         let key=(seq,length,v,e);
+-        if head_only_requested()&&!in_head(|h|h.watch(us).is_some_and(|w|w.source.is_some_and(|src|src.key==key))){
+-            return None
+-        }
+-        Some(Seed{key,us})
++        if let Some(t)=ticket{if !in_head(|h|h.owner(t,key,us).is_some()){return None}}
++        Some(Seed{key,us,ticket})
+     }
+     pub(crate) fn post_owner_done(seed:Seed,before:Option<(u32,u32)>,after:Option<(u32,u32)>,
+         process_data:bool,delack:bool,sack_tail:bool,pending:u8,last_ack:Option<u32>){
+         let end=stamp();
+-        if head_only_requested(){
+-            if !in_head(|h|h.watch(end).is_some()){head_close(end,"expired");return}
+-            if before.map(|x|x.0)!=Some(seed.key.0){head_close(end,"stale");return}
++        if let Some(t)=seed.ticket{
++            if !in_head(|h|h.watch(end).is_some_and(|w|w.id==t.0)){
++                head_close(t.0,end,"expired");return
++            }
++            if before.map(|x|x.0)!=Some(seed.key.0){head_close(t.0,end,"stale");return}
++            if !in_head(|h|h.owner(t,seed.key,end).map(|c|c.leg=Leg::Done).is_some()){return}
+         }
+         let code=u8::from(process_data)|u8::from(delack)<<1|u8::from(sack_tail)<<2
+             |u8::from(last_ack.is_some())<<3|u8::from(before.is_some())<<4|u8::from(after.is_some())<<5;
+         let n0=before.map_or(0,|x|x.0);
+         let n1=after.map_or(0,|x|x.0);
+-        record(4,code,0,pending,seed.key,last_ack.unwrap_or(0),seed.us,
++        record(seed.ticket,4,code,0,pending,seed.key,last_ack.unwrap_or(0),seed.us,
+             u64::from(n0)|(u64::from(n1)<<32),end);
+-        if head_only_requested(){head_close(end,if n0==n1{"owner_no_advance"}else{"owner_advanced"});}
++        if let Some((id,_))=seed.ticket{
++            if let Some(why)=owner_close_reason(n0!=n1,multi_requested()){head_close(id,end,why);}
++        }
+     }
++    fn owner_close_reason(advanced:bool,multi:bool)->Option<&'static str>{
++        if advanced{Some("owner_advanced")}else if multi{None}else{Some("owner_no_advance")}
++    }
+     fn write(path:&PathBuf,s:&Store)->std::io::Result<()>{
+         let mut f=BufWriter::new(std::fs::File::create(path)?);
+-        f.write_all(b"R4A1")?;
++        f.write_all(if multi_requested(){b"R4A2"}else{b"R4A1"})?;
+         f.write_all(&(s.rows.len() as u32).to_le_bytes())?;
+         for row in &s.rows{f.write_all(row)?}
+         f.flush()
+     }
+     #[cfg(test)]
++    fn observe(h:&mut Head,j:&mut Store,tag:Option<HeadTag>,at:u64,arm:bool,multi:bool)->Option<&'static str>{
++        let (id,why)=h.sync(tag,at,arm,multi,|tag,at,until|j.begin(tag,at,until,multi))?;
++        j.close(id,at,why);Some(why)
++    }
++    #[cfg(test)]
+     #[test]
+     fn w1q_head_gate_keeps_one_source_and_one_owned_allocation(){
+         let tag=(7,1,900,true);
+@@ -519,63 +601,164 @@
+         let duplicate=original.clone();
+         let (a,b)=(head_addr(&original),head_addr(&duplicate));
+         let mut h=Head::Waiting;
+-        assert!(!h.source(src,1));
+-        assert!(h.sync(Some((7,1,900,false)),2,true).is_none());
+-        assert!(h.sync(Some(tag),3,false).is_none()); // a pump cannot arm
++        let mut j=Store::new(HEAD_ROWS);
++        assert_eq!(h.source(src,None,1,false),None);
++        assert_eq!(observe(&mut h,&mut j,Some((7,1,900,false)),2,true,false),None);
++        assert_eq!(observe(&mut h,&mut j,Some(tag),3,false,false),None);
+         let transient=10;
+-        assert!(h.sync(Some(tag),transient,true).is_none());
+-        assert!(h.sync(Some(tag),transient+224_999,true).is_none());
+-        assert!(!h.source(src,transient+224_999));
+-        assert!(h.sync(Some((7,1,900,false)),transient+225_000,true).is_none());
++        let _=observe(&mut h,&mut j,Some(tag),transient,true,false);
++        let _=observe(&mut h,&mut j,Some(tag),transient+224_999,true,false);
++        assert_eq!(h.source(src,None,transient+224_999,false),None);
++        let _=observe(&mut h,&mut j,Some((7,1,900,false)),transient+225_000,true,false);
+         let new_frontier=transient+225_001;
+-        assert!(h.sync(Some((7,1,901,true)),new_frontier,true).is_none());
++        let _=observe(&mut h,&mut j,Some((7,1,901,true)),new_frontier,true,false);
+         let stable=new_frontier+224_999;
+-        assert!(h.sync(Some(tag),stable,true).is_none()); // restart on changed RCV.NXT
+-        assert!(h.sync(Some(tag),stable+224_999,true).is_none());
++        let _=observe(&mut h,&mut j,Some(tag),stable,true,false);
++        let _=observe(&mut h,&mut j,Some(tag),stable+224_999,true,false);
++        assert!(j.heads.is_empty());
+         let at=stable+225_000;
+-        let (latched,_)=h.sync(Some(tag),at,true).unwrap();
+-        assert_eq!(latched.unwrap().until,at+6_000_000); // six seconds begins at qualification
+-        assert!(!h.source(Source{key:(901,500,3,4),..src},at+1));
+-        assert!(h.source(src,at+2));
+-        assert!(!h.source(Source{pn:22,..src},at+3)); // exact header with another auth PN
+-        assert!(!h.dispatch(key,9,2,b,at+4)); // foreign FEC block
+-        assert!(!h.dispatch((tag.2,500,3,5),8,2,b,at+4)); // same head but not the chosen exact timestamp key
+-        assert!(h.dispatch(key,8,2,a,at+5));
+-        assert!(!h.dispatch(key,8,2,b,at+6));
+-        assert!(!h.prefix(key,a,true,at+7)); // still not moved into real shared inbox staging
++        let _=observe(&mut h,&mut j,Some(tag),at,true,false);
++        assert_eq!(j.heads[0].until,at+6_000_000);
++        assert_eq!(h.source(Source{key:(901,500,3,4),..src},None,at+1,false),None);
++        assert_eq!(h.source(src,None,at+2,false),Some((1,1)));
++        assert_eq!(h.source(Source{pn:22,..src},None,at+3,false),None);
++        assert_eq!(h.dispatch(key,9,2,b,at+4,false,false),None);
++        assert_eq!(h.dispatch((tag.2,500,3,5),8,2,b,at+4,false,false),None);
++        assert_eq!(h.dispatch(key,8,2,a,at+5,false,false),Some((1,1)));
++        assert_eq!(h.dispatch(key,8,2,b,at+6,false,false),None);
++        assert_eq!(h.prefix(key,a,true,at+7),None);
+         h.moved(b,at+8);
+-        assert!(!h.prefix(key,b,true,at+9));
++        assert_eq!(h.prefix(key,b,true,at+9),None);
+         h.moved(a,at+10);
+-        assert!(h.prefix(key,a,true,at+11));
+-        assert!(!h.wire(b,at+12));
+-        assert!(h.wire(a,at+12));
++        assert_eq!(h.prefix(key,a,true,at+11),Some((1,1)));
++        assert_eq!(h.wire(b,at+12),None);
++        assert_eq!(h.wire(a,at+12),Some((1,1)));
+         let mut expired=h;
+-        assert_eq!(expired.sync(Some(tag),at+HEAD_US,false).unwrap().1,"expired");
+-        assert!(!expired.wire(a,at+HEAD_US));
+         let mut advanced=h;
+-        assert_eq!(advanced.sync(Some((7,1,1400,false)),at+13,false).unwrap().1,"stale");
+-        assert!(!advanced.wire(a,at+13));
+-        assert_eq!(h.sync(Some((8,1,900,true)),at+13,false).unwrap().1,"stale");
+-        assert!(!h.wire(a,at+13));
+-        assert!(h.sync(Some(tag),at+14,true).is_none()); // never arm another head
++        assert_eq!(expired.sync(Some(tag),at+HEAD_US,false,false,|_,_,_|None),Some((1,"expired")));
++        assert_eq!(expired.wire(a,at+HEAD_US),None);
++        assert_eq!(advanced.sync(Some((7,1,1400,false)),at+13,false,false,|_,_,_|None),Some((1,"stale")));
++        assert_eq!(advanced.wire(a,at+13),None);
++        assert_eq!(observe(&mut h,&mut j,Some((8,1,900,true)),at+13,false,false),Some("stale"));
++        assert_eq!(h.wire(a,at+13),None);
++        let _=observe(&mut h,&mut j,Some(tag),at+14,true,false);
++        let _=observe(&mut h,&mut j,Some(tag),at+14+HEAD_DWELL_US,true,false);
++        assert_eq!(j.heads.len(),1);
+     }
++    #[cfg(test)]
++    #[test]
++    fn w1q_head_gate_separates_three_episodes_and_two_candidates(){
++        let (tag,at)=((4,1,900,true),HEAD_DWELL_US+10);
++        let mut h=Head::Waiting;
++        let mut j=Store::new(HEAD_ROWS*HEADS);
++        let _=observe(&mut h,&mut j,Some(tag),10,true,true);
++        let _=observe(&mut h,&mut j,Some(tag),at-1,true,true);
++        assert!(j.heads.is_empty());
++        let _=observe(&mut h,&mut j,Some(tag),at,true,true);
++        assert_eq!(j.heads.len(),1);
++        let later=(4,1,1400,true);
++        assert_eq!(j.begin(later,at+1,at+1+HEAD_US,true),None); // never two live episodes
++        let key=(900,500,3,4);
++        let p=Source{key,pn:21,block:8,index:2};
++        let q=Source{pn:22,block:9,..p};
++        let src1=vec![37u8;500];
++        let src2=src1.clone();
++        let foreign=src1.clone();
++        let (a,b,c)=(head_addr(&src1),head_addr(&src2),head_addr(&foreign));
++        assert_eq!(h.source(p,Some(a),at+1,true),Some((1,1)));
++        assert_eq!(h.source(p,Some(c),at+2,true),None); // duplicate PN cannot spend slot 2
++        assert_eq!(h.dispatch(key,8,2,c,at+3,true,false),None); // identical key, different Vec
++        assert_eq!(h.dispatch(key,8,2,a,at+3,true,true),None); // recovered isn't authenticated direct
++        assert_eq!(h.dispatch(key,8,2,a,at+4,true,false),Some((1,1)));
++        assert_eq!(h.prefix(key,a,false,at+5),None); // not in TcpRx.middle yet
++        h.moved(a,at+6);
++        assert_eq!(h.prefix(key,a,false,at+7),Some((1,1)));
++        assert_eq!(h.wire(a,at+8),None);
++        assert_eq!(h.source(q,Some(b),at+9,true),Some((1,2))); // same key, another actual PN
++        assert_eq!(h.source(Source{pn:23,..q},Some(c),at+10,true),None);
++        assert_eq!(h.dispatch(key,9,2,a,at+11,true,false),None); // cannot inherit its peer's buffer
++        assert_eq!(h.dispatch(key,9,2,b,at+12,true,false),Some((1,2)));
++        h.moved(b,at+13);
++        assert_eq!(h.prefix(key,b,true,at+14),Some((1,2)));
++        assert_eq!(h.wire(b,at+15),Some((1,2)));
++        assert_eq!(h.wire(b,at+16),None); // ownership consumes the pointer
++        assert!(h.owner((1,1),key,at+17).is_none());
++        assert!(h.owner((1,2),(900,500,3,5),at+17).is_none());
++        h.owner((1,2),key,at+17).unwrap().leg=Leg::Done;
++        assert_eq!(owner_close_reason(false,true),None);
++        assert!(h.watch(at+18).is_some());
++        assert!(h.close(1,true));
++        j.rows.extend([[0;48];7]);
++        j.close(1,at+19,owner_close_reason(true,true).unwrap());
+ 
++        // No same head re-arm, including a break in OOO; later distinct head qualifies freshly.
++        let _=observe(&mut h,&mut j,None,at+20,true,true);
++        let _=observe(&mut h,&mut j,Some(tag),at+21,true,true);
++        let _=observe(&mut h,&mut j,Some(tag),at+21+HEAD_DWELL_US,true,true);
++        assert_eq!(j.heads.len(),1);
++        let t2=at+22+HEAD_DWELL_US;
++        let _=observe(&mut h,&mut j,Some(later),t2,true,true);
++        let _=observe(&mut h,&mut j,Some(later),t2+HEAD_DWELL_US,true,true);
++        let end2=t2+HEAD_DWELL_US+HEAD_US;
++        let p2=Source{key:(later.2,500,3,4),pn:41,..p};
++        assert_eq!(h.source(p2,None,end2-5,true),Some((2,1))); // no direct FEC result
++        assert_eq!(h.dispatch(p2.key,8,2,a,end2-4,true,false),None);
++        assert!(h.owner((1,2),key,end2-3).is_none()); // stale owner ticket cannot cross
++        j.rows.push([0;48]);
++        assert_eq!(observe(&mut h,&mut j,Some(later),end2+1,true,true),Some("expired"));
++        assert_eq!(h.source(p2,None,end2+2,true),None);
++
++        let fresh=(5,1,900,true); // real new generation; same numerical flow/frontier
++        let _=observe(&mut h,&mut j,Some(fresh),end2+2,true,true);
++        let t3=end2+2+HEAD_DWELL_US;
++        let _=observe(&mut h,&mut j,Some(fresh),t3,true,true);
++        assert_eq!(observe(&mut h,&mut j,Some((5,1,1500,false)),t3+1,false,true),Some("stale"));
++        let full=(5,1,1500,true);
++        let _=observe(&mut h,&mut j,Some(full),t3+2,true,true);
++        let _=observe(&mut h,&mut j,Some(full),t3+2+HEAD_DWELL_US,true,true);
++        assert_eq!(j.heads.len(),HEADS);
++        let receipt=multi_scopes(&j,t3+HEAD_US);
++        assert_eq!(receipt.lines().nth(0),Some("R4H2"));
++        assert_eq!(receipt.lines().count(),4);
++        assert!(receipt.lines().nth(1).unwrap().ends_with(" 0 7 owner_advanced"));
++        assert!(receipt.lines().nth(2).unwrap().ends_with(" 7 8 expired"));
++        assert!(receipt.lines().nth(3).unwrap().ends_with(" 8 8 stale"));
++    }
++
++    fn multi_scopes(s:&Store,at:u64)->String{
++        use std::fmt::Write as _;
++        let mut receipt=String::from("R4H2\n");
++        for (i,h) in s.heads.iter().enumerate(){
++            let (last,end,why)=h.end.unwrap_or((s.rows.len(),at,"stop"));
++            let _=writeln!(receipt,"{} {} {} {} {} {} {} {} {} {}",i+1,h.tag.0,h.tag.1,h.tag.2,
++                h.at,h.until,end.min(h.until),h.first,last,why);
++        }
++        receipt
++    }
+     pub(super) fn post_stop(){
+         let Some(path)=path()else{return};
+         let Ok(mut s)=slot().lock()else{return};
+         if head_only_requested(){
+             if s.head_dumped{return}
+             s.head_dumped=true;
+-            // Holder identity stays in the runner-owned private sidecar; emit only aggregate Stop.
+-            let scope_written=s.head.is_some_and(|(tag,at,until)|{
+-                let (end,why)=s.head_end.unwrap_or((stamp(),"stop"));
+-                std::fs::write(path.with_extension("head-private"),
+-                    format!("R4H1 {} {} {} {} {} {} {}\n",tag.0,tag.1,tag.2,at,until,end,why)).is_ok()
+-            });
++            // Holder identity and row cuts stay in the existing runner-private sidecar.
+             let counts:[usize;4]=[1,2,3,4].map(|k|s.rows.iter().filter(|r|r[0]==k).count());
+-            eprintln!("WBD_ROUTE4_POST_HEAD_SCOPE latched={} result={} fec={} dispatch={} prefix={} owner={} private_written={}",
+-                u8::from(s.head.is_some()),s.head_end.map_or(if s.head.is_some(){"stop"}else{"not_latched"},|r|r.1),
+-                counts[0],counts[1],counts[2],counts[3],u8::from(scope_written));
++            if multi_requested(){
++                let written=!s.heads.is_empty()&&std::fs::write(
++                    path.with_extension("head-private"),multi_scopes(&s,stamp())).is_ok();
++                eprintln!("WBD_ROUTE4_POST_MULTI_SCOPE episodes={} fec={} dispatch={} prefix={} owner={} private_written={}",
++                    s.heads.len(),counts[0],counts[1],counts[2],counts[3],u8::from(written));
++            }else{
++                let h=s.heads.first();
++                let why=h.map_or("not_latched",|h|h.end.map_or("stop",|r|r.2));
++                let scope_written=h.is_some_and(|h|{
++                    let end=h.end.map_or_else(stamp,|r|r.1);
++                    std::fs::write(path.with_extension("head-private"),
++                        format!("R4H1 {} {} {} {} {} {} {}\n",h.tag.0,h.tag.1,h.tag.2,h.at,h.until,end,why)).is_ok()
++                });
++                eprintln!("WBD_ROUTE4_POST_HEAD_SCOPE latched={} result={} fec={} dispatch={} prefix={} owner={} private_written={}",
++                    u8::from(h.is_some()),why,counts[0],counts[1],counts[2],counts[3],u8::from(scope_written));
++            }
+         }
+         let written=write(path,&s).is_ok();
+         eprintln!("WBD_ROUTE4_POST_STORE rows={} cap={} overflow={} invalid={} written={} row_width=48",

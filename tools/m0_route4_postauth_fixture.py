@@ -189,17 +189,18 @@ def _held_join(linux,win,head):
         return "EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED",1
     return "EXACT_OWNER_PROCESSED_WITHOUT_PROVED_HEAD_ADVANCE",1
 
-def held_report(wlog,llog,private,row,tx,rx):
+def held_report(wlog,llog,private,row,tx,rx,*,multi=False):
+    seconds=180 if multi else 96
     assert row["status"]=="MEASURED_EXACT" and row["stop"] and row["server"]["stop"]
     assert row["route_cleanup"] and all(x.get("absent") for x in row["route_cleanup"])
     assert row["peer_drain"]["receipt_present"]
-    assert (row["seconds"],row["rate_mbps"],row["loss_pct"],row["jitter_ms"],row["added_rtt_ms"],row["direction"],row["streams"])==(96,80,20,20,400,"down",1)
-    assert tx["window_seconds"]==rx["window_seconds"]==96 and tx["tx_shutdown_elapsed_s"]>=95.98
+    assert (row["seconds"],row["rate_mbps"],row["loss_pct"],row["jitter_ms"],row["added_rtt_ms"],row["direction"],row["streams"])==(seconds,80,20,20,400,"down",1)
+    assert tx["window_seconds"]==rx["window_seconds"]==seconds and tx["tx_shutdown_elapsed_s"]>=seconds-.02
     assert tx["rx_end"]==rx["rx_end"]=="eof" and not tx["errors"] and not rx["errors"]
     assert 0<tx["sent"]==rx["received"] and tx["tx_sha256"]==rx["rx_sha256"]
     assert re.fullmatch(r"[0-9a-f]{64}",rx["rx_sha256"])
     offered=tx["accepted_tx_per_second"];received=rx["rx_bytes_per_second"]
-    assert len(offered)==len(received)==96 and sum(offered)>0 and sum(received)>0
+    assert len(offered)==len(received)==seconds and sum(offered)>0 and sum(received)>0
     q=row["witness_tail"]["qdiscs"]
     assert set(q)=={"eth0","l4router0"}
     for dev,c in q.items():
@@ -225,6 +226,21 @@ def held_report(wlog,llog,private,row,tx,rx):
         for i,r in enumerate(linux,1)),"Linux sparse owner/attempt receipt invalid"
     actual=[r[1] for r in linux if r[9]]
     assert len(actual)==len(set(actual))==copied,"Linux actual copied PN is not unique"
+
+    safe={"scope":"WINDOWS_W1Q_WSL_LINUX_L4_COPY_FIXED6_P2_DOWN",
+        "linux_rto_generated":generated,"linux_rto_copied":copied,
+        "peer_eof_hash_and_stop_exact":True,"observation_loss_or_invalid":0,
+        "ge_loss_pct":row["netem_observed_drop_pct"],"rtt_ms":400,"jitter_ms":20,
+        "duration_s":seconds,"nominal_app_mbps":80,
+        "whole_app_rx_mbps":rx["received"]*8/(seconds*1e6),"matched_bytes":rx["received"],
+        "in_window_app_offered_mbps":sum(offered)*8/(seconds*1e6),
+        "in_window_app_received_mbps":sum(received)*8/(seconds*1e6),
+        "max_rx_gap_s":rx["max_full_window_rx_gap_s"],
+        "max_steady_rx_gap_s":rx["max_steady_window_rx_gap_s"],
+        "zero_seconds":received.count(0),"gaps_ge_1s":rx["rx_gaps_ge_1s"],
+        "first_original":"NOT_ATTRIBUTED","cross_endpoint_clock":"NOT_USED_FOR_ABSENCE",
+        "reverse_ack_submission":"NOT_MEASURED"}
+    if multi:return {**safe,**read_held_multi(private,wlog,linux)}
     latched,result,fec,disp,prefix,owner,written=_only(wlog,
         r"^WBD_ROUTE4_POST_HEAD_SCOPE latched=([01]) result=([a-z_]+) fec=([01]) dispatch=([01]) prefix=([01]) owner=([01]) private_written=([01])$")
     count=_only(wlog,r"^WBD_ROUTE4_POST_STORE rows=(\d+) cap=8 overflow=0 invalid=0 written=1 row_width=48$")
@@ -244,22 +260,9 @@ def held_report(wlog,llog,private,row,tx,rx):
     else:
         assert result=="not_latched" and written=="0" and not side.exists() and not win
     label,matched=_held_join(linux,win,head)
-    return {"scope":"WINDOWS_W1Q_WSL_LINUX_L4_COPY_FIXED6_P2_DOWN",
-        "status":"DIAGNOSTIC_ONLY", "classification":label,"exact_join_count":matched,
-        "linux_rto_generated":generated,"linux_rto_copied":copied,
+    return {**safe,"status":"DIAGNOSTIC_ONLY","classification":label,"exact_join_count":matched,
         "windows_latched":int(latched),"windows_close":result,
-        "windows_stage_counts":list(map(int,(fec,disp,prefix,owner))),
-        "peer_eof_hash_and_stop_exact":True,"observation_loss_or_invalid":0,
-        "ge_loss_pct":row["netem_observed_drop_pct"],"rtt_ms":400,"jitter_ms":20,
-        "duration_s":96,"nominal_app_mbps":80,
-        "whole_app_rx_mbps":rx["received"]*8/96e6,"matched_bytes":rx["received"],
-        "in_window_app_offered_mbps":sum(offered)*8/96e6,
-        "in_window_app_received_mbps":sum(received)*8/96e6,
-        "max_rx_gap_s":rx["max_full_window_rx_gap_s"],
-        "max_steady_rx_gap_s":rx["max_steady_window_rx_gap_s"],
-        "zero_seconds":received.count(0),"gaps_ge_1s":rx["rx_gaps_ge_1s"],
-        "first_original":"NOT_ATTRIBUTED","cross_endpoint_clock":"NOT_USED_FOR_ABSENCE",
-        "reverse_ack_submission":"NOT_MEASURED"}
+        "windows_stage_counts":list(map(int,(fec,disp,prefix,owner)))}
 
 def held_selftest():
     l=(1,44,10,20,30,1000,7,8,100,1,0,2)
@@ -279,7 +282,150 @@ def held_selftest():
     assert _held_join([l],[(1,2,*f[2:])],h)==("EXACT_AUTH_SOURCE_NO_MATCHED_DIRECT_OUTPUT",1)
     print("HELD96 join contract: 8/8 scope/positive/negative cases")
 
+
+# Multi-head receipt decoder; explicit ranges, never a join inferred by clock.
+HELD_MULTI_WIN=struct.Struct("<BBBBHBBIIIIQQQ")
+HELD_MULTI_CAP=24
+HELD_MULTI_EPISODES=3
+HELD_MULTI_CANDIDATES=2
+HELD_MULTI_ENDS=("stop","expired","stale","owner_advanced")
+
+def _covers_head(seq,span,frontier):
+    return 0<=seq<=MASK and 0<span<(1<<31) and ((frontier-seq)&MASK)<span
+
+def _qualify_multi_scopes(scopes,rows):
+    assert 0<=len(scopes)<=HELD_MULTI_EPISODES and len(rows)<=HELD_MULTI_CAP,"multi held observe cap"
+    last_end=0
+    previous=None
+    episodes=[]
+    seen_pn=set()
+    for j,ep in enumerate(scopes,1):
+        ordinal,gen,flow,frontier,start,expire,close,beg,end,why=ep
+        assert ordinal==j and gen>0 and flow>0 and 0<=frontier<=MASK
+        assert 0<start<=close and expire-start==6_000_000 and why in HELD_MULTI_ENDS
+        assert beg==last_end and beg<=end<=len(rows),"multi held scope row partition"
+        if previous is not None:
+            p=previous
+            assert (gen,flow)==p[1:3] and p[6]<=start and 0<((frontier-p[3])&MASK)<(1<<31),"multi held episodes overlap or changed owner"
+        seg=rows[beg:end];groups={}
+        for wire in seg:
+            candidate,reserved=wire[5:7]
+            assert 1<=candidate<=HELD_MULTI_CANDIDATES and reserved==0,"invalid private candidate ordinal"
+            # Integrate with the already proven single-attempt classifier:
+            # candidate byte indexes the same retained actual Source/Vec.
+            old=wire[:5]+wire[7:]
+            assert len(old)==12
+            groups.setdefault(candidate,[]).append(old)
+        assert sorted(groups)==list(range(1,len(groups)+1))
+        for rs in groups.values():
+            assert [r[0] for r in rs]==list(range(1,len(rs)+1)),"candidate stage prefix not exact"
+            pn=rs[0][10]
+            assert pn>0 and pn not in seen_pn,"duplicate original authenticated PN in private scope"
+            seen_pn.add(pn)
+        episodes.append(((gen,flow,frontier,start,expire,close,why),groups))
+        previous=ep
+        last_end=end
+    assert last_end==len(rows),"row without explicit owned episode"
+    return episodes
+
+def _handle_held_multi(linux,scopes,rows):
+    episodes=_qualify_multi_scopes(scopes,rows)
+    summary=[];joins=0
+    for head,groups in episodes:
+        eligible=[r for r in linux if _covers_head(r[5],r[8],head[2])]
+        diagnostic={"close":head[-1],"windows_auth_candidates":len(groups),
+                    "linux_rto_covering_head_generated":len(eligible),
+                    "linux_rto_covering_head_copied":sum(r[9] for r in eligible),
+                    "candidates":[],
+                    "candidate_layer_counts_defined":bool(groups),
+                    "later_windows_application_gap_link":"NOT_MEASURED"}
+        for rs in groups.values():
+            f=rs[0]
+            full=f[5],f[4],f[6],f[7]
+            seq_span=[r for r in eligible if (r[5],r[8])==full[:2]]
+            header=[r for r in seq_span if (r[6],r[7])==full[2:]]
+            copied_header=[r for r in header if r[9]]
+            label,n=_held_join(linux,rs,head)
+            cols={"classification":label,"exact_join_count":n,
+                  "same_seq_span_generated":len(seq_span),"same_seq_span_copied":sum(r[9] for r in seq_span),
+                  "same_full_inner_header_generated":len(header),
+                  "same_full_inner_header_copied":len(copied_header),
+                  "same_full_inner_header_different_copied_pn":sum(r[1]!=f[10] for r in copied_header),
+                  "observed_stage_count":len(rs)}
+            assert sum(r[1]==f[10] for r in copied_header)==n,"copy/auth exact PN not unique"
+            diagnostic["candidates"].append(cols)
+            joins+=n
+        if not groups:
+            diagnostic["classification"]="INCONCLUSIVE_NO_ORIGINAL_AUTH_SOURCE"
+            diagnostic["same_seq_span_or_pn"]="UNDEFINED_NO_WINDOWS_AUTH"
+        summary.append(diagnostic)
+    return {"status":"DIAGNOSTIC_ONLY",
+            "classification":"HAS_EXACT_POSITIVE" if joins else "INCONCLUSIVE_NO_EXACT_JOIN" if summary else "INCONCLUSIVE_NO_HELD_HEAD",
+            "exact_join_count":joins,"windows_episodes":len(summary),"episodes":summary,
+            "first_original":"NOT_ATTRIBUTED","absence":"NOT_EVIDENCE_OF_LOSS",
+            "reverse_ack_submission":"NOT_MEASURED"}
+
+def read_held_multi(private,wlog,linux):
+    n,f,d,p,o,wrote=map(int,_only(wlog,
+        r"^WBD_ROUTE4_POST_MULTI_SCOPE episodes=(\d+) fec=(\d+) dispatch=(\d+) prefix=(\d+) owner=(\d+) private_written=([01])$"))
+    declared=int(_only(wlog,r"^WBD_ROUTE4_POST_STORE rows=(\d+) cap=24 overflow=0 invalid=0 written=1 row_width=48$"))
+    rows=_bounded_rows(private/"win.bin",b"R4A2",HELD_MULTI_WIN,HELD_MULTI_CAP)
+    assert len(rows)==declared and [f,d,p,o]==[sum(r[0]==k for r in rows) for k in (1,2,3,4)]
+    side=private/"win.head-private";scopes=[]
+    if wrote:
+        with side.open("rb") as stream:raw=stream.read(1025)
+        assert len(raw)<=1024
+        lines=raw.decode("ascii").splitlines()
+        assert lines and lines[0]=="R4H2"
+        for line in lines[1:]:
+            parts=line.split()
+            assert len(parts)==10 and all(part.isdecimal() for part in parts[:-1])
+            scopes.append((*map(int,parts[:-1]),parts[-1]))
+    else:assert not side.exists() and not rows and n==0
+    assert len(scopes)==n
+    return _handle_held_multi(linux,scopes,rows)
+
+def held_multi_selftest():
+    # Record RTO1 starts just before the armed frontier and covers it across wrap.
+    # Its exact header/PN must not be borrowed by a different candidate.
+    a=(1,501,10,20,30,0xfffffff4,7,8,20,1,0,5)
+    b=(2,502,11,21,31,0xfffffff4,7,8,20,1,0,5)
+    c=(3,0,12,22,32,0xfffffff4,7,8,20,0,0,5)
+    d=(4,503,13,23,33,1000,9,10,100,1,0,5)
+    ep1=(1,5,6,1,100,6_000_100,170,0,5,"owner_advanced")
+    ep2=(2,5,6,1000,220,6_000_220,300,5,5,"stale")
+    # Interleave two originals with identical complete inner headers; only
+    # candidate 2 has the copied RTO PN. Candidate 1 has explicit no direct output.
+    f1=(1,2,3,0,20,1,0,0xfffffff4,7,8,0,110,500,901)
+    f2=(1,1,3,0,20,2,0,0xfffffff4,7,8,0,120,502,903)
+    d2=(2,0,3,0,20,2,0,0xfffffff4,7,8,0,140,0,903)
+    p2=(3,1,0,0,20,2,0,0xfffffff4,7,8,0,155,0,0)
+    o2=(4,49,0,0,20,2,0,0xfffffff4,7,8,0,160,1|(8<<32),170)
+    assert HELD_MULTI_WIN.size==48
+    rows=[f1,f2,d2,p2,o2];linux=[a,b,c,d]
+    out=_handle_held_multi(linux,[ep1,ep2],rows)
+    assert out["exact_join_count"]==1 and out["windows_episodes"]==2
+    e1,e2=out["episodes"];r1,r2=e1["candidates"]
+    assert e1["linux_rto_covering_head_generated"]==3 and e1["linux_rto_covering_head_copied"]==2
+    assert r1["same_full_inner_header_different_copied_pn"]==2 and r1["exact_join_count"]==0
+    assert r2["classification"]=="EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED" and r2["same_full_inner_header_different_copied_pn"]==1
+    refused=_handle_held_multi(linux,[(1,5,6,1,100,6_000_100,170,0,4,"stale")],[f1,f2,d2,(3,0,*p2[2:])])
+    assert refused["episodes"][0]["candidates"][1]["classification"]=="EXACT_WIN_PREFIX_REFUSED"
+    assert e2["same_seq_span_or_pn"]=="UNDEFINED_NO_WINDOWS_AUTH" and e2["linux_rto_covering_head_copied"]==1
+    def rejected(fn):
+        try:fn()
+        except AssertionError:return True
+        return False
+    assert rejected(lambda:_handle_held_multi(linux,[ep1,(*ep2[:7],3,*ep2[8:])],rows))
+    assert rejected(lambda:_handle_held_multi(linux,[ep1,(2,5,6,1,*ep2[4:])],rows))
+    assert rejected(lambda:_handle_held_multi(linux,[ep1,(2,5,7,*ep2[3:])],rows))
+    assert rejected(lambda:_handle_held_multi(linux,[ep1,(2,5,6,1000,160,6_000_160,300,5,5,"stale")],rows))
+    assert not ({"frontier","pn","seq","gen","flow","tsval","tsecr"} & set(r2))
+    print("multi held-head: exact positive, different PN negative, wrap, no auth, 4 identity/scope negatives")
+
 if __name__=="__main__":
     import sys
-    assert sys.argv[1:]==["held96-selftest"]
-    held_selftest()
+    mode=sys.argv[1:]
+    if mode==["held96-selftest"]:held_selftest()
+    elif mode==["held-multi-selftest"]:held_multi_selftest()
+    else:raise SystemExit("select one scoped local observation selftest")
