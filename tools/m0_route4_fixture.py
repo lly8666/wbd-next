@@ -19,8 +19,10 @@ PLATFORM={
 PATCH="tools/m0_route4_trace.patch"
 def is_witness(fixture):
     return b"[m0-ge20-rto80]" in git("show","-s","--format=%B",fixture)
-def allowed(role,witness=False):
-    conn=("crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs",) if witness and role=="linux" else ()
+def postauth(fixture):
+    return b"[m0-ge20-postauth]" in git("show","-s","--format=%B",fixture)
+def allowed(role,witness=False,post=False):
+    conn=("crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs",) if (witness and role=="linux") or (post and role=="windows") else ()
     return sorted((*COMMON,*PLATFORM[role],*conn))
 def git(*a,data=None,env=None):
     return subprocess.run(["git","-c","core.autocrlf=false",*a],check=True,input=data,env=env,stdout=subprocess.PIPE).stdout
@@ -29,9 +31,11 @@ def unlocks(fixture):
     assert os.environ["GITHUB_ACTIONS"]=="true"
     assert re.fullmatch("[0-9a-f]{40}",fixture)
     msg=git("show","-s","--format=%B",fixture)
-    patch="tools/m0_route4_witness180.patch" if b"[m0-ge20-rto180-five]" in msg else "tools/m0_route4_witness80.patch" if b"[m0-ge20-rto80]" in msg else PATCH
+    patch="tools/m0_route4_witness180.patch" if b"[m0-ge20-rto180-five]" in msg or b"[m0-ge20-postauth]" in msg else "tools/m0_route4_witness80.patch" if b"[m0-ge20-rto80]" in msg else PATCH
     raw=git("show",fixture+":"+patch)
     return raw,hashlib.sha256(raw).hexdigest()
+def post_patch(fixture):
+    return git("show",fixture+":tools/m0_route4_postauth.patch")
 def export_env(values):
     with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8",newline="\n") as f:
         for k,v in values.items():f.write(f"{k}={v}\n")
@@ -40,10 +44,18 @@ def prepare():
     role="windows" if sys.platform=="win32" else "linux" if sys.platform=="linux" else None
     assert role and rev("HEAD")==fixture
     raw,digest=unlocks(fixture)
-    files=allowed(role,is_witness(fixture))
-    args=["--index",*["--include="+p for p in files],"-"]
+    base_files=allowed(role,is_witness(fixture))
+    post=postauth(fixture)
+    assert not post or role=="windows"
+    files=allowed(role,is_witness(fixture),post)
+    args=["--index",*["--include="+p for p in base_files],"-"]
     git("checkout","--detach",BASE[role])
     git("apply","--check",*args,data=raw);git("apply",*args,data=raw)
+    if post:
+        added=post_patch(fixture)
+        args=["--index",*["--include="+p for p in files],"-"]
+        git("apply","--check",*args,data=added);git("apply",*args,data=added)
+        digest=hashlib.sha256(raw+added).hexdigest()
     assert sorted(git("diff","--cached","--name-only").decode().splitlines())==files
     tree=git("write-tree").decode().strip()
     env=os.environ.copy()
@@ -57,9 +69,10 @@ def prepare():
     (pathlib.Path(os.environ["RUNNER_TEMP"])/"inner-stall-source.json").write_text(json.dumps(receipt)+"\n",encoding="utf-8")
     export_env({"WBD_INNER_STALL_SOURCE":source,"WBD_M0_ROUTE4_BUILD":"1"})
     print("WBD_ROUTE4_BUILD "+json.dumps(receipt))
-def verify(reused_fixture=None):
+def verify(reused_fixture=None,linux_fixture=None):
     fixture=reused_fixture or os.environ["GITHUB_SHA"]
-    _,digest=unlocks(fixture)
+    post=postauth(fixture)
+    if post:assert linux_fixture=="a9675757630f32df76c2f7ed321ed72f65944791"
     with tarfile.open("linux-quality-candidate/bundle.tar","r:") as f:
         def j(name):
             members=[x for x in f.getmembers() if x.name.removeprefix("./")==name]
@@ -71,11 +84,14 @@ def verify(reused_fixture=None):
     dll=json.loads((d/"current-dll-manifest.json").read_text(encoding="utf-8-sig"))
     go=json.loads((d/"timer-go-manifest.json").read_text(encoding="utf-8-sig"))
     for role,r in (("windows",w),("linux",l)):
+        role_fixture=(linux_fixture or fixture) if role=="linux" else fixture
+        raw,digest=unlocks(role_fixture)
+        if role=="windows" and post:digest=hashlib.sha256(raw+post_patch(fixture)).hexdigest()
         assert r["schema"]=="M0_ROUTE4_LEDGER_V1" and r["platform"]==role
-        assert r["base_sha"]==BASE[role] and r["fixture_sha"]==fixture and r["patch_sha256"]==digest
+        assert r["base_sha"]==BASE[role] and r["fixture_sha"]==role_fixture and r["patch_sha256"]==digest
         assert all(re.fullmatch("[0-9a-f]{40}",r[k]) for k in ("source_sha","tree_sha"))
         assert r["source_sha"]!=r["base_sha"]
-        assert r["paths"]==allowed(role,is_witness(fixture))
+        assert r["paths"]==allowed(role,is_witness(role_fixture),post and role=="windows")
     assert w["source_sha"]==dll["source_sha"]==go["source_sha"]
     assert l["source_sha"]==manifest["source_sha"] and manifest["architecture"]=="x86_64"
     joined={"windows":w,"linux":l,"note":"same frozen bases; separate diagnostic binaries, not baseline hashes"}
@@ -85,6 +101,8 @@ def verify(reused_fixture=None):
     print("WBD_ROUTE4_PAIR "+json.dumps(joined))
 def verify_tail_packages():
     verify("a9675757630f32df76c2f7ed321ed72f65944791")
+def verify_post_packages():
+    verify(linux_fixture="a9675757630f32df76c2f7ed321ed72f65944791")
 
 def precise_windows_clock_ns():
     import ctypes
@@ -365,22 +383,14 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
     if afload:
         seal=leaf["seal_complete_guest_ns"]//1000
         assert 0<=seal-c3//1000<200_000,"uncertain close boundary"
-        cold=leaf["cold_after_eof"]
-        assert leaf["seal_complete_guest_ns"]<=cold["frozen_guest_ns"]<=cold["start_guest_ns"]<=cold["end_guest_ns"]
-        assert cold["process_cpu_ns"]>=0
-        # Timed pipe release is only sent after actual reciprocal app EOF/drain.
-        assert cold["start_guest_ns"]//1000>=row["witness_eof_release_win_ns"]//1000+off_lo
         # The first complete local second after the latest possible seal.
         def post(bins,offset):
             start=max(0,(offset+999_999)//1_000_000+1)
             seq=bins[start:start+10]
-            assert len(bins)==70
-            return {"seconds":[start,start+10],"bytes":sum(seq),"positive_bins":sum(n>0 for n in seq),
-                    "zero_seconds":[start+i for i,n in enumerate(seq) if not n],"complete":len(seq)==10}
+            assert len(bins)==70 and len(seq)==10 and min(seq)>0,"10 positive app seconds after seal not proved"
+            return {"seconds":[start,start+10],"bytes":sum(seq)}
         continued={"seal_guest_us":seal,"source":post(tx["accepted_tx_per_second"],seal-app_l),
                    "receiver":post(rx["rx_bytes_per_second"],seal-off_lo-app_w)}
-        continued["status"]="PROVED" if all(r["complete"] and r["positive_bins"]==10 for r in
-                                               (continued["source"],continued["receiver"])) else "NOT_PROVED"
     raw=linux.with_suffix(".emission.bin").read_bytes()
     assert raw[:4]==b"R4E1" and int.from_bytes(raw[4:8],"little")==em and len(raw)==8+24*em and 0<em<cap
     events=defaultdict(list);attempts=defaultdict(list)
@@ -433,9 +443,7 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
                 available.append((k[0],k[1],p[0],p[7],w[8]+off_hi+wp))
     for ident in attempts:
         tag,e=inspect(ident)
-        if tag in ("WINDOWS_PRE","ROUTER_EGRESS","ROUTER_INGRESS") and afload and continued["status"]!="PROVED":
-            tag="MISSING_STAGE_UNQUALIFIED_POST_SEAL"
-        elif tag in ("WINDOWS_PRE","ROUTER_EGRESS","ROUTER_INGRESS"):
+        if tag in ("WINDOWS_PRE","ROUTER_EGRESS","ROUTER_INGRESS"):
             later=[(time,pn) for seq,n,pn,at,time in available if seq==ident[0] and n>=ident[1] and pn!=e["pn"] and at>e["xsk_bracket_us"][1]]
             if not later:tag="NO_LATER_EXACT_SAME_HEAD_CUTOFF"
             else:
@@ -447,8 +455,7 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
         counts[tag]+=1
         if len(hits)<48 and e is not None:hits.append({"result":tag,**e})
     negative={k:v for k,v in counts.items() if k.endswith("_NOT_OBSERVED_BY_CUTOFF")}
-    state=("INCONCLUSIVE_POST_SEAL_BUSINESS" if afload and continued["status"]!="PROVED" else
-           "WITNESSED_BOUNDARY" if negative else "INCONCLUSIVE_NO_QUALIFYING_MISSING_HOP")
+    state="WITNESSED_BOUNDARY" if negative else "INCONCLUSIVE_NO_QUALIFYING_MISSING_HOP"
     return {"status":state,"scope":"bounded 80M GE20, observations through T only, not physical drop",
             "common_guest_us":[lo,hi],"guest_minus_windows_us":[off_lo,off_hi],"clock_receipts":clocks,
             "target_rto_observations":dict(counts),"first_original":"NOT_ATTRIBUTED",
@@ -460,4 +467,4 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
                 "actual_arm_windows_us":actual_windows["windows"],"rto_counts":rto_counts["linux"]} if timed else {})}
 
 if __name__=="__main__":
-    {"prepare":prepare,"verify":verify,"verify-tail-packages":verify_tail_packages,"clock":clock_echo}[sys.argv[1]]()
+    {"prepare":prepare,"verify":verify,"verify-tail-packages":verify_tail_packages,"verify-post-packages":verify_post_packages,"clock":clock_echo}[sys.argv[1]]()

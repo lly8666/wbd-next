@@ -186,16 +186,17 @@ GE0_ROUTE4_FIXED=os.environ.get("WBD_W3_GE0_ROUTE4_FIXED")=="1"
 GE0_ROUTE4_PRESSURE=os.environ.get("WBD_W3_GE0_ROUTE4_PRESSURE")=="1"
 WITNESS80=os.environ.get("WBD_W3_GE20_RTO80")=="1"
 WITNESS_AFLOAD=os.environ.get("WBD_W3_GE20_AFLOAD")=="1"
+WITNESS_POST=os.environ.get("WBD_W3_GE20_POSTAUTH")=="1"
 WITNESS_TAIL=os.environ.get("WBD_W3_GE20_RTO52_TAIL")=="1" and not WITNESS_AFLOAD
 WITNESS_RETIRE_TWO=os.environ.get("WBD_W3_GE20_RTO52_RETIRE_TWO")=="1"
-WITNESS_LONG=WITNESS_TAIL or WITNESS_AFLOAD or os.environ.get("WBD_W3_GE20_RTO180")=="1"
+WITNESS_LONG=WITNESS_POST or WITNESS_TAIL or WITNESS_AFLOAD or os.environ.get("WBD_W3_GE20_RTO180")=="1"
 WITNESS_SLOT=int(os.environ["WBD_W3_WITNESS_SLOT"]) if WITNESS_LONG else 0
 if WITNESS_LONG:
     assert 1<=WITNESS_SLOT<=5
-    WITNESS_OFFSET=40 if WITNESS_RETIRE_TWO else (40,60,80,105,130)[WITNESS_SLOT-1]
+    WITNESS_OFFSET=(38,48,56)[WITNESS_SLOT-1] if WITNESS_POST else 40 if WITNESS_RETIRE_TWO else (40,60,80,105,130)[WITNESS_SLOT-1]
     WITNESS_TOKEN=f'{os.environ["GITHUB_RUN_ID"]}:{WITNESS_SLOT}'
     os.environ["WBD_W3_WITNESS_OFFSET"]=str(WITNESS_OFFSET)
-ROUTE4_PACER="witness70" if WITNESS_AFLOAD else "witness52" if WITNESS_TAIL else "witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
+ROUTE4_PACER="witness96" if WITNESS_POST else "witness70" if WITNESS_AFLOAD else "witness52" if WITNESS_TAIL else "witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
 ROUTE4_CLIENT,ROUTE4_ORIGIN=("10.66.0.2",54393),("192.0.2.2",5402)
 SHORT_GE0=GE0_LEAF_CALIBRATION or GE0_ROUTE_TAPS
 UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
@@ -207,7 +208,7 @@ if DOWN_HEAD_TCP300:
     from m0_down_head_fixture import app_locator,wall_anchor as down_wall_anchor,trace_report as down_head_report
     DOWN_CLIENT,DOWN_ORIGIN=app_locator(DOWN_HEAD_PORT)
 UP100_MBPS=100
-CALIBRATION_SECONDS=70 if WITNESS_AFLOAD else 52 if WITNESS_TAIL else 180 if WITNESS_LONG else 18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
+CALIBRATION_SECONDS=96 if WITNESS_POST else 70 if WITNESS_AFLOAD else 52 if WITNESS_TAIL else 180 if WITNESS_LONG else 18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
 CALIBRATION_MBPS=80 if WITNESS80 else 100 if GE0_ROUTE4_PRESSURE else 2
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
@@ -1410,6 +1411,7 @@ def windows():
     if GE0_ROUTE4:assert GE0_ROUTE_TAPS
     if WITNESS_LONG:assert WITNESS80
     if WITNESS_RETIRE_TWO:assert WITNESS_TAIL
+    if WITNESS_POST:assert WITNESS_SLOT in (1,2,3) and (WITNESS_OFFSET,WITNESS_TAIL,WITNESS_AFLOAD)==((38,48,56)[WITNESS_SLOT-1],False,False)
     if WITNESS_AFLOAD:assert WITNESS_SLOT==1 and WITNESS_OFFSET==40 and not WITNESS_RETIRE_TWO
     if WITNESS_TAIL:assert WITNESS_SLOT in ((1,2) if WITNESS_RETIRE_TWO else (1,)) and WITNESS_OFFSET==40
     if WITNESS80:assert GE0_ROUTE4_PRESSURE and WEAK_MATRIX and INTERNET_DAMAGE and WEAK_LOSS==20 and WEAK_JITTER==20
@@ -1548,6 +1550,7 @@ def windows():
         "WBD_W3_GE20_RTO52_TAIL="+("1" if WITNESS_TAIL else "0"),
         "WBD_W3_GE20_RTO52_RETIRE_TWO="+("1" if WITNESS_RETIRE_TWO else "0"),
         "WBD_W3_GE20_AFLOAD="+("1" if WITNESS_AFLOAD else "0"),
+        "WBD_W3_GE20_POSTAUTH="+("1" if WITNESS_POST else "0"),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
         "WBD_W3_DOWN_HEAD_TCP300="+("1" if DOWN_HEAD_TCP300 else "0"),
@@ -1626,6 +1629,7 @@ def windows():
                         env["WBD_M0_ROUTE4_HOST"]=physical
                         env["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
                         if GE0_ROUTE4_PRESSURE:env["WBD_M0_ROUTE4_BIN"]=str(d/"route4-endpoint.bin")
+                        if WITNESS_POST:env["WBD_M0_ROUTE4_POST_BIN"]=str(d/"route4-post.bin")
                         if WITNESS80:env["WBD_M0_ROUTE4_WITNESS80"]="1"
                         if WITNESS_LONG:
                             env["WBD_M0_ROUTE4_WINDOW"]=str(d/"route4-capture-plan.txt")
@@ -1776,7 +1780,7 @@ def windows():
                             before=row["netem_before"]["qdiscs"][dev]
                             assert q["handle"]==before["handle"] and q["options"]==before["options"]
                         row["long_qdisc_stable_before_tcp"]=stable
-                    if SHORT_GE0:
+                    if SHORT_GE0 and not WITNESS_POST:
                         module="m0_route4_afpacket_tap.py" if WITNESS_AFLOAD else "m0_route4_native_tap.py" if GE0_ROUTE4_PRESSURE else "m0_w3_route_taps.py" if GE0_ROUTE_TAPS else "m0_w3_leaf_calibration.py"
                         argument=physical if GE0_ROUTE_TAPS else row["ge0_delay_arm"]
                         leaf_report=d/("route-taps.jsonl" if GE0_ROUTE_TAPS else "leaf-calibration.jsonl")
@@ -1795,9 +1799,9 @@ def windows():
                             if leaf_observer.poll() is not None:break
                             time.sleep(.1)
                         if not leaf_ready:raise RuntimeError("stock WSL netem metrology not ready")
-                        if WITNESS_TAIL or WITNESS_AFLOAD:
-                            from m0_route4_fixture import WslClock
-                            witness_clock=WslClock(h.wpath(root/"tools/m0_route4_fixture.py"))
+                    if WITNESS_POST or WITNESS_TAIL or WITNESS_AFLOAD:
+                        from m0_route4_fixture import WslClock
+                        witness_clock=WslClock(h.wpath(root/"tools/m0_route4_fixture.py"))
                     if (ROUTED_NORMAL_TCP300 and not SHORT_GE0) or ROUTED_L4_GAP_DIAG or ROUTED_L4_UDP or ROUTED_L4_MIXED:
                         row["routed_counter_clock"]={"windows_wall_unix":time.time(),"windows_monotonic_s":time.monotonic()}
                         args=["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
@@ -1949,7 +1953,7 @@ def windows():
                     elif GE0_ROUTE4:
                         if WITNESS80:
                             def clock_edge():
-                                if WITNESS_TAIL or WITNESS_AFLOAD:return witness_clock.sample()
+                                if WITNESS_POST or WITNESS_TAIL or WITNESS_AFLOAD:return witness_clock.sample()
                                 t0=time.monotonic_ns();w0=time.time_ns()
                                 g=h.control("server","/cpu")["witness_guest_wall_ns"]
                                 w1=time.time_ns();t1=time.monotonic_ns()
@@ -1979,8 +1983,9 @@ def windows():
                                         p=d/"route4-capture-plan.txt"
                                         tmp=p.with_suffix(".tmp")
                                         tmp.write_text(f"M0RTO1 {WITNESS_TOKEN} {win_plan[0]} {win_plan[1]}\n",encoding="ascii");tmp.replace(p)
-                                        leaf_observer.stdin.write(f"M0RTO1 {WITNESS_TOKEN} {guest_plan[0]} {guest_plan[1]}\n".encode("ascii"))
-                                        leaf_observer.stdin.flush()
+                                        if not WITNESS_POST:
+                                            leaf_observer.stdin.write(f"M0RTO1 {WITNESS_TOKEN} {guest_plan[0]} {guest_plan[1]}\n".encode("ascii"))
+                                            leaf_observer.stdin.flush()
                                         row["witness_plan"]={"token":WITNESS_TOKEN,"win_us":win_plan,"guest_us":guest_plan,
                                                              "app_anchor_us":app_us,"guest_arm_us":got["guest_arm_us"],"plan_offset_ns":offset}
                                         def wait_app(delta_s):
@@ -2071,7 +2076,7 @@ def windows():
                         if not row["peer_drain"]["receipt_present"]:row["peer_drain_error"]="origin exchange receipt missing"
                     except Exception as e:row["peer_drain_error"]=repr(e)
                     row["peer_drain_seconds"]=time.monotonic()-t
-                if WITNESS80 and leaf_ready and "business" in row:
+                if WITNESS80 and (leaf_ready or WITNESS_POST) and "business" in row:
                     try:
                         deadline=time.monotonic()+3.5
                         stable=[]
@@ -2327,7 +2332,8 @@ def windows():
                                 row["outer_mtu_wire"]=outer_mtu_wire_report(s,OUTER_MTU_WIRE_CASE)
                                 print("WBD_OUTER_MTU_WIRE "+json.dumps(row["outer_mtu_wire"]),flush=True)
                             if GE0_ROUTE_TAPS:
-                                assert row["leaf_monitor"]["status"]==("ROUTE_TWO_TAP_WITNESS" if WITNESS80 else "ROUTE_TWO_TAP_POSITIVE" if GE0_ROUTE4_FIXED else "ROUTE_TWO_TAP_EXACT") and row["leaf_monitor"]["sockets_closed"] and "leaf_observer_rc" not in row,row.get("leaf_monitor")
+                                if not WITNESS_POST:
+                                    assert row["leaf_monitor"]["status"]==("ROUTE_TWO_TAP_WITNESS" if WITNESS80 else "ROUTE_TWO_TAP_POSITIVE" if GE0_ROUTE4_FIXED else "ROUTE_TWO_TAP_EXACT") and row["leaf_monitor"]["sockets_closed"] and "leaf_observer_rc" not in row,row.get("leaf_monitor")
                                 assert row["server"]["server_identity"]["source_sha"]==os.environ["EXPECTED_LINUX_SHA"]
                                 if GE0_ROUTE4:
                                     from m0_route4_fixture import report as four_point_report,fixed_report,pressure_report
@@ -2447,13 +2453,22 @@ def windows():
                                     if WITNESS80:
                                         from m0_route4_fixture import witness80_report
                                         assert not row.get("witness_plan_error"),row.get("witness_plan_error")
-                                        assert "witness_runtime_io" in row and row.get("leaf_monitor",{}).get("status")=="ROUTE_TWO_TAP_WITNESS",row.get("leaf_monitor")
+                                        assert "witness_runtime_io" in row
+                                        if not WITNESS_POST:
+                                            assert row.get("leaf_monitor",{}).get("status")=="ROUTE_TWO_TAP_WITNESS",row.get("leaf_monitor")
                                         raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
                                         assert tx["pressure_window_s"]==rx["pressure_window_s"]==row.get("witness_app_window_s",[4,16])
                                         row["witness_app_mbps"]={k:v*8/12e6 for k,v in (("offered",tx["pressure_tx_bytes"]),("delivered",rx["pressure_rx_bytes"]))}
-                                        row["route4_witness80"]=witness80_report(s,raw,row["leaf_monitor"],d/"route4-router.bin",
-                                            d/"route4-endpoint.bin",h.SERVER/("case-"+str(i))/"route4-endpoint.bin",row,tx,rx)
-                                        print("WBD_ROUTE4_WITNESS80 "+json.dumps({"application":row["witness_app_mbps"],"qdisc":row["netem_observed_drop_pct"],**row["route4_witness80"]}),flush=True)
+                                        if WITNESS_POST:
+                                            from m0_route4_postauth_fixture import post_report
+                                            row["route4_postauth"]=post_report(s,raw,d/"route4-endpoint.bin",
+                                                d/"route4-post.bin",h.SERVER/("case-"+str(i))/"route4-endpoint.bin",row,tx,rx)
+                                            print("WBD_ROUTE4_POSTAUTH "+json.dumps({"application":row["witness_app_mbps"],
+                                                "qdisc":row["netem_observed_drop_pct"],**row["route4_postauth"]}),flush=True)
+                                        else:
+                                            row["route4_witness80"]=witness80_report(s,raw,row["leaf_monitor"],d/"route4-router.bin",
+                                                d/"route4-endpoint.bin",h.SERVER/("case-"+str(i))/"route4-endpoint.bin",row,tx,rx)
+                                            print("WBD_ROUTE4_WITNESS80 "+json.dumps({"application":row["witness_app_mbps"],"qdisc":row["netem_observed_drop_pct"],**row["route4_witness80"]}),flush=True)
                                         if WITNESS_AFLOAD:
                                             assert row["route4_witness80"]["business_after_seal"]["status"]=="PROVED","10 positive app seconds after seal not proved"
                                     elif GE0_ROUTE4_PRESSURE:

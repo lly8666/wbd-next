@@ -8,14 +8,14 @@ def pressure_next_due(previous,n,rate,accepted):
     return max(previous+n/(rate*125000),accepted)
 
 def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False):
-    witness=pressure in ("witness80","witness180","witness52","witness70")
-    if pressure not in (False,True,"witness80","witness180","witness52","witness70"):raise ValueError("unknown bounded window")
-    if pressure in ("witness180","witness52","witness70"):
+    witness=pressure in ("witness80","witness180","witness52","witness70","witness96")
+    if pressure not in (False,True,"witness80","witness180","witness52","witness70","witness96"):raise ValueError("unknown bounded window")
+    if pressure in ("witness180","witness52","witness70","witness96"):
         start_offset=int(os.environ["WBD_W3_WITNESS_OFFSET"])
-        assert start_offset in (40,60,80,105,130)
+        assert start_offset in ((38,48,56) if pressure=="witness96" else (40,60,80,105,130))
         window=(start_offset,start_offset+12)
     else:window=(4,16) if witness else (2,10)
-    if pressure and ((seconds,rate)!=((180 if pressure=="witness180" else 70 if pressure=="witness70" else 52 if pressure=="witness52" else 18,80) if witness else (12,100)) or send==receive or long_tcp):
+    if pressure and ((seconds,rate)!=((96 if pressure=="witness96" else 180 if pressure=="witness180" else 70 if pressure=="witness70" else 52 if pressure=="witness52" else 18,80) if witness else (12,100)) or send==receive or long_tcp):
         raise ValueError("not the exact scoped short pressure flow")
     drain_seconds=120 if long_tcp else DRAIN_SECONDS
     if paced_up100 and not paired_cpu100 and (not long_tcp or rate!=100 or ((send,receive)!=(True,False) if windows else (send,receive)!=(False,True))):
@@ -31,7 +31,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     result["socket_rcvbuf"]=sock.getsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF)
     result["send_timeouts"]=0
     if pressure:result.update(pressure_window_s=list(window),pressure_tx_bytes=0,pressure_rx_bytes=0)
-    if pressure=="witness70" and send:result["accepted_tx_per_second"]=[0]*seconds
+    if pressure in ("witness70","witness96") and send:result["accepted_tx_per_second"]=[0]*seconds
     if paced_up100 and send:result.update(paced_app_target_mbps=rate,paced_app_accepted_window_bytes=0)
     result["drain_budget_s"]=drain_seconds
     result["last_rx_elapsed_s"]=None
@@ -72,7 +72,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                         accepted=time.monotonic()
                         pressure_due=pressure_next_due(pressure_due,n,rate,accepted)
                         if window[0]<=accepted-start<window[1]:result["pressure_tx_bytes"]+=n
-                        if pressure=="witness70" and 0<=accepted-start<seconds:result["accepted_tx_per_second"][int(accepted-start)]+=n
+                        if pressure in ("witness70","witness96") and 0<=accepted-start<seconds:result["accepted_tx_per_second"][int(accepted-start)]+=n
                     if paced_up100:
                         accepted=time.monotonic()
                         if accepted<deadline:result["paced_app_accepted_window_bytes"]+=n

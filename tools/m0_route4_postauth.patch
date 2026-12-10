@@ -1,0 +1,258 @@
+diff --git a/crates/wbd-engine/src/v4_windows_fec2_owner.rs b/crates/wbd-engine/src/v4_windows_fec2_owner.rs
+--- a/crates/wbd-engine/src/v4_windows_fec2_owner.rs
++++ b/crates/wbd-engine/src/v4_windows_fec2_owner.rs
+@@ -149,10 +149,14 @@
+         now,rx_storage,route4_origin,|pn,kind,plain,same_origin|{
+             unique_data_pn=Some(pn); // legacy per-record feedback only
+             if kind==2{unique_source_pn=Some(pn)}
+-            let observed=if same_origin{
+-                Some(match kind{
+-                    2=>match decoder.route4_source_frame(plain){
+-                        Some(frame)=>(1,crate::v4_rust_tcp::route4::inner(frame,frame.len())),
++            let mut source=None;
++            let observed=if same_origin{
++                Some(match kind{
++                    2=>match decoder.route4_source_frame(plain){
++                        Some((block,index,frame))=>{
++                            source=Some((block,index,frame));
++                            (1,crate::v4_rust_tcp::route4::inner(frame,frame.len()))
++                        },
+                         None=>(7,None),
+                     },
+                     3=>(6,None),
+@@ -160,6 +164,9 @@
+                 })
+             }else{None};
+             let decoded=decoder.accept_authenticated(scope,kind,plain,now);
++            if let Some((block,index,frame))=source{
++                crate::v4_rust_tcp::route4::post_fec(pn,block,index,frame,&decoded);
++            }
+             if let Some((class,inner))=observed{
+                 let recovered=decoded.as_ref().map_or(0,|frames|frames.iter().filter(|f|f.recovered).count());
+                 route4_meta=Some((class,pn,inner,recovered,decoded.is_err()));
+diff --git a/crates/wbd-engine/src/v4_fec2_live_rx.rs b/crates/wbd-engine/src/v4_fec2_live_rx.rs
+--- a/crates/wbd-engine/src/v4_fec2_live_rx.rs
++++ b/crates/wbd-engine/src/v4_fec2_live_rx.rs
+@@ -184,8 +184,8 @@
+         Ok((pn,deliveries))
+     }
+     #[cfg(target_os="windows")]
+-    pub(crate) fn route4_source_frame<'a>(&self,payload:&'a [u8])->Option<&'a [u8]>{
+-        fec_v2::parse_source(payload,self.budget).ok().map(|s|s.frame)
++    pub(crate) fn route4_source_frame<'a>(&self,payload:&'a [u8])->Option<(u64,u8,&'a [u8])>{
++        fec_v2::parse_source(payload,self.budget).ok().map(|s|(s.block_id,s.source_index,s.frame))
+     }
+     /// Only callable from the original worker AFTER its single moved
+     /// ReplayProtectedLaneRx has admitted AEAD and a unique PN. There is
+diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+--- a/crates/wbd-engine/src/v4_windows_native_runtime.rs
++++ b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+@@ -1683,6 +1683,7 @@
+                  Ok(frames)=>{
+                      let ready_at=opened_at.map(|_|Instant::now());
+                      for mut frame in frames{
++                         crate::v4_rust_tcp::route4::post_dispatch(&frame);
+                          let sample=opened_at.and_then(|_|sampled_udp(&frame.frame));
+                          let accepted=owned_tunnel_dns_reply(&mut frame.frame,tunnel_dns)?&&
+                              tcp_rx.deliver_owned(tun,frame.frame)?;
+diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+--- a/crates/wbd-engine/src/v4_windows_rust_tcp.rs
++++ b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+@@ -335,6 +335,11 @@
+     fn transfer(&mut self,q:&mut Inbox){
+         let n=self.middle.len().min(INGRESS_CAP.saturating_sub(q.middle.len()));
+         let lost=self.middle.len()-n;
++        if crate::v4_rust_tcp::route4::post_enabled(){
++            for (i,packet) in self.middle.iter().enumerate(){
++                crate::v4_rust_tcp::route4::post_prefix(packet,i<n);
++            }
++        }
+         q.dropped+=lost as u64;q.middle.extend(self.middle.drain(..n));self.middle.clear();
+         q.peak=q.peak.max(q.middle.len());
+         q.local.append(&mut self.local);
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -2420,7 +2420,16 @@
+         if ecn == IpEcn::CE {
+             self.stats.ce_received += 1;
+         }
+-        match self.state {
++        #[cfg(target_os="windows")]
++        let post={
++            use crate::v4_rust_tcp::route4;
++            if route4::post_enabled(){
++                route4::post_owner_seed(self.cfg.local_addr,self.cfg.remote_addr,
++                    seg.seq,seg.payload.len(),get_timestamp(&seg.options))
++                    .map(|seed|(seed,self.rcv_space(),self.stats.data_segs_in))
++            }else{None}
++        };
++        let response=match self.state {
+             State::Closed => self.handle_closed(seg),
+             State::Listen => Vec::new(), // pure passive open uses accept_syn
+             State::SynSent => self.handle_syn_sent(seg),
+@@ -2432,7 +2441,14 @@
+             | State::Closing
+             | State::LastAck
+             | State::TimeWait => self.handle_synchronized(seg),
+-        }
++        };
++        #[cfg(target_os="windows")]
++        if let Some((seed,before,data_in))=post{
++            crate::v4_rust_tcp::route4::post_owner_done(seed,before,self.rcv_space(),
++                self.stats.data_segs_in!=data_in,self.delack_deadline.is_some(),
++                self.sack_tail_due,self.sack_ack_pending,self.last_ack_sent);
++        }
++        response
+     }
+ 
+     /// The peer is still there. Only for a segment that passed the
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/route4.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+@@ -223,6 +223,8 @@
+     let Ok(mut l)=ledger().lock() else{return};
+     if l.dumped{return}
+     l.dumped=true;
++    #[cfg(target_os="windows")]
++    if role=="windows"{post_stop();}
+     if let Some(path)=binary_path(){
+         if witness(){
+             let stop=stamp();
+@@ -255,6 +257,136 @@
+         role,h,l.rows.len(),l.overflow,l.invalid,l.rows.iter().filter(|r|r.outcome==0).count(),l.fec_recovered,l.fec_decoder_rejects);
+ }
+ 
++
++// The experimental Windows-only receipts are not written until owner Stop.
++// No diagnostic key travels in the data path or changes packet ownership.
++#[cfg(target_os="windows")]
++mod post {
++    use super::*;
++    use std::net::SocketAddr;
++    use crate::v4_fec2_live_rx::{FirstDelivery,ReceiveError};
++    type PostKey=(u32,u16,u32,u32);
++    static OUT:OnceLock<Option<PathBuf>>=OnceLock::new();
++    static POST:OnceLock<Mutex<Store>>=OnceLock::new();
++    struct Store{rows:Vec<[u8;48]>,overflow:u64,invalid:u64}
++    pub(crate) struct Seed{key:PostKey,us:u64}
++
++    fn path()->Option<&'static PathBuf>{
++        OUT.get_or_init(||std::env::var_os("WBD_M0_ROUTE4_POST_BIN").map(PathBuf::from)
++            .filter(|_|witness()&&window_path().is_some())).as_ref()
++    }
++    pub(crate) fn post_enabled()->bool{path().is_some()}
++    fn slot()->&'static Mutex<Store>{
++        POST.get_or_init(||Mutex::new(Store{rows:Vec::with_capacity(PRESSURE_CAP),overflow:0,invalid:0}))
++    }
++    fn malformed(){if let Ok(mut s)=slot().lock(){s.invalid+=1;}}
++    fn now()->Option<u64>{
++        if !post_enabled(){return None}
++        let us=stamp();
++        active_at(us).then_some(us)
++    }
++    fn k(ip:&[u8])->Option<PostKey>{
++        let (seq,n)=inner(ip,ip.len())?;
++        let (v,e)=timestamps(&ip[20..])?;
++        Some((seq,n as u16,v,e))
++    }
++    fn eligible(ip:&[u8])->Option<PostKey>{
++        let _=inner(ip,ip.len())?;
++        let key=k(ip);
++        if key.is_none(){malformed();}
++        key
++    }
++    fn record(stage:u8,code:u8,index:u8,pending:u8,key:PostKey,ack:u32,us:u64,a:u64,b:u64){
++        let Ok(mut s)=slot().lock()else{return};
++        if s.rows.len()==PRESSURE_CAP{s.overflow+=1;return}
++        let mut row=[0u8;48];
++        row[0]=stage;row[1]=code;row[2]=index;row[3]=pending;
++        row[4..6].copy_from_slice(&key.1.to_le_bytes());
++        row[8..12].copy_from_slice(&key.0.to_le_bytes());
++        row[12..16].copy_from_slice(&key.2.to_le_bytes());
++        row[16..20].copy_from_slice(&key.3.to_le_bytes());
++        row[20..24].copy_from_slice(&ack.to_le_bytes());
++        row[24..32].copy_from_slice(&us.to_le_bytes());
++        row[32..40].copy_from_slice(&a.to_le_bytes());
++        row[40..48].copy_from_slice(&b.to_le_bytes());
++        s.rows.push(row);
++    }
++    pub(crate) fn post_fec(pn:u64,block:u64,index:u8,ip:&[u8],result:&Result<Vec<FirstDelivery>,ReceiveError>){
++        let Some(us)=now()else{return};
++        let Some(key)=eligible(ip)else{return};
++        let code=match result{
++            Ok(v)=>{
++                let mut direct=0;
++                let mut recovered=0;
++                let mut mismatch=false;
++                for out in v.iter().filter(|o|o.block_id==block&&o.index==index){
++                    if k(&out.frame)!=Some(key){mismatch=true;}
++                    else if out.recovered{recovered+=1;}else{direct+=1;}
++                }
++                if mismatch||direct+recovered>1{5}
++                else if direct==1{1}
++                else if recovered==1{4}
++                else if v.is_empty(){2}
++                else{3}
++            },
++            Err(e)=>match e{
++                ReceiveError::Authorization=>11,ReceiveError::Stopped=>12,
++                ReceiveError::Invalid=>13,ReceiveError::Capacity=>14,
++                ReceiveError::ReplayOrAuthentication=>15,ReceiveError::ConflictingBlock=>16,
++                ReceiveError::Codec=>17,
++            },
++        };
++        record(1,code,index,0,key,0,us,pn,block);
++    }
++    pub(crate) fn post_dispatch(frame:&FirstDelivery){
++        let Some(us)=now()else{return};
++        if let Some(key)=eligible(&frame.frame){
++            record(2,u8::from(frame.recovered),frame.index,0,key,0,us,0,frame.block_id);
++        }
++    }
++    pub(crate) fn post_prefix(ip:&[u8],copied:bool){
++        let Some(us)=now()else{return};
++        if let Some(key)=eligible(ip){record(3,u8::from(copied),0,0,key,0,us,0,0);}
++    }
++    pub(crate) fn post_owner_seed(local:Option<SocketAddr>,remote:Option<SocketAddr>,
++        seq:u32,n:usize,ts:Option<(u32,u32)>)->Option<Seed>{
++        if n==0||local!=Some(SocketAddr::from((INNER_TO,54393)))||
++            remote!=Some(SocketAddr::from((INNER_FROM,5402))){return None}
++        let us=now()?;
++        let Some((v,e))=ts else{malformed();return None};
++        let Ok(length)=u16::try_from(n) else{malformed();return None};
++        Some(Seed{key:(seq,length,v,e),us})
++    }
++    pub(crate) fn post_owner_done(seed:Seed,before:Option<(u32,u32)>,after:Option<(u32,u32)>,
++        process_data:bool,delack:bool,sack_tail:bool,pending:u8,last_ack:Option<u32>){
++        let end=stamp();
++        let code=u8::from(process_data)|u8::from(delack)<<1|u8::from(sack_tail)<<2
++            |u8::from(last_ack.is_some())<<3|u8::from(before.is_some())<<4|u8::from(after.is_some())<<5;
++        let n0=before.map_or(0,|x|x.0);
++        let n1=after.map_or(0,|x|x.0);
++        record(4,code,0,pending,seed.key,last_ack.unwrap_or(0),seed.us,
++            u64::from(n0)|(u64::from(n1)<<32),end);
++    }
++    fn write(path:&PathBuf,s:&Store)->std::io::Result<()>{
++        let mut f=BufWriter::new(std::fs::File::create(path)?);
++        f.write_all(b"R4A1")?;
++        f.write_all(&(s.rows.len() as u32).to_le_bytes())?;
++        for row in &s.rows{f.write_all(row)?}
++        f.flush()
++    }
++    pub(super) fn post_stop(){
++        let Some(path)=path()else{return};
++        let Ok(s)=slot().lock()else{return};
++        let written=write(path,&s).is_ok();
++        eprintln!("WBD_ROUTE4_POST_STORE rows={} cap={} overflow={} invalid={} written={} row_width=48",
++            s.rows.len(),PRESSURE_CAP,s.overflow,s.invalid,u8::from(written));
++    }
++}
++#[cfg(target_os="windows")]
++pub(crate) use post::{post_dispatch,post_enabled,post_fec,post_owner_done,post_owner_seed,post_prefix};
++#[cfg(target_os="windows")]
++use post::post_stop;
++
+ #[cfg(test)]
+ mod tests{
+     use super::*;
