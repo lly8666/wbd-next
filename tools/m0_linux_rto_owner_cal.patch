@@ -63,7 +63,7 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/mod.rs b/crates/wbd-engine/src/v4
 diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
 --- a/crates/wbd-engine/src/v4_embedded_go.rs
 +++ b/crates/wbd-engine/src/v4_embedded_go.rs
-@@ -6670,6 +6670,87 @@
+@@ -6670,6 +6670,99 @@
          if !self.copied{self.edt=None;self.edt_group_pos=0;}
      }
  }
@@ -90,6 +90,16 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
 +    let s=source.octets();let d=peer.octets();
 +    let outer=Ipv4Tuple{src_ip:&s,dst_ip:&d,src_port:443,dst_port:41031};
 +    let presentation=Presentation{ack32:1,advertised_window:65535,ip_id:1,persona:PacketPersona::Legacy};
++    let carrier=ScopedRawIpv4Tx::open(path,ifindex,1).expect("real isolated normal L4 AF_XDP COPY");
++    let all_credit=||{
++        let end=Instant::now()+Duration::from_secs(3);
++        loop{
++            if carrier.xsk_owner_credit().expect("not raw fallback").0==16{return}
++            assert!(Instant::now()<end,"real L4 descriptors and UMEM did not all return");
++            std::thread::yield_now();
++        }
++    };
++    assert_eq!(carrier.xsk_owner_credit().expect("not raw fallback").0,16);
 +    for accepted_retry in [true,false]{
 +        let (prior,retry)=m0_owned_retry_pair();
 +        let rto_object=retry.as_ptr();
@@ -127,8 +137,6 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
 +        let tag=copied_origin.expect("real RTO object must cross original wrapping and M1");
 +        assert_eq!(origins[actual],tag);
 +        assert_ne!(origins[old],tag);
-+        let carrier=ScopedRawIpv4Tx::open(path,ifindex,1).expect("real isolated normal L4 AF_XDP COPY");
-+        assert_eq!(carrier.xsk_owner_credit().expect("not raw fallback").0,16);
 +        let report=carrier.send_fec_multimsg_at(1,&records,outer,&[presentation;17],None);
 +        let prefix=report.outcome.accepted_prefix;
 +        assert_eq!(prefix,16,"real ring report: {:?}",report.outcome);
@@ -142,16 +150,20 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
 +        }
 +        if accepted_retry{assert_eq!(credited,vec![RecordPn(115)]);}
 +        else{assert!(credited.is_empty(),"unsent actual retry or old copy got credit");}
-+        assert_eq!(carrier.stop_until(Instant::now()+Duration::from_secs(3)),
-+            wbd_platform::r1::StopResult::Drained);
++        // Full real credit requires both the descriptor consumer and CQ ownership.
++        // Keep this same scoped socket alive for the second independent phase.
++        all_credit();
 +        println!("M0_RTO_COPY_CAL actual_timer=1 same_inner_tuple=1 same_head_timestamp=1 real_prefix={prefix} submitted=17 old_credit=0 retry_index={actual} credited={} drained=1",credited.len());
 +    }
++    assert_eq!(carrier.stop_until(Instant::now()+Duration::from_secs(3)),
++        wbd_platform::r1::StopResult::Drained);
++    drop(carrier);
 +}
 +
  #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
  #[test]
  fn native_m4_clock_only_counts_actual_copied_prefix(){
-@@ -9218,7 +9299,7 @@
+@@ -9218,7 +9311,7 @@
                                  if native_round_robin&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
                                  jumbo_queue.push_back(tcp_out.pop_front().unwrap());continue
                              }
