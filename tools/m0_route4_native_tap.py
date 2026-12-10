@@ -71,11 +71,33 @@ def write_union(path,tables,raw_start,lo,hi):
                 return min(stamps),max(stamps)
             stream.write(UNION.pack(*k,flags,len(a),len(b),*span(a),*span(b)))
 
-def collect(dst,out,witness=False):
+def wait_at(target,wall,mono):
+    deadline=mono+target-wall
+    while True:
+        remain=deadline-time.monotonic_ns()
+        if remain<=0:break
+        time.sleep(min(remain/1e9,.25))
+    assert abs(time.time_ns()-target)<100_000_000,"capture clock did not stay aligned"
+
+def collect(dst,out,mode=""):
+    witness=mode in ("witness80","witness180")
+    timed=mode=="witness180"
+    timed_plan=None
     assert ipaddress.IPv4Address(dst).is_private and not ipaddress.IPv4Address(dst).is_loopback
     packages=subprocess.check_output(["dpkg-query","-W","-f=${binary:Package}\\t${Version}\\n","tcpdump","libpcap0.8t64"],text=True,timeout=5)
     assert sorted(x.replace(":amd64","") for x in packages.splitlines())==sorted(PIN_PACKAGE.splitlines()),packages
     assert Path("/usr/bin/tcpdump").is_file()
+    if timed:
+        print(json.dumps({"status":"READY","capture":"armed only on the owned schedule","cap":CAP,"snap":54}),flush=True)
+        assert select.select([0],[],[],55)[0],"no owned timed arm"
+        tag,token,a,b=sys.stdin.readline().split()
+        assert tag=="M0RTO1" and re.fullmatch(r"[0-9]+:[1-5]",token)
+        a,b=int(a)*1000,int(b)*1000
+        assert 13_000_000_000<=b-a<=17_500_000_000
+        arm_wall=time.time_ns();arm_mono=time.monotonic_ns()
+        assert 500_000_000<=a-arm_wall<=145_000_000_000
+        timed_plan=[token,a,b,arm_wall]
+        wait_at(a,arm_wall,arm_mono)
     # IPv4 min 20 and TCP min 20 guarantee snapshot cannot include payload.
     filt=f"ip and src host 10.248.82.2 and dst host {dst} and tcp src port 443 and tcp dst port 41031 and (ip[0] & 15 >= 5) and (tcp[12] & 240 >= 80)"
     with tempfile.TemporaryDirectory(prefix="m0-own-header-pressure-") as folder:
@@ -93,10 +115,16 @@ def collect(dst,out,witness=False):
                 assert time.monotonic()<ready and all(p.poll() is None for p,log in ps),[log.read_text(errors="replace") for p,log in ps]
                 time.sleep(.05)
             start=time.time_ns();begin=time.monotonic_ns()
-            print(json.dumps({"status":"READY","capture":"pinned libpcap","cap":CAP,"snap":54,"kernel":os.uname().release}),flush=True)
-            if not select.select([0],[],[],65 if witness else 50)[0] or sys.stdin.buffer.readline().strip()!=b"stop":
-                raise RuntimeError("no authorized owned pressure Stop")
-            stop=time.time_ns();time.sleep(.65)
+            if timed:
+                assert start<a+1_000_000_000,"both tap sockets not listening close to the plan"
+                print(json.dumps({"status":"TIMED_LISTENING","token":token,"guest_ns":start}),flush=True)
+                wait_at(b,arm_wall,arm_mono)
+            else:
+                print(json.dumps({"status":"READY","capture":"pinned libpcap","cap":CAP,"snap":54,"kernel":os.uname().release}),flush=True)
+                if not select.select([0],[],[],65 if witness else 50)[0] or sys.stdin.buffer.readline().strip()!=b"stop":
+                    raise RuntimeError("no authorized owned pressure Stop")
+            stop=time.time_ns()
+            if not timed:time.sleep(.65)
             deadline=time.monotonic()+7;stats=[]
             for p,log in ps:
                 assert p.poll() is None,"capture exhausted or exited before Stop"
@@ -127,6 +155,7 @@ def collect(dst,out,witness=False):
                 if p.poll() is None:p.kill();p.wait(3)
     print(json.dumps({"status":("ROUTE_TWO_TAP_WITNESS" if witness else "ROUTE_TWO_TAP_POSITIVE") if ok else "ROUTE_TWO_TAP_INCOMPLETE",
        **({"clock_ns":[start,lo,hi,stop],"union_row_width":UNION.size} if witness else {}),
+       **({"timed_plan":timed_plan} if timed else {}),
       "scope":"one owned 80M GE20 short witness, header snap54" if witness else "12s owned 100M GE0 pressure only, header snap54","kernel":os.uname().release,
       "tuple":["10.248.82.2",443,dst,41031],"pkttypes":[0,4],"pcap_stats":stats,
       "packets_and_drops":[[x,z] for x,y,z in stats],"data_rows":[n0-ack0,n1-ack1],
@@ -135,5 +164,5 @@ def collect(dst,out,witness=False):
     return 0 if ok else 2
 
 if __name__=="__main__":
-    assert sys.argv[3:] in ([],["witness80"])
-    sys.exit(collect(sys.argv[1],sys.argv[2],bool(sys.argv[3:])))
+    assert sys.argv[3:] in ([],["witness80"],["witness180"])
+    sys.exit(collect(sys.argv[1],sys.argv[2],sys.argv[3] if len(sys.argv)==4 else ""))

@@ -185,7 +185,14 @@ GE0_ROUTE4=os.environ.get("WBD_W3_GE0_ROUTE4")=="1"
 GE0_ROUTE4_FIXED=os.environ.get("WBD_W3_GE0_ROUTE4_FIXED")=="1"
 GE0_ROUTE4_PRESSURE=os.environ.get("WBD_W3_GE0_ROUTE4_PRESSURE")=="1"
 WITNESS80=os.environ.get("WBD_W3_GE20_RTO80")=="1"
-ROUTE4_PACER="witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
+WITNESS_LONG=os.environ.get("WBD_W3_GE20_RTO180")=="1"
+WITNESS_SLOT=int(os.environ["WBD_W3_WITNESS_SLOT"]) if WITNESS_LONG else 0
+if WITNESS_LONG:
+    assert 1<=WITNESS_SLOT<=5
+    WITNESS_OFFSET=(40,60,80,105,130)[WITNESS_SLOT-1]
+    WITNESS_TOKEN=f'{os.environ["GITHUB_RUN_ID"]}:{WITNESS_SLOT}'
+    os.environ["WBD_W3_WITNESS_OFFSET"]=str(WITNESS_OFFSET)
+ROUTE4_PACER="witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
 ROUTE4_CLIENT,ROUTE4_ORIGIN=("10.66.0.2",54393),("192.0.2.2",5402)
 SHORT_GE0=GE0_LEAF_CALIBRATION or GE0_ROUTE_TAPS
 UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
@@ -197,7 +204,7 @@ if DOWN_HEAD_TCP300:
     from m0_down_head_fixture import app_locator,wall_anchor as down_wall_anchor,trace_report as down_head_report
     DOWN_CLIENT,DOWN_ORIGIN=app_locator(DOWN_HEAD_PORT)
 UP100_MBPS=100
-CALIBRATION_SECONDS=18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
+CALIBRATION_SECONDS=180 if WITNESS_LONG else 18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
 CALIBRATION_MBPS=80 if WITNESS80 else 100 if GE0_ROUTE4_PRESSURE else 2
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
@@ -475,6 +482,9 @@ def guest():
         if GE0_ROUTE4_PRESSURE:os.environ["WBD_M0_ROUTE4_BIN"]=str(b.OUT/"case-0/route4-endpoint.bin")
     if WITNESS80:
         os.environ["WBD_M0_ROUTE4_WITNESS80"]="1"
+        if WITNESS_LONG:
+            os.environ["WBD_M0_ROUTE4_WINDOW"]=str(b.OUT/"case-0/route4-capture-plan.txt")
+            os.environ["WBD_M0_ROUTE4_WINDOW_ID"]=WITNESS_TOKEN
         product_cpu=b.product_cpu
         def cpu_with_guest_clock():
             value=product_cpu()
@@ -606,10 +616,26 @@ def guest():
         return result
     class BatchHandler(b.Handler):
         def do_POST(self):
-            if self.path!="/drain":
+            if self.path not in (("/drain","/witness80-arm") if WITNESS_LONG else ("/drain",)):
                 return super().do_POST()
             if self.client_address[0]!=b.peer["tail_ip"] or self.headers.get("X-H2228-Token")!=b.relay["control_token"]:
                 self.send_error(403);return
+            if self.path=="/witness80-arm":
+                try:
+                    n=int(self.headers["Content-Length"])
+                    assert 1<=n<=200
+                    p=json.loads(self.rfile.read(n))
+                    assert set(p)=={"token","lo_us","hi_us"} and p["token"]==WITNESS_TOKEN
+                    a,bound=p["lo_us"],p["hi_us"];now=time.time_ns()//1000
+                    assert type(a)==type(bound)==int and 10_000_000<=a-now<=145_000_000 and bound-a==16_000_000
+                    plan=b.OUT/"case-0/route4-capture-plan.txt"
+                    assert b.folder==plan.parent and not plan.exists()
+                    tmp=plan.with_suffix(".tmp")
+                    tmp.write_text(f"M0RTO1 {WITNESS_TOKEN} {a} {bound}\n",encoding="ascii");tmp.replace(plan)
+                    raw=json.dumps({**p,"guest_arm_us":now}).encode()
+                    self.send_response(200);self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
+                except (AssertionError,KeyError,ValueError,OSError):self.send_error(400)
+                return
             # Await the actual origin exchange receipt while both product
             # owners and the measured network impairment are still alive.
             # Missing or non-EOF receipts remain INCOMPLETE in evaluate().
@@ -638,7 +664,7 @@ def guest():
 def dial(host,local,source_port=0):
     s=socket.socket();s.settimeout(35);s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864);s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
     s.bind((local,source_port));s.connect((host,PORT));return s
-def long_flow(host,local,rate,direction,n,source_port=0):
+def long_flow(host,local,rate,direction,n,source_port=0,on_start=None):
     sockets=[dial(host,local,source_port) for _ in range(n)]
     try:
         observed=None
@@ -650,7 +676,7 @@ def long_flow(host,local,rate,direction,n,source_port=0):
         def run(i):
             with sockets[i] as s:
                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
-                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED,pressure=ROUTE4_PACER)
+                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED,pressure=ROUTE4_PACER,on_window_start=on_start)
         with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
         result=summarize(rows,SECONDS)
         if SHORT_GE0:result["rx_mbps"]=None
@@ -1379,6 +1405,7 @@ def windows():
         assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
     if GE0_LEAF_CALIBRATION:assert GE0_JITTER_CONTROL
     if GE0_ROUTE4:assert GE0_ROUTE_TAPS
+    if WITNESS_LONG:assert WITNESS80
     if WITNESS80:assert GE0_ROUTE4_PRESSURE and WEAK_MATRIX and INTERNET_DAMAGE and WEAK_LOSS==20 and WEAK_JITTER==20
     if GE0_ROUTE4_PRESSURE:assert GE0_ROUTE4_FIXED
     if GE0_ROUTE4_FIXED:assert GE0_ROUTE4
@@ -1511,6 +1538,7 @@ def windows():
         "WBD_W3_GE0_ROUTE4_FIXED="+("1" if GE0_ROUTE4_FIXED else "0"),
         "WBD_W3_GE0_ROUTE4_PRESSURE="+("1" if GE0_ROUTE4_PRESSURE else "0"),
         "WBD_W3_GE20_RTO80="+("1" if WITNESS80 else "0"),
+        "WBD_W3_GE20_RTO180="+("1" if WITNESS_LONG else "0"),"WBD_W3_WITNESS_SLOT="+str(WITNESS_SLOT),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
         "WBD_W3_DOWN_HEAD_TCP300="+("1" if DOWN_HEAD_TCP300 else "0"),
@@ -1590,6 +1618,9 @@ def windows():
                         env["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
                         if GE0_ROUTE4_PRESSURE:env["WBD_M0_ROUTE4_BIN"]=str(d/"route4-endpoint.bin")
                         if WITNESS80:env["WBD_M0_ROUTE4_WITNESS80"]="1"
+                        if WITNESS_LONG:
+                            env["WBD_M0_ROUTE4_WINDOW"]=str(d/"route4-capture-plan.txt")
+                            env["WBD_M0_ROUTE4_WINDOW_ID"]=WITNESS_TOKEN
                     if INNER_STALL:
                         assert identity["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"]
                         env["WBD_M0_INNER_STALL_TRACE"]="1"
@@ -1742,7 +1773,7 @@ def windows():
                         leaf_report=d/("route-taps.jsonl" if GE0_ROUTE_TAPS else "leaf-calibration.jsonl")
                         with leaf_report.open("wb") as recept:
                             leaf_observer=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
-                                h.wpath(root/"tools"/module),argument]+([h.wpath(d/"route4-router.bin")]+(["witness80"] if WITNESS80 else []) if GE0_ROUTE4_PRESSURE else ["route4-fixed" if GE0_ROUTE4_FIXED else "route4"] if GE0_ROUTE4 else []),
+                                h.wpath(root/"tools"/module),argument]+([h.wpath(d/"route4-router.bin")]+(["witness180"] if WITNESS_LONG else ["witness80"] if WITNESS80 else []) if GE0_ROUTE4_PRESSURE else ["route4-fixed" if GE0_ROUTE4_FIXED else "route4"] if GE0_ROUTE4 else []),
                                 stdin=subprocess.PIPE,stdout=recept,stderr=subprocess.DEVNULL)
                         end=time.monotonic()+12
                         while time.monotonic()<end:
@@ -1909,10 +1940,48 @@ def windows():
                                 w1=time.time_ns();t1=time.monotonic_ns()
                                 assert 0<=w1-w0 and abs((w1-w0)-(t1-t0))<=10_000_000
                                 return [g-w1,g-w0]
-                            row["witness_clock_offsets"]=[clock_edge()]
                         assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])
-                        row["business"]={"long":long_flow(TUNNEL,local,CALIBRATION_MBPS,"down",1,ROUTE4_CLIENT[1])}
-                        if WITNESS80:row["witness_clock_offsets"].append(clock_edge())
+                        worker=[]
+                        if WITNESS_LONG:
+                            row["witness_app_window_s"]=[WITNESS_OFFSET,WITNESS_OFFSET+12]
+                            def start_plan(app_start):
+                                m=time.monotonic_ns();w=time.time_ns()
+                                app_us=(w-(m-round(app_start*1e9)))//1000
+                                def plan():
+                                    try:
+                                        offset=clock_edge()
+                                        assert 0<=offset[1]-offset[0]<=250_000_000
+                                        delta=sum(offset)//2000
+                                        t=app_us+(WITNESS_OFFSET-2)*1_000_000
+                                        win_plan=[t,t+16_000_000]
+                                        guest_plan=[v+delta for v in win_plan]
+                                        b={"token":WITNESS_TOKEN,"lo_us":guest_plan[0],"hi_us":guest_plan[1]}
+                                        got=h.control("server","/witness80-arm",b)
+                                        assert all(got[k]==v for k,v in b.items())
+                                        p=d/"route4-capture-plan.txt"
+                                        tmp=p.with_suffix(".tmp")
+                                        tmp.write_text(f"M0RTO1 {WITNESS_TOKEN} {win_plan[0]} {win_plan[1]}\n",encoding="ascii");tmp.replace(p)
+                                        leaf_observer.stdin.write(f"M0RTO1 {WITNESS_TOKEN} {guest_plan[0]} {guest_plan[1]}\n".encode("ascii"))
+                                        leaf_observer.stdin.flush()
+                                        row["witness_plan"]={"token":WITNESS_TOKEN,"win_us":win_plan,"guest_us":guest_plan,
+                                                             "app_anchor_us":app_us,"guest_arm_us":got["guest_arm_us"],"plan_offset_ns":offset}
+                                        def wait_app(delta_s):
+                                            n=app_start+delta_s-time.monotonic()
+                                            if n>0:time.sleep(n)
+                                        wait_app(WITNESS_OFFSET-3.5)
+                                        before=clock_edge()
+                                        wait_app(WITNESS_OFFSET+15.0)
+                                        row["witness_clock_offsets"]=[before,clock_edge()]
+                                    except Exception as e:row["witness_plan_error"]=repr(e)
+                                t=threading.Thread(target=plan,name="owned-route4-planner",daemon=True)
+                                worker.append(t);t.start()
+                        elif WITNESS80:row["witness_clock_offsets"]=[clock_edge()]
+                        row["business"]={"long":long_flow(TUNNEL,local,CALIBRATION_MBPS,"down",1,ROUTE4_CLIENT[1],start_plan if WITNESS_LONG else None)}
+                        if WITNESS_LONG:
+                            assert len(worker)==1
+                            worker[0].join(3)
+                            if worker[0].is_alive():row["witness_plan_error"]="planner had no final clock receipt"
+                        elif WITNESS80:row["witness_clock_offsets"].append(clock_edge())
                     else:row["business"]={"long":long_flow(TUNNEL,local,UP100_MBPS if UP100_TCP300 else CALIBRATION_MBPS if SHORT_GE0 else 0,row["direction"],1)}
                 elif SCENE in LONG:
                     row["business"]={"long":long_flow(DIRECT,local,*LONG[SCENE])}
@@ -1994,7 +2063,7 @@ def windows():
                     except Exception as exc:row["witness_tail_error"]=repr(exc)
                 if leaf_observer is not None:
                     try:
-                        leaf_observer.communicate(b"stop\n" if leaf_ready and "business" in row else b"abort\n",timeout=32)
+                        leaf_observer.communicate(None if WITNESS_LONG else b"stop\n" if leaf_ready and "business" in row else b"abort\n",timeout=32)
                         rows_leaf=[json.loads(t) for t in leaf_report.read_text().splitlines()]
                         row["leaf_monitor"]=rows_leaf[-1] if rows_leaf else {"status":"NOT_RUN_NO_RECEIPT","cleanup":False}
                         if GE0_ROUTE_TAPS and leaf_observer.returncode!=0:row["leaf_observer_rc"]=leaf_observer.returncode
@@ -2337,7 +2406,7 @@ def windows():
                                     row["calibration_app_mbps"]=rx["received"]*8/CALIBRATION_SECONDS/1e6
                                     if WITNESS80:
                                         from m0_route4_fixture import witness80_report
-                                        assert tx["pressure_window_s"]==rx["pressure_window_s"]==[4,16]
+                                        assert tx["pressure_window_s"]==rx["pressure_window_s"]==row.get("witness_app_window_s",[4,16])
                                         row["witness_app_mbps"]={k:v*8/12e6 for k,v in (("offered",tx["pressure_tx_bytes"]),("delivered",rx["pressure_rx_bytes"]))}
                                         row["route4_witness80"]=witness80_report(s,raw,row["leaf_monitor"],d/"route4-router.bin",
                                             d/"route4-endpoint.bin",h.SERVER/("case-"+str(i))/"route4-endpoint.bin",row,tx,rx)

@@ -28,7 +28,8 @@ def rev(x):return git("rev-parse",x).decode().strip()
 def unlocks(fixture):
     assert os.environ["GITHUB_ACTIONS"]=="true"
     assert re.fullmatch("[0-9a-f]{40}",fixture)
-    patch="tools/m0_route4_witness80.patch" if is_witness(fixture) else PATCH
+    msg=git("show","-s","--format=%B",fixture)
+    patch="tools/m0_route4_witness180.patch" if b"[m0-ge20-rto180-five]" in msg else "tools/m0_route4_witness80.patch" if b"[m0-ge20-rto80]" in msg else PATCH
     raw=git("show",fixture+":"+patch)
     return raw,hashlib.sha256(raw).hexdigest()
 def export_env(values):
@@ -230,7 +231,12 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
         assert "loss-gemodel" in qd["options"] and qd["backlog"]==qd["qlen"]==0
         assert 16<=row["netem_observed_drop_pct"][dev]<=24
     assert row["peer_drain"]["receipt_present"],"not a real application drain"
-    assert tx["pressure_window_s"]==rx["pressure_window_s"]==[4,16] and tx["window_seconds"]==rx["window_seconds"]==18
+    duration=tx["window_seconds"]
+    timed=duration==180
+    window=row.get("witness_app_window_s",[4,16])
+    assert duration==rx["window_seconds"] and duration in (18,180)
+    assert tx["pressure_window_s"]==rx["pressure_window_s"]==window
+    assert (window[0] in (40,60,80,105,130) and window[1]-window[0]==12) if timed else window==[4,16]
     anchors=row["witness_clock_offsets"]
     assert len(anchors)==2 and all(0<=z-a<=250_000_000 for a,z in anchors)
     # Measured control round-trip bounds plus the fixture clock-tolerance pads,
@@ -248,32 +254,57 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
         for count,x,y in ((a,p0,p1),(b,q0,q1)):
             assert (count and 0<=x<=y<(1<<32)-1) or (not count and x==y==(1<<32)-1)
         tap[s,n]=(flag,a,b,p0+c0//1000,q0+c0//1000)
-    clocks={};out={}
+    clocks={};out={};actual_windows={};rto_counts={}
+    if timed:
+        plan=row["witness_plan"]
+        token=plan["token"]
+        assert "witness_plan_error" not in row and re.fullmatch(r"[0-9]+:[1-5]",token)
+        assert abs(plan["app_anchor_us"]-rx["witness_clock_ns"][1]//1000)<=20_000
+        assert plan["win_us"]==[plan["app_anchor_us"]+(window[0]-2)*1_000_000,plan["app_anchor_us"]+(window[1]+2)*1_000_000]
+        assert leaf["timed_plan"][:3]==[token,*[v*1000 for v in plan["guest_us"]]]
+        assert c0>=plan["guest_us"][0]*1000 and abs(c3-plan["guest_us"][1]*1000)<100_000_000
     for role,log,p in (("windows",win_log,win),("linux",linux_log,linux)):
         [m]=re.findall(rf"^WBD_ROUTE4_WITNESS_CLOCK role={role} start_us=(\d+) stop_us=(\d+) wall_error_us=(\d+) emissions=(\d+)$",log,re.M)
         begin,end,err,em=map(int,m)
         assert 0<=err<=50_000 and 0<begin<end and 0<=em<cap
         clocks[role]=(begin,end,max(10_000,err),em)
+        if timed:
+            pattern=rf"^WBD_ROUTE4_ACTIVE_WINDOW role={role} token={re.escape(token)} lo_us=(\d+) hi_us=(\d+) loaded_us=(\d+) rto_all=(\d+) rto_captured=(\d+)$"
+            [mark]=re.findall(pattern,log,re.M)
+            a,b,loaded,total,in_capture=map(int,mark)
+            assert [a,b]==plan["win_us" if role=="windows" else "guest_us"]
+            assert begin<=loaded<=a-300_000<a<b<end and b-a==16_000_000 and 0<=in_capture<=total
+            actual_windows[role]=(a,b,loaded)
+            rto_counts[role]={"actual_down_head_rto_total":total,"in_capture":in_capture,"outside_capture":total-in_capture}
         raw=p.read_bytes();n=int.from_bytes(raw[4:8],"little")
         assert raw[:4]==b"R4P2" and len(raw)==8+48*n and 0<n<cap
         assert log.splitlines().count(f"WBD_ROUTE4_NATIVE_STORE role={role} rows={n} limit={cap} row_width=48")==1
         [stop]=re.findall(rf"^WBD_ROUTE4_STOP role={role} host={re.escape(host)} retained={n} overflow=0 invalid=0 unresolved=0 fec_recovered=(\d+) fec_decoder_rejects=(\d+)$",log,re.M)
         rows=list(struct.iter_unpack("<QIIHHBB2xQQII",memoryview(raw)[8:]))
         assert all(begin<=x[7]<=x[8]<=end and x[3] for x in rows),"endpoint timestamp/outcome out of exact coverage"
+        if timed:
+            assert all(a<=x[7]<b and (role=="windows" or x[8]<b) for x in rows),"endpoint wrote outside planned recording"
         assert all((x[5]==1 and x[6]==1 and x[4] and x[0]) for x in rows) if role=="linux" else all(1<=x[5]<=8 and x[6]==0 for x in rows)
         out[role]=(rows,list(map(int,stop)))
     wb,we,wp,_=clocks["windows"];lb,le,lp,em=clocks["linux"]
     app_l=tx["witness_clock_ns"][1]//1000
     app_w=rx["witness_clock_ns"][1]//1000
-    lo=max((c1+999)//1000,wb+off_hi+wp,lb+lp,app_l+4_000_000,app_w+off_hi+4_000_000)
-    hi=min(c2//1000,we+off_lo-wp,le-lp,app_l+16_000_000,app_w+off_lo+16_000_000)
+    low,high=(v*1_000_000 for v in window)
+    lo=max((c1+999)//1000,wb+off_hi+wp,lb+lp,app_l+low,app_w+off_hi+low)
+    hi=min(c2//1000,we+off_lo-wp,le-lp,app_l+high,app_w+off_lo+high)
+    if timed:
+        w0,w1,_=actual_windows["windows"];l0,l1,_=actual_windows["linux"]
+        lo=max(lo,w0+off_hi+wp,l0+lp)
+        hi=min(hi,w1+off_lo-wp,l1-lp)
     assert hi-lo>=10_000_000,"no common guarded steady window"
     raw=linux.with_suffix(".emission.bin").read_bytes()
     assert raw[:4]==b"R4E1" and int.from_bytes(raw[4:8],"little")==em and len(raw)==8+24*em and 0<em<cap
     events=defaultdict(list);attempts=defaultdict(list)
     for z,n,why,v,e,t in struct.iter_unpack("<IHBxIIQ",memoryview(raw)[8:]):
         assert why in (1,2) and n and lb<=t<=le
+        if timed:assert l0<=t<l1
         (attempts if why==2 else events)[z,n,v,e].append(t)
+    if timed:assert sum(map(len,attempts.values()))==rto_counts["linux"]["in_capture"]
     wrows,wfec=out["windows"];lrows,lfec=out["linux"]
     lw=defaultdict(list);ww=defaultdict(list);mi=defaultdict(list)
     for p in lrows:
@@ -336,7 +367,9 @@ def witness80_report(win_log,linux_log,leaf,router,win,linux,row,tx,rx):
             "target_rto_observations":dict(counts),"first_original":"NOT_ATTRIBUTED",
             "authenticated_later_same_head_not_owner":True,"qualified_positive_source_records":len(available),
             "router_keys":len(tap),"witnesses":hits,"windows_recovered_outputs":wfec[0],
-            "windows_decoder_rejects":wfec[1]}
+            "windows_decoder_rejects":wfec[1],
+            **({"declared_app_window_s":window,"actual_arm_guest_us":actual_windows["linux"],
+                "actual_arm_windows_us":actual_windows["windows"],"rto_counts":rto_counts["linux"]} if timed else {})}
 
 if __name__=="__main__":
     {"prepare":prepare,"verify":verify}[sys.argv[1]]()

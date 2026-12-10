@@ -1,0 +1,690 @@
+diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+--- a/crates/wbd-engine/src/v4_windows_native_runtime.rs
++++ b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+@@ -1707,16 +1707,23 @@
+      tun:&mut WintunTx,counters:&Counters,
+      ack:&mut PresentationAck,seq:u32,wire:&[u8],
+      plain:&mut [u8;MAX_IPV4],fixed:bool,
+      tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
++     open_and_deliver_route4(cfg,lane,tun,counters,ack,seq,wire,plain,fixed,None,tunnel_dns,tcp_rx)
++ }
++ fn open_and_deliver_route4(cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
++     tun:&mut WintunTx,counters:&Counters,
++     ack:&mut PresentationAck,seq:u32,wire:&[u8],
++     plain:&mut [u8;MAX_IPV4],fixed:bool,route4_id:Option<usize>,
++     tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
+      if fixed{
+          #[cfg(feature="fec2_product_record")]
+          {
+              let opened_at=tcp_rx.trace_udp().then(Instant::now);
+              let delivered={
+                  let mut e=lock_owner(lane,counters,LockDirection::Rx)?;
+-                 fec2::open_symbol_frames_entry(&mut e,cfg.epoch,cfg.luid,
+-                     cfg.ifindex,seq,wire)
++                 fec2::open_symbol_frames_entry_route4(&mut e,cfg.epoch,cfg.luid,
++                     cfg.ifindex,seq,wire,route4_id)
+              };
+              return deliver_fixed_opened(tun,counters,ack,seq,wire.len(),delivered,tunnel_dns,tcp_rx,opened_at);
+          }
+          #[cfg(not(feature="fec2_product_record"))]
+@@ -1729,8 +1736,9 @@
+          opened
+      };
+      match opened {
+          Ok((used,1,_))=>{
++             crate::v4_rust_tcp::route4::win_done(route4_id,1,Some(&plain[..used]));
+              if owned_tunnel_dns_reply(&mut plain[..used],tunnel_dns)?&&
+                  tcp_rx.deliver(tun,&plain[..used])?{
+                  counters.rx_delivered.fetch_add(1,Ordering::Release);
+              }else{
+@@ -1739,17 +1747,19 @@
+              counters.ack.store(ack.verified(seq,wire.len()),Ordering::Release);
+              Ok(true)
+          },
+          Ok((_,2,_))=>{
++             crate::v4_rust_tcp::route4::win_done(route4_id,2,None);
+              counters.ack.store(ack.verified(seq,wire.len()),Ordering::Release);
+              Ok(true)
+          },
+          Err(INVALID)=>{
++             crate::v4_rust_tcp::route4::win_done(route4_id,4,None);
+              counters.rejected.fetch_add(1,Ordering::Relaxed);
+              Ok(false)
+          },
+-         Err(code)=>Err(code),
+-         _=>Err(BAD_STAGE),
++         Err(code)=>{crate::v4_rust_tcp::route4::win_done(route4_id,5,None);Err(code)},
++         _=>{crate::v4_rust_tcp::route4::win_done(route4_id,5,None);Err(BAD_STAGE)},
+      }
+  }
+  #[inline]
+  fn flush_tx_wake(tx_notify:&WakeEvent,counters:&Counters) {
+@@ -1979,9 +1989,11 @@
+                  }
+                  continue
+                }
+              }
++              let route4_id=if crate::v4_rust_tcp::route4::mode_matches(fixed){crate::v4_rust_tcp::route4::win_pre(packet)}else{None};
+               let Ok(sealed)=parse_data_packet_fast(packet,trusted)else{
++                 crate::v4_rust_tcp::route4::win_done(route4_id,3,None);
+                  counters.rejected.fetch_add(1,Ordering::Relaxed);continue
+              };
+              #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
+              if batch_open{
+@@ -2018,10 +2030,10 @@
+                      }
+                  }
+                  continue
+              }
+-             let verified=match open_and_deliver(&cfg,&lane,&mut tun,
+-                 &counters,&mut ack,sealed.seq32,sealed.ciphertext,&mut plain,fixed,
++             let verified=match open_and_deliver_route4(&cfg,&lane,&mut tun,
++                 &counters,&mut ack,sealed.seq32,sealed.ciphertext,&mut plain,fixed,route4_id,
+                  tunnel_dns.as_ref(),&mut tcp_rx){
+                  Ok(v)=>v,Err(code)=>return Err(code)
+              };
+              if verified{
+diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+--- a/crates/wbd-engine/src/v4_windows_rust_tcp.rs
++++ b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+@@ -290,8 +290,9 @@
+     }
+ }
+ impl Drop for NormalTcp{
+     fn drop(&mut self){
++        crate::v4_rust_tcp::route4::finish("windows");
+         let guard;
+         let q=if let Some(q)=self.direct_inbox.as_ref(){q}else{guard=self.inbox.lock().unwrap();&*guard};
+         if self.direct_inbox.is_some(){eprintln!("WBD_M0_ARCH_WIN_DIRECT_STOP peak={} full={} pending={}",q.peak,q.dropped,q.middle.len());}
+         eprintln!("WBD_WIN_RUST_TCP_STOP generation={} local_attempts={} middle_attempts={} middle_copied={} ingress_full={} parse_errors={} local_peak={} tunnel_peak={} pending_local={} pending_tunnel={} pending_middle={}",
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/mod.rs b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/mod.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/mod.rs
+@@ -2,8 +2,10 @@
+ #![allow(dead_code)]
+ mod pktkit;
+ mod ipv4;
+ mod flow;
++#[allow(dead_code)]
++pub(crate) mod route4;
+ pub(crate) mod client_owner;
+ #[cfg(target_os="windows")]
+ pub(crate) mod monitor;
+ #[cfg(target_os="windows")]
+diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
+--- a/crates/wbd-engine/src/v4_embedded_go.rs
++++ b/crates/wbd-engine/src/v4_embedded_go.rs
+@@ -4623,8 +4623,9 @@
+     fn drop(&mut self){
+         // Last route/session/worker reference: exact logical Stop, not a
+         // candidate rejection or retiring physical incarnation.
+         self.state.get_mut().unwrap().take();
++        crate::v4_rust_tcp::route4::finish("linux");
+         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.first_generation,self.carrier);
+     }
+ }
+ #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+@@ -6646,13 +6647,14 @@
+ }
+ #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+ pub(crate) struct NativeM4Clock{
++    route4_ts:Option<(u32,u32)>,
+     pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,edt:Option<Instant>,edt_group_pos:u8,
+ }
+ #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+ impl NativeM4Clock{
+     pub(crate) fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
+         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0||20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
+-        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,edt:None,edt_group_pos:0})
++        Some(Self{route4_ts:if crate::v4_rust_tcp::route4::witness(){crate::v4_rust_tcp::route4::inner_ts(ip)}else{None},header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,edt:None,edt_group_pos:0})
+     }
+     // A Game logical source can have multiple independent physical PNs.
+     // First successful actual copy wins; an all-failed attempt still starts
+@@ -7750,26 +7752,43 @@
+         let (base,mono)=ScopedRawIpv4Tx::txtime_clock();
+         plan_native_edt(owner,native_clock_receipts,actual_firstsend,base,mono,native_edt_mode)
+     }else{None};
+     let m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
++    let witness_before=(m4_submit_at.is_some()&&crate::v4_rust_tcp::route4::witness())
++        .then(crate::v4_rust_tcp::route4::stamp);
+     let report=if stop.load(Ordering::Acquire)||admitted==0{None}else{
+         let tuple=if server_side{Ipv4Tuple{
+             src_ip:&flow.server_ip,dst_ip:&flow.client_ip,
+             src_port:flow.server_port,dst_port:flow.client_port,
+         }}else{Ipv4Tuple{
+             src_ip:&flow.client_ip,dst_ip:&flow.server_ip,
+             src_port:flow.client_port,dst_port:flow.server_port,
+         }};
+         let times=txtimes.as_ref().map(|t|t.as_slice());
+         Some(if fec_scope{
+             raw.send_fec_multimsg_at(generation,ready_records.as_slice(),tuple,presentations.as_slice(),times)
+         }else{
+             raw.send_kernel_multimsg_at(generation,ready_records.as_slice(),tuple,presentations.as_slice(),times)
+         })
+     };
++    let witness_window=witness_before.map(|a|(a,crate::v4_rust_tcp::route4::stamp()));
+     if let Some(at)=m4_submit_at{
+         let copied=report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted));
+         for receipt in native_clock_receipts.iter_mut(){receipt.settle(actual_firstsend,copied,at);}
++        if crate::v4_rust_tcp::route4::mode_matches(fec_scope)&&server_side&&
++            witness_window.map_or(true,|(a,b)|crate::v4_rust_tcp::route4::active_at(a)&&crate::v4_rust_tcp::route4::active_at(b)){
++            for receipt in native_clock_receipts.iter().filter(|x|x.copied){
++                let Some(inner)=crate::v4_rust_tcp::route4::inner(&receipt.header,receipt.len)else{continue};
++                let Some(pn)=receipt.pn else{crate::v4_rust_tcp::route4::lin_invalid();continue};
++                let target=ready_records.iter().take(copied).find(|x|x.metadata().pn==pn);
++                if let Some(record)=target.filter(|_|raw.route4_xsk_bound()){
++                    let key=(record.metadata().seq.0 as u32,record.bytes().len());
++                    if let Some(times)=witness_window{
++                        crate::v4_rust_tcp::route4::lin_witness(key,inner,pn.0,receipt.route4_ts,times);
++                    }else{crate::v4_rust_tcp::route4::lin_publish(key,inner,pn.0);}
++                }else{crate::v4_rust_tcp::route4::lin_invalid();}
++            }
++        }
+     }
+     // Hold only immutable Arc frozen records until the actual synchronous
+     // M4 syscall returns. No reserve/ACK is inferred from queue acceptance.
+     #[cfg(feature="fec2_product_record")]
+diff --git a/crates/wbd-platform/src/linux_raw_carrier.rs b/crates/wbd-platform/src/linux_raw_carrier.rs
+--- a/crates/wbd-platform/src/linux_raw_carrier.rs
++++ b/crates/wbd-platform/src/linux_raw_carrier.rs
+@@ -561,8 +561,10 @@
+     }
+     /// Actual XSK TX descriptor and reclaimed UMEM intersection for the
+     /// unique client sender. Optional fd is a ring-full readiness hint;
+     /// absent fd with zero credit means CQ-only pressure, not RAW writable.
++    /// Read-only exact carrier proof for the opt-in Route4 CI witness.
++    pub fn route4_xsk_bound(&self)->bool{self.xsk_tx.is_some()}
+     pub fn xsk_owner_credit(&self)->Result<(usize,Option<i32>),RawTxError>{
+         self.xsk_tx.as_ref().ok_or(RawTxError::UnsupportedOptions)?.lock().map_err(|_|RawTxError::InvalidInterface)?.owner_credit()
+     }
+     // Readiness after real M4 backpressure, not a fabricated packet credit.
+diff --git a/crates/wbd-engine/src/v4_windows_fec2_owner.rs b/crates/wbd-engine/src/v4_windows_fec2_owner.rs
+--- a/crates/wbd-engine/src/v4_windows_fec2_owner.rs
++++ b/crates/wbd-engine/src/v4_windows_fec2_owner.rs
+@@ -98,8 +98,14 @@
+ }
+ pub(super) fn open_symbol_frames_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
+     seq:u32,wire:&[u8],
+ )->Result<Vec<FirstDelivery>,i32>{
++    open_symbol_frames_entry_route4(e,epoch,luid,ifindex,seq,wire,None)
++}
++pub(super) fn open_symbol_frames_entry_route4(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
++    seq:u32,wire:&[u8],route4_id:Option<usize>,
++)->Result<Vec<FirstDelivery>,i32>{
++    crate::v4_rust_tcp::route4::win_done(route4_id,8,None);
+     if !v3_ready(e,epoch,luid,ifindex)||
+        wire.len()<=FIXED_WIRE_OVERHEAD||wire.len()>2048{
+        return Err(INVALID)
+     }
+@@ -117,8 +123,9 @@
+             eprintln!("WBD_WINDOWS_FEC_ARENA_FULL site=open capacity={} loaned={} free={} peak={}",e.arena.capacity(),a.loaned,a.free,e.arena.peak_loaned());
+             return Err(FULL)
+         }
+     };
++    let route4_origin=route4_id.map(|_|wbd_types::buffer_contract::UniqueSealable::origin(&slab));
+     slab.writable()[..wire.len()].copy_from_slice(wire);
+     let unfolded=m0_tcp_unwrap(&e,seq,wire.len())?;
+     // Linux M1 uses a single monotonic timestamp for offer and drain.
+     // The Windows FEC2 path formerly offered at zero, then drained at a
+@@ -130,18 +137,35 @@
+     let mut failed=false;
+     let mut unique_data_pn=None;
+     let mut unique_source_pn=None;
+     let mut unique_receipt=None;
++    let mut route4_meta=None;
++    let mut route4_control=None;
+     // Split the actual Entry fields, not the MutexGuard deref, so Rust
+     // guarantees one unique RX owner and distinct bounded RS16 decoder.
+     let entry:&mut Entry=e;
+     let decoder=entry.fec2_rx.as_mut().ok_or(BAD_STAGE)?;
+     let rx_storage=std::mem::take(&mut entry.rx_scratch);
+-    let draining=entry.owner.drain_windows_authenticated_fec2(
+-        now,rx_storage,|pn,kind,plain|{
++    let draining=entry.owner.drain_windows_authenticated_fec2_scoped(
++        now,rx_storage,route4_origin,|pn,kind,plain,same_origin|{
+             unique_data_pn=Some(pn); // legacy per-record feedback only
+             if kind==2{unique_source_pn=Some(pn)}
+-            match decoder.accept_authenticated(scope,kind,plain,now){
++            let observed=if same_origin{
++                Some(match kind{
++                    2=>match decoder.route4_source_frame(plain){
++                        Some(frame)=>(1,crate::v4_rust_tcp::route4::inner(frame,frame.len())),
++                        None=>(7,None),
++                    },
++                    3=>(6,None),
++                    _=>(5,None),
++                })
++            }else{None};
++            let decoded=decoder.accept_authenticated(scope,kind,plain,now);
++            if let Some((class,inner))=observed{
++                let recovered=decoded.as_ref().map_or(0,|frames|frames.iter().filter(|f|f.recovered).count());
++                route4_meta=Some((class,pn,inner,recovered,decoded.is_err()));
++            }
++            match decoded{
+                 Ok(deliveries)=>{
+                     if deliveries.len()>16||deliveries.iter().any(|d|d.frame.len()>2048){
+                         failed=true;
+                     }else{
+@@ -151,15 +175,23 @@
+                     }
+                 },
+                 Err(_)=>failed=true,
+             }
+-        },|pn,receipt|{unique_receipt=Some((pn,receipt))}
++        },|pn,receipt,same_origin|{
++            if same_origin{route4_control=Some(pn);}
++            unique_receipt=Some((pn,receipt));
++        }
+     );
+     let (storage,report)=match draining{
+         Ok(v)=>v,
+         Err((_,scratch))=>{entry.rx_scratch=scratch;return Err(BAD_STAGE)}
+     };
+     entry.rx_scratch=storage;
++    if let Some((class,pn,inner,recovered,decode_reject))=route4_meta{
++        crate::v4_rust_tcp::route4::win_fixed(route4_id,class,pn,inner,recovered,decode_reject);
++    }else if let Some(pn)=route4_control{
++        crate::v4_rust_tcp::route4::win_fixed(route4_id,2,pn,None,0,false);
++    }
+     // The original opener already authenticated and replay-admitted
+     // the unique source PN. FEC can refuse a second business delivery
+     // after recovery, without making that real outer source disappear.
+     if report.rejected==0&&report.link_ready==1&&report.control_ready==0{
+diff --git a/crates/wbd-engine/src/v4_fec2_live_rx.rs b/crates/wbd-engine/src/v4_fec2_live_rx.rs
+--- a/crates/wbd-engine/src/v4_fec2_live_rx.rs
++++ b/crates/wbd-engine/src/v4_fec2_live_rx.rs
+@@ -181,8 +181,12 @@
+             .map_err(|_|ReceiveError::ReplayOrAuthentication)?;
+         let pn=rec.pn;
+         let deliveries=self.accept_authenticated(scope,rec.kind,rec.payload,now)?;
+         Ok((pn,deliveries))
++    }
++    #[cfg(target_os="windows")]
++    pub(crate) fn route4_source_frame<'a>(&self,payload:&'a [u8])->Option<&'a [u8]>{
++        fec_v2::parse_source(payload,self.budget).ok().map(|s|s.frame)
+     }
+     /// Only callable from the original worker AFTER its single moved
+     /// ReplayProtectedLaneRx has admitted AEAD and a unique PN. There is
+     /// no independent decryptor, seq/PN acceptance or peer grant here.
+diff --git a/crates/wbd-engine/src/v4_owner_crypto.rs b/crates/wbd-engine/src/v4_owner_crypto.rs
+--- a/crates/wbd-engine/src/v4_owner_crypto.rs
++++ b/crates/wbd-engine/src/v4_owner_crypto.rs
+@@ -1751,23 +1751,34 @@
+         mut accept_kind1:G,
+     )->Result<(Vec<RxPacket>,AuthenticatedRxReport),
+                (ProtectedCryptoError,Vec<RxPacket>)>
+     where F:FnMut(u64,u8,&[u8]),G:FnMut(u64,crate::v4_native_health::AuthenticatedControl){
++        self.drain_windows_authenticated_fec2_scoped(now,storage,None,
++            |pn,kind,plain,_|accept(pn,kind,plain),|pn,control,_|accept_kind1(pn,control))
++    }
++    #[cfg(all(target_os="windows",feature="fec2_product_record"))]
++    pub(crate) fn drain_windows_authenticated_fec2_scoped<F,G>(
++        &mut self,now:MonoNs,storage:Vec<RxPacket>,wanted:Option<wbd_types::buffer_contract::BufferOrigin>,mut accept:F,
++        mut accept_kind1:G,
++    )->Result<(Vec<RxPacket>,AuthenticatedRxReport),
++               (ProtectedCryptoError,Vec<RxPacket>)>
++    where F:FnMut(u64,u8,&[u8],bool),G:FnMut(u64,crate::v4_native_health::AuthenticatedControl,bool){
+         if self.state!=OwnerPhase::Active {
+             return Err((ProtectedCryptoError::Inactive,storage))
+         }
+         let mut borrowed=self.rx_tx.drain_rx(&self.token,now,storage)
+             .map_err(|(err,st)|(ProtectedCryptoError::Early(err),st))?;
+         let mut report=AuthenticatedRxReport::default();
+         for packet in borrowed.as_mut_slice(){
++            let same_origin=wanted.as_ref().is_some_and(|origin|*origin==packet.buffer.origin());
+             let Some(rx)=self.crypto.rx.as_mut()else{
+                 report.rejected+=1;continue
+             };
+             match rx.open_unique_with_fec2_after_admission_in_place(
+                 packet.wire_mut()
+             ){
+                 Ok(record) if matches!(record.kind,2|3)=>{
+-                    accept(record.pn,record.kind,record.payload);
++                    accept(record.pn,record.kind,record.payload,same_origin);
+                     report.link_ready+=1;
+                 },
+                 Ok(record) if record.kind==
+                     wbd_codec::record_frame::AUTHENTICATED_HEALTH_KIND=>{
+@@ -1775,9 +1786,9 @@
+                         report.rejected+=1;continue
+                     }
+                     match crate::v4_native_health::parse_authenticated_control(record.payload){
+                         Ok(control)=>{
+-                            accept_kind1(record.pn,control);
++                            accept_kind1(record.pn,control,same_origin);
+                             report.control_ready+=1;
+                         },
+                         Err(_)=>report.rejected+=1,
+                     }
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+@@ -0,0 +1,270 @@
++//! Read-only, bounded receipt for one opt-in M0 lab flow.
++use std::io::{BufWriter,Write};
++use std::net::Ipv4Addr;
++use std::path::PathBuf;
++use std::sync::{Mutex,OnceLock};
++use std::sync::atomic::{AtomicU64,Ordering::Relaxed};
++use std::time::{Instant,SystemTime,UNIX_EPOCH};
++
++const CAP:usize=16384;
++const PRESSURE_CAP:usize=1<<19;
++static PRESSURE:OnceLock<Option<PathBuf>>=OnceLock::new();
++const SERVER:[u8;4]=[10,248,82,2];
++const INNER_FROM:[u8;4]=[192,0,2,2];
++const INNER_TO:[u8;4]=[10,66,0,2];
++type Key=(u32,usize);
++
++static HOST:OnceLock<Option<Ipv4Addr>>=OnceLock::new();
++static LOG:OnceLock<Mutex<Ledger>>=OnceLock::new();
++static FIXED:OnceLock<bool>=OnceLock::new();
++static WITNESS:OnceLock<bool>=OnceLock::new();
++static CLOCK:OnceLock<(Instant,u64)>=OnceLock::new();
++static PLAN_PATH:OnceLock<Option<PathBuf>>=OnceLock::new();
++static PLAN:OnceLock<Window>=OnceLock::new();
++static POLL_AT:AtomicU64=AtomicU64::new(0);
++static RTO_ALL:AtomicU64=AtomicU64::new(0);
++static RTO_CAPTURED:AtomicU64=AtomicU64::new(0);
++struct Window{lo:u64,hi:u64,loaded:u64,token:String}
++fn window_path()->Option<&'static PathBuf>{
++    PLAN_PATH.get_or_init(||std::env::var_os("WBD_M0_ROUTE4_WINDOW").map(PathBuf::from)).as_ref()
++}
++fn load_window(path:&PathBuf,now:u64)->Option<Window>{
++    let raw=std::fs::read_to_string(path).ok()?;
++    let mut s=raw.split_ascii_whitespace();
++    if s.next()? != "M0RTO1"{return None}
++    let token=s.next()?;
++    if token!=std::env::var("WBD_M0_ROUTE4_WINDOW_ID").ok()?.as_str(){return None}
++    let lo:u64=s.next()?.parse().ok()?;
++    let hi:u64=s.next()?.parse().ok()?;
++    if s.next().is_some()||lo<now.saturating_add(300_000)||!(13_000_000..=17_500_000).contains(&hi.saturating_sub(lo)){return None}
++    Some(Window{lo,hi,loaded:now,token:token.to_owned()})
++}
++pub(crate) fn active_at(now:u64)->bool{
++    let Some(path)=window_path()else{return true};
++    if PLAN.get().is_none(){
++        let due=POLL_AT.load(Relaxed);
++        if now>=due&&POLL_AT.compare_exchange(due,now.saturating_add(250_000),Relaxed,Relaxed).is_ok(){
++            if let Some(plan)=load_window(path,now){let _=PLAN.set(plan);}
++        }
++    }
++    PLAN.get().is_some_and(|p|p.lo<=now&&now<p.hi)
++}
++
++pub(crate) fn witness()->bool{
++    *WITNESS.get_or_init(||host().is_some()&&binary_path().is_some()&&std::env::var("WBD_M0_ROUTE4_WITNESS80").as_deref()==Ok("1"))
++}
++fn wall_us()->u64{
++    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0,|x|x.as_micros() as u64)
++}
++pub(crate) fn stamp()->u64{
++    let (at,us)=CLOCK.get_or_init(||(Instant::now(),wall_us()));
++    us.saturating_add(at.elapsed().as_micros() as u64)
++}
++pub(crate) fn inner_ts(ip:&[u8])->Option<(u32,u32)>{
++    let _=inner(ip,ip.len())?;
++    let tcp=&ip[20..];
++    timestamps(tcp)
++}
++fn timestamps(tcp:&[u8])->Option<(u32,u32)>{
++    let end=usize::from(*tcp.get(12)?>>4)*4;
++    let opts=tcp.get(20..end)?;
++    let mut i=0;
++    let mut found=None;
++    while i<opts.len(){
++        let kind=opts[i];
++        if kind==0{break}
++        if kind==1{i+=1;continue}
++        let n=usize::from(*opts.get(i+1)?);
++        if n<2||i+n>opts.len(){return None}
++        if kind==8{
++            if n!=10||found.is_some(){return None}
++            found=Some((u32::from_be_bytes(opts[i+2..i+6].try_into().ok()?),
++                        u32::from_be_bytes(opts[i+6..i+10].try_into().ok()?)));
++        }
++        i+=n;
++    }
++    found
++}
++#[derive(Clone,Copy)]
++struct Emission{seq:u32,len:u16,ts:(u32,u32),us:u64,kind:u8}
++pub(crate) fn emitted(tcp:&[u8],rto:bool){
++    if tcp.len()<20||tcp[0..2]!=5402u16.to_be_bytes()||tcp[2..4]!=54393u16.to_be_bytes()||
++        tcp[13]&7!=0{return}
++    let off=usize::from(tcp[12]>>4)*4;
++    if off<20||tcp.len()<=off{return}
++    let now=stamp();
++    if rto&&window_path().is_some(){RTO_ALL.fetch_add(1,Relaxed);}
++    if !active_at(now){return}
++    let Some(ts)=timestamps(tcp)else{lin_invalid();return};
++    if rto&&window_path().is_some(){RTO_CAPTURED.fetch_add(1,Relaxed);}
++    let e=Emission{seq:u32::from_be_bytes(tcp[4..8].try_into().unwrap()),len:(tcp.len()-off) as u16,
++        ts,us:now,kind:if rto{2}else{1}};
++    if let Ok(mut l)=ledger().lock(){
++        if l.emitted.len()==PRESSURE_CAP||l.dumped{l.invalid+=1;return}
++        l.emitted.push(e);
++    }
++}
++fn write_emissions(path:&PathBuf,rows:&[Emission])->std::io::Result<()>{
++    let mut f=BufWriter::new(std::fs::File::create(path.with_extension("emission.bin"))?);
++    f.write_all(b"R4E1")?;
++    f.write_all(&(rows.len() as u32).to_le_bytes())?;
++    for e in rows{
++        let mut b=[0u8;24];
++        b[..4].copy_from_slice(&e.seq.to_le_bytes());b[4..6].copy_from_slice(&e.len.to_le_bytes());
++        b[6]=e.kind;b[8..12].copy_from_slice(&e.ts.0.to_le_bytes());b[12..16].copy_from_slice(&e.ts.1.to_le_bytes());
++        b[16..24].copy_from_slice(&e.us.to_le_bytes());f.write_all(&b)?;
++    }
++    f.flush()
++}
++
++struct Row{pn:u64,wire_seq:u32,inner_seq:u32,wire_len:u16,inner_len:u16,outcome:u8,stamp0:u64,stamp1:u64,ts:Option<(u32,u32)>}
++impl Row{
++    fn new(wire:Key,inner:Option<Key>,pn:u64,outcome:u8)->Self{
++        let (inner_seq,n)=inner.unwrap_or((0,0));
++        Self{pn,wire_seq:wire.0,inner_seq,wire_len:wire.1 as u16,inner_len:n as u16,outcome,stamp0:0,stamp1:0,ts:None}
++    }
++    fn set_inner(&mut self,inner:Option<Key>){
++        let (seq,len)=inner.unwrap_or((0,0));
++        self.inner_seq=seq;self.inner_len=len as u16;
++    }
++    fn bytes(&self)->[u8;24]{
++        let mut b=[0u8;24];
++        b[..8].copy_from_slice(&self.pn.to_le_bytes());b[8..12].copy_from_slice(&self.wire_seq.to_le_bytes());
++        b[12..16].copy_from_slice(&self.inner_seq.to_le_bytes());b[16..18].copy_from_slice(&self.wire_len.to_le_bytes());
++        b[18..20].copy_from_slice(&self.inner_len.to_le_bytes());b[20]=self.outcome;
++        b
++    }
++    fn witness_bytes(&self)->[u8;48]{
++        let mut b=[0u8;48];b[..24].copy_from_slice(&self.bytes());
++        b[24..32].copy_from_slice(&self.stamp0.to_le_bytes());b[32..40].copy_from_slice(&self.stamp1.to_le_bytes());
++        if let Some((v,e))=self.ts{b[21]=1;b[40..44].copy_from_slice(&v.to_le_bytes());b[44..48].copy_from_slice(&e.to_le_bytes());}
++        b
++    }
++}
++struct Ledger{emitted:Vec<Emission>,rows:Vec<Row>,limit:usize,overflow:usize,invalid:usize,dumped:bool,fec_recovered:usize,fec_decoder_rejects:usize}
++fn binary_path()->Option<&'static PathBuf>{
++    PRESSURE.get_or_init(||std::env::var_os("WBD_M0_ROUTE4_BIN").map(PathBuf::from)).as_ref()
++}
++fn write_binary(path:&PathBuf,rows:&[Row])->std::io::Result<()>{
++    let mut f=BufWriter::new(std::fs::File::create(path)?);
++    f.write_all(if witness(){b"R4P2"}else{b"R4P1"})?;
++    f.write_all(&(rows.len() as u32).to_le_bytes())?;
++    for row in rows{if witness(){f.write_all(&row.witness_bytes())?;}else{f.write_all(&row.bytes())?;}}
++    f.flush()
++}
++
++fn host()->Option<Ipv4Addr>{
++    *HOST.get_or_init(||std::env::var("WBD_M0_ROUTE4_HOST").ok()?.parse::<Ipv4Addr>().ok().filter(|h|h.is_private()))
++}
++pub(crate) fn mode_matches(fixed:bool)->bool{
++    host().is_some()&&fixed==*FIXED.get_or_init(||std::env::var("WBD_M0_ROUTE4_FIXED").ok().as_deref()==Some("1"))
++}
++fn ledger()->&'static Mutex<Ledger>{
++    LOG.get_or_init(||{
++        let limit=if binary_path().is_some(){PRESSURE_CAP}else{CAP};
++        Mutex::new(Ledger{emitted:if cfg!(target_os="linux")&&witness(){Vec::with_capacity(PRESSURE_CAP)}else{Vec::new()},rows:Vec::with_capacity(limit),limit,overflow:0,invalid:0,dumped:false,fec_recovered:0,fec_decoder_rejects:0})
++    })
++}
++
++fn parse(h:&[u8],n:usize,from:[u8;4],to:[u8;4],sport:u16,dport:u16)->Option<Key>{
++    if h.len()<40||h[0]!=0x45||h[9]!=6||h[12..16]!=from||h[16..20]!=to||
++        (u16::from_be_bytes([h[6],h[7]])&0x3fff)!=0||
++        u16::from_be_bytes([h[20],h[21]])!=sport||u16::from_be_bytes([h[22],h[23]])!=dport{return None}
++    let off=20+usize::from(h[32]>>4)*4;
++    let total=usize::from(u16::from_be_bytes([h[2],h[3]]));
++    if off<40||total>n||off>=total{return None}
++    Some((u32::from_be_bytes([h[24],h[25],h[26],h[27]]),total-off))
++}
++pub(crate) fn inner(head:&[u8],packet_len:usize)->Option<Key>{parse(head,packet_len,INNER_FROM,INNER_TO,5402,54393)}
++
++fn record(row:Row)->Option<usize>{
++    let mut l=ledger().lock().ok()?;
++    if l.rows.len()==l.limit{l.overflow+=1;return None}
++    if l.dumped{l.invalid+=1;return None}
++    let id=l.rows.len();l.rows.push(row);Some(id)
++}
++pub(crate) fn lin_publish(wire:Key,inner:Key,pn:u64){let _=record(Row::new(wire,Some(inner),pn,1));}
++pub(crate) fn lin_witness(wire:Key,inner:Key,pn:u64,ts:Option<(u32,u32)>,times:(u64,u64)){
++    let mut row=Row::new(wire,Some(inner),pn,1);
++    row.ts=ts;row.stamp0=times.0;row.stamp1=times.1;
++    if row.ts.is_none(){lin_invalid();}
++    let _=record(row);
++}
++pub(crate) fn lin_invalid(){if let Ok(mut l)=ledger().lock(){l.invalid+=1}}
++pub(crate) fn win_pre(packet:&[u8])->Option<usize>{
++    let key=parse(packet,packet.len(),SERVER,host()?.octets(),443,41031)?;
++    let mut row=Row::new(key,None,0,0);
++    if witness(){row.stamp0=stamp();if !active_at(row.stamp0){return None}}
++    record(row)
++}
++pub(crate) fn win_done(id:Option<usize>,outcome:u8,plain:Option<&[u8]>){
++    let Some(id)=id else{return};
++    if let Ok(mut l)=ledger().lock(){
++        if let Some(r)=l.rows.get_mut(id){
++            if witness(){r.stamp1=stamp();}
++            r.outcome=outcome;
++            r.set_inner(plain.and_then(|p|inner(p,p.len())));
++        }
++    }
++}
++pub(crate) fn win_fixed(id:Option<usize>,outcome:u8,pn:u64,inner:Option<Key>,recovered:usize,decoder_reject:bool){
++    let Some(id)=id else{return};
++    if let Ok(mut l)=ledger().lock(){
++        if let Some(r)=l.rows.get_mut(id){
++            if witness(){r.stamp1=stamp();}
++            r.outcome=outcome;r.pn=pn;r.set_inner(inner);
++        }
++        l.fec_recovered+=recovered;
++        if decoder_reject{l.fec_decoder_rejects+=1;}
++    }
++}
++pub(crate) fn finish(role:&str){
++    let Some(h)=host() else{return};
++    let Ok(mut l)=ledger().lock() else{return};
++    if l.dumped{return}
++    l.dumped=true;
++    if let Some(path)=binary_path(){
++        if witness(){
++            let stop=stamp();
++            let Some((_,start))=CLOCK.get()else{return};
++            if role=="linux"&&write_emissions(path,&l.emitted).is_err(){l.invalid+=1;}
++            if window_path().is_some(){
++                if let Some(p)=PLAN.get(){
++                    eprintln!("WBD_ROUTE4_ACTIVE_WINDOW role={} token={} lo_us={} hi_us={} loaded_us={} rto_all={} rto_captured={}",
++                        role,p.token,p.lo,p.hi,p.loaded,RTO_ALL.load(Relaxed),RTO_CAPTURED.load(Relaxed));
++                }else{
++                    eprintln!("WBD_ROUTE4_ACTIVE_WINDOW_MISSING role={} rto_all={} rto_captured={}",
++                        role,RTO_ALL.load(Relaxed),RTO_CAPTURED.load(Relaxed));
++                }
++            }
++            eprintln!("WBD_ROUTE4_WITNESS_CLOCK role={} start_us={} stop_us={} wall_error_us={} emissions={}",
++                role,start,stop,stop.abs_diff(wall_us()),l.emitted.len());
++        }
++        if let Err(err)=write_binary(path,&l.rows){
++            l.invalid+=1;eprintln!("WBD_ROUTE4_NATIVE_STORE_ERROR role={} error={}",role,err);
++        }else{
++            eprintln!("WBD_ROUTE4_NATIVE_STORE role={} rows={} limit={} row_width={}",role,l.rows.len(),l.limit,if witness(){48}else{24});
++        }
++    }else{
++        for r in &l.rows{
++            eprintln!("WBD_ROUTE4_EVT role={} seq={} len={} inner_seq={} inner_len={} pn={} outcome={}",
++                role,r.wire_seq,r.wire_len,r.inner_seq,r.inner_len,r.pn,r.outcome);
++        }
++    }
++    eprintln!("WBD_ROUTE4_STOP role={} host={} retained={} overflow={} invalid={} unresolved={} fec_recovered={} fec_decoder_rejects={}",
++        role,h,l.rows.len(),l.overflow,l.invalid,l.rows.iter().filter(|r|r.outcome==0).count(),l.fec_recovered,l.fec_decoder_rejects);
++}
++
++#[cfg(test)]
++mod tests{
++    use super::*;
++    #[test]
++    fn keyed_inner_requires_exact_tuple_and_data(){
++        let mut h=[0u8;40];
++        h[0]=0x45;h[9]=6;h[12..16].copy_from_slice(&INNER_FROM);h[16..20].copy_from_slice(&INNER_TO);
++        h[2..4].copy_from_slice(&92u16.to_be_bytes());h[20..22].copy_from_slice(&5402u16.to_be_bytes());
++        h[22..24].copy_from_slice(&54393u16.to_be_bytes());h[24..28].copy_from_slice(&123u32.to_be_bytes());h[32]=0x50;
++        assert_eq!(inner(&h,92),Some((123,52)));assert_eq!(inner(&h,91),None);
++        h[23]^=1;assert_eq!(inner(&h,92),None);
++    }
++}
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -1621,6 +1621,10 @@
+     /// Drain any queued outgoing segments.
+     pub fn take_outgoing(&mut self) -> Vec<Vec<u8>> {
+         self.last_marks = std::mem::take(&mut self.outgoing_ecn);
+-        std::mem::take(&mut self.outgoing)
++        let packets=std::mem::take(&mut self.outgoing);
++        if cfg!(target_os="linux")&&self.cfg.local_port==5402&&self.cfg.remote_port==54393&&crate::v4_rust_tcp::route4::witness(){
++            for packet in &packets{crate::v4_rust_tcp::route4::emitted(packet,false);}
++        }
++        packets
+     }
+ 
+@@ -4747,5 +4751,5 @@
+                 self.tlp_retrans = false;
+             } else if let Some((seq, len, fin)) = self.score.last(room as u32) {
+-                self.resend(seq, len, fin);
++                self.resend(seq, len, fin, false);
+                 self.tlp_retrans = true;
+             }
+@@ -4812,6 +4816,6 @@
+     /// Send `[seq, seq+len)` again, or the FIN at `seq` if `fin`.
+-    fn resend(&mut self, seq: u32, len: u32, fin: bool) {
++    fn resend(&mut self, seq: u32, len: u32, fin: bool, route4_rto:bool) {
+         let rcv_nxt = self.recv_buf.as_ref().unwrap().nxt();
+         let sb = self.send_buf.as_ref().unwrap();
+         let una = sb.una();
+         let payload_len=if fin{0}else{sb.data_at(seq,len as usize).len()};
+@@ -4845,9 +4849,12 @@
+         };
+         self.add_options(&mut seg);
+         self.prepare_seg(&mut seg,!fin);
+         let payload=if fin{&[][..]}else{self.send_buf.as_ref().unwrap().data_at(seq,payload_len)};
+         self.outgoing.push(seg.marshal_payload(payload));
++        if cfg!(target_os="linux")&&route4_rto&&!fin&&seq==una&&self.cfg.local_port==5402&&self.cfg.remote_port==54393&&crate::v4_rust_tcp::route4::witness(){
++            if let Some(wire)=self.outgoing.last(){crate::v4_rust_tcp::route4::emitted(wire,true);}
++        }
+         let tsval = self.ts_now();
+         #[cfg(feature="m0_v4_probe")]
+         if !fin&&self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_seq(seq){
+             crate::v4_rust_tcp::probe_record!("WBD_M0_RETRANS_TRACE event=generate seq={} len={} src={} dst={} at={:?} book_at={:?} tsval={}",v0=seq,v1=len,v2=self.cfg.local_port,v3=self.cfg.remote_port,v4=Instant::now(),v5=self.now,v6=tsval);
+@@ -4910,5 +4917,5 @@
+                 break;
+             }
+-            self.resend(seq, len, fin);
++            self.resend(seq, len, fin, false);
+         }
+     }
+@@ -5660,5 +5667,5 @@
+                 let room = self.send_mss() as u32;
+                 if let Some((seq, len, fin)) = self.score.head(room) {
+-                    self.resend(seq, len, fin);
++                    self.resend(seq, len, fin, true);
+                     if frto && !black_hole && self.ca == LossState::Loss {
+                         self.frto = Frto::First {

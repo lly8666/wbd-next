@@ -8,9 +8,14 @@ def pressure_next_due(previous,n,rate,accepted):
     return max(previous+n/(rate*125000),accepted)
 
 def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False):
-    if pressure not in (False,True,"witness80"):raise ValueError("unknown bounded window")
-    window=(4,16) if pressure=="witness80" else (2,10)
-    if pressure and ((seconds,rate)!=((18,80) if pressure=="witness80" else (12,100)) or send==receive or long_tcp):
+    witness=pressure in ("witness80","witness180")
+    if pressure not in (False,True,"witness80","witness180"):raise ValueError("unknown bounded window")
+    if pressure=="witness180":
+        start_offset=int(os.environ["WBD_W3_WITNESS_OFFSET"])
+        assert start_offset in (40,60,80,105,130)
+        window=(start_offset,start_offset+12)
+    else:window=(4,16) if witness else (2,10)
+    if pressure and ((seconds,rate)!=((180 if pressure=="witness180" else 18,80) if witness else (12,100)) or send==receive or long_tcp):
         raise ValueError("not the exact scoped short pressure flow")
     drain_seconds=120 if long_tcp else DRAIN_SECONDS
     if paced_up100 and not paired_cpu100 and (not long_tcp or rate!=100 or ((send,receive)!=(True,False) if windows else (send,receive)!=(False,True))):
@@ -38,7 +43,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     start=time.monotonic();errors=[]
     rotation=not long_tcp and os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
     result.update(window_start_unix=time.time(),window_seconds=seconds)
-    if pressure=="witness80":result["witness_clock_ns"]=[int(start*1e9),int(result["window_start_unix"]*1e9)]
+    if witness:result["witness_clock_ns"]=[int(start*1e9),int(result["window_start_unix"]*1e9)]
     if paired_cpu100:
         result.update(clock_monotonic_ns=int(start*1e9),cpu100_app_pacer="CUMULATIVE_PYTHON_64K")
         if send:result["steady_accepted_bytes"]=0
@@ -80,7 +85,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     def rx():
         h=hashlib.sha256();buf=bytearray(262144);last=start;last_in_window=start
         measure_window=on_window_start is not None and receive
-        long_receive=(long_tcp or pressure=="witness80") and receive
+        long_receive=(long_tcp or witness) and receive
         if long_receive:
             long_last=0.0
             result.update(max_full_window_rx_gap_s=0.0,max_steady_window_rx_gap_s=0.0,
@@ -90,7 +95,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                 nonlocal long_last
                 end=min(until,seconds)
                 full=max(0.,end-long_last)
-                between=window if pressure=="witness80" else (10,seconds-5)
+                between=window if witness else (10,seconds-5)
                 steady=max(0.,min(until,between[1])-max(long_last,between[0]))
                 result["max_full_window_rx_gap_s"]=max(result["max_full_window_rx_gap_s"],full)
                 result["max_steady_window_rx_gap_s"]=max(result["max_steady_window_rx_gap_s"],steady)
