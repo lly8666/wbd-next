@@ -130,7 +130,7 @@ def report(win,linux,leaf,keys):
         "win_auth_target_outside_tap_positive_keys":sum(k not in actual and inner[1]>0 and status==1 for k,inner,_,status in all_rows["windows"]),
         "outside_or_unmapped":"not attributed; no inferred loss"}
 
-def fixed_report(win,linux,leaf,keys,ambiguity):
+def fixed_report(win,linux,leaf,keys,ambiguity,pressure_records=None):
     from collections import Counter,defaultdict
     assert leaf["status"]=="ROUTE_TWO_TAP_POSITIVE" and leaf["sockets_closed"] and leaf["pkttypes"]==[0,4]
     assert leaf["unmatched"]==leaf["order_or_ttl"]==0 and leaf["tuple"][:2]==["10.248.82.2",443] and leaf["tuple"][3]==41031
@@ -143,7 +143,8 @@ def fixed_report(win,linux,leaf,keys,ambiguity):
     host=leaf["tuple"][2]
     tables={};stats={}
     for role,log in (("linux",linux),("windows",win)):
-        rows,stats[role]=auth_rows(log,role,host,with_fec=True);t=defaultdict(list)
+        rows,stats[role]=auth_rows(log,role,host,with_fec=True) if pressure_records is None else pressure_records[role]
+        t=defaultdict(list)
         for k,inner,pn,kind in rows:t[k].append((inner,pn,kind))
         tables[role]=t
     ll,ww=tables["linux"],tables["windows"]
@@ -178,6 +179,31 @@ def fixed_report(win,linux,leaf,keys,ambiguity):
         "win_authenticated_parity":wc[6],"win_preparse_reject":wc[3],"win_no_origin_auth_proof":wc[8],"win_invalid_authenticated_source_shape":wc[7],
         "win_decoder_outputs":stats["windows"],"same_inner_multiple_distinct_record_pn":sum(len(v)>1 for v in matched_source.values()),
         "same_key_outer_reappearance":"ambiguity and multiplicity only; no retransmit or negative attribution inferred"}
+
+def pressure_report(win_log,linux_log,leaf,router,win,linux):
+    import struct
+    assert leaf["pcap_deleted"] and leaf["clock_consistent"] and leaf["positive_common_s"]>=10
+    assert all(x==y and z==0 and x<(1<<19) for x,y,z in leaf["pcap_stats"])
+    a=router.read_bytes();assert a[:4]==b"RTF1" and len(a)<=4+20*(1<<19)
+    keys=[];amb=[]
+    for s,n,x,y,d in struct.iter_unpack("<IIIII",a[4:]):
+        assert d in (0,1)
+        if d:amb.append(((s,n),(x,y)))
+        else:
+            assert (x,y)==(1,1)
+            keys.append((s,n))
+    rows={}
+    for role,log,p in (("windows",win_log,win),("linux",linux_log,linux)):
+        raw=p.read_bytes();n=int.from_bytes(raw[4:8],"little")
+        assert raw[:4]==b"R4P1" and len(raw)==8+24*n and 0<n<(1<<19)
+        expect=f"WBD_ROUTE4_NATIVE_STORE role={role} rows={n} limit=524288 row_width=24"
+        assert log.splitlines().count(expect)==1
+        hdr=rf"^WBD_ROUTE4_STOP role={role} host={re.escape(leaf['tuple'][2])} retained={n} overflow=0 invalid=0 unresolved=0 fec_recovered=(\d+) fec_decoder_rejects=(\d+)$"
+        [stop]=re.findall(hdr,log,re.M)
+        obs=[((s,w),(z,u),pn,d) for pn,s,z,w,u,d in struct.iter_unpack("<QIIHHB3x",raw[8:])]
+        assert all(w>0 and d in (1,2,3,4,5,6,7,8) and (role!="linux" or (u>0 and d==1)) for (_,w),(_,u),_,d in obs)
+        rows[role]=obs,{"recovered_frame_outputs":int(stop[0]),"decoder_rejects":int(stop[1])}
+    return fixed_report(win_log,linux_log,leaf,keys,amb,rows)
 
 if __name__=="__main__":
     {"prepare":prepare,"verify":verify}[sys.argv[1]]()

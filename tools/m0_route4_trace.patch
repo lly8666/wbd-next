@@ -320,12 +320,16 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
 new file mode 100644
 --- /dev/null
 +++ b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,137 @@
 +//! Read-only, bounded receipt for one opt-in M0 lab flow.
++use std::io::{BufWriter,Write};
 +use std::net::Ipv4Addr;
++use std::path::PathBuf;
 +use std::sync::{Mutex,OnceLock};
 +
 +const CAP:usize=16384;
++const PRESSURE_CAP:usize=1<<19;
++static PRESSURE:OnceLock<Option<PathBuf>>=OnceLock::new();
 +const SERVER:[u8;4]=[10,248,82,2];
 +const INNER_FROM:[u8;4]=[192,0,2,2];
 +const INNER_TO:[u8;4]=[10,66,0,2];
@@ -335,8 +339,35 @@ new file mode 100644
 +static LOG:OnceLock<Mutex<Ledger>>=OnceLock::new();
 +static FIXED:OnceLock<bool>=OnceLock::new();
 +
-+struct Row{wire:Key,inner:Option<Key>,pn:u64,outcome:u8}
-+struct Ledger{rows:Vec<Row>,overflow:usize,invalid:usize,dumped:bool,fec_recovered:usize,fec_decoder_rejects:usize}
++struct Row{pn:u64,wire_seq:u32,inner_seq:u32,wire_len:u16,inner_len:u16,outcome:u8}
++impl Row{
++    fn new(wire:Key,inner:Option<Key>,pn:u64,outcome:u8)->Self{
++        let (inner_seq,n)=inner.unwrap_or((0,0));
++        Self{pn,wire_seq:wire.0,inner_seq,wire_len:wire.1 as u16,inner_len:n as u16,outcome}
++    }
++    fn set_inner(&mut self,inner:Option<Key>){
++        let (seq,len)=inner.unwrap_or((0,0));
++        self.inner_seq=seq;self.inner_len=len as u16;
++    }
++    fn bytes(&self)->[u8;24]{
++        let mut b=[0u8;24];
++        b[..8].copy_from_slice(&self.pn.to_le_bytes());b[8..12].copy_from_slice(&self.wire_seq.to_le_bytes());
++        b[12..16].copy_from_slice(&self.inner_seq.to_le_bytes());b[16..18].copy_from_slice(&self.wire_len.to_le_bytes());
++        b[18..20].copy_from_slice(&self.inner_len.to_le_bytes());b[20]=self.outcome;
++        b
++    }
++}
++struct Ledger{rows:Vec<Row>,limit:usize,overflow:usize,invalid:usize,dumped:bool,fec_recovered:usize,fec_decoder_rejects:usize}
++fn binary_path()->Option<&'static PathBuf>{
++    PRESSURE.get_or_init(||std::env::var_os("WBD_M0_ROUTE4_BIN").map(PathBuf::from)).as_ref()
++}
++fn write_binary(path:&PathBuf,rows:&[Row])->std::io::Result<()>{
++    let mut f=BufWriter::new(std::fs::File::create(path)?);
++    f.write_all(b"R4P1")?;
++    f.write_all(&(rows.len() as u32).to_le_bytes())?;
++    for row in rows{f.write_all(&row.bytes())?;}
++    f.flush()
++}
 +
 +fn host()->Option<Ipv4Addr>{
 +    *HOST.get_or_init(||std::env::var("WBD_M0_ROUTE4_HOST").ok()?.parse::<Ipv4Addr>().ok().filter(|h|h.is_private()))
@@ -344,7 +375,12 @@ new file mode 100644
 +pub(crate) fn mode_matches(fixed:bool)->bool{
 +    host().is_some()&&fixed==*FIXED.get_or_init(||std::env::var("WBD_M0_ROUTE4_FIXED").ok().as_deref()==Some("1"))
 +}
-+fn ledger()->&'static Mutex<Ledger>{LOG.get_or_init(||Mutex::new(Ledger{rows:Vec::with_capacity(CAP),overflow:0,invalid:0,dumped:false,fec_recovered:0,fec_decoder_rejects:0}))}
++fn ledger()->&'static Mutex<Ledger>{
++    LOG.get_or_init(||{
++        let limit=if binary_path().is_some(){PRESSURE_CAP}else{CAP};
++        Mutex::new(Ledger{rows:Vec::with_capacity(limit),limit,overflow:0,invalid:0,dumped:false,fec_recovered:0,fec_decoder_rejects:0})
++    })
++}
 +
 +fn parse(h:&[u8],n:usize,from:[u8;4],to:[u8;4],sport:u16,dport:u16)->Option<Key>{
 +    if h.len()<40||h[0]!=0x45||h[9]!=6||h[12..16]!=from||h[16..20]!=to||
@@ -359,22 +395,22 @@ new file mode 100644
 +
 +fn record(row:Row)->Option<usize>{
 +    let mut l=ledger().lock().ok()?;
-+    if l.rows.len()==CAP{l.overflow+=1;return None}
++    if l.rows.len()==l.limit{l.overflow+=1;return None}
 +    if l.dumped{l.invalid+=1;return None}
 +    let id=l.rows.len();l.rows.push(row);Some(id)
 +}
-+pub(crate) fn lin_publish(wire:Key,inner:Key,pn:u64){let _=record(Row{wire,inner:Some(inner),pn,outcome:1});}
++pub(crate) fn lin_publish(wire:Key,inner:Key,pn:u64){let _=record(Row::new(wire,Some(inner),pn,1));}
 +pub(crate) fn lin_invalid(){if let Ok(mut l)=ledger().lock(){l.invalid+=1}}
 +pub(crate) fn win_pre(packet:&[u8])->Option<usize>{
 +    let key=parse(packet,packet.len(),SERVER,host()?.octets(),443,41031)?;
-+    record(Row{wire:key,inner:None,pn:0,outcome:0})
++    record(Row::new(key,None,0,0))
 +}
 +pub(crate) fn win_done(id:Option<usize>,outcome:u8,plain:Option<&[u8]>){
 +    let Some(id)=id else{return};
 +    if let Ok(mut l)=ledger().lock(){
 +        if let Some(r)=l.rows.get_mut(id){
 +            r.outcome=outcome;
-+            r.inner=plain.and_then(|p|inner(p,p.len()));
++            r.set_inner(plain.and_then(|p|inner(p,p.len())));
 +        }
 +    }
 +}
@@ -382,7 +418,7 @@ new file mode 100644
 +    let Some(id)=id else{return};
 +    if let Ok(mut l)=ledger().lock(){
 +        if let Some(r)=l.rows.get_mut(id){
-+            r.outcome=outcome;r.pn=pn;r.inner=inner;
++            r.outcome=outcome;r.pn=pn;r.set_inner(inner);
 +        }
 +        l.fec_recovered+=recovered;
 +        if decoder_reject{l.fec_decoder_rejects+=1;}
@@ -393,10 +429,17 @@ new file mode 100644
 +    let Ok(mut l)=ledger().lock() else{return};
 +    if l.dumped{return}
 +    l.dumped=true;
-+    for r in &l.rows{
-+        let (s,n)=r.inner.unwrap_or((0,0));
-+        eprintln!("WBD_ROUTE4_EVT role={} seq={} len={} inner_seq={} inner_len={} pn={} outcome={}",
-+            role,r.wire.0,r.wire.1,s,n,r.pn,r.outcome);
++    if let Some(path)=binary_path(){
++        if let Err(err)=write_binary(path,&l.rows){
++            l.invalid+=1;eprintln!("WBD_ROUTE4_NATIVE_STORE_ERROR role={} error={}",role,err);
++        }else{
++            eprintln!("WBD_ROUTE4_NATIVE_STORE role={} rows={} limit={} row_width=24",role,l.rows.len(),l.limit);
++        }
++    }else{
++        for r in &l.rows{
++            eprintln!("WBD_ROUTE4_EVT role={} seq={} len={} inner_seq={} inner_len={} pn={} outcome={}",
++                role,r.wire_seq,r.wire_len,r.inner_seq,r.inner_len,r.pn,r.outcome);
++        }
 +    }
 +    eprintln!("WBD_ROUTE4_STOP role={} host={} retained={} overflow={} invalid={} unresolved={} fec_recovered={} fec_decoder_rejects={}",
 +        role,h,l.rows.len(),l.overflow,l.invalid,l.rows.iter().filter(|r|r.outcome==0).count(),l.fec_recovered,l.fec_decoder_rejects);

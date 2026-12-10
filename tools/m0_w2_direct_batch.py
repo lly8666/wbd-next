@@ -183,6 +183,7 @@ GE0_LEAF_CALIBRATION=os.environ.get("WBD_W3_GE0_LEAF_CALIBRATION")=="1"
 GE0_ROUTE_TAPS=os.environ.get("WBD_W3_GE0_ROUTE_TAPS")=="1"
 GE0_ROUTE4=os.environ.get("WBD_W3_GE0_ROUTE4")=="1"
 GE0_ROUTE4_FIXED=os.environ.get("WBD_W3_GE0_ROUTE4_FIXED")=="1"
+GE0_ROUTE4_PRESSURE=os.environ.get("WBD_W3_GE0_ROUTE4_PRESSURE")=="1"
 ROUTE4_CLIENT,ROUTE4_ORIGIN=("10.66.0.2",54393),("192.0.2.2",5402)
 SHORT_GE0=GE0_LEAF_CALIBRATION or GE0_ROUTE_TAPS
 UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
@@ -194,8 +195,8 @@ if DOWN_HEAD_TCP300:
     from m0_down_head_fixture import app_locator,wall_anchor as down_wall_anchor,trace_report as down_head_report
     DOWN_CLIENT,DOWN_ORIGIN=app_locator(DOWN_HEAD_PORT)
 UP100_MBPS=100
-CALIBRATION_SECONDS=10
-CALIBRATION_MBPS=2
+CALIBRATION_SECONDS=12 if GE0_ROUTE4_PRESSURE else 10
+CALIBRATION_MBPS=100 if GE0_ROUTE4_PRESSURE else 2
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
 if INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
@@ -367,7 +368,7 @@ class Peer(socketserver.BaseRequestHandler):
                     rate,direction,n=(UP100_MBPS if UP100_TCP300 else CALIBRATION_MBPS if SHORT_GE0 else STRESS_TCP_MBPS if ROTATION_STRESS else 0),os.environ["WBD_W3_SAT_DIRECTION"],1
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
                     s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
-                row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS,app_pacing=GE0_ROUTE_TAPS,
+                row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS,app_pacing=GE0_ROUTE_TAPS,pressure=GE0_ROUTE4_PRESSURE,
                     long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED))
             elif op==b"E":
                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
@@ -469,6 +470,7 @@ def guest():
     if GE0_ROUTE4:
         os.environ["WBD_M0_ROUTE4_HOST"]=os.environ["WBD_W3_HOST"]
         os.environ["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
+        if GE0_ROUTE4_PRESSURE:os.environ["WBD_M0_ROUTE4_BIN"]=str(b.OUT/"case-0/route4-endpoint.bin")
     if CPU100_PAIRED:
         from m0_w3_cpu100_fixture import proc_cpu
         product_cpu=b.product_cpu
@@ -639,7 +641,7 @@ def long_flow(host,local,rate,direction,n,source_port=0):
         def run(i):
             with sockets[i] as s:
                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
-                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED)
+                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED,pressure=GE0_ROUTE4_PRESSURE)
         with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
         result=summarize(rows,SECONDS)
         if SHORT_GE0:result["rx_mbps"]=None
@@ -1368,6 +1370,7 @@ def windows():
         assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
     if GE0_LEAF_CALIBRATION:assert GE0_JITTER_CONTROL
     if GE0_ROUTE4:assert GE0_ROUTE_TAPS
+    if GE0_ROUTE4_PRESSURE:assert GE0_ROUTE4_FIXED
     if GE0_ROUTE4_FIXED:assert GE0_ROUTE4
     if GE0_ROUTE_TAPS:
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE==("fixed" if GE0_ROUTE4_FIXED else "normal") and SAT_DIRECTION=="down"
@@ -1495,6 +1498,7 @@ def windows():
         "WBD_W3_GE0_ROUTE_TAPS="+("1" if GE0_ROUTE_TAPS else "0"),
         "WBD_W3_GE0_ROUTE4="+("1" if GE0_ROUTE4 else "0"),
         "WBD_W3_GE0_ROUTE4_FIXED="+("1" if GE0_ROUTE4_FIXED else "0"),
+        "WBD_W3_GE0_ROUTE4_PRESSURE="+("1" if GE0_ROUTE4_PRESSURE else "0"),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
         "WBD_W3_DOWN_HEAD_TCP300="+("1" if DOWN_HEAD_TCP300 else "0"),
@@ -1530,7 +1534,7 @@ def windows():
             if SATURATE:row.update(dns_required=False,direction=case_direction(i),seconds=SECONDS,streams=1,rate_mbps=STRESS_TCP_MBPS if ROTATION_STRESS else 0,added_rtt_ms=400,loss_pct=WEAK_LOSS,jitter_ms=WEAK_JITTER,damage_profile=(f"GE-paretonormal-{WEAK_JITTER}ms-correlated" if INTERNET_DAMAGE else ("platform-GE" if PLATFORM_AB and WEAK_MATRIX else ("IID-normal-20ms" if WEAK_MATRIX else "zero-loss"))))
             if GE0_JITTER_CONTROL:row.update(jitter_ms=(20,0)[i],ge0_delay_arm=("jitter20","constant")[i])
             if SHORT_GE0:row["rate_mbps"]=CALIBRATION_MBPS
-            if GE0_ROUTE_TAPS:row.update(jitter_ms=0,damage_profile="GE0_CONSTANT_400MS")
+            if GE0_ROUTE_TAPS:row.update(jitter_ms=20 if GE0_ROUTE4_PRESSURE else 0,damage_profile="GE0_400MS_JITTER20" if GE0_ROUTE4_PRESSURE else "GE0_CONSTANT_400MS")
             if UP100_TCP300:row.update(rate_mbps=UP100_MBPS,jitter_ms=20,
                 damage_profile="GE20-paretonormal-20ms-correlated" if WEAK_MATRIX else "GE0-paretonormal-20ms-correlated")
             if DIRECTION_BOUNDARY:row["added_rtt_ms"]=DIRECTION_CASES[i][1]
@@ -1572,6 +1576,7 @@ def windows():
                     if GE0_ROUTE4:
                         env["WBD_M0_ROUTE4_HOST"]=physical
                         env["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
+                        if GE0_ROUTE4_PRESSURE:env["WBD_M0_ROUTE4_BIN"]=str(d/"route4-endpoint.bin")
                     if INNER_STALL:
                         assert identity["source_sha"]==os.environ["EXPECTED_PRODUCT_SHA"]
                         env["WBD_M0_INNER_STALL_TRACE"]="1"
@@ -1708,7 +1713,7 @@ def windows():
                         row["udp_locator"]={"token":udp_app[1],"client":[LEASE,udp_app[2]],"origin":[TUNNEL,UDP_LOAD_PORT]}
                     shape_attempted=True
                     shape_action="shape-ge0-long" if ROUTED_NORMAL_TCP300_GE0 else "shape-ge0" if ROUTED_L4_OFF_GE0 else f"shape-ge{WEAK_LOSS}" if ROUTED_L4_MIXED_LOW_GE else "shape"
-                    if GE0_ROUTE_TAPS or (GE0_JITTER_CONTROL and row["ge0_delay_arm"]=="constant"):shape_action="shape-ge0"
+                    if (GE0_ROUTE_TAPS and not GE0_ROUTE4_PRESSURE) or (GE0_JITTER_CONTROL and row["ge0_delay_arm"]=="constant"):shape_action="shape-ge0"
                     row["netem_before"]=iid_router("damage",str(ROUTED_IID)) if ROUTED_IID else path_cmd(shape_action,physical)
                     if ROUTED_NORMAL_TCP300:
                         time.sleep(.5)
@@ -1719,12 +1724,12 @@ def windows():
                             assert q["handle"]==before["handle"] and q["options"]==before["options"]
                         row["long_qdisc_stable_before_tcp"]=stable
                     if SHORT_GE0:
-                        module="m0_w3_route_taps.py" if GE0_ROUTE_TAPS else "m0_w3_leaf_calibration.py"
+                        module="m0_route4_native_tap.py" if GE0_ROUTE4_PRESSURE else "m0_w3_route_taps.py" if GE0_ROUTE_TAPS else "m0_w3_leaf_calibration.py"
                         argument=physical if GE0_ROUTE_TAPS else row["ge0_delay_arm"]
                         leaf_report=d/("route-taps.jsonl" if GE0_ROUTE_TAPS else "leaf-calibration.jsonl")
                         with leaf_report.open("wb") as recept:
                             leaf_observer=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--exec","python3",
-                                h.wpath(root/"tools"/module),argument]+(["route4-fixed" if GE0_ROUTE4_FIXED else "route4"] if GE0_ROUTE4 else []),
+                                h.wpath(root/"tools"/module),argument]+([h.wpath(d/"route4-router.bin")] if GE0_ROUTE4_PRESSURE else ["route4-fixed" if GE0_ROUTE4_FIXED else "route4"] if GE0_ROUTE4 else []),
                                 stdin=subprocess.PIPE,stdout=recept,stderr=subprocess.DEVNULL)
                         end=time.monotonic()+12
                         while time.monotonic()<end:
@@ -2184,12 +2189,20 @@ def windows():
                                 assert row["leaf_monitor"]["status"]==("ROUTE_TWO_TAP_POSITIVE" if GE0_ROUTE4_FIXED else "ROUTE_TWO_TAP_EXACT") and row["leaf_monitor"]["sockets_closed"] and "leaf_observer_rc" not in row,row.get("leaf_monitor")
                                 assert row["server"]["server_identity"]["source_sha"]==os.environ["EXPECTED_LINUX_SHA"]
                                 if GE0_ROUTE4:
-                                    from m0_route4_fixture import report as four_point_report,fixed_report
+                                    from m0_route4_fixture import report as four_point_report,fixed_report,pressure_report
                                     raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
                                     if GE0_ROUTE4_FIXED:
                                         p2=re.findall(r"^WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=(\d+) repair_copied=(\d+)",raw,re.M)
                                         assert len(p2)==1 and all(int(v)>0 for v in p2[0]),p2
-                                        row["route4"]=fixed_report(s,raw,row["leaf_monitor"],route4_keys,route4_ambiguities)
+                                        if GE0_ROUTE4_PRESSURE:
+                                            rxstop=[dict(re.findall(r"(\w+)=(\S+)",l)) for l in s.splitlines() if "WBD_XDP_RX_STOP " in l]
+                                            assert rxstop and all(x["dropped"]==x["truncated"]=="0" and x["stats_hr"]=="0x00000000" for x in rxstop),rxstop
+                                            l4=[dict(re.findall(r"(\w+)=(\d+)",l)) for l in raw.splitlines() if "WBD_M0_ARCH_L4_STOP " in l]
+                                            assert l4 and all(x["full"]==x["pending"]=="0" and x["published"]==x["completed"] for x in l4),l4
+                                            row["route4"]=pressure_report(s,raw,row["leaf_monitor"],d/"route4-router.bin",d/"route4-endpoint.bin",
+                                                                          h.SERVER/("case-"+str(i))/"route4-endpoint.bin")
+                                            row["route4"]["win_driver_rx_stop"]=rxstop
+                                        else:row["route4"]=fixed_report(s,raw,row["leaf_monitor"],route4_keys,route4_ambiguities)
                                         row["route4"]["source_parity_p2_stop"]=list(map(int,p2[0]))
                                     else:row["route4"]=four_point_report(s,raw,row["leaf_monitor"],route4_keys)
                                     print("WBD_ROUTE4_CALIBRATION "+json.dumps(row["route4"]),flush=True)
@@ -2285,7 +2298,13 @@ def windows():
                                 if GE0_ROUTE_TAPS:
                                     assert 0<tx["sent"]==rx["received"] and tx["tx_sha256"]==rx["rx_sha256"] and tx["rx_end"]==rx["rx_end"]=="eof"
                                     row["calibration_app_mbps"]=rx["received"]*8/CALIBRATION_SECONDS/1e6
-                                    assert 1.8<=row["calibration_app_mbps"]<=2.2 and set(row["netem_delta"])=={"eth0","l4router0"}
+                                    if GE0_ROUTE4_PRESSURE:
+                                        assert tx['pressure_window_s']==rx['pressure_window_s']==[2,10]
+                                        row['pressure_app_mbps']={k:v*8/8e6 for k,v in (('offered',tx['pressure_tx_bytes']),('delivered',rx['pressure_rx_bytes']))}
+                                        print('WBD_ROUTE4_PRESSURE_APP '+json.dumps(row['pressure_app_mbps']),flush=True)
+                                        assert all(97<=v<=103 for v in row['pressure_app_mbps'].values()),row['pressure_app_mbps']
+                                    else:assert 1.8<=row["calibration_app_mbps"]<=2.2
+                                    assert set(row["netem_delta"])=={"eth0","l4router0"}
                                     assert all(x["drops"]==0 and x["packets"]>0 for x in row["netem_delta"].values())
                             else:
                                 row["down_mbps"]=l["rx_mbps"];row["up_mbps"]=sum(x["steady_rx_bytes"] for x in pr)*8/(SECONDS-15)/1e6

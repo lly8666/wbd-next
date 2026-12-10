@@ -3,7 +3,8 @@ import hashlib,json,socket,sys,time,threading,os
 BLOCK=bytes(range(256))*256
 # Same business window; separate bounded TCP drain on both peers.
 DRAIN_SECONDS=120 if os.environ.get("WBD_XDP_STRESS_PHASE") in ("carrier-abba","normal-tune","normal-efficiency","maximum-memory","pool-qualification") else 65
-def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False):
+def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False):
+    if pressure and (seconds!=12 or rate!=100 or send==receive or long_tcp):raise ValueError("not the exact short 100M pressure flow")
     drain_seconds=120 if long_tcp else DRAIN_SECONDS
     if paced_up100 and not paired_cpu100 and (not long_tcp or rate!=100 or ((send,receive)!=(True,False) if windows else (send,receive)!=(False,True))):
         raise ValueError("paced TCP300 requires the 100 Mbps application uplink fixture")
@@ -17,6 +18,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     result["socket_sndbuf"]=sock.getsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF)
     result["socket_rcvbuf"]=sock.getsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF)
     result["send_timeouts"]=0
+    if pressure:result.update(pressure_window_s=[2,10],pressure_tx_bytes=0,pressure_rx_bytes=0)
     if paced_up100 and send:result.update(paced_app_target_mbps=rate,paced_app_accepted_window_bytes=0)
     result["drain_budget_s"]=drain_seconds
     result["last_rx_elapsed_s"]=None
@@ -51,6 +53,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                     except socket.timeout:result["send_timeouts"]+=1;continue
                     if not n:raise RuntimeError("send returned zero")
                     result["sent"]+=n;h.update(BLOCK[:n])
+                    if pressure and 2<=time.monotonic()-start<10:result["pressure_tx_bytes"]+=n
                     if paced_up100:
                         accepted=time.monotonic()
                         if accepted<deadline:result["paced_app_accepted_window_bytes"]+=n
@@ -113,6 +116,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                     for threshold in (1,3,10):result[f"rx_gaps_ge_{threshold}s"]+=int(gap>=threshold)
                 result["last_rx_elapsed_s"]=now-start
                 if now-start>=seconds:result["rx_after_business_bytes"]+=n
+                if pressure and 2<=now-start<10:result["pressure_rx_bytes"]+=n
                 result["received"]+=n;h.update(memoryview(buf)[:n])
                 if 10<=now-start<seconds-5:
                     result["steady_rx_bytes"]+=n
