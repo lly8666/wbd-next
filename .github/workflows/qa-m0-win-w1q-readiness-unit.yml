@@ -5,13 +5,16 @@ on:
     paths:
       - '.github/workflows/qa-m0-win-w1q-readiness-unit.yml'
       - 'tools/m0_route4_w1q_readiness.patch'
+      - 'tools/m0_route4_w1q_head_runtime.patch'
 permissions:
   contents: read
 jobs:
   native-w1q-readiness:
-    if: ${{ contains(github.event.head_commit.message, '[m0-win-w1q-readiness-unit]') }}
+    if: ${{ contains(github.event.head_commit.message, '[m0-win-w1q-readiness-unit]') || contains(github.event.head_commit.message, '[m0-win-w1q-head-runtime-unit]') }}
     runs-on: windows-2025
     timeout-minutes: 16
+    env:
+      WBD_W1Q_HEAD_COMPILE: ${{ contains(github.event.head_commit.message, '[m0-win-w1q-head-runtime-unit]') && '1' || '0' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -23,6 +26,10 @@ jobs:
           fixture=2173ad47fd72efb49184123a9744c3603356e04e
           overlay="$RUNNER_TEMP/m0-w1q-readiness.patch"
           git show "$GITHUB_SHA:tools/m0_route4_w1q_readiness.patch" > "$overlay"
+          if test "$WBD_W1Q_HEAD_COMPILE" = 1; then
+            runtime_patch="$RUNNER_TEMP/m0-w1q-head-runtime.patch"
+            git show "$GITHUB_SHA:tools/m0_route4_w1q_head_runtime.patch" > "$runtime_patch"
+          fi
           git config core.autocrlf false
           git checkout --detach "$fixture"
           GITHUB_SHA="$fixture" python tools/m0_route4_fixture.py prepare
@@ -40,6 +47,20 @@ jobs:
           test "$(git diff --cached --name-only)" = "$allowed"
           test "$(git write-tree)" = 6580cc52602e57fe8ef608ca28ad5d36171183d3
           echo "M0_W1Q_READINESS_SOURCE_OK base=8049e4076527a01c291579b3cdced3ca955e8ab1 overlay_tree=6580cc52602e57fe8ef608ca28ad5d36171183d3 fixture=$GITHUB_SHA"
+          if test "$WBD_W1Q_HEAD_COMPILE" = 1; then
+            allowed_runtime="$(printf '%s\n' \
+              'crates/wbd-engine/src/v4_rust_tcp/client_owner.rs' \
+              'crates/wbd-engine/src/v4_rust_tcp/route4.rs' \
+              'crates/wbd-engine/src/v4_windows_fec2_owner.rs' \
+              'crates/wbd-engine/src/v4_windows_rust_tcp.rs' )"
+            test "$(git apply --numstat "$runtime_patch" | cut -f3 | LC_ALL=C sort)" = "$allowed_runtime"
+            git apply --index --check "$runtime_patch"
+            git apply --index "$runtime_patch"
+            actual_runtime="$(git write-tree)"
+            test "$actual_runtime" = 4be900d47619088a4d01342c18fd9cf06ef14e2a
+            test "$(git diff --name-only 6580cc52602e57fe8ef608ca28ad5d36171183d3 "$actual_runtime")" = "$allowed_runtime"
+            echo "M0_W1Q_HEAD_RUNTIME_SOURCE_OK base=6580cc52602e57fe8ef608ca28ad5d36171183d3 overlay_tree=$actual_runtime fixture=$GITHUB_SHA"
+          fi
       - name: Prepare pinned Windows MSVC test prerequisites, no product packages
         shell: pwsh
         run: |
@@ -79,7 +100,9 @@ jobs:
           $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
           $env:WBD_XDP_PRESSURE_LAB='0'
           $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
-          $name='v4_windows_owner::native_runtime::rust_tcp::tests::w1q_shared_inbox_readiness_rejects_stale_head'
+          $name=if($env:WBD_W1Q_HEAD_COMPILE -eq '1'){
+            'v4_rust_tcp::route4::post::w1q_head_gate_keeps_one_source_and_one_owned_allocation'
+          }else{'v4_windows_owner::native_runtime::rust_tcp::tests::w1q_shared_inbox_readiness_rejects_stale_head'}
           $cmd='call "'+$vcvars+'" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' '+$name+' -- --exact'
           $log=@(& cmd.exe /d /s /c $cmd 2>&1)
           $rc=$LASTEXITCODE

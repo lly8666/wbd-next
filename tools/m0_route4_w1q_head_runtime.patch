@@ -1,0 +1,426 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs b/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/client_owner.rs
+@@ -89,6 +89,8 @@
+         self.middle_in.add(p.segment.flags,p.segment.payload.len());
+         let tuple=p.tuple.reverse();
+         if let Some(&id)=self.keys.get(&tuple){
++            #[cfg(target_os="windows")]
++            super::route4::post_head_flow(id);
+             let f=&mut self.flows.get_mut(&id).unwrap().flow;
+             if defer_relay{
+                 f.receive_middle_ready(p,out)?;
+@@ -103,6 +105,8 @@
+         Ok(None)
+     }
+     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
++        #[cfg(target_os="windows")]
++        let _head_wire=super::route4::post_head_wire(ip);
+         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Err(io::ErrorKind::InvalidData.into())};
+         let mut out=ClientOutput::default();
+         let result=self.middle_parsed(&p,&mut out,false);
+@@ -134,6 +138,8 @@
+         while consumed<limit&&out.tunnel.len()<tunnel_room&&ready.front().and_then(|ip|key(ip))==group{
+             let ip=ready.pop_front().unwrap();
+             consumed+=1;
++            #[cfg(target_os="windows")]
++            let _head_wire=super::route4::post_head_wire(&ip);
+             match Packet::parse_reuse(&ip,&mut self.parse_scratch){
+                 Ok(Some(p))=>{
+                     match self.middle_parsed(&p,&mut out,true){
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/route4.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+@@ -157,6 +157,8 @@
+     *HOST.get_or_init(||std::env::var("WBD_M0_ROUTE4_HOST").ok()?.parse::<Ipv4Addr>().ok().filter(|h|h.is_private()))
+ }
+ pub(crate) fn mode_matches(fixed:bool)->bool{
++    #[cfg(target_os="windows")]
++    if post::head_only_requested(){return false}
+     host().is_some()&&fixed==*FIXED.get_or_init(||std::env::var("WBD_M0_ROUTE4_FIXED").ok().as_deref()==Some("1"))
+ }
+ fn ledger()->&'static Mutex<Ledger>{
+@@ -219,6 +221,8 @@
+     }
+ }
+ pub(crate) fn finish(role:&str){
++    #[cfg(target_os="windows")]
++    if role=="windows"&&post::head_only_requested(){post_stop();return}
+     let Some(h)=host() else{return};
+     let Ok(mut l)=ledger().lock() else{return};
+     if l.dumped{return}
+@@ -266,23 +270,130 @@
+     use std::net::SocketAddr;
+     use crate::v4_fec2_live_rx::{FirstDelivery,ReceiveError};
+     type PostKey=(u32,u16,u32,u32);
+-    static OUT:OnceLock<Option<PathBuf>>=OnceLock::new();
+-    static POST:OnceLock<Mutex<Store>>=OnceLock::new();
+-    struct Store{rows:Vec<[u8;48]>,overflow:u64,invalid:u64}
++    type HeadTag=(u64,u64,u32,bool); // generation, actual ClientOwner id, RCV.NXT, has OOO
++    const HEAD_US:u64=6_000_000;
++    const HEAD_ROWS:usize=8;
++    #[derive(Clone,Copy,Debug,Eq,PartialEq)]
++    struct Source{key:PostKey,pn:u64,block:u64,index:u8}
++    #[derive(Clone,Copy,Debug)]
++    struct Watch{tag:HeadTag,at:u64,until:u64,source:Option<Source>,addr:Option<usize>,moved:bool,prefix:bool}
++    #[derive(Clone,Copy,Debug)]
++    enum Head{Waiting,Held(Watch),Closed}
++    thread_local!{
++        static HEAD:std::cell::Cell<Head>=const{std::cell::Cell::new(Head::Waiting)};
++        static HEAD_OWNER:std::cell::Cell<u8>=const{std::cell::Cell::new(0)};
++    }
++    static HEAD_ONLY:OnceLock<bool>=OnceLock::new();
++    static OUT:OnceLock<Option<PathBuf>>=OnceLock::new();
++    static POST:OnceLock<Mutex<Store>>=OnceLock::new();
++    struct Store{rows:Vec<[u8;48]>,overflow:u64,invalid:u64,head:Option<(HeadTag,u64,u64)>,
++        head_end:Option<(u64,&'static str)>,head_dumped:bool}
++
++    pub(super) fn head_only_requested()->bool{
++        *HEAD_ONLY.get_or_init(||std::env::var("WBD_M0_ROUTE4_POST_HEAD_ONLY").as_deref()==Ok("1"))
++    }
++    fn limit()->usize{if head_only_requested(){HEAD_ROWS}else{PRESSURE_CAP}}
++    fn in_head<T>(f:impl FnOnce(&mut Head)->T)->T{
++        HEAD.with(|cell|{let mut s=cell.get();let r=f(&mut s);cell.set(s);r})
++    }
++    impl Head{
++        fn watch(&mut self,at:u64)->Option<&mut Watch>{
++            match self{Self::Held(w) if at<w.until=>Some(w),_=>None}
++        }
++        fn sync(&mut self,candidate:Option<HeadTag>,at:u64,arm:bool)->Option<(Option<Watch>,&'static str)>{
++            match *self{
++                Self::Waiting if arm=>{
++                    let tag=candidate.filter(|t|t.3)?;
++                    let w=Watch{tag,at,until:at+HEAD_US,source:None,addr:None,moved:false,prefix:false};
++                    *self=Self::Held(w);
++                    Some((Some(w),"latched"))
++                }
++                Self::Held(w) if at>=w.until||candidate!=Some(w.tag)=>{
++                    *self=Self::Closed;
++                    Some((None,if at>=w.until{"expired"}else{"stale"}))
++                }
++                _=>None
++            }
++        }
++        fn source(&mut self,src:Source,at:u64)->bool{
++            let Some(w)=self.watch(at)else{return false};
++            if w.tag.2!=src.key.0||w.source.is_some(){return false}
++            w.source=Some(src);true
++        }
++        fn dispatch(&mut self,key:PostKey,block:u64,index:u8,addr:usize,at:u64)->bool{
++            let Some(w)=self.watch(at)else{return false};
++            if w.addr.is_some()||!w.source.is_some_and(|p|p.key==key&&p.block==block&&p.index==index){return false}
++            w.addr=Some(addr);true
++        }
++        fn moved(&mut self,addr:usize,at:u64){
++            if let Some(w)=self.watch(at){if w.addr==Some(addr){w.moved=true;}}
++        }
++        fn prefix(&mut self,key:PostKey,addr:usize,copied:bool,at:u64)->bool{
++            let Some(w)=self.watch(at)else{return false};
++            if !w.moved||w.prefix||w.addr!=Some(addr)||!w.source.is_some_and(|p|p.key==key){return false}
++            w.prefix=copied;true
++        }
++        fn wire(&mut self,addr:usize,at:u64)->bool{
++            self.watch(at).is_some_and(|w|w.prefix&&w.addr==Some(addr))
++        }
++    }
++    fn sync_head(tag:Option<HeadTag>,allow_arm:bool){
++        if !head_only_requested()||!post_enabled(){return}
++        let at=stamp();
++        let on=active_at(at);
++        if let Some((scope,why))=in_head(|h|h.sync(if on{tag}else{None},at,on&&allow_arm)){
++            if let Ok(mut s)=slot().lock(){
++                if let Some(w)=scope{s.head=Some((w.tag,w.at,w.until));}
++                else{s.head_end=Some((at,why));}
++            }
++        }
++    }
++    pub(crate) fn post_head_pre_drive(tag:Option<HeadTag>){sync_head(tag,true);}
++    pub(crate) fn post_head_refresh(tag:Option<HeadTag>){sync_head(tag,false);}
++    pub(crate) fn post_head_armed()->bool{
++        head_only_requested()&&post_enabled()&&in_head(|h|h.watch(stamp()).is_some())
++    }
++    pub(crate) fn post_prefix_armed()->bool{
++        if head_only_requested(){post_head_armed()}else{post_enabled()}
++    }
++    fn head_close(at:u64,why:&'static str){
++        if in_head(|h|{if matches!(h,Head::Held(_)){*h=Head::Closed;true}else{false}}){
++            if let Ok(mut s)=slot().lock(){s.head_end=Some((at,why));}
++        }
++    }
++    fn head_addr(ip:&[u8])->usize{ip.as_ptr() as usize}
++    pub(crate) fn post_head_vec_moved(ip:&[u8]){
++        if head_only_requested(){in_head(|h|h.moved(head_addr(ip),stamp()));}
++    }
++    pub(crate) struct HeadWire;
++    impl Drop for HeadWire{fn drop(&mut self){HEAD_OWNER.with(|s|s.set(0));}}
++    pub(crate) fn post_head_wire(ip:&[u8])->Option<HeadWire>{
++        if !head_only_requested()||!in_head(|h|h.wire(head_addr(ip),stamp())){return None}
++        HEAD_OWNER.with(|s|s.set(1));Some(HeadWire)
++    }
++    pub(crate) fn post_head_flow(id:u64){
++        if !head_only_requested(){return}
++        if HEAD_OWNER.with(|s|s.get()==1)&&in_head(|h|h.watch(stamp()).is_some_and(|w|w.tag.1==id)){
++            HEAD_OWNER.with(|s|s.set(2));
++        }
++    }
+     pub(crate) struct Seed{key:PostKey,us:u64}
+ 
+     fn path()->Option<&'static PathBuf>{
+         OUT.get_or_init(||std::env::var_os("WBD_M0_ROUTE4_POST_BIN").map(PathBuf::from)
+-            .filter(|_|witness()&&window_path().is_some())).as_ref()
+-    }
+-    pub(crate) fn post_enabled()->bool{path().is_some()}
+-    fn slot()->&'static Mutex<Store>{
+-        POST.get_or_init(||Mutex::new(Store{rows:Vec::with_capacity(PRESSURE_CAP),overflow:0,invalid:0}))
++            .filter(|_|if head_only_requested(){binary_path().is_none()&&host().is_none()}
++                else{witness()&&window_path().is_some()})).as_ref()
++    }
++    pub(crate) fn post_enabled()->bool{path().is_some()}
++    fn slot()->&'static Mutex<Store>{
++        POST.get_or_init(||Mutex::new(Store{rows:Vec::with_capacity(limit()),overflow:0,invalid:0,
++            head:None,head_end:None,head_dumped:false}))
+     }
+     fn malformed(){if let Ok(mut s)=slot().lock(){s.invalid+=1;}}
+     fn now()->Option<u64>{
+         if !post_enabled(){return None}
+         let us=stamp();
++        if head_only_requested()&&!in_head(|h|h.watch(us).is_some()){return None}
+         active_at(us).then_some(us)
+     }
+     fn k(ip:&[u8])->Option<PostKey>{
+@@ -290,15 +401,16 @@
+         let (v,e)=timestamps(&ip[20..])?;
+         Some((seq,n as u16,v,e))
+     }
+-    fn eligible(ip:&[u8])->Option<PostKey>{
+-        let _=inner(ip,ip.len())?;
++    fn eligible(ip:&[u8],at:u64)->Option<PostKey>{
++        let (seq,_)=inner(ip,ip.len())?;
++        if head_only_requested()&&!in_head(|h|h.watch(at).is_some_and(|w|w.tag.2==seq)){return None}
+         let key=k(ip);
+         if key.is_none(){malformed();}
+         key
+     }
+     fn record(stage:u8,code:u8,index:u8,pending:u8,key:PostKey,ack:u32,us:u64,a:u64,b:u64){
+         let Ok(mut s)=slot().lock()else{return};
+-        if s.rows.len()==PRESSURE_CAP{s.overflow+=1;return}
++        if s.rows.len()==limit(){s.overflow+=1;return}
+         let mut row=[0u8;48];
+         row[0]=stage;row[1]=code;row[2]=index;row[3]=pending;
+         row[4..6].copy_from_slice(&key.1.to_le_bytes());
+@@ -313,7 +425,8 @@
+     }
+     pub(crate) fn post_fec(pn:u64,block:u64,index:u8,ip:&[u8],result:&Result<Vec<FirstDelivery>,ReceiveError>){
+         let Some(us)=now()else{return};
+-        let Some(key)=eligible(ip)else{return};
++        let Some(key)=eligible(ip,us)else{return};
++        if head_only_requested()&&!in_head(|h|h.source(Source{key,pn,block,index},us)){return}
+         let code=match result{
+             Ok(v)=>{
+                 let mut direct=0;
+@@ -340,32 +453,47 @@
+     }
+     pub(crate) fn post_dispatch(frame:&FirstDelivery){
+         let Some(us)=now()else{return};
+-        if let Some(key)=eligible(&frame.frame){
++        if let Some(key)=eligible(&frame.frame,us){
++            if head_only_requested()&&!in_head(|h|h.dispatch(key,frame.block_id,frame.index,head_addr(&frame.frame),us)){return}
+             record(2,u8::from(frame.recovered),frame.index,0,key,0,us,0,frame.block_id);
+         }
+     }
+     pub(crate) fn post_prefix(ip:&[u8],copied:bool){
+         let Some(us)=now()else{return};
+-        if let Some(key)=eligible(ip){record(3,u8::from(copied),0,0,key,0,us,0,0);}
++        if let Some(key)=eligible(ip,us){
++            if head_only_requested()&&!in_head(|h|h.prefix(key,head_addr(ip),copied,us)){return}
++            record(3,u8::from(copied),0,0,key,0,us,0,0);
++            if head_only_requested()&&!copied{head_close(us,"prefix_rejected");}
++        }
+     }
+     pub(crate) fn post_owner_seed(local:Option<SocketAddr>,remote:Option<SocketAddr>,
+         seq:u32,n:usize,ts:Option<(u32,u32)>)->Option<Seed>{
+         if n==0||local!=Some(SocketAddr::from((INNER_TO,54393)))||
+             remote!=Some(SocketAddr::from((INNER_FROM,5402))){return None}
+-        let us=now()?;
+-        let Some((v,e))=ts else{malformed();return None};
+-        let Ok(length)=u16::try_from(n) else{malformed();return None};
+-        Some(Seed{key:(seq,length,v,e),us})
++        if head_only_requested()&&!HEAD_OWNER.with(|s|s.get()==2){return None}
++        let us=now()?;
++        let Some((v,e))=ts else{malformed();return None};
++        let Ok(length)=u16::try_from(n) else{malformed();return None};
++        let key=(seq,length,v,e);
++        if head_only_requested()&&!in_head(|h|h.watch(us).is_some_and(|w|w.source.is_some_and(|src|src.key==key))){
++            return None
++        }
++        Some(Seed{key,us})
+     }
+     pub(crate) fn post_owner_done(seed:Seed,before:Option<(u32,u32)>,after:Option<(u32,u32)>,
+         process_data:bool,delack:bool,sack_tail:bool,pending:u8,last_ack:Option<u32>){
+         let end=stamp();
++        if head_only_requested(){
++            if !in_head(|h|h.watch(end).is_some()){head_close(end,"expired");return}
++            if before.map(|x|x.0)!=Some(seed.key.0){head_close(end,"stale");return}
++        }
+         let code=u8::from(process_data)|u8::from(delack)<<1|u8::from(sack_tail)<<2
+             |u8::from(last_ack.is_some())<<3|u8::from(before.is_some())<<4|u8::from(after.is_some())<<5;
+         let n0=before.map_or(0,|x|x.0);
+         let n1=after.map_or(0,|x|x.0);
+         record(4,code,0,pending,seed.key,last_ack.unwrap_or(0),seed.us,
+             u64::from(n0)|(u64::from(n1)<<32),end);
++        if head_only_requested(){head_close(end,if n0==n1{"owner_no_advance"}else{"owner_advanced"});}
+     }
+     fn write(path:&PathBuf,s:&Store)->std::io::Result<()>{
+         let mut f=BufWriter::new(std::fs::File::create(path)?);
+@@ -374,16 +502,70 @@
+         for row in &s.rows{f.write_all(row)?}
+         f.flush()
+     }
+-    pub(super) fn post_stop(){
+-        let Some(path)=path()else{return};
+-        let Ok(s)=slot().lock()else{return};
+-        let written=write(path,&s).is_ok();
+-        eprintln!("WBD_ROUTE4_POST_STORE rows={} cap={} overflow={} invalid={} written={} row_width=48",
+-            s.rows.len(),PRESSURE_CAP,s.overflow,s.invalid,u8::from(written));
+-    }
+-}
+-#[cfg(target_os="windows")]
+-pub(crate) use post::{post_dispatch,post_enabled,post_fec,post_owner_done,post_owner_seed,post_prefix};
++    #[cfg(test)]
++    #[test]
++    fn w1q_head_gate_keeps_one_source_and_one_owned_allocation(){
++        let tag=(7,1,900,true);
++        let key=(tag.2,500,3,4);
++        let src=Source{key,pn:21,block:8,index:2};
++        let original=vec![0u8;500];
++        let duplicate=original.clone();
++        let (a,b)=(head_addr(&original),head_addr(&duplicate));
++        let mut h=Head::Waiting;
++        assert!(!h.source(src,1));
++        assert!(h.sync(Some((7,1,900,false)),2,true).is_none());
++        assert!(h.sync(Some(tag),3,false).is_none()); // a pump cannot arm
++        assert!(h.sync(Some(tag),4,true).is_some());
++        assert!(!h.source(Source{key:(901,500,3,4),..src},5));
++        assert!(h.source(src,6));
++        assert!(!h.source(Source{pn:22,..src},7)); // exact header with another auth PN
++        assert!(!h.dispatch(key,9,2,b,8)); // foreign FEC block
++        assert!(!h.dispatch((tag.2,500,3,5),8,2,b,8)); // same head but not the chosen exact timestamp key
++        assert!(h.dispatch(key,8,2,a,9));
++        assert!(!h.dispatch(key,8,2,b,10));
++        assert!(!h.prefix(key,a,true,11)); // still not moved into real shared inbox staging
++        h.moved(b,12);
++        assert!(!h.prefix(key,b,true,13));
++        h.moved(a,14);
++        assert!(h.prefix(key,a,true,15));
++        assert!(!h.wire(b,16));
++        assert!(h.wire(a,16));
++        let mut expired=h;
++        assert_eq!(expired.sync(Some(tag),4+HEAD_US,false).unwrap().1,"expired");
++        assert!(!expired.wire(a,4+HEAD_US));
++        let mut advanced=h;
++        assert_eq!(advanced.sync(Some((7,1,1400,false)),17,false).unwrap().1,"stale");
++        assert!(!advanced.wire(a,17));
++        assert_eq!(h.sync(Some((8,1,900,true)),17,false).unwrap().1,"stale");
++        assert!(!h.wire(a,17));
++        assert!(h.sync(Some(tag),18,true).is_none()); // never arm another head
++    }
++
++    pub(super) fn post_stop(){
++        let Some(path)=path()else{return};
++        let Ok(mut s)=slot().lock()else{return};
++        if head_only_requested(){
++            if s.head_dumped{return}
++            s.head_dumped=true;
++            // Holder identity stays in the runner-owned private sidecar; emit only aggregate Stop.
++            let scope_written=s.head.is_some_and(|(tag,at,until)|{
++                let (end,why)=s.head_end.unwrap_or((stamp(),"stop"));
++                std::fs::write(path.with_extension("head-private"),
++                    format!("R4H1 {} {} {} {} {} {} {}\n",tag.0,tag.1,tag.2,at,until,end,why)).is_ok()
++            });
++            let counts:[usize;4]=[1,2,3,4].map(|k|s.rows.iter().filter(|r|r[0]==k).count());
++            eprintln!("WBD_ROUTE4_POST_HEAD_SCOPE latched={} result={} fec={} dispatch={} prefix={} owner={} private_written={}",
++                u8::from(s.head.is_some()),s.head_end.map_or(if s.head.is_some(){"stop"}else{"not_latched"},|r|r.1),
++                counts[0],counts[1],counts[2],counts[3],u8::from(scope_written));
++        }
++        let written=write(path,&s).is_ok();
++        eprintln!("WBD_ROUTE4_POST_STORE rows={} cap={} overflow={} invalid={} written={} row_width=48",
++            s.rows.len(),limit(),s.overflow,s.invalid,u8::from(written));
++    }
++}
++#[cfg(target_os="windows")]
++pub(crate) use post::{post_dispatch,post_enabled,post_fec,post_owner_done,post_owner_seed,post_prefix,
++    post_head_armed,post_head_pre_drive,post_head_refresh,post_head_vec_moved,post_head_wire,post_head_flow,post_prefix_armed};
+ #[cfg(target_os="windows")]
+ use post::post_stop;
+ 
+diff --git a/crates/wbd-engine/src/v4_windows_fec2_owner.rs b/crates/wbd-engine/src/v4_windows_fec2_owner.rs
+--- a/crates/wbd-engine/src/v4_windows_fec2_owner.rs
++++ b/crates/wbd-engine/src/v4_windows_fec2_owner.rs
+@@ -124,7 +124,10 @@
+             return Err(FULL)
+         }
+     };
+-    let route4_origin=route4_id.map(|_|wbd_types::buffer_contract::UniqueSealable::origin(&slab));
++    // The narrow diagnostic observes only the immutable original slab id.
++    // It does not need a legacy outer ledger row to prove same_origin.
++    let route4_origin=(route4_id.is_some()||crate::v4_rust_tcp::route4::post_head_armed())
++        .then(||wbd_types::buffer_contract::UniqueSealable::origin(&slab));
+     slab.writable()[..wire.len()].copy_from_slice(wire);
+     let unfolded=m0_tcp_unwrap(&e,seq,wire.len())?;
+     // Linux M1 uses a single monotonic timestamp for offer and drain.
+diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+--- a/crates/wbd-engine/src/v4_windows_rust_tcp.rs
++++ b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+@@ -11,6 +11,9 @@
+ 
+ #[derive(Clone,Copy,Debug,Eq,PartialEq)]
+ struct W1qReadiness{generation:u64,flow_id:u64,rcv_nxt:u32,has_ooo:bool}
++impl W1qReadiness{
++    fn post_tag(self)->(u64,u64,u32,bool){(self.generation,self.flow_id,self.rcv_nxt,self.has_ooo)}
++}
+ 
+ // One same-thread scratch value; never passed to Drive, an inbox, or a wire record.
+ #[derive(Default)]
+@@ -18,6 +21,7 @@
+ impl W1qReadinessLatch{
+     pub(crate) fn capture(&mut self,owner:Option<&NormalTcp>){
+         self.0=owner.and_then(NormalTcp::w1q_readiness);
++        crate::v4_rust_tcp::route4::post_head_pre_drive(self.0.map(W1qReadiness::post_tag));
+     }
+     #[cfg(test)]
+     fn matches_held_head(&self,owner:&NormalTcp,tag:W1qReadiness,seq:u32)->bool{
+@@ -256,6 +260,9 @@
+         Ok(moved!=0)
+     }
+     pub(crate) fn pump(&mut self,send:&ReturnTx,wake:&WakeEvent)->Result<bool,i32>{
++        use crate::v4_rust_tcp::route4;
++        let observe_head=route4::post_head_armed();
++        if observe_head{route4::post_head_refresh(self.w1q_readiness().map(W1qReadiness::post_tag));}
+         let mut progressed=self.flush_local(send,wake)?;
+         // One batch ownership transfer, not one lock/notification per packet.
+         let (receipts,ingress_len,ingress_peak,ingress_full)={
+@@ -302,6 +309,7 @@
+             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+             crate::v4_rust_tcp::probe_record!("WBD_WIN_TCP_SERVICE wall_ns={} ack_attempts={} ack_copied={} batches={} packets={} batch_max={} local_pending={} tunnel_pending={} middle_ready={} ingress_len={} ingress_peak={} ingress_full={}",v0=wall_ns,v1=self.middle_ack_attempts,v2=self.middle_ack_copied,v3=self.middle_batch_count,v4=self.middle_batch_packets,v5=self.middle_batch_max,v6=self.local_ready.len(),v7=self.tunnel_ready.len(),v8=self.middle_ready.len(),v9=ingress_len,v10=ingress_peak,v11=ingress_full);
+         }
++        if observe_head{route4::post_head_refresh(self.w1q_readiness().map(W1qReadiness::post_tag));}
+         Ok(progressed)
+     }
+     pub(crate) fn wait_event(&self)->Result<Option<usize>,i32>{
+@@ -339,6 +347,7 @@
+     pub(crate) fn deliver_owned(&mut self,tun:&mut WintunTx,packet:Vec<u8>)->Result<bool,i32>{
+         if self.inbox.is_some()&&is_direct_tcp_ipv4(&packet){
+             self.middle.push(packet);
++            if let Some(frame)=self.middle.last(){crate::v4_rust_tcp::route4::post_head_vec_moved(frame);}
+             return Ok(true)
+         }
+         tunnel_write_result(tun.deliver_authenticated(&packet),self.inbox.is_some())
+@@ -359,7 +368,7 @@
+     fn transfer(&mut self,q:&mut Inbox){
+         let n=self.middle.len().min(INGRESS_CAP.saturating_sub(q.middle.len()));
+         let lost=self.middle.len()-n;
+-        if crate::v4_rust_tcp::route4::post_enabled(){
++        if crate::v4_rust_tcp::route4::post_prefix_armed(){
+             for (i,packet) in self.middle.iter().enumerate(){
+                 crate::v4_rust_tcp::route4::post_prefix(packet,i<n);
+             }
