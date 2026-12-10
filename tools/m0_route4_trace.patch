@@ -1,18 +1,23 @@
 diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-engine/src/v4_windows_native_runtime.rs
 --- a/crates/wbd-engine/src/v4_windows_native_runtime.rs
 +++ b/crates/wbd-engine/src/v4_windows_native_runtime.rs
-@@ -1705,9 +1705,9 @@
-  }
-  fn open_and_deliver(cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
+@@ -1707,8 +1707,15 @@
       tun:&mut WintunTx,counters:&Counters,
       ack:&mut PresentationAck,seq:u32,wire:&[u8],
--     plain:&mut [u8;MAX_IPV4],fixed:bool,
-+     plain:&mut [u8;MAX_IPV4],fixed:bool,route4_id:Option<usize>,
+      plain:&mut [u8;MAX_IPV4],fixed:bool,
       tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
++     open_and_deliver_route4(cfg,lane,tun,counters,ack,seq,wire,plain,fixed,None,tunnel_dns,tcp_rx)
++ }
++ fn open_and_deliver_route4(cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
++     tun:&mut WintunTx,counters:&Counters,
++     ack:&mut PresentationAck,seq:u32,wire:&[u8],
++     plain:&mut [u8;MAX_IPV4],fixed:bool,route4_id:Option<usize>,
++     tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
       if fixed{
           #[cfg(feature="fec2_product_record")]
           {
-@@ -1729,8 +1729,9 @@
+              let opened_at=tcp_rx.trace_udp().then(Instant::now);
+@@ -1729,8 +1736,9 @@
           opened
       };
       match opened {
@@ -22,7 +27,7 @@ diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-eng
                   tcp_rx.deliver(tun,&plain[..used])?{
                   counters.rx_delivered.fetch_add(1,Ordering::Release);
               }else{
-@@ -1739,17 +1740,19 @@
+@@ -1739,17 +1747,19 @@
               counters.ack.store(ack.verified(seq,wire.len()),Ordering::Release);
               Ok(true)
           },
@@ -44,18 +49,7 @@ diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-eng
   }
   #[inline]
   fn flush_tx_wake(tx_notify:&WakeEvent,counters:&Counters) {
-@@ -1889,9 +1892,9 @@
-              };
-              let Some((seq,record))=next else{break};
-              ready_work=true;
-              let verified=match open_and_deliver(&cfg,&lane,&mut tun,
--                 &counters,&mut ack,seq,&record,&mut plain,fixed,
-+                 &counters,&mut ack,seq,&record,&mut plain,fixed,None,
-                  tunnel_dns.as_ref(),&mut tcp_rx){
-                  Ok(v)=>v,Err(code)=>return Err(code)
-              };
-              if verified&&early_wakes.note_verified(){
-@@ -1979,9 +1982,11 @@
+@@ -1979,9 +1989,11 @@
                   }
                   continue
                 }
@@ -67,12 +61,14 @@ diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-eng
               };
               #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
               if batch_open{
-@@ -2019,9 +2024,9 @@
+@@ -2018,10 +2030,10 @@
+                      }
                   }
                   continue
               }
-              let verified=match open_and_deliver(&cfg,&lane,&mut tun,
+-             let verified=match open_and_deliver(&cfg,&lane,&mut tun,
 -                 &counters,&mut ack,sealed.seq32,sealed.ciphertext,&mut plain,fixed,
++             let verified=match open_and_deliver_route4(&cfg,&lane,&mut tun,
 +                 &counters,&mut ack,sealed.seq32,sealed.ciphertext,&mut plain,fixed,route4_id,
                   tunnel_dns.as_ref(),&mut tcp_rx){
                   Ok(v)=>v,Err(code)=>return Err(code)
