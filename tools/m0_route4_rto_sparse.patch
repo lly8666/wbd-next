@@ -1,15 +1,6 @@
 diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
 --- a/crates/wbd-engine/src/v4_embedded_go.rs
 +++ b/crates/wbd-engine/src/v4_embedded_go.rs
-@@ -4575,7 +4575,7 @@
- pub(crate) struct NativeTcpRun{
-     pub(crate) owner:NativeTcpOwner,
-     pub(crate) ingress:Receiver<OriginalTunIngress>,
--    pub(crate) output:VecDeque<Vec<u8>>,
-+    pub(crate) output:VecDeque<(Vec<u8>,Option<M0SparseRetry>)>,
-     pub(crate) ready:NativeTcpOutput,
-     pub(crate) wakeup:Option<OriginalTunIngress>,
-     pub(crate) deferred:Option<SharedTunPacket>,
 @@ -6646,7 +6646,12 @@
      backpressure:bool,failed:bool,invalidate_route:bool,
  }
@@ -286,21 +277,28 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
                  pending_peak=pending_peak.max(pending.len());
              };
              'native_tx: while !stop_tx.load(Ordering::Acquire){
+@@ -9093,7 +9241,7 @@
+                             if let Some(run)=logical.take(generation){
+                                 native_tcp_owner=Some(run.owner);
+                                 ingress_recv=Some(run.ingress);
+-                                tcp_out=run.output;
++                                tcp_out=run.output.into_iter().map(|frame|(frame,None)).collect();
+                                 wakeup_shared=run.wakeup;
+                                 deferred_shared=run.deferred;
+                                 publish_tcp(native_tcp_owner.as_mut().unwrap(),run.ready,&mut tcp_out,&mut local_ready,None);
 @@ -9104,14 +9252,16 @@
                          // Only unsealed local M1 loans are carried over; frozen
                          // records/FEC/repair remain with the retiring carrier.
                          let mut output=VecDeque::new();
 -                        for (mut slab,n) in tx_pending.drain(..){
--                            output.push_back(slab.writable()[14..14+n].to_vec());
 +                        for (mut slab,n,_) in tx_pending.drain(..){
-+                            output.push_back((slab.writable()[14..14+n].to_vec(),None));
+                             output.push_back(slab.writable()[14..14+n].to_vec());
                          }
--                        output.append(&mut jumbo_queue);
+                         output.append(&mut jumbo_queue);
 -                        output.append(&mut tcp_out);
-+                        output.extend(jumbo_queue.drain(..).map(|frame|(frame,None)));
-+                        // Activity carried across a retirement is not the
-+                        // observed fixture generation. It cannot inherit a tag.
-+                        output.extend(tcp_out.drain(..).map(|(frame,_)|(frame,None)));
++                        // Same shared queue format as Game; a tag is never
++                        // carried across the observed fixture generation.
++                        output.extend(tcp_out.drain(..).map(|(frame,_)|frame));
                          tx_prefetched.clear();
                          logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),
 -                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
@@ -366,16 +364,14 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
                          // records/FEC/repair remain with the retiring carrier.
                          let mut output=VecDeque::new();
 -                        for (mut slab,n) in tx_pending.drain(..){
--                            output.push_back(slab.writable()[14..14+n].to_vec());
 +                        for (mut slab,n,_) in tx_pending.drain(..){
-+                            output.push_back((slab.writable()[14..14+n].to_vec(),None));
+                             output.push_back(slab.writable()[14..14+n].to_vec());
                          }
--                        output.append(&mut jumbo_queue);
+                         output.append(&mut jumbo_queue);
 -                        output.append(&mut tcp_out);
-+                        output.extend(jumbo_queue.drain(..).map(|frame|(frame,None)));
-+                        // Activity carried across a retirement is not the
-+                        // observed fixture generation. It cannot inherit a tag.
-+                        output.extend(tcp_out.drain(..).map(|(frame,_)|(frame,None)));
++                        // Same shared queue format as Game; a tag is never
++                        // carried across the observed fixture generation.
++                        output.extend(tcp_out.drain(..).map(|(frame,_)|frame));
                          tx_prefetched.clear();
                          logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),
 -                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
