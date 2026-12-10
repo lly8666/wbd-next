@@ -42,6 +42,7 @@ class Tap:
         self.raw=bytearray(CAP*ROW.size)
         self.buf=bytearray(54);self.iov=(self.buf,)
         self.n=0;self.rows=0;self.bad=0;self.acks=0
+        self.invalid_reasons=dict.fromkeys(("capture_size_or_flags","direction","ip_tcp_lengths","timestamp","data_tcp_options"),0)
         try:
             self.s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4<<20) # local observer only; no system limits changed.
             self.rmem=self.s.getsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF)
@@ -50,6 +51,8 @@ class Tap:
             self.s.bind((dev,3));self.s.setblocking(False)
         except BaseException:
             self.s.close();raise
+    def invalid(self,reason):
+        self.bad+=1;self.invalid_reasons[reason]+=1
     def drain_batch(self,maximum):
         for _ in range(maximum):
             try:
@@ -60,16 +63,19 @@ class Tap:
             assert self.n<CAP,"observer cap exhausted"
             b=self.buf
             # No bytes other than numeric header fields and timestamp are retained.
-            if flags&(socket.MSG_TRUNC|socket.MSG_CTRUNC) or n!=54 or addr[2]!=self.direction:
-                self.bad+=1;continue
+            if flags&(socket.MSG_TRUNC|socket.MSG_CTRUNC) or n!=54:
+                self.invalid("capture_size_or_flags");continue
+            if addr[2]!=self.direction:self.invalid("direction");continue
             off=b[46]>>4
             length=U16_BE.unpack_from(b,16)[0]-20-off*4
-            if off!=5 or length<0:self.bad+=1;continue
+            if off<5 or length<0:self.invalid("ip_tcp_lengths");continue
             ts=[v for level,kind,v in anc if level==socket.SOL_SOCKET and kind==SO_TIMESTAMPNS]
-            if len(ts)!=1 or len(ts[0])!=16:self.bad+=1;continue
+            if len(ts)!=1 or len(ts[0])!=16:self.invalid("timestamp");continue
             sec,ns=KERNEL_TS.unpack(ts[0])
-            if sec<=0 or not 0<=ns<1_000_000_000:self.bad+=1;continue
+            if sec<=0 or not 0<=ns<1_000_000_000:self.invalid("timestamp");continue
+            # Nondata needs no option bytes for the witness key; DATA keeps the fixed-header gate.
             if not length:self.acks+=1;continue
+            if off!=5:self.invalid("data_tcp_options");continue
             ROW.pack_into(self.raw,self.rows*ROW.size,sec*1_000_000_000+ns,IP_BE.unpack_from(b,38)[0],length,b[22],0)
             self.rows+=1
     def table(self):
@@ -136,7 +142,8 @@ def run(host,out):
         "tuple":["10.248.82.2",443,host,41031],"pkttypes":[0,4],"kernel":os.uname().release,
         "admission_counts":[[t.n,admitted,drops] for t,(admitted,drops) in zip(taps,at_drain)],
         "stats_after_drain":final,"cap":CAP,"receive_buffers":[t.rmem for t in taps],
-        "truncated":[t.bad for t in taps],"overflow":[int(t.n>=CAP) for t in taps],
+        "truncated":[t.bad for t in taps],"invalid_reasons":[t.invalid_reasons for t in taps],
+        "nondata":[t.acks for t in taps],"overflow":[int(t.n>=CAP) for t in taps],
         "clock_consistent":sameclock,"sockets_closed":True,"payload_disk_bytes":0,
         "positive_common_s":(hi-lo)/1e9,"clock_ns":[start,lo,hi,stop],"timed_plan":[token,a,b,wall],
         "seal_complete_guest_ns":seal_complete,**report}),flush=True)
