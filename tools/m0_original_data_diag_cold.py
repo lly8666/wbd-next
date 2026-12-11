@@ -60,15 +60,30 @@ def report_cover_advance(private,mode,wlog,llog):
     head,groups=scopes[ordinal-1]
     need(head[:3]==(owner,flow,pre) and head[-1]=="owner_advanced","COVER_WIN_SAME_OWNER_SCOPE")
     exact=[]
+    counts={"same_data_pn":0,"selected_421":0,"complete_windows_stages":0,
+            "true_source_exact_and_win_owner":0,"same_frontier":0,"owner_then_cover_marker":0}
     for stages in groups.values():
         a=stages[0]
-        if len(stages)!=4 or a[10]!=data_pn or a[4]!=421:continue
+        if a[10]!=data_pn:continue
+        counts["same_data_pn"]+=1
+        if a[4]!=421:continue
+        counts["selected_421"]+=1
+        if len(stages)!=4:continue
+        counts["complete_windows_stages"]+=1
         hit,_n=_held_join(data,stages,head)
         if hit!="EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED" or _n!=1:continue
+        counts["true_source_exact_and_win_owner"]+=1
         own=stages[3]
         end=(a[5]+a[4])&MASK
-        if own[9]<=adv_at<=own[11] and own[10]>>32==post and 0<((end-pre)&MASK)<H and at_least(post,end):
+        if own[10]>>32!=post or not 0<((end-pre)&MASK)<H or not at_least(post,end):continue
+        counts["same_frontier"]+=1
+        # Conn records owner completion before Endpoint::receive returns; the
+        # enclosing flow samples the covering marker afterwards. Same local clock.
+        if own[9]<=own[11]<=adv_at<=enter:
+            counts["owner_then_cover_marker"]+=1
             exact.append(end)
+    import json
+    print("WBD_M0_COVER_CAL_FIXED_PHASE_COUNTS "+json.dumps(counts),flush=True)
     need(len(exact)==1,"COVER_SAME_REAL_DATA_RANGE_ADVANCE")
     end=exact[0]
     orig=next(r for r in data if r[1]==data_pn)

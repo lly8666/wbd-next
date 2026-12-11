@@ -223,7 +223,7 @@ jobs:
           New-Item -ItemType Directory -Force carrier-ab/B | Out-Null
           Copy-Item current-ab/wbd_engine.dll carrier-ab/B/
           Copy-Item current-ab/wbd-client-embedded.exe carrier-ab/B/
-          [ordered]@{source_sha=$b.source_sha;artifact_run=$env:FROZEN_48836186845;carrier='WinXDP';exe=$g.exe;dll=$b.dll;features=$b.features;lab=$b.lab} | ConvertTo-Json | Set-Content carrier-ab/B/identity.json
+          [ordered]@{source_sha=$b.source_sha;artifact_run='48836186845';carrier='WinXDP';exe=$g.exe;dll=$b.dll;features=$b.features;lab=$b.lab} | ConvertTo-Json | Set-Content carrier-ab/B/identity.json
           "WBD_XDP_TESTED_DLL_SHA=$($b.source_sha)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Output "WBD_DOWN_ACK_RUNTIME_BOTH_PINNED runner=$env:RUNNER_NAME windows=$env:EXPECTED_PRODUCT_SHA linux=$env:EXPECTED_LINUX_SHA"
       - name: Prove actual covering ACK over one real ordinary GE0 data range
