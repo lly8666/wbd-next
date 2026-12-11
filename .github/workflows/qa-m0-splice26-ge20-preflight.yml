@@ -1,13 +1,15 @@
-name: M0 H2480 legacy BBR GE20 80Mbps TCP DOWN mixed-Normal preflight
+name: M0 H2480 legacy BBR GE20 80Mbps TCP DOWN
 on:
-  push:
-    branches: [experiment/m0-dual-rust-tcp]
-    paths: ['.github/workflows/qa-m0-splice26-ge20-preflight.yml']
+  workflow_call:
+    inputs:
+      replica:
+        required: true
+        type: number
 permissions: {actions: read, contents: read}
 jobs:
   preflight:
-    name: Frozen H2480 Windows Npcap to Linux RAW kernel splice BBR
-    if: ${{ contains(github.event.head_commit.message, '[m0-splice26-ge20-preflight]') }}
+    name: H2480 BBR TCP300 R${{ inputs.replica }}
+    if: ${{ contains(github.event.head_commit.message, '[m0-splice26-ge20-six]') && inputs.replica >= 1 && inputs.replica <= 6 }}
     runs-on: windows-2025
     timeout-minutes: 52
     env:
@@ -250,7 +252,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() }}
         with:
-          name: splice26-ge20-preflight
+          name: splice26-ge20-r${{ inputs.replica }}
           path: |
             h2442-out/splice26-*.json
             h2442-out/splice26-bbr-platform.txt

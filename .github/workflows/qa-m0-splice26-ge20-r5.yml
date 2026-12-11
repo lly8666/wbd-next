@@ -1,0 +1,12 @@
+name: H2480 BBR GE20 downlink R5
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-splice26-ge20-r5.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  run:
+    if: ${{ contains(github.event.head_commit.message, '[m0-splice26-ge20-six]') }}
+    uses: ./.github/workflows/qa-m0-splice26-ge20-preflight.yml
+    with:
+      replica: 5
