@@ -7,7 +7,7 @@ COPY=7
 AUTH,DIRECT,INBOX,FULL,CLOSED,OWNER,OK,SNAP,COVER,ADV=(1,2,4,8,16,32,64,128,256,512)
 WIN_CAP=1
 LINUX_BUSINESS_CAP=6
-LINUX_CAL_CAP=2
+LINUX_CAL_CAP=16
 
 def need(ok,reason):
     if not ok: raise ValueError(reason)
@@ -94,12 +94,24 @@ def classify(win,linux,mode,forward=()):
     safe={"status":"DIAGNOSTIC_ONLY","mode":"GE0_ORDINARY_POSITIVE_GATE" if mode==2 else "GE20_BELOW_FRONTIER_ACK_DIAGNOSTIC",
           "windows_rows":len(win),"linux_rows":len(linux),"unique_reverse_ack_match":0,
           "first_original":"NOT_ATTRIBUTED","absence":"NOT_EVIDENCE_OF_LOSS","cross_endpoint_clock":"NOT_USED"}
+    if mode==2:
+        safe["ordinary_calibration_counts"]={
+            "linux_candidate_cap":LINUX_CAL_CAP,"linux_candidates_recorded":len(linux),
+            "linux_candidates_auth_direct":sum(row[0]&DIRECT!=0 for row in linux),
+            "linux_candidates_inbox_accepted":sum(row[0]&INBOX!=0 for row in linux),
+            "linux_candidates_owner_advanced":sum(disposition(row,2)=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" for row in linux),
+            "same_ack_pn":0,"same_pn_and_header":0,"same_pn_header_and_owner_advance":0}
     if not win:return dict(safe,classification="INCONCLUSIVE_NO_WIN_ACK_ROW")
     w=win[0];trigger,pn,key=widx[0]
     safe["actual_win_ack_copy"]=w[0]==COPY
     if w[0]!=COPY:return dict(safe,classification={1:"WIN_ACK_GENERATED_ATTEMPT_NOT_OBSERVED",3:"WIN_ACK_ATTEMPT_DISPOSITION_UNKNOWN",11:"WIN_ACK_ACTUAL_SUBMIT_UNCERTAIN",19:"WIN_ACK_DEFINITELY_NOT_COPIED"}[w[0]])
     if mode==1 and trigger not in forward:return dict(safe,classification="INCONCLUSIVE_NO_EXACT_FORWARD_RTO_OWNER_LINK")
     same=[l for l,k in zip(linux,lidx) if k[0]==pn]
+    if mode==2:
+        counts=safe["ordinary_calibration_counts"]
+        exact=[l for l in same if l[-1]==key]
+        counts.update(same_ack_pn=len(same),same_pn_and_header=len(exact),
+                      same_pn_header_and_owner_advance=sum(disposition(l,2)=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" for l in exact))
     if len(same)!=1:return dict(safe,classification="INCONCLUSIVE_NO_UNIQUE_REVERSE_ACK_PN")
     other=same[0]
     if other[-1]!=key:return dict(safe,classification="INCONCLUSIVE_SAME_PN_KEY_MISMATCH")
@@ -150,7 +162,15 @@ def selftest():
         return (stage,1,pn,2,1,0 if cal else 3,0 if cal else retry,0 if cal else (100<<32)|120,4 if stage&OWNER else 0,(b<<32)|n if stage&SNAP else 0,after if stage&SNAP else 0,k(a))
     def c(ws,ls,mode=1,f=(901,)):return classify(ws,ls,mode,f)["classification"]
     assert c([w()],[l()])=="EXACT_OWNER_ADVANCED_UNA_OVER_RTO"
-    assert c([w(cal=True)],[l(cal=True,stage=AUTH|DIRECT|INBOX|OWNER|OK|SNAP|ADV)],2,())=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA"
+    cal=l(cal=True,stage=AUTH|DIRECT|INBOX|OWNER|OK|SNAP|ADV)
+    cals=[l(cal=True,pn=n,stage=AUTH|DIRECT|INBOX|OWNER|OK|SNAP|ADV) for n in range(101,116)]+[cal]
+    tested=classify([w(cal=True)],cals,2)
+    assert tested["classification"]=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" and tested["ordinary_calibration_counts"]=={
+        "linux_candidate_cap":16,"linux_candidates_recorded":16,"linux_candidates_auth_direct":16,
+        "linux_candidates_inbox_accepted":16,"linux_candidates_owner_advanced":16,
+        "same_ack_pn":1,"same_pn_and_header":1,"same_pn_header_and_owner_advance":1}
+    assert c([w(cal=True)],cals[:2],2,())=="INCONCLUSIVE_NO_UNIQUE_REVERSE_ACK_PN"
+    assert LINUX_BUSINESS_CAP==6
     assert c([w()],[l(pn=701)])=="INCONCLUSIVE_NO_UNIQUE_REVERSE_ACK_PN"
     assert c([w()],[l(a=121)])=="INCONCLUSIVE_SAME_PN_KEY_MISMATCH"
     assert c([w()],[l(retry=902)])=="INCONCLUSIVE_REVERSE_ACK_SCOPED_TO_OTHER_RTO"

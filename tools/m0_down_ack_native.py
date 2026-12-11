@@ -1,6 +1,6 @@
 """Prepare only a pinned, incremental ACK-diagnostic tree in the CI runner."""
 import hashlib,json,os,pathlib,re,subprocess,sys
-PINS = json.loads(r'''{"windows":{"stock":"234bd76f29a7a5b71fef4b319bcf85067b9ac464","source":"50445eba671f6b20702612999f5940cc5742c696","fixture":"49c45d19a3d982c4cd5acc1c1bb36bac1a8795e8","tree":"556ece4d79dbb6460cbcbb168c9ac4f6ddf70f6f","prepare":"tools/m0_down_app_gap_build.py","patch":"tools/m0_route4_down_win_ack.patch","digest":"7effd860d5bfe9555df9e24274679dddec774a7b302b5052576d34be3a6bb1e4","newtree":"ad35e7775d77afe4697d04df92cacbd9710c989a","paths":["crates/wbd-engine/src/v4_rust_tcp/flow.rs","crates/wbd-engine/src/v4_rust_tcp/route4.rs","crates/wbd-engine/src/v4_rust_tcp/route4_win_ack.rs","crates/wbd-engine/src/v4_windows_native_runtime.rs","crates/wbd-engine/src/v4_windows_rust_tcp.rs"]},"linux":{"stock":"40984f4e7817dea685754cd7d50b6f23fe27f1b8","source":"79ca06a144f6ef051e1437712c5874686f252525","fixture":"dcb21bff445591f58e45ebce892795c9b9d65a44","tree":"cf218b40e2c5f6ad390e070dfe51611a3787a40c","prepare":"tools/m0_route4_fixture.py","patch":"tools/m0_route4_down_linux_ack.patch","digest":"68b7cc706edc66f1f5987111cf3da51d17a8f723ce5ece096c0dff5bb59e80d6","newtree":"058e9c1331e1e8c6f4a3a0bcd09a960e1f9aa7a8","blobs":{"crates/wbd-engine/src/v4_rust_tcp/route4.rs":"6652c8a9a46dfe89dfed7314f6c638e606368860","crates/wbd-engine/src/v4_fec2_live_rx.rs":"0504287edc96ea48dfe3342ad8f3745fd112ae70","crates/wbd-engine/src/v4_owner_crypto.rs":"31aa8f5d7f21afce5b56448e9615dca48a553162","crates/wbd-engine/src/v4_embedded_go.rs":"793c021fbe8f7f213c3418a45bc8d6e4b0f6af94","crates/wbd-engine/src/v4_rust_tcp/flow.rs":"4a955945dfcbee14884151ee4c85d25aeb4a7e7a","crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs":"baddf1cea8deeb9d8e2c069216531f18d66472f7","crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs":"a2352eb51f4c7acfd605c7ebebe34bc4548a90c9"},"paths":["crates/wbd-engine/src/v4_rust_tcp/route4.rs","crates/wbd-engine/src/v4_fec2_live_rx.rs","crates/wbd-engine/src/v4_owner_crypto.rs","crates/wbd-engine/src/v4_embedded_go.rs","crates/wbd-engine/src/v4_rust_tcp/flow.rs","crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs","crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs"]}}''')
+PINS = json.loads(r'''{"windows":{"stock":"234bd76f29a7a5b71fef4b319bcf85067b9ac464","source":"50445eba671f6b20702612999f5940cc5742c696","fixture":"49c45d19a3d982c4cd5acc1c1bb36bac1a8795e8","tree":"556ece4d79dbb6460cbcbb168c9ac4f6ddf70f6f","prepare":"tools/m0_down_app_gap_build.py","patch":"tools/m0_route4_down_win_ack.patch","digest":"7effd860d5bfe9555df9e24274679dddec774a7b302b5052576d34be3a6bb1e4","newtree":"ad35e7775d77afe4697d04df92cacbd9710c989a","paths":["crates/wbd-engine/src/v4_rust_tcp/flow.rs","crates/wbd-engine/src/v4_rust_tcp/route4.rs","crates/wbd-engine/src/v4_rust_tcp/route4_win_ack.rs","crates/wbd-engine/src/v4_windows_native_runtime.rs","crates/wbd-engine/src/v4_windows_rust_tcp.rs"]},"linux":{"stock":"40984f4e7817dea685754cd7d50b6f23fe27f1b8","source":"79ca06a144f6ef051e1437712c5874686f252525","fixture":"dcb21bff445591f58e45ebce892795c9b9d65a44","tree":"cf218b40e2c5f6ad390e070dfe51611a3787a40c","prepare":"tools/m0_route4_fixture.py","patch":"tools/m0_route4_down_linux_ack.patch","digest":"82f6b40d4a05976e6028746692e8ac0548e46e3d6645ba863b71ad570e15b86f","newtree":"26ced2f9b1c6200d591ea71e2ff910b9db774824","blobs":{"crates/wbd-engine/src/v4_rust_tcp/route4.rs":"4f2dfa37bdd960635d14a0ba74a9373323bb6293","crates/wbd-engine/src/v4_fec2_live_rx.rs":"0504287edc96ea48dfe3342ad8f3745fd112ae70","crates/wbd-engine/src/v4_owner_crypto.rs":"31aa8f5d7f21afce5b56448e9615dca48a553162","crates/wbd-engine/src/v4_embedded_go.rs":"793c021fbe8f7f213c3418a45bc8d6e4b0f6af94","crates/wbd-engine/src/v4_rust_tcp/flow.rs":"4a955945dfcbee14884151ee4c85d25aeb4a7e7a","crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs":"baddf1cea8deeb9d8e2c069216531f18d66472f7","crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs":"a2352eb51f4c7acfd605c7ebebe34bc4548a90c9"},"paths":["crates/wbd-engine/src/v4_rust_tcp/route4.rs","crates/wbd-engine/src/v4_fec2_live_rx.rs","crates/wbd-engine/src/v4_owner_crypto.rs","crates/wbd-engine/src/v4_embedded_go.rs","crates/wbd-engine/src/v4_rust_tcp/flow.rs","crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs","crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs"]}}''')
 
 def git(*a,data=None,env=None):
     return subprocess.run(["git","-c","core.autocrlf=false",*a],input=data,env=env,
@@ -51,10 +51,16 @@ def prepare(role):
 def verify():
     event=os.environ["GITHUB_SHA"]
     assert rev("HEAD")==event and os.environ["GITHUB_ACTIONS"]=="true"
-    pin=os.environ.get("WBD_DOWN_ACK_EXPECTED_SOURCE_FIXTURE",event)
-    producer=os.environ.get("WBD_DOWN_ACK_PACKAGE_RUN",os.environ["GITHUB_RUN_ID"])
-    assert re.fullmatch(r"[0-9a-f]{40}",pin) and producer.isdecimal()
-    assert (pin==event)==(producer==os.environ["GITHUB_RUN_ID"])
+    common=os.environ.get("WBD_DOWN_ACK_EXPECTED_SOURCE_FIXTURE",event)
+    common_run=os.environ.get("WBD_DOWN_ACK_PACKAGE_RUN",os.environ["GITHUB_RUN_ID"])
+    issued={}
+    for role in ("windows","linux"):
+        prefix="WBD_DOWN_ACK_"+role.upper()+"_"
+        pin=os.environ.get(prefix+"FIXTURE",common)
+        producer=os.environ.get(prefix+"RUN",common_run)
+        assert re.fullmatch(r"[0-9a-f]{40}",pin) and producer.isdecimal()
+        assert (pin==event)==(producer==os.environ["GITHUB_RUN_ID"])
+        issued[role]=(pin,producer)
     w=pathlib.Path("current-ab");l=pathlib.Path("linux-dual-tcp-candidate")
     frames={}
     ex={}
@@ -67,7 +73,7 @@ def verify():
     for role,folder in (("windows",w),("linux",l)):
         p=PINS[role]
         r=read(folder,"down-ack-source.json")
-        expected=dict(schema="M0_DOWN_ACK_NATIVE_V1",role=role,fixture_sha=pin,base_sha=p["stock"],
+        expected=dict(schema="M0_DOWN_ACK_NATIVE_V1",role=role,fixture_sha=issued[role][0],base_sha=p["stock"],
                       prior_source=p["source"],prior_tree=p["tree"],tree_sha=p["newtree"],
                       patch_sha256=p["digest"],paths=sorted(p["paths"]))
         assert all(r.get(k)==v for k,v in expected.items()),"ACK_PACKAGE_SOURCE_PROVENANCE"
@@ -83,7 +89,7 @@ def verify():
     with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:
         for k,v in (("EXPECTED_PRODUCT_SHA",frames["windows"]["source_sha"]),
                     ("EXPECTED_LINUX_SHA",frames["linux"]["source_sha"]),("HELD300_WIN_EXE",go["exe"]),
-                    ("HELD300_WIN_DLL",dll["dll"]),("FROZEN_WIN_RUN",producer)):
+                    ("HELD300_WIN_DLL",dll["dll"]),("FROZEN_WIN_RUN",issued["windows"][1])):
             f.write(envline(k,v))
     print("WBD_DOWN_ACK_CHECKED_PACKAGE_PAIR "+json.dumps(frames),flush=True)
 if __name__=="__main__":
