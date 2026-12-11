@@ -91,6 +91,42 @@ def windows_multi_calibration(path):
         if let Ok(rows)=CAL_ROWS.lock(){write_stop(c,&rows);}""")
     write(path,s)
 
+def rolling_windows(path):
+    s=read(path)
+    s=one(s,"    fn limit()->usize{if app_gap_name().is_some(){HEAD_ROWS}",
+        """    fn rolling_requested()->bool{
+        static MODE:OnceLock<bool>=OnceLock::new();
+        multi_requested()&&*MODE.get_or_init(||std::env::var("WBD_M0_ROUTE4_POST_ROLLING").as_deref()==Ok("1"))
+    }
+    fn limit()->usize{if app_gap_name().is_some()&&!rolling_requested(){HEAD_ROWS}""")
+    s=one(s,"""            match *self{
+                Self::Waiting if pre_drive&&signaled=>{
+                    let tag=candidate?;
+                    let until=at.saturating_add(HEAD_US);""","""            let reusable=rolling_requested();
+            let advanced=|old:HeadTag|candidate.is_some_and(|t|
+                (t.0,t.1)==(old.0,old.1)&&(1..0x8000_0000).contains(&t.2.wrapping_sub(old.2)));
+            if reusable{
+                if let Self::Muted(old)=*self {
+                    if advanced(old)||(!signaled&&pre_drive){*self=Self::Waiting;}
+                }
+            }
+            match *self{
+                Self::Waiting if pre_drive&&signaled=>{
+                    let tag=candidate?;
+                    // A short live pulse cannot consume the rest of the arm; a
+                    // still-held head stays observable until actual recovery/STOP.
+                    let hold=if reusable&&app_gap_name().is_some(){425_000_000}else{HEAD_US};
+                    let until=at.saturating_add(hold);""")
+    s=one(s,"""                    *self=Self::Closed;
+                    Some((w.id,why))""","""                    *self=if reusable{Self::Muted(w.tag)}else{Self::Closed};
+                    Some((w.id,why))""")
+    s=one(s,"""|tag,start,until|slot().lock().ok()?.begin(tag,start,until,false)))
+        }else{""","""|tag,start,until|slot().lock().ok()?.begin(tag,start,until,rolling_requested())))
+        }else{""")
+    s=one(s,"""if in_head(|h|h.close(id,multi_requested()&&app_gap_name().is_none())){""",
+        """if in_head(|h|h.close(id,multi_requested()&&(app_gap_name().is_none()||rolling_requested()))){""")
+    write(path,s)
+
 def layer_candidate(raw):
     # The exact separately tested retx-v1 artifact is the sole recovery delta.
     # The historical diagnostic tree adds route4_rto only as an observation
@@ -175,6 +211,7 @@ def prepare():
         s=one(s,"let first=mode==ack::ORDINARY&&first_data_requested();",
                 "let first=mode==ack::ORDINARY&&first_data_requested()&&!ack::ordinary_submit_selected();")
         write(path,s)
+        if os.environ.get("WBD_M0_ORIGINAL_ROLLING_BUILD")=="1":rolling_windows(path)
         scope={path,windows_ack}
     else:
         path=CORE+"route4.rs";orig=CORE+"route4_origin.rs"
