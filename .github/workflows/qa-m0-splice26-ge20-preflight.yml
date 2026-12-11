@@ -1,4 +1,4 @@
-name: M0 H2480 legacy BBR GE20 80Mbps TCP DOWN preflight
+name: M0 H2480 legacy BBR GE20 80Mbps TCP DOWN mixed-Normal preflight
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -258,6 +258,7 @@ jobs:
             h2476-out/client/case-0/result.json
             h2476-out/client/case-0/client.log
             h2476-out/client/case-0/routed-netem-1hz.jsonl
+            h2476-out/client/direct-batch-summary.json
             h2476-out/client/server-control.log
             h2476-out/server/case-0/server.log
             result/wl-public/npcap-install.log

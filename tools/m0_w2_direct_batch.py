@@ -1884,10 +1884,9 @@ def windows():
                     [rx]=re.findall(r"WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid=([1-9]\d*)",win_log)
                     assert tx!=rx and "WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6 revision=1 applied=1" in win_log
                     server_log=f"/tmp/h2442-{os.environ['GITHUB_RUN_ID']}/out/case-{i}/server.log"
-                    for marker in ("V4_PUBLIC_MULTI_SESSION_READY role=server one_port=443",
-                                   "WBD_TCP_SPLICE_READY tun=wbds0 port=46180 cc=bbr"):
-                        h.wsl("grep","-F",marker,server_log)
-                    h.wsl("grep","-E",r"V4_PUBLIC_RAW_AF_PACKET_READY role=server attempt=[1-9][0-9]* interface=wan0 port=443",server_log)
+                    h.wsl("grep","-F","WBD_TCP_SPLICE_READY tun=wbds0 port=46180 cc=bbr",server_log)
+                    h.wsl("grep","-E",r"V4_PUBLIC_MIXED_NORMAL_READY role=server port=443 .* client_port=41031 active_normal=1 active_game_groups=0 detached_flows=1 protected_TLS=1 Rust_M4=1",server_log)
+                    h.wsl("grep","-E",r"WBD_LINUX_RAW_RX_RCVBUF .*scope=OWNED_(PACKET_RX_SOCKET_L3|RAW_RX_SOCKET)",server_log)
                     row["legacy_io_before_load"]={"npcap_dual_worker":True,"linux_raw":True,"windows_fixed6":True,"bbr_listener":True}
                     print("WBD_SPLICE26_REAL_NPCAP_RAW_FIXED6_AND_BBR_LISTENER",flush=True)
                 elif ROUTED_L4 or WIN_ARCH_JOINT_CLEAN_UP:
@@ -2466,8 +2465,8 @@ def windows():
                         if SPLICE26_BBR:
                             raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
                             legacy=row.get("legacy_io_before_load")
-                            assert legacy and row["server"]["rc"]["server"]==0 and "V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server" in raw
-                            assert raw.count("V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode=fixed profile=6 requested=1 applied=1 pending=false")==1
+                            assert legacy and row["server"]["rc"]["server"]==0 and row["server"]["path_ok"] and row["server"]["stop"]
+                            assert raw.count("V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=fixed profile=6 requested=1 applied=1")==1
                             assert "WBD_FEC_MAX_PIPELINE_START " not in raw+s and "WBD_M0_ARCH_L4 " not in raw and "WBD_XDP_RX_START " not in s
                             # The immutable H2480 ACCEPT message is the actual accepted socket's TCP_CONGESTION readback.
                             assert re.findall(r"^WBD_TCP_SPLICE_ACCEPT target=192\.0\.2\.2:5402 cc=(\S+)",raw,re.M)==["bbr"]

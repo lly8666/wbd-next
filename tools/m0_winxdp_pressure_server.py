@@ -143,7 +143,8 @@ def start(i):
         if c.get("inner_stall"):pacing.append("WBD_M0_INNER_STALL_TRACE=1")
         if c.get("native_pace_quantum8"):pacing.append("WBD_M0_NATIVE_PACE_QUANTUM8=1")
         spawn("server",NODE,["env","LD_LIBRARY_PATH="+str(bundle),"WBD_SHARED_TUN_ROUTE_DIAG=1",*pacing,bundle/"wbd-v4-server","--raw-interface",WAN,"--local-ip",PEER,"--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--server-name","wbd-h2228.example.test","--route-key-hex-file",TMP/"route-key.hex","--users-file",TMP/"users.json","--lease-pool","10.66.0.128/25","--manual-client-leases-file",TMP/"leases.json","--tls-cert",OUT/"cert.pem","--tls-key",TMP/"key.pem","--mode","shared","--peer-persona","legacy" if os.environ.get("WBD_H2455_SEGMENTS")=="linux" else "windows11","--outer-repair",c.get("outer_repair","on"),"--outer-mtu",str(c["mtu"]),"--tun-fq-maxrate-mbps","0",*proxy],folder)
-        waitmark("server","V4_PUBLIC_MULTI_SERVER_READY " if c.get("splice26_bbr") else "V4_PUBLIC_MIXED_MULTI_SERVER_READY")
+        # H2480 --mode shared also follows the real mixed Normal admission.
+        waitmark("server","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
         if path=="bbr":waitmark("server","WBD_TCP_SPLICE_READY")
         else:
             # Isolate only the owned test TUN's forwarding, not host traffic.
@@ -204,7 +205,8 @@ def close():
         result.update(path_mode=path,splice_bbr_accepts=accepts,splice_stop=proxy_stop,
             path_ok=(("WBD_DUAL_RUST_TCP_OWNER_START" in s and "WBD_DUAL_TCP_WIRE role=server" in s and "WBD_TCP_SPLICE_READY" not in s) if path=="rust" else accepts>=CASES[current]["streams"] and proxy_stop if path=="bbr" else "V4_PUBLIC_SERVER_MASQUERADE_APPLIED" in s and "WBD_TCP_SPLICE_READY" not in s),
             pacing_ok=(path in ("nat","rust") or ("WBD_TCP_SPLICE_PACING " not in s if os.environ.get("WBD_XDP_STRESS_PHASE")=="dual-tcp-normal" or os.environ.get("WBD_XDP_SINGLE_WIDE")=="bbr-path" else "bytes_per_s="+str(CASES[current]["rate"]*125000) in s)),
-            stop="V4_PUBLIC_NATIVE_STOP_DRAINED" in s or "V4_PUBLIC_SHARED_TUN_STOP" in s,
+            stop=("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close remaining_flows=0" in s
+                  if CASES[current].get("splice26_bbr") else "V4_PUBLIC_NATIVE_STOP_DRAINED" in s or "V4_PUBLIC_SHARED_TUN_STOP" in s),
             panic="panicked at" in s,inbox1024="slots=1024 " in s)
     h.save(folder/"result.json",result)
     if NATIVE:shutil.copytree(folder,EXPORT/folder.name,dirs_exist_ok=True)
