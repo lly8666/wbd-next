@@ -31,7 +31,11 @@ def verify():
         with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
     for role,folder in (("windows",P("current-ab")),("linux",P("linux-dual-tcp-candidate"))):
         r=read_json(folder,"down-ack-source.json")
-        assert r==manifest(r["source_sha"],r["tree_sha"],ack.PINS[role]["newtree"],role)
+        exp=manifest(r["source_sha"],r["tree_sha"],ack.PINS[role]["newtree"],role)
+        if role=="linux":
+            exp["fixture_sha"]="a6c506d9c7018c177cf4bab8569fb5d685b485e4"
+            assert r["tree_sha"]=="42bf22f8cfe05e47af0431757de47e69cbc470c9"
+        assert r==exp
         assert all(re.fullmatch(r"[0-9a-f]{40}",r[k]) for k in ("tree_sha","source_sha")) and r["tree_sha"]!=r["exact_acked_tree"]
         frames[role]=r
     wp=P("current-ab");lp=P("linux-dual-tcp-candidate")
@@ -47,6 +51,43 @@ def verify():
                     ("HELD300_WIN_DLL",dll["dll"]),("FROZEN_WIN_RUN",os.environ["GITHUB_RUN_ID"])):
             f.write(k+"="+v+"\n")
     print("WBD_M0_ORIGINAL_DATA_EXACT_PACKAGES "+json.dumps(frames))
+def windows_multi_calibration(path):
+    s=read(path)
+    # Keep one owned ACK ticket/FIFO at a time. Only move completed witness rows
+    # after the original synchronous slot settlement. The live below mode and
+    # ordinary-submit compatibility path still have exactly their old behavior.
+    s=one(s,"static CAL_COMPLETE:AtomicBool=AtomicBool::new(false);\n",
+           "static CAL_COMPLETE:AtomicBool=AtomicBool::new(false);\n"
+           "static FIRST_DATA_ROWS:Mutex<Vec<Row>>=Mutex::new(Vec::new());\n"
+           "const FIRST_DATA_CAP:usize=3;\n"
+           "fn first_data_multi()->bool{\n"
+           "    static M:OnceLock<bool>=OnceLock::new();\n"
+           "    *M.get_or_init(||config().is_some_and(|c|c.mode==ORDINARY)&&std::env::var(\"WBD_M0_ROUTE4_POST_FIRSTDATA\").as_deref()==Ok(\"1\"))\n"
+           "}\n")
+    s=one(s,"""                r.stage=stage;r.enter=enter;r.exit=exit;r.pn=pn;r.entry=self.entry;
+""","""                r.stage=stage;r.enter=enter;r.exit=exit;r.pn=pn;r.entry=self.entry;
+                if first_data_multi(){
+                    if let Ok(mut saved)=FIRST_DATA_ROWS.lock(){
+                        if saved.len()<FIRST_DATA_CAP{
+                            if let Some(done)=row.take(){saved.push(done);}
+                        }
+                        if saved.len()<FIRST_DATA_CAP{ISSUED.store(false,Relaxed);}
+                    }
+                }
+""")
+    s=one(s,"""    if c.mode==ORDINARY_SUBMIT{
+        if let Ok(rows)=CAL_ROWS.lock(){write_stop(c,&rows);}""","""    if first_data_multi(){
+        // Stop runs after the worker is joined. Never claim a pending ACK as COPY.
+        if let (Ok(mut row),Ok(mut saved))=(ROW.lock(),FIRST_DATA_ROWS.lock()){
+            if saved.len()<FIRST_DATA_CAP{
+                if let Some(pending)=row.take(){saved.push(pending);}
+            }
+            write_stop(c,&saved);
+        }
+    }else if c.mode==ORDINARY_SUBMIT{
+        if let Ok(rows)=CAL_ROWS.lock(){write_stop(c,&rows);}""")
+    write(path,s)
+
 def prepare():
     assert ROLE in {"windows","linux"} and os.environ["GITHUB_ACTIONS"]=="true"
     assert git("rev-parse","HEAD").decode().strip()==FIXTURE
@@ -80,7 +121,15 @@ def prepare():
             let c=w.c.get(ticket.1.checked_sub(1)?)?.as_ref()?;""")
         write(path,s)
         assert git("hash-object",path).decode().strip()=="bc62bdfe847a7ca691e16c3a1fcf0ec418b4188a"
-        scope={path}
+        windows_ack=CORE+"route4_win_ack.rs"
+        assert git("hash-object",windows_ack).decode().strip()=="c41baf381731dd126909fdd27a1761d5f1759ddf"
+        windows_multi_calibration(windows_ack)
+        s=read(path)
+        s=one(s,"""in_head(|h|h.app_sync(tag,at,allow_arm,on&&multi,
+                |tag,start,until|slot().lock().ok()?.begin(tag,start,until,true)))""","""in_head(|h|h.app_sync(tag,at,allow_arm,on&&multi&&super::ack::mode()==Some(super::ack::ORDINARY),
+                |tag,start,until|slot().lock().ok()?.begin(tag,start,until,true)))""")
+        write(path,s)
+        scope={path,windows_ack}
     else:
         path=CORE+"route4.rs";orig=CORE+"route4_origin.rs"
         P(orig).write_bytes(raw)
