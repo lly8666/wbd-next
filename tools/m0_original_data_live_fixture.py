@@ -13,7 +13,7 @@ def rw(a,b):
 rw('RETRY_UNLIMITED_DOWN=RETRY_AB and os.environ.get("WBD_M0_RETRY_UNLIMITED_DOWN")=="1"\n',
    'RETRY_UNLIMITED_DOWN=RETRY_AB and os.environ.get("WBD_M0_RETRY_UNLIMITED_DOWN")=="1"\n'
    'RETRY_ORIG=RETRY_UNLIMITED_DOWN and os.environ.get("WBD_W3_RETRY_ORIGINAL_DIAG")=="1"\n'
-   'RETRY_ORIG_COVER=RETRY_ORIG and os.environ.get("WBD_W3_ORIGINAL_COVER_LIVE")=="1"\n')
+   'RETRY_ORIG_COVER=int(os.environ.get("WBD_W3_ORIGINAL_COVER_LIVE","0")) if RETRY_ORIG else 0\n')
 rw('            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD or DOWN_HEAD_TCP300 or GE0_ROUTE4 or UP_PROBE300) and n==1\n',
    '            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD or DOWN_HEAD_TCP300 or GE0_ROUTE4 or UP_PROBE300 or RETRY_ORIG) and n==1\n')
 rw('            expected=(ROUTE4_CLIENT,ROUTE4_ORIGIN) if GE0_ROUTE4 or UP_PROBE300 else (DOWN_CLIENT,DOWN_ORIGIN) if DOWN_HEAD_TCP300 else (STALL_CLIENT,STALL_ORIGIN)\n',
@@ -47,7 +47,7 @@ rw('        if UP_PROBE300:os.environ["WBD_M0_ROUTE4_LINUX_UP_RX"]=str(private/"
    '            d=pathlib.Path(os.environ["WBD_W3_ORIGINAL_PRIVATE"])/("case-"+str(i));assert d.is_dir()\n'
    '            diag_env=dict(WBD_M0_ROUTE4_HOST=os.environ["WBD_W3_HOST"],WBD_M0_ROUTE4_FIXED="1",\n'
    '                          WBD_M0_ROUTE4_WITNESS80="1",WBD_M0_ROUTE4_RTO_SPARSE="1",\n'
-   '                          WBD_M0_ROUTE4_ACK_RX="1",WBD_M0_ORIGINAL_DATA="1",WBD_M0_ROUTE4_BIN=str(d/"linux.bin"))\n'
+   '                          WBD_M0_ROUTE4_ACK_RX="rolling-cover" if RETRY_ORIG_COVER==2 else "1",WBD_M0_ORIGINAL_DATA="1",WBD_M0_ROUTE4_BIN=str(d/"linux.bin"))\n'
    '            assert not any(k in os.environ for k in diag_env);os.environ.update(diag_env)\n'
    '        try:result=original_start(i)\n'
    '        finally:\n'
@@ -63,7 +63,7 @@ rw('                    if UP_PROBE300:\n                        env["WBD_M0_ROU
    '                            env.pop(k,None)\n'
    '                        env.update(WBD_M0_ROUTE4_POST_HEAD_ONLY="1",WBD_M0_ROUTE4_POST_HEAD_MULTI="1",\n'
    '                                   WBD_M0_ROUTE4_POST_ROLLING="1",WBD_M0_ROUTE4_POST_BIN=str(origin_private/"win.bin"),\n'
-   '                                   WBD_M0_ROUTE4_WIN_ACK_MODE="covering-submit" if RETRY_ORIG_COVER else "below",\n'
+   '                                   WBD_M0_ROUTE4_WIN_ACK_MODE="rolling-cover" if RETRY_ORIG_COVER==2 else "covering-submit" if RETRY_ORIG_COVER else "below",\n'
    '                                   WBD_M0_ROUTE4_WIN_ACK_BIN=str(origin_private/"win.acktx.bin"),\n'
    '                                   WBD_M0_DOWN_APP_GAP_EVENT=app_gap_event.name)\n'
    '                    if UP_PROBE300:\n                        env["WBD_M0_ROUTE4_WIN_UP_RETRY_BIN"]=str(private/"win.retry.bin")\n')

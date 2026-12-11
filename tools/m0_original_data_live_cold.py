@@ -43,12 +43,13 @@ def matching_ack(private,wlog,llog,scope,r4):
         return disposition(matched[0],1)
     except (ValueError,AssertionError,KeyError,OSError):return "NOT_MEASURED"
 
-def cover_witness(private,wlog,llog):
+def cover_witness(private,wlog,llog,rolling=False):
     """Read bounded true COPY evidence; a missing/enclosed row is not loss."""
-    win=read_bounds(private/"win.acktx.bin",1,4,1)
-    linux=read_bounds(private/"linux.ackrx.bin",2,1,6)
-    wm=re.findall(r"^WBD_ROUTE4_WIN_ACK_STOP mode=4 generated=0 submitted=(\d+) copied=(\d+) uncertain=0 not_sent=0 written=1 row_width=160\r?$",wlog,re.M)
-    lm=re.findall(r"^WBD_ROUTE4_ACK_RX_STOP mode=1 scopes=(\d+) auth=(\d+) output_ok=1\r?$",llog,re.M)
+    win_mode,linux_mode=(5,3) if rolling else (4,1)
+    win=read_bounds(private/"win.acktx.bin",1,win_mode,3 if rolling else 1)
+    linux=read_bounds(private/"linux.ackrx.bin",2,linux_mode,6)
+    wm=re.findall(rf"^WBD_ROUTE4_WIN_ACK_STOP mode={win_mode} generated=0 submitted=(\d+) copied=(\d+) uncertain=0 not_sent=0 written=1 row_width=160\r?$",wlog,re.M)
+    lm=re.findall(rf"^WBD_ROUTE4_ACK_RX_STOP mode={linux_mode} scopes=(\d+) auth=(\d+) output_ok=1\r?$",llog,re.M)
     check(wm==[(str(len(win)),str(len(win)))],"WIN_COVER_STOP")
     check(len(lm)==1 and 0<=int(lm[0][0])<=3 and int(lm[0][1])==len(linux)
           and len(linux)<=2*int(lm[0][0]),"LINUX_ACK_STOP")
@@ -59,17 +60,21 @@ def cover_witness(private,wlog,llog):
             disposition(l,1)
         except ValueError:check(False,"LINUX_ACK_ROW")
         reverse.append((pn,key,l))
-    if win:
-        bits,i,data_pn,owner,flow,front,g,enter,leave,pn,entry,key=win[0]
+    seen=set()
+    for bits,i,data_pn,owner,flow,front,g,enter,leave,pn,entry,key in win:
         pre,post=front>>32,front&MASK
-        check(bits==(COPY&~1) and 1<=i<=3 and data_pn>0 and owner>0 and flow>0 and pn>0 and entry>0
+        check(bits==(COPY&~1) and 1<=i<=3 and pn not in seen and data_pn>0 and owner>0 and flow>0 and pn>0 and entry>0
               and 0<g<=enter<=leave and 0<serial(post,pre)<H and at_least(ack(key),post),"WIN_COVER_ROW")
-    return (win[0] if win else None),reverse,{
-        "status":"BOUNDED_WINDOWS_VERIFIED","windows_actual_copied_rows":len(win),
+        seen.add(pn)
+    check(all(a[1]<b[1] for a,b in zip(win,win[1:])),"WIN_COVER_ROW")
+    return {w[1]:w for w in win},reverse,{
+        "status":"BOUNDED_WINDOWS_VERIFIED",
+        "window_selection":"SAME_HEAD_LATE_TRUE_COPY" if rolling else "FIRST_TRUE_COPY_WINDOWS",
+        "windows_actual_copied_rows":len(win),
         "linux_bounded_rto_windows_armed":int(lm[0][0]),"linux_auth_rows":len(linux),
         "absence":"NOT_EVIDENCE_OF_LOSS"}
 
-def matching_cover(win,linux,scope,why,data,gen,owner_row):
+def matching_cover(win,linux,scope,why,data,gen,owner_row,anchors=()):
     """Join real owner advance, native ACK COPY and same ACK through Linux owner."""
     if win is None:return "NOT_MEASURED_NO_WIN_COVER_COPY"
     _,i,data_pn,owner,flow,front,g,enter,_,pn,_,key=win
@@ -84,7 +89,11 @@ def matching_cover(win,linux,scope,why,data,gen,owner_row):
             and owner_row[9]<=owner_row[11]<=g<=enter):
         return "NOT_MEASURED_WIN_COPY_OWNER_TIMING_OR_FRONTIER"
     target=(seq<<32)|end
-    rows=[l for _,_,l in linux if l[1]==gen and l[6]==trigger and l[7]==target]
+    # Linux's armed window labels its actual copied anchor, not what caused the
+    # peer ACK. A different anchor must be a real retry of this same decision.
+    own_anchors={apn:(aseq<<32)|((aseq+an)&MASK) for apn,aseq,an in anchors}
+    own_anchors[trigger]=target
+    rows=[l for _,_,l in linux if l[1]==gen and own_anchors.get(l[6])==l[7]]
     if not rows:return "NOT_MEASURED_NO_LINUX_ROW_IN_THIS_RTO_SCOPE"
     same=[l for gp,gk,l in linux if gp==pn and gk==key and l[1]==gen]
     if len(same)>1:return "NOT_MEASURED_LINUX_ACK_NOT_UNIQUE"
@@ -92,9 +101,10 @@ def matching_cover(win,linux,scope,why,data,gen,owner_row):
     x=same[0]
     label=disposition(x,1)
     if label=="EXACT_OWNER_ADVANCED_UNA_OVER_RTO":
-        return ("EXACT_WINDOWS_COVER_COPY_AND_LINUX_SAME_ACK_ADVANCED_UNA"
-                if 0<serial(end,x[9]>>32)<H and at_least(x[10],end)
-                else "NOT_MEASURED_LINUX_ACK_DID_NOT_ADVANCE_THIS_RANGE")
+        if not (0<serial(end,x[9]>>32)<H and at_least(x[10],end)):
+            return "NOT_MEASURED_LINUX_ACK_DID_NOT_ADVANCE_THIS_RANGE"
+        return ("EXACT_WINDOWS_COVER_COPY_AND_LINUX_SAME_ACK_ADVANCED_UNA" if x[6]==trigger else
+                "EXACT_WINDOWS_COVER_COPY_AND_LINUX_SAME_ACK_ADVANCED_UNA_SAME_HEAD_OTHER_ANCHOR")
     return label
 
 def windows_report(private,wlog):
@@ -157,6 +167,7 @@ def cold_report(private,wlog,llog,rx,row,covering=False):
         seen=re.findall(r"^WBD_M0_ORIGINAL_DATA_STOP mode=2 records=(\d+) unretained=(\d+) written=1\r?$",llog,re.M)
         check(seen==[(str(count),str(unretained))],"LINUX_ROLLING_STOP")
         tracked={}
+        anchors={}
         decisions=[]
         local_owner=None
         for j,line in enumerate(raw[1:],1):
@@ -182,6 +193,7 @@ def cold_report(private,wlog,llog,rx,row,covering=False):
                 check(gen>0 and 0<rsize<H and at<=rtime and (not ended or rtime<=ended) and serial(seq,rseq)<rsize,"LINUX_SAME_HEAD_RETRY")
                 key=(rpn,rseq,rsize,rtv,rte)
                 tracked.setdefault(key,[]).append((j,gen,"SAME_HEAD_REAL_RTO_COPY"))
+                anchors.setdefault(j,[]).append((rpn,rseq,rsize))
                 decision["actual_rto_copies_retained"]+=1
         boundary="WIN_PULSE_DECODE"
         pulse=rx["app_gap_pulse"]
@@ -195,11 +207,12 @@ def cold_report(private,wlog,llog,rx,row,covering=False):
         boundary="WIN_SCOPE_DECODE"
         scopes=windows_report(private,wlog)
         check(len(scopes)<=len(p),"WIN_APPLICATION_SCOPES")
-        win_ack,linux_ack=None,[]
+        win_ack,linux_ack={},[]
+        rolling_covering=covering==2
         reverse={"status":"NOT_MEASURED","reason":"BELOW_ONLY_LEGACY_PROBE"}
         if covering:
             try:
-                win_ack,linux_ack,reverse=cover_witness(private,wlog,llog)
+                win_ack,linux_ack,reverse=cover_witness(private,wlog,llog,rolling=rolling_covering)
             except (AssertionError,ValueError,OSError,KeyError,IndexError,TypeError) as e:
                 reverse={"status":"NOT_MEASURED","failure_stage":failure_code("REVERSE_LEDGER_DECODE",e)}
         joins=proofs=0
@@ -214,8 +227,11 @@ def cold_report(private,wlog,llog,rx,row,covering=False):
                     result["covering_reverse_ack"]="NOT_MEASURED"
                     if kind=="SAME_HEAD_REAL_RTO_COPY" and result.get("owner") is not None:
                         if covering and result["windows_scope"]=="covers_receive_frontier":
-                            result["covering_reverse_ack"]=matching_cover(win_ack,linux_ack,scope,why,key,gen,owner_row)
-                            proofs+=result["covering_reverse_ack"]=="EXACT_WINDOWS_COVER_COPY_AND_LINUX_SAME_ACK_ADVANCED_UNA"
+                            result["covering_reverse_ack"]=matching_cover(win_ack.get(scope[0]),linux_ack,scope,why,key,gen,owner_row,
+                                                                         anchors.get(j,()) if rolling_covering else ())
+                            proofs+=result["covering_reverse_ack"] in (
+                                "EXACT_WINDOWS_COVER_COPY_AND_LINUX_SAME_ACK_ADVANCED_UNA",
+                                "EXACT_WINDOWS_COVER_COPY_AND_LINUX_SAME_ACK_ADVANCED_UNA_SAME_HEAD_OTHER_ANCHOR")
                         elif not covering and result["windows_scope"]=="below_receive_frontier":
                             result["covering_reverse_ack"]=matching_ack(private,wlog,llog,scope,(*key,gen))
                     decisions[j-1]["same_range_windows_observations"].append(result.copy())
@@ -260,6 +276,12 @@ def selftest():
     assert joined(ls=((700,other,(*linux[:-1],other)),))=="NOT_MEASURED_NO_LINUX_SAME_ACK_PN_AND_HEADER"
     assert joined(ls=((700,key,linux),)*2)=="NOT_MEASURED_LINUX_ACK_NOT_UNIQUE"
     assert joined(w=None)=="NOT_MEASURED_NO_WIN_COVER_COPY"
+    earlier=linux[:6]+(801,)+linux[7:]
+    assert joined(ls=((700,key,earlier),))=="NOT_MEASURED_NO_LINUX_ROW_IN_THIS_RTO_SCOPE"
+    assert matching_cover(win,((700,key,earlier),),scope,"owner_advanced",data,7,owner,
+                          ((801,seq,120),))==exact+"_SAME_HEAD_OTHER_ANCHOR"
+    assert matching_cover(win,((700,key,earlier),),scope,"owner_advanced",data,7,owner,
+                          ((801,seq,119),))=="NOT_MEASURED_NO_LINUX_ROW_IN_THIS_RTO_SCOPE"
     # Go through the same cold_report entry as a completed weak-net business arm.
     from io import BytesIO
     from m0_down_ack_chain import ROW
@@ -294,6 +316,12 @@ def selftest():
     bad=cold_report(MemoryLedger(),wlog.replace("mode=4","mode=1"),llog,rx,row,covering=True)
     assert bad["same_range_exact_forward_joins"]==1 and bad["same_rto_copy_cover_ack_owner_advance_joins"]==0
     assert bad["covering_reverse_scope"]["failure_stage"]=="WIN_COVER_STOP"
+    content["win.acktx.bin"]=b"R4K1\1\5\0\0"+pack("<I",1)+ROW.pack(*win)
+    content["linux.ackrx.bin"]=b"R4K1\2\3\0\0"+pack("<I",1)+ROW.pack(*earlier)
+    content["linux.origin.bin"]=("R4O2 2 1 0\n"+" ".join(map(str,words[:22]+(801,seq,120,17,18,22)+words[28:]))+"\n").encode()
+    good=cold_report(MemoryLedger(),wlog.replace("mode=4","mode=5"),llog.replace("mode=1","mode=3"),rx,row,covering=2)
+    assert good["same_rto_copy_cover_ack_owner_advance_joins"]==1
+    assert good["covering_reverse_scope"]["window_selection"]=="SAME_HEAD_LATE_TRUE_COPY"
     print("M0_ROLLING_COLD_ANONYMOUS_STAGE_PASS")
     print("M0_ROLLING_COLD_COVER_NATIVE_ACK_OWNER_EXACT_AND_NEGATIVE_PASS")
 

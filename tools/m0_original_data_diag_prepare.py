@@ -251,6 +251,119 @@ def cover_ack_windows(route,ack_path):
         if let Ok(rows)=CAL_ROWS.lock(){write_stop(c,&rows);}""")
     write(ack_path,s)
 
+def rolling_cover_windows(route,ack_path):
+    # Same real owner marker and native copied-prefix path as the short control.
+    # Only the diagnostic slot lifetime changes: first cover per real app pulse.
+    edit(route,[("let cover=mode==ack::COVER_SUBMIT;","let cover=ack::cover_mode(mode);")])
+    s=read(ack_path)
+    s=one(s,"pub(crate) const COVER_SUBMIT:u8=4;\n",
+            "pub(crate) const COVER_SUBMIT:u8=4;\nconst ROLLING_COVER_SUBMIT:u8=5;\n"
+            "pub(crate) fn cover_mode(mode:u8)->bool{matches!(mode,COVER_SUBMIT|ROLLING_COVER_SUBMIT)}\n")
+    s=one(s,"static COVER_SEED:Mutex<Option<(Scope,u32,u64)>>=Mutex::new(None);\n",
+            """struct CoverSlots {last:u64,pending:Option<(Scope,u32,u64)>}
+impl CoverSlots {
+    const fn new()->Self{Self{last:0,pending:None}}
+    fn arm(&mut self,scope:Scope,post:u32,at:u64)->bool{
+        let cap=if scope.mode==ROLLING_COVER_SUBMIT {FIRST_DATA_CAP as u64}else{1};
+        // Short calibration consumes only one slot, irrespective of episode ID.
+        if self.last>=scope.ordinal||scope.mode==COVER_SUBMIT&&self.last!=0
+            ||scope.mode==ROLLING_COVER_SUBMIT&&scope.ordinal>cap{return false}
+        self.last=scope.ordinal;self.pending=Some((scope,post,at));true
+    }
+}
+static COVER_SEED:Mutex<CoverSlots>=Mutex::new(CoverSlots::new());
+#[test]
+fn w1q_rolling_cover_slots_only_next_owned_pulse(){
+    fn scope(i:u64)->Scope{Scope{mode:ROLLING_COVER_SUBMIT,ordinal:i,data_pn:10+i,owner:5,flow:6,pre:100,end:120}}
+    let mut slots=CoverSlots::new();
+    assert!(slots.arm(scope(1),120,15));
+    assert!(!slots.arm(scope(1),120,16));
+    assert_eq!(slots.pending.take().unwrap().0.data_pn,11);
+    assert!(!slots.arm(scope(1),120,17));
+    assert!(slots.arm(scope(2),120,20));
+    assert!(slots.arm(scope(3),120,30));
+    assert_eq!(slots.pending.take().unwrap().0.data_pn,13);
+    assert!(!slots.arm(scope(4),120,40));
+    let mut one=CoverSlots::new();
+    assert!(one.arm(Scope{mode:COVER_SUBMIT,..scope(2)},120,20));
+    assert!(!one.arm(Scope{mode:COVER_SUBMIT,..scope(3)},120,30));
+}
+""")
+    s=one(s,'Ok("covering-submit")=>COVER_SUBMIT,_=>return None',
+            'Ok("covering-submit")=>COVER_SUBMIT,Ok("rolling-cover")=>ROLLING_COVER_SUBMIT,_=>return None')
+    s=one(s,"    if owner()==0||ISSUED.load(Relaxed){return None}",
+            """    if owner()==0{return None}
+    if config().is_some_and(|c|c.mode==ROLLING_COVER_SUBMIT){
+        return (!CAL_COMPLETE.load(Relaxed)).then_some(ROLLING_COVER_SUBMIT)
+    }
+    if ISSUED.load(Relaxed){return None}""")
+    s=one(s,"matches!(c.mode,ORDINARY_SUBMIT|COVER_SUBMIT))",
+            "c.mode==ORDINARY_SUBMIT||cover_mode(c.mode))")
+    s=one(s,"if scope.mode==COVER_SUBMIT{\n        // Observe","if cover_mode(scope.mode){\n        // Observe")
+    s=one(s,"if slot.is_none(){*slot=Some((scope,post,stamp()));ISSUED.store(true,Relaxed);}",
+            "if slot.arm(scope,post,stamp()){ISSUED.store(true,Relaxed);}")
+    s=one(s,"""    if config().is_some_and(|c|c.mode==COVER_SUBMIT){
+        let Some((scope,post,advanced))=COVER_SEED.lock().ok().and_then(|s|*s)else{return};""",
+            """    if config().is_some_and(|c|cover_mode(c.mode)){
+        let Ok(mut state)=COVER_SEED.lock()else{return};
+        let Some((scope,post,advanced))=state.pending else{return};""")
+    s=one(s,"""            CAL_COMPLETE.store(true,Relaxed);
+            break
+        }
+        return
+    }
+    let seed={""",
+            """            state.pending=None;
+            if scope.mode==ROLLING_COVER_SUBMIT{ISSUED.store(false,Relaxed);}
+            if scope.mode==COVER_SUBMIT||rows.len()==FIRST_DATA_CAP{CAL_COMPLETE.store(true,Relaxed);}
+            break
+        }
+        return
+    }
+    let seed={""")
+    s=one(s,"}else if matches!(c.mode,ORDINARY_SUBMIT|COVER_SUBMIT){",
+            "}else if c.mode==ORDINARY_SUBMIT||cover_mode(c.mode){")
+    write(ack_path,s)
+
+def rolling_cover_linux(route,origin):
+    # Keep the existing authenticated RX, disposition, 3 x 2 row and 2s
+    # hold caps. Early ordinary RTOs cannot consume the late-copy sample budget.
+    edit(route,[
+        ('Ok("1")=>1,Ok("calibration")=>2,_=>0}', 'Ok("1")=>1,Ok("calibration")=>2,Ok("rolling-cover")=>3,_=>0}'),
+        ("""        if mode()!=1||pn==0||span==0||span>=0x8000_0000||!bind(gen){return}
+        let now=stamp();
+        if now<UNTIL.load(SeqCst){return}""",
+         """        let mode=mode();
+        if !matches!(mode,1|3)||pn==0||span==0||span>=0x8000_0000||!bind(gen){return}
+        let now=stamp();
+        if (mode==3&&!origin::late_cover_retry(gen,seq,span,now))||now<UNTIL.load(SeqCst){return}"""),
+        ("        match mode(){\n            1=>{", "        match mode(){\n            1|3=>{"),
+    ])
+    s=read(origin)
+    s+= """
+// Lab coverage selection only; the caller already saw a real native COPY.
+const COVER_AGE_US:u64=850_000;
+fn late_cover_range(head:u32,when:u64,seq:u32,span:usize,now:u64)->bool{
+    now.saturating_sub(when)>=COVER_AGE_US&&(head.wrapping_sub(seq) as usize)<span
+}
+pub(super) fn late_cover_retry(gen:u32,seq:u32,span:usize,now:u64)->bool{
+    if mode()!=2{return false}
+    STATE.with(|s|{
+        let s=s.borrow();
+        !s.epoch&&s.gen==gen&&s.live.is_some_and(|(head,when)|late_cover_range(head,when,seq,span,now))
+    })
+}
+#[test]
+fn rolling_cover_late_copy_same_oldest_head_only(){
+    let before=u32::MAX-30;
+    assert!(!late_cover_range(1,10,before,64,850_009));
+    assert!(late_cover_range(1,10,before,64,850_010));
+    assert!(!late_cover_range(1,10,before,31,850_010));
+    assert!(!late_cover_range(1,10,2,64,850_010));
+}
+"""
+    write(origin,s)
+
 def layer_candidate(raw):
     # The exact separately tested retx-v1 artifact is the sole recovery delta.
     # The historical diagnostic tree adds route4_rto only as an observation
@@ -296,6 +409,8 @@ def prepare():
     assert ROLE in {"windows","linux"} and os.environ["GITHUB_ACTIONS"]=="true"
     assert git("rev-parse","HEAD").decode().strip()==FIXTURE
     rolling=os.environ.get("WBD_M0_ORIGINAL_ROLLING_BUILD")=="1"
+    rolling_cover=os.environ.get("WBD_M0_ORIGINAL_ROLLING_COVER_BUILD")=="1"
+    if rolling_cover:assert rolling
     raw=get("tools/m0_original_data_roll.rs" if rolling else ORIGINAL) if ROLE=="linux" else None
     candidate=os.environ.get("WBD_M0_ORIGINAL_CANDIDATE")=="1"
     retx=get("tools/m0_native_retx_v1.patch") if candidate else None
@@ -340,6 +455,7 @@ def prepare():
             rolling_windows(path)
             latch_windows(path)
         if os.environ.get("WBD_M0_ORIGINAL_COVER_ACK_BUILD")=="1":cover_ack_windows(path,windows_ack)
+        if rolling_cover:rolling_cover_windows(path,windows_ack)
         scope={path,windows_ack}
     else:
         path=CORE+"route4.rs";orig=CORE+"route4_origin.rs"
@@ -351,6 +467,7 @@ def prepare():
         s=one(s,"if let Some(path)=binary_path(){ack_rx::finish(path);retry::stop(path);}",
                "if let Some(path)=binary_path(){origin::stop(path);ack_rx::finish(path);retry::stop(path);}")
         write(path,s)
+        if rolling_cover:rolling_cover_linux(path,orig)
 
         conn=CORE+"pktkit/vtcp/conn.rs"
         edit(conn,[
@@ -426,8 +543,10 @@ def prepare():
     git("checkout","--detach",src)
     info=manifest(src,tree,parent,ROLE)
     if candidate:info["retx_overlay_sha256"]=hashlib.sha256(retx).hexdigest()
+    if rolling_cover:info["rolling_cover_witness"]="THREE_EDGE_WINDOWS_LATE_COPY_V1"
     write(RUN_TEMP/"down-ack-source.json",json.dumps(info)+"\n")
     with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:f.write("WBD_DOWN_ACK_SOURCE="+src+"\n")
     print("WBD_M0_ORIGINAL_DATA_EXACT_SOURCE "+json.dumps(manifest(src,tree,parent,ROLE)))
 if ROLE=="verify":verify()
 else:prepare()
+
