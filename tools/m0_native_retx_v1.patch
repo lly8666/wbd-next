@@ -1,0 +1,424 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+@@ -748,7 +748,9 @@
+     native_resume: Option<Instant>,
+     // Latest accepted planned departure, not the connection event clock.
+     native_edt_tail: Option<Instant>,
+     native_credit: usize,
++    // Original range and on-wire timestamp until the exact local attempt settles.
++    native_retries: Vec<(u32, u32, u32)>,
+     native_waiting: bool,
+     // Latest actual upstream empty observation, not an inference from SendBuf.
+     native_source_dry: bool,
+@@ -1035,7 +1037,8 @@
+             pace_deadline: None,
+             native_resume: None,
+             native_edt_tail: None,
+             native_credit: usize::MAX,
++            native_retries: Vec::new(),
+             native_waiting:false,
+             native_source_dry:true,
+             native_ack_grant_deferred:0,
+@@ -1136,7 +1139,7 @@
+     /// Owner grants a ready turn, not an extra congestion window. Data stays
+     /// in SendBuf when the turn ends; other flows and ingress can run first.
+     pub(crate) fn begin_native_turn(&mut self) {
+-        if self.cfg.native_owner_turn { self.native_credit=32usize.saturating_sub(self.score.native_pending_count()); }
++        if self.cfg.native_owner_turn { self.native_credit=32usize.saturating_sub(self.native_output_pending_count()); }
+     }
+     pub(crate) fn native_turn_enabled(&self)->bool{self.cfg.native_owner_turn}
+     /// Existing producer observed an empty receive ring, WouldBlock or EOF.
+@@ -3924,7 +3927,7 @@
+             self.stop_persist();
+         }
+         if advanced {
+-            if self.send_buf.as_ref().unwrap().unacked() == 0 || self.score.head_native_pending() {
++            if self.send_buf.as_ref().unwrap().unacked() == 0 || self.score.head_native_pending() || self.native_retry_at_head() {
+                 self.stop_rto();
+             } else if self.score.head_sacked() {
+                 // The receiver would have acknowledged the first segment
+@@ -4680,9 +4683,32 @@
+ 
+     /// Bytes in flight: RFC 6675's pipe, less what a peer without SACK has
+     /// reported leaving the network with duplicate ACKs.
+     fn in_flight(&self) -> u32 {
+-        self.score.pipe().saturating_sub(self.reno_sacked)
++        // A reserved retry uses this turn's cwnd room; it is not in admitted_pipe
++        // or RACK's transmitted list until the attempt settles.
++        let retry_credit = self.native_retries.iter().map(|&(seq,len,_)|
++            self.score.lost_in_range(seq,len)).sum::<u32>();
++        self.score.pipe().saturating_sub(self.reno_sacked).saturating_add(retry_credit)
+     }
+ 
++    fn native_output_pending_count(&self) -> usize {
++        self.score.native_pending_count() + self.native_retries.len()
++    }
++
++    fn native_retry_contains(&self, seq:u32) -> bool {
++        self.native_retries.iter().any(|&(start,len,_)| seq.wrapping_sub(start)<len)
++    }
++
++    fn native_retry_at_head(&self) -> bool {
++        !self.native_retries.is_empty() &&
++            self.send_buf.as_ref().is_some_and(|sb|self.native_retry_contains(sb.una()))
++    }
++
++    fn native_retry_prefix(&self,seq:u32,len:usize)->usize {
++        if self.native_retry_contains(seq) { return 0 }
++        self.native_retries.iter().fold(len, |limit,&(start,_,_)|
++            limit.min(start.wrapping_sub(seq) as usize))
++    }
++
+     /// Arm the loss probe timeout (RFC 8985 §7.2), or disarm it where a
+     /// probe has no place: without SACK, during recovery, once anything is
+@@ -4695,8 +4721,8 @@
+         if !self.sack_ok
+             || self.ca != LossState::Open
+             || self.score.sacked_segs() > 0
+-            || self.score.native_pending() != 0
++            || self.native_output_pending_count() != 0
+             || sb.unacked() == 0
+             || !self.state.is_synchronized()
+         {
+             return;
+@@ -4723,8 +4749,8 @@
+     /// that lets RACK see a tail loss, rather than wait for the RTO.
+     fn on_loss_probe(&mut self) {
+         self.pto_deadline = None;
+-        if self.score.native_pending()!=0{return;}
++        if self.native_output_pending_count()!=0{return;}
+         let Some(sb) = self.send_buf.as_ref() else {
+             return;
+         };
+         let (unacked, pending, una) = (sb.unacked() as u32, sb.pending(), sb.una());
+@@ -4746,8 +4772,8 @@
+                 self.send_new(n, opts);
+                 self.tlp_retrans = false;
+             } else if let Some((seq, len, fin)) = self.score.last(room as u32) {
+-                self.resend(seq, len, fin);
++                if self.resend(seq, len, fin).is_none() { return }
+                 self.tlp_retrans = true;
+             }
+             self.tlp_end = Some(self.send_buf.as_ref().unwrap().nxt());
+             self.rtt_sampled = false;
+@@ -4810,13 +4836,14 @@
+     }
+ 
+     /// Send `[seq, seq+len)` again, or the FIN at `seq` if `fin`.
+-    fn resend(&mut self, seq: u32, len: u32, fin: bool) {
++    fn resend(&mut self, seq: u32, len: u32, fin: bool) -> Option<u32> {
+         let rcv_nxt = self.recv_buf.as_ref().unwrap().nxt();
+         let sb = self.send_buf.as_ref().unwrap();
+-        let una = sb.una();
+-        let payload_len=if fin{0}else{sb.data_at(seq,len as usize).len()};
+-        if !fin&&payload_len==0{return;}
++        let deferred = self.cfg.native_owner_turn && !fin;
++        let mut payload_len=if fin{0}else{sb.data_at(seq,len as usize).len()};
++        if deferred { payload_len=self.native_retry_prefix(seq,payload_len); }
++        if !fin&&payload_len==0{return None;}
+         let len=if fin{1}else{payload_len as u32};
+         // Resending the probe settles it: lost, and to its size unless
+         // something sent before it was lost too, which says congestion.
+         if let Some(p) = self.mtu_probe.as_mut() {
+@@ -4857,25 +4884,37 @@
+             &&crate::v4_rust_tcp::m0_sack_sample_seq(seq){
+             crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=resend seq={} len={} src={} dst={} at={:?} tsval={}",v0=seq,v1=len,v2=self.cfg.local_port,v3=self.cfg.remote_port,v4=self.now,v5=tsval);
+         }
+-        self.score.on_retransmit(seq, len, self.now, tsval);
+-        self.note_sent(len);
++        if deferred {
++            self.native_retries.push((seq,len,tsval));
++            self.note_sent(len);
++            if self.native_retry_at_head() { self.stop_rto(); }
++        } else {
++            self.score.on_retransmit(seq, len, self.now, tsval);
++            self.note_sent(len);
++            self.count_retry_attempt(len,fin);
++            self.note_unacked_retry_attempt(seq,len,tsval);
++        }
++        Some(len)
++    }
++
++    fn count_retry_attempt(&mut self,len:u32,fin:bool) {
+         self.stats.total_retrans += 1;
+         if !fin {
+             self.stats.data_segs_out += 1;
+             self.stats.bytes_sent += u64::from(len);
+             self.stats.bytes_retrans += u64::from(len);
+         }
++    }
++
++    fn note_unacked_retry_attempt(&mut self,seq:u32,len:u32,tsval:u32) {
+-        self.note_retransmission(seq, len, tsval);
+-        self.last_data_sent = Some(self.now);
+-        // Karn's algorithm: no timing of a segment that went twice.
++        self.note_retransmission(seq,len,tsval);
++        self.last_data_sent=Some(self.now);
++        // Karn: only an actual local attempt makes the first timing ambiguous.
+         self.rto.invalidate_timing();
+-        // Linux re-arms the RTO for the first segment only: re-arming it
+-        // for every retransmission would put off the timeout of a lost one
+-        // for as long as recovery goes on.
+-        if seq == una || self.rto_deadline.is_none() {
++        if self.send_buf.as_ref().is_some_and(|sb|sb.una()==seq) || self.rto_deadline.is_none() {
+             self.start_rto();
+         }
+     }
+ 
+     /// Resend what the scoreboard deems lost, lowest first, while the pipe
+     /// has room (RFC 6675 §5 NextSeg rule 1, RFC 8985's retransmissions).
+@@ -4896,9 +4935,12 @@
+                 break;
+             }
+             let room = self.send_mss() as u32;
+-            let Some((seq, len, fin)) = self.score.next_lost(room) else {
+-                break;
++            let next = if self.native_retries.is_empty() {
++                self.score.next_lost(room)
++            } else {
++                self.score.next_lost_where(room,|seq|!self.native_retry_contains(seq))
+             };
++            let Some((seq, len, fin)) = next else { break };
+             // Nothing past the right edge but the first segment (Linux's
+             // tcp_retransmit_skb): the receiver would drop it.
+             let una = self.send_buf.as_ref().unwrap().una();
+@@ -4909,11 +4951,11 @@
+                 self.pace_wait();
+                 break;
+             }
+-            self.resend(seq, len, fin);
++            if self.resend(seq, len, fin).is_none() { break }
+         }
+     }
+ 
+     /// Send `n` bytes of new data as one segment carrying `opts`.
+     fn send_new(&mut self, n: usize, opts: Vec<TcpOption>) {
+         let len = self.send_buf.as_ref().unwrap().peek_unsent(n).len();
+         if len == 0 {
+@@ -4968,8 +5010,29 @@
+     pub(crate) fn native_admit(&mut self,seq:u32,len:u32,now:Instant)->bool{
+         self.native_admit_at(seq,len,now,None)
+     }
+     pub(crate) fn native_admit_at(&mut self,seq:u32,len:u32,now:Instant,edt:Option<Instant>)->bool{
++        if self.cfg.native_owner_turn {
++            if let Some(i)=self.native_retries.iter().position(|&(s,n,_)|s==seq&&n==len) {
++                let (_,_,tsval)=self.native_retries.swap_remove(i);
++                self.now=self.now.max(now);
++                self.count_retry_attempt(len,false);
++                // A definite local send failure has the same attempt receipt as
++                // a fresh source, and must still allow ordinary later recovery.
++                // A cumulative ACK may already have retired all or part of it.
++                let end=seq.wrapping_add(len);
++                if let Some(una)=self.send_buf.as_ref().map(|sb|sb.una()).filter(|&una|seq_after(end,una)) {
++                    let first=if seq_before(seq,una){una}else{seq};
++                    let pending=end.wrapping_sub(first);
++                    self.score.on_retransmit(first,pending,edt.map_or(now,|t|t.max(now)),tsval);
++                    self.note_unacked_retry_attempt(first,pending,tsval);
++                }
++                if self.native_waiting && self.native_output_pending_count()<32 {
++                    self.native_waiting=false;self.native_resume=Some(self.now);
++                }
++                return true;
++            }
++        }
+         let send_at=edt.map_or(now,|t|t.max(now));
+         if !self.cfg.native_owner_turn||!self.score.admit_native(seq,len,send_at){return false}
+         self.now=self.now.max(now);
+         if let Some(t)=edt.filter(|&t|t>now){
+@@ -4980,7 +5043,7 @@
+         self.rto.start_timing(seq,timer_at);
+         let first=self.rto_deadline.is_none();
+         if first{self.start_rto();}
+-        let resume=(self.native_waiting&&self.score.native_pending_count()<32)||
++        let resume=(self.native_waiting&&self.native_output_pending_count()<32)||
+             (self.fin_queued&&self.score.native_pending()==0&&self.send_buf.as_ref().is_some_and(|s|s.pending()==0));
+         if resume{self.native_waiting=false;self.native_resume=Some(self.native_edt_tail.map_or(self.now,|t|t.max(self.now)));}
+         let last=self.score.native_pending()==0;
+@@ -5236,7 +5299,7 @@
+         // Credit accrues at the original rate; no second rate decision.
+         if self.native_edt_tail.is_some_and(|t|t>self.now){return false}
+         if self.cfg.native_owner_turn && self.native_credit==0 {
+-            if self.score.native_pending_count()!=0{self.native_waiting=true;}else{self.native_resume=Some(self.now);}
++            if self.native_output_pending_count()!=0{self.native_waiting=true;}else{self.native_resume=Some(self.now);}
+             return false;
+         }
+         let Some(rate) = self.pace_rate() else {
+@@ -5265,8 +5328,9 @@
+ 
+     // --- Timers (synchronous, deadline-based) -----------------------------
+ 
+     fn start_rto(&mut self) {
++        if self.native_retry_at_head() {self.stop_rto();return}
+         let at=if self.native_edt_tail.is_some_and(|t|t>self.now){
+             self.score.head_send_at().map_or(self.now,|t|t.max(self.now))
+         }else{self.now};
+         self.rto_deadline = Some(at + self.rto.rto());
+@@ -5510,7 +5574,7 @@
+     }
+ 
+     fn on_rto_timeout(&mut self) {
+-        if self.score.head_native_pending(){self.stop_rto();return;}
++        if self.score.head_native_pending()||self.native_retry_at_head(){self.stop_rto();return;}
+         // The retransmission at a lowered MSS did not get through either.
+         self.black_hole_undo = false;
+         let zero_window =
+@@ -5658,14 +5722,13 @@
+                 // RFC 6298 §5.4: the first unacknowledged segment, whatever
+                 // the window; the rest follows as ACKs open cwnd.
+                 let room = self.send_mss() as u32;
+                 if let Some((seq, len, fin)) = self.score.head(room) {
+-                    self.resend(seq, len, fin);
+-                    if frto && !black_hole && self.ca == LossState::Loss {
+-                        self.frto = Frto::First {
+-                            head_end: seq.wrapping_add(len),
+-                        };
++                    if let Some(sent_len)=self.resend(seq,len,fin) {
++                        if frto && !black_hole && self.ca == LossState::Loss {
++                            self.frto = Frto::First {head_end:seq.wrapping_add(sent_len)};
++                        }
+                     }
+                 }
+             }
+             _ => {}
+         }
+@@ -6137,7 +6200,8 @@
+     /// long as the owner keeps a closed connection around. Data the
+     /// application has yet to read stays until it is read, unless it was
+     /// [released](Self::release) and nobody will.
+     fn release_buffers(&mut self) {
++        self.native_retries.clear();
+         self.release_growth();
+         if let Some(sb) = self.send_buf.as_mut() {
+             sb.release_memory();
+@@ -11556,8 +11620,93 @@
+         assert_eq!(c.pace_rate(),rate);
+     }
+ 
++    fn pending_native_retry_fixture() -> (Conn,Conn,Segment) {
++        freeze();
++        let mut cc=cfg(40731,80);
++        cc.enable_sack=false; // Exercise an ordinary RTO, not a TLP.
++        let mut c=Conn::new(cc);
++        let mut r=Conn::new(cfg(80,40731));
++        drive_handshake(&mut c,&mut r);
++        c.cfg.native_owner_turn=true;
++        c.begin_native_turn();
++        let (_,out)=c.write(&[7;400]);
++        let first=parse(&out[0]);
++        let len=first.payload.len() as u32;
++        let sent_at=test_now();
++        assert!(c.native_admit(first.seq,len,sent_at));
++
++        let due=c.rto_deadline.unwrap();
++        advance(due.saturating_duration_since(test_now()));
++        let out=c.tick();
++        let retry=parse(&out[0]);
++        assert_eq!((retry.seq,retry.payload.len()),(first.seq,len as usize));
++        assert_eq!(c.stats.timeouts,1);
++        assert_eq!(c.stats.total_retrans,0);
++        assert_eq!(c.score.head_send_at(),Some(sent_at));
++        assert!(c.rto_deadline.is_none());
++        (c,r,first)
++    }
++
+     #[test]
++    fn native_retry_restarts_clock_once_at_attempt_not_queue() {
++        let (mut c,_,p)=pending_native_retry_fixture();
++        advance(Duration::from_secs(4));
++        assert!(c.tick().is_empty());
++        assert_eq!(c.stats.timeouts,1);
++        assert_eq!(c.stats.total_retrans,0);
++        let receipt_seen=test_now();
++        let attempt=receipt_seen-Duration::from_millis(5);
++        // Both a published packet and a definite failed local attempt use
++        // this receipt; there is no incoming ACK in this example.
++        assert!(c.native_admit(p.seq,p.payload.len() as u32,attempt));
++        assert_eq!(c.stats.total_retrans,1);
++        assert_eq!(c.score.head_send_at(),Some(attempt));
++        assert_eq!(c.rto_deadline,Some(receipt_seen+c.rto.rto()));
++        assert!(!c.native_admit(p.seq,p.payload.len() as u32,attempt));
++        advance(c.rto.rto());
++        let again=c.tick();
++        assert_eq!(parse(&again[0]).seq,p.seq);
++        assert_eq!(c.stats.timeouts,2);
++    }
++
++    #[test]
++    fn native_retry_attempt_does_not_resurrect_acknowledged_data() {
++        let (mut c,mut r,p)=pending_native_retry_fixture();
++        let len=p.payload.len() as u32;
++        let ack=r.handle_segment(&p);
++        let ack=parse(&ack[0]);
++        assert_eq!(ack.ack,p.seq.wrapping_add(len));
++        c.handle_segment(&ack);
++        assert!(c.score.is_empty());
++        assert!(c.native_admit(p.seq,len,test_now()));
++        assert!(c.score.is_empty());
++        assert!(c.rto_deadline.is_none());
++        assert_eq!(c.stats.total_retrans,1);
++        assert_eq!(c.stats.bytes_retrans,u64::from(len));
++        assert!(c.native_retries.is_empty());
++    }
++
++    #[test]
++    fn native_retry_attempt_only_updates_still_unacked_suffix() {
++        let (mut c,mut r,mut p)=pending_native_retry_fixture();
++        let (seq,len)=(p.seq,p.payload.len() as u32);
++        p.payload.truncate(200);
++        let ack=r.handle_segment(&p);
++        let ack=parse(&ack[0]);
++        assert_eq!(ack.ack,seq.wrapping_add(200));
++        c.handle_segment(&ack);
++        assert!(c.rto_deadline.is_none());
++        let at=test_now();
++        assert!(c.native_admit(seq,len,at));
++        assert_eq!(c.stats.total_retrans,1);
++        assert_eq!(c.stats.bytes_retrans,u64::from(len));
++        assert_eq!(c.score.head(1460),Some((seq.wrapping_add(200),200,false)));
++        assert_eq!(c.score.head_send_at(),Some(at));
++        assert_eq!(c.rto_deadline,Some(at+c.rto.rto()));
++    }
++
++    #[test]
+     fn native_edt_admission_keeps_real_clock_and_pacing_credit() {
+         let mut cfg=big(40692,80);
+         cfg.congestion=CongestionKind::Bbr1;
+         let mut c=Conn::new(cfg);
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/scoreboard.rs b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/scoreboard.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/scoreboard.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/scoreboard.rs
+@@ -1179,8 +1179,12 @@
+     /// The lowest segment deemed lost and not yet sent again, cut to `max`,
+     /// and joined with the lost ones right after it up to `max`: pieces of
+     /// what went out as one go out again as one, not one by one.
+     pub fn next_lost(&self, max: u32) -> Option<SegRef> {
+-        let &start = self.lost_set.first()?;
++        self.next_lost_where(max,|_|true)
++    }
++
++    pub(crate) fn next_lost_where(&self,max:u32,eligible:impl Fn(u32)->bool)->Option<SegRef> {
++        let &start = self.lost_set.iter().find(|&&start|eligible(self.seq_of(start)))?;
+         let i = self.idx(start)?;
+         let (seq, len, fin) = self.seg_ref(&self.segs[i], max);
+         let max = u64::from(max.max(1));
+@@ -1198,8 +1202,19 @@
+         Some((seq, len, fin))
+     }
+ 
++    /// Bytes still marked LOST inside a locally reserved native retry.
++    pub(crate) fn lost_in_range(&self,seq:u32,len:u32)->u32 {
++        let end=seq.wrapping_add(len);
++        if !seq_after(end,self.una){return 0}
++        let start=if seq_before(seq,self.una){self.una}else{seq};
++        let (l,r)=(self.off(start),self.off(end));
++        let Some(i)=self.idx(l) else{return 0};
++        self.segs.iter().skip(i).take_while(|s|s.start<r).filter(|s|s.has(LOST))
++            .map(|s|(s.end.min(r)-s.start.max(l)) as u32).sum()
++    }
++
+     /// The first outstanding segment, cut to `max`.
+     pub fn head(&self, max: u32) -> Option<SegRef> {
+         self.segs.front().map(|s| self.seg_ref(s, max))
+     }
+ 

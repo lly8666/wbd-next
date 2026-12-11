@@ -1,0 +1,139 @@
+name: M0 isolated inner native retry bookkeeping v1 regressions
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-native-retry-v1.yml', 'tools/m0_native_retx_v1.patch']
+permissions: {contents: read}
+jobs:
+  native:
+    name: Native retry regressions / ${{ matrix.os }}
+    if: ${{ contains(github.event.head_commit.message, '[m0-native-retry-v1-native]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: linux, runner: ubuntu-24.04, source: 40984f4e7817dea685754cd7d50b6f23fe27f1b8}
+          - {os: windows, runner: windows-2025, source: 234bd76f29a7a5b71fef4b319bcf85067b9ac464}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      RETRY_SOURCE: ${{ matrix.source }}
+      RETRY_PATCH_SHA256: '3ed9c110d1180c385dd5c4756e3dbd73741b0fbe9919adc98ae25ab7ad2e3f56'
+      WBD_ISAL_SOURCE_SHA: c387163fcbca62701d646149564c550c78a4f985
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, path: fixture}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, path: product, ref: '${{ matrix.source }}'}
+      - name: Replay exact author overlay in isolated frozen checkout
+        shell: bash
+        working-directory: product
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RETRY_SOURCE"
+          conn=crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs
+          score=crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/scoreboard.rs
+          test "$(git rev-parse "HEAD:$conn")" = 16c1625e5c7d7fc2a05e7c86e8c56df44c1e576d
+          test "$(git rev-parse "HEAD:$score")" = 61c120b698621523267c2a4771dbdbbc658e5e7d
+          patch=../fixture/tools/m0_native_retx_v1.patch
+          printf '%s  %s\n' "$RETRY_PATCH_SHA256" "$patch" | sha256sum -c -
+          git apply --check --index "$patch"
+          git apply --index "$patch"
+          test "$(git diff --cached --name-only | paste -sd ' ' -)" = "$conn $score"
+          test "$(git rev-parse ":$conn")" = 0dea12372b49c93bad4f40d6fdecb6a0f680c9e8
+          test "$(git rev-parse ":$score")" = 7ef1f0a6e72fd8e1c1e3a5e3de9dfa6e10d4bcc6
+          echo "RETRY_TREE=$(git write-tree)" >> "$GITHUB_ENV"
+          echo "WBD_NATIVE_RETRY_V1_REPLAY source=$RETRY_SOURCE tree=$(git write-tree) patch=$RETRY_PATCH_SHA256"
+      - name: Native Linux ISA-L, exact retry tests, vTCP regressions and release library
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: product
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc nasm
+          git clone --quiet https://github.com/intel/isa-l.git "$RUNNER_TEMP/retry-isa-l"
+          git -C "$RUNNER_TEMP/retry-isa-l" checkout --quiet "$WBD_ISAL_SOURCE_SHA"
+          test "$(git -C "$RUNNER_TEMP/retry-isa-l" rev-parse HEAD)" = "$WBD_ISAL_SOURCE_SHA"
+          export WBD_ISAL_PREFIX="$RUNNER_TEMP/retry-isa-prefix"
+          ( cd "$RUNNER_TEMP/retry-isa-l"; ./autogen.sh && ./configure --prefix="$WBD_ISAL_PREFIX" --disable-shared --enable-static && make -j2 && make install ) >"$RUNNER_TEMP/retry-isa-build.log" 2>&1 || { tail -n 50 "$RUNNER_TEMP/retry-isa-build.log"; exit 2; }
+          test -s "$WBD_ISAL_PREFIX/lib/libisal.a"
+          rustup toolchain install 1.85.1 --profile minimal
+          features=m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record,native_fec_acceleration
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" native_retry_ | tee "$RUNNER_TEMP/retx-exact.log"
+          grep -F 'test result: ok. 3 passed; 0 failed' "$RUNNER_TEMP/retx-exact.log"
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" v4_rust_tcp::pktkit::vtcp | tee "$RUNNER_TEMP/retx-vtcp.log"
+          grep -F 'rto_retransmits_data_before_fin' "$RUNNER_TEMP/retx-vtcp.log"
+          grep -F 'native_edt_admission_keeps_real_clock_and_pacing_credit' "$RUNNER_TEMP/retx-vtcp.log"
+          cargo +1.85.1 build --locked --release -p wbd-engine --features "$features"
+          mkdir retry-v1-out
+          cp target/release/libwbd_engine.so retry-v1-out/
+          printf 'source=%s\ntree=%s\npatch=%s\nfeatures=%s\n' "$RETRY_SOURCE" "$RETRY_TREE" "$RETRY_PATCH_SHA256" "$features" > retry-v1-out/SOURCE.txt
+          (cd retry-v1-out && sha256sum libwbd_engine.so > SHA256SUMS)
+      - name: H1394 pin official ISA-L Win64 static prerequisite
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: product
+        run: |
+          $ErrorActionPreference='Stop'
+          choco install nasm -y --no-progress
+          if($LASTEXITCODE -ne 0){throw 'native ISA-L NASM prerequisite failed'}
+          $nasm=@('C:\Program Files\NASM','C:\ProgramData\chocolatey\bin') |
+            Where-Object {Test-Path (Join-Path $_ 'nasm.exe')} | Select-Object -First 1
+          if(-not $nasm){throw 'ISA-L NASM missing after install'}
+          Add-Content -Path $env:GITHUB_PATH -Value $nasm
+          git clone --quiet https://github.com/intel/isa-l.git isa-l
+          if($LASTEXITCODE -ne 0){throw 'official ISA-L clone failed'}
+          git -C isa-l checkout --quiet c387163fcbca62701d646149564c550c78a4f985
+          if((git -C isa-l rev-parse HEAD).Trim() -ne 'c387163fcbca62701d646149564c550c78a4f985'){throw 'official pinned ISA-L source mismatch'}
+      - name: H1394 build official static ISA-L for real MSVC release DLL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: product
+        run: |
+          $ErrorActionPreference='Stop'
+          # The actual Windows native runner can have a different VS edition/year.
+          # Require the installed x64 MSVC tools, not a hard-coded Enterprise path.
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if(-not (Test-Path -LiteralPath $vswhere)){throw 'VS installer vswhere missing: cannot build pinned native ISA-L'}
+          $vsroot=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
+            Select-Object -First 1
+          if([string]::IsNullOrWhiteSpace($vsroot)){throw 'No installed native MSVC x64 toolchain'}
+          $vcvars=Join-Path $vsroot 'VC\Auxiliary\Build\vcvars64.bat'
+          if(-not (Test-Path -LiteralPath $vcvars)){throw 'Installed MSVC lacks vcvars64.bat'}
+          $nativeBuild='call "'+$vcvars+'" && where nmake && cd isa-l && nmake /f Makefile.nmake'
+          & cmd.exe /d /s /c $nativeBuild
+          if($LASTEXITCODE -ne 0){throw 'Native ISA-L MSVC static build failed'}
+          Write-Output 'H1396_WIN_NATIVE_ISAL_VSWHERE_MSVC_BUILD_PASS'
+      - name: Native Windows MSVC exact retry tests, vTCP regressions and release DLL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: product
+        run: |
+          $ErrorActionPreference='Stop'
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'pinned Rust toolchain failed'}
+          $archive=Get-ChildItem isa-l -Recurse -Filter isa-l_static.lib -File | Select-Object -First 1
+          if(-not $archive){throw 'pinned ISA-L archive missing'}
+          $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(!$vs){throw 'actual MSVC unavailable'}
+          $shell='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 '
+          $flags=' --locked -p wbd-engine --lib --features '+$features+' '
+          & cmd.exe /d /s /c ($shell+'test'+$flags+'native_retry_') 2>&1 | Tee-Object "$env:RUNNER_TEMP/retx-exact.log"
+          if($LASTEXITCODE -ne 0 -or !(Select-String -Path "$env:RUNNER_TEMP/retx-exact.log" -SimpleMatch 'test result: ok. 3 passed; 0 failed')){throw 'Windows exact native retry tests failed or did not run'}
+          & cmd.exe /d /s /c ($shell+'test'+$flags+'v4_rust_tcp::pktkit::vtcp') 2>&1 | Tee-Object "$env:RUNNER_TEMP/retx-vtcp.log"
+          if($LASTEXITCODE -ne 0 -or !(Select-String -Path "$env:RUNNER_TEMP/retx-vtcp.log" -SimpleMatch 'rto_retransmits_data_before_fin') -or !(Select-String -Path "$env:RUNNER_TEMP/retx-vtcp.log" -SimpleMatch 'native_edt_admission_keeps_real_clock_and_pacing_credit')){throw 'Windows existing vTCP regression failed or did not run'}
+          & cmd.exe /d /s /c ($shell+'build --locked --release -p wbd-engine --features '+$features)
+          if($LASTEXITCODE -ne 0){throw 'actual Windows release DLL build failed'}
+          New-Item -ItemType Directory -Force retry-v1-out | Out-Null
+          Copy-Item target/release/wbd_engine.dll retry-v1-out/
+          @("source=$env:RETRY_SOURCE","tree=$env:RETRY_TREE","patch=$env:RETRY_PATCH_SHA256","features=$features") | Set-Content -Encoding ascii retry-v1-out/SOURCE.txt
+          ('{0}  wbd_engine.dll' -f (Get-FileHash retry-v1-out/wbd_engine.dll -Algorithm SHA256).Hash.ToLowerInvariant()) | Set-Content -Encoding ascii retry-v1-out/SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-native-retry-v1-${{ matrix.os }}
+          path: product/retry-v1-out/
+          if-no-files-found: error
+          retention-days: 4
