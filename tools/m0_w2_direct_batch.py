@@ -176,6 +176,7 @@ ROUTED_L4_GAP_DIAG=os.environ.get("WBD_W3_ROUTED_L4_GAP_DIAG")=="1"
 ROUTED_NORMAL_TCP300=os.environ.get("WBD_W3_NORMAL_TCP300")=="1"
 ROUTED_NORMAL_TCP300_GE0=os.environ.get("WBD_W3_NORMAL_TCP300_GE0")=="1"
 STOCK80_TCP300=os.environ.get("WBD_W3_STOCK80_TCP300")=="1"
+SPLICE26_BBR=os.environ.get("WBD_M0_SPLICE26_BBR")=="1"
 STOCK80_MBPS=80
 UP_PROBE300=os.environ.get("WBD_W3_UP_PROBE300")=="1"
 INNER_STALL=os.environ.get("WBD_W3_INNER_STALL")=="1"
@@ -564,9 +565,13 @@ def guest():
     if ROUTED_L4:
         import m0_w3_wsl_l4_path as l4_path
         for c in b.CASES:
-            c["joint_xsk"]=True
+            if SPLICE26_BBR:
+                # Same route and app; immutable H2480 real kernel TCP splice.
+                c.update(splice26_bbr=True,path_mode="bbr")
+            else:
+                c["joint_xsk"]=True
+                if MODE=="fixed":c["fec_pipeline"]="2"
             if OUTER_MTU_WIRE_CASE or ROUTED_IID or ROUTED_NORMAL_TCP300:c["outer_repair"]=OUTER_MTU_REPAIR
-            if MODE=="fixed":c["fec_pipeline"]="2"
             if INNER_STALL:c["inner_stall"]=True
     if (DIAG or SATURATE) and MODE in ("fixed","auto"):os.environ["WBD_FEC_EGRESS_DIAG"]="1"
     if DIRECTION_BOUNDARY or ROUTED_L4_UDP_DOWN_CPU:os.environ["WBD_PLAN028_EXTERNAL_STAGE_DIAG"]="1"
@@ -933,8 +938,8 @@ def routed_normal_tcp300_result(row,samples_path,windows,linux):
     assert rx["rx_end"]=="eof" and not tx["errors"] and not rx["errors"]
     assert tx["sent"]==rx["received"]>0 and tx["tx_sha256"]==rx["rx_sha256"]
     assert len(rx["rx_bytes_per_second"])==300
-    f=p=0
-    if MODE=="fixed":
+    f=p=None if SPLICE26_BBR else 0
+    if MODE=="fixed" and not SPLICE26_BBR:
         sender_log=windows if up else linux
         [(f,p)]=[(int(a),int(b)) for a,b in re.findall(
             r"^WBD_FEC_MAX_PIPELINE_STOP depth=2 source_copied=([1-9]\d*) repair_copied=([1-9]\d*)\b",sender_log,re.M)]
@@ -996,7 +1001,7 @@ def routed_normal_tcp300_result(row,samples_path,windows,linux):
             offer["app_pacer_timing"]=timing
     return {"direction":row["direction"],"scope":("one app-paced TCP "+row["direction"].upper()+" flow over Normal; no UDP or rotation"
         if UP100_TCP300 or STOCK80_TCP300 or UP_PROBE300 else "one uncapped TCP application flow over Normal; no UDP or rotation"),**offer,
-        "fec_mode":"fixed6-p2" if MODE=="fixed" else "off",
+        "fec_mode":"fixed6-splice26" if SPLICE26_BBR else "fixed6-p2" if MODE=="fixed" else "off",
         "loss_shape":"GE0 / zero actual egress drops" if ROUTED_NORMAL_TCP300_GE0 else "GE20 configure, see observed egress counters",
         "window_seconds_each":300,"drain_budget_s":120,
         "received_bytes":rx["received"],"rx_sha256":rx["rx_sha256"],"eof":True,
@@ -1509,6 +1514,8 @@ def windows():
         assert MODE==("fixed" if ROUTED_IID_FEC6 else "normal") and SAT_DIRECTION=="up" and WEAK_LOSS==0
         assert not (WEAK_MATRIX or WIN_READY or ROTATION_STRESS or PAIR or INNER_STALL or ROUTED_L4_GAP_DIAG
             or OUTER_MTU_WIRE_CASE or ROUTED_L4_UDP or ROUTED_L4_MIXED or ROUTED_L4_OFF_GE0)
+    if SPLICE26_BBR:
+        assert STOCK80_TCP300 and ROUTED_L4 and MODE=="fixed" and not (WIN_ARCH or WIN_P2 or HELD_HEAD or PAIR or ROTATION_STRESS)
     if STOCK80_TCP300:
         assert ROUTED_NORMAL_TCP300 and not (UP100_TCP300 or SHORT_GE0 or ROUTED_NORMAL_TCP300_GE0)
         assert MODE=="fixed" and SAT_DIRECTION=="down" and INTERNET_DAMAGE and WEAK_JITTER==WEAK_LOSS==20
@@ -1642,6 +1649,7 @@ def windows():
         "WBD_W3_UP_PROBE300="+("1" if UP_PROBE300 else "0"),
         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
         "WBD_W3_STOCK80_TCP300="+("1" if STOCK80_TCP300 else "0"),
+        "WBD_M0_SPLICE26_BBR="+("1" if SPLICE26_BBR else "0"),
         "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
         "WBD_W3_DOWN_HEAD_TCP300="+("1" if DOWN_HEAD_TCP300 else "0"),
         "WBD_W3_DOWN_HEAD_ON="+("1" if DOWN_HEAD_ON else "0"),
@@ -1669,7 +1677,7 @@ def windows():
                 assert not path_cmd("snapshot")["qdiscs"],"first arm owned netem still present before the second"
                 row["previous_arm_owned_stop_before_next"]=rows[0]["arm"]
                 if W1Q_FEEDBACK_AB and not W1Q_FEEDBACK_REVERSE:row["baseline_owned_stop_before_candidate"]=True
-            if ROUTED_L4:row.update(windows_arch="w1q",server_carrier="l4-copy",scope="same Windows runner to routed WSL2 server; post-READY; nominal +400ms")
+            if ROUTED_L4:row.update(windows_arch="npcap-dual-worker" if SPLICE26_BBR else "w1q",server_carrier="raw" if SPLICE26_BBR else "l4-copy",scope="same Windows runner to routed WSL2 server; post-READY; nominal +400ms")
             if PLATFORM_AB:row["platform_arm"]="A";row["client_platform"]="Windows WinXDP"
             route4_keys=[];route4_ambiguities=[]
             p=None;f=None;sampler=None;cpu100_sampler=None;netem_observer=None;leaf_observer=None;leaf_ready=False;witness_clock=None;udp_children=[];udp_app=None;event=threading.Event();owned=[];isolated=[];held=None;started=False;shape_attempted=False
@@ -1755,7 +1763,10 @@ def windows():
                         if DOWN_HEAD_ON:env["WBD_M0_DOWN_HEAD_PORT"]=str(DOWN_HEAD_PORT)
                     if os.environ.get("WBD_W2_REAL_IP_SMOKE")=="1":
                         env.pop("WBD_PLAN029_NATIVE_V3_TRIAL",None);env.pop("WBD_PLAN029_CN_RULES_FILE",None)
-                    if ROUTED_L4:
+                    if SPLICE26_BBR:
+                        for key in ("WBD_M0_ARCH_WIN","WBD_FEC_MAX_PIPELINE","WBD_PLAN029_NATIVE_V3_TRIAL","WBD_PLAN029_CN_RULES_FILE"):
+                            env.pop(key,None)
+                    elif ROUTED_L4:
                         env["WBD_M0_ARCH_WIN"]="w1q"
                         if MODE=="fixed":env["WBD_FEC_MAX_PIPELINE"]="2"
                     if WIN_ARCH:
@@ -1777,7 +1788,7 @@ def windows():
                         env.pop("WBD_M0_NATIVE_PACE_MBPS",None);env.pop("WBD_M0_NATIVE_PACE80",None)
                         if arm=="C":env["WBD_M0_NATIVE_PACE_MBPS"]=os.environ["WBD_W3_PACE_CEILING"]
                         row["requested_native_pace_mbps"]=int(env.get("WBD_M0_NATIVE_PACE_MBPS","0"))
-                    if SATURATE:
+                    if SATURATE and not SPLICE26_BBR:
                         env["WBD_M0_ACK_PROBE"]="2"
                         if SAT_CLEAN:env["WBD_M0_ACK_PROBE_PORT"]=str(PORT)
                     if PROFILE_SCREEN:
@@ -1798,6 +1809,7 @@ def windows():
                             args[args.index("--route-mode")+1]="all"
                             args+=["--cn-domain-direct=true","--cn-rules-file",str(domains.resolve()),"--dns.direct",DIRECT]
                         else:args+=["--split-enable=true"]
+                    if SPLICE26_BBR:args[args.index("--route-mode")+1]="all"
                     if MODE:
                         lanes=2 if MODE.startswith("game2") else 4 if MODE.startswith("game4") else 1
                         fec="auto" if MODE=="auto" else "fixed" if MODE.endswith("fixed") else "off"
@@ -1866,7 +1878,19 @@ def windows():
                 row["route"]=h.route_for(TUNNEL if SATURATE else DIRECT);row["app_source"]=local
                 row["interface"]=h.ps("Get-NetIPInterface -AddressFamily IPv4 -InterfaceIndex "+str(row["route"]["InterfaceIndex"])+" | Select-Object InterfaceAlias,NlMtu,InterfaceMetric | ConvertTo-Json -Compress")
                 if SATURATE:assert h.route_for(TUNNEL)["InterfaceAlias"]=="WBDH2442"
-                if ROUTED_L4 or WIN_ARCH_JOINT_CLEAN_UP:
+                if SPLICE26_BBR:
+                    win_log=(d/"client.log").read_text(errors="replace")
+                    [tx]=re.findall(r"WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid=([1-9]\d*)",win_log)
+                    [rx]=re.findall(r"WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid=([1-9]\d*)",win_log)
+                    assert tx!=rx and "WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6 revision=1 applied=1" in win_log
+                    server_log=f"/tmp/h2442-{os.environ['GITHUB_RUN_ID']}/out/case-{i}/server.log"
+                    for marker in ("V4_PUBLIC_MULTI_SESSION_READY role=server one_port=443",
+                                   "WBD_TCP_SPLICE_READY tun=wbds0 port=46180 cc=bbr"):
+                        h.wsl("grep","-F",marker,server_log)
+                    h.wsl("grep","-E",r"V4_PUBLIC_RAW_AF_PACKET_READY role=server attempt=[1-9][0-9]* interface=wan0 port=443",server_log)
+                    row["legacy_io_before_load"]={"npcap_dual_worker":True,"linux_raw":True,"windows_fixed6":True,"bbr_listener":True}
+                    print("WBD_SPLICE26_REAL_NPCAP_RAW_FIXED6_AND_BBR_LISTENER",flush=True)
+                elif ROUTED_L4 or WIN_ARCH_JOINT_CLEAN_UP:
                     marker="WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=256"
                     server_log=f"/tmp/h2442-{os.environ['GITHUB_RUN_ID']}/out/case-{i}/server.log"
                     row["l4_before_load"]=h.wsl("grep","-F",marker,server_log).strip()
@@ -2435,11 +2459,24 @@ def windows():
                             assert row["pipeline_depth"]==2 and row["identity"]["source_sha"]==row["server_source_sha"]
                             assert set(row["fixed_grade_readback"])=={grade},row["fixed_grade_readback"]
                             assert set(row["server"]["fixed_grade_readback"])=={grade},row["server"]["fixed_grade_readback"]
-                        if ROUTED_L4 or WIN_ARCH_JOINT_CLEAN_UP:
+                        if (ROUTED_L4 or WIN_ARCH_JOINT_CLEAN_UP) and not SPLICE26_BBR:
                             verify_l4_transfer(row,s,(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace"),
                                 "up" if WIN_ARCH_JOINT_CLEAN_UP else SAT_DIRECTION)
                         good=evaluate(row,row["server"]["peers"],physical)
-                        path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (row.get("old_nat") if arm=="A" else row.get("new_rust"))))
+                        if SPLICE26_BBR:
+                            raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
+                            legacy=row.get("legacy_io_before_load")
+                            assert legacy and row["server"]["rc"]["server"]==0 and "V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server" in raw
+                            assert raw.count("V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode=fixed profile=6 requested=1 applied=1 pending=false")==1
+                            assert "WBD_FEC_MAX_PIPELINE_START " not in raw+s and "WBD_M0_ARCH_L4 " not in raw and "WBD_XDP_RX_START " not in s
+                            # The immutable H2480 ACCEPT message is the actual accepted socket's TCP_CONGESTION readback.
+                            assert re.findall(r"^WBD_TCP_SPLICE_ACCEPT target=192\.0\.2\.2:5402 cc=(\S+)",raw,re.M)==["bbr"]
+                            [down]=[int(n) for n in re.findall(r"^WBD_TCP_SPLICE_DONE up=\d+ down=(\d+)\b",raw,re.M)]
+                            assert down>=row["business"]["long"]["received"]>0 and "WBD_TCP_SPLICE_STOP error=<nil>" in raw
+                            assert "WBD_TCP_SPLICE_PACING " not in raw,"no separate kernel rate cap in paced-app comparison"
+                            row["legacy_bbr_splice"]={"accepted_socket_cc":"bbr","kernel_splice_down_bytes":down,"both_fixed6":True,"clean_stop":True}
+                        else:legacy=None
+                        path=(arm=="P" or (row.get("stop") and row["server"].get("stop") and (legacy if SPLICE26_BBR else row.get("old_nat") if arm=="A" else row.get("new_rust"))))
                         if good and path and not any(k.endswith("error") for k in row):
                             if ROUTED_IID:
                                 raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
@@ -2701,11 +2738,12 @@ def windows():
                     accepted=row["status"]=="MEASURED_EXACT" and "normal_tcp300" in row and not any(k.endswith("error") for k in row)
                     safe={"verified":accepted,"status":row["status"],
                           "checks_failed":[k for k in row if k.endswith("error")],
-                          "windows_w1q_linux_l4_copy":accepted,"dual_owned_stop":bool(row.get("stop") and (row.get("server") or {}).get("stop")),
+                          ("windows_npcap_linux_raw" if SPLICE26_BBR else "windows_w1q_linux_l4_copy"):accepted,"dual_owned_stop":bool(row.get("stop") and (row.get("server") or {}).get("stop")),
                           "owned_routes_absent":bool(row["route_cleanup"]) and all(x.get("absent") for x in row["route_cleanup"]),
                           "measurement":row.get("normal_tcp300")}
-                    save(d/"stock80-safe.json",safe)
-                    print("WBD_STOCK80_TCP300 "+json.dumps(safe),flush=True)
+                    if SPLICE26_BBR:safe["legacy_bbr_splice"]=row.get("legacy_bbr_splice")
+                    save(d/("splice26-safe.json" if SPLICE26_BBR else "stock80-safe.json"),safe)
+                    print(("WBD_SPLICE26_TCP300 " if SPLICE26_BBR else "WBD_STOCK80_TCP300 ")+json.dumps(safe),flush=True)
                 save(d/"result.json",row);rows.append(row)
                 save(out/"direct-batch-summary.json",{"scene":SCENE,"order":order,"rows":rows})
                 print("H2615_DIRECT_CASE "+json.dumps({k:row.get(k) for k in ("arm","mode","rotation_required","status","aggregate_mbps","product_cpu_s_per_gib","product_cpu_s_per_outer_gib","outer_down_mbps","outer_up_mbps","error","task_error","validation_error","server_error","route_cleanup_error")}),flush=True)
