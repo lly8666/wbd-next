@@ -1,0 +1,44 @@
+name: M0 retry matched Linux no-overlay control library
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-native-retry-v1-linux-control.yml']
+permissions: {contents: read}
+jobs:
+  control:
+    if: ${{ contains(github.event.head_commit.message, '[m0-native-retry-v1-linux-control]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RETRY_SOURCE: 40984f4e7817dea685754cd7d50b6f23fe27f1b8
+      WBD_ISAL_SOURCE_SHA: c387163fcbca62701d646149564c550c78a4f985
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, path: product, ref: '40984f4e7817dea685754cd7d50b6f23fe27f1b8'}
+      - name: Same Linux compile recipe, unmodified control release library
+        shell: bash
+        working-directory: product
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RETRY_SOURCE"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc nasm
+          git clone --quiet https://github.com/intel/isa-l.git "$RUNNER_TEMP/retry-isa-l"
+          git -C "$RUNNER_TEMP/retry-isa-l" checkout --quiet "$WBD_ISAL_SOURCE_SHA"
+          test "$(git -C "$RUNNER_TEMP/retry-isa-l" rev-parse HEAD)" = "$WBD_ISAL_SOURCE_SHA"
+          export WBD_ISAL_PREFIX="$RUNNER_TEMP/retry-isa-prefix"
+          ( cd "$RUNNER_TEMP/retry-isa-l"; ./autogen.sh && ./configure --prefix="$WBD_ISAL_PREFIX" --disable-shared --enable-static && make -j2 && make install ) >"$RUNNER_TEMP/retry-isa-build.log" 2>&1 || { tail -n 50 "$RUNNER_TEMP/retry-isa-build.log"; exit 2; }
+          test -s "$WBD_ISAL_PREFIX/lib/libisal.a"
+          rustup toolchain install 1.85.1 --profile minimal
+          features=m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record,native_fec_acceleration
+          cargo +1.85.1 build --locked --release -p wbd-engine --features "$features"
+          mkdir retry-v1-out
+          cp target/release/libwbd_engine.so retry-v1-out/
+          printf 'source=%s\ntree=%s\npatch=none\nfeatures=%s\n' "$RETRY_SOURCE" "$(git rev-parse 'HEAD^{tree}')" "$features" > retry-v1-out/SOURCE.txt
+          (cd retry-v1-out && sha256sum libwbd_engine.so | tee SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-native-retry-v1-linux-control
+          path: product/retry-v1-out/
+          if-no-files-found: error
+          retention-days: 4
