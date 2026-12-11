@@ -1,13 +1,15 @@
-name: M0 native inner retry same-runner 80 Mbps A/B smoke
+name: M0 native inner retry same-runner 80 Mbps A/B
 on:
-  push:
-    branches: [experiment/m0-dual-rust-tcp]
-    paths: ['.github/workflows/qa-m0-native-retry-v1-pair.yml', 'tools/m0_native_retry_pair_fixture.patch']
+  workflow_call:
+    inputs:
+      matched_replica:
+        required: true
+        type: number
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
     name: Native retry baseline and candidate / ${{ matrix.direction }}
-    if: ${{ contains(github.event.head_commit.message, '[m0-native-retry-v1-smoke]') }}
+    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && contains(github.event.head_commit.message, '[m0-native-retry-v1-six]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -17,6 +19,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       WBD_M0_RETRY_NATIVE_AB: '1'
+      WBD_M0_RETRY_NATIVE_BA: ${{ inputs.matched_replica >= 4 && '1' || '0' }}
       RETRY_PATCH_SHA256: '3ed9c110d1180c385dd5c4756e3dbd73741b0fbe9919adc98ae25ab7ad2e3f56'
       WBD_W3_STOCK80_TCP300: ${{ matrix.direction == 'down' && '1' || '0' }}
       WBD_W3_NORMAL_TCP300: '1'
