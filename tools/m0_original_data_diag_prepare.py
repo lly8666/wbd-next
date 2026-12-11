@@ -1,0 +1,160 @@
+"""CI-only build of the exact original-DATA witness on the already pinned ACK diagnostic tree."""
+import hashlib,json,os,pathlib,re,subprocess,sys
+import m0_down_ack_native as ack
+P=pathlib.Path
+RUN_TEMP=P(os.environ["RUNNER_TEMP"])
+ROLE=sys.argv[1]
+FIXTURE=os.environ["GITHUB_SHA"]
+RUST="crates/wbd-engine/src/"
+CORE=RUST+"v4_rust_tcp/"
+ORIGINAL="tools/m0_original_data_diag.rs"
+def git(*a,data=None):
+    return subprocess.run(["git","-c","core.autocrlf=false",*a],input=data,check=True,stdout=subprocess.PIPE).stdout
+def read(path):return P(path).read_text(encoding="utf-8")
+def write(path,value):P(path).write_bytes(value.encode("utf-8"))
+def one(src,a,b):
+    assert src.count(a)==1,("ORIGIN_DIAG_EXACT_ANCHOR",a[:100],src.count(a))
+    return src.replace(a,b)
+def get(path):return git("show",FIXTURE+":"+path)
+def edit(path,pairs):
+    s=read(path)
+    for a,b in pairs:s=one(s,a,b)
+    write(path,s)
+def manifest(src,tree,old,role):
+    return dict(schema="M0_ORIGINAL_DATA_V1",fixture_sha=FIXTURE,role=role,source_sha=src,
+                exact_acked_tree=old,tree_sha=tree,base_sha=ack.PINS[role]["stock"])
+def verify():
+    assert git("rev-parse","HEAD").decode().strip()==FIXTURE
+    frames={}
+    def read_json(folder,n):return json.loads((folder/n).read_text(encoding="utf-8-sig"))
+    def digest(p):
+        with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+    for role,folder in (("windows",P("current-ab")),("linux",P("linux-dual-tcp-candidate"))):
+        r=read_json(folder,"down-ack-source.json")
+        assert r==manifest(r["source_sha"],r["tree_sha"],ack.PINS[role]["newtree"],role)
+        assert all(re.fullmatch(r"[0-9a-f]{40}",r[k]) for k in ("tree_sha","source_sha")) and r["tree_sha"]!=r["exact_acked_tree"]
+        frames[role]=r
+    wp=P("current-ab");lp=P("linux-dual-tcp-candidate")
+    dll=read_json(wp,"current-dll-manifest.json");go=read_json(wp,"timer-go-manifest.json");lm=read_json(lp,"manifest.json")
+    assert frames["windows"]["source_sha"]==dll["source_sha"]==go["source_sha"] and dll["lab"] is False
+    assert frames["linux"]["source_sha"]==lm["source_sha"] and lm["architecture"]=="x86_64"
+    assert dll["dll"]==digest(wp/"wbd_engine.dll") and go["exe"]==digest(wp/"wbd-client-embedded.exe")=="c613fc0eb38a846f7f71b54d6dfb87688c4625176cdd403a4cab73d108695a0f"
+    assert all(digest(lp/name)==process for name,process in lm["sha256"].items())
+    write("h2442-out/inner-stall-build-identity.json",json.dumps(frames)+"\n")
+    with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:
+        for k,v in (("EXPECTED_PRODUCT_SHA",frames["windows"]["source_sha"]),
+                    ("EXPECTED_LINUX_SHA",frames["linux"]["source_sha"]),("HELD300_WIN_EXE",go["exe"]),
+                    ("HELD300_WIN_DLL",dll["dll"]),("FROZEN_WIN_RUN",os.environ["GITHUB_RUN_ID"])):
+            f.write(k+"="+v+"\n")
+    print("WBD_M0_ORIGINAL_DATA_EXACT_PACKAGES "+json.dumps(frames))
+def prepare():
+    assert ROLE in {"windows","linux"} and os.environ["GITHUB_ACTIONS"]=="true"
+    assert git("rev-parse","HEAD").decode().strip()==FIXTURE
+    raw=get(ORIGINAL) if ROLE=="linux" else None
+    ack.prepare(ROLE)
+    parent=git("rev-parse","HEAD^{tree}").decode().strip()
+    assert parent==ack.PINS[ROLE]["newtree"]
+    if ROLE=="windows":
+        path=CORE+"route4.rs"
+        assert git("hash-object",path).decode().strip()=="18cc25303fc3a5cbcd35f404b995d15b43ad1430"
+        s=read(path)
+        a="""    pub(crate) struct DownAppEvent(usize);"""
+        s=one(s,a,"""    fn first_data_requested()->bool{
+        static REQUEST:OnceLock<bool>=OnceLock::new();
+        multi_requested()&&app_gap_name().is_none()&&*REQUEST.get_or_init(||
+            std::env::var("WBD_M0_ROUTE4_POST_FIRSTDATA").as_deref()==Ok("1"))
+    }
+"""+a)
+        s=one(s,"""        let ended=if app_gap_name().is_some(){""","""        let ended=if first_data_requested(){
+            in_head(|h|h.app_sync(tag,at,allow_arm,on&&multi,
+                |tag,start,until|slot().lock().ok()?.begin(tag,start,until,true)))
+        }else if app_gap_name().is_some(){""")
+        s=one(s,"""        if mode==ack::ORDINARY{
+            // Real established data-processing turn, not SYN/control or a late duplicate.""","""        let first=mode==ack::ORDINARY&&first_data_requested();
+        if mode==ack::ORDINARY&&!first{
+            // Real established data-processing turn, not SYN/control or a late duplicate.""")
+        s=one(s,"""        if app_gap_name().is_none()||gap_rank(pre,s.seq,len)!=Some(0){return None}""",
+              """        if (first&&s.seq!=pre)||(!first&&(app_gap_name().is_none()||gap_rank(pre,s.seq,len)!=Some(0))){return None}""")
+        s=one(s,"""            if ticket!=(w.id,1)||w.tag.0!=owner||w.tag.2!=pre{return None}
+            let c=w.c[0].as_ref()?;""","""            if ticket.0!=w.id||(!first&&ticket.1!=1)||w.tag.0!=owner||w.tag.2!=pre{return None}
+            let c=w.c.get(ticket.1.checked_sub(1)?)?.as_ref()?;""")
+        write(path,s)
+        assert git("hash-object",path).decode().strip()=="bc62bdfe847a7ca691e16c3a1fcf0ec418b4188a"
+        scope={path}
+    else:
+        path=CORE+"route4.rs";orig=CORE+"route4_origin.rs"
+        P(orig).write_bytes(raw)
+        s=read(path)
+        where=s.index("pub(crate) fn finish(role:")
+        # The module is a child of route4 (same exact inner parser/clock).
+        s=s[:where]+"#[path = \"route4_origin.rs\"]\npub(crate) mod origin;\n\n"+s[where:]
+        s=one(s,"if let Some(path)=binary_path(){ack_rx::finish(path);retry::stop(path);}",
+               "if let Some(path)=binary_path(){origin::stop(path);ack_rx::finish(path);retry::stop(path);}")
+        write(path,s)
+
+        conn=CORE+"pktkit/vtcp/conn.rs"
+        edit(conn,[
+            ("    native_waiting: bool,\n","    native_waiting: bool,\n    #[cfg(target_os=\"linux\")]\n    origin_diag_flow: u64,\n"),
+            ("            native_waiting:false,\n","            native_waiting:false,\n            #[cfg(target_os=\"linux\")]\n            origin_diag_flow:0,\n"),
+            ("        let wire = seg.marshal_payload(self.send_buf.as_ref().unwrap().peek_unsent(len));\n",
+             "        let wire = seg.marshal_payload(self.send_buf.as_ref().unwrap().peek_unsent(len));\n"
+             "        #[cfg(target_os=\"linux\")]\n        if self.cfg.native_owner_turn&&self.is_established()&&self.cfg.local_port==5402&&self.cfg.remote_port==54393&&crate::v4_rust_tcp::route4::origin::enabled(){\n"
+             "            use crate::v4_rust_tcp::route4::origin;\n"
+             "            if self.origin_diag_flow==0{self.origin_diag_flow=origin::issue_id();}\n"
+             "            origin::fresh(self.origin_diag_flow,&wire);\n        }\n"),
+            ("            acked = self.send_buf.as_mut().unwrap().acknowledge(ack);\n",
+             "            acked = self.send_buf.as_mut().unwrap().acknowledge(ack);\n"
+             "            #[cfg(target_os=\"linux\")]\n            if self.origin_diag_flow!=0{crate::v4_rust_tcp::route4::origin::advance(self.origin_diag_flow,ack);}\n"),
+            ("        let (_, wait) = self.score.detect_loss(self.now, reo);\n",
+             "        #[cfg(target_os=\"linux\")]\n        let (_, wait) = crate::v4_rust_tcp::route4::origin::rack_scope(self.origin_diag_flow,||self.score.detect_loss(self.now,reo));\n"
+             "        #[cfg(not(target_os=\"linux\"))]\n        let (_, wait) = self.score.detect_loss(self.now, reo);\n"),
+            ("        // The retransmission at a lowered MSS did not get through either.\n",
+             "        #[cfg(target_os=\"linux\")]\n        if self.origin_diag_flow!=0&&self.is_established()&&self.snd_wnd!=0{\n"
+             "            if let Some((seq,len,false))=self.score.head(self.send_mss() as u32){crate::v4_rust_tcp::route4::origin::rto(self.origin_diag_flow,seq,len);}\n"
+             "        }\n        // The retransmission at a lowered MSS did not get through either.\n")
+        ])
+        score=CORE+"pktkit/vtcp/scoreboard.rs"
+        edit(score,[("                        marked |= self.mark_lost(i);\n",
+          "                        #[cfg(target_os=\"linux\")]\n                        {\n"
+          "                            let s=&self.segs[i];let seq=self.seq_of(s.start);\n"
+          "                            if seq==self.una&&!s.has(LOST)&&!s.has(SACKED)&&!s.has(NATIVE_PENDING)&&!s.has(RETRANS){\n"
+          "                                crate::v4_rust_tcp::route4::origin::rack(seq,s.len() as u32,s.tsval);\n"
+          "                            }\n                        }\n                        marked |= self.mark_lost(i);\n")])
+        emb=RUST+"v4_embedded_go.rs"
+        edit(emb,[
+            ("    sparse_retry:Option<M0SparseRetry>,\n","    sparse_retry:Option<M0SparseRetry>,\n    origin_unique:bool,\n"),
+            ("Self{sparse_retry:None,route4_ts:if crate::v4_rust_tcp::route4::witness()&&!crate::v4_rust_tcp::route4::retry::enabled(){",
+             "Self{sparse_retry:None,origin_unique:false,route4_ts:if crate::v4_rust_tcp::route4::origin::enabled()||(crate::v4_rust_tcp::route4::witness()&&!crate::v4_rust_tcp::route4::retry::enabled()){"),
+            ("                                if let Some(t)=native_clock_receipts[i].sparse_retry.as_mut(){\n",
+             "                                native_clock_receipts[i].origin_unique=e.fec2_staged_pns.len()==prior_sources+1;\n"
+             "                                if let Some(t)=native_clock_receipts[i].sparse_retry.as_mut(){\n"),
+            ("    let sparse_submit=sparse_before.map(|a|(a,crate::v4_rust_tcp::route4::stamp()));\n",
+             "    let original_submit=original_before.map(|a|(a,crate::v4_rust_tcp::route4::stamp()));\n"
+             "    let sparse_submit=sparse_before.map(|a|(a,crate::v4_rust_tcp::route4::stamp()));\n"),
+            ("    let sparse_before=(sparse&&native_clock_receipts.iter().any(|r|r.sparse_retry.is_some()))\n",
+             "    let original_before=(crate::v4_rust_tcp::route4::origin::enabled()&&server_side&&fec_scope&&raw.route4_xsk_bound()&&native_clock_receipts.iter().any(|r|r.origin_unique))\n"
+             "        .then(crate::v4_rust_tcp::route4::stamp);\n"
+             "    let sparse_before=(sparse&&native_clock_receipts.iter().any(|r|r.sparse_retry.is_some()))\n"),
+            ("        if let Some(times)=sparse_submit{\n",
+             "        if let Some((begin,end))=original_submit{\n"
+             "            for r in native_clock_receipts.iter().filter(|r|r.origin_unique&&r.copied&&r.sparse_retry.is_none()){\n"
+             "                if let (Some(pn),Some(ts))=(r.pn,r.route4_ts){\n"
+             "                    if ready_records.iter().take(copied).filter(|x|x.metadata().pn.0==pn.0).count()==1{\n"
+             "                        crate::v4_rust_tcp::route4::origin::copy(generation,&r.header,r.len,ts,pn.0,begin,end);\n"
+             "                    }\n                }\n            }\n        }\n        if let Some(times)=sparse_submit{\n")
+        ])
+        scope={path,orig,conn,score,emb}
+    git("add","--",*sorted(scope))
+    assert set(git("diff","--cached","--name-only").decode().splitlines())==scope
+    git("diff","--cached","--check")
+    tree=git("write-tree").decode().strip()
+    fixed={"GIT_AUTHOR_NAME":"M0 CI","GIT_COMMITTER_NAME":"M0 CI","GIT_AUTHOR_EMAIL":"m0-ci@example.invalid",
+          "GIT_COMMITTER_EMAIL":"m0-ci@example.invalid","GIT_AUTHOR_DATE":"1735689600 +0000","GIT_COMMITTER_DATE":"1735689600 +0000"}
+    src=subprocess.run(["git","commit-tree",tree,"-p",ack.PINS[ROLE]["stock"],"-m","lab: original DATA exact witness "+ROLE],
+                       check=True,env={**os.environ,**fixed},stdout=subprocess.PIPE,text=True).stdout.strip()
+    git("checkout","--detach",src)
+    write(RUN_TEMP/"down-ack-source.json",json.dumps(manifest(src,tree,parent,ROLE))+"\n")
+    with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:f.write("WBD_DOWN_ACK_SOURCE="+src+"\n")
+    print("WBD_M0_ORIGINAL_DATA_EXACT_SOURCE "+json.dumps(manifest(src,tree,parent,ROLE)))
+if ROLE=="verify":verify()
+else:prepare()
