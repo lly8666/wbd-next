@@ -94,6 +94,17 @@ def layer_candidate(raw):
     # discriminator and reads the old UNA in that branch. Keep those hooks;
     # neither fact changes retry admission or clock decisions.
     assert hashlib.sha256(raw).hexdigest()=="3ed9c110d1180c385dd5c4756e3dbd73741b0fbe9919adc98ae25ab7ad2e3f56"
+    conn=read(CORE+"pktkit/vtcp/conn.rs")
+    if ROLE=="windows":
+        # Historical Windows witness excludes Linux's resend hook at checkout.
+        assert "fn resend(&mut self, seq: u32, len: u32, fin: bool) {" in conn and "fin: bool, route4_rto:bool)" not in conn
+        got={s.rsplit("\t",1)[1] for s in git("apply","--numstat","-",data=raw).decode().splitlines()}
+        assert got=={CORE+"pktkit/vtcp/conn.rs",CORE+"pktkit/vtcp/scoreboard.rs"}
+        git("apply","--check","--index","-",data=raw)
+        git("apply","--index","-",data=raw)
+        print("WBD_M0_ORIGINAL_EXACT_RETRY_V1_RAW_WINDOWS")
+        return got
+    assert "fin: bool, route4_rto:bool)" in conn
     adapted=[]
     changed=[0,0,0]
     h=""
