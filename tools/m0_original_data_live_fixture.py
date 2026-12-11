@@ -61,7 +61,7 @@ rw('                    if UP_PROBE300:\n                        env["WBD_M0_ROU
    '                                  "WBD_M0_ROUTE4_WINDOW_ID","WBD_M0_ROUTE4_WITNESS80","WBD_M0_ROUTE4_POST_FIRSTDATA"):\n'
    '                            env.pop(k,None)\n'
    '                        env.update(WBD_M0_ROUTE4_POST_HEAD_ONLY="1",WBD_M0_ROUTE4_POST_HEAD_MULTI="1",\n'
-   '                                   WBD_M0_ROUTE4_POST_BIN=str(origin_private/"win.bin"),\n'
+   '                                   WBD_M0_ROUTE4_POST_ROLLING="1",WBD_M0_ROUTE4_POST_BIN=str(origin_private/"win.bin"),\n'
    '                                   WBD_M0_ROUTE4_WIN_ACK_MODE="below",WBD_M0_ROUTE4_WIN_ACK_BIN=str(origin_private/"win.acktx.bin"),\n'
    '                                   WBD_M0_DOWN_APP_GAP_EVENT=app_gap_event.name)\n'
    '                    if UP_PROBE300:\n                        env["WBD_M0_ROUTE4_WIN_UP_RETRY_BIN"]=str(private/"win.retry.bin")\n')
@@ -89,5 +89,9 @@ ast.parse(s);w.write_bytes(s.encode("utf-8"))
 s=t.read_text(encoding="utf-8")
 s=one(s,'            assert windows and receive and not send and pressure=="held300"\n',
       '            assert windows and receive and not send and (pressure=="held300" or (retry_unlimited_down and long_tcp and not pressure and rate==0))\n')
+s=one(s,'            from m0_down_app_gap import GapPulse\n            app_gap=GapPulse(start,app_gap_event.set,app_gap_event.reset)\n',
+      '            from m0_down_app_gap import GapPulse,RollingGapPulse\n'
+      '            pulse_class=RollingGapPulse if retry_unlimited_down and long_tcp and not pressure and rate==0 else GapPulse\n'
+      '            app_gap=pulse_class(start,app_gap_event.set,app_gap_event.reset)\n')
 ast.parse(s);t.write_bytes(s.encode("utf-8"))
 print("WBD_M0_ORIGINAL_UNLIMITED_FIXTURE_REPLAY_PASS")

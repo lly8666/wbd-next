@@ -6,10 +6,12 @@ on:
 permissions: {actions: read, contents: read}
 jobs:
   pair:
-    if: ${{ contains(github.event.head_commit.message, '[m0-original-data-live-six]') }}
+    if: ${{ contains(github.event.head_commit.message, '[m0-original-data-rolling-live-six]') }}
     uses: ./.github/workflows/qa-m0-original-data-unlimited-pair.yml
     with:
       matched_replica: 6
       down_only: true
       unlimited_down: true
 # Re-run after exact Windows control archive digest transcription correction; no workload change.
+
+# Rolling test-only observation after exact two-slot native positive calibration.

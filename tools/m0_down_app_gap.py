@@ -33,6 +33,34 @@ class GapPulse:
         return {"status":"PULSED" if self.trigger is not None else "NO_STEADY_GAP",
                 "trigger_relative_s":self.trigger,"recovered_relative_s":self.resume}
 
+class RollingGapPulse:
+    """At most three real steady receive gaps; a recovered pulse frees the event."""
+    def __init__(self,start,set_on,set_off):
+        self.start=start
+        self.set_on=set_on
+        self.set_off=set_off
+        self.last=None
+        self.episodes=[]
+        self.is_set=False
+    def timeout(self,now):
+        if self.is_set or len(self.episodes)>=3 or self.last is None:return
+        elapsed=now-self.start
+        if 10<=elapsed<295 and now-max(self.last,self.start+10)>=2:
+            self.set_on()
+            self.episodes.append({"trigger_relative_s":elapsed,"recovered_relative_s":None})
+            self.is_set=True
+    def receive(self,now):
+        self.last=now
+        if self.is_set:
+            self.set_off()
+            self.is_set=False
+            self.episodes[-1]["recovered_relative_s"]=now-self.start
+    def finish(self):
+        if self.is_set:
+            self.set_off()
+            self.is_set=False
+        return {"status":"PULSED" if self.episodes else "NO_STEADY_GAP","episodes":self.episodes}
+
 class LocalEvent:
     def __init__(self):
         import ctypes
@@ -86,6 +114,16 @@ def selftest():
     h.timeout(295)
     assert h.finish()["status"]=="NO_STEADY_GAP" and not a
     print("DOWN_APP_GAP_PULSE selftest: no startup/end trigger, exactly one pulse, actual receive resets")
+    a.clear()
+    j=RollingGapPulse(0,lambda:a.append("set"),lambda:a.append("reset"))
+    j.receive(10);j.timeout(12);j.receive(13)
+    j.timeout(15);j.timeout(55)
+    assert a==["set","reset","set"] and j.is_set
+    j.receive(75);j.timeout(77);j.receive(78);j.timeout(80)
+    assert a==["set","reset"]*3
+    assert j.finish()["episodes"][1]=={"trigger_relative_s":15,"recovered_relative_s":75}
+    print("DOWN_APP_GAP_ROLLING_SELFTEST short releases, long held, three only")
+
 
 if __name__=="__main__":
     selftest()
