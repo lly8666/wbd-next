@@ -88,9 +88,15 @@ function Invoke-UpClockArm([string]$ClockMode) {
   if(@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Where-Object {$_.DestinationPrefix -eq $bootstrapPrefix -and $_.InterfaceIndex -eq $nic[0].InterfaceIndex}).Count -ne 0){throw 'owned Windows bootstrap route remains'}
   Write-Output 'WBD_UP_PROBE300_OWNED_WINDOWS_CLEAN'
 }
+$order=$env:UP_QPC_BATCH_ORDER
+if(-not $order){$order='AB'}
+if($order -notin 'AB','BA'){throw 'invalid UP clock pair order'}
+$modes=@('monotonic','qpc')
+if($order -eq 'BA'){$modes=@('qpc','monotonic')}
+Write-Output "WBD_UP_CLOCK_PAIR_CASE replica=$env:UP_QPC_BATCH_REPLICA order=$order runner=$env:RUNNER_NAME"
 Assert-OwnedGapClean
 Wait-ExactTupleAbsent
-foreach($mode in @('monotonic','qpc')){
+foreach($mode in $modes){
   if(Test-Path -LiteralPath 'h2476-out'){throw 'unclean application-arm result root'}
   Write-Output "WBD_UP_CLOCK_ARM_START mode=$mode runner=$env:RUNNER_NAME"
   Invoke-UpClockArm $mode
@@ -101,6 +107,6 @@ foreach($mode in @('monotonic','qpc')){
   Copy-Item -LiteralPath $summary -Destination "up-qpc-out/$mode-safe.json"
   Move-Item -LiteralPath 'h2476-out' -Destination (Join-Path $stored $mode)
   Write-Output "WBD_UP_CLOCK_ARM_EXACT mode=$mode"
-  if($mode -eq 'monotonic'){Wait-ExactTupleAbsent}
+  if($mode -eq $modes[0]){Wait-ExactTupleAbsent}
 }
 Write-Output 'WBD_UP_CLOCK_SAME_RUNNER_PAIR_EXACT'

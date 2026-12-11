@@ -1,0 +1,14 @@
+name: M0 UP app pacing clock TCP300 R4 BA
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-up-app-qpc-r4.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  route:
+    if: ${{ contains(github.event.head_commit.message, '[m0-up-app-qpc-batch6]') }}
+    uses: ./.github/workflows/qa-m0-up-app-qpc-ab.yml
+    with:
+      batch_replica: 4

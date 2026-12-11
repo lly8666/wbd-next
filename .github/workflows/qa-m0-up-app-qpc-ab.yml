@@ -1,20 +1,24 @@
 name: M0 UP app pacing clock same-runner A-B
 on:
-  push:
-    branches: [experiment/m0-dual-rust-tcp]
-    paths: ['.github/workflows/qa-m0-up-app-qpc-ab.yml']
+  workflow_call:
+    inputs:
+      batch_replica:
+        required: true
+        type: number
 permissions:
   actions: read
   contents: read
 jobs:
   uplink:
     name: One runner Windows application old monotonic vs QPC TCP300
-    if: ${{ contains(github.event.head_commit.message, '[m0-up-app-qpc-ab]') }}
+    if: ${{ contains(github.event.head_commit.message, '[m0-up-app-qpc-batch6]') && inputs.batch_replica >= 1 && inputs.batch_replica <= 6 }}
     runs-on: windows-2025
     timeout-minutes: 52
     env:
       GH_TOKEN: ${{ github.token }}
       UP_PROBE_REPLICA: '1'
+      UP_QPC_BATCH_REPLICA: ${{ inputs.batch_replica }}
+      UP_QPC_BATCH_ORDER: ${{ inputs.batch_replica > 3 && 'BA' || 'AB' }}
       WBD_W3_UP_PROBE300: '1'
       WBD_M0_UP_APP_PACER_DIAG: '1'
       WBD_W3_NORMAL_TCP300: '1'
@@ -244,7 +248,7 @@ jobs:
           [ordered]@{source_sha=$b.source_sha;artifact_run=$env:UP_PROBE_WIN_RUN;carrier='WinXDP';exe=$g.exe;dll=$b.dll;features=$b.features;lab=$b.lab} | ConvertTo-Json | Set-Content carrier-ab/B/identity.json
           "WBD_XDP_TESTED_DLL_SHA=$($b.source_sha)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Output "WBD_UP_PROBE300_EXACT_PINS replica=$env:UP_PROBE_REPLICA runner=$env:RUNNER_NAME windows_artifact=$env:UP_PROBE_WIN_ARTIFACT exe=$($g.exe) dll=$($b.dll) linux_artifact=$env:UP_PROBE_LINUX_ARTIFACT"
-      - name: Measure old clock then QPC on the same runner, each a fresh TCP300
+      - name: Measure both clock arms on the same runner, each a fresh TCP300
         shell: pwsh
         timeout-minutes: 32
         run: |
@@ -264,7 +268,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && steps.up_qpc_private_clean.outcome == 'success' }}
         with:
-          name: m0-up-app-qpc-ab
+          name: m0-up-app-qpc-r${{ inputs.batch_replica }}
           path: |
             up-qpc-out/clock-gate.json
             up-qpc-out/monotonic-safe.json
