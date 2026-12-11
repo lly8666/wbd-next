@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   windows-up-probe:
-    if: ${{ contains(github.event.head_commit.message, '[m0-up-probe-native-only]') }}
+    if: ${{ contains(github.event.head_commit.message, '[m0-up-probe-native-only]') || contains(github.event.head_commit.message, '[m0-up-probe-native-windows-only]') }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -90,7 +90,7 @@ jobs:
           $vc='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat"'
           $gate='v4_windows_owner::native_runtime::rust_tcp::tests::m0_win_up_rto_exact_owned_fixed_prefix'
           $testLog=Join-Path $env:RUNNER_TEMP 'm0-up-windows-native.log'
-          $cmd=$vc+' && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' '+$gate+' -- --exact --test-threads=1 --nocapture > "'+$testLog+'" 2>&1'
+          $cmd=$vc+' && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' '+$gate+' -- --exact --test-threads=1 > "'+$testLog+'" 2>&1'
           cmd.exe /d /s /c $cmd
           $code=$LASTEXITCODE
           $data=Get-Content -LiteralPath $testLog -Raw
