@@ -3,6 +3,7 @@ on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
     paths: ['.github/workflows/qa-m0-up-probe-native-packages.yml']
+# The bounded second native gate keeps shared Game entry points on their frozen types.
 permissions:
   contents: read
 jobs:

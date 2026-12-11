@@ -342,7 +342,7 @@ diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-eng
           if let Some(t)=tcp.as_mut(){
 -             if let Some(p)=t.pop_tunnel(){
 -                 source_len[count]=p.len();generated[count]=Some(p);count+=1;
-+             if let Some((p,retry))=t.pop_tunnel(){
++             if let Some((p,retry))=t.pop_tunnel_owned_retry(){
 +                 retries[count]=retry;source_len[count]=p.len();generated[count]=Some(p);count+=1;
                   if count==BATCH{break}
                   continue
@@ -440,18 +440,18 @@ diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/sr
          self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
          self.local_peak=self.local_peak.max(self.local_ready.len());
          self.tunnel_peak=self.tunnel_peak.max(self.tunnel_ready.len());
-@@ -166,7 +168,9 @@
+@@ -166,7 +168,10 @@
          self.tunnel_ready.len()<BATCH&&self.local_ready.len()<LOCAL_SOFT
      }
      pub(crate) fn local_blocked(&self)->bool{self.local_ready.len()>=LOCAL_SOFT}
--    pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{self.tunnel_ready.pop_front()}
-+    pub(crate) fn pop_tunnel(&mut self)->Option<(Vec<u8>,Option<Box<crate::v4_rust_tcp::win_up_retry::Ticket>>)>{
-+        let ip=self.tunnel_ready.pop_front()?;Some((ip,self.win_retry.pop()))
+     pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{self.tunnel_ready.pop_front()}
++    pub(crate) fn pop_tunnel_owned_retry(&mut self)->Option<(Vec<u8>,Option<Box<crate::v4_rust_tcp::win_up_retry::Ticket>>)>{
++        let ip=self.pop_tunnel()?;Some((ip,self.win_retry.pop()))
 +    }
      // After draining already-generated output into a real carrier batch,
      // let that batch settle before reading more application data if the
      // owner still holds authenticated Middle inputs from its previous turn.
-@@ -187,7 +191,7 @@
+@@ -187,7 +192,7 @@
          }
          let d=self.direct.as_mut().unwrap();
          match d.local(ip){
@@ -460,7 +460,7 @@ diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/sr
              Err(_)=>self.parse_errors+=1,
          }
          Ok(())
-@@ -269,7 +273,7 @@
+@@ -269,7 +274,7 @@
              if let Some(d)=self.direct.as_mut(){
                  let (local,ready)=d.service(Instant::now()).map_err(|_|BAD_STAGE)?;
                  progressed|=ready||!local.is_empty();
@@ -469,7 +469,7 @@ diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/sr
              }
          }
          progressed|=self.flush_local(send,wake)?;
-@@ -372,6 +376,47 @@
+@@ -372,6 +377,47 @@
  mod tests{
      use super::*;
      #[test]
@@ -489,10 +489,10 @@ diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/sr
 +            });
 +            assert_eq!(mark.as_ref().map(|(i,_)|*i),Some(1));
 +            owner.output(ClientOutput{tunnel,win_retry:mark,..ClientOutput::default()});
-+            assert!(owner.pop_tunnel().unwrap().1.is_none());
-+            assert!(owner.pop_tunnel().unwrap().1.is_none(),"old same-key packet is not the retry");
-+            let (ip,tag)=owner.pop_tunnel().unwrap();
-+            assert!(owner.pop_tunnel().is_none());
++            assert!(owner.pop_tunnel_owned_retry().unwrap().1.is_none());
++            assert!(owner.pop_tunnel_owned_retry().unwrap().1.is_none(),"old same-key packet is not the retry");
++            let (ip,tag)=owner.pop_tunnel_owned_retry().unwrap();
++            assert!(owner.pop_tunnel_owned_retry().is_none());
 +            // Test-only immutable kind2 source PN, with another kind2 then parity before it.
 +            let seat=rto::Seat::source(tag.unwrap(),&ip,2,91,17,true).unwrap();
 +            let start=rto::stamp();

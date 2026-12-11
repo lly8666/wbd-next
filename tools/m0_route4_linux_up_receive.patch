@@ -91,16 +91,16 @@ diff --git a/crates/wbd-engine/src/v4_owner_crypto.rs b/crates/wbd-engine/src/v4
 diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_embedded_go.rs
 --- a/crates/wbd-engine/src/v4_embedded_go.rs
 +++ b/crates/wbd-engine/src/v4_embedded_go.rs
-@@ -4521,7 +4521,7 @@
-     // before the original Normal/FEC seals it, never a second crypto path.
+@@ -4522,6 +4522,8 @@
      Shared(SharedTunPacket),
      // Already authenticated and lease-admitted middle TCP, to the sole TX owner.
--    MiddleTcp(Vec<u8>,Option<Instant>),
-+    MiddleTcp{frame:Vec<u8>,queued_at:Option<Instant>,#[cfg(feature="m0_v4_probe")] up:Option<Box<crate::v4_route4_up_probe::Token>>},
+     MiddleTcp(Vec<u8>,Option<Instant>),
++    #[cfg(feature="m0_v4_probe")]
++    MiddleTcpUp(Box<(Vec<u8>,Option<Instant>,crate::v4_route4_up_probe::Token)>),
  }
  // PLAN028 real Linux process TUN ingress: exactly ONE kernel reader in this
  // process, independent of every session's duplicated Rust TUN *writer*.
-@@ -6222,7 +6222,8 @@
+@@ -6222,7 +6224,8 @@
      rx_pending:&mut Vec<crate::memory::UniqueBuffer>,
      // Actual kernel receive count and would-block, not delivered IP count.
      raw_batch_receipt:&mut (usize,bool),
@@ -110,7 +110,7 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
      mature:&Arc<Mutex<NormalFirstSendM2>>,
      #[cfg(feature="fec2_product_record")]
      fec_stats:&LoopCounts,
-@@ -6352,7 +6353,8 @@
+@@ -6352,7 +6355,8 @@
          let when=loop_now();
          let receipt=owner.consume_original(
              slab,len,tun,when,authenticated_client_ip,
@@ -120,7 +120,7 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
          // Do not let a replay-unique, AEAD-valid but retired WBC4
          // Receipt share a frame with Health/Quality and then update
          // authenticated activity, window grades or outer ACK shadows.
-@@ -8653,6 +8655,10 @@
+@@ -8653,6 +8657,10 @@
      #[cfg(feature="fec2_product_record")]
      let egress_diag=std::env::var("WBD_FEC_EGRESS_DIAG")
          .ok().as_deref()==Some("1");
@@ -131,7 +131,7 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
      let shutdown=Arc::new(AtomicBool::new(false));
      let stats=Arc::clone(&e.counters);
      #[cfg(feature="fec2_product_record")]
-@@ -8774,11 +8780,14 @@
+@@ -8774,11 +8782,21 @@
                  // the consumer may have cleared the eventfd meanwhile.
                  // No batching delay, no extra queue or change to admission.
                  let mut admitted_this_batch=0usize;
@@ -141,14 +141,21 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
                      middle_offered+=1;
                      let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
 -                    let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes,at)){
-+                    let attempt=sender.try_send(OriginalTunIngress::MiddleTcp{frame:bytes,queued_at:at,#[cfg(feature="m0_v4_probe")] up:up.map(Box::new)});
++                    #[cfg(feature="m0_v4_probe")]
++                    let packet=match up{
++                        Some(token)=>OriginalTunIngress::MiddleTcpUp(Box::new((bytes,at,token))),
++                        None=>OriginalTunIngress::MiddleTcp(bytes,at),
++                    };
++                    #[cfg(not(feature="m0_v4_probe"))]
++                    let packet=OriginalTunIngress::MiddleTcp(bytes,at);
++                    let attempt=sender.try_send(packet);
 +                    #[cfg(feature="m0_v4_probe")]
 +                    let probe_stage=up.map(|_|crate::v4_route4_up_probe::send_stage(&attempt));
 +                    let admitted=match attempt{
                          Ok(())=>{
                              if admitted_this_batch==0{wake.signal();}
                              admitted_this_batch+=1;
-@@ -8787,6 +8796,8 @@
+@@ -8787,6 +8805,8 @@
                          Err(TrySendError::Full(_))=>{middle_full+=1;false},
                          Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
                      };
@@ -157,7 +164,7 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
                      if let Some(now)=at{
                          if now.duration_since(middle_diag_last)>=Duration::from_secs(1){
                              middle_diag_last=now;
-@@ -8801,7 +8812,8 @@
+@@ -8801,7 +8821,8 @@
                      rx_flow,generation,rx_server_side,rx_peer_persona,
                      rx_assigned_ip,&raw_for_rx,&tun_for_rx,
                      &stop_rx,&mut rx_pending,&mut raw_batch_receipt,
@@ -167,30 +174,36 @@ diff --git a/crates/wbd-engine/src/v4_embedded_go.rs b/crates/wbd-engine/src/v4_
                      #[cfg(feature="fec2_product_record")]
                      &stats_rx,
                      #[cfg(feature="fec2_product_record")]
-@@ -9254,7 +9266,7 @@
+@@ -9253,6 +9274,14 @@
+                             ingress_turn_peak=ingress_turn_peak.max(input_turns);
                              ingress_with_pending+=u64::from(!tcp_out.is_empty());
                          }
++                        #[cfg(feature="m0_v4_probe")]
++                        let (next,up)=match next{
++                            Some(Ok(OriginalTunIngress::MiddleTcpUp(frame)))=>{
++                                let (bytes,at,token)=*frame;
++                                (Some(Ok(OriginalTunIngress::MiddleTcp(bytes,at))),Some(token))
++                            },
++                            other=>(other,None),
++                        };
                          let group=if local_ready_group{
--                            match &next{Some(Ok(OriginalTunIngress::MiddleTcp(frame,_)))=>native_ready_data_key(frame),_=>None}
-+                            match &next{Some(Ok(OriginalTunIngress::MiddleTcp{frame,..}))=>native_ready_data_key(frame),_=>None}
+                             match &next{Some(Ok(OriginalTunIngress::MiddleTcp(frame,_)))=>native_ready_data_key(frame),_=>None}
                          }else{None};
-                         if !local_ready.is_empty()&&group!=native_ready_data_key(&local_ready[0]){
-                             let owner=native_tcp_owner.as_mut().expect("native local ready owner");
-@@ -9263,7 +9275,7 @@
+@@ -9263,6 +9292,8 @@
                          match next{
                              Some(Ok(OriginalTunIngress::Small(buf,n)))=>tx_pending.push((buf,n)),
                              Some(Ok(OriginalTunIngress::Jumbo(buf)))=>jumbo_queue.push_back(buf),
--                            Some(Ok(OriginalTunIngress::MiddleTcp(frame,queued_at)))=>{
-+                            Some(Ok(OriginalTunIngress::MiddleTcp{frame,queued_at,#[cfg(feature="m0_v4_probe")] up}))=>{
++                            #[cfg(feature="m0_v4_probe")]
++                            Some(Ok(OriginalTunIngress::MiddleTcpUp(_)))=>continue,
+                             Some(Ok(OriginalTunIngress::MiddleTcp(frame,queued_at)))=>{
                                  let Some(owner)=native_tcp_owner.as_mut()else{continue};
                                  middle_dequeued+=1;
-                                 if let Some(at)=queued_at{
-@@ -9277,7 +9289,7 @@
+@@ -9277,7 +9308,7 @@
                                              generation,now,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us,tcp_out.len());
                                      }
                                  }
 -                                match owner.middle(&frame){Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
-+                                match owner.middle_with_probe(&frame,#[cfg(feature="m0_v4_probe")] route4_up_tx.as_deref(),#[cfg(feature="m0_v4_probe")] up.as_deref().copied()){Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
++                                match owner.middle_with_probe(&frame,#[cfg(feature="m0_v4_probe")] route4_up_tx.as_deref(),#[cfg(feature="m0_v4_probe")] up){Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
                              },
                              Some(Ok(OriginalTunIngress::Shared(buf)))=>{
                                  if let Some(owner)=native_tcp_owner.as_mut(){
@@ -405,7 +418,7 @@ new file mode 100644
 +        let Ok(f)=std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(filename)else{return};
 +        let mut w=std::io::BufWriter::new(f);
 +        let _=writeln!(w,"R4L1\tgeneration\t{}\tdropped\t{}\tepisodes\t{}",self.generation,self.dropped.load(SeqCst),self.episodes_started.load(SeqCst));
-+        for &(st,t,at,b,a) in rows{
++        for &(st,t,at,b,a) in rows.iter(){
 +            let k=t.key;
 +            let _=writeln!(w,"{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
 +                st,t.episode,t.slot,at,t.head.flow,t.head.nxt,k.addr,k.ports,t.pn,k.seq,k.n,k.ts,k.te,t.block,t.index,
@@ -451,16 +464,16 @@ new file mode 100644
 +        assert!(!t.exact_direct(22,3,false,&wrong));
 +
 +        let (tx,rx)=sync_channel(1);
-+        let row=|token|OriginalTunIngress::MiddleTcp{frame:ip.clone(),queued_at:None,up:Some(Box::new(token))};
++        let row=|token|OriginalTunIngress::MiddleTcpUp(Box::new((ip.clone(),None,token)));
 +        let other=Token{pn:102,slot:2,..t};
 +        let accepted=tx.try_send(row(t));assert_eq!(send_stage(&accepted),3);
 +        let full=tx.try_send(row(other));assert_eq!(send_stage(&full),4);
 +        match full{
-+            Err(TrySendError::Full(OriginalTunIngress::MiddleTcp{up:Some(v),..}))=>assert_eq!(*v,other),
++            Err(TrySendError::Full(OriginalTunIngress::MiddleTcpUp(v)))=>assert_eq!(v.2,other),
 +            _=>panic!("expected full with the unadmitted token"),
 +        }
 +        match rx.recv(){
-+            Ok(OriginalTunIngress::MiddleTcp{up:Some(v),..})=>assert_eq!(*v,t),
++            Ok(OriginalTunIngress::MiddleTcpUp(v))=>assert_eq!(v.2,t),
 +            _=>panic!("the actual inbox must own only its accepted token"),
 +        }
 +        drop(rx);
