@@ -1,0 +1,14 @@
+name: M0 DOWN reverse ACK TCP300 R2
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-down-ack-chain-r2.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  measure:
+    if: ${{ contains(github.event.head_commit.message, '[m0-down-ack-chain-six]') }}
+    uses: ./.github/workflows/qa-m0-down-ack-chain-300.yml
+    with:
+      replica: 2
