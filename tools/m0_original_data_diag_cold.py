@@ -47,6 +47,7 @@ def report(private,mode,wlog,llog,ordinary_submit=False):
     all_src=len(src)
     if sparse:src=[r for r in src if r[8]==421]
     windows=scope_groups(private)
+    rolling=os.environ.get("WBD_ORIGINAL_CAL_ROLLING_ARM") in ("B","C")
     a=read_bounds(private/"win.acktx.bin",1,3,4)
     b=read_bounds(private/"linux.ackrx.bin",2,2,16)
     need(bool(re.search(r"^WBD_M0_ORIGINAL_DATA_STOP mode=1 records=[1-8] unretained=\d+ written=1\r?$",llog,re.M))
@@ -58,8 +59,9 @@ def report(private,mode,wlog,llog,ordinary_submit=False):
     # Retain all exact fields and old source-only written-prefix checks.
     classify_ordinary_submit(a,b)
     proofs=[]
+    rolling_proofs=[]
     forward_bins=Counter()
-    for head,groups in windows:
+    for ordinal,(head,groups) in enumerate(windows,1):
         for stages in groups.values():
             if not stages:continue
             forward_bins["windows_candidates"]+=1
@@ -72,10 +74,14 @@ def report(private,mode,wlog,llog,ordinary_submit=False):
             if n!=1 or v!="EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED":continue
             f=stages[0];o=stages[3];end=(f[5]+f[4])&MASK
             proofs.append((head[0],o[11],end))
+            if rolling:
+                linux=next(l for l in src if l[1]==f[10] and (l[5],l[8],l[6],l[7])==(f[5],f[4],f[6],f[7]))
+                rolling_proofs.append((ordinal,head,f[10],f[5],end,linux[10],o[11]))
     linux_fields=[validate_linux(l,2) for l in b]
     counts=dict(win_rows=len(a),linux_rows=len(b),true_source_copy_and_win_owner_advanced=len(proofs),
                 win_same_owner_later_true_cover_ack_copy=0,linux_ack_same_pn=0,linux_ack_same_pn_key=0,
                 linux_ack_same_direct_fec=0,linux_ack_actual_inbox_owner=0,exact_both_owners_with_advances=0)
+    covering={}
     for tx in a:
         mark,episode,data_pn,owner,flow,front,gen_us,enter,leave,pn,g,key=tx
         need(mark==6 and episode==data_pn==flow==front==gen_us==0 and owner>0 and 0<enter<=leave and pn>0 and g>0,
@@ -92,9 +98,30 @@ def report(private,mode,wlog,llog,ordinary_submit=False):
         counts["linux_ack_actual_inbox_owner"]+=int(l[0]&(INBOX|OWNER)==INBOX|OWNER)
         if disposition(l,2)=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" and any(at_least(l[10],end) for end in prior):
             counts["exact_both_owners_with_advances"]+=1
+            if rolling:
+                for ordinal,head,data_pn,start,end,data_gen,advanced in rolling_proofs:
+                    old_una=l[9]>>32
+                    if (owner==head[0] and advanced<=enter and l[1]==data_gen and
+                        0<((end-old_una)&MASK)<H and at_least(l[10],end) and at_least(ack(key),end)):
+                        covering.setdefault((ordinal,data_pn),[]).append((pn,l[8]))
     counts.update(linux_original_rows=all_src,linux_original_selected_span_rows=len(src),windows_head_scopes=len(windows),forward_partition=dict(forward_bins))
     print("WBD_M0_ORIGINAL_CAL_STAGE_COUNTS "+json.dumps(counts),flush=True)
     need(counts["exact_both_owners_with_advances"]>0,"ORIGINAL_LINUX_ACK_DIRECT_AND_ADVANCED")
+    if rolling:
+        valid=False
+        for first in rolling_proofs:
+            for second in rolling_proofs:
+                i,h1,p1,s1,e1,g1,_=first
+                j,h2,p2,s2,e2,g2,_=second
+                if (j==i+1 and h1[:2]==h2[:2] and h1[5]<h2[3] and h1[-1]=="owner_advanced" and
+                    h2[-1]=="owner_advanced" and p1!=p2 and g1==g2 and
+                    (s2-e1)&MASK<H and 0<((e2-e1)&MASK)<H and
+                    any(a!=b and o1==o2 for a,o1 in covering.get((i,p1),[]) for b,o2 in covering.get((j,p2),[]))):
+                    valid=True
+        print("WBD_M0_ROLLING_CAL_STAGE_COUNTS "+json.dumps({
+            "qualified_forward":len(rolling_proofs),"qualified_reverse_episodes":len(covering),"slot_reused":int(valid)}),flush=True)
+        need(valid,"ORIGINAL_TWO_DISTINCT_REARMED_DATA_ACK_CHAINS")
+        counts.update(verified_distinct_originals=2,verified_distinct_covering_ack_advances=2,slot_reused=1)
     return dict(status="DIAGNOSTIC_ONLY",classification="EXACT_CAL_ORIGINAL_DATA_ACK_OWNER_ADVANCED",
         linux_actual_fixed6_original_copies=len(src),linux_unretained=ev,**counts,
         windows_ack_link="SAME_OWNER_COVER_AFTER_REAL_FRONTIER_ADVANCE_NOT_SAME_CALL_CAUSAL",cross_endpoint_clock="NOT_USED")

@@ -22,6 +22,7 @@ one('                        if app_gap_event is not None:env["WBD_M0_DOWN_APP_G
     '                        if ORIGINAL_CAL:\n'
     '                            env.update(WBD_M0_ROUTE4_POST_HEAD_ONLY="1",WBD_M0_ROUTE4_POST_HEAD_MULTI="1",\n'
     '                                WBD_M0_ROUTE4_POST_FIRSTDATA="1",WBD_M0_ROUTE4_POST_BIN=str(private/"win.bin"))\n'
+    '                            if os.environ.get("WBD_ORIGINAL_CAL_ROLLING_ARM") in ("B","C"):env["WBD_M0_ROUTE4_POST_ROLLING"]="1"\n'
     '                        if app_gap_event is not None:env["WBD_M0_DOWN_APP_GAP_EVENT"]=app_gap_event.name\n')
 one('                                            from m0_down_ack_chain import report as ack_report\n',
     '                                            if ORIGINAL_CAL:\n'

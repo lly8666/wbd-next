@@ -32,11 +32,16 @@ def verify():
     for role,folder in (("windows",P("current-ab")),("linux",P("linux-dual-tcp-candidate"))):
         r=read_json(folder,"down-ack-source.json")
         exp=manifest(r["source_sha"],r["tree_sha"],ack.PINS[role]["newtree"],role)
-        if role=="linux":
-            exp["fixture_sha"]="a6c506d9c7018c177cf4bab8569fb5d685b485e4"
-            assert r["tree_sha"]=="42bf22f8cfe05e47af0431757de47e69cbc470c9"
-        if role=="windows" and os.environ.get("WBD_ORIGINAL_CAL_SPARSE_WRITES")=="1":
-            exp["fixture_sha"]="d7fd18b35cdfd2dd61051f03a3d338715bbe5c5d"
+        roll=os.environ.get("WBD_ORIGINAL_CAL_ROLLING_ARM")
+        if roll in ("B","C"):
+            exp["fixture_sha"]=os.environ["WBD_ORIGINAL_ROLLING_"+role.upper()+"_FIXTURE"]
+            if roll=="C":exp["retx_overlay_sha256"]="3ed9c110d1180c385dd5c4756e3dbd73741b0fbe9919adc98ae25ab7ad2e3f56"
+        else:
+            if role=="linux":
+                exp["fixture_sha"]="a6c506d9c7018c177cf4bab8569fb5d685b485e4"
+                assert r["tree_sha"]=="42bf22f8cfe05e47af0431757de47e69cbc470c9"
+            if role=="windows" and os.environ.get("WBD_ORIGINAL_CAL_SPARSE_WRITES")=="1":
+                exp["fixture_sha"]="d7fd18b35cdfd2dd61051f03a3d338715bbe5c5d"
         assert r==exp
         assert all(re.fullmatch(r"[0-9a-f]{40}",r[k]) for k in ("tree_sha","source_sha")) and r["tree_sha"]!=r["exact_acked_tree"]
         frames[role]=r
