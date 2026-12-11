@@ -11,11 +11,14 @@ on:
       unlimited_down:
         type: boolean
         default: false
+      covering_live:
+        type: boolean
+        default: false
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
     name: Native retry baseline and candidate / ${{ matrix.direction }}
-    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && inputs.unlimited_down && inputs.down_only && contains(github.event.head_commit.message, '[m0-original-data-rolling-live-six]') }}
+    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && inputs.unlimited_down && inputs.down_only && ((!inputs.covering_live && contains(github.event.head_commit.message, '[m0-original-data-rolling-live-six]')) || (inputs.covering_live && (contains(github.event.head_commit.message, '[m0-original-data-cover-live-gate]') || contains(github.event.head_commit.message, '[m0-original-data-cover-live-six]')))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -26,10 +29,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       WBD_M0_RETRY_NATIVE_AB: '1'
       WBD_W3_RETRY_ORIGINAL_DIAG: '1'
+      WBD_W3_ORIGINAL_COVER_LIVE: ${{ inputs.covering_live && '1' || '0' }}
       WBD_ORIGINAL_LINUX_B_FIXTURE: 'ebcd3d0a83c5df79c3bdb629ecfe0b2fe3f39a7d'
       WBD_ORIGINAL_LINUX_C_FIXTURE: '3a255a12b345fdce462d0bb29cc24330fb7eaa17'
-      WBD_ORIGINAL_WINDOWS_B_FIXTURE: 'ebcd3d0a83c5df79c3bdb629ecfe0b2fe3f39a7d'
-      WBD_ORIGINAL_WINDOWS_C_FIXTURE: '4ba79934392ab14e1e25e98a27e42b5312c3f01f'
+      WBD_ORIGINAL_WINDOWS_B_FIXTURE: ${{ inputs.covering_live && 'ec621a71227b4156d4f2b9684ca637b9777de8b6' || 'ebcd3d0a83c5df79c3bdb629ecfe0b2fe3f39a7d' }}
+      WBD_ORIGINAL_WINDOWS_C_FIXTURE: ${{ inputs.covering_live && '2d0f8f88e4cc15b48cbade52d25462ec0e84fb78' || '4ba79934392ab14e1e25e98a27e42b5312c3f01f' }}
       WBD_M0_RETRY_NATIVE_BA: ${{ inputs.matched_replica >= 4 && '1' || '0' }}
       RETRY_PATCH_SHA256: '3ed9c110d1180c385dd5c4756e3dbd73741b0fbe9919adc98ae25ab7ad2e3f56'
       WBD_M0_RETRY_UNLIMITED_DOWN: ${{ inputs.unlimited_down && '1' || '0' }}
@@ -82,6 +86,7 @@ jobs:
       - name: Replay existing post-ready app-gap observation without imposing pacing
         run: |
           python tools/m0_down_app_gap.py
+          python tools/m0_original_data_live_cold.py
           python tools/m0_original_data_live_fixture.py
       - name: Fetch immutable products, normalized control and isolated retry libraries
         shell: bash
@@ -102,8 +107,14 @@ jobs:
           get_pin 48815124563 "$WBD_ORIGINAL_LINUX_B_FIXTURE" 16538211977 sha256:25dd4efeb8d5266e04d5feca90fb5b2e264eed0d2c06f752bba2409e1298872b m0-down-ack-linux-native-package orig-archive-linux-b
           get_pin 48804521463 "$WBD_ORIGINAL_LINUX_C_FIXTURE" 16532072428 sha256:43e32ddd60c1c6dda729fb34e2c46fc5a5b280d76078b23227f72e44934edda5 m0-down-ack-linux-native-package orig-archive-linux-c
           test "$(gh run view 48772375812 -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "15a5a4d88473f42d06e423850e1250ad938ce006 success"
-          get_pin 48815124563 "$WBD_ORIGINAL_WINDOWS_B_FIXTURE" 16539785613 sha256:0921dc2725c79f105e54d40f1c8f0fb2da4217dc3fb6f3663c3b4a00ff6bfee7 m0-down-ack-windows-native-package orig-native-win-b
-          get_pin 48794621223 "$WBD_ORIGINAL_WINDOWS_C_FIXTURE" 16527601411 sha256:594738f25fd342575f3595d987e68184c0ed1760a7f9fe82bc92c9b33ab16532 m0-down-ack-windows-native-package orig-native-win-c
+          if [[ "$WBD_W3_ORIGINAL_COVER_LIVE" = 1 ]]; then
+            test "$(gh run view 48838143957 -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "9de046563a670a151809ac30533280d60ceb5b35 success"
+            get_pin 48836186845 "$WBD_ORIGINAL_WINDOWS_B_FIXTURE" 16551228154 sha256:49fda6355ab2b97b0981b0674dbc8fe93d0a6530627f7037f46edf74bb66d8af m0-down-ack-windows-native-package orig-native-win-b
+            get_pin 48873560055 "$WBD_ORIGINAL_WINDOWS_C_FIXTURE" 16568382472 sha256:c5dcb29755f2c93b420b66dba76d46d63c4f9c349ace4b622b80586a7bd37571 m0-down-ack-windows-native-package orig-native-win-c
+          else
+            get_pin 48815124563 "$WBD_ORIGINAL_WINDOWS_B_FIXTURE" 16539785613 sha256:0921dc2725c79f105e54d40f1c8f0fb2da4217dc3fb6f3663c3b4a00ff6bfee7 m0-down-ack-windows-native-package orig-native-win-b
+            get_pin 48794621223 "$WBD_ORIGINAL_WINDOWS_C_FIXTURE" 16527601411 sha256:594738f25fd342575f3595d987e68184c0ed1760a7f9fe82bc92c9b33ab16532 m0-down-ack-windows-native-package orig-native-win-c
+          fi
           printf '%s\n' '2381b67f367c6abde70c01671d052ff013f8cc24b61bf90f8528d08097720212  xdp-build/WBD-Windows-amd64-WinXDP.zip' | sha256sum -c -
           mkdir -p h2442-out linux-dual-tcp-bundle orig-native-linux-b orig-native-linux-c
           cp xdp-build/driver-fixture-provenance.json h2442-out/
@@ -277,10 +288,11 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && steps.original_private_clean.outcome == 'success' }}
         with:
-          name: original-data-pair-safe
+          name: original-data-pair-safe${{ inputs.covering_live && format('-r{0}', inputs.matched_replica) || '' }}
           path: |
             h2442-out/original-package-provenance.json
             h2476-out/client/case-*/native-retry-pair-safe.json
             h2476-out/client/case-*/original-data-retry-safe.json
           if-no-files-found: ignore
           retention-days: 4
+

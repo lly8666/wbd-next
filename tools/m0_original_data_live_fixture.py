@@ -12,7 +12,8 @@ def rw(a,b):
     s=one(s,a,b)
 rw('RETRY_UNLIMITED_DOWN=RETRY_AB and os.environ.get("WBD_M0_RETRY_UNLIMITED_DOWN")=="1"\n',
    'RETRY_UNLIMITED_DOWN=RETRY_AB and os.environ.get("WBD_M0_RETRY_UNLIMITED_DOWN")=="1"\n'
-   'RETRY_ORIG=RETRY_UNLIMITED_DOWN and os.environ.get("WBD_W3_RETRY_ORIGINAL_DIAG")=="1"\n')
+   'RETRY_ORIG=RETRY_UNLIMITED_DOWN and os.environ.get("WBD_W3_RETRY_ORIGINAL_DIAG")=="1"\n'
+   'RETRY_ORIG_COVER=RETRY_ORIG and os.environ.get("WBD_W3_ORIGINAL_COVER_LIVE")=="1"\n')
 rw('            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD or DOWN_HEAD_TCP300 or GE0_ROUTE4 or UP_PROBE300) and n==1\n',
    '            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD or DOWN_HEAD_TCP300 or GE0_ROUTE4 or UP_PROBE300 or RETRY_ORIG) and n==1\n')
 rw('            expected=(ROUTE4_CLIENT,ROUTE4_ORIGIN) if GE0_ROUTE4 or UP_PROBE300 else (DOWN_CLIENT,DOWN_ORIGIN) if DOWN_HEAD_TCP300 else (STALL_CLIENT,STALL_ORIGIN)\n',
@@ -62,7 +63,8 @@ rw('                    if UP_PROBE300:\n                        env["WBD_M0_ROU
    '                            env.pop(k,None)\n'
    '                        env.update(WBD_M0_ROUTE4_POST_HEAD_ONLY="1",WBD_M0_ROUTE4_POST_HEAD_MULTI="1",\n'
    '                                   WBD_M0_ROUTE4_POST_ROLLING="1",WBD_M0_ROUTE4_POST_BIN=str(origin_private/"win.bin"),\n'
-   '                                   WBD_M0_ROUTE4_WIN_ACK_MODE="below",WBD_M0_ROUTE4_WIN_ACK_BIN=str(origin_private/"win.acktx.bin"),\n'
+   '                                   WBD_M0_ROUTE4_WIN_ACK_MODE="covering-submit" if RETRY_ORIG_COVER else "below",\n'
+   '                                   WBD_M0_ROUTE4_WIN_ACK_BIN=str(origin_private/"win.acktx.bin"),\n'
    '                                   WBD_M0_DOWN_APP_GAP_EVENT=app_gap_event.name)\n'
    '                    if UP_PROBE300:\n                        env["WBD_M0_ROUTE4_WIN_UP_RETRY_BIN"]=str(private/"win.retry.bin")\n')
 rw('                    elif HELD_HEAD:\n                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])\n',
@@ -70,7 +72,7 @@ rw('                    elif HELD_HEAD:\n                        assert (local,P
    '                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])\n'
    '                        assert "WBD_DOWN_APP_WAIT_EVENT_OPEN opened=1" in (d/"client.log").read_text(errors="replace")\n'
    '                        original_tuple_reusable()\n'
-   '                        print("WBD_M0_ORIGINAL_UNLIMITED_BUSINESS_WINDOW arm="+arm+" seconds=300 rate_cap=none",flush=True)\n'
+   '                        print("WBD_M0_ORIGINAL_UNLIMITED_BUSINESS_WINDOW arm="+arm+" seconds=300 rate_cap=none cover_ack="+str(int(RETRY_ORIG_COVER)),flush=True)\n'
    '                        row["business"]={"long":long_flow(TUNNEL,local,0,"down",1,ROUTE4_CLIENT[1],app_gap_event=app_gap_event)}\n'
    '                    elif HELD_HEAD:\n                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])\n')
 rw('                          "measurement":row.get("normal_tcp300"),"qdisc_egress_totals_with_drain":row.get("netem_delta")}\n',
@@ -81,7 +83,7 @@ rw('                          "measurement":row.get("normal_tcp300"),"qdisc_egre
    '                        sp=h.SERVER/("case-"+str(i))/"server.log"\n'
    '                        llog=sp.read_text(errors="replace") if sp.is_file() else ""\n'
    '                        rx=(row.get("business",{}).get("long",{}).get("flows") or [{}])[0]\n'
-   '                        diag=cold_report(origin_private,winlog,llog,rx,row)\n'
+   '                        diag=cold_report(origin_private,winlog,llog,rx,row,covering=RETRY_ORIG_COVER)\n'
    '                        save(d/"original-data-retry-safe.json",diag)\n'
    '                        safe["original_data_probe"]=diag\n'
    '                        row["original_data_probe"]=diag\n')
@@ -95,3 +97,4 @@ s=one(s,'            from m0_down_app_gap import GapPulse\n            app_gap=G
       '            app_gap=pulse_class(start,app_gap_event.set,app_gap_event.reset)\n')
 ast.parse(s);t.write_bytes(s.encode("utf-8"))
 print("WBD_M0_ORIGINAL_UNLIMITED_FIXTURE_REPLAY_PASS")
+
