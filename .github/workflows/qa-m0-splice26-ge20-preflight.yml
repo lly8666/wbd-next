@@ -34,10 +34,10 @@ jobs:
       PYTHONUTF8: '1'
       EXPECTED_LINUX_SHA: '26b11e2da236e909b73f461964c52d5a86d42dca'
       EXPECTED_PRODUCT_SHA: '26b11e2da236e909b73f461964c52d5a86d42dca'
-      SPLICE26_WINDOWS_RUN: '48726683089'
-      SPLICE26_WINDOWS_BUILD_EVENT_SHA: '4d5d4076cf37dc96c73986d06e6b8043b01f6185'
-      SPLICE26_WINDOWS_ARTIFACT: '16492812821'
-      SPLICE26_WINDOWS_DIGEST: 'sha256:1304d182f82d7030e5cb76ca5da2795bbfda4c5596ec1be1024e3bb57ebbb118'
+      SPLICE26_WINDOWS_RUN: '48732997622'
+      SPLICE26_WINDOWS_BUILD_EVENT_SHA: 'fab222527c0440856e789005e33eb6d18ba40462'
+      SPLICE26_WINDOWS_ARTIFACT: '16496315057'
+      SPLICE26_WINDOWS_DIGEST: 'sha256:47aee02168b6e854d51c218c92c672b010531de8e030f03bb483b6ec5ab2c11f'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -54,7 +54,7 @@ jobs:
             python -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$dest.zip" "$dest"
           }
           get_pin 45810506381 a8a15c6a6125cdc9c7166bdb516da6c0e1aa5c3b 15112597057 sha256:7c1eb57588c35746dff56ceda6e16db09eba5c2c6c4b5abf06c52081776533f1 dual-tcp-build-A splice26-linux-intake
-          get_pin "$SPLICE26_WINDOWS_RUN" "$SPLICE26_WINDOWS_BUILD_EVENT_SHA" "$SPLICE26_WINDOWS_ARTIFACT" "$SPLICE26_WINDOWS_DIGEST" m0-splice26-windows-npcap-x64 splice26-win-intake
+          get_pin "$SPLICE26_WINDOWS_RUN" "$SPLICE26_WINDOWS_BUILD_EVENT_SHA" "$SPLICE26_WINDOWS_ARTIFACT" "$SPLICE26_WINDOWS_DIGEST" m0-splice26-windows-v3-npcap-x64 splice26-win-intake
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/141887488961" --jq '(.run_id|tostring)+" "+.conclusion')" = "46430166958 success"
           get_pin 46430166958 7f1a12af0ce45b8be73d777001024b7fe1808bdc 15383982502 sha256:cb112c97bdc677dc019626671c9418471852b66f2f1331189867b44001152964 wsl-prereqs wsl-prereqs failure
           mkdir -p h2442-out linux-plan029-public-bundle
@@ -175,9 +175,9 @@ jobs:
           $ErrorActionPreference='Stop'
           $dir='splice26-win-intake'
           $m=Get-Content "$dir/splice26-win-manifest.json" -Raw | ConvertFrom-Json
-          $f='m0_v4_embedded_go,fec2_product_record,native_fec_acceleration'
+          $f='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration'
           if($m.source_sha -cne $env:EXPECTED_PRODUCT_SHA -or $m.tree -cne 'aabd6f8aa0052ed4fa132b707cd7b982ed23594a' -or $m.original_go_sha -cne 'a7a82db31fe736ffedee330795a3234d358f1984' -or $m.features -cne $f -or $m.lab -ne $false -or $m.carrier -cne 'Npcap'){throw 'frozen H2480 Windows provenance mismatch'}
-          if($m.exe -cne '02c74db77cf93de7f0b17f9eba56ec2bd6238115eed9ef82d76f81e62766e7dc' -or $m.dll -cne '05d01d5b5ec585e521247665cdd552d16b81c71b4d4435900df1bcc74c69d7a3'){throw 'frozen H2480 Windows binary manifest pin changed'}
+          if($m.exe -cne '02c74db77cf93de7f0b17f9eba56ec2bd6238115eed9ef82d76f81e62766e7dc' -or $m.dll -cne 'cda6205f31639fbff7ca3b779cb883b444b22dae02fabba6b5735b23a30728a3'){throw 'frozen H2480 Windows binary manifest pin changed'}
           if((Get-FileHash "$dir/wbd-client-embedded.exe").Hash.ToLowerInvariant() -cne $m.exe -or (Get-FileHash "$dir/wbd_engine.dll").Hash.ToLowerInvariant() -cne $m.dll){throw 'frozen H2480 Windows binary hash mismatch'}
           New-Item -ItemType Directory -Force carrier-ab/B | Out-Null
           Copy-Item "$dir/wbd-client-embedded.exe","$dir/wbd_engine.dll" carrier-ab/B/
