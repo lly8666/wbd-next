@@ -1,0 +1,181 @@
+diff --git a/tools/m0_w2_direct_batch.py b/tools/m0_w2_direct_batch.py
+--- a/tools/m0_w2_direct_batch.py
++++ b/tools/m0_w2_direct_batch.py
+@@ -177,7 +177,8 @@
+ ROUTED_NORMAL_TCP300_GE0=os.environ.get("WBD_W3_NORMAL_TCP300_GE0")=="1"
+ STOCK80_TCP300=os.environ.get("WBD_W3_STOCK80_TCP300")=="1"
+ SPLICE26_BBR=os.environ.get("WBD_M0_SPLICE26_BBR")=="1"
+-RETRY_AB=os.environ.get("WBD_M0_RETRY_NATIVE_AB")=="1"
++RETRY_AB=os.environ.get("WBD_M0_RETRY_NATIVE_AB")=="1"
++RETRY_UNLIMITED_DOWN=RETRY_AB and os.environ.get("WBD_M0_RETRY_UNLIMITED_DOWN")=="1"
+ RETRY_UP80=RETRY_AB and os.environ.get("WBD_W3_SAT_DIRECTION")=="up"
+ RETRY_REVERSE=RETRY_AB and os.environ.get("WBD_M0_RETRY_NATIVE_BA")=="1"
+ STOCK80_MBPS=80
+@@ -404,7 +405,7 @@
+                 if UP_PROBE300:
+                     assert s.getsockname()==ROUTE4_ORIGIN,"UP probe did not use the designated Linux origin listener"
+                 row.update(kind="long",index=i,**exchange(s,SECONDS,rate/n,*active(direction,False),ROTATION_STRESS,app_pacing=GE0_ROUTE_TAPS,pressure=ROUTE4_PACER,
+-                    long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED,paced_down80=STOCK80_TCP300,paced_up80=UP_PROBE300 or RETRY_UP80))
++                    long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED,paced_down80=STOCK80_TCP300,paced_up80=UP_PROBE300 or RETRY_UP80,retry_unlimited_down=RETRY_UNLIMITED_DOWN))
+             elif op==b"E":
+                 n=struct.unpack("!I",recv(s,4))[0]; data=recv(s,n)
+                 s.sendall(data); eof=s.recv(1)==b"";s.shutdown(socket.SHUT_WR)
+@@ -629,7 +630,7 @@
+                 b.spawn(key,b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_udp_up_capacity.py","receiver" if case_direction(i)=="up" else "download-origin",host],b.folder)
+                 b.waitmark(key,"UDP_READY")
+                 continue
+-            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+case_direction(i),"WBD_W3_NORMAL_TCP300="+("1" if ROUTED_NORMAL_TCP300 else "0"),"WBD_W3_STOCK80_TCP300="+("1" if STOCK80_TCP300 else "0"),"WBD_W3_UP_PROBE300="+("1" if UP_PROBE300 else "0"),"WBD_M0_RETRY_NATIVE_AB="+str(int(RETRY_AB)),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
++            b.spawn(key,b.ORIGIN,["env","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_MODE="+MODE,"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_SAT_DIRECTION="+case_direction(i),"WBD_W3_NORMAL_TCP300="+("1" if ROUTED_NORMAL_TCP300 else "0"),"WBD_W3_STOCK80_TCP300="+("1" if STOCK80_TCP300 else "0"),"WBD_W3_UP_PROBE300="+("1" if UP_PROBE300 else "0"),"WBD_M0_RETRY_NATIVE_AB="+str(int(RETRY_AB)) ,"WBD_M0_RETRY_UNLIMITED_DOWN="+str(int(RETRY_UNLIMITED_DOWN)),sys.executable,b.ROOT/"tools/m0_w2_direct_batch.py","peer",host,"app"],b.folder)
+             b.waitmark(key,"BATCH_READY")
+         if ROTATION_STRESS:
+             b.spawn("batch-stress-udp",b.ORIGIN,[sys.executable,b.ROOT/"tools/m0_dual_tcp_lane_stress_udp.py","origin",TUNNEL,UPORT],b.folder)
+@@ -725,7 +726,7 @@
+         def run(i):
+             with sockets[i] as s:
+                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
+-                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED,pressure=ROUTE4_PACER,on_window_start=on_start,paced_down80=STOCK80_TCP300,paced_up80=UP_PROBE300 or RETRY_UP80,app_gap_event=app_gap_event)
++                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED,pressure=ROUTE4_PACER,on_window_start=on_start,paced_down80=STOCK80_TCP300,paced_up80=UP_PROBE300 or RETRY_UP80,app_gap_event=app_gap_event,retry_unlimited_down=RETRY_UNLIMITED_DOWN)
+         with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
+         result=summarize(rows,SECONDS)
+         if SHORT_GE0:result["rx_mbps"]=None
+@@ -1009,7 +1010,22 @@
+             assert timing["accepted_after_original_window_bytes"]+timing["accepted_in_original_window_bytes"]==tx["sent"]
+             assert timing["timeout_calls"]==tx["send_timeouts"]
+             offer["app_pacer_timing"]=timing
+-    return {"direction":row["direction"],"scope":("one app-paced TCP "+row["direction"].upper()+" flow over Normal; no UDP or rotation"
++    if RETRY_UNLIMITED_DOWN:
++        assert not up and row["rate_mbps"]==0 and tx["uncapped_send_request_bytes"]>=tx["sent"]>0
++        accepted=tx["uncapped_accepted_window_bytes"]
++        assert 0<accepted<=tx["sent"] and tx["sent"]-accepted<=65536
++        assert set(row["netem_delta"])=={"eth0","l4router0"} and all(x["drops"]>0 and x["packets"]>0 for x in row["netem_delta"].values())
++        for stage in ("netem_before","long_qdisc_stable_before_tcp","netem_after"):
++            assert set(row[stage]["qdiscs"])=={"eth0","l4router0"}
++            for leaf in row[stage]["qdiscs"].values():
++                opt=leaf["options"]
++                assert opt["delay"]=={"delay":.2,"jitter":.02,"correlation":.5} and "loss-gemodel" in opt
++        assert rx["rx_gaps_ge_10s"]<=rx["rx_gaps_ge_5s"]==len(rx["rx_gap_episodes_ge_200ms"])
++        offer={"app_target_mbps":None,"app_offer":"continuous uncapped socket sends","app_send_request_bytes_with_timeouts_or_partial":tx["uncapped_send_request_bytes"],
++            "app_accepted_window_bytes":accepted,"app_accepted_window_mbps":accepted*8/300/1e6,
++            "app_accepted_after_window_bytes":tx["sent"]-accepted,"app_send_timeouts":tx["send_timeouts"],
++            "zero_receive_seconds":sum(n==0 for n in bins),"steady_long_gap_counts":rx["rx_steady_long_gap_counts"]}
++    return {"direction":row["direction"],"scope":("one app-paced TCP "+row["direction"].upper()+" flow over Normal; no UDP or rotation"
+         if UP100_TCP300 or STOCK80_TCP300 or UP_PROBE300 or RETRY_UP80 else "one uncapped TCP application flow over Normal; no UDP or rotation"),**offer,
+         "fec_mode":"fixed6-splice26" if SPLICE26_BBR else "fixed6-p2" if MODE=="fixed" else "off",
+         "loss_shape":"GE0 / zero actual egress drops" if ROUTED_NORMAL_TCP300_GE0 else "GE20 configure, see observed egress counters",
+@@ -1020,7 +1036,7 @@
+         "rx_eof_elapsed_s":rx["rx_eof_elapsed_s"],"max_full_window_rx_gap_s":rx["max_full_window_rx_gap_s"],
+         "max_steady_window_rx_gap_s":rx["max_steady_window_rx_gap_s"],"rx_gaps_ge_200ms":rx["rx_gaps_ge_200ms"],
+         "legacy_max_rx_gap_s":rx["max_rx_gap_s"],
+-        **({"receiver_gap_episodes_ge_5s":rx["rx_gap_episodes_ge_200ms"]} if STOCK80_TCP300 or UP_PROBE300 or RETRY_UP80
++        **({"receiver_gap_episodes_ge_5s":rx["rx_gap_episodes_ge_200ms"]} if STOCK80_TCP300 or UP_PROBE300 or RETRY_UP80 or RETRY_UNLIMITED_DOWN
+            else {"rx_gap_episodes_ge_200ms":rx["rx_gap_episodes_ge_200ms"]}),
+         "gap_counts":{str(x):rx[f"rx_gaps_ge_{x}s"] for x in (1,5,10,30,57)},
+         "historical_max_gap_reference_s_not_paired":refs,
+@@ -1526,7 +1542,8 @@
+             or OUTER_MTU_WIRE_CASE or ROUTED_L4_UDP or ROUTED_L4_MIXED or ROUTED_L4_OFF_GE0)
+     if RETRY_AB:
+         assert SECONDS==300 and ROUTED_NORMAL_TCP300 and ROUTED_L4 and MODE=="fixed" and WEAK_LOSS==WEAK_JITTER==20
+-        assert STOCK80_TCP300!=RETRY_UP80 and not (SPLICE26_BBR or UP_PROBE300 or UP100_TCP300 or WIN_ARCH or WIN_P2 or HELD_HEAD or PAIR)
++        assert sum((STOCK80_TCP300,RETRY_UP80,RETRY_UNLIMITED_DOWN))==1 and not (SPLICE26_BBR or UP_PROBE300 or UP100_TCP300 or WIN_ARCH or WIN_P2 or HELD_HEAD or PAIR)
++        if RETRY_UNLIMITED_DOWN:assert SAT_DIRECTION=="down" and INTERNET_DAMAGE and not ROTATION_STRESS
+     if SPLICE26_BBR:
+         assert STOCK80_TCP300 and ROUTED_L4 and MODE=="fixed" and not (WIN_ARCH or WIN_P2 or HELD_HEAD or PAIR or ROTATION_STRESS)
+     if STOCK80_TCP300:
+@@ -1664,7 +1681,8 @@
+         "WBD_W3_UP100_TCP300="+("1" if UP100_TCP300 else "0"),
+         "WBD_W3_STOCK80_TCP300="+("1" if STOCK80_TCP300 else "0"),
+         "WBD_M0_SPLICE26_BBR="+("1" if SPLICE26_BBR else "0"),
+-        "WBD_M0_RETRY_NATIVE_AB="+str(int(RETRY_AB)),"WBD_M0_RETRY_NATIVE_BA="+str(int(RETRY_REVERSE)),
++        "WBD_M0_RETRY_NATIVE_AB="+str(int(RETRY_AB)),"WBD_M0_RETRY_NATIVE_BA="+str(int(RETRY_REVERSE)),
++        "WBD_M0_RETRY_UNLIMITED_DOWN="+str(int(RETRY_UNLIMITED_DOWN)),
+         "WBD_W3_CPU100_PAIRED="+("1" if CPU100_PAIRED else "0"),
+         "WBD_W3_DOWN_HEAD_TCP300="+("1" if DOWN_HEAD_TCP300 else "0"),
+         "WBD_W3_DOWN_HEAD_ON="+("1" if DOWN_HEAD_ON else "0"),
+@@ -1675,7 +1693,7 @@
+         "WBD_W3_ROUTED_L4_UDP_DOWN="+("1" if ROUTED_L4_UDP_DOWN else "0"),
+         "WBD_W3_ROUTED_L4_UDP_DOWN_CPU="+("1" if ROUTED_L4_UDP_DOWN_CPU else "0"),
+         "WBD_W3_ROUTED_L4_MIXED_UP="+("1" if ROUTED_L4_MIXED_UP else "0"),
+-        "WBD_W3_ROUTED_L4_MIXED_DOWN="+("1" if ROUTED_L4_MIXED_DOWN else "0"),"WBD_W3_ARCH_JOINT="+("1" if WIN_ARCH_JOINT else "0"),"WBD_W3_ARCH_JOINT_CREDIT="+("1" if WIN_ARCH_JOINT_CREDIT else "0"),"WBD_W3_ARCH_JOINT_CLEAN_UP="+("1" if WIN_ARCH_JOINT_CLEAN_UP else "0"),"WBD_W3_ARCH_HOST_MAC="+os.environ.get("WBD_W3_ARCH_HOST_MAC",""),"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("platform-ge" if WITNESS80 or STOCK80_TCP300 or UP_PROBE300 or RETRY_UP80 else "internet" if INTERNET_DAMAGE else "iid"),
++        "WBD_W3_ROUTED_L4_MIXED_DOWN="+("1" if ROUTED_L4_MIXED_DOWN else "0"),"WBD_W3_ARCH_JOINT="+("1" if WIN_ARCH_JOINT else "0"),"WBD_W3_ARCH_JOINT_CREDIT="+("1" if WIN_ARCH_JOINT_CREDIT else "0"),"WBD_W3_ARCH_JOINT_CLEAN_UP="+("1" if WIN_ARCH_JOINT_CLEAN_UP else "0"),"WBD_W3_ARCH_HOST_MAC="+os.environ.get("WBD_W3_ARCH_HOST_MAC",""),"WBD_XDP_STRESS_PHASE=dual-tcp-normal","H2478_REPLICA=DIP","WBD_XDP_PRESSURE_PATH=bbr","WBD_DIRECT_BATCH="+SCENE,"WBD_W3_PLATFORM_AB="+("1" if PLATFORM_AB else "0"),"WBD_W3_ROTATION_STRESS="+("1" if ROTATION_STRESS else "0"),"WBD_W3_STRESS_ROTATE="+("1" if STRESS_ROTATE else "0"),"WBD_W3_STRESS_SECONDS="+str(SECONDS),"WBD_W3_STRESS_TCP_MBPS="+str(STRESS_TCP_MBPS),"WBD_W3_WEAK_MATRIX="+("1" if WEAK_MATRIX else "0"),"WBD_W3_WEAK_LOSS="+str(WEAK_LOSS),"WBD_W3_DAMAGE="+("platform-ge" if WITNESS80 or STOCK80_TCP300 or UP_PROBE300 or RETRY_UP80 or RETRY_UNLIMITED_DOWN else "internet" if INTERNET_DAMAGE else "iid"),
+         "WBD_CN_DNS_SMOKE="+os.environ.get("WBD_W2_REAL_IP_SMOKE","0"),"WBD_W3_MODE="+MODE,"WBD_W3_FOLLOWUP="+("1" if FOLLOW else "0"),"WBD_W3_TARGET="+("1" if TARGET else "0"),"WBD_W3_BOUNDARY="+("1" if BOUNDARY else "0"),"WBD_W3_DIAG="+("1" if DIAG else "0"),"WBD_W3_TURN_PAIR="+("1" if TURN_PAIR else "0"),"WBD_W3_REPAIR_PAIR="+("1" if REPAIR_PAIR else "0"),"WBD_W3_PAIR_REVERSE="+os.environ.get("WBD_W3_PAIR_REVERSE","0"),"WBD_W3_COLD_STOP="+("1" if COLD_STOP else "0"),"WBD_W3_PAIR_REPEAT="+("1" if PAIR_REPEAT else "0"),"WBD_W3_WIN_READY="+("1" if WIN_READY else "0"),"WBD_W3_WIN_P2="+("1" if WIN_P2 else "0"),"WBD_W3_WIN_P2_TUNE="+("1" if WIN_P2_TUNE else "0"),"WBD_W3_WIN_P2_GRADE="+("1" if WIN_P2_GRADE else "0"),"WBD_W3_DOWNLINK_HEADROOM="+("1" if DOWNLINK_HEADROOM else "0"),"WBD_W3_DIRECTION_BOUNDARY="+("1" if DIRECTION_BOUNDARY else "0"),"WBD_W3_DIRECTION_PLACEMENT="+("1" if DIRECTION_PLACEMENT else "0"),"WBD_W3_UDP_UP="+("1" if UDP_UP else "0"),"WBD_W3_ARCH_TRIAL="+WIN_ARCH,"WBD_W3_ARCH_TRACE="+("1" if WIN_ARCH_TRACE else "0"),"WBD_W3_ARCH_UP_PROBE="+("1" if WIN_ARCH_UP_PROBE else "0"),"WBD_W3_STRESS_UDP_PPS="+os.environ.get("WBD_W3_STRESS_UDP_PPS","625"),"WBD_W3_STRESS_UDP_SIZE="+os.environ.get("WBD_W3_STRESS_UDP_SIZE","1000"),"WBD_W3_DUPLEX_PROFILE="+("1" if DUPLEX_PROFILE else "0"),"WBD_W3_PROFILE_SCREEN="+PROFILE_SCREEN,"WBD_W3_SAT_DIRECTION="+SAT_DIRECTION,"WBD_W3_TURN_REPEAT="+("1" if TURN_REPEAT else "0"),"WBD_W3_TCP50="+("1" if TCP50 else "0"),"WBD_W3_HOST="+physical,"python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),"guest"],stdout=log,stderr=subprocess.STDOUT)
+     rows=[]
+     try:
+diff --git a/tools/m0_winxdp_pressure_tcp.py b/tools/m0_winxdp_pressure_tcp.py
+--- a/tools/m0_winxdp_pressure_tcp.py
++++ b/tools/m0_winxdp_pressure_tcp.py
+@@ -7,7 +7,7 @@
+     # A late send doesn't bank multiple blocks for the measurement window.
+     return max(previous+n/(rate*125000),accepted)
+ 
+-def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False,paced_down80=False,paced_up80=False,app_gap_event=None):
++def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False,paced_down80=False,paced_up80=False,app_gap_event=None,retry_unlimited_down=False):
+     witness=pressure in ("witness80","witness180","witness52","witness70","witness96","held96","held180","held300")
+     if pressure not in (False,True,"witness80","witness180","witness52","witness70","witness96","held96","held180","held300"):raise ValueError("unknown bounded window")
+     if pressure in ("held96","held180","held300"):window=(10,seconds-5)
+@@ -31,7 +31,11 @@
+     if paced_up80 and (not long_tcp or (seconds,rate)!=(300,80) or pressure or paced_up100 or paired_cpu100 or paced_down80
+             or (send,receive)!=((True,False) if windows else (False,True))):
+         raise ValueError("UP probe requires one Windows to Linux application-paced TCP300 flow")
+-    paced80=paced_down80 or paced_up80
++    paced80=paced_down80 or paced_up80
++    if retry_unlimited_down and (rate or seconds!=300 or not long_tcp or pressure or paced80 or paced_up100 or paired_cpu100 or (send,receive)!=((False,True) if windows else (True,False))):
++        raise ValueError("uncapped retry trial requires the native 300s Linux sender and Windows receiver with rate=0")
++    uncapped_sender=retry_unlimited_down and send
++    keep_only_long_episodes=paced80 or retry_unlimited_down
+     if long_tcp and (seconds!=300 or (rate and not (paced_up100 or paced80)) or send==receive):
+         raise ValueError("long TCP instrumentation requires one scoped 300s direction")
+     app_pacing=windows or app_pacing or paired_cpu100 or paced80
+@@ -42,7 +46,8 @@
+     result["send_timeouts"]=0
+     if pressure:result.update(pressure_window_s=list(window),pressure_tx_bytes=0,pressure_rx_bytes=0)
+     if pressure in ("witness70","witness96","held96","held180","held300") and send:result["accepted_tx_per_second"]=[0]*seconds
+-    if (paced_up100 or paced80) and send:result.update(paced_app_target_mbps=rate,paced_app_accepted_window_bytes=0)
++    if (paced_up100 or paced80) and send:result.update(paced_app_target_mbps=rate,paced_app_accepted_window_bytes=0)
++    if uncapped_sender:result.update(uncapped_send_request_bytes=0,uncapped_accepted_window_bytes=0)
+     result["drain_budget_s"]=drain_seconds
+     result["last_rx_elapsed_s"]=None
+     result["rx_eof_elapsed_s"]=None
+@@ -99,13 +104,15 @@
+                         due=pressure_due if (pressure or paced80) else start+result["sent"]/(rate*125000)
+                         remaining=due-clock()
+                         if remaining>0:time.sleep(min(remaining,.02));continue
+-                    if app_diag is not None:entered=clock()
++                    if app_diag is not None:entered=clock()
++                    if uncapped_sender:result["uncapped_send_request_bytes"]+=len(BLOCK)
+                     try:n=sock.send(BLOCK)
+                     except socket.timeout:
+                         if app_diag is not None:app_diag.record(due,entered,clock(),None,0,len(BLOCK))
+                         result["send_timeouts"]+=1;continue
+                     if app_diag is not None:returned=clock()
+-                    if not n:raise RuntimeError("send returned zero")
++                    if not n:raise RuntimeError("send returned zero")
++                    if uncapped_sender and clock()<deadline:result["uncapped_accepted_window_bytes"]+=n
+                     result["sent"]+=n;h.update(BLOCK[:n])
+                     if pressure:
+                         accepted=clock()
+@@ -144,7 +151,7 @@
+             result.update(max_full_window_rx_gap_s=0.0,max_steady_window_rx_gap_s=0.0,
+                           rx_gaps_ge_200ms=0,rx_gap_episodes_ge_200ms=[])
+             for secs in (1,5,10,30,57):result[f"rx_gaps_ge_{secs}s"]=0
+-            if paced80:result["rx_steady_long_gap_counts"]={"5":0,"10":0}
++            if keep_only_long_episodes:result["rx_steady_long_gap_counts"]={"5":0,"10":0}
+             def long_gap(until,resume_bytes=None):
+                 nonlocal long_last
+                 end=min(until,seconds)
+@@ -155,13 +162,13 @@
+                 result["max_steady_window_rx_gap_s"]=max(result["max_steady_window_rx_gap_s"],steady)
+                 if full>=.2:
+                     result["rx_gaps_ge_200ms"]+=1
+-                    if not paced80 or full>=5:
++                    if not keep_only_long_episodes or full>=5:
+                         result["rx_gap_episodes_ge_200ms"].append({
+                             "start_s":long_last,"end_s":end,"duration_s":full,
+                             "steady_clipped_duration_s":steady,"resume_bytes":resume_bytes,
+                             "end_censored":resume_bytes is None})
+-                    if paced80:
+-                        for secs in (5,10):result["rx_steady_long_gap_counts"][str(secs)]+=int(steady>=secs)
++                    if keep_only_long_episodes:
++                        for secs in (5,10):result["rx_steady_long_gap_counts"][str(secs)]+=int(steady>=secs)
+                     for secs in (1,5,10,30,57):result[f"rx_gaps_ge_{secs}s"]+=int(full>=secs)
+                 long_last=end
+         if measure_window:

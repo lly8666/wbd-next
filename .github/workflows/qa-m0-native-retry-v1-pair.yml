@@ -8,11 +8,14 @@ on:
       down_only:
         type: boolean
         default: false
+      unlimited_down:
+        type: boolean
+        default: false
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
     name: Native retry baseline and candidate / ${{ matrix.direction }}
-    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && contains(github.event.head_commit.message, '[m0-native-retry-v1-six]') }}
+    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && (!inputs.unlimited_down || inputs.down_only) && contains(github.event.head_commit.message, '[m0-native-retry-v1-six]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -24,7 +27,8 @@ jobs:
       WBD_M0_RETRY_NATIVE_AB: '1'
       WBD_M0_RETRY_NATIVE_BA: ${{ inputs.matched_replica >= 4 && '1' || '0' }}
       RETRY_PATCH_SHA256: '3ed9c110d1180c385dd5c4756e3dbd73741b0fbe9919adc98ae25ab7ad2e3f56'
-      WBD_W3_STOCK80_TCP300: ${{ matrix.direction == 'down' && '1' || '0' }}
+      WBD_M0_RETRY_UNLIMITED_DOWN: ${{ inputs.unlimited_down && '1' || '0' }}
+      WBD_W3_STOCK80_TCP300: ${{ matrix.direction == 'down' && !inputs.unlimited_down && '1' || '0' }}
       WBD_W3_NORMAL_TCP300: '1'
       WBD_W3_ROUTED_L4: '1'
       WBD_W3_ROUTED_L4_POSTREADY_ISOLATION: '1'
@@ -59,6 +63,16 @@ jobs:
           printf '%s\n' 'af4f3712dc315dde03d6c6127f08fcff98a28f9fe3d5b53dabceb31c2ae6f0ec  tools/m0_native_retry_pair_fixture.patch' | sha256sum -c -
           git apply --check --index tools/m0_native_retry_pair_fixture.patch
           git apply --index tools/m0_native_retry_pair_fixture.patch
+          test "$(git diff --cached --name-only | paste -sd ' ' -)" = 'tools/m0_w2_direct_batch.py tools/m0_winxdp_pressure_tcp.py'
+      - name: Replay uncapped Linux-sender benchmark counters (DOWN only)
+        if: ${{ inputs.unlimited_down }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$WBD_W3_SAT_DIRECTION/$WBD_W3_STOCK80_TCP300/$WBD_M0_RETRY_UNLIMITED_DOWN" = down/0/1
+          printf '%s\n' '903d32a71aeda1ef0568ac502de04b116b6ff4ddd13e41420cb8d65762506e98  tools/m0_native_retry_pair_unlimited.patch' | sha256sum -c -
+          git apply --check --index tools/m0_native_retry_pair_unlimited.patch
+          git apply --index tools/m0_native_retry_pair_unlimited.patch
           test "$(git diff --cached --name-only | paste -sd ' ' -)" = 'tools/m0_w2_direct_batch.py tools/m0_winxdp_pressure_tcp.py'
       - name: Fetch immutable products, normalized control and isolated retry libraries
         shell: bash

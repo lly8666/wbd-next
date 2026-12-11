@@ -1,0 +1,14 @@
+name: M0 native retry GE20 unlimited DOWN R5
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-native-retry-unlimited-r5.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-native-retry-v1-six]') }}
+    uses: ./.github/workflows/qa-m0-native-retry-v1-pair.yml
+    with:
+      matched_replica: 5
+      down_only: true
+      unlimited_down: true
