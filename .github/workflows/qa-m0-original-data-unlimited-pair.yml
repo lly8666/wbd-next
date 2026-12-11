@@ -17,11 +17,14 @@ on:
       rolling_cover_live:
         type: boolean
         default: false
+      socket_stage_short:
+        type: boolean
+        default: false
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
     name: Native retry baseline and candidate / ${{ matrix.direction }}
-    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && inputs.unlimited_down && inputs.down_only && ((!inputs.covering_live && contains(github.event.head_commit.message, '[m0-original-data-rolling-live-six]')) || (inputs.covering_live && (contains(github.event.head_commit.message, '[m0-original-data-cover-live-gate]') || contains(github.event.head_commit.message, '[m0-original-data-cover-live-six]')))) }}
+    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && inputs.unlimited_down && inputs.down_only && ((!inputs.covering_live && contains(github.event.head_commit.message, '[m0-original-data-rolling-live-six]')) || (inputs.covering_live && (contains(github.event.head_commit.message, '[m0-original-data-cover-live-gate]') || contains(github.event.head_commit.message, '[m0-original-data-cover-live-six]') || (inputs.socket_stage_short && inputs.rolling_cover_live && contains(github.event.head_commit.message, '[m0-original-data-socket-stage-short]'))))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +36,7 @@ jobs:
       WBD_M0_RETRY_NATIVE_AB: '1'
       WBD_W3_RETRY_ORIGINAL_DIAG: '1'
       WBD_W3_ORIGINAL_COVER_LIVE: ${{ inputs.rolling_cover_live && '2' || inputs.covering_live && '1' || '0' }}
+      WBD_W3_ORIGINAL_SOCKET_SHORT: ${{ inputs.socket_stage_short && '1' || '0' }}
       WBD_ORIGINAL_LINUX_B_FIXTURE: ${{ inputs.rolling_cover_live && '0ff8234528bced9b09cb496b6b84589415c196a2' || ('ebcd3d0a83c5df79c3bdb629ecfe0b2fe3f39a7d') }}
       WBD_ORIGINAL_LINUX_C_FIXTURE: ${{ inputs.rolling_cover_live && '0ff8234528bced9b09cb496b6b84589415c196a2' || ('3a255a12b345fdce462d0bb29cc24330fb7eaa17') }}
       WBD_ORIGINAL_WINDOWS_B_FIXTURE: ${{ inputs.rolling_cover_live && '0ff8234528bced9b09cb496b6b84589415c196a2' || (inputs.covering_live && 'ec621a71227b4156d4f2b9684ca637b9777de8b6' || 'ebcd3d0a83c5df79c3bdb629ecfe0b2fe3f39a7d') }}
@@ -91,6 +95,11 @@ jobs:
           python tools/m0_down_app_gap.py
           python tools/m0_original_data_live_cold.py
           python tools/m0_original_data_live_fixture.py
+          if($LASTEXITCODE -ne 0){throw 'live original fixture replay'}
+          if($env:WBD_W3_ORIGINAL_SOCKET_SHORT -eq '1'){
+            python tools/m0_original_data_socket_short_fixture.py
+            if($LASTEXITCODE -ne 0){throw 'short app socket stage replay'}
+          }
       - name: Fetch immutable products, normalized control and isolated retry libraries
         shell: bash
         run: |
