@@ -192,6 +192,8 @@ WITNESS_AFLOAD=os.environ.get("WBD_W3_GE20_AFLOAD")=="1"
 HELD_HEAD=os.environ.get("WBD_W3_HELD_HEAD96")=="1"
 HELD_MULTI=os.environ.get("WBD_W3_HELD_HEAD180")=="1"
 HELD300=os.environ.get("WBD_W3_HELD_HEAD300")=="1"
+DOWN_APP_GAP=os.environ.get("WBD_W3_DOWN_APP_GAP")=="1"
+assert not DOWN_APP_GAP or HELD300
 assert not HELD_MULTI or HELD_HEAD
 assert not HELD300 or (HELD_MULTI and HELD_HEAD)
 WITNESS_POST=os.environ.get("WBD_W3_GE20_POSTAUTH")=="1"
@@ -690,7 +692,7 @@ def guest():
 def dial(host,local,source_port=0):
     s=socket.socket();s.settimeout(35);s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864);s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
     s.bind((local,source_port));s.connect((host,PORT));return s
-def long_flow(host,local,rate,direction,n,source_port=0,on_start=None):
+def long_flow(host,local,rate,direction,n,source_port=0,on_start=None,app_gap_event=None):
     sockets=[dial(host,local,source_port) for _ in range(n)]
     try:
         observed=None
@@ -702,7 +704,7 @@ def long_flow(host,local,rate,direction,n,source_port=0,on_start=None):
         def run(i):
             with sockets[i] as s:
                 s.sendall(b"L"+bytes([i]));assert recv(s,1)==b"R"
-                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED,pressure=ROUTE4_PACER,on_window_start=on_start,paced_down80=STOCK80_TCP300,paced_up80=UP_PROBE300)
+                return exchange(s,SECONDS,rate/n,*active(direction,True),True,long_tcp=ROUTED_NORMAL_TCP300 and not SHORT_GE0,paced_up100=UP100_TCP300,paired_cpu100=CPU100_PAIRED,pressure=ROUTE4_PACER,on_window_start=on_start,paced_down80=STOCK80_TCP300,paced_up80=UP_PROBE300,app_gap_event=app_gap_event)
         with cf.ThreadPoolExecutor(n) as pool:rows=list(pool.map(run,range(n)))
         result=summarize(rows,SECONDS)
         if SHORT_GE0:result["rx_mbps"]=None
@@ -1542,6 +1544,10 @@ def windows():
     root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST
     private=(pathlib.Path(os.environ["RUNNER_TEMP"])/("m0-up-probe-private" if UP_PROBE300 else "m0-held-head-private")) if (HELD_HEAD or UP_PROBE300) else None
     if private is not None:private.mkdir(exist_ok=False)
+    app_gap_event=None
+    if DOWN_APP_GAP:
+        from m0_down_app_gap import LocalEvent
+        app_gap_event=LocalEvent()
     if ROUTED_L4_UDP_DOWN_PERF:
         try:
             perf_preflight=json.loads(h.wsl("python3",h.wpath(root/"tools/m0_w2_direct_batch.py"),
@@ -1705,6 +1711,7 @@ def windows():
                         env.pop("WBD_M0_ROUTE4_POST_HEAD_MULTI",None)
                         if HELD_MULTI:env["WBD_M0_ROUTE4_POST_HEAD_MULTI"]="1"
                         env["WBD_M0_ROUTE4_POST_BIN"]=str(private/"win.bin")
+                        if app_gap_event is not None:env["WBD_M0_DOWN_APP_GAP_EVENT"]=app_gap_event.name
                     elif GE0_ROUTE4:
                         env["WBD_M0_ROUTE4_HOST"]=physical
                         env["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
@@ -2032,7 +2039,9 @@ def windows():
                         row["business"]={"long":long_flow(TUNNEL,local,0,row["direction"],1,STALL_CLIENT[1])}
                     elif HELD_HEAD:
                         assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])
-                        row["business"]={"long":long_flow(TUNNEL,local,CALIBRATION_MBPS,"down",1,ROUTE4_CLIENT[1])}
+                        if DOWN_APP_GAP:
+                            assert "WBD_DOWN_APP_WAIT_EVENT_OPEN opened=1" in (d/"client.log").read_text(errors="replace"),"W1Q cold event open not proved; no application flow started"
+                        row["business"]={"long":long_flow(TUNNEL,local,CALIBRATION_MBPS,"down",1,ROUTE4_CLIENT[1],app_gap_event=app_gap_event)}
                     elif GE0_ROUTE4:
                         if WITNESS80:
                             def clock_edge():
@@ -2542,8 +2551,8 @@ def windows():
                                     if HELD_HEAD:
                                         from m0_route4_postauth_fixture import held_report
                                         raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
-                                        row["held96"]=held_report(s,raw,private,row,tx,rx,multi=HELD_MULTI,held300=HELD300)
-                                        tag="HELD300" if HELD300 else "HELD180" if HELD_MULTI else "HELD96"
+                                        row["held96"]=held_report(s,raw,private,row,tx,rx,multi=HELD_MULTI,held300=HELD300,app_gap=DOWN_APP_GAP)
+                                        tag="DOWN_APP_GAP" if DOWN_APP_GAP else "HELD300" if HELD300 else "HELD180" if HELD_MULTI else "HELD96"
                                         print(f"WBD_{tag}_SAFE_SUMMARY "+json.dumps(row["held96"]),flush=True)
                                         save(d/(tag.lower()+"-safe.json"),row["held96"])
                                     elif WITNESS80:
@@ -2694,6 +2703,7 @@ def windows():
             except subprocess.TimeoutExpired:guest.terminate();guest.wait(8)
         finally:
             log.close()
+            if app_gap_event is not None:app_gap_event.close()
             if private is not None:shutil.rmtree(private)
     accepted_status="MEASURED_IID_REPAIR" if ROUTED_IID else "MEASURED_EXACT_MIXED" if ROUTED_L4_MIXED else "MEASURED_UDP_ACCOUNTED" if (UDP_UP or ROUTED_L4_UDP) else "MEASURED_EXACT"
     return 0 if len(rows)==len(order) and all(x["status"]==accepted_status and

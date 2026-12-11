@@ -189,7 +189,8 @@ def _held_join(linux,win,head):
         return "EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED",1
     return "EXACT_OWNER_PROCESSED_WITHOUT_PROVED_HEAD_ADVANCE",1
 
-def held_report(wlog,llog,private,row,tx,rx,*,multi=False,held300=False):
+def held_report(wlog,llog,private,row,tx,rx,*,multi=False,held300=False,app_gap=False):
+    assert not app_gap or (held300 and multi)
     assert not held300 or multi
     seconds=300 if held300 else 180 if multi else 96
     assert row["status"]=="MEASURED_EXACT" and row["stop"] and row["server"]["stop"]
@@ -250,6 +251,7 @@ def held_report(wlog,llog,private,row,tx,rx,*,multi=False,held300=False):
                     receive_sha256=rx["rx_sha256"],drain_budget_s=120,
                     windows_watch_scope="FIRST_THREE_DWELL_QUALIFIED_HEADS_UP_TO_6S_AND_TWO_CANDIDATES_EACH",
                     linux_sparse_cap=HELD_CAP_LINUX)
+    if app_gap:return {**safe,**read_app_gap(private,wlog,linux,rx["app_gap_pulse"])}
     if multi:return {**safe,**read_held_multi(private,wlog,linux)}
     latched,result,fec,disp,prefix,owner,written=_only(wlog,
         r"^WBD_ROUTE4_POST_HEAD_SCOPE latched=([01]) result=([a-z_]+) fec=([01]) dispatch=([01]) prefix=([01]) owner=([01]) private_written=([01])$")
@@ -395,6 +397,105 @@ def read_held_multi(private,wlog,linux):
     assert len(scopes)==n
     return _handle_held_multi(linux,scopes,rows)
 
+
+def _gap_category(frontier,seq,span):
+    d=(frontier-seq)&MASK
+    if 0<span<=0xffff and d<span:return 2
+    if 0<span<=0xffff and span<=d<(1<<31):return 1
+    return 0
+
+def _joined_app_gap(rows,linux,frontier,start,close):
+    groups={}
+    for wire in rows:
+        ordinal,reserved=wire[5:7]
+        assert ordinal in (1,2) and reserved==0
+        stage=wire[:5]+wire[7:]
+        assert start<=stage[9]<=close
+        groups.setdefault(ordinal,[]).append(stage)
+    out={}
+    keys=set()
+    for index,stages in groups.items():
+        assert [x[0] for x in stages]==list(range(1,len(stages)+1))
+        fec=stages[0];key=(fec[5],fec[4],fec[6],fec[7])
+        assert _gap_category(frontier,key[0],key[1])==index
+        assert fec[10]>0 and fec[10] not in keys
+        keys.add(fec[10])
+        assert all((x[5],x[4],x[6],x[7])==key for x in stages)
+        assert [s[9] for s in stages]==sorted(s[9] for s in stages)
+        match=sum((l[1],l[5],l[8],l[6],l[7])==(fec[10],*key) for l in linux if l[9])
+        assert match<=1
+        disp=None
+        if len(stages)>=2:
+            assert fec[1]==1 and stages[1][1]==0 and stages[1][2]==fec[2] and stages[1][11]==fec[11]
+        if len(stages)>=3:
+            assert stages[2][1] in (0,1)
+        if len(stages)==4:
+            owner=stages[3];before=owner[10]&MASK;after=owner[10]>>32
+            assert stages[2][1]==1 and owner[1]&0x30==0x30 and before==frontier and owner[9]<=owner[11]<=close
+            disp={"process_data_entered":bool(owner[1]&1),
+                  "rcv_nxt_advanced":0<((after-before)&MASK)<(1<<31)}
+        out["below_receive_frontier" if index==1 else "covers_receive_frontier"]={
+            "fec_result":{1:"DIRECT_ORIGINAL",2:"NO_OUTPUT",3:"OTHER_OUTPUT",4:"RECOVERED_NOT_ORIGINAL",5:"MISMATCH_OR_MULTIPLE",11:"AUTHORIZATION",12:"STOPPED",13:"INVALID",14:"CAPACITY",15:"REPLAY_OR_AUTHENTICATION",16:"CONFLICTING_BLOCK",17:"CODEC"}[fec[1]],
+            "direct_dispatch_observed":len(stages)>=2,
+            "native_inbox_accepted":bool(stages[2][1]) if len(stages)>=3 else None,
+            "owner":disp,"exact_linux_rto_copy_match":match}
+    return out
+
+def read_app_gap(private,wlog,linux,pulse):
+    _only(wlog,r"^WBD_DOWN_APP_WAIT_EVENT_OPEN opened=1\r?$")
+    n,f,d,p,o,wrote=map(int,_only(wlog,
+        r"^WBD_ROUTE4_POST_MULTI_SCOPE episodes=(\d+) fec=(\d+) dispatch=(\d+) prefix=(\d+) owner=(\d+) private_written=([01])\r?$"))
+    assert n in (0,1) and n==wrote
+    declared=int(_only(wlog,r"^WBD_ROUTE4_POST_STORE rows=(\d+) cap=8 overflow=0 invalid=0 written=1 row_width=48\r?$"))
+    rows=_bounded_rows(private/"win.bin",b"R4A2",HELD_MULTI_WIN,8)
+    assert len(rows)==declared and [f,d,p,o]==[sum(r[0]==k for r in rows) for k in (1,2,3,4)]
+    trigger=pulse["trigger_relative_s"];resume=pulse["recovered_relative_s"]
+    assert pulse["status"] in ("PULSED","NO_STEADY_GAP")
+    assert (pulse["status"]=="PULSED")== (trigger is not None)
+    if trigger is not None:assert 10<=trigger<295 and (resume is None or resume>=trigger)
+    side=private/"win.head-private"
+    candidates={};why=None
+    if n:
+        assert trigger is not None
+        with side.open("rb") as stream:raw=stream.read(1025)
+        assert len(raw)<=1024
+        magic,row=raw.decode("ascii").splitlines()
+        e,g,flow,frontier,start,expire,close,first,last,why=row.split()
+        assert magic=="R4H2" and all(x.isdecimal() for x in (e,g,flow,frontier,start,expire,close,first,last))
+        assert int(e)==1 and int(g)>0 and int(flow)>0 and int(first)==0 and int(last)==declared
+        assert 0<int(start)<=int(close)<=int(expire) and int(expire)-int(start)==6_000_000
+        assert why in ("stop","expired","stale","owner_advanced","app_resume")
+        candidates=_joined_app_gap(rows,linux,int(frontier),int(start),int(close))
+    else:assert not rows and not side.exists()
+    joins=sum(x["exact_linux_rto_copy_match"] for x in candidates.values())
+    return {"status":"DIAGNOSTIC_ONLY","windows_watch_scope":"ONE_APPLICATION_PULSE_AT_MOST_SIX_SECONDS_TWO_DISTINCT_CATEGORIES",
+            "classification":"HAS_EXACT_POSITIVE" if joins else "INCONCLUSIVE_NO_STEADY_GAP" if trigger is None
+            else "INCONCLUSIVE_PULSE_WITHOUT_OWNER_SCOPE" if not n else "INCONCLUSIVE_NO_EXACT_JOIN",
+            "app_gap_pulse":pulse,"scope_close":why,"windows_episodes":n,"candidates":candidates,
+            "exact_join_count":joins,"absence":"NOT_EVIDENCE_OF_LOSS","reverse_ack_submission":"NOT_MEASURED"}
+
+def app_gap_selftest():
+    # Positive old source: original auth, direct handoff, actual inbox prefix, owner no advance.
+    # Candidate 2 independently covers the frontier; wrong PN cannot credit an exact TX match.
+    def line(stage,code,i,seq,n,pn=0,block=0,owner_at=0,ended=0):
+        return (stage,code,0,0,n,i,0,seq,9,10,0,100+stage,owner_at or pn,ended or block)
+    w=[line(1,1,1,990,10,321,8),line(2,0,1,990,10,0,8),
+       line(3,1,1,990,10),line(4,48,1,990,10,owner_at=1000|(1000<<32),ended=105),
+       line(1,2,2,997,7,322,8)]
+    l=[(1,321,90,91,92,990,9,10,10,1,0,1)]
+    d=_joined_app_gap(w,l,1000,100,110)
+    assert d["below_receive_frontier"]["exact_linux_rto_copy_match"]==1
+    assert d["below_receive_frontier"]["owner"]=={"process_data_entered":False,"rcv_nxt_advanced":False}
+    assert d["covers_receive_frontier"]["fec_result"]=="NO_OUTPUT"
+    alt=[(1,500,90,91,92,990,9,10,10,1,0,1)]
+    assert _joined_app_gap(w,alt,1000,100,110)["below_receive_frontier"]["exact_linux_rto_copy_match"]==0
+    assert _gap_category(0,0xffffffff,1)==1 and _gap_category(0,0xffffffff,2)==2
+    try:_joined_app_gap([line(1,1,1,1001,10,321,8)],l,1000,100,110)
+    except AssertionError:pass
+    else:raise AssertionError("future range incorrectly credited as below head")
+    print("DOWN_APP_GAP_COLD exact below/cover, alternate PN, wrap and future-range negative")
+
+
 def held_multi_selftest():
     # Record RTO1 starts just before the armed frontier and covers it across wrap.
     # Its exact header/PN must not be borrowed by a different candidate.
@@ -438,4 +539,5 @@ if __name__=="__main__":
     mode=sys.argv[1:]
     if mode==["held96-selftest"]:held_selftest()
     elif mode==["held-multi-selftest"]:held_multi_selftest()
+    elif mode==["app-gap-selftest"]:app_gap_selftest()
     else:raise SystemExit("select one scoped local observation selftest")

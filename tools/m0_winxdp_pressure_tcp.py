@@ -7,7 +7,7 @@ def pressure_next_due(previous,n,rate,accepted):
     # A late send doesn't bank multiple blocks for the measurement window.
     return max(previous+n/(rate*125000),accepted)
 
-def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False,paced_down80=False,paced_up80=False):
+def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window_start=None,long_tcp=False,paced_up100=False,paired_cpu100=False,pressure=False,paced_down80=False,paced_up80=False,app_gap_event=None):
     witness=pressure in ("witness80","witness180","witness52","witness70","witness96","held96","held180","held300")
     if pressure not in (False,True,"witness80","witness180","witness52","witness70","witness96","held96","held180","held300"):raise ValueError("unknown bounded window")
     if pressure in ("held96","held180","held300"):window=(10,seconds-5)
@@ -114,6 +114,11 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
             if app_diag is not None:result["up_app_pacer_diag"]=app_diag.summary()
     def rx():
         h=hashlib.sha256();buf=bytearray(262144);last=start;last_in_window=start
+        app_gap=None
+        if app_gap_event is not None:
+            assert windows and receive and not send and pressure=="held300"
+            from m0_down_app_gap import GapPulse
+            app_gap=GapPulse(start,app_gap_event.set,app_gap_event.reset)
         measure_window=on_window_start is not None and receive
         long_receive=(long_tcp or witness) and receive
         if long_receive:
@@ -148,10 +153,13 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
         try:
             while time.monotonic()<start+seconds+drain_seconds:
                 try:n=sock.recv_into(buf)
-                except socket.timeout:continue
+                except socket.timeout:
+                    if app_gap is not None:app_gap.timeout(time.monotonic())
+                    continue
                 now=time.monotonic()
                 if not n:
                     result["rx_end"]="eof";result["rx_eof_elapsed_s"]=now-start;return
+                if app_gap is not None:app_gap.receive(now)
                 if measure_window and now<start+seconds:
                     rx_bins[int(now-start)]+=n
                     business_gap=max(business_gap,now-last_business_rx)
@@ -177,6 +185,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
             result["rx_end"]="timeout"
         except Exception as e:errors.append("rx:"+repr(e));result["rx_end"]="error"
         finally:
+            if app_gap is not None:result["app_gap_pulse"]=app_gap.finish()
             if long_receive:long_gap(seconds)
             if measure_window:
                 result["mixed_tcp_rx_window_bins"]=rx_bins
