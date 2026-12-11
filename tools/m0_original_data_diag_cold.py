@@ -38,10 +38,14 @@ def scope_groups(private):
         scopes.append((*map(int,parts[:-1]),parts[-1]))
     return _qualify_multi_scopes(scopes,wire)
 def report(private,mode,wlog,llog,ordinary_submit=False):
-    import json
+    import json,os
+    from collections import Counter
     from m0_down_ack_chain import DIRECT,INBOX,OWNER,classify_ordinary_submit
     need(mode=="calibration" and ordinary_submit,"ORIGINAL_POSITIVE_MODE")
     src,ev=original(private/"linux.origin.bin",1)
+    sparse=os.environ.get("WBD_ORIGINAL_CAL_SPARSE_WRITES")=="1"
+    all_src=len(src)
+    if sparse:src=[r for r in src if r[8]==421]
     windows=scope_groups(private)
     a=read_bounds(private/"win.acktx.bin",1,3,4)
     b=read_bounds(private/"linux.ackrx.bin",2,2,16)
@@ -54,10 +58,17 @@ def report(private,mode,wlog,llog,ordinary_submit=False):
     # Retain all exact fields and old source-only written-prefix checks.
     classify_ordinary_submit(a,b)
     proofs=[]
+    front=Counter()
     for head,groups in windows:
         for stages in groups.values():
-            if len(stages)!=4:continue
+            if not stages:continue
+            front["windows_candidates"]+=1
+            if sparse and stages[0][4]!=421:continue
+            front["windows_at_selected_span"]+=1
+            front["windows_complete_stage_set"]+=int(len(stages)==4)
             v,n=_held_join(src,stages,head)
+            front[v]+=1
+            if len(stages)!=4:continue
             if n!=1 or v!="EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED":continue
             f=stages[0];o=stages[3];end=(f[5]+f[4])&MASK
             proofs.append((head[0],o[11],end))
@@ -81,8 +92,9 @@ def report(private,mode,wlog,llog,ordinary_submit=False):
         counts["linux_ack_actual_inbox_owner"]+=int(l[0]&(INBOX|OWNER)==INBOX|OWNER)
         if disposition(l,2)=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" and any(at_least(l[10],end) for end in prior):
             counts["exact_both_owners_with_advances"]+=1
+    counts.update(linux_original_rows=all_src,linux_original_selected_span_rows=len(src),windows_head_scopes=len(windows),forward_partition=dict(front))
     print("WBD_M0_ORIGINAL_CAL_STAGE_COUNTS "+json.dumps(counts),flush=True)
     need(counts["exact_both_owners_with_advances"]>0,"ORIGINAL_LINUX_ACK_DIRECT_AND_ADVANCED")
     return dict(status="DIAGNOSTIC_ONLY",classification="EXACT_CAL_ORIGINAL_DATA_ACK_OWNER_ADVANCED",
-        linux_actual_fixed6_original_copies=len(src),linux_unretained=ev,windows_head_scopes=len(windows),**counts,
+        linux_actual_fixed6_original_copies=len(src),linux_unretained=ev,**counts,
         windows_ack_link="SAME_OWNER_COVER_AFTER_REAL_FRONTIER_ADVANCE_NOT_SAME_CALL_CAUSAL",cross_endpoint_clock="NOT_USED")
