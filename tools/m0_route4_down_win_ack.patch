@@ -1,0 +1,446 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/flow.rs b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/flow.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/flow.rs
+@@ -146,6 +146,8 @@
+ pub(crate) struct ClientOutput {
+     pub(crate) local: Packets,
+     pub(crate) tunnel: Packets,
++    #[cfg(target_os="windows")]
++    pub(crate) down_ack:Option<super::route4::ack::Mark>,
+ }
+ 
+ /// One application 4-tuple, with distinct TCP sequence spaces for the
+@@ -212,7 +214,19 @@
+     // Only the relay read is moved to the end of the already-ready run.
+     pub(crate) fn receive_middle_ready(&mut self,p:&Packet,out:&mut ClientOutput)->io::Result<()>{
+         self.begin_turn();
+-        self.middle.receive(p,&mut out.tunnel)
++        #[cfg(target_os="windows")]
++        let before=super::route4::post_ack_seed(p,||self.middle.conn.m0_w1q_recv_readiness())
++            .map(|scope|(scope,out.tunnel.len()));
++        self.middle.receive(p,&mut out.tunnel)?;
++        #[cfg(target_os="windows")]
++        if let Some((scope,start))=before{
++            // Endpoint::receive consumed the original Conn response and appended its own output.
++            // Never match another invocation or keep any packet pointer across a queue.
++            if let Some((i,t))=super::route4::ack::emit(scope,self.middle.conn.m0_w1q_recv_readiness(),&out.tunnel[start..]){
++                out.down_ack=Some((start+i,t));
++            }
++        }
++        Ok(())
+     }
+     pub(crate) fn finish_middle_ready(&mut self,out:&mut ClientOutput)->io::Result<()>{
+         self.drive(out)
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/route4.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+@@ -220,9 +220,16 @@
+         if decoder_reject{l.fec_decoder_rejects+=1;}
+     }
+ }
+-pub(crate) fn finish(role:&str){
+-    #[cfg(target_os="windows")]
+-    if role=="windows"&&post::head_only_requested(){post_stop();return}
++#[cfg(target_os="windows")]
++#[path="route4_win_ack.rs"]
++pub(crate) mod ack;
++
++pub(crate) fn finish(role:&str){
++    #[cfg(target_os="windows")]
++    if role=="windows"{
++        ack::stop();
++        if post::head_only_requested(){post_stop();return}
++    }
+     let Some(h)=host() else{return};
+     let Ok(mut l)=ledger().lock() else{return};
+     if l.dumped{return}
+@@ -521,6 +528,32 @@
+             HEAD_OWNER.with(|s|s.set(Some((t,true))));
+         }
+     }
++    pub(crate) fn post_ack_seed(p:&super::super::ipv4::Packet,ready:impl FnOnce()->Option<(u32,bool)>)->Option<super::ack::Scope>{
++        use super::ack;
++        let mode=ack::mode()?;
++        let (pre,_)=ready()?;
++        if p.tuple.src.ip().octets()!=INNER_FROM||p.tuple.dst.ip().octets()!=INNER_TO
++            ||p.tuple.src.port()!=5402||p.tuple.dst.port()!=54393{return None}
++        let s=&p.segment;
++        let len=u16::try_from(s.payload.len()).ok()?;
++        if len==0||s.flags&0x10==0||s.flags&0x27!=0{return None}
++        let owner=ack::owner();
++        if mode==ack::ORDINARY{
++            // Real established data-processing turn, not SYN/control or a late duplicate.
++            return (s.seq==pre).then_some(ack::Scope{mode,ordinal:0,data_pn:0,owner,flow:0,pre});
++        }
++        if app_gap_name().is_none()||gap_rank(pre,s.seq,len)!=Some(0){return None}
++        let (ticket,true)=HEAD_OWNER.with(|x|x.get())? else{return None};
++        let (ts,te)=super::super::pktkit::vtcp::options::get_timestamp(&s.options)?;
++        let key=(s.seq,len,ts,te);
++        in_head(|h|{
++            let w=h.watch(stamp())?;
++            if ticket!=(w.id,1)||w.tag.0!=owner||w.tag.2!=pre{return None}
++            let c=w.c[0].as_ref()?;
++            if c.leg!=Leg::Owner||c.src.key!=key||c.src.pn==0{return None}
++            Some(ack::Scope{mode,ordinal:w.id as u64,data_pn:c.src.pn,owner,flow:w.tag.1,pre})
++        })
++    }
+     pub(crate) struct Seed{key:PostKey,us:u64,ticket:Option<Ticket>}
+ 
+     fn path()->Option<&'static PathBuf>{
+@@ -887,7 +920,7 @@
+ }
+ #[cfg(target_os="windows")]
+ pub(crate) use post::{post_dispatch,post_enabled,post_fec,post_owner_done,post_owner_seed,post_prefix,
+-    post_down_app_event_open,post_head_armed,post_head_pre_drive,post_head_refresh,post_head_vec_moved,post_head_wire,post_head_flow,post_prefix_armed};
++    post_ack_seed,post_down_app_event_open,post_head_armed,post_head_pre_drive,post_head_refresh,post_head_vec_moved,post_head_wire,post_head_flow,post_prefix_armed};
+ #[cfg(target_os="windows")]
+ use post::post_stop;
+ 
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4_win_ack.rs b/crates/wbd-engine/src/v4_rust_tcp/route4_win_ack.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/wbd-engine/src/v4_rust_tcp/route4_win_ack.rs
+@@ -0,0 +1,168 @@
++//! CI-only one ACK witness. No packet or schedule is modified.
++use std::{cell::Cell,collections::VecDeque,io::{self,BufWriter,Write},path::PathBuf,
++    sync::{Mutex,OnceLock,atomic::{AtomicBool,Ordering::Relaxed}}};
++use super::{INNER_FROM,INNER_TO,stamp};
++
++pub(crate) const BELOW:u8=1;
++pub(crate) const ORDINARY:u8=2;
++const GEN:u64=1;
++const ATTEMPT:u64=2;
++const COPY:u64=4;
++const UNCERTAIN:u64=8;
++const NOT_SENT:u64=16;
++type Key=[u8;72];
++
++struct Config{path:PathBuf,mode:u8}
++static CONFIG:OnceLock<Option<Config>>=OnceLock::new();
++static ISSUED:AtomicBool=AtomicBool::new(false);
++static ROW:Mutex<Option<Row>>=Mutex::new(None);
++thread_local!{static OWNER:Cell<u64>=const{Cell::new(0)};}
++
++fn config()->Option<&'static Config>{
++    CONFIG.get_or_init(||{
++        let path=PathBuf::from(std::env::var_os("WBD_M0_ROUTE4_WIN_ACK_BIN")?);
++        let mode=match std::env::var("WBD_M0_ROUTE4_WIN_ACK_MODE").as_deref(){
++            Ok("below")=>BELOW,Ok("ordinary")=>ORDINARY,_=>return None
++        };
++        Some(Config{path,mode})
++    }).as_ref()
++}
++pub(crate) fn worker_begin(scope:bool,owner:u64){
++    if scope&&config().is_some(){OWNER.with(|s|s.set(owner));}
++}
++pub(crate) fn owner()->u64{OWNER.with(Cell::get)}
++pub(crate) fn mode()->Option<u8>{
++    if owner()==0||ISSUED.load(Relaxed){return None}
++    #[cfg(test)]
++    if TEST_ORDINARY.with(Cell::get){return Some(ORDINARY)}
++    config().map(|c|c.mode)
++}
++#[derive(Clone,Copy)]
++pub(crate) struct Scope{
++    pub(crate) mode:u8,pub(crate) ordinal:u64,pub(crate) data_pn:u64,
++    pub(crate) owner:u64,pub(crate) flow:u64,pub(crate) pre:u32,
++}
++struct Row{scope:Scope,post:u32,key:Key,gen_at:u64,enter:u64,exit:u64,pn:u64,entry:u32,stage:u64}
++pub(crate) struct Ticket{owner:u64,key:Key}
++pub(crate) type Mark=(usize,Box<Ticket>);
++
++fn canonical(ip:&[u8])->Option<Key>{
++    let h=ip.get(..20)?;
++    if h[0]!=0x45||h[9]!=6||h[12..16]!=INNER_TO||h[16..20]!=INNER_FROM
++        ||usize::from(u16::from_be_bytes(h[2..4].try_into().ok()?))!=ip.len(){return None}
++    let t=ip.get(20..)?;
++    if t.len()<20||t[..2]!=54393u16.to_be_bytes()||t[2..4]!=5402u16.to_be_bytes()
++        ||t[13]&0x3f!=0x10{return None}
++    let n=usize::from(t[12]>>4)*4;
++    if !(20..=60).contains(&n)||t.len()!=n{return None}
++    let mut key=[0;72];
++    key[..8].copy_from_slice(&h[12..20]);
++    key[8]=n as u8;
++    key[9..9+n].copy_from_slice(t);
++    key[25..27].fill(0);
++    Some(key)
++}
++fn one_new_ack(scope:Scope,post:u32,frames:&[Vec<u8>])->Option<(usize,Key)>{
++    if (scope.mode==BELOW&&post!=scope.pre)||(scope.mode==ORDINARY&&
++        !(1..=0x7fff_ffff).contains(&post.wrapping_sub(scope.pre))){return None}
++    let mut picked=frames.iter().enumerate().filter_map(|(i,p)|{
++        let k=canonical(p)?;
++        (u32::from_be_bytes(k[17..21].try_into().ok()?)==post).then_some((i,k))
++    });
++    let item=picked.next()?;
++    if picked.next().is_some(){return None}Some(item)
++}
++pub(crate) fn emit(scope:Scope,after:Option<(u32,bool)>,frames:&[Vec<u8>])->Option<Mark>{
++    let (post,_)=after?;
++    let (i,key)=one_new_ack(scope,post,frames)?;
++    let mut slot=ROW.lock().ok()?;
++    if slot.is_some(){return None}
++    *slot=Some(Row{scope,post,key,gen_at:stamp(),enter:0,exit:0,pn:0,entry:0,stage:GEN});
++    ISSUED.store(true,Relaxed);
++    Some((i,Box::new(Ticket{owner:scope.owner,key})))
++}
++#[derive(Default)]
++pub(crate) struct Queue{read:usize,pending:Option<Mark>}
++impl Queue{
++    pub(crate) fn attach(&mut self,already:usize,adding:usize,(i,t):Mark){
++        if i<adding&&self.pending.is_none(){self.pending=Some((self.read+already+i,t));}
++    }
++    pub(crate) fn pop(&mut self)->Option<Box<Ticket>>{
++        let i=self.read;
++        let &(next,_)=self.pending.as_ref()?;
++        self.read+=1;
++        if i!=next{return None}
++        self.read=0;self.pending.take().map(|(_,t)|t)
++    }
++}
++pub(crate) struct Seat{slot:usize,pn:u64,entry:u32,t:Box<Ticket>}
++impl Seat{
++    pub(crate) fn source(t:Box<Ticket>,ip:&[u8],slot:usize,pn:u64,entry:u32,owner:u64,exact:bool)->Option<Self>{
++        if !exact||entry==0||pn==0||t.owner!=owner||canonical(ip)!=Some(t.key){return None}
++        Some(Self{slot,pn,entry,t})
++    }
++    pub(crate) fn slot(&self)->usize{self.slot}
++    pub(crate) fn settle(self,kind:u8,pn:u64,total:usize,o:wbd_platform::TxBatchOutcome,enter:u64,exit:u64){
++        if kind!=2||self.pn!=pn||self.slot>=total||o.accepted_prefix>total
++            ||o.uncertain_index.is_some_and(|i|i!=o.accepted_prefix||i>=total){return}
++        let stage=disposition(self.slot,o.accepted_prefix,o.uncertain_index);
++        if let Ok(mut row)=ROW.lock(){
++            if let Some(r)=row.as_mut().filter(|r|r.stage==GEN&&r.key==self.t.key
++                &&r.scope.owner==self.t.owner&&r.gen_at<=enter&&enter<=exit){
++                r.stage=stage;r.enter=enter;r.exit=exit;r.pn=pn;r.entry=self.entry;
++            }
++        }
++    }
++}
++fn disposition(slot:usize,prefix:usize,uncertain:Option<usize>)->u64{
++    GEN|ATTEMPT|(if slot<prefix{COPY}else if uncertain==Some(slot){UNCERTAIN}else{NOT_SENT})
++}
++fn write(w:&mut impl Write,mode:u8,row:Option<&Row>)->io::Result<()>{
++    w.write_all(b"R4K1")?;w.write_all(&[1,mode,0,0])?;
++    w.write_all(&(row.is_some() as u32).to_le_bytes())?;
++    if let Some(r)=row{
++        for word in [r.stage,r.scope.ordinal,r.scope.data_pn,r.scope.owner,r.scope.flow,
++            (u64::from(r.scope.pre)<<32)|u64::from(r.post),r.gen_at,r.enter,r.exit,r.pn,u64::from(r.entry)]{
++            w.write_all(&word.to_le_bytes())?;
++        }
++        w.write_all(&r.key)?;
++    }
++    w.flush()
++}
++pub(super) fn stop(){
++    let Some(c)=config()else{return};
++    let Ok(row)=ROW.lock()else{return};
++    let stage=row.as_ref().map_or(0,|r|r.stage);
++    let written=std::fs::OpenOptions::new().write(true).create_new(true).open(&c.path)
++        .and_then(|f|write(&mut BufWriter::new(f),c.mode,row.as_ref())).is_ok();
++    eprintln!("WBD_ROUTE4_WIN_ACK_STOP mode={} generated={} submitted={} copied={} uncertain={} not_sent={} written={} row_width=160",
++        c.mode,u8::from(stage&GEN!=0),u8::from(stage&ATTEMPT!=0),u8::from(stage&COPY!=0),
++        u8::from(stage&UNCERTAIN!=0),u8::from(stage&NOT_SENT!=0),u8::from(written));
++}
++
++#[cfg(test)]
++thread_local!{static TEST_ORDINARY:Cell<bool>=const{Cell::new(false)};}
++#[cfg(test)]
++pub(crate) fn test_begin(owner:u64){
++    assert!(!ISSUED.swap(false,Relaxed));
++    OWNER.with(|s|s.set(owner));TEST_ORDINARY.with(|s|s.set(true));
++}
++#[cfg(test)]
++pub(crate) fn test_marks(ip:&[u8]){
++    // Reuse the real generated ACK; this checks ambiguity/closure in memory only.
++    let k=canonical(ip).unwrap();
++    let pre=u32::from_be_bytes(k[17..21].try_into().unwrap());
++    let scope=Scope{mode:BELOW,ordinal:1,data_pn:2,owner:owner(),flow:3,pre};
++    assert!(one_new_ack(scope,pre,&[ip.to_vec()]).is_some());
++    assert!(one_new_ack(scope,pre,&[ip.to_vec(),ip.to_vec()]).is_none());
++    assert!(one_new_ack(scope,pre.wrapping_add(1),&[ip.to_vec()]).is_none());
++    assert_eq!(disposition(1,1,Some(1)),GEN|ATTEMPT|UNCERTAIN);
++    assert_eq!(disposition(2,1,Some(1)),GEN|ATTEMPT|NOT_SENT);
++    OWNER.with(|s|s.set(0));TEST_ORDINARY.with(|s|s.set(false));
++}
++#[cfg(test)]
++pub(crate) fn test_bytes()->Vec<u8>{
++    let mut slot=ROW.lock().unwrap();let row=slot.take().unwrap();
++    let mut bytes=Vec::new();write(&mut bytes,ORDINARY,Some(&row)).unwrap();
++    ISSUED.store(false,Relaxed);bytes
++}
+diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+--- a/crates/wbd-engine/src/v4_windows_native_runtime.rs
++++ b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+@@ -511,8 +511,11 @@
+      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
+      // No Vec, Go call, thread pool or shared registry lookup per packet.
+      let mut source_len=[0usize;BATCH];
+-     let mut source_sample=[None;BATCH];
+-     let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
++     use crate::v4_rust_tcp::route4::ack;
++     let mut source_sample=[None;BATCH];
++     let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
++     let mut ack_marks:[Option<Box<ack::Ticket>>;BATCH]=std::array::from_fn(|_|None);
++     let mut ack_seat=None;
+      let mut count=0;
+      let mut captured=0usize;
+      let mut direct=0usize;
+@@ -532,8 +535,8 @@
+      while count<admitted {
+          if counters.stopping.load(Ordering::Acquire){break}
+          if let Some(t)=tcp.as_mut(){
+-             if let Some(p)=t.pop_tunnel(){
+-                 source_len[count]=p.len();generated[count]=Some(p);count+=1;
++             if let Some((p,mark))=t.pop_down_ack_tunnel(){
++                 ack_marks[count]=mark;source_len[count]=p.len();generated[count]=Some(p);count+=1;
+                  if count==BATCH{break}
+                  continue
+              }
+@@ -629,6 +632,10 @@
+                          &mut e,cfg.epoch,cfg.luid,cfg.ifindex,source(j),MAX_IPV4
+                      )?;
+                      meta[total]=(pn,seq,used);
++                     if let Some(mark)=ack_marks[j].take(){
++                         let fixed6=pipeline&&e.fec2_tx.as_ref().is_some_and(|s|s.pipeline_enabled()&&s.profile_index()==6);
++                         ack_seat=ack::Seat::source(mark,source(j),total,pn,e.generation,cfg.owner,fixed6);
++                     }
+                      total+=1;
+                      if pipeline{
+                          // Same proportional row quota and two-flight scheduler
+@@ -747,7 +754,13 @@
+      let (_,last_seq,last_used)=meta[total-1];
+      counters.tx_seq.store(last_seq.wrapping_add(last_used as u32),Ordering::Release);
+      let attempt_at=tcp.as_ref().map(|_|Instant::now());
+-     let result=batch.submit(&lens[..total]);
++     let ack_enter=ack_seat.as_ref().map(|_|crate::v4_rust_tcp::route4::stamp());
++     let result=batch.submit(&lens[..total]);
++     if let (Some(s),Some(enter))=(ack_seat,ack_enter){
++         let end=crate::v4_rust_tcp::route4::stamp();
++         let i=s.slot();
++         s.settle(kinds[i],meta[i].0,total,result,enter,end);
++     }
+      if trace_source{
+          let at=trace_wall_ns();
+          for i in 0..count{
+@@ -1173,6 +1186,8 @@
+      let arch=std::env::var("WBD_M0_ARCH_WIN").unwrap_or_default();
+      let direct_rx=arch=="w1d";
+      let interleave_rx=arch=="w1q";
++     crate::v4_rust_tcp::route4::ack::worker_begin(
++         interleave_rx&&cooperative_rx.is_some()&&fixed&&!auto&&cfg!(feature="winxdp_native_trial"),cfg.owner);
+      let observe_w1q_head=interleave_rx&&crate::v4_rust_tcp::route4::post_enabled();
+      let _owned_app_event=if observe_w1q_head{crate::v4_rust_tcp::route4::post_down_app_event_open()}else{None};
+      let mut w1q_readiness=self::rust_tcp::W1qReadinessLatch::default();
+diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+--- a/crates/wbd-engine/src/v4_windows_rust_tcp.rs
++++ b/crates/wbd-engine/src/v4_windows_rust_tcp.rs
+@@ -158,6 +158,7 @@
+     direct_inbox:Option<Inbox>,
+     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
+     timer:DeadlineTimer,generation:u64,carrier:&'static str,
++    down_ack:crate::v4_rust_tcp::route4::ack::Queue,
+     local_attempts:u64,middle_attempts:u64,middle_copied:u64,parse_errors:u64,
+     local_peak:usize,tunnel_peak:usize,
+     middle_ack_attempts:u64,middle_ack_copied:u64,middle_batch_count:u64,middle_batch_packets:u64,middle_batch_max:usize,
+@@ -174,7 +175,7 @@
+         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier={}",generation,mtu,carrier);
+         Ok((Self{owner:ClientOwner::new(mtu,mtu),direct:None,mtu,inbox:Arc::clone(&inbox),
+             direct_inbox:None,middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
+-            timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
++            timer,generation,carrier,down_ack:Default::default(),local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
+             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
+             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now())},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
+     }
+@@ -186,6 +187,7 @@
+         Some(W1qReadiness{generation:self.generation,flow_id,rcv_nxt,has_ooo})
+     }
+     fn output(&mut self,out:ClientOutput){
++        if let Some(mark)=out.down_ack{self.down_ack.attach(self.tunnel_ready.len(),out.tunnel.len(),mark);}
+         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
+         self.local_peak=self.local_peak.max(self.local_ready.len());
+         self.tunnel_peak=self.tunnel_peak.max(self.tunnel_ready.len());
+@@ -195,6 +197,9 @@
+     }
+     pub(crate) fn local_blocked(&self)->bool{self.local_ready.len()>=LOCAL_SOFT}
+     pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{self.tunnel_ready.pop_front()}
++    pub(crate) fn pop_down_ack_tunnel(&mut self)->Option<(Vec<u8>,Option<Box<crate::v4_rust_tcp::route4::ack::Ticket>>)>{
++        let ip=self.pop_tunnel()?;Some((ip,self.down_ack.pop()))
++    }
+     // After draining already-generated output into a real carrier batch,
+     // let that batch settle before reading more application data if the
+     // owner still holds authenticated Middle inputs from its previous turn.
+@@ -215,7 +220,7 @@
+         }
+         let d=self.direct.as_mut().unwrap();
+         match d.local(ip){
+-            Ok(local)=>self.output(ClientOutput{local,tunnel:Vec::new()}),
++            Ok(local)=>self.output(ClientOutput{local,..ClientOutput::default()}),
+             Err(_)=>self.parse_errors+=1,
+         }
+         Ok(())
+@@ -300,7 +305,7 @@
+             if let Some(d)=self.direct.as_mut(){
+                 let (local,ready)=d.service(Instant::now()).map_err(|_|BAD_STAGE)?;
+                 progressed|=ready||!local.is_empty();
+-                self.output(ClientOutput{local,tunnel:Vec::new()});
++                self.output(ClientOutput{local,..ClientOutput::default()});
+             }
+         }
+         progressed|=self.flush_local(send,wake)?;
+@@ -497,6 +502,55 @@
+         assert_eq!(owner.parse_errors,0);
+     }
+     #[test]
++    fn w1q_down_ack_ordinary_owner_exact_slot_and_prefix(){
++        use crate::v4_rust_tcp::{client_owner::windows_readiness_test::{encode,Packet,Tuple,Conn,ConnConfig,IpEcn},route4};
++        use route4::ack;
++        const MTU:u16=1389;
++        let tuple=Tuple{src:W1Q_POSTAUTH_SRC,dst:W1Q_POSTAUTH_DST};
++        let (mut owner,mut rx)=NormalTcp::new(MTU,7).unwrap();
++        let (send,read)=return_channel();
++        let wake=WakeEvent::new_auto().unwrap();
++        let ip=|t,seg|encode(t,seg,IpEcn::NOT_ECT,MTU).unwrap();
++        let conn=|t:Tuple|Conn::new(ConnConfig{
++            local_port:t.src.port(),remote_port:t.dst.port(),mss:1200,pacing:false,nodelay:true,..Default::default()
++        });
++        let mut app=conn(tuple);
++        let mut peer=conn(tuple.reverse());
++        assert!(owner.local(&ip(tuple,app.connect().remove(0))));
++        assert!(owner.pump(&send,&wake).unwrap());
++        while let Ok(wire)=read.try_recv(){
++            let p=Packet::parse(&wire).unwrap().unwrap();
++            for ack in app.handle_segment(&p.segment){assert!(owner.local(&ip(tuple,ack)));}
++        }
++        read.finish_turn().unwrap();
++        let syn=Packet::parse(&owner.pop_tunnel().unwrap()).unwrap().unwrap();
++        for reply in peer.accept_syn(&syn.segment){assert!(rx.capture_middle(&ip(tuple.reverse(),reply)));}
++        rx.publish_to(&wake,None).unwrap();
++        assert!(owner.pump(&send,&wake).unwrap());
++        while let Some(wire)=owner.pop_tunnel(){peer.handle_segment(&Packet::parse(&wire).unwrap().unwrap().segment);}
++        assert!(app.is_established()&&peer.is_established());
++        ack::test_begin(7); // Only established ordinary DATA, after the handshake.
++        let (accepted,segs)=peer.write(&[4;4800]);
++        assert_eq!(accepted,4800);assert!(segs.len()>=3);
++        for seg in segs{assert!(rx.capture_middle(&ip(tuple.reverse(),seg)));}
++        rx.publish_to(&wake,None).unwrap();
++        assert!(owner.pump(&send,&wake).unwrap());
++        let mut marked=None;
++        while let Some((ip,mark))=owner.pop_down_ack_tunnel(){
++            if let Some(t)=mark{assert!(marked.is_none());marked=Some((ip,t));}
++        }
++        let (ip,t)=marked.expect("real ordinary business ACK did not retain its owned seat");
++        ack::test_marks(&ip); // End observing new packets; the existing ticket stays usable.
++        let seat=ack::Seat::source(t,&ip,1,41,17,7,true).unwrap();
++        let enter=route4::stamp();
++        seat.settle(2,41,2,wbd_platform::TxBatchOutcome::copied_all(2),enter,route4::stamp());
++        let b=ack::test_bytes();
++        assert_eq!(&b[..12],b"R4K1\x01\x02\x00\x00\x01\x00\x00\x00");
++        assert_eq!(b.len(),172);
++        let get=|n:usize|u64::from_le_bytes(b[12+8*n..20+8*n].try_into().unwrap());
++        assert_eq!((get(0),get(1),get(2),get(3),get(9),get(10)),(7,0,0,7,41,17));
++    }
++    #[test]
+     fn w1q_shared_inbox_readiness_rejects_stale_head(){
+         use crate::v4_rust_tcp::client_owner::windows_readiness_test::{encode as ipv4_encode,Packet,Tuple,Conn,ConnConfig,IpEcn};
+         const MTU:u16=1389;

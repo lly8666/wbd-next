@@ -193,6 +193,10 @@ HELD_HEAD=os.environ.get("WBD_W3_HELD_HEAD96")=="1"
 HELD_MULTI=os.environ.get("WBD_W3_HELD_HEAD180")=="1"
 HELD300=os.environ.get("WBD_W3_HELD_HEAD300")=="1"
 DOWN_APP_GAP=os.environ.get("WBD_W3_DOWN_APP_GAP")=="1"
+DOWN_ACK_MODE=os.environ.get("WBD_W3_DOWN_ACK_MODE","")
+DOWN_ACK_CAL=DOWN_ACK_MODE=="calibration"
+assert DOWN_ACK_MODE in ("","below","calibration")
+assert not DOWN_ACK_MODE or (HELD300 and DOWN_APP_GAP==(DOWN_ACK_MODE=="below"))
 assert not DOWN_APP_GAP or HELD300
 assert not HELD_MULTI or HELD_HEAD
 assert not HELD300 or (HELD_MULTI and HELD_HEAD)
@@ -206,7 +210,7 @@ if WITNESS_LONG:
     WITNESS_OFFSET=(38,28,54)[WITNESS_SLOT-1] if WITNESS_POST else 40 if WITNESS_RETIRE_TWO else (40,60,80,105,130)[WITNESS_SLOT-1]
     WITNESS_TOKEN=f'{os.environ["GITHUB_RUN_ID"]}:{WITNESS_SLOT}'
     os.environ["WBD_W3_WITNESS_OFFSET"]=str(WITNESS_OFFSET)
-ROUTE4_PACER="held300" if HELD300 else "held180" if HELD_MULTI else "held96" if HELD_HEAD else "witness96" if WITNESS_POST else "witness70" if WITNESS_AFLOAD else "witness52" if WITNESS_TAIL else "witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
+ROUTE4_PACER=False if DOWN_ACK_CAL else "held300" if HELD300 else "held180" if HELD_MULTI else "held96" if HELD_HEAD else "witness96" if WITNESS_POST else "witness70" if WITNESS_AFLOAD else "witness52" if WITNESS_TAIL else "witness180" if WITNESS_LONG else "witness80" if WITNESS80 else GE0_ROUTE4_PRESSURE
 ROUTE4_CLIENT,ROUTE4_ORIGIN=("10.66.0.2",54393),("192.0.2.2",5402)
 SHORT_GE0=GE0_LEAF_CALIBRATION or GE0_ROUTE_TAPS
 UP100_TCP300=os.environ.get("WBD_W3_UP100_TCP300")=="1"
@@ -218,8 +222,8 @@ if DOWN_HEAD_TCP300:
     from m0_down_head_fixture import app_locator,wall_anchor as down_wall_anchor,trace_report as down_head_report
     DOWN_CLIENT,DOWN_ORIGIN=app_locator(DOWN_HEAD_PORT)
 UP100_MBPS=100
-CALIBRATION_SECONDS=300 if HELD300 else 180 if HELD_MULTI else 96 if HELD_HEAD or WITNESS_POST else 70 if WITNESS_AFLOAD else 52 if WITNESS_TAIL else 180 if WITNESS_LONG else 18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
-CALIBRATION_MBPS=80 if WITNESS80 else 100 if GE0_ROUTE4_PRESSURE else 2
+CALIBRATION_SECONDS=12 if DOWN_ACK_CAL else 300 if HELD300 else 180 if HELD_MULTI else 96 if HELD_HEAD or WITNESS_POST else 70 if WITNESS_AFLOAD else 52 if WITNESS_TAIL else 180 if WITNESS_LONG else 18 if WITNESS80 else 12 if GE0_ROUTE4_PRESSURE else 10
+CALIBRATION_MBPS=2 if DOWN_ACK_CAL else 80 if WITNESS80 else 100 if GE0_ROUTE4_PRESSURE else 2
 W1Q_FEEDBACK_AB=os.environ.get("WBD_W3_W1Q_FEEDBACK_AB")=="1"
 W1Q_FEEDBACK_REVERSE=W1Q_FEEDBACK_AB and os.environ.get("WBD_W3_W1Q_FEEDBACK_REVERSE")=="1"
 if INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD:
@@ -502,6 +506,8 @@ def guest():
         os.environ["WBD_M0_ROUTE4_FIXED"]="1"
         os.environ["WBD_M0_ROUTE4_BIN"]=str(private/"linux.bin")
         os.environ["WBD_M0_ROUTE4_RTO_SPARSE"]="1"
+        if DOWN_ACK_MODE:
+            os.environ["WBD_M0_ROUTE4_ACK_RX"]="calibration" if DOWN_ACK_CAL else "1"
     elif GE0_ROUTE4:
         os.environ["WBD_M0_ROUTE4_HOST"]=os.environ["WBD_W3_HOST"]
         os.environ["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
@@ -1458,9 +1464,13 @@ def windows():
         assert ROUTED_NORMAL_TCP300 and ROUTED_NORMAL_TCP300_GE0 and MODE=="normal" and SAT_DIRECTION=="up"
         assert not (INNER_HEAD_UP or INNER_STALL or W1Q_FEEDBACK_AB or PAIR or ROTATION_STRESS)
     if HELD_HEAD:
-        assert GE0_ROUTE4 and GE0_ROUTE_TAPS and GE0_ROUTE4_PRESSURE and GE0_ROUTE4_FIXED and WITNESS80
-        assert MODE=="fixed" and ROUTED_L4 and ROUTED_NORMAL_TCP300 and not ROUTED_NORMAL_TCP300_GE0
-        assert WEAK_MATRIX and INTERNET_DAMAGE and WEAK_LOSS==WEAK_JITTER==20
+        assert GE0_ROUTE4 and GE0_ROUTE_TAPS and GE0_ROUTE4_PRESSURE and GE0_ROUTE4_FIXED
+        assert MODE=="fixed" and ROUTED_L4 and ROUTED_NORMAL_TCP300
+        if DOWN_ACK_CAL:
+            assert not (WITNESS80 or WEAK_MATRIX) and ROUTED_NORMAL_TCP300_GE0 and WEAK_LOSS==0
+        else:
+            assert WITNESS80 and not ROUTED_NORMAL_TCP300_GE0
+            assert WEAK_MATRIX and INTERNET_DAMAGE and WEAK_LOSS==WEAK_JITTER==20
         assert SAT_DIRECTION=="down" and STATIC and TARGET and not (PAIR or ROTATION_STRESS or WITNESS_LONG)
     if GE0_LEAF_CALIBRATION:assert GE0_JITTER_CONTROL
     if GE0_ROUTE4:assert GE0_ROUTE_TAPS
@@ -1622,6 +1632,7 @@ def windows():
         "WBD_W3_HELD_HEAD96="+("1" if HELD_HEAD else "0"),
         "WBD_W3_HELD_HEAD180="+("1" if HELD_MULTI else "0"),
         "WBD_W3_HELD_HEAD300="+("1" if HELD300 else "0"),
+        *(["WBD_W3_DOWN_APP_GAP="+("1" if DOWN_APP_GAP else "0"),"WBD_W3_DOWN_ACK_MODE="+DOWN_ACK_MODE] if DOWN_ACK_MODE else []),
         "WBD_W3_HELD_HEAD_ROOT="+(h.wpath(private) if HELD_HEAD else ""),
         "WBD_W3_UP_PROBE_ROOT="+(h.wpath(private) if UP_PROBE300 else ""),
         "WBD_W3_UP_PROBE300="+("1" if UP_PROBE300 else "0"),
@@ -1707,11 +1718,18 @@ def windows():
                         for key in ("WBD_M0_ROUTE4_HOST","WBD_M0_ROUTE4_BIN","WBD_M0_ROUTE4_WINDOW",
                                     "WBD_M0_ROUTE4_WINDOW_ID","WBD_M0_ROUTE4_WITNESS80"):
                             env.pop(key,None)
-                        env["WBD_M0_ROUTE4_POST_HEAD_ONLY"]="1"
-                        env.pop("WBD_M0_ROUTE4_POST_HEAD_MULTI",None)
-                        if HELD_MULTI:env["WBD_M0_ROUTE4_POST_HEAD_MULTI"]="1"
-                        env["WBD_M0_ROUTE4_POST_BIN"]=str(private/"win.bin")
+                        if not DOWN_ACK_CAL:
+                            env["WBD_M0_ROUTE4_POST_HEAD_ONLY"]="1"
+                            env.pop("WBD_M0_ROUTE4_POST_HEAD_MULTI",None)
+                            if HELD_MULTI:env["WBD_M0_ROUTE4_POST_HEAD_MULTI"]="1"
+                            env["WBD_M0_ROUTE4_POST_BIN"]=str(private/"win.bin")
+                        else:
+                            for key in ("WBD_M0_ROUTE4_POST_HEAD_ONLY","WBD_M0_ROUTE4_POST_HEAD_MULTI","WBD_M0_ROUTE4_POST_BIN","WBD_M0_DOWN_APP_GAP_EVENT"):
+                                env.pop(key,None)
                         if app_gap_event is not None:env["WBD_M0_DOWN_APP_GAP_EVENT"]=app_gap_event.name
+                        if DOWN_ACK_MODE:
+                            env["WBD_M0_ROUTE4_WIN_ACK_MODE"]="ordinary" if DOWN_ACK_CAL else "below"
+                            env["WBD_M0_ROUTE4_WIN_ACK_BIN"]=str(private/"win.acktx.bin")
                     elif GE0_ROUTE4:
                         env["WBD_M0_ROUTE4_HOST"]=physical
                         env["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
@@ -2041,6 +2059,8 @@ def windows():
                         assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])
                         if DOWN_APP_GAP:
                             assert "WBD_DOWN_APP_WAIT_EVENT_OPEN opened=1" in (d/"client.log").read_text(errors="replace"),"W1Q cold event open not proved; no application flow started"
+                        if DOWN_ACK_CAL:
+                            print(f"WBD_DOWN_ACK_ORDINARY_WINDOW_STARTED seconds={CALIBRATION_SECONDS} target_app_mbps={CALIBRATION_MBPS}",flush=True)
                         row["business"]={"long":long_flow(TUNNEL,local,CALIBRATION_MBPS,"down",1,ROUTE4_CLIENT[1],app_gap_event=app_gap_event)}
                     elif GE0_ROUTE4:
                         if WITNESS80:
@@ -2549,12 +2569,35 @@ def windows():
                                     assert 0<tx["sent"]==rx["received"] and tx["tx_sha256"]==rx["rx_sha256"] and tx["rx_end"]==rx["rx_end"]=="eof"
                                     row["calibration_app_mbps"]=rx["received"]*8/CALIBRATION_SECONDS/1e6
                                     if HELD_HEAD:
-                                        from m0_route4_postauth_fixture import held_report
                                         raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
-                                        row["held96"]=held_report(s,raw,private,row,tx,rx,multi=HELD_MULTI,held300=HELD300,app_gap=DOWN_APP_GAP)
-                                        tag="DOWN_APP_GAP" if DOWN_APP_GAP else "HELD300" if HELD300 else "HELD180" if HELD_MULTI else "HELD96"
-                                        print(f"WBD_{tag}_SAFE_SUMMARY "+json.dumps(row["held96"]),flush=True)
-                                        save(d/(tag.lower()+"-safe.json"),row["held96"])
+                                        if not DOWN_ACK_CAL:
+                                            from m0_route4_postauth_fixture import held_report
+                                            row["held96"]=held_report(s,raw,private,row,tx,rx,multi=HELD_MULTI,held300=HELD300,app_gap=DOWN_APP_GAP)
+                                        if DOWN_ACK_MODE:
+                                            from m0_down_ack_chain import report as ack_report
+                                            row["down_ack_chain"]=ack_report(private,DOWN_ACK_MODE,s,raw)
+                                            if DOWN_ACK_CAL:
+                                                assert row["netem_observed_drop_pct"]=={"eth0":0.0,"l4router0":0.0}
+                                                assert all(q["packets"]>0 and q["drops"]==0 for q in row["netem_delta"].values())
+                                                for name in ("netem_before","long_qdisc_stable_before_tcp","netem_after"):
+                                                    observed=row[name]["qdiscs"]
+                                                    assert set(observed)=={"eth0","l4router0"}
+                                                    assert all(q["options"]["delay"]=={"delay":.2,"jitter":.02,"correlation":.5}
+                                                        and not any(k.startswith("loss") for k in q["options"]) for q in observed.values())
+                                                assert row["l4_before_load"] and row["peer_drain"]["receipt_present"]
+                                                assert row["stop"] and row["server"]["stop"] and row["route_cleanup"] and all(x.get("absent") for x in row["route_cleanup"])
+                                                row["down_ack_chain"].update(actual_egress_drop_pct=row["netem_observed_drop_pct"],
+                                                    duration_s=CALIBRATION_SECONDS,application_received_bytes=rx["received"],
+                                                    application_receive_sha256=rx["rx_sha256"],peer_eof_hash_and_stop_exact=True,
+                                                    configured_app_target_mbps=CALIBRATION_MBPS,actual_app_rx_mbps=row["calibration_app_mbps"])
+                                            else:row["down_ack_chain"]["application_gap"]=row["held96"]
+                                            print("WBD_DOWN_ACK_CHAIN_SAFE_SUMMARY "+json.dumps(row["down_ack_chain"]),flush=True)
+                                            save(d/"down_ack_chain-safe.json",row["down_ack_chain"])
+                                            if DOWN_ACK_CAL:assert row["down_ack_chain"]["classification"]=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA","ACK_GATE_NO_EXACT_ADVANCE"
+                                        else:
+                                            tag="DOWN_APP_GAP" if DOWN_APP_GAP else "HELD300" if HELD300 else "HELD180" if HELD_MULTI else "HELD96"
+                                            print(f"WBD_{tag}_SAFE_SUMMARY "+json.dumps(row["held96"]),flush=True)
+                                            save(d/(tag.lower()+"-safe.json"),row["held96"])
                                     elif WITNESS80:
                                         from m0_route4_fixture import witness80_report
                                         assert not row.get("witness_plan_error"),row.get("witness_plan_error")
@@ -2709,7 +2752,9 @@ def windows():
     return 0 if len(rows)==len(order) and all(x["status"]==accepted_status and
         (not GE0_ROUTE4_PRESSURE or not x.get("validation_error")) and
         (not STOCK80_TCP300 or ("normal_tcp300" in x and not any(k.endswith("error") for k in x))) and
-        (not HELD_HEAD or x.get("held96",{}).get("status")=="DIAGNOSTIC_ONLY") and
+        (not HELD_HEAD or DOWN_ACK_CAL or x.get("held96",{}).get("status")=="DIAGNOSTIC_ONLY") and
+        (not DOWN_ACK_MODE or (not any(k.endswith("error") for k in x) and
+          x.get("down_ack_chain",{}).get("status")=="DIAGNOSTIC_ONLY")) and
         (not UP_PROBE300 or ("normal_tcp300" in x and not any(k.endswith("error") for k in x) and
             x.get("up_probe300",{}).get("status")=="DIAGNOSTIC_ONLY" and not x["up_probe300"]["classification"].startswith("COVERAGE_INCOMPLETE"))) and
         (not ROUTED_L4_UDP_DOWN_PERF or x.get("udp_tx_perf",{}).get("status")=="RECORDED") for x in rows) else 2
