@@ -37,8 +37,57 @@ def scope_groups(private):
         need(len(parts)==10 and all(p.isdecimal() for p in parts[:-1]),"ORIGINAL_SCOPE_METADATA")
         scopes.append((*map(int,parts[:-1]),parts[-1]))
     return _qualify_multi_scopes(scopes,wire)
+def report_cover_advance(private,mode,wlog,llog):
+    """A real ordinary advancing range, not a claim of recovering a weak-link gap."""
+    from m0_down_ack_chain import COPY
+    need(mode=="calibration","COVER_CAL_MODE")
+    data,_=original(private/"linux.origin.bin",1)
+    scopes=scope_groups(private)
+    w=read_bounds(private/"win.acktx.bin",1,4,1)
+    lr=read_bounds(private/"linux.ackrx.bin",2,2,16)
+    paths=re.findall(r"^WBD_ROUTE4_WIN_ACK_STOP mode=4 generated=0 submitted=(\d+) copied=(\d+) uncertain=0 not_sent=0 written=1 row_width=160\r?$",wlog,re.M)
+    heard=re.findall(r"^WBD_ROUTE4_ACK_RX_STOP mode=2 scopes=0 auth=(\d+) output_ok=1\r?$",llog,re.M)
+    need(paths==[(str(len(w)),str(len(w)))] and heard==[str(len(lr))],"COVER_CAL_REAL_STOP")
+    need(bool(re.search(r"^WBD_M0_ORIGINAL_DATA_STOP mode=1 records=[1-8] unretained=\d+ written=1\r?$",llog,re.M))
+         and bool(re.search(r"^WBD_ROUTE4_POST_STORE rows=\d+ cap=24 overflow=0 invalid=0 written=1 row_width=48\r?$",wlog,re.M)),
+         "COVER_CAL_FORWARD_REAL_STOP")
+    print(f"WBD_M0_COVER_CAL_SAFE_COHORT actual_win_copy={len(w)} origin={len(data)} win_scopes={len(scopes)} linux_ack_candidates={len(lr)}",flush=True)
+    need(len(w)==1,"COVER_WIN_NO_ACTUAL_PASSIVE_SUBMIT")
+    bits,ordinal,data_pn,owner,flow,packed,adv_at,enter,leave,pn,entry,key=w[0]
+    pre,post=packed>>32,packed&MASK
+    need(bits==COPY&~1 and 0<ordinal<=len(scopes) and data_pn and owner and flow and pn and entry and
+         0<adv_at<=enter<=leave and 0<((post-pre)&MASK)<H and at_least(ack(key),post),"COVER_WIN_EXACT_COPY")
+    head,groups=scopes[ordinal-1]
+    need(head[:3]==(owner,flow,pre) and head[-1]=="owner_advanced","COVER_WIN_SAME_OWNER_SCOPE")
+    exact=[]
+    for stages in groups.values():
+        a=stages[0]
+        if len(stages)!=4 or a[10]!=data_pn or a[4]!=421:continue
+        hit,_n=_held_join(data,stages,head)
+        if hit!="EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED" or _n!=1:continue
+        own=stages[3]
+        end=(a[5]+a[4])&MASK
+        if own[9]<=adv_at<=own[11] and own[10]>>32==post and 0<((end-pre)&MASK)<H and at_least(post,end):
+            exact.append(end)
+    need(len(exact)==1,"COVER_SAME_REAL_DATA_RANGE_ADVANCE")
+    end=exact[0]
+    orig=next(r for r in data if r[1]==data_pn)
+    matched=[x for x in lr if validate_linux(x,2)==(pn,key) and x[1]==orig[10]]
+    need(len(matched)==1,"COVER_REVERSE_SAME_PN_FULL_ACK")
+    x=matched[0]
+    need(disposition(x,2)=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" and 0<((end-(x[9]>>32))&MASK)<H and
+         at_least(x[10],end),"COVER_LINUX_REAL_UNA_ADVANCE")
+    result=dict(status="DIAGNOSTIC_ONLY",classification="EXACT_CAL_ORIGINAL_DATA_ACK_OWNER_ADVANCED",
+        covering_ack_mode="ACTUAL_FIXED6_WINXDP_PREFIX_AFTER_SAME_OWNER_ADVANCE",
+        same_data_original_copy=1,win_owner_frontier_advanced=1,win_covering_ack_copy=1,
+        linux_same_ack_advanced_una=1,genuine_normal_data_control=True,weak_link_stall_reproduced=False,
+        cross_endpoint_clock="NOT_USED")
+    print("WBD_M0_COVER_PASS ordinary_owned_range=1 win_actual_cover_ack=1 linux_exact_una_advance=1 weak_stall_reproduction=0",flush=True)
+    return result
+
 def report(private,mode,wlog,llog,ordinary_submit=False):
     import json,os
+    if os.environ.get("WBD_ORIGINAL_CAL_COVER_ACK")=="1":return report_cover_advance(private,mode,wlog,llog)
     from collections import Counter
     from m0_down_ack_chain import DIRECT,INBOX,OWNER,classify_ordinary_submit
     need(mode=="calibration" and ordinary_submit,"ORIGINAL_POSITIVE_MODE")

@@ -36,6 +36,9 @@ one('                                            if DOWN_ACK_CAL:assert row["dow
 one('          x.get("down_ack_chain",{}).get("status")=="DIAGNOSTIC_ONLY")) and\n',
     '          x.get("down_ack_chain",{}).get("status")=="DIAGNOSTIC_ONLY")) and\n'
     '        (not ORIGINAL_CAL or x.get("down_ack_chain",{}).get("classification")=="EXACT_CAL_ORIGINAL_DATA_ACK_OWNER_ADVANCED") and\n')
+one('                            env["WBD_M0_ROUTE4_WIN_ACK_BIN"]=str(private/"win.acktx.bin")\n',
+    '                            env["WBD_M0_ROUTE4_WIN_ACK_BIN"]=str(private/"win.acktx.bin")\n'
+    '                            if ORIGINAL_CAL and os.environ.get("WBD_ORIGINAL_CAL_COVER_ACK")=="1":env["WBD_M0_ROUTE4_WIN_ACK_MODE"]="covering-submit"\n')
 ast.parse(s)
 p.write_bytes(s.encode("utf-8"))
 print("WBD_ORIGINAL_CAL_FIXTURE_REPLAY_PASS")
