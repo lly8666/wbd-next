@@ -1,0 +1,61 @@
+name: M0 Linux native reusable same-head DATA observer
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-original-data-rolling-linux.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  linux-ack-native:
+    if: ${{ contains(github.event.head_commit.message, '[m0-original-data-rolling-linux]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WBD_M0_ORIGINAL_ROLLING_BUILD: '1'
+      WBD_M0_ORIGINAL_CANDIDATE: '1'
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Bind only the exact frozen Linux DOWN ACK overlay
+        run: python3 tools/m0_original_data_diag_prepare.py linux
+      - name: Build the exact Linux DOWN ACK release on the original native glibc profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$WBD_DOWN_ACK_SOURCE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          bash tools/m0_plan029_linux_dual_native_build.sh >dual-tcp-build.log 2>&1 || { tail -n 240 dual-tcp-build.log; exit 2; }
+          tail -n 45 dual-tcp-build.log
+      - name: Run the exact native Linux actual source and owned channel/owner gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$WBD_DOWN_ACK_SOURCE"
+          features=m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record,native_fec_acceleration
+          export WBD_ISAL_PREFIX="$RUNNER_TEMP/wbd-isal-plan029-$(uname -m)"
+          export WBD_ISAL_SOURCE_SHA=c387163fcbca62701d646149564c550c78a4f985
+          test -s "$WBD_ISAL_PREFIX/lib/libisal.a"
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          for gate in v4_rust_tcp::route4::ack_rx::route4_linux_reverse_ack_exact_owned_inbox \
+                      v4_rust_tcp::route4::ack_rx_owned_tests::route4_linux_reverse_ack_normalized_key_and_serial_coverage \
+                      v4_rust_tcp::pktkit::vtcp::conn::tests::route4_linux_reverse_ack_actual_conn_frontier; do
+            cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" "$gate" -- --exact --test-threads=1 2>&1 | tee "$RUNNER_TEMP/m0-down-ack-linux-native.log"
+            grep -F "test $gate ... ok" "$RUNNER_TEMP/m0-down-ack-linux-native.log"
+            grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/m0-down-ack-linux-native.log"
+            echo "WBD_DOWN_ACK_NATIVE_GATE os=linux test=$gate source=$WBD_DOWN_ACK_SOURCE passed=1"
+          done
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" native_retry_ -- --test-threads=1 > "$RUNNER_TEMP/m0-original-candidate-linux.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/m0-original-candidate-linux.log"; exit 2; }
+          grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/m0-original-candidate-linux.log"
+          cp "$RUNNER_TEMP/down-ack-source.json" linux-plan029-public-bundle/
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: m0-down-ack-linux-native-package, path: bundle.tar, if-no-files-found: error, retention-days: 1}
+
+

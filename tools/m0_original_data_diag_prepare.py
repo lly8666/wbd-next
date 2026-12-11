@@ -171,7 +171,8 @@ def layer_candidate(raw):
 def prepare():
     assert ROLE in {"windows","linux"} and os.environ["GITHUB_ACTIONS"]=="true"
     assert git("rev-parse","HEAD").decode().strip()==FIXTURE
-    raw=get(ORIGINAL) if ROLE=="linux" else None
+    rolling=os.environ.get("WBD_M0_ORIGINAL_ROLLING_BUILD")=="1"
+    raw=get("tools/m0_original_data_roll.rs" if rolling else ORIGINAL) if ROLE=="linux" else None
     candidate=os.environ.get("WBD_M0_ORIGINAL_CANDIDATE")=="1"
     retx=get("tools/m0_native_retx_v1.patch") if candidate else None
     ack.prepare(ROLE)
@@ -275,6 +276,16 @@ def prepare():
              "                        crate::v4_rust_tcp::route4::origin::copy(generation,&r.header,r.len,ts,pn.0,begin,end);\n"
              "                    }\n                }\n            }\n        }\n        if let Some(times)=sparse_submit{\n")
         ])
+        if rolling:
+            edit(conn,[("origin::fresh(self.origin_diag_flow,&wire);",
+                        "origin::fresh(self.origin_diag_flow,&wire,self.send_buf.as_ref().unwrap().una());")])
+            edit(emb,[("""                let _=r.settle_sparse(generation,ready_records,copied,
+                    fec_scope&&server_side&&raw.route4_xsk_bound(),times);""",
+                       """                let exact=r.settle_sparse(generation,ready_records,copied,
+                    fec_scope&&server_side&&raw.route4_xsk_bound(),times);
+                if let (Some(pn),Some(ts))=(exact,r.route4_ts){
+                    crate::v4_rust_tcp::route4::origin::retry_copy(generation,&r.header,r.len,ts,pn,times.1);
+                }""")])
         scope={path,orig,conn,score,emb}
     scope|=retx_paths
     git("add","--",*sorted(scope))
