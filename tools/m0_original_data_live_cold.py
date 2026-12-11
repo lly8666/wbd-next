@@ -6,7 +6,9 @@ from m0_original_data_diag_cold import small,MASK,H
 
 FAILURE_STAGES=frozenset(("REVERSE_STOP","WIN_REAL_EVENT","WIN_OWNED_STOP","WIN_ROW_TOTAL","WIN_UNSCOPED","WIN_EPISODE_LAYOUT","WIN_EPISODE_BOUNDARY","WIN_CHANGED_OWNER","WIN_AMBIGUOUS_SCOPE_PN","WIN_TRAILING_SCOPE","LINUX_ROLLING_LEDGER","LINUX_EPISODE_COUNT","LINUX_ROLLING_STOP","LINUX_EPISODE_FIELDS","LINUX_OWNER_ADVANCE","LINUX_ORIGINAL_RANGE","LINUX_ORIGINAL_ABSENCE","LINUX_EMPTY_RETRY","LINUX_SAME_HEAD_RETRY","WIN_APP_EVENT_COUNT","WIN_APP_LOCAL_EVENT","WIN_APPLICATION_SCOPES",
     "LINUX_LEDGER_DECODE","WIN_PULSE_DECODE","WIN_SCOPE_DECODE","WIN_COVER_STOP",
-    "LINUX_ACK_STOP","LINUX_ACK_ROW","WIN_COVER_ROW","REVERSE_LEDGER_DECODE","UNKNOWN_STAGE"))
+    "LINUX_ACK_STOP","LINUX_ACK_ROW","WIN_COVER_ROW","REVERSE_LEDGER_DECODE","UNKNOWN_STAGE",
+    "WIN_COVER_LEDGER_MISSING","WIN_COVER_LEDGER_FORMAT","WIN_COVER_LEDGER_UNREADABLE",
+    "LINUX_ACK_LEDGER_MISSING","LINUX_ACK_LEDGER_FORMAT","LINUX_ACK_LEDGER_UNREADABLE"))
 
 class PrivateStageError(ValueError):
     pass
@@ -43,11 +45,17 @@ def matching_ack(private,wlog,llog,scope,r4):
         return disposition(matched[0],1)
     except (ValueError,AssertionError,KeyError,OSError):return "NOT_MEASURED"
 
+def cover_rows(private,name,role,mode,cap,stage):
+    try:return read_bounds(private/name,role,mode,cap)
+    except (FileNotFoundError,KeyError):check(False,stage+"_MISSING")
+    except ValueError:check(False,stage+"_FORMAT")
+    except OSError:check(False,stage+"_UNREADABLE")
+
 def cover_witness(private,wlog,llog,rolling=False):
     """Read bounded true COPY evidence; a missing/enclosed row is not loss."""
     win_mode,linux_mode=(5,3) if rolling else (4,1)
-    win=read_bounds(private/"win.acktx.bin",1,win_mode,3 if rolling else 1)
-    linux=read_bounds(private/"linux.ackrx.bin",2,linux_mode,6)
+    win=cover_rows(private,"win.acktx.bin",1,win_mode,3 if rolling else 1,"WIN_COVER_LEDGER")
+    linux=cover_rows(private,"linux.ackrx.bin",2,linux_mode,6,"LINUX_ACK_LEDGER")
     wm=re.findall(rf"^WBD_ROUTE4_WIN_ACK_STOP mode={win_mode} generated=0 submitted=(\d+) copied=(\d+) uncertain=0 not_sent=0 written=1 row_width=160\r?$",wlog,re.M)
     lm=re.findall(rf"^WBD_ROUTE4_ACK_RX_STOP mode={linux_mode} scopes=(\d+) auth=(\d+) output_ok=1\r?$",llog,re.M)
     check(wm==[(str(len(win)),str(len(win)))],"WIN_COVER_STOP")
@@ -227,8 +235,10 @@ def cold_report(private,wlog,llog,rx,row,covering=False):
                     result["covering_reverse_ack"]="NOT_MEASURED"
                     if kind=="SAME_HEAD_REAL_RTO_COPY" and result.get("owner") is not None:
                         if covering and result["windows_scope"]=="covers_receive_frontier":
-                            result["covering_reverse_ack"]=matching_cover(win_ack.get(scope[0]),linux_ack,scope,why,key,gen,owner_row,
-                                                                         anchors.get(j,()) if rolling_covering else ())
+                            result["covering_reverse_ack"]=(
+                                matching_cover(win_ack.get(scope[0]),linux_ack,scope,why,key,gen,owner_row,
+                                               anchors.get(j,()) if rolling_covering else ())
+                                if reverse["status"]=="BOUNDED_WINDOWS_VERIFIED" else "NOT_MEASURED_REVERSE_LEDGER_UNVERIFIED")
                             proofs+=result["covering_reverse_ack"] in (
                                 "EXACT_WINDOWS_COVER_COPY_AND_LINUX_SAME_ACK_ADVANCED_UNA",
                                 "EXACT_WINDOWS_COVER_COPY_AND_LINUX_SAME_ACK_ADVANCED_UNA_SAME_HEAD_OTHER_ANCHOR")
@@ -322,6 +332,12 @@ def selftest():
     good=cold_report(MemoryLedger(),wlog.replace("mode=4","mode=5"),llog.replace("mode=1","mode=3"),rx,row,covering=2)
     assert good["same_rto_copy_cover_ack_owner_advance_joins"]==1
     assert good["covering_reverse_scope"]["window_selection"]=="SAME_HEAD_LATE_TRUE_COPY"
+    # Model the exact guest selector mismatch: an otherwise valid prior-mode
+    # ledger cannot be called an empty/negative Windows observation.
+    content["linux.ackrx.bin"]=b"R4K1\2\1\0\0"+pack("<I",1)+ROW.pack(*earlier)
+    mismatch=cold_report(MemoryLedger(),wlog.replace("mode=4","mode=5"),llog,rx,row,covering=2)
+    assert mismatch["covering_reverse_scope"]["failure_stage"]=="LINUX_ACK_LEDGER_FORMAT"
+    assert mismatch["decisions"][0]["same_range_windows_observations"][0]["covering_reverse_ack"]=="NOT_MEASURED_REVERSE_LEDGER_UNVERIFIED"
     print("M0_ROLLING_COLD_ANONYMOUS_STAGE_PASS")
     print("M0_ROLLING_COLD_COVER_NATIVE_ACK_OWNER_EXACT_AND_NEGATIVE_PASS")
 

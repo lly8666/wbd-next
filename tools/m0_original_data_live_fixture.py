@@ -39,6 +39,7 @@ rw('    def path_cmd(action,*args):\n',
 rw('        "WBD_W3_HELD_HEAD_ROOT="+(h.wpath(private) if HELD_HEAD else ""),\n',
    '        "WBD_W3_HELD_HEAD_ROOT="+(h.wpath(private) if HELD_HEAD else ""),\n'
    '        "WBD_W3_RETRY_ORIGINAL_DIAG="+str(int(RETRY_ORIG)),\n'
+   '        "WBD_W3_ORIGINAL_COVER_LIVE="+str(RETRY_ORIG_COVER),\n'
    '        "WBD_W3_ORIGINAL_PRIVATE="+(h.wpath(private) if RETRY_ORIG else ""),\n')
 rw('        if UP_PROBE300:os.environ["WBD_M0_ROUTE4_LINUX_UP_RX"]=str(private/"linux-up")\n        try:result=original_start(i)\n        finally:\n',
    '        if UP_PROBE300:os.environ["WBD_M0_ROUTE4_LINUX_UP_RX"]=str(private/"linux-up")\n'
