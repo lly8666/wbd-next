@@ -6,6 +6,7 @@ H=1<<31
 COPY=7
 AUTH,DIRECT,INBOX,FULL,CLOSED,OWNER,OK,SNAP,COVER,ADV=(1,2,4,8,16,32,64,128,256,512)
 WIN_CAP=1
+WIN_SUBMIT_CAL_CAP=4
 LINUX_BUSINESS_CAP=6
 LINUX_CAL_CAP=16
 
@@ -119,6 +120,41 @@ def classify(win,linux,mode,forward=()):
     label=disposition(other,mode)
     return dict(safe,classification=label,unique_reverse_ack_match=1)
 
+def classify_ordinary_submit(win,linux):
+    """Healthy-only: Win owned object at native submit; no generation-call claim."""
+    need(len(win)<=WIN_SUBMIT_CAL_CAP and len(linux)<=LINUX_CAL_CAP,"ACK_SUBMIT_CAL_BOUNDS")
+    lidx=[validate_linux(l,2) for l in linux]
+    win_pn=set()
+    for w in win:
+        bits,scope,trigger,owner,flow,front,gen,enter,leave,pn,entry,key=w
+        need(bits==(COPY&~1) and scope==trigger==flow==front==gen==0,"ACK_SUBMIT_CAL_MODE_OR_STAGE")
+        need(owner>0 and pn>0 and entry>0 and 0<enter<=leave and pn not in win_pn,"ACK_SUBMIT_CAL_NATIVE_ID")
+        win_pn.add(pn)
+    pairs=[(w,l) for w in win for l,k in zip(linux,lidx) if k[0]==w[9]]
+    counts={pn:sum(w[9]==pn for w,_ in pairs) for pn in win_pn}
+    same=[(w,l) for w,l in pairs if counts[w[9]]==1 and w[-1]==l[-1]]
+    stages=[disposition(l,2) for _,l in same]
+    advanced=sum(label=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" for label in stages)
+    if advanced:label="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA"
+    elif same:
+        label="EXACT_CAL_NO_OWNER_ADVANCE_IN_MATCHED_ACKS"
+    elif pairs:label="INCONCLUSIVE_ACK_HEADER_OR_MULTIPLICITY"
+    elif win:label="INCONCLUSIVE_NO_UNIQUE_REVERSE_ACK_PN"
+    else:label="INCONCLUSIVE_NO_WIN_ACK_ROW"
+    tally={k:stages.count(k) for k in sorted(set(stages))}
+    return {"status":"DIAGNOSTIC_ONLY","mode":"GE0_ORDINARY_OWNED_SUBMIT_POSITIVE_GATE",
+        "classification":label,"ordinary_witness_scope":"WINDOWS_OWNED_TX_AT_NATIVE_SUBMIT_ONLY",
+        "win_specific_rx_generation_relation":"NOT_MEASURED","windows_rows":len(win),"linux_rows":len(linux),
+        "actual_win_ack_copy":bool(win),"unique_reverse_ack_match":len(same),
+        "ordinary_calibration_counts":{"windows_candidate_cap":WIN_SUBMIT_CAL_CAP,
+            "linux_candidate_cap":LINUX_CAL_CAP,"linux_candidates_recorded":len(linux),
+            "linux_candidates_auth_direct":sum(row[0]&DIRECT!=0 for row in linux),
+            "linux_candidates_inbox_accepted":sum(row[0]&INBOX!=0 for row in linux),
+            "linux_candidates_owner_advanced":sum(disposition(row,2)=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" for row in linux),
+            "same_ack_pn":sum(n==1 for n in counts.values()),"same_pn_and_header":len(same),
+            "same_pn_header_and_owner_advance":advanced,"exact_match_stage_counts":tally},
+         "first_original":"NOT_ATTRIBUTED","absence":"NOT_EVIDENCE_OF_LOSS","cross_endpoint_clock":"NOT_USED"}
+
 def forward_rto_pns(private):
     from m0_route4_postauth_fixture import HELD_MULTI_WIN,HELD_LINUX,_bounded_rows
     wins=_bounded_rows(private/"win.bin",b"R4A2",HELD_MULTI_WIN,8)
@@ -131,8 +167,10 @@ def forward_rto_pns(private):
     ok=[r for r in linux if r[9] and (r[1],r[5],r[8],r[6],r[7])==key]
     return (f[10],) if len(ok)==1 else ()
 
-def report(private,mode,wlog,llog):
+def report(private,mode,wlog,llog,ordinary_submit=False):
     n=2 if mode=="calibration" else 1
+    need(not ordinary_submit or n==2,"ACK_SUBMIT_CAL_SCOPE_ONLY")
+    wm=3 if ordinary_submit else n
     wp=private/"win.acktx.bin";lp=private/"linux.ackrx.bin"
     wi,li=wp.is_file(),lp.is_file()
     if not wi or not li:
@@ -140,16 +178,17 @@ def report(private,mode,wlog,llog):
         raise ValueError("ACK_PRIVATE_LEDGER_MISSING_AFTER_STOP "+
             f"win_file={int(wi)} linux_file={int(li)} "+
             f"win_stop={int('WBD_ROUTE4_WIN_ACK_STOP ' in wlog)} linux_stop={int('WBD_ROUTE4_ACK_RX_STOP ' in llog)}")
-    win=read_bounds(wp,1,n,WIN_CAP)
+    win=read_bounds(wp,1,wm,WIN_SUBMIT_CAL_CAP if ordinary_submit else WIN_CAP)
     linux=read_bounds(lp,2,n,LINUX_CAL_CAP if n==2 else LINUX_BUSINESS_CAP)
     wr=re.findall(r"^WBD_ROUTE4_WIN_ACK_STOP mode=(\d+) generated=(\d+) submitted=(\d+) copied=(\d+) uncertain=(\d+) not_sent=(\d+) written=1 row_width=160\r?$",wlog,re.M)
     lr=re.findall(r"^WBD_ROUTE4_ACK_RX_STOP mode=(\d+) scopes=(\d+) auth=(\d+) output_ok=1\r?$",llog,re.M)
     need(len(wr)==len(lr)==1,"ACK_MISSING_OR_UNWRITTEN_STOP")
-    need(tuple(map(int,wr[0]))==(n,len(win),*(sum(bool(x[0]&bit) for x in win) for bit in (2,4,8,16))),
+    need(tuple(map(int,wr[0]))==(wm,0 if ordinary_submit else len(win),*(sum(bool(x[0]&bit) for x in win) for bit in (2,4,8,16))),
          "ACK_WINDOWS_RUNTIME_COUNTS")
     m,scopes,count=map(int,lr[0])
     need(m==n and count==len(linux) and scopes<=(0 if n==2 else 3),"ACK_LINUX_RUNTIME_COUNTS")
-    result=classify(win,linux,n,forward_rto_pns(private) if n==1 else ())
+    result=(classify_ordinary_submit(win,linux) if ordinary_submit else
+            classify(win,linux,n,forward_rto_pns(private) if n==1 else ()))
     result.update(windows_stop_written=True,linux_stop_written=True,linux_rto_windows_armed=scopes)
     return result
 
@@ -170,7 +209,15 @@ def selftest():
         "linux_candidates_inbox_accepted":16,"linux_candidates_owner_advanced":16,
         "same_ack_pn":1,"same_pn_and_header":1,"same_pn_header_and_owner_advance":1}
     assert c([w(cal=True)],cals[:2],2,())=="INCONCLUSIVE_NO_UNIQUE_REVERSE_ACK_PN"
-    assert LINUX_BUSINESS_CAP==6
+    assert LINUX_BUSINESS_CAP==6 and WIN_CAP==1
+    submit=lambda pn:(COPY&~1,0,0,5,0,0,0,20,30,pn,9,k(120))
+    mixed=classify_ordinary_submit([submit(101),submit(700)],[l(pn=101,cal=True,stage=AUTH),cal])
+    assert mixed["classification"]=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA"
+    assert mixed["ordinary_calibration_counts"]["same_pn_header_and_owner_advance"]==1
+    assert mixed["ordinary_calibration_counts"]["exact_match_stage_counts"]=={
+         "EXACT_AUTH_ONLY_NO_PROVED_DIRECT_ORIGINAL":1,"EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA":1}
+    assert classify_ordinary_submit([submit(101)],[l(pn=101,cal=True,stage=AUTH)])["classification"]=="EXACT_CAL_NO_OWNER_ADVANCE_IN_MATCHED_ACKS"
+    assert classify_ordinary_submit([submit(700)],[cal,cal])["classification"]=="INCONCLUSIVE_ACK_HEADER_OR_MULTIPLICITY"
     assert c([w()],[l(pn=701)])=="INCONCLUSIVE_NO_UNIQUE_REVERSE_ACK_PN"
     assert c([w()],[l(a=121)])=="INCONCLUSIVE_SAME_PN_KEY_MISMATCH"
     assert c([w()],[l(retry=902)])=="INCONCLUSIVE_REVERSE_ACK_SCOPED_TO_OTHER_RTO"

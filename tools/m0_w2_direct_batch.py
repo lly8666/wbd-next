@@ -195,6 +195,8 @@ HELD300=os.environ.get("WBD_W3_HELD_HEAD300")=="1"
 DOWN_APP_GAP=os.environ.get("WBD_W3_DOWN_APP_GAP")=="1"
 DOWN_ACK_MODE=os.environ.get("WBD_W3_DOWN_ACK_MODE","")
 DOWN_ACK_CAL=DOWN_ACK_MODE=="calibration"
+DOWN_ACK_SUBMIT_CAL=os.environ.get("WBD_W3_DOWN_ACK_CAL_SUBMIT")=="1"
+assert not DOWN_ACK_SUBMIT_CAL or DOWN_ACK_CAL
 assert DOWN_ACK_MODE in ("","below","calibration")
 assert not DOWN_ACK_MODE or (HELD300 and DOWN_APP_GAP==(DOWN_ACK_MODE=="below"))
 assert not DOWN_APP_GAP or HELD300
@@ -1730,7 +1732,7 @@ def windows():
                                 env.pop(key,None)
                         if app_gap_event is not None:env["WBD_M0_DOWN_APP_GAP_EVENT"]=app_gap_event.name
                         if DOWN_ACK_MODE:
-                            env["WBD_M0_ROUTE4_WIN_ACK_MODE"]="ordinary" if DOWN_ACK_CAL else "below"
+                            env["WBD_M0_ROUTE4_WIN_ACK_MODE"]="ordinary-submit" if DOWN_ACK_SUBMIT_CAL else "ordinary" if DOWN_ACK_CAL else "below"
                             env["WBD_M0_ROUTE4_WIN_ACK_BIN"]=str(private/"win.acktx.bin")
                     elif GE0_ROUTE4:
                         env["WBD_M0_ROUTE4_HOST"]=physical
@@ -2580,7 +2582,7 @@ def windows():
                                             row["held96"]=held_report(s,raw,private,row,tx,rx,multi=HELD_MULTI,held300=HELD300,app_gap=DOWN_APP_GAP)
                                         if DOWN_ACK_MODE:
                                             from m0_down_ack_chain import report as ack_report
-                                            row["down_ack_chain"]=ack_report(private,DOWN_ACK_MODE,s,raw)
+                                            row["down_ack_chain"]=ack_report(private,DOWN_ACK_MODE,s,raw,ordinary_submit=DOWN_ACK_SUBMIT_CAL)
                                             if DOWN_ACK_CAL:
                                                 assert row["netem_observed_drop_pct"]=={"eth0":0.0,"l4router0":0.0}
                                                 assert all(q["packets"]>0 and q["drops"]==0 for q in row["netem_delta"].values())

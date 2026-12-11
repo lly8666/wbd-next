@@ -38,15 +38,13 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src
          if decoder_reject{l.fec_decoder_rejects+=1;}
      }
  }
--pub(crate) fn finish(role:&str){
--    #[cfg(target_os="windows")]
--    if role=="windows"&&post::head_only_requested(){post_stop();return}
 +#[cfg(target_os="windows")]
 +#[path="route4_win_ack.rs"]
 +pub(crate) mod ack;
 +
-+pub(crate) fn finish(role:&str){
-+    #[cfg(target_os="windows")]
+ pub(crate) fn finish(role:&str){
+     #[cfg(target_os="windows")]
+-    if role=="windows"&&post::head_only_requested(){post_stop();return}
 +    if role=="windows"{
 +        ack::stop();
 +        if post::head_only_requested(){post_stop();return}
@@ -100,7 +98,7 @@ diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4_win_ack.rs b/crates/wbd-en
 new file mode 100644
 --- /dev/null
 +++ b/crates/wbd-engine/src/v4_rust_tcp/route4_win_ack.rs
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,215 @@
 +//! CI-only one ACK witness. No packet or schedule is modified.
 +use std::{cell::Cell,collections::VecDeque,io::{self,BufWriter,Write},path::PathBuf,
 +    sync::{Mutex,OnceLock,atomic::{AtomicBool,Ordering::Relaxed}}};
@@ -108,6 +106,8 @@ new file mode 100644
 +
 +pub(crate) const BELOW:u8=1;
 +pub(crate) const ORDINARY:u8=2;
++const ORDINARY_SUBMIT:u8=3;
++const CAL_CAP:usize=4;
 +const GEN:u64=1;
 +const ATTEMPT:u64=2;
 +const COPY:u64=4;
@@ -119,13 +119,15 @@ new file mode 100644
 +static CONFIG:OnceLock<Option<Config>>=OnceLock::new();
 +static ISSUED:AtomicBool=AtomicBool::new(false);
 +static ROW:Mutex<Option<Row>>=Mutex::new(None);
++static CAL_ROWS:Mutex<Vec<Row>>=Mutex::new(Vec::new());
++static CAL_COMPLETE:AtomicBool=AtomicBool::new(false);
 +thread_local!{static OWNER:Cell<u64>=const{Cell::new(0)};}
 +
 +fn config()->Option<&'static Config>{
 +    CONFIG.get_or_init(||{
 +        let path=PathBuf::from(std::env::var_os("WBD_M0_ROUTE4_WIN_ACK_BIN")?);
 +        let mode=match std::env::var("WBD_M0_ROUTE4_WIN_ACK_MODE").as_deref(){
-+            Ok("below")=>BELOW,Ok("ordinary")=>ORDINARY,_=>return None
++            Ok("below")=>BELOW,Ok("ordinary")=>ORDINARY,Ok("ordinary-submit")=>ORDINARY_SUBMIT,_=>return None
 +        };
 +        Some(Config{path,mode})
 +    }).as_ref()
@@ -138,7 +140,12 @@ new file mode 100644
 +    if owner()==0||ISSUED.load(Relaxed){return None}
 +    #[cfg(test)]
 +    if TEST_ORDINARY.with(Cell::get){return Some(ORDINARY)}
-+    config().map(|c|c.mode)
++    // Mode 3 reuses the one real established-DATA marker only to arm a calibration.
++    config().map(|c|if c.mode==ORDINARY_SUBMIT{ORDINARY}else{c.mode})
++}
++pub(crate) fn ordinary_submit_armed(owner_id:u64)->bool{
++    owner_id!=0&&owner()==owner_id&&ISSUED.load(Relaxed)&&!CAL_COMPLETE.load(Relaxed)
++        &&config().is_some_and(|c|c.mode==ORDINARY_SUBMIT)
 +}
 +#[derive(Clone,Copy)]
 +pub(crate) struct Scope{
@@ -165,12 +172,13 @@ new file mode 100644
 +    key[25..27].fill(0);
 +    Some(key)
 +}
++fn ack_num(key:&Key)->u32{u32::from_be_bytes([key[17],key[18],key[19],key[20]])}
 +fn one_new_ack(scope:Scope,post:u32,frames:&[Vec<u8>])->Option<(usize,Key)>{
 +    if (scope.mode==BELOW&&post!=scope.pre)||(scope.mode==ORDINARY&&
 +        !(1..=0x7fff_ffff).contains(&post.wrapping_sub(scope.pre))){return None}
 +    let mut picked=frames.iter().enumerate().filter_map(|(i,p)|{
 +        let k=canonical(p)?;
-+        (u32::from_be_bytes(k[17..21].try_into().ok()?)==post).then_some((i,k))
++        (ack_num(&k)==post).then_some((i,k))
 +    });
 +    let item=picked.next()?;
 +    if picked.next().is_some(){return None}Some(item)
@@ -220,10 +228,37 @@ new file mode 100644
 +fn disposition(slot:usize,prefix:usize,uncertain:Option<usize>)->u64{
 +    GEN|ATTEMPT|(if slot<prefix{COPY}else if uncertain==Some(slot){UNCERTAIN}else{NOT_SENT})
 +}
-+fn write(w:&mut impl Write,mode:u8,row:Option<&Row>)->io::Result<()>{
++// Only observe already-owned Fixed6 source frames in the copied prefix. No
++// association with a particular generating owner call is claimed for mode 3.
++pub(crate) fn ordinary_submit_batch<'a>(owner:u64,entry:u32,total:usize,o:wbd_platform::TxBatchOutcome,
++    enter:u64,exit:u64,slots:impl Iterator<Item=(usize,u8,u64,&'a [u8])>){
++    if owner==0||entry==0||enter==0||exit<enter||o.accepted_prefix==0||o.accepted_prefix>total
++        ||o.uncertain_index.is_some_and(|i|i!=o.accepted_prefix||i>=total)
++        ||CAL_COMPLETE.load(Relaxed){return}
++    let seed={
++        let Ok(r)=ROW.lock()else{return};
++        let Some(r)=r.as_ref().filter(|r|r.scope.mode==ORDINARY&&r.scope.owner==owner
++            &&r.gen_at<=enter)else{return};
++        r.post
++    };
++    let Ok(mut rows)=CAL_ROWS.lock()else{return};
++    for (slot,kind,pn,ip) in slots{
++        if rows.len()==CAL_CAP{break}
++        if slot>=o.accepted_prefix||kind!=2||pn==0{continue}
++        let Some(key)=canonical(ip)else{continue};
++        let observed=ack_num(&key);
++        // Same flow; ACKs before the ordinary business-data marker do not qualify.
++        if observed.wrapping_sub(seed)>0x7fff_ffff
++            ||rows.iter().any(|r|r.pn==pn||ack_num(&r.key)==observed){continue}
++        rows.push(Row{scope:Scope{mode:ORDINARY_SUBMIT,ordinal:0,data_pn:0,owner,flow:0,pre:0},
++            post:0,key,gen_at:0,enter,exit,pn,entry,stage:ATTEMPT|COPY});
++    }
++    if rows.len()==CAL_CAP{CAL_COMPLETE.store(true,Relaxed);}
++}
++fn write(w:&mut impl Write,mode:u8,rows:&[Row])->io::Result<()>{
 +    w.write_all(b"R4K1")?;w.write_all(&[1,mode,0,0])?;
-+    w.write_all(&(row.is_some() as u32).to_le_bytes())?;
-+    if let Some(r)=row{
++    w.write_all(&(rows.len() as u32).to_le_bytes())?;
++    for r in rows{
 +        for word in [r.stage,r.scope.ordinal,r.scope.data_pn,r.scope.owner,r.scope.flow,
 +            (u64::from(r.scope.pre)<<32)|u64::from(r.post),r.gen_at,r.enter,r.exit,r.pn,u64::from(r.entry)]{
 +            w.write_all(&word.to_le_bytes())?;
@@ -232,15 +267,18 @@ new file mode 100644
 +    }
 +    w.flush()
 +}
++fn write_stop(c:&Config,rows:&[Row]){
++    let count=|bit|rows.iter().filter(|r|r.stage&bit!=0).count();
++    let written=std::fs::OpenOptions::new().write(true).create_new(true).open(&c.path)
++        .and_then(|f|write(&mut BufWriter::new(f),c.mode,rows)).is_ok();
++    eprintln!("WBD_ROUTE4_WIN_ACK_STOP mode={} generated={} submitted={} copied={} uncertain={} not_sent={} written={} row_width=160",
++        c.mode,count(GEN),count(ATTEMPT),count(COPY),count(UNCERTAIN),count(NOT_SENT),u8::from(written));
++}
 +pub(super) fn stop(){
 +    let Some(c)=config()else{return};
-+    let Ok(row)=ROW.lock()else{return};
-+    let stage=row.as_ref().map_or(0,|r|r.stage);
-+    let written=std::fs::OpenOptions::new().write(true).create_new(true).open(&c.path)
-+        .and_then(|f|write(&mut BufWriter::new(f),c.mode,row.as_ref())).is_ok();
-+    eprintln!("WBD_ROUTE4_WIN_ACK_STOP mode={} generated={} submitted={} copied={} uncertain={} not_sent={} written={} row_width=160",
-+        c.mode,u8::from(stage&GEN!=0),u8::from(stage&ATTEMPT!=0),u8::from(stage&COPY!=0),
-+        u8::from(stage&UNCERTAIN!=0),u8::from(stage&NOT_SENT!=0),u8::from(written));
++    if c.mode==ORDINARY_SUBMIT{
++        if let Ok(rows)=CAL_ROWS.lock(){write_stop(c,&rows);}
++    }else if let Ok(row)=ROW.lock(){write_stop(c,row.as_slice());}
 +}
 +
 +#[cfg(test)]
@@ -266,27 +304,34 @@ new file mode 100644
 +#[cfg(test)]
 +pub(crate) fn test_bytes()->Vec<u8>{
 +    let mut slot=ROW.lock().unwrap();let row=slot.take().unwrap();
-+    let mut bytes=Vec::new();write(&mut bytes,ORDINARY,Some(&row)).unwrap();
++    let mut bytes=Vec::new();write(&mut bytes,ORDINARY,std::slice::from_ref(&row)).unwrap();
 +    ISSUED.store(false,Relaxed);bytes
++}
++
++#[cfg(test)]
++pub(crate) fn test_cal_bytes()->Vec<u8>{
++    let mut rows=CAL_ROWS.lock().unwrap();
++    let mut bytes=Vec::new();write(&mut bytes,ORDINARY_SUBMIT,&rows).unwrap();
++    rows.clear();CAL_COMPLETE.store(false,Relaxed);bytes
 +}
 diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-engine/src/v4_windows_native_runtime.rs
 --- a/crates/wbd-engine/src/v4_windows_native_runtime.rs
 +++ b/crates/wbd-engine/src/v4_windows_native_runtime.rs
-@@ -511,8 +511,11 @@
+@@ -511,8 +511,13 @@
       // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
       // No Vec, Go call, thread pool or shared registry lookup per packet.
       let mut source_len=[0usize;BATCH];
--     let mut source_sample=[None;BATCH];
--     let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
 +     use crate::v4_rust_tcp::route4::ack;
-+     let mut source_sample=[None;BATCH];
-+     let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
+      let mut source_sample=[None;BATCH];
+      let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
 +     let mut ack_marks:[Option<Box<ack::Ticket>>;BATCH]=std::array::from_fn(|_|None);
 +     let mut ack_seat=None;
++     let mut ack_cal_generation=None;
++     let ack_cal=ack::ordinary_submit_armed(cfg.owner);
       let mut count=0;
       let mut captured=0usize;
       let mut direct=0usize;
-@@ -532,8 +535,8 @@
+@@ -532,8 +537,8 @@
       while count<admitted {
           if counters.stopping.load(Ordering::Acquire){break}
           if let Some(t)=tcp.as_mut(){
@@ -297,10 +342,14 @@ diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-eng
                   if count==BATCH{break}
                   continue
               }
-@@ -629,6 +632,10 @@
+@@ -629,6 +634,14 @@
                           &mut e,cfg.epoch,cfg.luid,cfg.ifindex,source(j),MAX_IPV4
                       )?;
                       meta[total]=(pn,seq,used);
++                     if ack_cal&&ack_cal_generation.is_none()&&pipeline&&
++                         e.fec2_tx.as_ref().is_some_and(|s|s.pipeline_enabled()&&s.profile_index()==6){
++                         ack_cal_generation=Some(e.generation);
++                     }
 +                     if let Some(mark)=ack_marks[j].take(){
 +                         let fixed6=pipeline&&e.fec2_tx.as_ref().is_some_and(|s|s.pipeline_enabled()&&s.profile_index()==6);
 +                         ack_seat=ack::Seat::source(mark,source(j),total,pn,e.generation,cfg.owner,fixed6);
@@ -308,22 +357,30 @@ diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-eng
                       total+=1;
                       if pipeline{
                           // Same proportional row quota and two-flight scheduler
-@@ -747,7 +754,13 @@
+@@ -747,7 +760,22 @@
       let (_,last_seq,last_used)=meta[total-1];
       counters.tx_seq.store(last_seq.wrapping_add(last_used as u32),Ordering::Release);
       let attempt_at=tcp.as_ref().map(|_|Instant::now());
--     let result=batch.submit(&lens[..total]);
-+     let ack_enter=ack_seat.as_ref().map(|_|crate::v4_rust_tcp::route4::stamp());
-+     let result=batch.submit(&lens[..total]);
-+     if let (Some(s),Some(enter))=(ack_seat,ack_enter){
++     let ack_enter=(ack_seat.is_some()||ack_cal_generation.is_some()).then(crate::v4_rust_tcp::route4::stamp);
+      let result=batch.submit(&lens[..total]);
++     if let Some(enter)=ack_enter{
 +         let end=crate::v4_rust_tcp::route4::stamp();
-+         let i=s.slot();
-+         s.settle(kinds[i],meta[i].0,total,result,enter,end);
++         if let Some(s)=ack_seat{
++             let i=s.slot();
++             s.settle(kinds[i],meta[i].0,total,result,enter,end);
++         }
++         if let Some(generation)=ack_cal_generation{
++             ack::ordinary_submit_batch(cfg.owner,generation,total,result,enter,end,(0..count).filter_map(|i|{
++                 let slot=source_slots[i];
++                 let (pn,_,_)=*meta.get(slot)?;
++                 Some((slot,*kinds.get(slot)?,pn,generated[order[i]].as_deref()?))
++             }));
++         }
 +     }
       if trace_source{
           let at=trace_wall_ns();
           for i in 0..count{
-@@ -1173,6 +1186,8 @@
+@@ -1173,6 +1201,8 @@
       let arch=std::env::var("WBD_M0_ARCH_WIN").unwrap_or_default();
       let direct_rx=arch=="w1d";
       let interleave_rx=arch=="w1q";
@@ -388,7 +445,7 @@ diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/sr
              }
          }
          progressed|=self.flush_local(send,wake)?;
-@@ -497,6 +502,55 @@
+@@ -497,6 +502,91 @@
          assert_eq!(owner.parse_errors,0);
      }
      #[test]
@@ -420,20 +477,56 @@ diff --git a/crates/wbd-engine/src/v4_windows_rust_tcp.rs b/crates/wbd-engine/sr
 +        while let Some(wire)=owner.pop_tunnel(){peer.handle_segment(&Packet::parse(&wire).unwrap().unwrap().segment);}
 +        assert!(app.is_established()&&peer.is_established());
 +        ack::test_begin(7); // Only established ordinary DATA, after the handshake.
-+        let (accepted,segs)=peer.write(&[4;4800]);
-+        assert_eq!(accepted,4800);assert!(segs.len()>=3);
-+        for seg in segs{assert!(rx.capture_middle(&ip(tuple.reverse(),seg)));}
-+        rx.publish_to(&wake,None).unwrap();
-+        assert!(owner.pump(&send,&wake).unwrap());
 +        let mut marked=None;
-+        while let Some((ip,mark))=owner.pop_down_ack_tunnel(){
-+            if let Some(t)=mark{assert!(marked.is_none());marked=Some((ip,t));}
++        let mut owned=Vec::new();
++        for _ in 0..4{
++            let (accepted,segs)=peer.write(&[4;4800]);
++            assert_eq!(accepted,4800);assert!(segs.len()>=3);
++            for seg in segs{assert!(rx.capture_middle(&ip(tuple.reverse(),seg)));}
++            rx.publish_to(&wake,None).unwrap();
++            assert!(owner.pump(&send,&wake).unwrap());
++            while let Some((wire,mark))=owner.pop_down_ack_tunnel(){
++                let p=Packet::parse(&wire).unwrap().unwrap();
++                peer.handle_segment(&p.segment);
++                if let Some(t)=mark{assert!(marked.is_none());marked=Some((wire,t));}
++                else{owned.push(wire);}
++            }
++            while let Ok(wire)=read.try_recv(){
++                let p=Packet::parse(&wire).unwrap().unwrap();
++                for seg in app.handle_segment(&p.segment){assert!(owner.local(&ip(tuple,seg)));}
++            }
++            read.finish_turn().unwrap();
 +        }
 +        let (ip,t)=marked.expect("real ordinary business ACK did not retain its owned seat");
 +        ack::test_marks(&ip); // End observing new packets; the existing ticket stays usable.
 +        let seat=ack::Seat::source(t,&ip,1,41,17,7,true).unwrap();
 +        let enter=route4::stamp();
 +        seat.settle(2,41,2,wbd_platform::TxBatchOutcome::copied_all(2),enter,route4::stamp());
++
++        // Calibration sees only exact original owned ACKs actually in the
++        // known-copy prefix. Never credit parity, the suffix or another owner.
++        let partial=wbd_platform::TxBatchOutcome{accepted_prefix:1,uncertain_index:Some(1),error:None};
++        let end=route4::stamp();
++        ack::ordinary_submit_batch(7,17,2,partial,enter,end,[(0,3,90,&ip[..]),(1,2,91,&ip[..])].into_iter());
++        ack::ordinary_submit_batch(8,17,1,wbd_platform::TxBatchOutcome::copied_all(1),enter,end,
++            [(0,2,92,&ip[..])].into_iter());
++        let rejected=ack::test_cal_bytes();
++        assert_eq!(&rejected[..],b"R4K1\x01\x03\x00\x00\x00\x00\x00\x00");
++
++        let frames=std::iter::once(ip.as_slice()).chain(owned.iter().map(Vec::as_slice));
++        // Test-only synthetic PN/prefix receipt; the frames themselves came
++        // from the one established shared-inbox/owner business flow above.
++        ack::ordinary_submit_batch(7,17,1+owned.len(),wbd_platform::TxBatchOutcome::copied_all(1+owned.len()),
++            enter,end,frames.enumerate().map(|(i,p)|(i,2,41+i as u64,p)));
++        let sampled=ack::test_cal_bytes();
++        assert_eq!(&sampled[..12],b"R4K1\x01\x03\x00\x00\x04\x00\x00\x00");
++        assert_eq!(sampled.len(),12+4*160);
++        for row in sampled[12..].chunks_exact(160){
++            let word=|i:usize|u64::from_le_bytes(row[8*i..8*i+8].try_into().unwrap());
++            assert_eq!((word(0),word(1),word(2),word(3),word(4),word(5),word(6),word(10)),
++                (6,0,0,7,0,0,0,17));
++            assert_eq!((word(7),word(8)),(enter,end));
++        }
 +        let b=ack::test_bytes();
 +        assert_eq!(&b[..12],b"R4K1\x01\x02\x00\x00\x01\x00\x00\x00");
 +        assert_eq!(b.len(),172);
