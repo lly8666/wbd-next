@@ -132,6 +132,58 @@ def rolling_windows(path):
         """if in_head(|h|h.close(id,multi_requested()&&(app_gap_name().is_none()||rolling_requested()))){""")
     write(path,s)
 
+def latch_windows(path):
+    s=read(path)
+    s=one(s,"    fn rolling_requested()->bool{",
+        """    #[derive(Clone,Copy)]
+    struct AppPulseLatch{spent:bool}
+    impl AppPulseLatch{
+        const fn new()->Self{Self{spent:false}}
+        fn observe(&mut self,high:bool){if !high{self.spent=false;}}
+        fn take(&mut self)->bool{if self.spent{false}else{self.spent=true;true}}
+    }
+    thread_local!{
+        static ROLLING_APP_LATCH:std::cell::Cell<AppPulseLatch>=const{std::cell::Cell::new(AppPulseLatch::new())};
+    }
+    fn app_pulse_latch<R>(f:impl FnOnce(&mut AppPulseLatch)->R)->R{
+        ROLLING_APP_LATCH.with(|c|{let mut l=c.get();let out=f(&mut l);c.set(l);out})
+    }
+    #[test]
+    fn w1q_rolling_app_latch_observed_low_only(){
+        let mut l=AppPulseLatch::new();
+        l.observe(true);assert!(l.take());
+        // Owner frontier move/short close does not consume a new application edge.
+        for _ in 0..3{l.observe(true);assert!(!l.take());}
+        l.observe(false);
+        l.observe(true);assert!(l.take());assert!(!l.take());
+    }
+    fn rolling_requested()->bool{""")
+    s=one(s,"""            let reusable=rolling_requested();
+            let advanced=|old:HeadTag|""","""            let reusable=rolling_requested();
+            let live=reusable&&app_gap_name().is_some();
+            if live&&pre_drive{app_pulse_latch(|p|p.observe(signaled));}
+            let advanced=|old:HeadTag|""")
+    s=one(s,"""                    let tag=candidate?;
+                    // A short live pulse""","""                    let tag=candidate?;
+                    if live&&!app_pulse_latch(|p|p.take()){return None}
+                    // A short live pulse""")
+    s=one(s,"""                        Self::Held(Watch{id,tag,until,c:[None;CANDIDATES]})
+                    }else{Self::Closed};
+                    None
+                },
+                Self::Held(w)=>{
+                    let same=""","""                        Self::Held(Watch{id,tag,until,c:[None;CANDIDATES]})
+                    }else if live{Self::Muted(tag)}else{Self::Closed};
+                    None
+                },
+                Self::Held(w)=>{
+                    let same=""")
+    s=one(s,"""            APP_EVENT.with(|s|s.set((0,0,false)));
+            unsafe{CloseHandle""","""            APP_EVENT.with(|s|s.set((0,0,false)));
+            ROLLING_APP_LATCH.with(|s|s.set(AppPulseLatch::new()));
+            unsafe{CloseHandle""")
+    write(path,s)
+
 def layer_candidate(raw):
     # The exact separately tested retx-v1 artifact is the sole recovery delta.
     # The historical diagnostic tree adds route4_rto only as an observation
@@ -217,7 +269,9 @@ def prepare():
         s=one(s,"let first=mode==ack::ORDINARY&&first_data_requested();",
                 "let first=mode==ack::ORDINARY&&first_data_requested()&&!ack::ordinary_submit_selected();")
         write(path,s)
-        if os.environ.get("WBD_M0_ORIGINAL_ROLLING_BUILD")=="1":rolling_windows(path)
+        if os.environ.get("WBD_M0_ORIGINAL_ROLLING_BUILD")=="1":
+            rolling_windows(path)
+            latch_windows(path)
         scope={path,windows_ack}
     else:
         path=CORE+"route4.rs";orig=CORE+"route4_origin.rs"

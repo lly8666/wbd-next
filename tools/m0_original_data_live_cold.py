@@ -4,8 +4,19 @@ from m0_route4_postauth_fixture import _bounded_rows,_joined_app_gap,HELD_MULTI_
 from m0_down_ack_chain import read_bounds,validate_linux,disposition,ack,COPY
 from m0_original_data_diag_cold import small,MASK,H
 
+FAILURE_STAGES=frozenset(("REVERSE_STOP","WIN_REAL_EVENT","WIN_OWNED_STOP","WIN_ROW_TOTAL","WIN_UNSCOPED","WIN_EPISODE_LAYOUT","WIN_EPISODE_BOUNDARY","WIN_CHANGED_OWNER","WIN_AMBIGUOUS_SCOPE_PN","WIN_TRAILING_SCOPE","LINUX_ROLLING_LEDGER","LINUX_EPISODE_COUNT","LINUX_ROLLING_STOP","LINUX_EPISODE_FIELDS","LINUX_OWNER_ADVANCE","LINUX_ORIGINAL_RANGE","LINUX_ORIGINAL_ABSENCE","LINUX_EMPTY_RETRY","LINUX_SAME_HEAD_RETRY","WIN_APP_EVENT_COUNT","WIN_APP_LOCAL_EVENT","WIN_APPLICATION_SCOPES",
+    "LINUX_LEDGER_DECODE","WIN_PULSE_DECODE","WIN_SCOPE_DECODE","UNKNOWN_STAGE"))
+
+class PrivateStageError(ValueError):
+    pass
+
 def check(ok,msg):
-    if not ok:raise ValueError(msg)
+    if not ok:raise PrivateStageError(msg if msg in FAILURE_STAGES else "UNKNOWN_STAGE")
+
+def failure_code(stage,error):
+    if isinstance(error,PrivateStageError) and len(error.args)==1 and error.args[0] in FAILURE_STAGES:
+        return error.args[0]
+    return stage if stage in FAILURE_STAGES else "UNKNOWN_STAGE"
 
 def serial(a,b):return (a-b)&MASK
 
@@ -80,6 +91,7 @@ def cold_report(private,wlog,llog,rx,row):
           "original_not_observed_is_not_loss":True,"cross_endpoint_clock":"NOT_USED"}
     if not (row.get("stop") and row.get("server",{}).get("stop") and row.get("normal_tcp300") and rx.get("rx_end")=="eof"):
         return safe
+    boundary="LINUX_LEDGER_DECODE"
     try:
         raw=small(private/"linux.origin.bin",8192)
         h=raw[0].split()
@@ -115,6 +127,7 @@ def cold_report(private,wlog,llog,rx,row):
                 key=(rpn,rseq,rsize,rtv,rte)
                 tracked.setdefault(key,[]).append((j,gen,"SAME_HEAD_REAL_RTO_COPY"))
                 decision["actual_rto_copies_retained"]+=1
+        boundary="WIN_PULSE_DECODE"
         pulse=rx["app_gap_pulse"]
         p=pulse["episodes"]
         check(len(p)<=3 and pulse["status"]==("PULSED" if p else "NO_STEADY_GAP"),"WIN_APP_EVENT_COUNT")
@@ -123,6 +136,7 @@ def cold_report(private,wlog,llog,rx,row):
             trigger,resume=data["trigger_relative_s"],data["recovered_relative_s"]
             check(10<=trigger<295 and last<=trigger and (resume is None or trigger<=resume),"WIN_APP_LOCAL_EVENT")
             last=resume if resume is not None else float("inf")
+        boundary="WIN_SCOPE_DECODE"
         scopes=windows_report(private,wlog,tracked)
         check(len(scopes)<=len(p),"WIN_APPLICATION_SCOPES")
         joins=0
@@ -147,4 +161,15 @@ def cold_report(private,wlog,llog,rx,row):
                 "same_range_exact_forward_joins":joins,"retention_refused":unretained,
                 "decisions":decisions,"local_app_pulse":pulse,"windows_scopes":win_summary}
     except (AssertionError,ValueError,OSError,KeyError,IndexError,TypeError) as e:
-        return {**safe,"reason":"PRIVATE_LEDGER_UNAVAILABLE_OR_UNVERIFIED","check_class":type(e).__name__}
+        return {**safe,"reason":"PRIVATE_LEDGER_UNAVAILABLE_OR_UNVERIFIED","failure_stage":failure_code(boundary,e)}
+
+
+def selftest():
+    try:check(False,"WIN_APPLICATION_SCOPES")
+    except PrivateStageError as e:assert failure_code("WIN_SCOPE_DECODE",e)=="WIN_APPLICATION_SCOPES"
+    assert failure_code("LINUX_LEDGER_DECODE",ValueError("private PN and TCP header"))=="LINUX_LEDGER_DECODE"
+    assert failure_code("private value",PrivateStageError("private value"))=="UNKNOWN_STAGE"
+    print("M0_ROLLING_COLD_ANONYMOUS_STAGE_PASS")
+
+if __name__=="__main__":selftest()
+
