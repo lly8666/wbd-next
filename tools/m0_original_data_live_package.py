@@ -20,6 +20,8 @@ for arm,out,lp,wp in (("B",B,P("orig-native-linux-b"),P("orig-native-win-b")),
     assert lr["exact_acked_tree"]=="26ced2f9b1c6200d591ea71e2ff910b9db774824"
     assert wr["exact_acked_tree"]=="35bb5671bd81e6e4409c1c5db1fdd4925aa2c0a3"
     assert lr.get("retx_overlay_sha256","none")==wr.get("retx_overlay_sha256","none")==need
+    if os.environ.get("WBD_W3_ORIGINAL_COVER_LIVE")=="2":
+        assert lr["rolling_cover_witness"]==wr["rolling_cover_witness"]=="THREE_EDGE_WINDOWS_LATE_COPY_V1"
     assert lr["fixture_sha"]==os.environ["WBD_ORIGINAL_LINUX_"+arm+"_FIXTURE"]
     assert wr["fixture_sha"]==os.environ["WBD_ORIGINAL_WINDOWS_"+arm+"_FIXTURE"]
     lm=read(lp/"manifest.json")
@@ -49,3 +51,4 @@ for arm,out,lp,wp in (("B",B,P("orig-native-linux-b"),P("orig-native-win-b")),
 assert full["B"]["windows_dll"]!=full["C"]["windows_dll"] and full["B"]["linux_so"]!=full["C"]["linux_so"]
 write(P("h2442-out")/"original-package-provenance.json",full)
 print("WBD_M0_ORIGINAL_DATA_LIVE_PROVENANCE_B_AND_C_CHECKED")
+
