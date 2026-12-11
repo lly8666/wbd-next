@@ -103,7 +103,7 @@ jobs:
           get_pin 48765613456 "$WBD_ORIGINAL_LINUX_C_FIXTURE" 16512601960 sha256:d13f435c159efe875108c50ce61c4b90ee071c90eb9a80b84fa50b457c3bc662 m0-down-ack-linux-native-package orig-archive-linux-c failure
           test "$(gh run view 48772375812 -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "15a5a4d88473f42d06e423850e1250ad938ce006 success"
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/149915965287" --jq '(.run_id|tostring)+" "+.conclusion')" = "48765477808 success"
-          get_pin 48765477808 "$WBD_ORIGINAL_WINDOWS_B_FIXTURE" 16512073198 sha256:2241c25814f3ed59f1117877848aad86cacfb717d04b193a5d6ad0d4c4dd70d46b6d m0-down-ack-windows-native-package orig-native-win-b failure
+          get_pin 48765477808 "$WBD_ORIGINAL_WINDOWS_B_FIXTURE" 16512073198 sha256:2241c25814f3ed59f1117877848aad86cacfb717d04b193a5eefa81c7bd277d0 m0-down-ack-windows-native-package orig-native-win-b failure
           get_pin 48765898105 "$WBD_ORIGINAL_WINDOWS_C_FIXTURE" 16512178040 sha256:a69b511b4ac02eb8ea110c973e3d53e699da124092d4401328061c2a0775d891 m0-down-ack-windows-native-package orig-native-win-c
           printf '%s\n' '2381b67f367c6abde70c01671d052ff013f8cc24b61bf90f8528d08097720212  xdp-build/WBD-Windows-amd64-WinXDP.zip' | sha256sum -c -
           mkdir -p h2442-out linux-dual-tcp-bundle orig-native-linux-b orig-native-linux-c
