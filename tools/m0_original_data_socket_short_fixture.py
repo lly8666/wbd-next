@@ -2,7 +2,7 @@
 import ast,os,pathlib
 
 assert os.environ.get("GITHUB_ACTIONS")=="true"
-assert os.environ.get("WBD_W3_ORIGINAL_SOCKET_SHORT")=="1"
+assert os.environ.get("WBD_W3_ORIGINAL_SOCKET_STAGE")=="1"
 assert os.environ.get("WBD_W3_ORIGINAL_COVER_LIVE")=="2"
 
 def one(s,a,b):
@@ -17,7 +17,8 @@ def rw(a,b):
 
 rw('PORT=5402; UPORT=5403; SECONDS=CALIBRATION_SECONDS if',
    'SOCKET_STAGE_SHORT=os.environ.get("WBD_W3_ORIGINAL_SOCKET_SHORT")=="1"\n'
-   'if SOCKET_STAGE_SHORT:assert RETRY_ORIG_COVER==2 and RETRY_UNLIMITED_DOWN and MODE=="fixed" and ROUTED_L4\n'
+   'SOCKET_STAGE_MARK=os.environ.get("WBD_W3_ORIGINAL_SOCKET_STAGE")=="1"\n'
+   'if SOCKET_STAGE_MARK:assert RETRY_ORIG_COVER==2 and RETRY_UNLIMITED_DOWN and MODE=="fixed" and ROUTED_L4\n'
    'PORT=5402; UPORT=5403; SECONDS=20 if SOCKET_STAGE_SHORT else CALIBRATION_SECONDS if')
 rw('        "WBD_W3_ORIGINAL_COVER_LIVE="+str(RETRY_ORIG_COVER),\n',
    '        "WBD_W3_ORIGINAL_COVER_LIVE="+str(RETRY_ORIG_COVER),\n'
@@ -40,11 +41,11 @@ rw('''def dial(host,local,source_port=0):
     # Never print the exception, endpoint, headers or address.
     try:result=call(*args)
     except OSError as e:
-        if SOCKET_STAGE_SHORT and os.name=="nt":
+        if SOCKET_STAGE_MARK and os.name=="nt":
             code=getattr(e,"winerror",None)
             if isinstance(code,int):print(f"WBD_M0_APP_SOCKET_STAGE outcome=ERROR op={stage} winerror={code}",flush=True)
         raise
-    if SOCKET_STAGE_SHORT and os.name=="nt" and stage in ("BIND","CONNECT","START_SEND","START_RECV"):
+    if SOCKET_STAGE_MARK and os.name=="nt" and stage in ("BIND","CONNECT","START_SEND","START_RECV"):
         print(f"WBD_M0_APP_SOCKET_STAGE outcome=OK op={stage}",flush=True)
     return result
 
@@ -77,6 +78,7 @@ p=pathlib.Path("tools/m0_winxdp_pressure_tcp.py")
 s=p.read_text(encoding="utf-8")
 rw('    if retry_unlimited_down and (rate or seconds!=300 or not long_tcp or pressure or paced80 or paced_up100 or paired_cpu100 or',
    '    socket_stage_short=retry_unlimited_down and os.environ.get("WBD_W3_ORIGINAL_SOCKET_SHORT")=="1"\n'
+   '    socket_stage_mark=retry_unlimited_down and os.environ.get("WBD_W3_ORIGINAL_SOCKET_STAGE")=="1"\n'
    '    expected_window=20 if socket_stage_short else 300\n'
    '    if retry_unlimited_down and (rate or seconds!=expected_window or not long_tcp or pressure or paced80 or paced_up100 or paired_cpu100 or')
 rw('if long_tcp and (seconds!=300 or (rate and not (paced_up100 or paced80)) or send==receive):',
@@ -84,15 +86,15 @@ rw('if long_tcp and (seconds!=300 or (rate and not (paced_up100 or paced80)) or 
 rw('    sock.settimeout(.5)\n',
    '    try:sock.settimeout(.5)\n'
    '    except OSError as e:\n'
-   '        if socket_stage_short and windows and getattr(e,"winerror",None)==10013:\n'
+   '        if socket_stage_mark and windows and getattr(e,"winerror",None)==10013:\n'
    '            print("WBD_M0_APP_SOCKET_STAGE outcome=ERROR op=DATA_SET_TIMEOUT winerror=10013",flush=True)\n'
    '        raise\n')
 rw('                    continue\n                now=clock()\n                if not n:',
    '                    continue\n'
    '                except OSError as e:\n'
-   '                    if socket_stage_short and windows and getattr(e,"winerror",None)==10013:\n'
+   '                    if socket_stage_mark and windows and getattr(e,"winerror",None)==10013:\n'
    '                        print("WBD_M0_APP_SOCKET_STAGE outcome=ERROR op=DATA_RECV_INTO winerror=10013",flush=True)\n'
    '                    raise\n'
    '                now=clock()\n                if not n:')
 ast.parse(s);p.write_bytes(s.encode("utf-8"))
-print("WBD_M0_APP_SOCKET_SHORT_REPLAY_PASS seconds=20")
+print("WBD_M0_APP_SOCKET_STAGE_REPLAY_PASS seconds="+("20" if os.environ.get("WBD_W3_ORIGINAL_SOCKET_SHORT")=="1" else "300"))
