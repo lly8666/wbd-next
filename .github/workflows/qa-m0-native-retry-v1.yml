@@ -7,12 +7,11 @@ permissions: {contents: read}
 jobs:
   native:
     name: Native retry regressions / ${{ matrix.os }}
-    if: ${{ contains(github.event.head_commit.message, '[m0-native-retry-v1-native]') }}
+    if: ${{ contains(github.event.head_commit.message, '[m0-native-retry-v1-win-sdk]') }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: linux, runner: ubuntu-24.04, source: 40984f4e7817dea685754cd7d50b6f23fe27f1b8}
           - {os: windows, runner: windows-2025, source: 234bd76f29a7a5b71fef4b319bcf85067b9ac464}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -113,6 +112,10 @@ jobs:
           $ErrorActionPreference='Stop'
           rustup toolchain install 1.85.1 --profile minimal --no-self-update
           if($LASTEXITCODE -ne 0){throw 'pinned Rust toolchain failed'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if($LASTEXITCODE -ne 0){throw 'official XDP SDK unavailable'}
+          $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          if(!$env:WBD_XDP_SDK_INCLUDE){throw 'official XDP SDK header unavailable'}
           $archive=Get-ChildItem isa-l -Recurse -Filter isa-l_static.lib -File | Select-Object -First 1
           if(-not $archive){throw 'pinned ISA-L archive missing'}
           $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
