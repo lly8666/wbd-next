@@ -1,4 +1,4 @@
-name: M0 DOWN original DATA and covering ACK positive calibration, exact owned ACK candidates
+name: M0 DOWN original DATA covering ACK, sparse app fixture and stage receipt
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]

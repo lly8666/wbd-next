@@ -58,16 +58,16 @@ def report(private,mode,wlog,llog,ordinary_submit=False):
     # Retain all exact fields and old source-only written-prefix checks.
     classify_ordinary_submit(a,b)
     proofs=[]
-    front=Counter()
+    forward_bins=Counter()
     for head,groups in windows:
         for stages in groups.values():
             if not stages:continue
-            front["windows_candidates"]+=1
+            forward_bins["windows_candidates"]+=1
             if sparse and stages[0][4]!=421:continue
-            front["windows_at_selected_span"]+=1
-            front["windows_complete_stage_set"]+=int(len(stages)==4)
+            forward_bins["windows_at_selected_span"]+=1
+            forward_bins["windows_complete_stage_set"]+=int(len(stages)==4)
             v,n=_held_join(src,stages,head)
-            front[v]+=1
+            forward_bins[v]+=1
             if len(stages)!=4:continue
             if n!=1 or v!="EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED":continue
             f=stages[0];o=stages[3];end=(f[5]+f[4])&MASK
@@ -92,7 +92,7 @@ def report(private,mode,wlog,llog,ordinary_submit=False):
         counts["linux_ack_actual_inbox_owner"]+=int(l[0]&(INBOX|OWNER)==INBOX|OWNER)
         if disposition(l,2)=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" and any(at_least(l[10],end) for end in prior):
             counts["exact_both_owners_with_advances"]+=1
-    counts.update(linux_original_rows=all_src,linux_original_selected_span_rows=len(src),windows_head_scopes=len(windows),forward_partition=dict(front))
+    counts.update(linux_original_rows=all_src,linux_original_selected_span_rows=len(src),windows_head_scopes=len(windows),forward_partition=dict(forward_bins))
     print("WBD_M0_ORIGINAL_CAL_STAGE_COUNTS "+json.dumps(counts),flush=True)
     need(counts["exact_both_owners_with_advances"]>0,"ORIGINAL_LINUX_ACK_DIRECT_AND_ADVANCED")
     return dict(status="DIAGNOSTIC_ONLY",classification="EXACT_CAL_ORIGINAL_DATA_ACK_OWNER_ADVANCED",
