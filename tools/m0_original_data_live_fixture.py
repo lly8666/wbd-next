@@ -1,0 +1,93 @@
+"""Isolated opt-in app-gap sampling of the existing uncapped same-runner pair."""
+import ast,os,pathlib
+assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("WBD_W3_RETRY_ORIGINAL_DIAG")=="1"
+w=pathlib.Path("tools/m0_w2_direct_batch.py")
+t=pathlib.Path("tools/m0_winxdp_pressure_tcp.py")
+def one(s,a,b):
+    assert s.count(a)==1,("ORIGINAL_LIVE_FIXTURE_ANCHOR",a[:120],s.count(a))
+    return s.replace(a,b)
+s=w.read_text(encoding="utf-8")
+def rw(a,b):
+    global s
+    s=one(s,a,b)
+rw('RETRY_UNLIMITED_DOWN=RETRY_AB and os.environ.get("WBD_M0_RETRY_UNLIMITED_DOWN")=="1"\n',
+   'RETRY_UNLIMITED_DOWN=RETRY_AB and os.environ.get("WBD_M0_RETRY_UNLIMITED_DOWN")=="1"\n'
+   'RETRY_ORIG=RETRY_UNLIMITED_DOWN and os.environ.get("WBD_W3_RETRY_ORIGINAL_DIAG")=="1"\n')
+rw('            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD or DOWN_HEAD_TCP300 or GE0_ROUTE4 or UP_PROBE300) and n==1\n',
+   '            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD or DOWN_HEAD_TCP300 or GE0_ROUTE4 or UP_PROBE300 or RETRY_ORIG) and n==1\n')
+rw('            expected=(ROUTE4_CLIENT,ROUTE4_ORIGIN) if GE0_ROUTE4 or UP_PROBE300 else (DOWN_CLIENT,DOWN_ORIGIN) if DOWN_HEAD_TCP300 else (STALL_CLIENT,STALL_ORIGIN)\n',
+   '            expected=(ROUTE4_CLIENT,ROUTE4_ORIGIN) if GE0_ROUTE4 or UP_PROBE300 or RETRY_ORIG else (DOWN_CLIENT,DOWN_ORIGIN) if DOWN_HEAD_TCP300 else (STALL_CLIENT,STALL_ORIGIN)\n')
+rw('    root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST\n',
+   '    root=h.ROOT;out=h.OUT;peer=h.PEER;physical=h.HOST\n'
+   '    if RETRY_ORIG:\n'
+   '        assert RETRY_AB and not (HELD_HEAD or DOWN_APP_GAP or DOWN_ACK_MODE or ROUTE4_PACER)\n')
+rw('    if DOWN_APP_GAP:\n        from m0_down_app_gap import LocalEvent\n',
+   '    if RETRY_ORIG:private=pathlib.Path(os.environ["RUNNER_TEMP"])/"m0-firstdata-private";private.mkdir(exist_ok=False)\n'
+   '    if DOWN_APP_GAP or RETRY_ORIG:\n        from m0_down_app_gap import LocalEvent\n')
+rw('    def path_cmd(action,*args):\n',
+   '    def original_tuple_reusable():\n'
+   '        # Same waiting ceremony already qualified by m0_up_app_qpc_pair.ps1.\n'
+   '        command="@((Get-NetTCPConnection -ErrorAction Stop) | Where-Object {$_.LocalAddress -eq \'10.66.0.2\' -and $_.LocalPort -eq 54393 -and $_.RemoteAddress -eq \'192.0.2.2\' -and $_.RemotePort -eq 5402}).Count"\n'
+   '        due=time.monotonic()+130;absent=0\n'
+   '        while time.monotonic()<due:\n'
+   '            absent=absent+1 if h.ps(command).strip()=="0" else 0\n'
+   '            if absent>=2:return\n'
+   '            time.sleep(1)\n'
+   '        raise RuntimeError("OWNED_ORIGINAL_AB_EXACT_TUPLE_STILL_PRESENT")\n'
+   '    def path_cmd(action,*args):\n')
+rw('        "WBD_W3_HELD_HEAD_ROOT="+(h.wpath(private) if HELD_HEAD else ""),\n',
+   '        "WBD_W3_HELD_HEAD_ROOT="+(h.wpath(private) if HELD_HEAD else ""),\n'
+   '        "WBD_W3_RETRY_ORIGINAL_DIAG="+str(int(RETRY_ORIG)),\n'
+   '        "WBD_W3_ORIGINAL_PRIVATE="+(h.wpath(private) if RETRY_ORIG else ""),\n')
+rw('        if UP_PROBE300:os.environ["WBD_M0_ROUTE4_LINUX_UP_RX"]=str(private/"linux-up")\n        try:result=original_start(i)\n        finally:\n',
+   '        if UP_PROBE300:os.environ["WBD_M0_ROUTE4_LINUX_UP_RX"]=str(private/"linux-up")\n'
+   '        diag_env={}\n'
+   '        if RETRY_ORIG:\n'
+   '            d=pathlib.Path(os.environ["WBD_W3_ORIGINAL_PRIVATE"])/("case-"+str(i));assert d.is_dir()\n'
+   '            diag_env=dict(WBD_M0_ROUTE4_HOST=os.environ["WBD_W3_HOST"],WBD_M0_ROUTE4_FIXED="1",\n'
+   '                          WBD_M0_ROUTE4_WITNESS80="1",WBD_M0_ROUTE4_RTO_SPARSE="1",\n'
+   '                          WBD_M0_ROUTE4_ACK_RX="1",WBD_M0_ORIGINAL_DATA="1",WBD_M0_ROUTE4_BIN=str(d/"linux.bin"))\n'
+   '            assert not any(k in os.environ for k in diag_env);os.environ.update(diag_env)\n'
+   '        try:result=original_start(i)\n'
+   '        finally:\n'
+   '            for k in diag_env:os.environ.pop(k,None)\n')
+rw('        for i,arm in enumerate(order):\n',
+   '        for i,arm in enumerate(order):\n'
+   '            if RETRY_ORIG:\n'
+   '                origin_private=private/("case-"+str(i));origin_private.mkdir(exist_ok=False)\n')
+rw('                    if UP_PROBE300:\n                        env["WBD_M0_ROUTE4_WIN_UP_RETRY_BIN"]=str(private/"win.retry.bin")\n',
+   '                    if RETRY_ORIG:\n'
+   '                        for k in ("WBD_M0_ROUTE4_HOST","WBD_M0_ROUTE4_BIN","WBD_M0_ROUTE4_WINDOW",\n'
+   '                                  "WBD_M0_ROUTE4_WINDOW_ID","WBD_M0_ROUTE4_WITNESS80","WBD_M0_ROUTE4_POST_FIRSTDATA"):\n'
+   '                            env.pop(k,None)\n'
+   '                        env.update(WBD_M0_ROUTE4_POST_HEAD_ONLY="1",WBD_M0_ROUTE4_POST_HEAD_MULTI="1",\n'
+   '                                   WBD_M0_ROUTE4_POST_BIN=str(origin_private/"win.bin"),\n'
+   '                                   WBD_M0_ROUTE4_WIN_ACK_MODE="below",WBD_M0_ROUTE4_WIN_ACK_BIN=str(origin_private/"win.acktx.bin"),\n'
+   '                                   WBD_M0_DOWN_APP_GAP_EVENT=app_gap_event.name)\n'
+   '                    if UP_PROBE300:\n                        env["WBD_M0_ROUTE4_WIN_UP_RETRY_BIN"]=str(private/"win.retry.bin")\n')
+rw('                    elif HELD_HEAD:\n                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])\n',
+   '                    elif RETRY_ORIG:\n'
+   '                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])\n'
+   '                        assert "WBD_DOWN_APP_WAIT_EVENT_OPEN opened=1" in (d/"client.log").read_text(errors="replace")\n'
+   '                        original_tuple_reusable()\n'
+   '                        print("WBD_M0_ORIGINAL_UNLIMITED_BUSINESS_WINDOW arm="+arm+" seconds=300 rate_cap=none",flush=True)\n'
+   '                        row["business"]={"long":long_flow(TUNNEL,local,0,"down",1,ROUTE4_CLIENT[1],app_gap_event=app_gap_event)}\n'
+   '                    elif HELD_HEAD:\n                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])\n')
+rw('                          "measurement":row.get("normal_tcp300"),"qdisc_egress_totals_with_drain":row.get("netem_delta")}\n',
+   '                          "measurement":row.get("normal_tcp300"),"qdisc_egress_totals_with_drain":row.get("netem_delta")}\n'
+   '                    if RETRY_ORIG:\n'
+   '                        from m0_original_data_live_cold import cold_report\n'
+   '                        winlog=(d/"client.log").read_text(errors="replace") if (d/"client.log").is_file() else ""\n'
+   '                        sp=h.SERVER/("case-"+str(i))/"server.log"\n'
+   '                        llog=sp.read_text(errors="replace") if sp.is_file() else ""\n'
+   '                        rx=(row.get("business",{}).get("long",{}).get("flows") or [{}])[0]\n'
+   '                        diag=cold_report(origin_private,winlog,llog,rx,row)\n'
+   '                        save(d/"original-data-retry-safe.json",diag)\n'
+   '                        safe["original_data_probe"]=diag\n'
+   '                        row["original_data_probe"]=diag\n')
+ast.parse(s);w.write_bytes(s.encode("utf-8"))
+s=t.read_text(encoding="utf-8")
+s=one(s,'            assert windows and receive and not send and pressure=="held300"\n',
+      '            assert windows and receive and not send and (pressure=="held300" or (retry_unlimited_down and long_tcp and not pressure and rate==0))\n')
+ast.parse(s);t.write_bytes(s.encode("utf-8"))
+print("WBD_M0_ORIGINAL_UNLIMITED_FIXTURE_REPLAY_PASS")
