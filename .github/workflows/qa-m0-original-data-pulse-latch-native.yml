@@ -113,16 +113,7 @@ jobs:
           $cmd=$vc+' && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' '+$latchGate+' -- --exact --test-threads=1 > "'+$ll+'" 2>&1'
           cmd.exe /d /s /c $cmd
           $rc=$LASTEXITCODE; $latch=Get-Content -LiteralPath $ll -Raw
-          if($rc -ne 0 -or $latch -notmatch ('(?m)^test '+[regex]::Escape($latchGate)+' \.\.\. ok\s*'+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
-          cmd.exe /d /s /c $cmd
-          if($LASTEXITCODE -ne 0){throw 'native Windows DOWN ACK release build failed'}
-          [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
-          Copy-Item (Join-Path $env:RUNNER_TEMP 'down-ack-source.json') xdp-build/
-          Get-Content xdp-build/current-dll-manifest.json,xdp-build/timer-go-manifest.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with: {name: m0-down-ack-windows-native-package, path: 'xdp-build/', if-no-files-found: error, retention-days: 1}
-
-) -or $latch -notmatch '(?m)^test result: ok\. 1 passed; 0 failed; 0 ignored;'){
+          if($rc -ne 0 -or $latch -notmatch ('(?m)^test '+[regex]::Escape($latchGate)+' \.\.\. ok\s*$') -or $latch -notmatch '(?m)^test result: ok\. 1 passed; 0 failed; 0 ignored;'){
             Write-Output $latch; throw 'rolling W1Q latch exact native gate failed'
           }
           Write-Output 'WBD_M0_ONE_PULSE_ONE_SCOPE_EXACT_NATIVE_PASS'
@@ -134,4 +125,3 @@ jobs:
           Get-Content xdp-build/current-dll-manifest.json,xdp-build/timer-go-manifest.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: m0-down-ack-windows-native-package, path: 'xdp-build/', if-no-files-found: error, retention-days: 1}
-
