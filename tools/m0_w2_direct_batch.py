@@ -975,6 +975,13 @@ def routed_normal_tcp300_result(row,samples_path,windows,linux):
             "app_send_timeouts":tx["send_timeouts"],"zero_receive_seconds":sum(n==0 for n in bins),
             "steady_long_gap_counts":rx["rx_steady_long_gap_counts"],
             "netem_drop_counts":{k:v["drops"] for k,v in row["netem_delta"].items()}}
+        if UP_PROBE300 and os.environ.get("WBD_M0_UP_APP_PACER_DIAG")=="1":
+            timing=tx["up_app_pacer_diag"]
+            assert timing["schema"]=="APP_PACER_V1" and timing["attempts"]==timing["successful_calls"]+timing["timeout_calls"]
+            assert timing["accepted_in_original_window_bytes"]==tx["paced_app_accepted_window_bytes"]
+            assert timing["accepted_after_original_window_bytes"]+timing["accepted_in_original_window_bytes"]==tx["sent"]
+            assert timing["timeout_calls"]==tx["send_timeouts"]
+            offer["app_pacer_timing"]=timing
     return {"direction":row["direction"],"scope":("one app-paced TCP "+row["direction"].upper()+" flow over Normal; no UDP or rotation"
         if UP100_TCP300 or STOCK80_TCP300 or UP_PROBE300 else "one uncapped TCP application flow over Normal; no UDP or rotation"),**offer,
         "fec_mode":"fixed6-p2" if MODE=="fixed" else "off",

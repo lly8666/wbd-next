@@ -5,19 +5,24 @@ on:
       replica:
         required: true
         type: number
+      app_pacer_diag:
+        required: false
+        default: false
+        type: boolean
 permissions:
   actions: read
   contents: read
 jobs:
   uplink:
-    name: Probed uplink TCP300 R${{ inputs.replica }}
-    if: ${{ contains(github.event.head_commit.message, '[m0-up-probe300]') && inputs.replica >= 1 && inputs.replica <= 3 }}
+    name: Probed uplink TCP300 R${{ inputs.replica }}${{ inputs.app_pacer_diag && ' App pacing timing' || '' }}
+    if: ${{ ((contains(github.event.head_commit.message, '[m0-up-probe300]') && !inputs.app_pacer_diag) || (contains(github.event.head_commit.message, '[m0-up-app-pacer]') && inputs.app_pacer_diag)) && inputs.replica >= 1 && inputs.replica <= 3 }}
     runs-on: windows-2025
     timeout-minutes: 52
     env:
       GH_TOKEN: ${{ github.token }}
       UP_PROBE_REPLICA: ${{ inputs.replica }}
       WBD_W3_UP_PROBE300: '1'
+      WBD_M0_UP_APP_PACER_DIAG: ${{ inputs.app_pacer_diag && '1' || '0' }}
       WBD_W3_NORMAL_TCP300: '1'
       WBD_W3_ROUTED_L4: '1'
       WBD_W3_ROUTED_L4_POSTREADY_ISOLATION: '1'
@@ -124,6 +129,10 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'TCP drain regression'}
           python tools/m0_up_probe_cold.py selftest
           if($LASTEXITCODE -ne 0){throw 'UP exact positive and alternate-PN cold self-test failed'}
+          if($env:WBD_M0_UP_APP_PACER_DIAG -eq '1'){
+            python tools/m0_win_up_app_pacer_diag.py
+            if($LASTEXITCODE -ne 0){throw 'UP app pacing timing self-test failed'}
+          }
       - name: WSL stage 1 - bounded distro inventory
         id: wsl_inventory
         shell: pwsh
@@ -294,7 +303,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && steps.up_probe300_private_clean.outcome == 'success' }}
         with:
-          name: m0-up-probe300-r${{ inputs.replica }}
+          name: m0-up-probe300-r${{ inputs.replica }}${{ inputs.app_pacer_diag && '-app-pacing' || '' }}
           path: |
             h2476-out/client/case-0/up-probe300-safe.json
             h2442-out/up-linux-source.json

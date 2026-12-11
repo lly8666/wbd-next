@@ -68,7 +68,11 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     if rotation:result.update(max_full_window_rx_gap_s=0.0,rx_gaps_ge_1s=0,rx_gaps_ge_3s=0,rx_gaps_ge_10s=0)
     def tx():
         h=hashlib.sha256()
+        app_diag=None
         try:
+            if paced_up80 and windows and send and os.environ.get("WBD_M0_UP_APP_PACER_DIAG")=="1":
+                from m0_win_up_app_pacer_diag import AppPacer
+                app_diag=AppPacer(start,seconds,rate)
             if not app_pacing and send and rate:
                 import struct
                 sock.setsockopt(socket.SOL_SOCKET,47,struct.pack("=Q",int(rate*125000)))
@@ -80,8 +84,12 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                         due=pressure_due if (pressure or paced80) else start+result["sent"]/(rate*125000)
                         remaining=due-time.monotonic()
                         if remaining>0:time.sleep(min(remaining,.02));continue
+                    if app_diag is not None:entered=time.monotonic()
                     try:n=sock.send(BLOCK)
-                    except socket.timeout:result["send_timeouts"]+=1;continue
+                    except socket.timeout:
+                        if app_diag is not None:app_diag.record(due,entered,time.monotonic(),None,0,len(BLOCK))
+                        result["send_timeouts"]+=1;continue
+                    if app_diag is not None:returned=time.monotonic()
                     if not n:raise RuntimeError("send returned zero")
                     result["sent"]+=n;h.update(BLOCK[:n])
                     if pressure:
@@ -94,13 +102,16 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
                         if paced80:pressure_due=pressure_next_due(pressure_due,n,rate,accepted)
                         if accepted<deadline:result["paced_app_accepted_window_bytes"]+=n
                         if paired_cpu100 and start+10<=accepted<deadline-5:result["steady_accepted_bytes"]+=n
+                        if app_diag is not None:app_diag.record(due,entered,returned,accepted,n,len(BLOCK))
                 result["tx_end"]="deadline"
             if not send:
                 while result["rx_end"]=="inactive" and time.monotonic()<start+seconds+drain_seconds:time.sleep(.02)
             sock.shutdown(socket.SHUT_WR)
             result["tx_shutdown_elapsed_s"]=time.monotonic()-start
         except Exception as e:errors.append("tx:"+repr(e));result["tx_end"]="error"
-        finally:result["tx_sha256"]=h.hexdigest()
+        finally:
+            result["tx_sha256"]=h.hexdigest()
+            if app_diag is not None:result["up_app_pacer_diag"]=app_diag.summary()
     def rx():
         h=hashlib.sha256();buf=bytearray(262144);last=start;last_in_window=start
         measure_window=on_window_start is not None and receive

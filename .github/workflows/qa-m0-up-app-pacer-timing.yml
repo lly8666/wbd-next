@@ -1,0 +1,15 @@
+name: M0 probed 80 Mbps TCP300 UP application pacing timing
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-up-app-pacer-timing.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  route:
+    if: ${{ contains(github.event.head_commit.message, '[m0-up-app-pacer]') }}
+    uses: ./.github/workflows/qa-m0-up-probe300.yml
+    with:
+      replica: 1
+      app_pacer_diag: true
