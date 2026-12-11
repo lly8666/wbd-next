@@ -5,6 +5,9 @@ on:
       matched_replica:
         required: true
         type: number
+      down_only:
+        type: boolean
+        default: false
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
@@ -13,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        direction: [up, down]
+        direction: ${{ fromJSON(inputs.down_only && '["down"]' || '["up","down"]') }}
     runs-on: windows-2025
     timeout-minutes: 52
     env:

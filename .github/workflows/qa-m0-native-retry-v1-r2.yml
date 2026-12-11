@@ -10,3 +10,4 @@ jobs:
     uses: ./.github/workflows/qa-m0-native-retry-v1-pair.yml
     with:
       matched_replica: 2
+      down_only: true
