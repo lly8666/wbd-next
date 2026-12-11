@@ -13,7 +13,8 @@ def rw(a,b):
 rw('RETRY_UNLIMITED_DOWN=RETRY_AB and os.environ.get("WBD_M0_RETRY_UNLIMITED_DOWN")=="1"\n',
    'RETRY_UNLIMITED_DOWN=RETRY_AB and os.environ.get("WBD_M0_RETRY_UNLIMITED_DOWN")=="1"\n'
    'RETRY_ORIG=RETRY_UNLIMITED_DOWN and os.environ.get("WBD_W3_RETRY_ORIGINAL_DIAG")=="1"\n'
-   'RETRY_ORIG_COVER=int(os.environ.get("WBD_W3_ORIGINAL_COVER_LIVE","0")) if RETRY_ORIG else 0\n')
+   'RETRY_ORIG_COVER=int(os.environ.get("WBD_W3_ORIGINAL_COVER_LIVE","0")) if RETRY_ORIG else 0\n'
+   'RETRY_ORIG_FRONTIER=RETRY_ORIG_COVER==2 and os.environ.get("WBD_W3_ORIGINAL_FRONTIER")=="1"\n')
 rw('            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD or DOWN_HEAD_TCP300 or GE0_ROUTE4 or UP_PROBE300) and n==1\n',
    '            assert (INNER_STALL or INNER_HEAD_UP or LINUX_FULL_HEAD or DOWN_HEAD_TCP300 or GE0_ROUTE4 or UP_PROBE300 or RETRY_ORIG) and n==1\n')
 rw('            expected=(ROUTE4_CLIENT,ROUTE4_ORIGIN) if GE0_ROUTE4 or UP_PROBE300 else (DOWN_CLIENT,DOWN_ORIGIN) if DOWN_HEAD_TCP300 else (STALL_CLIENT,STALL_ORIGIN)\n',
@@ -40,6 +41,7 @@ rw('        "WBD_W3_HELD_HEAD_ROOT="+(h.wpath(private) if HELD_HEAD else ""),\n'
    '        "WBD_W3_HELD_HEAD_ROOT="+(h.wpath(private) if HELD_HEAD else ""),\n'
    '        "WBD_W3_RETRY_ORIGINAL_DIAG="+str(int(RETRY_ORIG)),\n'
    '        "WBD_W3_ORIGINAL_COVER_LIVE="+str(RETRY_ORIG_COVER),\n'
+   '        "WBD_W3_ORIGINAL_FRONTIER="+str(int(RETRY_ORIG_FRONTIER)),\n'
    '        "WBD_W3_ORIGINAL_PRIVATE="+(h.wpath(private) if RETRY_ORIG else ""),\n')
 rw('        if UP_PROBE300:os.environ["WBD_M0_ROUTE4_LINUX_UP_RX"]=str(private/"linux-up")\n        try:result=original_start(i)\n        finally:\n',
    '        if UP_PROBE300:os.environ["WBD_M0_ROUTE4_LINUX_UP_RX"]=str(private/"linux-up")\n'
@@ -49,6 +51,7 @@ rw('        if UP_PROBE300:os.environ["WBD_M0_ROUTE4_LINUX_UP_RX"]=str(private/"
    '            diag_env=dict(WBD_M0_ROUTE4_HOST=os.environ["WBD_W3_HOST"],WBD_M0_ROUTE4_FIXED="1",\n'
    '                          WBD_M0_ROUTE4_WITNESS80="1",WBD_M0_ROUTE4_RTO_SPARSE="1",\n'
    '                          WBD_M0_ROUTE4_ACK_RX="rolling-cover" if RETRY_ORIG_COVER==2 else "1",WBD_M0_ORIGINAL_DATA="1",WBD_M0_ROUTE4_BIN=str(d/"linux.bin"))\n'
+   '            if RETRY_ORIG_FRONTIER:diag_env["WBD_M0_ORIGINAL_FRONTIER"]="1"\n'
    '            assert not any(k in os.environ for k in diag_env);os.environ.update(diag_env)\n'
    '        try:result=original_start(i)\n'
    '        finally:\n'
@@ -67,13 +70,14 @@ rw('                    if UP_PROBE300:\n                        env["WBD_M0_ROU
    '                                   WBD_M0_ROUTE4_WIN_ACK_MODE="rolling-cover" if RETRY_ORIG_COVER==2 else "covering-submit" if RETRY_ORIG_COVER else "below",\n'
    '                                   WBD_M0_ROUTE4_WIN_ACK_BIN=str(origin_private/"win.acktx.bin"),\n'
    '                                   WBD_M0_DOWN_APP_GAP_EVENT=app_gap_event.name)\n'
+   '                        if RETRY_ORIG_FRONTIER:env["WBD_M0_ORIGINAL_FRONTIER"]="1"\n'
    '                    if UP_PROBE300:\n                        env["WBD_M0_ROUTE4_WIN_UP_RETRY_BIN"]=str(private/"win.retry.bin")\n')
 rw('                    elif HELD_HEAD:\n                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])\n',
    '                    elif RETRY_ORIG:\n'
    '                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])\n'
    '                        assert "WBD_DOWN_APP_WAIT_EVENT_OPEN opened=1" in (d/"client.log").read_text(errors="replace")\n'
    '                        original_tuple_reusable()\n'
-   '                        print("WBD_M0_ORIGINAL_UNLIMITED_BUSINESS_WINDOW arm="+arm+" seconds=300 rate_cap=none cover_ack="+str(int(RETRY_ORIG_COVER)),flush=True)\n'
+   '                        print("WBD_M0_ORIGINAL_UNLIMITED_BUSINESS_WINDOW arm="+arm+" seconds=300 rate_cap=none cover_ack="+str(int(RETRY_ORIG_COVER))+" frontier="+str(int(RETRY_ORIG_FRONTIER)),flush=True)\n'
    '                        row["business"]={"long":long_flow(TUNNEL,local,0,"down",1,ROUTE4_CLIENT[1],app_gap_event=app_gap_event)}\n'
    '                    elif HELD_HEAD:\n                        assert (local,PORT)==(ROUTE4_CLIENT[0],ROUTE4_ORIGIN[1])\n')
 rw('                          "measurement":row.get("normal_tcp300"),"qdisc_egress_totals_with_drain":row.get("netem_delta")}\n',
@@ -85,6 +89,9 @@ rw('                          "measurement":row.get("normal_tcp300"),"qdisc_egre
    '                        llog=sp.read_text(errors="replace") if sp.is_file() else ""\n'
    '                        rx=(row.get("business",{}).get("long",{}).get("flows") or [{}])[0]\n'
    '                        diag=cold_report(origin_private,winlog,llog,rx,row,covering=RETRY_ORIG_COVER)\n'
+   '                        if RETRY_ORIG_FRONTIER:\n'
+   '                            from m0_frontier_probe_cold import frontier_report\n'
+   '                            diag["frontier_owner_probe"]=frontier_report(origin_private,winlog,llog,rx,row)\n'
    '                        save(d/"original-data-retry-safe.json",diag)\n'
    '                        safe["original_data_probe"]=diag\n'
    '                        row["original_data_probe"]=diag\n')
@@ -98,4 +105,5 @@ s=one(s,'            from m0_down_app_gap import GapPulse\n            app_gap=G
       '            app_gap=pulse_class(start,app_gap_event.set,app_gap_event.reset)\n')
 ast.parse(s);t.write_bytes(s.encode("utf-8"))
 print("WBD_M0_ORIGINAL_UNLIMITED_FIXTURE_REPLAY_PASS")
+
 
