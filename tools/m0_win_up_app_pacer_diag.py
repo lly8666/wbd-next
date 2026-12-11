@@ -1,5 +1,6 @@
 """Aggregate Windows UP sender pacing versus socket-call time; no packet records."""
 from bisect import bisect_right
+import json,sys,time
 
 # Eight fixed buckets. Last bucket is >= 500ms; clocks are sender-local.
 LIMITS_US=(100,500,1000,5000,20000,100000,500000)
@@ -77,5 +78,70 @@ def selftest():
     assert all(sum(j.late_hist)==sum(j.call_hist)==j.attempts for j in (a,b,c))
     print("APP_PACER_V1 selftest 3/3: delay vs socket timeout vs cutoff")
 
+def select_clock(mode):
+    if mode not in ("monotonic","qpc"):
+        raise ValueError("unknown UP pacing clock")
+    def describe(name):
+        i=time.get_clock_info(name)
+        return dict(implementation=i.implementation,resolution_ns=round(i.resolution*1e9),
+                    monotonic=i.monotonic,adjustable=i.adjustable)
+    mono,perf=describe("monotonic"),describe("perf_counter")
+    if mode=="qpc" and (not perf["monotonic"] or perf["adjustable"]
+            or "QueryPerformanceCounter" not in perf["implementation"] or perf["resolution_ns"]>100_000):
+        raise RuntimeError("UP QPC unavailable; no fallback")
+    return getattr(time,"perf_counter" if mode=="qpc" else "monotonic"),dict(
+        arm=mode,python=sys.version,stock_monotonic=mono,perf_counter=perf)
+
+def _clock_pace(clock,sleep,seconds):
+    from m0_winxdp_pressure_tcp import BLOCK,pressure_next_due
+    start=clock()
+    deadline=start+seconds
+    due=start
+    n=len(BLOCK)
+    count=0
+    while (now:=clock())<deadline:
+        left=due-now
+        if left>0:
+            sleep(min(left,.02))
+            continue
+        # No network/business I/O: exercise the original unslept due rule only.
+        count+=1
+        due=pressure_next_due(due,n,80,now)
+    assert count*n<=80*125000*seconds+n,"not the original bounded 80M schedule"
+    return dict(calibration_blocks=count,calibration_mbps=count*n*8/seconds/1e6,seconds=seconds)
+
+def clock_gate():
+    old,old_receipt=select_clock("monotonic")
+    new,new_receipt=select_clock("qpc")
+    if old_receipt["stock_monotonic"]["implementation"]==new_receipt["perf_counter"]["implementation"]:
+        print("WBD_UP_APP_CLOCK_GATE "+json.dumps({"status":"NO_CLOCK_CONTRAST",**old_receipt}),flush=True)
+        raise SystemExit(2)
+    first=_clock_pace(old,time.sleep,6)
+    second=_clock_pace(new,time.sleep,6)
+    print("WBD_UP_APP_CLOCK_GATE "+json.dumps({"status":"CLOCK_ALIASES_DISTINCT",
+        "stock":{**old_receipt,**first},"candidate":{**new_receipt,**second}}),flush=True)
+
+def clock_selftest():
+    import math
+    class Fake:
+        def __init__(self,step):self.step=step;self.t=0
+        def clock(self):return math.floor(self.t/self.step)*self.step if self.step else self.t
+        def sleep(self,s):self.t+=max(s,0.0000001)
+    coarse=Fake(1/64)
+    precise=Fake(0)
+    bad=_clock_pace(coarse.clock,coarse.sleep,1)
+    good=_clock_pace(precise.clock,precise.sleep,1)
+    assert 65<bad["calibration_mbps"]<70<good["calibration_mbps"]<81,(bad,good)
+    late=Fake(0)
+    def delay(s):late.sleep(s+.02)
+    delayed=_clock_pace(late.clock,delay,1)
+    assert delayed["calibration_blocks"]<good["calibration_blocks"],"late wake banked a burst"
+    print("APP_PACER_CLOCK selftest: coarse, precise and no backlog catchup")
+
 if __name__=="__main__":
-    selftest()
+    if sys.argv[1:]==["--clock-gate"]:
+        clock_gate()
+    else:
+        assert not sys.argv[1:]
+        selftest()
+        clock_selftest()

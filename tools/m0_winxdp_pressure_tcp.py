@@ -51,7 +51,16 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     if os.environ.get("WBD_W3_WEAK_MATRIX")=="1" or (long_tcp and receive):
         result["rx_bytes_per_second"]=[0]*int(__import__("math").ceil(seconds))
         result["first_rx_elapsed_s"]=None
-    start=time.monotonic();errors=[]
+    clock=time.monotonic
+    clock_receipt=None
+    up_diag=paced_up80 and windows and send and os.environ.get("WBD_M0_UP_APP_PACER_DIAG")=="1"
+    up_clock=os.environ.get("WBD_M0_UP_APP_PACER_CLOCK") if paced_up80 and windows and send else None
+    if up_clock is not None:
+        if not up_diag or on_window_start is not None or os.name!="nt":
+            raise ValueError("UP pacing clock trial requires one local Windows sender and no foreign window clock")
+        from m0_win_up_app_pacer_diag import select_clock
+        clock,clock_receipt=select_clock(up_clock)
+    start=clock();errors=[]
     rotation=not long_tcp and os.environ.get("WBD_W3_ROTATION_STRESS")=="1"
     result.update(window_start_unix=time.time(),window_seconds=seconds)
     if witness:result["witness_clock_ns"]=[int(start*1e9),int(result["window_start_unix"]*1e9)]
@@ -70,7 +79,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
         h=hashlib.sha256()
         app_diag=None
         try:
-            if paced_up80 and windows and send and os.environ.get("WBD_M0_UP_APP_PACER_DIAG")=="1":
+            if up_diag:
                 from m0_win_up_app_pacer_diag import AppPacer
                 app_diag=AppPacer(start,seconds,rate)
             if not app_pacing and send and rate:
@@ -79,39 +88,42 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
             deadline=start+seconds
             pressure_due=start
             if send:
-                while time.monotonic()<deadline:
+                while clock()<deadline:
                     if app_pacing and rate:
                         due=pressure_due if (pressure or paced80) else start+result["sent"]/(rate*125000)
-                        remaining=due-time.monotonic()
+                        remaining=due-clock()
                         if remaining>0:time.sleep(min(remaining,.02));continue
-                    if app_diag is not None:entered=time.monotonic()
+                    if app_diag is not None:entered=clock()
                     try:n=sock.send(BLOCK)
                     except socket.timeout:
-                        if app_diag is not None:app_diag.record(due,entered,time.monotonic(),None,0,len(BLOCK))
+                        if app_diag is not None:app_diag.record(due,entered,clock(),None,0,len(BLOCK))
                         result["send_timeouts"]+=1;continue
-                    if app_diag is not None:returned=time.monotonic()
+                    if app_diag is not None:returned=clock()
                     if not n:raise RuntimeError("send returned zero")
                     result["sent"]+=n;h.update(BLOCK[:n])
                     if pressure:
-                        accepted=time.monotonic()
+                        accepted=clock()
                         pressure_due=pressure_next_due(pressure_due,n,rate,accepted)
                         if window[0]<=accepted-start<window[1]:result["pressure_tx_bytes"]+=n
                         if pressure in ("witness70","witness96","held96","held180","held300") and 0<=accepted-start<seconds:result["accepted_tx_per_second"][int(accepted-start)]+=n
                     if paced_up100 or paced80:
-                        accepted=time.monotonic()
+                        accepted=clock()
                         if paced80:pressure_due=pressure_next_due(pressure_due,n,rate,accepted)
                         if accepted<deadline:result["paced_app_accepted_window_bytes"]+=n
                         if paired_cpu100 and start+10<=accepted<deadline-5:result["steady_accepted_bytes"]+=n
                         if app_diag is not None:app_diag.record(due,entered,returned,accepted,n,len(BLOCK))
                 result["tx_end"]="deadline"
             if not send:
-                while result["rx_end"]=="inactive" and time.monotonic()<start+seconds+drain_seconds:time.sleep(.02)
+                while result["rx_end"]=="inactive" and clock()<start+seconds+drain_seconds:time.sleep(.02)
             sock.shutdown(socket.SHUT_WR)
-            result["tx_shutdown_elapsed_s"]=time.monotonic()-start
+            result["tx_shutdown_elapsed_s"]=clock()-start
         except Exception as e:errors.append("tx:"+repr(e));result["tx_end"]="error"
         finally:
             result["tx_sha256"]=h.hexdigest()
-            if app_diag is not None:result["up_app_pacer_diag"]=app_diag.summary()
+            if app_diag is not None:
+                timing=app_diag.summary()
+                if clock_receipt is not None:timing["clock"]=clock_receipt
+                result["up_app_pacer_diag"]=timing
     def rx():
         h=hashlib.sha256();buf=bytearray(262144);last=start;last_in_window=start
         app_gap=None
@@ -151,12 +163,12 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
             last_business_rx=start
             business_gap=0.0
         try:
-            while time.monotonic()<start+seconds+drain_seconds:
+            while clock()<start+seconds+drain_seconds:
                 try:n=sock.recv_into(buf)
                 except socket.timeout:
-                    if app_gap is not None:app_gap.timeout(time.monotonic())
+                    if app_gap is not None:app_gap.timeout(clock())
                     continue
-                now=time.monotonic()
+                now=clock()
                 if not n:
                     result["rx_end"]="eof";result["rx_eof_elapsed_s"]=now-start;return
                 if app_gap is not None:app_gap.receive(now)
@@ -201,7 +213,7 @@ def exchange(sock,seconds,rate,send,receive,windows,*,app_pacing=False,on_window
     # must not shorten the RX drain to five seconds after the business window.
     join_deadline=start+seconds+drain_seconds+2
     for worker in (t,r):
-        worker.join(max(0,join_deadline-time.monotonic()))
+        worker.join(max(0,join_deadline-clock()))
     if t.is_alive() or r.is_alive():
         errors.append("exchange thread timeout")
         try:sock.shutdown(socket.SHUT_RDWR)
