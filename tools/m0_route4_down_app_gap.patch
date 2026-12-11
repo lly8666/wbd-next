@@ -1,0 +1,224 @@
+diff --git a/crates/wbd-engine/src/v4_rust_tcp/route4.rs b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+--- a/crates/wbd-engine/src/v4_rust_tcp/route4.rs
++++ b/crates/wbd-engine/src/v4_rust_tcp/route4.rs
+@@ -290,7 +290,54 @@
+     thread_local!{
+         static HEAD:std::cell::Cell<Head>=const{std::cell::Cell::new(Head::Waiting)};
+         static HEAD_OWNER:std::cell::Cell<Option<(Ticket,bool)>>=const{std::cell::Cell::new(None)};
++        // Own one test event for the lifetime of the original W1Q worker.
++        static APP_EVENT:std::cell::Cell<(usize,u64,bool)>=const{std::cell::Cell::new((0,0,false))};
+     }
++    static APP_GAP:OnceLock<Option<std::ffi::OsString>>=OnceLock::new();
++    #[link(name="kernel32")]
++    extern "system" {
++        fn OpenEventW(access:u32,inherit:i32,name:*const u16)->*mut std::ffi::c_void;
++        fn WaitForSingleObject(event:*mut std::ffi::c_void,timeout:u32)->u32;
++        fn CloseHandle(event:*mut std::ffi::c_void)->i32;
++    }
++    fn app_gap_name()->Option<&'static std::ffi::OsString>{
++        APP_GAP.get_or_init(||std::env::var_os("WBD_M0_DOWN_APP_GAP_EVENT")).as_ref()
++    }
++    pub(crate) struct DownAppEvent(usize);
++    impl Drop for DownAppEvent{
++        fn drop(&mut self){
++            APP_EVENT.with(|s|s.set((0,0,false)));
++            unsafe{CloseHandle(self.0 as *mut std::ffi::c_void);}
++        }
++    }
++    pub(crate) fn post_down_app_event_open()->Option<DownAppEvent>{
++        use std::os::windows::ffi::OsStrExt;
++        let name=app_gap_name()?;
++        let wide:Vec<u16>=name.encode_wide().chain(std::iter::once(0)).collect();
++        // SYNCHRONIZE on this owned client-local event; no write access.
++        let h=unsafe{OpenEventW(0x0010_0000,0,wide.as_ptr())} as usize;
++        eprintln!("WBD_DOWN_APP_WAIT_EVENT_OPEN opened={}",u8::from(h!=0));
++        if h==0{return None}
++        APP_EVENT.with(|s|s.set((h,0,false)));
++        Some(DownAppEvent(h))
++    }
++    fn app_gap_signaled(at:u64,pre_drive:bool)->bool{
++        APP_EVENT.with(|s|{
++            let (h,next,old)=s.get();
++            if h==0{return false}
++            if !pre_drive||at<next{return old}
++            // Existing W1Q pre-Drive only, never add a nested or blocking wait.
++            let signaled=unsafe{WaitForSingleObject(h as *mut std::ffi::c_void,0)}==0;
++            s.set((h,at.saturating_add(25_000),signaled));signaled
++        })
++    }
++    fn gap_rank(head:u32,seq:u32,len:u16)->Option<usize>{
++        let delta=head.wrapping_sub(seq);
++        if len==0{return None}
++        if delta<u32::from(len){Some(1)}
++        else if delta<0x8000_0000{Some(0)}
++        else{None}
++    }
+     static HEAD_ONLY:OnceLock<bool>=OnceLock::new();
+     static MULTI:OnceLock<bool>=OnceLock::new();
+     static OUT:OnceLock<Option<PathBuf>>=OnceLock::new();
+@@ -322,7 +369,7 @@
+     fn multi_requested()->bool{
+         head_only_requested()&&*MULTI.get_or_init(||std::env::var("WBD_M0_ROUTE4_POST_HEAD_MULTI").as_deref()==Ok("1"))
+     }
+-    fn limit()->usize{if multi_requested(){HEAD_ROWS*HEADS}else if head_only_requested(){HEAD_ROWS}else{PRESSURE_CAP}}
++    fn limit()->usize{if app_gap_name().is_some(){HEAD_ROWS}else if multi_requested(){HEAD_ROWS*HEADS}else if head_only_requested(){HEAD_ROWS}else{PRESSURE_CAP}}
+     fn in_head<T>(f:impl FnOnce(&mut Head)->T)->T{
+         HEAD.with(|cell|{let mut s=cell.get();let r=f(&mut s);cell.set(s);r})
+     }
+@@ -363,13 +410,43 @@
+                 _=>None
+             }
+         }
+-        fn source(&mut self,src:Source,addr:Option<usize>,at:u64,multi:bool)->Option<Ticket>{
++        fn app_sync(&mut self,candidate:Option<HeadTag>,at:u64,pre_drive:bool,signaled:bool,
++            claim:impl FnOnce(HeadTag,u64,u64)->Option<usize>)->Option<(usize,&'static str)>{
++            match *self{
++                Self::Waiting if pre_drive&&signaled=>{
++                    let tag=candidate?;
++                    let until=at.saturating_add(HEAD_US);
++                    *self=if let Some(id)=claim(tag,at,until){
++                        Self::Held(Watch{id,tag,until,c:[None;CANDIDATES]})
++                    }else{Self::Closed};
++                    None
++                },
++                Self::Held(w)=>{
++                    let same=candidate.is_some_and(|t|(t.0,t.1,t.2)==(w.tag.0,w.tag.1,w.tag.2));
++                    let why=if at>=w.until{"expired"}else if !signaled{"app_resume"}
++                        else if !same{"stale"}else{return None};
++                    *self=Self::Closed;
++                    Some((w.id,why))
++                },
++                _=>None
++            }
++        }
++        fn source_mode(&mut self,src:Source,addr:Option<usize>,at:u64,multi:bool,app:bool)->Option<Ticket>{
+             let w=self.watch(at)?;
+-            if w.tag.2!=src.key.0||w.c.iter().flatten().any(|old|old.src.pn==src.pn){return None}
+-            let i=w.c[..(if multi{CANDIDATES}else{1})].iter().position(Option::is_none)?;
++            if w.c.iter().flatten().any(|old|old.src.pn==src.pn){return None}
++            let i=if app{
++                let k=gap_rank(w.tag.2,src.key.0,src.key.1)?;
++                if w.c[k].is_some(){return None}k
++            }else{
++                if w.tag.2!=src.key.0{return None}
++                w.c[..(if multi{CANDIDATES}else{1})].iter().position(Option::is_none)?
++            };
+             w.c[i]=Some(Candidate{src,leg:Leg::Auth(addr)});
+             Some((w.id,i+1))
+         }
++        fn source(&mut self,src:Source,addr:Option<usize>,at:u64,multi:bool)->Option<Ticket>{
++            self.source_mode(src,addr,at,multi,app_gap_name().is_some())
++        }
+         fn step(&mut self,at:u64,find:impl Fn(&Candidate)->bool,next:Leg)->Option<Ticket>{
+             let w=self.watch(at)?;
+             let mut matches=w.c.iter().enumerate().filter(|(_,c)|c.as_ref().is_some_and(&find)).map(|(i,_)|i);
+@@ -402,8 +479,14 @@
+         let at=stamp();
+         let on=active_at(at);
+         let multi=multi_requested();
+-        let ended=in_head(|h|h.sync(if on{tag}else{None},at,on&&allow_arm,multi,
+-            |tag,start,until|slot().lock().ok()?.begin(tag,start,until,multi)));
++        let ended=if app_gap_name().is_some(){
++            let signaled=on&&multi&&app_gap_signaled(at,allow_arm);
++            in_head(|h|h.app_sync(tag,at,allow_arm,signaled,
++                |tag,start,until|slot().lock().ok()?.begin(tag,start,until,false)))
++        }else{
++            in_head(|h|h.sync(if on{tag}else{None},at,on&&allow_arm,multi,
++                |tag,start,until|slot().lock().ok()?.begin(tag,start,until,multi)))
++        };
+         if let Some((id,why))=ended{
+             if let Ok(mut s)=slot().lock(){s.close(id,at,why);}
+         }
+@@ -417,7 +500,7 @@
+         if head_only_requested(){post_head_armed()}else{post_enabled()}
+     }
+     fn head_close(id:usize,at:u64,why:&'static str){
+-        if in_head(|h|h.close(id,multi_requested())){
++        if in_head(|h|h.close(id,multi_requested()&&app_gap_name().is_none())){
+             if let Ok(mut s)=slot().lock(){s.close(id,at,why);}
+         }
+     }
+@@ -462,8 +545,10 @@
+         Some((seq,n as u16,v,e))
+     }
+     fn eligible(ip:&[u8],at:u64)->Option<PostKey>{
+-        let (seq,_)=inner(ip,ip.len())?;
+-        if head_only_requested()&&!in_head(|h|h.watch(at).is_some_and(|w|w.tag.2==seq)){return None}
++        let (seq,n)=inner(ip,ip.len())?;
++        if head_only_requested()&&!in_head(|h|h.watch(at).is_some_and(|w|
++            if app_gap_name().is_some(){u16::try_from(n).ok().is_some_and(|len|gap_rank(w.tag.2,seq,len).is_some())}
++            else{w.tag.2==seq})){return None}
+         let key=k(ip);
+         if key.is_none(){malformed();}
+         key
+@@ -563,7 +648,10 @@
+             if !in_head(|h|h.watch(end).is_some_and(|w|w.id==t.0)){
+                 head_close(t.0,end,"expired");return
+             }
+-            if before.map(|x|x.0)!=Some(seed.key.0){head_close(t.0,end,"stale");return}
++            let frontier=if app_gap_name().is_some(){
++                in_head(|h|h.watch(end).filter(|w|w.id==t.0).map(|w|w.tag.2))
++            }else{Some(seed.key.0)};
++            if frontier.is_none()||before.map(|x|x.0)!=frontier{head_close(t.0,end,"stale");return}
+             if !in_head(|h|h.owner(t,seed.key,end).map(|c|c.leg=Leg::Done).is_some()){return}
+         }
+         let code=u8::from(process_data)|u8::from(delack)<<1|u8::from(sack_tail)<<2
+@@ -586,6 +674,38 @@
+         for row in &s.rows{f.write_all(row)?}
+         f.flush()
+     }
++    #[test]
++    fn w1q_down_app_event_one_scope_distinguishes_below_and_cover(){
++        #[link(name="kernel32")]
++        extern "system"{
++            fn CreateEventW(attr:*mut std::ffi::c_void,manual:i32,state:i32,name:*const u16)->*mut std::ffi::c_void;
++            fn SetEvent(h:*mut std::ffi::c_void)->i32;
++            fn ResetEvent(h:*mut std::ffi::c_void)->i32;
++        }
++        let raw=unsafe{CreateEventW(std::ptr::null_mut(),1,0,std::ptr::null())};
++        assert!(!raw.is_null());
++        let _owned=DownAppEvent(raw as usize);
++        APP_EVENT.with(|s|s.set((raw as usize,0,false)));
++        let mut j=Store::new(HEAD_ROWS);
++        let mut h=Head::Waiting;
++        let tag=(4,9,500,false);
++        let poll=|h:&mut Head,j:&mut Store,t,pre|h.app_sync(Some(tag),t,pre,app_gap_signaled(t,pre),
++            |tag,start,until|j.begin(tag,start,until,false));
++        assert!(poll(&mut h,&mut j,1,true).is_none()&&j.heads.is_empty());
++        assert_ne!(unsafe{SetEvent(raw)},0);
++        assert!(poll(&mut h,&mut j,30_000,false).is_none()&&j.heads.is_empty());
++        assert!(poll(&mut h,&mut j,30_010,true).is_none()&&j.heads.len()==1);
++        let source=|seq,n,pn|Source{key:(seq,n,7,8),pn,block:1,index:0};
++        assert_eq!(h.source_mode(source(550,10,1),Some(1),30_012,true,true),None);
++        assert_eq!(h.source_mode(source(490,10,2),Some(2),30_013,true,true),Some((1,1)));
++        assert_eq!(h.source_mode(source(491,10,3),Some(3),30_014,true,true),Some((1,2)));
++        assert_eq!(h.source_mode(source(500,10,4),Some(4),30_015,true,true),None);
++        assert_eq!(gap_rank(0,u32::MAX-1,4),Some(1));
++        assert_eq!(gap_rank(0,u32::MAX-1,2),Some(0));
++        assert_ne!(unsafe{ResetEvent(raw)},0);
++        assert_eq!(poll(&mut h,&mut j,60_000,true),Some((1,"app_resume")));
++        assert_eq!(h.source_mode(source(500,10,5),Some(5),60_001,true,true),None);
++    }
+     #[cfg(test)]
+     fn observe(h:&mut Head,j:&mut Store,tag:Option<HeadTag>,at:u64,arm:bool,multi:bool)->Option<&'static str>{
+         let (id,why)=h.sync(tag,at,arm,multi,|tag,at,until|j.begin(tag,at,until,multi))?;
+@@ -767,7 +887,7 @@
+ }
+ #[cfg(target_os="windows")]
+ pub(crate) use post::{post_dispatch,post_enabled,post_fec,post_owner_done,post_owner_seed,post_prefix,
+-    post_head_armed,post_head_pre_drive,post_head_refresh,post_head_vec_moved,post_head_wire,post_head_flow,post_prefix_armed};
++    post_down_app_event_open,post_head_armed,post_head_pre_drive,post_head_refresh,post_head_vec_moved,post_head_wire,post_head_flow,post_prefix_armed};
+ #[cfg(target_os="windows")]
+ use post::post_stop;
+ 
+diff --git a/crates/wbd-engine/src/v4_windows_native_runtime.rs b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+--- a/crates/wbd-engine/src/v4_windows_native_runtime.rs
++++ b/crates/wbd-engine/src/v4_windows_native_runtime.rs
+@@ -1174,6 +1174,7 @@
+      let direct_rx=arch=="w1d";
+      let interleave_rx=arch=="w1q";
+      let observe_w1q_head=interleave_rx&&crate::v4_rust_tcp::route4::post_enabled();
++     let _owned_app_event=if observe_w1q_head{crate::v4_rust_tcp::route4::post_down_app_event_open()}else{None};
+      let mut w1q_readiness=self::rust_tcp::W1qReadinessLatch::default();
+      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
+      let mut extra_rx_used=false;
