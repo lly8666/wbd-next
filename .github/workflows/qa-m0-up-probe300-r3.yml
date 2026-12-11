@@ -1,0 +1,14 @@
+name: M0 probed 80 Mbps TCP300 UP R3
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-up-probe300-r3.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  route:
+    if: ${{ contains(github.event.head_commit.message, '[m0-up-probe300]') }}
+    uses: ./.github/workflows/qa-m0-up-probe300.yml
+    with:
+      replica: 3

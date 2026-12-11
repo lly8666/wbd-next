@@ -1,0 +1,306 @@
+name: M0 UP bounded probes GE20 Fixed6 80 Mbps TCP300
+on:
+  workflow_call:
+    inputs:
+      replica:
+        required: true
+        type: number
+permissions:
+  actions: read
+  contents: read
+jobs:
+  uplink:
+    name: Probed uplink TCP300 R${{ inputs.replica }}
+    if: ${{ contains(github.event.head_commit.message, '[m0-up-probe300]') && inputs.replica >= 1 && inputs.replica <= 3 }}
+    runs-on: windows-2025
+    timeout-minutes: 52
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UP_PROBE_REPLICA: ${{ inputs.replica }}
+      WBD_W3_UP_PROBE300: '1'
+      WBD_W3_NORMAL_TCP300: '1'
+      WBD_W3_ROUTED_L4: '1'
+      WBD_W3_ROUTED_L4_POSTREADY_ISOLATION: '1'
+      WBD_W3_FOLLOWUP: '1'
+      WBD_W3_TARGET: '1'
+      WBD_W3_STATIC: '1'
+      WBD_W3_MODE: fixed
+      WBD_W3_SAT_DIRECTION: up
+      WBD_W3_SAT_CLEAN: '1'
+      WBD_W3_WEAK_MATRIX: '1'
+      WBD_W3_WEAK_LOSS: '20'
+      WBD_W3_DAMAGE: platform-ge
+      WBD_DIRECT_BATCH: saturate
+      WBD_W2_REAL_IP_SMOKE: '1'
+      WBD_XDP_STRESS_PHASE: dual-tcp-normal
+      WBD_XDP_PRESSURE_PATH: bbr
+      WBD_XDP_PRESSURE_LAB: '0'
+      WBD_XDP_CARRIER_CURRENT: '1'
+      H2478_REPLICA: DIP
+      PYTHONUTF8: '1'
+      EXPECTED_LINUX_SHA: 'f731262cf34a87e1b476c6f92475c1ae7ef468ff'
+      EXPECTED_PRODUCT_SHA: '4076a66cb4f3aef7d2f4e3710c697327589d61ce'
+      UP_PROBE_WIN_RUN: '48678796152'
+      UP_PROBE_WIN_EVENT_SHA: '95d0139bb01b15285250274b47e956fa361729ee'
+      UP_PROBE_WIN_JOB: '149623821796'
+      UP_PROBE_LINUX_RUN: '48678156080'
+      UP_PROBE_LINUX_EVENT_SHA: '4affb08f38c438ca3e927a95d2169de2aa487431'
+      UP_PROBE_LINUX_JOB: '149621570994'
+      UP_PROBE_LINUX_PARENT_CONCLUSION: 'failure'
+      UP_PROBE_WIN_ARTIFACT: '16471416490'
+      UP_PROBE_WIN_ZIP_DIGEST: 'sha256:379be892831bf9f589bd260e56e950b2c66dd86984198e099ec19f1c38d42376'
+      UP_PROBE_WIN_EXE: 'c613fc0eb38a846f7f71b54d6dfb87688c4625176cdd403a4cab73d108695a0f'
+      UP_PROBE_WIN_DLL: '2494b8e1a995ddf2af64e06a45b577d811fcf362f261fb6e56c3329b18f66c2a'
+      UP_PROBE_WIN_PATCH: '54f7cf0184511b9e4bd4711411541cc1e38e2062d36129668f383712fcdb8d02'
+      UP_PROBE_WIN_TREE: 'bc81a7ef6101166a1161ebdcbd531a6558f78665'
+      UP_PROBE_LINUX_ARTIFACT: '16470961467'
+      UP_PROBE_LINUX_ZIP_DIGEST: 'sha256:aef232d25f4feb4cc8f25a18127275153bff7924289c4f0246acd88430cccd90'
+      UP_PROBE_LINUX_SO: '7428734d99664439799e50dffc0fbabdef96ca2a21e687969c5a36a9634ef1ea'
+      UP_PROBE_LINUX_SERVER: 'ddb7edf21c7e887ec1eda6d648cd18ecaab004591c22bd18a0ee571912bbc22b'
+      UP_PROBE_LINUX_PATCH: '39e04627ada48ac870e9511dec8bbb8e1899a8976539875e07402d83e3a4f710'
+      UP_PROBE_LINUX_TREE: '4038774f771d62a86673abd6aeb15613cbb73d84'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Identify actual Windows CPU before expensive setup
+        id: cpu_gate
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force h2442-out | Out-Null
+          $names=@(); $processors=@()
+          try { $processors=@(Get-CimInstance Win32_Processor -ErrorAction Stop); $names=@($processors | ForEach-Object { $_.Name } | Where-Object { $_ }) } catch { Write-Output 'CPU CIM unavailable' }
+          [ordered]@{processors=@($processors | Select-Object Name,Manufacturer,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed); visible_logical_processors=[Environment]::ProcessorCount} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 h2442-out/cpu-details.json
+          if($names.Count -eq 0){
+            try { $n=(Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction Stop).ProcessorNameString; if($n){$names=@($n)} } catch { Write-Output 'CPU name unavailable' }
+          }
+          ConvertTo-Json -InputObject @($names) -Compress | Set-Content -Encoding utf8 h2442-out/cpu-names.json
+          python tools/m0_h2476_gate.py h2442-out/cpu-names.json h2442-out/cpu-gate.json
+          if($LASTEXITCODE -ne 0){throw 'CPU gate receipt failed'}
+      - name: Fetch the exact owning-gated UP packages and already pinned signed prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          get_pin() {
+            local run="$1" source="$2" artifact="$3" digest="$4" name="$5" dest="$6" conclusion=${7:-success}
+            test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source $conclusion"
+            test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[] | select(.name==\"$name\" and .expired==false) | [.id,.digest] | @tsv")" = "$(printf '%s\t%s' "$artifact" "$digest")"
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$name" -D "$dest"
+          }
+          get_pin 48432170225 a7576a878175d3e5a37d676af617e1fd3afa5da9 16348010707 sha256:bb919394defa26b8c407cccae9e272a1cbe6645a25602096e5f8b0537c432f0b m0-frozen-driver-f6f84a8-fixture xdp-build
+          # A sibling can fail packaging after the Linux producer itself passed.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$UP_PROBE_LINUX_JOB" --jq '[.head_sha,(.run_id|tostring),.name,.conclusion] | join(" ")')" = "$UP_PROBE_LINUX_EVENT_SHA $UP_PROBE_LINUX_RUN linux-up-probe success"
+          get_pin "$UP_PROBE_LINUX_RUN" "$UP_PROBE_LINUX_EVENT_SHA" "$UP_PROBE_LINUX_ARTIFACT" "$UP_PROBE_LINUX_ZIP_DIGEST" m0-up-probe-linux-native-package linux-quality-candidate "$UP_PROBE_LINUX_PARENT_CONCLUSION"
+          # The old consumer matrix failed; the actual pinned producer passed.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/141887488961" --jq '(.run_id|tostring)+" "+.conclusion')" = "46430166958 success"
+          get_pin 46430166958 7f1a12af0ce45b8be73d777001024b7fe1808bdc 15383982502 sha256:cb112c97bdc677dc019626671c9418471852b66f2f1331189867b44001152964 wsl-prereqs wsl-prereqs failure
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$UP_PROBE_WIN_JOB" --jq '[.head_sha,(.run_id|tostring),.name,.conclusion] | join(" ")')" = "$UP_PROBE_WIN_EVENT_SHA $UP_PROBE_WIN_RUN windows-up-probe success"
+          get_pin "$UP_PROBE_WIN_RUN" "$UP_PROBE_WIN_EVENT_SHA" "$UP_PROBE_WIN_ARTIFACT" "$UP_PROBE_WIN_ZIP_DIGEST" m0-up-probe-windows-native-package current-ab
+          printf '%s\n' '2381b67f367c6abde70c01671d052ff013f8cc24b61bf90f8528d08097720212  xdp-build/WBD-Windows-amd64-WinXDP.zip' | sha256sum -c -
+          mkdir -p h2442-out linux-dual-tcp-candidate
+          cp xdp-build/driver-fixture-provenance.json h2442-out/
+          tar -xf linux-quality-candidate/bundle.tar -C linux-dual-tcp-candidate
+          (cd linux-dual-tcp-candidate && sha256sum -c SHA256SUMS)
+          python -c 'import json,os; m=json.load(open("linux-dual-tcp-candidate/manifest.json")); assert m["source_sha"]==os.environ["EXPECTED_LINUX_SHA"] and m["architecture"]=="x86_64"'
+          (cd linux-dual-tcp-candidate && printf '%s\n' "$UP_PROBE_LINUX_SERVER  wbd-v4-server" "$UP_PROBE_LINUX_SO  libwbd_engine.so" | sha256sum -c -)
+          python - <<'PYEOF'
+          import json,os,pathlib
+          for role,prefix,root,source_key,base in (
+              ("linux","LINUX","linux-dual-tcp-candidate","EXPECTED_LINUX_SHA","40984f4e7817dea685754cd7d50b6f23fe27f1b8"),
+              ("windows","WIN","current-ab","EXPECTED_PRODUCT_SHA","234bd76f29a7a5b71fef4b319bcf85067b9ac464")):
+              obj=json.loads((pathlib.Path(root)/"up-probe-source.json").read_text())
+              expected={"schema":"M0_ROUTE4_UP_1","role":role,"fixture_sha":os.environ["UP_PROBE_"+prefix+"_EVENT_SHA"],
+                  "base_sha":base,"source_sha":os.environ[source_key],
+                  "patch_sha256":os.environ["UP_PROBE_"+prefix+"_PATCH"],"tree_sha":os.environ["UP_PROBE_"+prefix+"_TREE"]}
+              assert all(obj[k]==v for k,v in expected.items()),(role,"wrong native owning gate source receipt")
+              pathlib.Path("h2442-out/up-"+role+"-source.json").write_text(json.dumps(expected)+"\n")
+          PYEOF
+      - name: Validate UP fixture, ordinary TCP drain and private-only cold classifier
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          python -m py_compile tools/m0_w2_direct_batch.py tools/m0_winxdp_pressure_tcp.py tools/m0_up_probe_cold.py
+          if($LASTEXITCODE -ne 0){throw 'UP fixture syntax'}
+          python tools/test_m0_winxdp_pressure_tcp_drain.py
+          if($LASTEXITCODE -ne 0){throw 'TCP drain regression'}
+          python tools/m0_up_probe_cold.py selftest
+          if($LASTEXITCODE -ne 0){throw 'UP exact positive and alternate-PN cold self-test failed'}
+      - name: WSL stage 1 - bounded distro inventory
+        id: wsl_inventory
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force result,h2442-out | Out-Null
+          Write-Output 'H2476_WSL_INVENTORY_START'
+          $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
+          $rc=$LASTEXITCODE
+          $known | Set-Content result/h2476-distro-list.txt
+          if($rc -ne 0){throw 'real WSL2 distro query unavailable'}
+          $need=($known -notmatch '(?im)^\s*Ubuntu\s*$')
+          "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
+      - name: WSL stage 2 - official pinned image download
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          $img=Join-Path $env:RUNNER_TEMP 'ubuntu-24.04.5-wsl-amd64.tar'
+          Write-Output 'H2476_WSL_DOWNLOAD_START'
+          & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $img 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+          if($LASTEXITCODE -ne 0){throw 'Ubuntu pinned download failed'}
+          if((Get-FileHash $img -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'Ubuntu real image checksum mismatch'}
+          Write-Output 'H2476_WSL_DOWNLOAD_HASH_PASS'
+      - name: WSL stage 3 - file-backed import with one owned retry
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference='Stop'
+          python -u tools/m0_h2476_import_wsl.py
+          if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
+      - name: WSL stage 4 - bounded guest network startup
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          Write-Output 'H2476_WSL_BOOT_START'
+          $lines=(& python tools/m0_wl_windows_bounded_cmd.py 35 wsl.exe -d Ubuntu -u root --exec ip -4 -o addr show dev eth0 2>&1 | Out-String)
+          $rc=$LASTEXITCODE
+          $lines | Set-Content result/h2476-guest-network.txt
+          if($rc -ne 0){throw 'real independent Linux eth0 unavailable'}
+          $m=[regex]::Match($lines,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/')
+          if(-not $m.Success){throw 'real Linux guest does not have its own IPv4'}
+          $ip=$m.Groups[1].Value
+          if($ip -match '^(127\.|0\.)'){throw 'guest source is not a networked Linux kernel'}
+          $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
+          Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
+      - name: Install native Linux tools from the prepared offline bundle
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          & python tools/m0_wl_windows_bounded_cmd.py 300 wsl.exe -d Ubuntu -u root --exec sh -c 'set -eux; cd wsl-prereqs; sha256sum -c SHA256SUMS; export DEBIAN_FRONTEND=noninteractive; apt-get -y -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- install "$PWD"/*.deb; for cmd in iptables openssl python3 tc modprobe sudo tcpdump ethtool; do command -v "$cmd"; done'
+          if($LASTEXITCODE -ne 0){throw 'offline WSL prerequisite install failed'}
+      - name: Extract final portable package and run the real bundled installer
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'runner already has Npcap; no clean XDP-only proof'}
+          $dir=Join-Path $PWD 'result/wl-public'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Expand-Archive xdp-build/WBD-Windows-amd64-WinXDP.zip $dir -Force
+          $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -ne 'f6f84a873ec97eb70c9122acb99f6b379c030879'){throw 'package source mismatch'}
+          foreach($key in $m.files.Keys){
+            if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw "package bytes mismatch: $key"}
+          }
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled GUI driver setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-first-install.txt
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled driver repeat setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-repeat-install.txt
+          # Original test harness expects the historical filename; same bytes.
+          Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
+      - name: Check exact diagnostic Windows binary identity before staging
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $b=Get-Content current-ab/current-dll-manifest.json -Raw | ConvertFrom-Json
+          $g=Get-Content current-ab/timer-go-manifest.json -Raw | ConvertFrom-Json
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          if($b.source_sha -ne $env:EXPECTED_PRODUCT_SHA -or $g.source_sha -ne $env:EXPECTED_PRODUCT_SHA -or $b.lab -ne $false -or $b.features -ne $features){throw 'UP diagnostic Windows source/options mismatch'}
+          if($b.dll -ne $env:UP_PROBE_WIN_DLL -or $g.exe -ne $env:UP_PROBE_WIN_EXE){throw 'UP diagnostic Windows manifest pin mismatch'}
+          if((Get-FileHash current-ab/wbd_engine.dll -Algorithm SHA256).Hash.ToLowerInvariant() -ne $b.dll -or
+             (Get-FileHash current-ab/wbd-client-embedded.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $g.exe){throw 'UP diagnostic Windows binary pin mismatch'}
+          New-Item -ItemType Directory -Force carrier-ab/B | Out-Null
+          Copy-Item current-ab/wbd_engine.dll carrier-ab/B/
+          Copy-Item current-ab/wbd-client-embedded.exe carrier-ab/B/
+          [ordered]@{source_sha=$b.source_sha;artifact_run=$env:UP_PROBE_WIN_RUN;carrier='WinXDP';exe=$g.exe;dll=$b.dll;features=$b.features;lab=$b.lab} | ConvertTo-Json | Set-Content carrier-ab/B/identity.json
+          "WBD_XDP_TESTED_DLL_SHA=$($b.source_sha)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Output "WBD_UP_PROBE300_EXACT_PINS replica=$env:UP_PROBE_REPLICA runner=$env:RUNNER_NAME windows_artifact=$env:UP_PROBE_WIN_ARTIFACT exe=$($g.exe) dll=$($b.dll) linux_artifact=$env:UP_PROBE_LINUX_ARTIFACT"
+      - name: Measure one probed 80 Mbps Windows uplink TCP300
+        shell: pwsh
+        timeout-minutes: 22
+        run: |
+          $ErrorActionPreference='Stop'
+          $guestText=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)
+          $guestIP=[regex]::Match($guestText,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/').Groups[1].Value
+          if(-not $guestIP){throw 'WSL guest address absent'}
+          $nic=@(Get-NetAdapter -IncludeHidden | Where-Object {$_.Name -match '^vEthernet \(WSL' -and $_.Status -eq 'Up'})
+          if($nic.Count -ne 1){throw 'WSL adapter ambiguous'}
+          $hostIP=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex | Where-Object {$_.IPAddress -notmatch '^169\.254\.'})
+          $creator=@(Get-NetFirewallHyperVVMCreator | Where-Object {$_.FriendlyName -eq 'WSL'})
+          if($hostIP.Count -ne 1 -or $creator.Count -ne 1){throw 'WSL test endpoints ambiguous'}
+          $name='WBD-H2476-'+$env:GITHUB_RUN_ID
+          if([int]$env:UP_PROBE_REPLICA -notin 1,2,3 -or $env:WBD_W3_ROUTED_L4 -ne '1'){throw 'wrong UP probe selector'}
+          $routedOwned=$false
+          $bootstrapPrefix='10.248.82.0/30'
+          $serverIP='10.248.82.2'
+          try{
+            $ports=@(41031..41094 | ForEach-Object {[string]$_})
+            $appPorts=@('5202')
+            New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $serverIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('443') -RemotePorts $ports | Out-Null
+            New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort $appPorts | Out-Null
+            $env:WBD_PLAN024_NATIVE_VERIFIED_GUEST_IP4=$guestIP
+            $env:WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4=[string]$hostIP[0].IPAddress
+            $env:WBD_PLAN024_NATIVE_VERIFIED_IFINDEX=[string]$nic[0].InterfaceIndex
+            # Keep the fixture router .1 and peer .2 reachable without owning the product's server /32.
+            $winPrefixes=@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Select-Object -ExpandProperty DestinationPrefix)
+            $guestRoutes=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -j -4 route show table all | Out-String)
+            if($LASTEXITCODE -ne 0){throw 'routed bootstrap WSL prefix readback unavailable'}
+            @{prefix=$bootstrapPrefix;windows=$winPrefixes;wsl=@($guestRoutes | ConvertFrom-Json)} |
+              ConvertTo-Json -Depth 8 -Compress |
+              python -c 'import ipaddress,json,sys; p=json.load(sys.stdin); net=ipaddress.IPv4Network(p["prefix"]); routes=list(p["windows"])+[r.get("dst","default") for r in p["wsl"]]; conflicts=[r for r in routes if r not in ("default","0.0.0.0/0") and net.overlaps(ipaddress.IPv4Network(r,strict=False))]; assert not conflicts, ("routed test prefix overlaps existing Windows/WSL network",conflicts); print("WBD_ROUTED_L4_BOOTSTRAP_PREFIX_CLEAR "+str(net))'
+            if($LASTEXITCODE -ne 0){throw 'routed bootstrap prefix is not isolated'}
+            New-NetRoute -DestinationPrefix $bootstrapPrefix -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore | Out-Null
+            $routedOwned=$true
+            $env:WBD_W3_ROUTED_PEER=$serverIP
+            $env:WBD_W3_ROUTED_GATEWAY=$guestIP
+            & python -u tools/m0_w2_direct_batch.py windows
+            $pressureExit=$LASTEXITCODE
+            if($pressureExit -ne 0){throw "UP probe 80 Mbps TCP300 fixture failed (exit $pressureExit)"}
+            $left=@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Where-Object {$_.DestinationPrefix -eq "$serverIP/32"})
+            if($left.Count -ne 0){throw 'routed product /32 remains after owned Stop'}
+            & wsl.exe -d Ubuntu -u root --exec sh -c 'links=$(ip -o link show) && names=$(ip netns list) && queues=$(tc qdisc show dev eth0) && ! printf "%s\n" "$links" | grep -Eq "^[0-9]+: l4router0(@[^:]+)?:" && ! printf "%s\n" "$names" | grep -Eq "^h228node([[:space:]]|$)" && ! printf "%s\n" "$queues" | grep -q "^qdisc prio 41:"'
+            if($LASTEXITCODE -ne 0){throw 'routed topology not absent after owned Stop'}
+            Write-Output 'WBD_UP_PROBE300_OWNED_STOP_AND_GUEST_CLEAN'
+          } finally {
+            if($routedOwned){Remove-NetRoute -DestinationPrefix $bootstrapPrefix -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore -Confirm:$false}
+            Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
+            Remove-NetFirewallRule -Name ($name+'-tcp') -ErrorAction SilentlyContinue
+          }
+          if(@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Where-Object {$_.DestinationPrefix -eq $bootstrapPrefix -and $_.InterfaceIndex -eq $nic[0].InterfaceIndex}).Count -ne 0){throw 'owned Windows bootstrap route remains'}
+          Write-Output 'WBD_UP_PROBE300_OWNED_WINDOWS_CLEAN'
+      - name: Remove the private per-attempt ledger before any upload
+        id: up_probe300_private_clean
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $private=Join-Path $env:RUNNER_TEMP 'm0-up-probe-private'
+          if(Test-Path -LiteralPath $private){Remove-Item -LiteralPath $private -Recurse -Force}
+          if(Test-Path -LiteralPath $private){throw 'owned private receipt directory still exists'}
+          $summary='h2476-out/client/case-0/up-probe300-safe.json'
+          if(!(Test-Path -LiteralPath $summary)){
+            New-Item -ItemType Directory -Force h2476-out/client/case-0 | Out-Null
+            '{"status":"FIXTURE_OR_COVERAGE_FAILED","classification":"NO_ATTRIBUTION"}' | Set-Content -LiteralPath $summary
+          }
+          Write-Output 'WBD_UP_PROBE300_PRIVATE_CLEANED'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ always() && steps.up_probe300_private_clean.outcome == 'success' }}
+        with:
+          name: m0-up-probe300-r${{ inputs.replica }}
+          path: |
+            h2476-out/client/case-0/up-probe300-safe.json
+            h2442-out/up-linux-source.json
+            h2442-out/up-windows-source.json
+            h2442-out/driver-fixture-provenance.json
+            h2442-out/cpu-details.json
+            carrier-ab/B/identity.json
+          if-no-files-found: warn
+          retention-days: 1
