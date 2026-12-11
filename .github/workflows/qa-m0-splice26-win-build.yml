@@ -68,7 +68,7 @@ jobs:
           & cmd.exe /d /s /c $nativeBuild
           if($LASTEXITCODE -ne 0){throw 'Native ISA-L MSVC static build failed'}
           Write-Output 'H1396_WIN_NATIVE_ISAL_VSWHERE_MSVC_BUILD_PASS'
-      - name: Build stock Windows MSVC DLL without WinXDP or diagnostic features
+      - name: Build H2480 Npcap MSVC DLL with the original V3 ABI
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -78,13 +78,15 @@ jobs:
           if(-not $archive){throw 'pinned ISA-L archive missing'}
           $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
           $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
-          $features='m0_v4_embedded_go,fec2_product_record,native_fec_acceleration'
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration'
           $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if(!$vs){throw 'actual MSVC unavailable'}
           $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features
           & cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'exact H2480 MSVC DLL build failed'}
           Copy-Item target/release/wbd_engine.dll splice26-win-out/
+          python -c 'import ctypes,os; d=ctypes.WinDLL(os.path.abspath("splice26-win-out/wbd_engine.dll")); [getattr(d,s) for s in ("wbd_m0_win_native_v3_start","wbd_m0_win_native_v1_stats","wbd_m0_win_native_v1_stop")]; print("WBD_SPLICE26_WIN_V3_ABI_EXPORT_PASS")'
+          if($LASTEXITCODE -ne 0){throw 'H2480 original V3 start/stats/stop missing from exact DLL'}
           $exe=(Get-FileHash splice26-win-out/wbd-client-embedded.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $dll=(Get-FileHash splice26-win-out/wbd_engine.dll -Algorithm SHA256).Hash.ToLowerInvariant()
           $r=[ordered]@{source_sha=(git rev-parse HEAD).Trim();tree=(git rev-parse 'HEAD^{tree}').Trim();original_go_sha=(git -C legacy rev-parse HEAD).Trim();isa_l_source=$env:WBD_ISAL_SOURCE_SHA;features=$features;lab=$false;carrier='Npcap';exe=$exe;dll=$dll;scope='BUILD_ONLY'}
@@ -92,4 +94,4 @@ jobs:
           $r | ConvertTo-Json -Compress | Set-Content splice26-win-out/splice26-win-manifest.json
           Write-Output ('WBD_SPLICE26_WIN_PACKAGE '+($r | ConvertTo-Json -Compress))
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with: {name: m0-splice26-windows-npcap-x64, path: splice26-win-out/, if-no-files-found: error, retention-days: 4}
+        with: {name: m0-splice26-windows-v3-npcap-x64, path: splice26-win-out/, if-no-files-found: error, retention-days: 4}
