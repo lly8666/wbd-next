@@ -39,50 +39,50 @@ def scope_groups(private):
     return _qualify_multi_scopes(scopes,wire)
 def report(private,mode,wlog,llog,ordinary_submit=False):
     import json
-    from m0_down_ack_chain import DIRECT,INBOX,OWNER
-    need(mode=="calibration" and not ordinary_submit,"ORIGINAL_POSITIVE_MODE")
+    from m0_down_ack_chain import DIRECT,INBOX,OWNER,classify_ordinary_submit
+    need(mode=="calibration" and ordinary_submit,"ORIGINAL_POSITIVE_MODE")
     src,ev=original(private/"linux.origin.bin",1)
     windows=scope_groups(private)
-    a=read_bounds(private/"win.acktx.bin",1,2,3)
+    a=read_bounds(private/"win.acktx.bin",1,3,4)
     b=read_bounds(private/"linux.ackrx.bin",2,2,16)
     need(bool(re.search(r"^WBD_M0_ORIGINAL_DATA_STOP mode=1 records=[1-8] unretained=\d+ written=1\r?$",llog,re.M))
          and bool(re.search(r"^WBD_ROUTE4_ACK_RX_STOP mode=2 scopes=0 auth=\d+ output_ok=1\r?$",llog,re.M))
          and bool(re.search(r"^WBD_ROUTE4_POST_STORE rows=\d+ cap=24 overflow=0 invalid=0 written=1 row_width=48\r?$",wlog,re.M)),
          "ORIGINAL_RUNTIME_STOP_RECEIPTS")
-    m=re.findall(r"^WBD_ROUTE4_WIN_ACK_STOP mode=2 generated=(\d+) submitted=(\d+) copied=(\d+) uncertain=(\d+) not_sent=(\d+) written=1 row_width=160\r?$",wlog,re.M)
-    need(len(m)==1 and tuple(map(int,m[0]))==(len(a),*(sum(bool(t[0]&bit) for t in a) for bit in (2,4,8,16))),"ORIGINAL_CAL_WIN_ACK_STOP_COUNTS")
-    lidx=[validate_linux(l,2) for l in b]
-    counts=dict(win_rows=len(a),linux_rows=len(b),win_same_data_true_ack_copy=0,linux_ack_same_pn=0,
-                linux_ack_same_pn_key=0,linux_ack_same_direct_fec=0,linux_ack_actual_inbox_owner=0,
-                exact_both_owners_with_advances=0)
+    m=re.findall(r"^WBD_ROUTE4_WIN_ACK_STOP mode=3 generated=0 submitted=(\d+) copied=(\d+) uncertain=0 not_sent=0 written=1 row_width=160\r?$",wlog,re.M)
+    need(m==[(str(len(a)),str(len(a)))],"ORIGINAL_CAL_WIN_ACK_STOP_COUNTS")
+    # Retain all exact fields and old source-only written-prefix checks.
+    classify_ordinary_submit(a,b)
+    proofs=[]
+    for head,groups in windows:
+        for stages in groups.values():
+            if len(stages)!=4:continue
+            v,n=_held_join(src,stages,head)
+            if n!=1 or v!="EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED":continue
+            f=stages[0];o=stages[3];end=(f[5]+f[4])&MASK
+            proofs.append((head[0],o[11],end))
+    linux_fields=[validate_linux(l,2) for l in b]
+    counts=dict(win_rows=len(a),linux_rows=len(b),true_source_copy_and_win_owner_advanced=len(proofs),
+                win_same_owner_later_true_cover_ack_copy=0,linux_ack_same_pn=0,linux_ack_same_pn_key=0,
+                linux_ack_same_direct_fec=0,linux_ack_actual_inbox_owner=0,exact_both_owners_with_advances=0)
     for tx in a:
         mark,episode,data_pn,owner,flow,front,gen_us,enter,leave,pn,g,key=tx
-        _,p,k=validate_windows(tx[:1]+(0,0,owner,0)+tx[5:],2)
-        if mark!=7:continue
-        need(episode>0 and data_pn>0 and flow>0 and g>0 and p==pn and k==key,"ORIGINAL_WIN_TRUE_ACK_COPY")
-        need(1<=episode<=len(windows),"ORIGINAL_ACK_SCOPE_MISSING")
-        head,groups=windows[episode-1]
-        need((owner,flow)==head[:2],"ORIGINAL_SAME_WIN_OWNER_FLOW")
-        f=[rs for rs in groups.values() if rs and rs[0][10]==data_pn]
-        need(len(f)==1 and len(f[0])==4,"ORIGINAL_EXACT_DATA_STAGE_SET")
-        stages=f[0]
-        verdict,count=_held_join(src,stages,head)
-        if count!=1 or verdict!="EXACT_OWNER_ADVANCED_ACK_TX_UNMEASURED":continue
-        o=stages[3]
-        data_end=(stages[0][5]+stages[0][4])&MASK
-        need((front>>32,front&MASK)==(o[10]&MASK,o[10]>>32) and o[9]<=gen_us
-             and at_least(ack(key),data_end),"ORIGINAL_WIN_ACK_COVERS_SAME_DATA")
-        counts["win_same_data_true_ack_copy"]+=1
-        counts["linux_ack_same_pn"]+=int(any(pn==p for p,_ in lidx))
-        match=[l for z,l in zip(lidx,b) if z==(pn,key)]
+        need(mark==6 and episode==data_pn==flow==front==gen_us==0 and owner>0 and 0<enter<=leave and pn>0 and g>0,
+             "ORIGINAL_ACTUAL_WINDOWS_SUBMIT")
+        prior=[end for o,win_advance,end in proofs if o==owner and win_advance<=enter and at_least(ack(key),end)]
+        if not prior:continue
+        counts["win_same_owner_later_true_cover_ack_copy"]+=1
+        counts["linux_ack_same_pn"]+=int(any(pn==p for p,_ in linux_fields))
+        match=[l for z,l in zip(linux_fields,b) if z==(pn,key)]
         if len(match)!=1:continue
         counts["linux_ack_same_pn_key"]+=1
         l=match[0]
         counts["linux_ack_same_direct_fec"]+=int(bool(l[0]&DIRECT))
         counts["linux_ack_actual_inbox_owner"]+=int(l[0]&(INBOX|OWNER)==INBOX|OWNER)
-        if disposition(l,2)=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" and at_least(l[10],data_end):
+        if disposition(l,2)=="EXACT_CAL_ORDINARY_ACK_ADVANCED_UNA" and any(at_least(l[10],end) for end in prior):
             counts["exact_both_owners_with_advances"]+=1
     print("WBD_M0_ORIGINAL_CAL_STAGE_COUNTS "+json.dumps(counts),flush=True)
     need(counts["exact_both_owners_with_advances"]>0,"ORIGINAL_LINUX_ACK_DIRECT_AND_ADVANCED")
     return dict(status="DIAGNOSTIC_ONLY",classification="EXACT_CAL_ORIGINAL_DATA_ACK_OWNER_ADVANCED",
-        linux_actual_fixed6_original_copies=len(src),linux_unretained=ev,windows_head_scopes=len(windows),**counts,cross_endpoint_clock="NOT_USED")
+        linux_actual_fixed6_original_copies=len(src),linux_unretained=ev,windows_head_scopes=len(windows),**counts,
+        windows_ack_link="SAME_OWNER_COVER_AFTER_REAL_FRONTIER_ADVANCE_NOT_SAME_CALL_CAUSAL",cross_endpoint_clock="NOT_USED")

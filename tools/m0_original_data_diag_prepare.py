@@ -60,6 +60,7 @@ def windows_multi_calibration(path):
            "static CAL_COMPLETE:AtomicBool=AtomicBool::new(false);\n"
            "static FIRST_DATA_ROWS:Mutex<Vec<Row>>=Mutex::new(Vec::new());\n"
            "const FIRST_DATA_CAP:usize=3;\n"
+           "pub(crate) fn ordinary_submit_selected()->bool{config().is_some_and(|c|c.mode==ORDINARY_SUBMIT)}\n"
            "fn first_data_multi()->bool{\n"
            "    static M:OnceLock<bool>=OnceLock::new();\n"
            "    *M.get_or_init(||config().is_some_and(|c|c.mode==ORDINARY)&&std::env::var(\"WBD_M0_ROUTE4_POST_FIRSTDATA\").as_deref()==Ok(\"1\"))\n"
@@ -169,9 +170,8 @@ def prepare():
         assert git("hash-object",windows_ack).decode().strip()=="c41baf381731dd126909fdd27a1761d5f1759ddf"
         windows_multi_calibration(windows_ack)
         s=read(path)
-        s=one(s,"""in_head(|h|h.app_sync(tag,at,allow_arm,on&&multi,
-                |tag,start,until|slot().lock().ok()?.begin(tag,start,until,true)))""","""in_head(|h|h.app_sync(tag,at,allow_arm,on&&multi&&super::ack::mode()==Some(super::ack::ORDINARY),
-                |tag,start,until|slot().lock().ok()?.begin(tag,start,until,true)))""")
+        s=one(s,"let first=mode==ack::ORDINARY&&first_data_requested();",
+                "let first=mode==ack::ORDINARY&&first_data_requested()&&!ack::ordinary_submit_selected();")
         write(path,s)
         scope={path,windows_ack}
     else:
