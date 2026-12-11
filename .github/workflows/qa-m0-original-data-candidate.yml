@@ -1,0 +1,173 @@
+name: M0 build exact retry-v1 with the same original-DATA diagnostic
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-original-data-candidate.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  linux-ack-native:
+    if: ${{ contains(github.event.head_commit.message, '[m0-original-data-candidate]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WBD_M0_ORIGINAL_CANDIDATE: '1'
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Bind only the exact frozen Linux DOWN ACK overlay
+        run: python3 tools/m0_original_data_diag_prepare.py linux
+      - name: Build the exact Linux DOWN ACK release on the original native glibc profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$WBD_DOWN_ACK_SOURCE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          bash tools/m0_plan029_linux_dual_native_build.sh >dual-tcp-build.log 2>&1 || { tail -n 240 dual-tcp-build.log; exit 2; }
+          tail -n 45 dual-tcp-build.log
+      - name: Run the exact native Linux actual source and owned channel/owner gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$WBD_DOWN_ACK_SOURCE"
+          features=m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record,native_fec_acceleration
+          export WBD_ISAL_PREFIX="$RUNNER_TEMP/wbd-isal-plan029-$(uname -m)"
+          export WBD_ISAL_SOURCE_SHA=c387163fcbca62701d646149564c550c78a4f985
+          test -s "$WBD_ISAL_PREFIX/lib/libisal.a"
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          for gate in v4_rust_tcp::route4::ack_rx::route4_linux_reverse_ack_exact_owned_inbox \
+                      v4_rust_tcp::route4::ack_rx_owned_tests::route4_linux_reverse_ack_normalized_key_and_serial_coverage \
+                      v4_rust_tcp::pktkit::vtcp::conn::tests::route4_linux_reverse_ack_actual_conn_frontier; do
+            cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" "$gate" -- --exact --test-threads=1 2>&1 | tee "$RUNNER_TEMP/m0-down-ack-linux-native.log"
+            grep -F "test $gate ... ok" "$RUNNER_TEMP/m0-down-ack-linux-native.log"
+            grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/m0-down-ack-linux-native.log"
+            echo "WBD_DOWN_ACK_NATIVE_GATE os=linux test=$gate source=$WBD_DOWN_ACK_SOURCE passed=1"
+          done
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" native_retry_ -- --test-threads=1 > "$RUNNER_TEMP/m0-original-candidate-linux.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/m0-original-candidate-linux.log"; exit 2; }
+          grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/m0-original-candidate-linux.log"
+          cp "$RUNNER_TEMP/down-ack-source.json" linux-plan029-public-bundle/
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: m0-down-ack-linux-native-package, path: bundle.tar, if-no-files-found: error, retention-days: 1}
+
+
+  windows-ack-native:
+    if: ${{ contains(github.event.head_commit.message, '[m0-original-data-candidate]') }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      WBD_M0_ORIGINAL_CANDIDATE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Verify app pulse and bind the exact Windows DOWN gap overlay
+        shell: pwsh
+        run: |
+          python tools/m0_down_ack_chain.py
+          if($LASTEXITCODE -ne 0){throw 'ACK cold exact positive/negative gate'}
+          python tools/m0_original_data_diag_prepare.py windows
+          if($LASTEXITCODE -ne 0){throw 'exact Windows DOWN ACK overlay'}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: "1.23.12", cache: false}
+      - name: Assemble the original Go client on the exact synthetic Windows source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GITHUB_SHA=$env:WBD_DOWN_ACK_SOURCE
+          python tools/prepare_windows_wiring.py
+          if($LASTEXITCODE -ne 0){throw 'exact Windows DOWN ACK Go assembly failed'}
+          New-Item -ItemType Directory -Force xdp-build | Out-Null
+          Push-Location legacy
+          try{
+            go build -trimpath -tags wbd_v4_embedded_go -o ../xdp-build/wbd-client-embedded.exe ./cmd/wbd-client
+            if($LASTEXITCODE -ne 0){throw 'exact Windows DOWN ACK Go build failed'}
+          }finally{Pop-Location}
+          [ordered]@{source_sha=$env:WBD_DOWN_ACK_SOURCE;exe=(Get-FileHash xdp-build/wbd-client-embedded.exe).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/timer-go-manifest.json
+      - name: H1394 pin official ISA-L Win64 static prerequisite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          choco install nasm -y --no-progress
+          if($LASTEXITCODE -ne 0){throw 'native ISA-L NASM prerequisite failed'}
+          $nasm=@('C:\Program Files\NASM','C:\ProgramData\chocolatey\bin') |
+            Where-Object {Test-Path (Join-Path $_ 'nasm.exe')} | Select-Object -First 1
+          if(-not $nasm){throw 'ISA-L NASM missing after install'}
+          Add-Content -Path $env:GITHUB_PATH -Value $nasm
+          git clone --quiet https://github.com/intel/isa-l.git isa-l
+          if($LASTEXITCODE -ne 0){throw 'official ISA-L clone failed'}
+          git -C isa-l checkout --quiet c387163fcbca62701d646149564c550c78a4f985
+          if((git -C isa-l rev-parse HEAD).Trim() -ne 'c387163fcbca62701d646149564c550c78a4f985'){throw 'official pinned ISA-L source mismatch'}
+      - name: H1394 build official static ISA-L for real MSVC release DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          # The actual Windows native runner can have a different VS edition/year.
+          # Require the installed x64 MSVC tools, not a hard-coded Enterprise path.
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if(-not (Test-Path -LiteralPath $vswhere)){throw 'VS installer vswhere missing: cannot build pinned native ISA-L'}
+          $vsroot=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
+            Select-Object -First 1
+          if([string]::IsNullOrWhiteSpace($vsroot)){throw 'No installed native MSVC x64 toolchain'}
+          $vcvars=Join-Path $vsroot 'VC\Auxiliary\Build\vcvars64.bat'
+          if(-not (Test-Path -LiteralPath $vcvars)){throw 'Installed MSVC lacks vcvars64.bat'}
+          $nativeBuild='call "'+$vcvars+'" && where nmake && cd isa-l && nmake /f Makefile.nmake'
+          & cmd.exe /d /s /c $nativeBuild
+          if($LASTEXITCODE -ne 0){throw 'Native ISA-L MSVC static build failed'}
+          Write-Output 'H1396_WIN_NATIVE_ISAL_VSWHERE_MSVC_BUILD_PASS'
+      - name: Run the exact native Windows DOWN gap event gate; build the same tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$false
+          if((git rev-parse HEAD).Trim() -ne $env:WBD_DOWN_ACK_SOURCE){throw 'wrong exact Windows DOWN ACK checkout'}
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'Rust toolchain'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if($LASTEXITCODE -ne 0){throw 'pinned XDP SDK unavailable'}
+          $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          $archive=Get-ChildItem isa-l -Recurse -Filter isa-l_static.lib -File | Select-Object -First 1
+          if(-not $archive){throw 'ISA-L archive missing'}
+          $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
+          $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
+          $env:WBD_XDP_PRESSURE_LAB='0'
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vc='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat"'
+          $gate='v4_windows_owner::native_runtime::rust_tcp::tests::w1q_down_ack_ordinary_owner_exact_slot_and_prefix'
+          $testLog=Join-Path $env:RUNNER_TEMP 'm0-down-ack-win-native.log'
+          $cmd=$vc+' && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' '+$gate+' -- --exact --test-threads=1 > "'+$testLog+'" 2>&1'
+          cmd.exe /d /s /c $cmd
+          $code=$LASTEXITCODE
+          $data=Get-Content -LiteralPath $testLog -Raw
+          Write-Output $data
+          if($code -ne 0 -or $data -notmatch ('(?m)^test '+[regex]::Escape($gate)+' \.\.\. ok\s*$') -or $data -notmatch '(?m)^test result: ok\. 1 passed; 0 failed; 0 ignored;'){
+            throw 'Windows exact native UP owning-path gate did not pass 1/1'
+          }
+          Write-Output "WBD_DOWN_ACK_NATIVE_GATE os=windows test=$gate source=$env:WBD_DOWN_ACK_SOURCE passed=1"
+          $retryLog=Join-Path $env:RUNNER_TEMP 'm0-original-candidate-windows.log'
+          $cmd=$vc+' && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' native_retry_ -- --test-threads=1 > "'+$retryLog+'" 2>&1'
+          cmd.exe /d /s /c $cmd
+          $rc=$LASTEXITCODE; $result=Get-Content -LiteralPath $retryLog -Raw
+          if($rc -ne 0 -or $result -notmatch 'test result: ok\. 3 passed; 0 failed; 0 ignored;'){Write-Output $result; throw 'exact retx-v1 native three gate failed'}
+          $cmd=$vc+' && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
+          cmd.exe /d /s /c $cmd
+          if($LASTEXITCODE -ne 0){throw 'native Windows DOWN ACK release build failed'}
+          [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'down-ack-source.json') xdp-build/
+          Get-Content xdp-build/current-dll-manifest.json,xdp-build/timer-go-manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: m0-down-ack-windows-native-package, path: 'xdp-build/', if-no-files-found: error, retention-days: 1}
+

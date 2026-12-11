@@ -88,13 +88,46 @@ def windows_multi_calibration(path):
         if let Ok(rows)=CAL_ROWS.lock(){write_stop(c,&rows);}""")
     write(path,s)
 
+def layer_candidate(raw):
+    # The exact separately tested retx-v1 artifact is the sole recovery delta.
+    # The historical diagnostic tree adds route4_rto only as an observation
+    # discriminator and reads the old UNA in that branch. Keep those hooks;
+    # neither fact changes retry admission or clock decisions.
+    assert hashlib.sha256(raw).hexdigest()=="3ed9c110d1180c385dd5c4756e3dbd73741b0fbe9919adc98ae25ab7ad2e3f56"
+    adapted=[]
+    changed=[0,0,0]
+    h=""
+    for l in raw.decode("utf-8").splitlines(keepends=True):
+        if l.startswith("@@ "): h=l
+        if "fn resend(&mut self, seq: u32, len: u32, fin: bool)" in l:
+            l=l.replace("fin: bool)","fin: bool, route4_rto:bool)");changed[0]+=1
+        if "self.resend(seq, len, fin)" in l or "self.resend(seq,len,fin)" in l:
+            tag="true" if h.startswith("@@ -5658,") else "false"
+            l=l.replace("self.resend(seq, len, fin)","self.resend(seq, len, fin, "+tag+")")
+            l=l.replace("self.resend(seq,len,fin)","self.resend(seq,len,fin,"+tag+")")
+            changed[1]+=1
+        if l=="-        let una = sb.una();\n":
+            l=" "+l[1:];changed[2]+=1
+        adapted.append(l)
+    assert changed==[2,6,1],"ORIGINAL_CANDIDATE_DIAGNOSTIC_ONLY_ADAPTATION"
+    patch="".join(adapted).encode("utf-8")
+    got={s.rsplit("\t",1)[1] for s in git("apply","--recount","--numstat","-",data=patch).decode().splitlines()}
+    assert got=={CORE+"pktkit/vtcp/conn.rs",CORE+"pktkit/vtcp/scoreboard.rs"}
+    git("apply","--recount","--check","--index","-",data=patch)
+    git("apply","--recount","--index","-",data=patch)
+    print("WBD_M0_ORIGINAL_EXACT_RETRY_V1_PLUS_EXISTING_DIAG")
+    return got
+
 def prepare():
     assert ROLE in {"windows","linux"} and os.environ["GITHUB_ACTIONS"]=="true"
     assert git("rev-parse","HEAD").decode().strip()==FIXTURE
     raw=get(ORIGINAL) if ROLE=="linux" else None
+    candidate=os.environ.get("WBD_M0_ORIGINAL_CANDIDATE")=="1"
+    retx=get("tools/m0_native_retx_v1.patch") if candidate else None
     ack.prepare(ROLE)
     parent=git("rev-parse","HEAD^{tree}").decode().strip()
     assert parent==ack.PINS[ROLE]["newtree"]
+    retx_paths=layer_candidate(retx) if candidate else set()
     if ROLE=="windows":
         path=CORE+"route4.rs"
         assert git("hash-object",path).decode().strip()=="18cc25303fc3a5cbcd35f404b995d15b43ad1430"
@@ -193,6 +226,7 @@ def prepare():
              "                    }\n                }\n            }\n        }\n        if let Some(times)=sparse_submit{\n")
         ])
         scope={path,orig,conn,score,emb}
+    scope|=retx_paths
     git("add","--",*sorted(scope))
     assert set(git("diff","--cached","--name-only").decode().splitlines())==scope
     git("diff","--cached","--check")
@@ -202,7 +236,9 @@ def prepare():
     src=subprocess.run(["git","commit-tree",tree,"-p",ack.PINS[ROLE]["stock"],"-m","lab: original DATA exact witness "+ROLE],
                        check=True,env={**os.environ,**fixed},stdout=subprocess.PIPE,text=True).stdout.strip()
     git("checkout","--detach",src)
-    write(RUN_TEMP/"down-ack-source.json",json.dumps(manifest(src,tree,parent,ROLE))+"\n")
+    info=manifest(src,tree,parent,ROLE)
+    if candidate:info["retx_overlay_sha256"]=hashlib.sha256(retx).hexdigest()
+    write(RUN_TEMP/"down-ack-source.json",json.dumps(info)+"\n")
     with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:f.write("WBD_DOWN_ACK_SOURCE="+src+"\n")
     print("WBD_M0_ORIGINAL_DATA_EXACT_SOURCE "+json.dumps(manifest(src,tree,parent,ROLE)))
 if ROLE=="verify":verify()
