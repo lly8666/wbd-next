@@ -411,6 +411,10 @@ def prepare():
     rolling=os.environ.get("WBD_M0_ORIGINAL_ROLLING_BUILD")=="1"
     rolling_cover=os.environ.get("WBD_M0_ORIGINAL_ROLLING_COVER_BUILD")=="1"
     if rolling_cover:assert rolling
+    frontier=os.environ.get("WBD_M0_ORIGINAL_FRONTIER_BUILD")=="1"
+    if frontier:
+        assert rolling and rolling_cover
+        exec(compile(get("tools/m0_frontier_probe_native.py"),"m0_frontier_probe_native.py","exec"),globals())
     raw=get("tools/m0_original_data_roll.rs" if rolling else ORIGINAL) if ROLE=="linux" else None
     candidate=os.environ.get("WBD_M0_ORIGINAL_CANDIDATE")=="1"
     retx=get("tools/m0_native_retx_v1.patch") if candidate else None
@@ -457,6 +461,10 @@ def prepare():
         if os.environ.get("WBD_M0_ORIGINAL_COVER_ACK_BUILD")=="1":cover_ack_windows(path,windows_ack)
         if rolling_cover:rolling_cover_windows(path,windows_ack)
         scope={path,windows_ack}
+        if frontier:
+            flow=CORE+"flow.rs"
+            frontier_windows(path,flow)
+            scope.add(flow)
     else:
         path=CORE+"route4.rs";orig=CORE+"route4_origin.rs"
         P(orig).write_bytes(raw)
@@ -530,6 +538,7 @@ def prepare():
                 if let (Some(pn),Some(ts))=(exact,r.route4_ts){
                     crate::v4_rust_tcp::route4::origin::retry_copy(generation,&r.header,r.len,ts,pn,times.1);
                 }""")])
+        if frontier:frontier_linux(emb,orig)
         scope={path,orig,conn,score,emb}
     scope|=retx_paths
     git("add","--",*sorted(scope))
@@ -544,9 +553,11 @@ def prepare():
     info=manifest(src,tree,parent,ROLE)
     if candidate:info["retx_overlay_sha256"]=hashlib.sha256(retx).hexdigest()
     if rolling_cover:info["rolling_cover_witness"]="THREE_EDGE_WINDOWS_LATE_COPY_V1"
+    if frontier:info["frontier_owner_witness"]="OWNER_ADVANCE_SAME_HEAD_NATIVE_COPY_V1"
     write(RUN_TEMP/"down-ack-source.json",json.dumps(info)+"\n")
     with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:f.write("WBD_DOWN_ACK_SOURCE="+src+"\n")
     print("WBD_M0_ORIGINAL_DATA_EXACT_SOURCE "+json.dumps(manifest(src,tree,parent,ROLE)))
 if ROLE=="verify":verify()
 else:prepare()
+
 
