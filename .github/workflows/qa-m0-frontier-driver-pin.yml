@@ -1,0 +1,55 @@
+name: M0 refresh frozen signed driver for frontier diagnosis
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-frontier-driver-pin.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  stage:
+    if: ${{ contains(github.event.head_commit.message, '[m0-frontier-driver-pin]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Stage the unchanged verified test installer without executing it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run=48432170225
+          artifact=16348010707
+          digest=bb919394defa26b8c407cccae9e272a1cbe6645a25602096e5f8b0537c432f0b
+          test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = 'a7576a878175d3e5a37d676af617e1fd3afa5da9 success'
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="m0-frozen-driver-f6f84a8-fixture" and .expired==false) | (.id|tostring)+" "+.digest')" = "$artifact sha256:$digest"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/frozen-fixture.zip"
+          printf '%s  %s\n' "$digest" "$RUNNER_TEMP/frozen-fixture.zip" | sha256sum --check --strict
+          mkdir frozen-driver
+          python3 - "$RUNNER_TEMP/frozen-fixture.zip" <<'PY'
+          import hashlib, io, json, pathlib, sys, zipfile
+          root=pathlib.Path('frozen-driver')
+          package='WBD-Windows-amd64-WinXDP.zip'
+          proof='driver-fixture-provenance.json'
+          expected='2381b67f367c6abde70c01671d052ff013f8cc24b61bf90f8528d08097720212'
+          source='f6f84a873ec97eb70c9122acb99f6b379c030879'
+          with zipfile.ZipFile(sys.argv[1]) as outer:
+              assert sorted(outer.namelist())==sorted((package,proof))
+              data=outer.read(package); receipt=outer.read(proof)
+          assert hashlib.sha256(data).hexdigest()==expected
+          r=json.loads(receipt)
+          assert r['package_sha256']==expected and r['original_source_sha']==source
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              manifest=json.loads(z.read('package-manifest.json').decode('utf-8-sig'))
+              assert manifest['source_sha']==source
+              for p,sha in manifest['files'].items():
+                  assert hashlib.sha256(z.read(p)).hexdigest()==sha
+          (root/package).write_bytes(data)
+          (root/proof).write_bytes(receipt)
+          print('M0_FRONTIER_SAME_SIGNED_DRIVER_PIN_OK',expected)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-frozen-driver-f6f84a8-fixture
+          path: frozen-driver/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
