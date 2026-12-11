@@ -1,20 +1,22 @@
 name: M0 one DOWN application gap triggered TCP300
 on:
-  push:
-    branches: [experiment/m0-dual-rust-tcp]
-    paths: ['.github/workflows/qa-m0-down-app-gap300.yml']
+  workflow_call:
+    inputs:
+      replica:
+        required: true
+        type: number
 permissions:
   actions: read
   contents: read
 jobs:
   down-app-gap:
-    name: One application-triggered 80 Mbps DOWN TCP300
-    if: ${{ contains(github.event.head_commit.message, '[m0-down-app-gap300]') }}
+    name: Application-triggered 80 Mbps DOWN TCP300 R${{ inputs.replica }}
+    if: ${{ contains(github.event.head_commit.message, '[m0-down-app-gap-six]') && inputs.replica >= 1 && inputs.replica <= 6 }}
     runs-on: windows-2025
     timeout-minutes: 52
     env:
       GH_TOKEN: ${{ github.token }}
-      HELD300_REPLICA: '1'
+      HELD300_REPLICA: ${{ inputs.replica }}
       WBD_W3_DOWN_APP_GAP: '1'
       WBD_W3_GE0_ROUTE_TAPS: '1'
       WBD_W3_GE0_ROUTE4: '1'
@@ -237,7 +239,7 @@ jobs:
           $creator=@(Get-NetFirewallHyperVVMCreator | Where-Object {$_.FriendlyName -eq 'WSL'})
           if($hostIP.Count -ne 1 -or $creator.Count -ne 1){throw 'WSL test endpoints ambiguous'}
           $name='WBD-H2476-'+$env:GITHUB_RUN_ID
-          if([int]$env:HELD300_REPLICA -notin 1,2,3 -or $env:WBD_W3_ROUTED_L4 -ne '1'){throw 'wrong held300 selector'}
+          if([int]$env:HELD300_REPLICA -notin 1,2,3,4,5,6 -or $env:WBD_W3_ROUTED_L4 -ne '1'){throw 'wrong held300 selector'}
           $routedOwned=$false
           $bootstrapPrefix='10.248.82.0/30'
           $serverIP='10.248.82.2'
@@ -294,7 +296,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && steps.held300_private_clean.outcome == 'success' }}
         with:
-          name: m0-down-app-gap300
+          name: m0-down-app-gap300-r${{ inputs.replica }}
           path: |
             h2476-out/client/case-0/down_app_gap-safe.json
             h2442-out/held300-linux-identity.json

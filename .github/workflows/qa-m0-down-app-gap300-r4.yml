@@ -1,0 +1,14 @@
+name: M0 DOWN application gap TCP300 R4
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-down-app-gap300-r4.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  measure:
+    if: ${{ contains(github.event.head_commit.message, '[m0-down-app-gap-six]') }}
+    uses: ./.github/workflows/qa-m0-down-app-gap300.yml
+    with:
+      replica: 4
