@@ -51,6 +51,10 @@ def prepare(role):
 def verify():
     event=os.environ["GITHUB_SHA"]
     assert rev("HEAD")==event and os.environ["GITHUB_ACTIONS"]=="true"
+    pin=os.environ.get("WBD_DOWN_ACK_EXPECTED_SOURCE_FIXTURE",event)
+    producer=os.environ.get("WBD_DOWN_ACK_PACKAGE_RUN",os.environ["GITHUB_RUN_ID"])
+    assert re.fullmatch(r"[0-9a-f]{40}",pin) and producer.isdecimal()
+    assert (pin==event)==(producer==os.environ["GITHUB_RUN_ID"])
     w=pathlib.Path("current-ab");l=pathlib.Path("linux-dual-tcp-candidate")
     frames={}
     ex={}
@@ -63,7 +67,7 @@ def verify():
     for role,folder in (("windows",w),("linux",l)):
         p=PINS[role]
         r=read(folder,"down-ack-source.json")
-        expected=dict(schema="M0_DOWN_ACK_NATIVE_V1",role=role,fixture_sha=event,base_sha=p["stock"],
+        expected=dict(schema="M0_DOWN_ACK_NATIVE_V1",role=role,fixture_sha=pin,base_sha=p["stock"],
                       prior_source=p["source"],prior_tree=p["tree"],tree_sha=p["newtree"],
                       patch_sha256=p["digest"],paths=sorted(p["paths"]))
         assert all(r.get(k)==v for k,v in expected.items()),"ACK_PACKAGE_SOURCE_PROVENANCE"
@@ -79,7 +83,7 @@ def verify():
     with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:
         for k,v in (("EXPECTED_PRODUCT_SHA",frames["windows"]["source_sha"]),
                     ("EXPECTED_LINUX_SHA",frames["linux"]["source_sha"]),("HELD300_WIN_EXE",go["exe"]),
-                    ("HELD300_WIN_DLL",dll["dll"]),("FROZEN_WIN_RUN",os.environ["GITHUB_RUN_ID"])):
+                    ("HELD300_WIN_DLL",dll["dll"]),("FROZEN_WIN_RUN",producer)):
             f.write(envline(k,v))
     print("WBD_DOWN_ACK_CHECKED_PACKAGE_PAIR "+json.dumps(frames),flush=True)
 if __name__=="__main__":

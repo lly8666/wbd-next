@@ -121,8 +121,15 @@ def forward_rto_pns(private):
 
 def report(private,mode,wlog,llog):
     n=2 if mode=="calibration" else 1
-    win=read_bounds(private/"win.acktx.bin",1,n,WIN_CAP)
-    linux=read_bounds(private/"linux.ackrx.bin",2,n,LINUX_CAL_CAP if n==2 else LINUX_BUSINESS_CAP)
+    wp=private/"win.acktx.bin";lp=private/"linux.ackrx.bin"
+    wi,li=wp.is_file(),lp.is_file()
+    if not wi or not li:
+        # No path, PN, packet, or owner/header fields go into Actions logs.
+        raise ValueError("ACK_PRIVATE_LEDGER_MISSING_AFTER_STOP "+
+            f"win_file={int(wi)} linux_file={int(li)} "+
+            f"win_stop={int('WBD_ROUTE4_WIN_ACK_STOP ' in wlog)} linux_stop={int('WBD_ROUTE4_ACK_RX_STOP ' in llog)}")
+    win=read_bounds(wp,1,n,WIN_CAP)
+    linux=read_bounds(lp,2,n,LINUX_CAL_CAP if n==2 else LINUX_BUSINESS_CAP)
     wr=re.findall(r"^WBD_ROUTE4_WIN_ACK_STOP mode=(\d+) generated=(\d+) submitted=(\d+) copied=(\d+) uncertain=(\d+) not_sent=(\d+) written=1 row_width=160\r?$",wlog,re.M)
     lr=re.findall(r"^WBD_ROUTE4_ACK_RX_STOP mode=(\d+) scopes=(\d+) auth=(\d+) output_ok=1\r?$",llog,re.M)
     need(len(wr)==len(lr)==1,"ACK_MISSING_OR_UNWRITTEN_STOP")

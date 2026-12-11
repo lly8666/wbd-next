@@ -512,8 +512,10 @@ def guest():
         os.environ["WBD_M0_ROUTE4_HOST"]=os.environ["WBD_W3_HOST"]
         os.environ["WBD_M0_ROUTE4_FIXED"]="1" if GE0_ROUTE4_FIXED else "0"
         if GE0_ROUTE4_PRESSURE:os.environ["WBD_M0_ROUTE4_BIN"]=str(b.OUT/"case-0/route4-endpoint.bin")
-    if WITNESS80:
+    if WITNESS80 or DOWN_ACK_CAL:
+        # Engine sparse ACK observer uses this old opt-in independently of the test's actual loss selector.
         os.environ["WBD_M0_ROUTE4_WITNESS80"]="1"
+    if WITNESS80:
         if WITNESS_LONG:
             os.environ["WBD_M0_ROUTE4_WINDOW"]=str(b.OUT/"case-0/route4-capture-plan.txt")
             os.environ["WBD_M0_ROUTE4_WINDOW_ID"]=WITNESS_TOKEN
@@ -2569,7 +2571,10 @@ def windows():
                                     assert 0<tx["sent"]==rx["received"] and tx["tx_sha256"]==rx["rx_sha256"] and tx["rx_end"]==rx["rx_end"]=="eof"
                                     row["calibration_app_mbps"]=rx["received"]*8/CALIBRATION_SECONDS/1e6
                                     if HELD_HEAD:
-                                        raw=(h.SERVER/("case-"+str(i))/"server.log").read_text(errors="replace")
+                                        server_log=h.SERVER/("case-"+str(i))/"server.log"
+                                        if DOWN_ACK_MODE and not server_log.is_file():
+                                            raise ValueError("ACK_LINUX_SERVER_STOP_LOG_MISSING")
+                                        raw=server_log.read_text(errors="replace")
                                         if not DOWN_ACK_CAL:
                                             from m0_route4_postauth_fixture import held_report
                                             row["held96"]=held_report(s,raw,private,row,tx,rx,multi=HELD_MULTI,held300=HELD300,app_gap=DOWN_APP_GAP)
