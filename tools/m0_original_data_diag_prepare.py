@@ -184,6 +184,73 @@ def latch_windows(path):
             unsafe{CloseHandle""")
     write(path,s)
 
+def cover_ack_windows(route,ack_path):
+    s=read(route)
+    s=one(s,"""        let first=mode==ack::ORDINARY&&first_data_requested()&&!ack::ordinary_submit_selected();""",
+              """        let cover=mode==ack::COVER_SUBMIT;
+        let first=mode==ack::ORDINARY&&first_data_requested()&&!ack::ordinary_submit_selected();""")
+    s=one(s,"""        if (first&&s.seq!=pre)||(!first&&(app_gap_name().is_none()||gap_rank(pre,s.seq,len)!=Some(0))){return None}""",
+              """        if cover{
+            if !(first_data_requested()||app_gap_name().is_some())||gap_rank(pre,s.seq,len)!=Some(1){return None}
+        }else if (first&&s.seq!=pre)||(!first&&(app_gap_name().is_none()||gap_rank(pre,s.seq,len)!=Some(0))){return None}""")
+    s=one(s,"ticket.0!=w.id||(!first&&ticket.1!=1)||w.tag.0!=owner||w.tag.2!=pre",
+              "ticket.0!=w.id||(!first&&!cover&&ticket.1!=1)||w.tag.0!=owner||w.tag.2!=pre")
+    s=one(s,"ack::Scope{mode,ordinal:w.id as u64,data_pn:c.src.pn,owner,flow:w.tag.1,pre}",
+             "ack::Scope{mode,ordinal:w.id as u64,data_pn:c.src.pn,owner,flow:w.tag.1,pre,end:s.seq.wrapping_add(u32::from(len))}")
+    s=one(s,"ack::Scope{mode,ordinal:0,data_pn:0,owner,flow:0,pre}",
+             "ack::Scope{mode,ordinal:0,data_pn:0,owner,flow:0,pre,end:pre}")
+    write(route,s)
+    s=read(ack_path)
+    s=one(s,"const ORDINARY_SUBMIT:u8=3;\n","const ORDINARY_SUBMIT:u8=3;\npub(crate) const COVER_SUBMIT:u8=4;\n")
+    s=one(s,"static CAL_COMPLETE:AtomicBool=AtomicBool::new(false);\n",
+            "static CAL_COMPLETE:AtomicBool=AtomicBool::new(false);\nstatic COVER_SEED:Mutex<Option<(Scope,u32,u64)>>=Mutex::new(None);\n")
+    s=one(s,'Ok("ordinary-submit")=>ORDINARY_SUBMIT,_=>return None',
+            'Ok("ordinary-submit")=>ORDINARY_SUBMIT,Ok("covering-submit")=>COVER_SUBMIT,_=>return None')
+    s=one(s,"        &&config().is_some_and(|c|c.mode==ORDINARY_SUBMIT)\n",
+            "        &&config().is_some_and(|c|matches!(c.mode,ORDINARY_SUBMIT|COVER_SUBMIT))\n")
+    s=one(s,"pub(crate) owner:u64,pub(crate) flow:u64,pub(crate) pre:u32,",
+            "pub(crate) owner:u64,pub(crate) flow:u64,pub(crate) pre:u32,pub(crate) end:u32,")
+    s=one(s,"mode:ORDINARY_SUBMIT,ordinal:0,data_pn:0,owner,flow:0,pre:0}",
+            "mode:ORDINARY_SUBMIT,ordinal:0,data_pn:0,owner,flow:0,pre:0,end:0}")
+    s=one(s,"mode:BELOW,ordinal:1,data_pn:2,owner:owner(),flow:3,pre}",
+            "mode:BELOW,ordinal:1,data_pn:2,owner:owner(),flow:3,pre,end:pre}")
+    s=one(s,"""    let (post,_)=after?;
+    let (i,key)=one_new_ack(scope,post,frames)?;""","""    let (post,_)=after?;
+    if scope.mode==COVER_SUBMIT{
+        // Observe the actual owner after its real data-processing turn. No
+        // ACK is created here; delayed ACKs qualify only on native submission.
+        let delta=post.wrapping_sub(scope.pre);
+        let end=scope.end.wrapping_sub(scope.pre);
+        if scope.ordinal>0&&scope.data_pn>0&&scope.owner>0&&scope.flow>0&&
+            (1..=0x7fff_ffff).contains(&delta)&&0<end&&end<=delta{
+            let mut slot=COVER_SEED.lock().ok()?;
+            if slot.is_none(){*slot=Some((scope,post,stamp()));ISSUED.store(true,Relaxed);}
+        }
+        return None
+    }
+    let (i,key)=one_new_ack(scope,post,frames)?;""")
+    s=one(s,"""    let seed={
+        let Ok(r)=ROW.lock()else{return};""","""    if config().is_some_and(|c|c.mode==COVER_SUBMIT){
+        let Some((scope,post,advanced))=COVER_SEED.lock().ok().and_then(|s|*s)else{return};
+        if scope.owner!=owner||advanced>enter{return}
+        let Ok(mut rows)=CAL_ROWS.lock()else{return};
+        for (slot,kind,pn,ip) in slots{
+            if slot>=o.accepted_prefix||kind!=2||pn==0{continue}
+            let Some(key)=canonical(ip)else{continue};
+            if ack_num(&key).wrapping_sub(post)>0x7fff_ffff{continue}
+            rows.push(Row{scope,post,key,gen_at:advanced,enter,exit,pn,entry,stage:ATTEMPT|COPY});
+            CAL_COMPLETE.store(true,Relaxed);
+            break
+        }
+        return
+    }
+    let seed={
+        let Ok(r)=ROW.lock()else{return};""")
+    s=one(s,"""    }else if c.mode==ORDINARY_SUBMIT{
+        if let Ok(rows)=CAL_ROWS.lock(){write_stop(c,&rows);}""","""    }else if matches!(c.mode,ORDINARY_SUBMIT|COVER_SUBMIT){
+        if let Ok(rows)=CAL_ROWS.lock(){write_stop(c,&rows);}""")
+    write(ack_path,s)
+
 def layer_candidate(raw):
     # The exact separately tested retx-v1 artifact is the sole recovery delta.
     # The historical diagnostic tree adds route4_rto only as an observation
@@ -272,6 +339,7 @@ def prepare():
         if os.environ.get("WBD_M0_ORIGINAL_ROLLING_BUILD")=="1":
             rolling_windows(path)
             latch_windows(path)
+        if os.environ.get("WBD_M0_ORIGINAL_COVER_ACK_BUILD")=="1":cover_ack_windows(path,windows_ack)
         scope={path,windows_ack}
     else:
         path=CORE+"route4.rs";orig=CORE+"route4_origin.rs"
