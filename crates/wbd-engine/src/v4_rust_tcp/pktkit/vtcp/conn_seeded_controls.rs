@@ -355,7 +355,7 @@ impl Lab {
                     }
                     Case::FreshHead { .. } => {
                         let _=held.expect("oldest original admitted before first timeout");
-                        assert!(!tails.is_empty());
+                        assert!(self.fresh.trial.keep_reo || !tails.is_empty());
                         for p in tails {
                             self.put_wire(DOWN,p,ONEWAY,0,Evidence::NewSackTail);
                         }
@@ -599,6 +599,17 @@ fn fresh_trial(delayed:bool,new_data:bool,feedback:bool,trial:Trial) -> Lab {
     s.end=head.wrapping_add(data.len() as u32);
     s.offered=test_now();
     s.offer(&data);
+    if trial.keep_reo {
+        // Arrange *old* delivery so its ACK lands just after the real
+        // timeout. N will be closer to the retry than the retained REO
+        // window, exercising the timer rather than the ACK shortcut.
+        s.drive(|s| s.c[DOWN].tlp_end.is_some() && s.no_local_pending());
+        let due=s.c[DOWN].rto_deadline.unwrap()+Duration::from_millis(25);
+        let delay=due.duration_since(test_now())-ONEWAY;
+        for p in std::mem::take(&mut s.held_tail) {
+            s.put_wire(DOWN,p,delay,0,Evidence::NewSackTail);
+        }
+    }
     s.drive(|s| s.fresh.h1.is_some() && s.c[DOWN].score.sacked_bytes() as usize>=7*mss &&
         s.c[DOWN].score.lost_bytes()==0 && s.no_local_pending());
     assert_eq!(s.tx_edge(),head);
@@ -621,8 +632,11 @@ fn fresh_trial(delayed:bool,new_data:bool,feedback:bool,trial:Trial) -> Lab {
     }
     s.drive(|s| s.done(data.len()));
     assert_eq!(s.received,data);
-    assert_eq!(s.tx_edge(),s.end);
-    assert_eq!(s.rx_edge(),s.end);
+    // s.end bounds N for matching its SACK even with data queued behind
+    // it. Final cumulative edges must cover the whole offered stream.
+    let final_end=head.wrapping_add(data.len() as u32);
+    assert_eq!(s.tx_edge(),final_end);
+    assert_eq!(s.rx_edge(),final_end);
     assert!(s.c[DOWN].score.is_empty());
     if new_data {
         assert!(s.fresh.n_send.unwrap()>s.fresh.h1.unwrap());
@@ -705,6 +719,10 @@ fn head_repair_respects_real_native_grant_and_backlog() {
         let x=fresh_trial(false,true,true,Trial{enabled:true,..flags});
         assert_eq!(x.c[DOWN].head_repair_counts,[1,1,1,1]);
         assert!(x.fresh.next_head.unwrap()<x.fresh.original_rto.unwrap());
+        if flags.keep_reo {
+            assert_eq!(x.fresh.lost_at_n,0);
+            assert!(x.fresh.next_head.unwrap()>x.fresh.n_sack.unwrap());
+        }
         assert_eq!(x.rto_times.len(),1);
     }
 }
