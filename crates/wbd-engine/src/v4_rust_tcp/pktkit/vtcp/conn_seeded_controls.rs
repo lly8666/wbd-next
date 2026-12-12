@@ -16,10 +16,11 @@ enum Case {
     Reorder,
     OriginalBeforeReceipt { partial_flight: bool },
     AckEvidence { new_sack: bool },
+    FreshHead { delayed: bool, new_data: bool, feedback: bool },
 }
 impl Case {
     fn holds_until_rto(self) -> bool {
-        matches!(self, Self::OriginalBeforeReceipt { .. } | Self::AckEvidence { .. })
+        matches!(self, Self::OriginalBeforeReceipt { .. } | Self::AckEvidence { .. } | Self::FreshHead { .. })
     }
 }
 
@@ -80,6 +81,27 @@ struct AckProof {
     retransmit_preconditions_met: bool,
     emitted_retry: bool,
 }
+#[derive(Default)]
+struct Fresh {
+    h1: Option<u128>,
+    n_seq: Option<u32>,
+    n_send: Option<u128>,
+    n_sack: Option<u128>,
+    missed_n_acks: usize,
+    next_head: Option<u128>,
+    original_rto: Option<u128>,
+    marks: Vec<Mark>,
+}
+#[derive(Debug)]
+struct Mark {
+    at: u128,
+    via: &'static str,
+    f_rto: &'static str,
+    no_local_pending: bool,
+    ready: bool,
+    rto_deadline: Option<u128>,
+    n_sacked: bool,
+}
 struct Lab {
     c: [Conn; 2],
     q: Vec<(Instant, Event)>,
@@ -108,6 +130,7 @@ struct Lab {
     advance_before_receipt: Option<(u128, bool)>,
     held_still_inert: bool,
     ack_evidence: Vec<AckProof>,
+    fresh: Fresh,
 }
 impl Lab {
     fn new(case: Case) -> Self {
@@ -120,7 +143,7 @@ impl Lab {
             head_drop: 0, cover_drop: 0, cover_rounds_dropped: Vec::new(),
             ack_only_witness: false, ooo_behind_head: 0, rx_head_ms: None, una_head_ms: None,
             late_duplicate: 0, retry_receipt: None, advance_before_receipt: None,
-            held_still_inert: false, ack_evidence: Vec::new(),
+            held_still_inert: false, ack_evidence: Vec::new(), fresh: Fresh::default(),
         };
         let syn = s.c[UP].connect();
         s.output(UP, syn);
@@ -138,7 +161,15 @@ impl Lab {
     }
     fn tx_edge(&self) -> u32 { self.c[DOWN].send_buf.as_ref().unwrap().una() }
     fn rx_edge(&self) -> u32 { self.c[UP].recv_buf.as_ref().unwrap().nxt() }
-    fn ms(&self) -> u128 { test_now().saturating_duration_since(self.offered).as_millis() }
+    fn at_ms(&self, at: Instant) -> u128 {at.saturating_duration_since(self.offered).as_millis()}
+    fn ms(&self) -> u128 {self.at_ms(test_now())}
+    fn no_local_pending(&self) -> bool {
+        self.c[DOWN].score.native_pending()==0 && !self.q.iter().any(|(_,e)| matches!(e,Event::Receipt { .. }))
+    }
+    fn head_marked(&self) -> bool {
+        self.start.is_some_and(|h| self.c[DOWN].score.next_lost(self.c[DOWN].send_mss() as u32)
+            .is_some_and(|(seq,len,_)| h.wrapping_sub(seq)<len))
+    }
     fn head(&self, p: &Segment) -> bool {
         self.start.is_some_and(|h| h.wrapping_sub(p.seq) < p.payload.len() as u32)
     }
@@ -186,6 +217,12 @@ impl Lab {
                         }
                     }
                 }
+                if from==UP && matches!(self.case,Case::FreshHead { feedback:false,.. }) &&
+                    self.fresh.n_seq.is_some_and(|n| seq_before(p.ack,self.end) &&
+                        get_sack_blocks(&p.options).iter().any(|b| seq_before_eq(b.left,n) && seq_before_eq(self.end,b.right))) {
+                    self.fresh.missed_n_acks+=1;
+                    continue;
+                }
                 self.put_wire(from,p,ONEWAY,0,Evidence::Ordinary);
             }
         }
@@ -222,6 +259,10 @@ impl Lab {
             assert_eq!(self.tx_edge(),una);
             self.held_still_inert=true;
         }
+        if self.fresh.n_seq==Some(p.seq) && was_pending {
+            assert!(self.fresh.n_send.is_none());
+            self.fresh.n_send=Some(self.ms());
+        }
         let mut round=0;
         if self.head(&p) {
             self.head_tx.push(self.ms());
@@ -232,6 +273,20 @@ impl Lab {
             if self.case.holds_until_rto() && self.first_rto.is_none() {
                 if round==1 {self.held_head=Some((p,round));}
                 return;
+            }
+            if let Case::FreshHead {delayed,..}=self.case {
+                if self.first_rto.is_some() && self.fresh.h1.is_none() {
+                    // Actual normal native submit precedes either path
+                    // drop or delay. No hidden local retransmission queue.
+                    self.fresh.h1=Some(self.ms());
+                    if delayed {
+                        self.put_wire(DOWN,p,ONEWAY+Duration::from_millis(900),round,Evidence::Ordinary);
+                    }
+                    return;
+                }
+                if self.fresh.h1.is_some() && self.fresh.next_head.is_none() {
+                    self.fresh.next_head=Some(self.ms());
+                }
             }
             if matches!(self.case,Case::Reorder) && round==1 {
                 self.put_wire(DOWN,p.clone(),ONEWAY+Duration::from_millis(45),round,Evidence::Ordinary);
@@ -268,6 +323,13 @@ impl Lab {
                             self.put_wire(DOWN,p,Duration::from_millis(850),0,Evidence::Ordinary);
                         }
                     }
+                    Case::FreshHead { .. } => {
+                        let _=held.expect("oldest original admitted before first timeout");
+                        assert!(!tails.is_empty());
+                        for p in tails {
+                            self.put_wire(DOWN,p,ONEWAY,0,Evidence::NewSackTail);
+                        }
+                    }
                     Case::AckEvidence { new_sack } => {
                         let _=held.expect("the first actual head was withheld");
                         assert!(!tails.is_empty());
@@ -290,6 +352,9 @@ impl Lab {
     }
     fn input(&mut self, from: usize, p: Segment, round: usize, kind: Evidence) {
         let to=1-from;
+        let n_ack=from==UP && self.fresh.n_seq.is_some_and(|n| self.fresh.n_sack.is_none() &&
+            !seq_before(p.ack,self.start.unwrap()) && seq_before(p.ack,self.end) &&
+            get_sack_blocks(&p.options).iter().any(|b| seq_before_eq(b.left,n) && seq_before_eq(self.end,b.right)));
         let old_tx=if self.start.is_some() {Some(self.tx_edge())} else {None};
         let old_rx=if self.start.is_some() {Some(self.rx_edge())} else {None};
         let frto=self.c[DOWN].frto;
@@ -315,6 +380,9 @@ impl Lab {
         let out=if self.c[to].state()==State::Closed && p.has_flag(flags::SYN) && !p.has_flag(flags::ACK) {
             self.c[to].accept_syn(&p)
         } else { self.c[to].handle_segment(&p) };
+        if n_ack && self.fresh.n_seq.is_some_and(|n| self.c[DOWN].score.sacked_at(n)) {
+            self.fresh.n_sack=Some(self.ms());
+        }
         if self.start.is_some() {
             let rx=self.rx_edge();
             let tx=self.tx_edge();
@@ -366,12 +434,27 @@ impl Lab {
         let event_first=event.is_some_and(|(_,e)| timer.map_or(true,|(_,t)| e<=t));
         let Some((i,t))=(if event_first {event} else {timer}) else {return false};
         advance(t.saturating_duration_since(test_now()));
+        let track=matches!(self.case,Case::FreshHead { .. }) && self.fresh.h1.is_some();
+        let before=track && self.head_marked();
+        let via=if event_first { match &self.q[i].1 {
+            Event::Receipt { .. }=>"receipt",Event::Wire {from:UP,..}=>"ACK",
+            Event::Wire { .. }=>"DATA",
+        }} else if self.c[i].reo_deadline.is_some_and(|t|t<=test_now()) {"REO"} else {"timer"};
         if event_first {
             match self.q.remove(i).1 {
                 Event::Receipt { p,held_retry } => self.receipt(p,held_retry),
                 Event::Wire { from,p,head_round,kind } => self.input(from,p,head_round,kind),
             }
         } else {self.timer(i);}
+        if track && !before && self.head_marked() {
+            let m=Mark {at:self.ms(),via,f_rto:stage(self.c[DOWN].frto),
+                no_local_pending:self.no_local_pending(),ready:self.no_local_pending()&&self.best_ready(),
+                rto_deadline:self.c[DOWN].rto_deadline.map(|t| self.at_ms(t)),
+                n_sacked:self.fresh.n_sack.is_some()};
+            eprintln!("M0_CONN_FRESH_MARK at_ms={} via={} frto={} local_pending={} ready={} rto_deadline_ms={:?} n_sacked={}",
+                m.at,m.via,m.f_rto,!m.no_local_pending,m.ready,m.rto_deadline,m.n_sacked);
+            self.fresh.marks.push(m);
+        }
         true
     }
     fn drive(&mut self, done: impl Fn(&Self)->bool) {
@@ -460,4 +543,62 @@ fn post_rto_old_dup_ack_vs_real_first_delivery_sack() {
             proof.at_ms,proof.new_sack_bytes,proof.new_loss_bytes_on_ack,proof.frto_before,
             proof.frto_after,!proof.no_local_receipt_pending,proof.retransmit_preconditions_met,proof.emitted_retry);
     }
+}
+
+
+fn fresh_tail_after_first_rto(delayed:bool,new_data:bool,feedback:bool) -> Lab {
+    let case=Case::FreshHead {delayed,new_data,feedback};
+    let mut s=Lab::new(case);
+    let mss=s.c[DOWN].send_mss();
+    let mut data:Vec<u8>=(0..8*mss).map(|i| ((i*17+i/19)%251) as u8).collect();
+    let head=s.tx_edge();
+    assert_eq!(s.rx_edge(),head);
+    s.start=Some(head);
+    s.head_end=head.wrapping_add(mss as u32);
+    s.end=head.wrapping_add(data.len() as u32);
+    s.offered=test_now();
+    s.offer(&data);
+    s.drive(|s| s.fresh.h1.is_some() && s.c[DOWN].score.sacked_bytes() as usize>=7*mss &&
+        s.c[DOWN].score.lost_bytes()==0 && s.no_local_pending());
+    assert_eq!(s.tx_edge(),head);
+    assert!(matches!(s.c[DOWN].frto,Frto::First { .. }));
+    s.fresh.original_rto=s.c[DOWN].rto_deadline.map(|t|s.at_ms(t));
+    if new_data {
+        let n=vec![0xfd;mss];
+        s.fresh.n_seq=Some(s.end);
+        s.end=s.end.wrapping_add(mss as u32);
+        data.extend_from_slice(&n);
+        s.offer(&n);
+    }
+    s.drive(|s| s.done(data.len()));
+    assert_eq!(s.received,data);
+    assert_eq!(s.tx_edge(),s.end);
+    assert_eq!(s.rx_edge(),s.end);
+    assert!(s.c[DOWN].score.is_empty());
+    if new_data {
+        assert!(s.fresh.n_send.unwrap()>s.fresh.h1.unwrap());
+        if feedback {assert!(s.fresh.n_sack.is_some());}
+        else {assert!(s.fresh.n_sack.is_none() && s.fresh.missed_n_acks>0);}
+    }
+    eprintln!("M0_CONN_FRESH case={case:?} h1_ms={:?} n_admit_ms={:?} n_sack_ms={:?} suppressed_n_acks={} real_head_retry_ms={:?} rto_original_ms={:?} rtos_ms={:?} rx_head_ms={:?} una_head_ms={:?} marks={:?}",
+        s.fresh.h1,s.fresh.n_send,s.fresh.n_sack,s.fresh.missed_n_acks,s.fresh.next_head,s.fresh.original_rto,
+        s.rto_times,s.rx_head_ms,s.una_head_ms,s.fresh.marks);
+    s
+}
+
+#[test]
+fn fresh_sack_from_real_post_rto_data_against_dropped_head() {
+    fresh_tail_after_first_rto(false,true,true);
+}
+#[test]
+fn fresh_sack_from_real_post_rto_data_against_delayed_head() {
+    fresh_tail_after_first_rto(true,true,true);
+}
+#[test]
+fn suppress_post_rto_new_data_sack_but_not_cumulative_recovery() {
+    fresh_tail_after_first_rto(false,true,false);
+}
+#[test]
+fn post_rto_old_tail_sack_without_new_data_control() {
+    fresh_tail_after_first_rto(false,false,false);
 }
