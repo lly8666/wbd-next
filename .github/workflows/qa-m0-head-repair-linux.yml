@@ -1,4 +1,4 @@
-name: M0 Middle head repair Linux native over matched B
+name: M0 Recovery timeout Linux native over matched B
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -60,6 +60,8 @@ jobs:
           done
           cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" '::seeded_controls::head_repair_' -- --nocapture --test-threads=4 2>&1 | tee "$RUNNER_TEMP/head-gate.log"
           grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/head-gate.log"
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features "$features" '::seeded_controls::recovery_probe_' -- --nocapture --test-threads=3 2>&1 | tee "$RUNNER_TEMP/recovery-gate.log"
+          grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/recovery-gate.log"
           cp "$RUNNER_TEMP/down-ack-source.json" linux-plan029-public-bundle/
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           tar -C linux-plan029-public-bundle -cf bundle.tar .
