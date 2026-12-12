@@ -51,6 +51,34 @@ rw(anchor,'''                    import re as head_re
                     safe["product_cpu_s_per_gib"]=row.get("product_cpu_s_per_gib")
                     safe["combined_cpu_s_per_gib"]=row.get("combined_cpu_s_per_gib")
                     safe["drain_s"]=row.get("peer_drain_seconds")
+                    if os.environ.get("WBD_M0_WIN_GE0_CPU_RECEIPT")=="1":
+                        safe["cpu_receipt"]={k:row.get(k) for k in ("product_cpu_s","product_cpu_sample_seconds","server_product_cpu_s","host_capacity_before","host_capacity_after")}
+                        samples_path=d/"windows-cpu.jsonl"
+                        if samples_path.exists():
+                            import statistics as cpu_stats
+                            samples=[json.loads(v) for v in samples_path.read_text().splitlines() if v.strip()]
+                            samples=[v for v in samples if row.get("start",float("inf"))<=v["monotonic_s"]<=row.get("end",float("-inf"))]
+                            pct=[v["cpu_pct_one_logical_core"] for v in samples if isinstance(v.get("cpu_pct_one_logical_core"),(float,int))]
+                            tids={}
+                            for v in samples:
+                                for t in (v.get("thread_cpu") or {}).get("hottest_threads",[]):
+                                    if isinstance(t.get("tid"),int):
+                                        key=str(t["tid"])
+                                        r=tids.setdefault(key,{"cpu_s_lower_bound":0.0,"samples":0,"name":t.get("name")})
+                                        r["cpu_s_lower_bound"]+=max(0.0,t.get("cpu_delta_s",0))
+                                        r["samples"]+=1
+                            safe["cpu_receipt"].update(samples=len(samples),logical_cpus=samples[0].get("logical_cpus_reported") if samples else None,process_pct_one_core_median=cpu_stats.median(pct) if pct else None,process_pct_one_core_max=max(pct) if pct else None,top_threads=sorted(tids.values(),key=lambda t:t["cpu_s_lower_bound"],reverse=True)[:6])
+                        tcp={}
+                        for line in llog.splitlines():
+                            if "WBD_M0_TCP_INFO " not in line or "leg=client-middle " not in line:continue
+                            m=head_re.search(r"\\bid=(\\d+)",line)
+                            if not m:continue
+                            tcp[m[1]]={k:int(v[1]) for k in ("bytes_sent","bytes_acked","bytes_retrans","total_retrans","timeouts","recoveries","reord_seen","dsack_dups","undos") if (v:=head_re.search(r"\\b"+k+r": (\\d+)",line))}
+                        safe["tcp_last_observed"]=tcp
+                        safe["sender_fec_parity_per_source"]=None
+                        measurement=safe.get("measurement") or {}
+                        if measurement.get("sender_copied_fec_source"):
+                            safe["sender_fec_parity_per_source"]=measurement.get("sender_copied_fec_parity",0)/measurement["sender_copied_fec_source"]
                     if not safe["verified"]:
                         wf=(row.get("business",{}).get("long",{}).get("flows") or [{}])[0]
                         safe["failure"]={"app_end":{k:wf.get(k) for k in ("tx_end","tx_shutdown_elapsed_s","rx_end","rx_eof_elapsed_s","sent","received")},

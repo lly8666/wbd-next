@@ -5,6 +5,9 @@ on:
       matched_replica:
         required: true
         type: number
+      force_up:
+        type: boolean
+        default: false
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
@@ -14,6 +17,7 @@ jobs:
     timeout-minutes: 52
     env:
       GH_TOKEN: ${{ github.token }}
+      WBD_M0_WIN_GE0_CPU_RECEIPT: ${{ inputs.force_up && '1' || '0' }}
       WBD_M0_RETRY_NATIVE_AB: '1'
       WBD_M0_RETRY_NATIVE_BA: ${{ inputs.matched_replica >= 4 && '1' || '0' }}
       RETRY_PATCH_SHA256: 6266ea45ec5c350ea0830d3363dd99e45986e156652aa49f893c8b26cf10594c
@@ -28,7 +32,7 @@ jobs:
       WBD_W3_TARGET: '1'
       WBD_W3_STATIC: '1'
       WBD_W3_MODE: fixed
-      WBD_W3_SAT_DIRECTION: ${{ (inputs.matched_replica == 1 || inputs.matched_replica == 3 || inputs.matched_replica == 5) && 'up' || 'down' }}
+      WBD_W3_SAT_DIRECTION: ${{ (inputs.force_up || inputs.matched_replica == 1 || inputs.matched_replica == 3 || inputs.matched_replica == 5) && 'up' || 'down' }}
       WBD_W3_SAT_CLEAN: '1'
       WBD_W3_WEAK_MATRIX: '0'
       WBD_W3_WEAK_LOSS: '0'
