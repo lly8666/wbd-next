@@ -1,0 +1,261 @@
+name: M0 Recovery W1Q uplink GE20 same-runner control
+on:
+  workflow_call:
+    inputs:
+      matched_replica:
+        required: true
+        type: number
+permissions: {actions: read, contents: read}
+jobs:
+  smoke:
+    name: W1Q unlimited upload, same product OFF vs ON
+    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && contains(github.event.head_commit.message, '[m0-recovery-up-six]') }}
+    runs-on: windows-2025
+    timeout-minutes: 52
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WBD_M0_RETRY_NATIVE_AB: '1'
+      WBD_M0_RETRY_NATIVE_BA: ${{ inputs.matched_replica >= 4 && '1' || '0' }}
+      RETRY_PATCH_SHA256: 6266ea45ec5c350ea0830d3363dd99e45986e156652aa49f893c8b26cf10594c
+      WBD_M0_RETRY_UNLIMITED_UP: '1'
+      WBD_W3_STOCK80_TCP300: '0'
+      WBD_W3_NORMAL_TCP300: '1'
+      WBD_W3_ROUTED_L4: '1'
+      WBD_W3_ROUTED_L4_POSTREADY_ISOLATION: '1'
+      WBD_W3_FOLLOWUP: '1'
+      WBD_W3_TARGET: '1'
+      WBD_W3_STATIC: '1'
+      WBD_W3_MODE: fixed
+      WBD_W3_SAT_DIRECTION: up
+      WBD_W3_SAT_CLEAN: '1'
+      WBD_W3_WEAK_MATRIX: '1'
+      WBD_W3_WEAK_LOSS: '20'
+      WBD_W3_DAMAGE: platform-ge
+      WBD_DIRECT_BATCH: saturate
+      WBD_W2_REAL_IP_SMOKE: '1'
+      WBD_XDP_STRESS_PHASE: dual-tcp-normal
+      WBD_XDP_PRESSURE_PATH: bbr
+      WBD_XDP_PRESSURE_LAB: '0'
+      WBD_XDP_CARRIER_CURRENT: '1'
+      H2478_REPLICA: DIP
+      PYTHONUTF8: '1'
+      EXPECTED_LINUX_SHA: 40984f4e7817dea685754cd7d50b6f23fe27f1b8
+      EXPECTED_PRODUCT_SHA: 234bd76f29a7a5b71fef4b319bcf85067b9ac464
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Replay two benchmark-only fixtures without changing shared tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:tools/m0_w2_direct_batch.py)" = 51e52a96afc30bcfb1b8600bd2e609ecd94be670
+          test "$(git rev-parse HEAD:tools/m0_winxdp_pressure_tcp.py)" = 5358989bde83da04b15ca9998d955b7722ee8bc6
+          printf '%s\n' 'af4f3712dc315dde03d6c6127f08fcff98a28f9fe3d5b53dabceb31c2ae6f0ec  tools/m0_native_retry_pair_fixture.patch' | sha256sum -c -
+          git apply --check --index tools/m0_native_retry_pair_fixture.patch
+          git apply --index tools/m0_native_retry_pair_fixture.patch
+          test "$(git diff --cached --name-only | paste -sd ' ' -)" = 'tools/m0_w2_direct_batch.py tools/m0_winxdp_pressure_tcp.py'
+      - name: Mirror pinned unpaced socket counters for the Windows sender
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$WBD_W3_SAT_DIRECTION/$WBD_W3_STOCK80_TCP300/$WBD_M0_RETRY_UNLIMITED_UP" = up/0/1
+          printf '%s\n' '903d32a71aeda1ef0568ac502de04b116b6ff4ddd13e41420cb8d65762506e98  tools/m0_native_retry_pair_unlimited.patch' | sha256sum -c -
+          git apply --check --index tools/m0_native_retry_pair_unlimited.patch
+          git apply --index tools/m0_native_retry_pair_unlimited.patch
+          test "$(git diff --cached --name-only | paste -sd ' ' -)" = 'tools/m0_w2_direct_batch.py tools/m0_winxdp_pressure_tcp.py'
+          python tools/m0_recovery_uplink_fixture.py
+      - name: Fetch immutable products, normalized control and isolated retry libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          get_pin() {
+            local run="$1" source="$2" artifact="$3" digest="$4" name="$5" dest="$6" conclusion=${7:-success}
+            test "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "$source $conclusion"
+            test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[] | select(.name==\"$name\" and .expired==false) | [.id,.digest] | @tsv")" = "$(printf '%s\t%s' "$artifact" "$digest")"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$dest.zip"
+            printf '%s  %s\n' "${digest#sha256:}" "$dest.zip" | sha256sum -c -
+            python -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$dest.zip" "$dest"
+          }
+          get_pin 48898725202 997893aa3e4831c81e134f02bd1b99c747ec2c72 16581222446 sha256:3a1eae39afc1baa3e25b03d60dca65e8e216af53eba57b8575a764fcfb8d38f8 m0-frozen-driver-f6f84a8-fixture xdp-build
+          get_pin 48008351345 "$EXPECTED_LINUX_SHA" 16144912272 sha256:63b353b858555c78e7cbba5e20c739200bb083bd8697ef5dcbfbf5f43c0506a7 dual-tcp-native-build-x86_64 linux-stock-archive
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/141887488961" --jq '(.run_id|tostring)+" "+.conclusion')" = "46430166958 success"
+          get_pin 46430166958 7f1a12af0ce45b8be73d777001024b7fe1808bdc 15383982502 sha256:cb112c97bdc677dc019626671c9418471852b66f2f1331189867b44001152964 wsl-prereqs wsl-prereqs failure
+          get_pin 48962999749 b489dcb174abc5ff6eaddd9c112ebef2ee666a2d 16611673498 sha256:868d4dcdd997ba4a84dd2cd50c0fdbbc53c568bd9098ecf74eb7d9d38c87b3a3 m0-recovery-windows-native orig-native-win-c
+          get_pin 48944082791 15e1007e146cb0f889a77a3406d25855c5b4f4af 16603702617 sha256:5267952afcb37a992edf7012667566ab0531fd6accf94bd38e2b3f55593e2141 m0-head-repair-linux-C orig-archive-linux-c
+          printf '%s\n' '2381b67f367c6abde70c01671d052ff013f8cc24b61bf90f8528d08097720212  xdp-build/WBD-Windows-amd64-WinXDP.zip' | sha256sum -c -
+          mkdir -p h2442-out linux-dual-tcp-bundle orig-native-linux-c
+          cp xdp-build/driver-fixture-provenance.json h2442-out/
+          tar -xf linux-stock-archive/bundle.tar -C linux-dual-tcp-bundle
+          (cd linux-dual-tcp-bundle && sha256sum -c SHA256SUMS)
+          tar -xf orig-archive-linux-c/bundle.tar -C orig-native-linux-c
+          (cd orig-native-linux-c && sha256sum -c SHA256SUMS)
+          python tools/m0_recovery_uplink_package.py
+      - name: Validate stock80 fixture and TCP drain regression
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          python -m py_compile tools/m0_w2_direct_batch.py tools/m0_winxdp_pressure_tcp.py
+          if($LASTEXITCODE -ne 0){throw 'stock80 fixture syntax'}
+          python tools/test_m0_winxdp_pressure_tcp_drain.py
+          if($LASTEXITCODE -ne 0){throw 'TCP drain regression'}
+      - name: WSL stage 1 - bounded distro inventory
+        id: wsl_inventory
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force result,h2442-out | Out-Null
+          Write-Output 'H2476_WSL_INVENTORY_START'
+          $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
+          $rc=$LASTEXITCODE
+          $known | Set-Content result/h2476-distro-list.txt
+          if($rc -ne 0){throw 'real WSL2 distro query unavailable'}
+          $need=($known -notmatch '(?im)^\s*Ubuntu\s*$')
+          "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
+      - name: WSL stage 2 - official pinned image download
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          $img=Join-Path $env:RUNNER_TEMP 'ubuntu-24.04.5-wsl-amd64.tar'
+          Write-Output 'H2476_WSL_DOWNLOAD_START'
+          & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $img 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+          if($LASTEXITCODE -ne 0){throw 'Ubuntu pinned download failed'}
+          if((Get-FileHash $img -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'Ubuntu real image checksum mismatch'}
+          Write-Output 'H2476_WSL_DOWNLOAD_HASH_PASS'
+      - name: WSL stage 3 - file-backed import with one owned retry
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference='Stop'
+          python -u tools/m0_h2476_import_wsl.py
+          if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
+      - name: WSL stage 4 - bounded guest network startup
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          Write-Output 'H2476_WSL_BOOT_START'
+          $lines=(& python tools/m0_wl_windows_bounded_cmd.py 35 wsl.exe -d Ubuntu -u root --exec ip -4 -o addr show dev eth0 2>&1 | Out-String)
+          $rc=$LASTEXITCODE
+          $lines | Set-Content result/h2476-guest-network.txt
+          if($rc -ne 0){throw 'real independent Linux eth0 unavailable'}
+          $m=[regex]::Match($lines,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/')
+          if(-not $m.Success){throw 'real Linux guest does not have its own IPv4'}
+          $ip=$m.Groups[1].Value
+          if($ip -match '^(127\.|0\.)'){throw 'guest source is not a networked Linux kernel'}
+          $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
+          Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
+      - name: Install native Linux tools from the prepared offline bundle
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          & python tools/m0_wl_windows_bounded_cmd.py 300 wsl.exe -d Ubuntu -u root --exec sh -c 'set -eux; cd wsl-prereqs; sha256sum -c SHA256SUMS; export DEBIAN_FRONTEND=noninteractive; apt-get -y -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- install "$PWD"/*.deb; for cmd in iptables openssl python3 tc modprobe sudo tcpdump ethtool; do command -v "$cmd"; done'
+          if($LASTEXITCODE -ne 0){throw 'offline WSL prerequisite install failed'}
+      - name: Extract final portable package and run the real bundled installer
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'runner already has Npcap; no clean XDP-only proof'}
+          $dir=Join-Path $PWD 'result/wl-public'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Expand-Archive xdp-build/WBD-Windows-amd64-WinXDP.zip $dir -Force
+          $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -ne 'f6f84a873ec97eb70c9122acb99f6b379c030879'){throw 'package source mismatch'}
+          foreach($key in $m.files.Keys){
+            if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw "package bytes mismatch: $key"}
+          }
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled GUI driver setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-first-install.txt
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled driver repeat setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-repeat-install.txt
+          # Original test harness expects the historical filename; same bytes.
+          Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
+      - name: Require both exact diagnostic DLLs to load the real V3 ABI with signed driver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach($arm in @('B','C')){
+            python -c 'import ctypes,os,sys; d=ctypes.WinDLL(os.path.abspath(sys.argv[1])); getattr(d,"wbd_m0_win_native_v3_start"); print("ORIGINAL_DATA_PAIR_WINDOWS_V3_EXPORT_PASS")' "carrier-ab/$arm/wbd_engine.dll"
+            if($LASTEXITCODE -ne 0){throw 'Windows A/B DLL cannot load original V3 ABI'}
+          }
+      - name: Measure two counterbalanced pairs on one runner (same Recovery binary)
+        shell: pwsh
+        timeout-minutes: 40
+        run: |
+          $ErrorActionPreference='Stop'
+          $guestText=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)
+          $guestIP=[regex]::Match($guestText,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/').Groups[1].Value
+          if(-not $guestIP){throw 'WSL guest address absent'}
+          $nic=@(Get-NetAdapter -IncludeHidden | Where-Object {$_.Name -match '^vEthernet \(WSL' -and $_.Status -eq 'Up'})
+          if($nic.Count -ne 1){throw 'WSL adapter ambiguous'}
+          $hostIP=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex | Where-Object {$_.IPAddress -notmatch '^169\.254\.'})
+          $creator=@(Get-NetFirewallHyperVVMCreator | Where-Object {$_.FriendlyName -eq 'WSL'})
+          if($hostIP.Count -ne 1 -or $creator.Count -ne 1){throw 'WSL test endpoints ambiguous'}
+          $name='WBD-H2476-'+$env:GITHUB_RUN_ID
+          if($env:WBD_M0_RETRY_NATIVE_AB -ne '1' -or $env:WBD_W3_SAT_DIRECTION -notin @('up','down')){throw 'wrong native-retry pair selector'}
+          $routedOwned=$false
+          $bootstrapPrefix='10.248.82.0/30'
+          $serverIP='10.248.82.2'
+          try{
+            $ports=@(41031..41094 | ForEach-Object {[string]$_})
+            $appPorts=@('5202')
+            New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $serverIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('443') -RemotePorts $ports | Out-Null
+            New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort $appPorts | Out-Null
+            $env:WBD_PLAN024_NATIVE_VERIFIED_GUEST_IP4=$guestIP
+            $env:WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4=[string]$hostIP[0].IPAddress
+            $env:WBD_PLAN024_NATIVE_VERIFIED_IFINDEX=[string]$nic[0].InterfaceIndex
+            # Keep the fixture router .1 and peer .2 reachable without owning the product's server /32.
+            $winPrefixes=@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Select-Object -ExpandProperty DestinationPrefix)
+            $guestRoutes=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -j -4 route show table all | Out-String)
+            if($LASTEXITCODE -ne 0){throw 'routed bootstrap WSL prefix readback unavailable'}
+            @{prefix=$bootstrapPrefix;windows=$winPrefixes;wsl=@($guestRoutes | ConvertFrom-Json)} |
+              ConvertTo-Json -Depth 8 -Compress |
+              python -c 'import ipaddress,json,sys; p=json.load(sys.stdin); net=ipaddress.IPv4Network(p["prefix"]); routes=list(p["windows"])+[r.get("dst","default") for r in p["wsl"]]; conflicts=[r for r in routes if r not in ("default","0.0.0.0/0") and net.overlaps(ipaddress.IPv4Network(r,strict=False))]; assert not conflicts, ("routed test prefix overlaps existing Windows/WSL network",conflicts); print("WBD_ROUTED_L4_BOOTSTRAP_PREFIX_CLEAR "+str(net))'
+            if($LASTEXITCODE -ne 0){throw 'routed bootstrap prefix is not isolated'}
+            New-NetRoute -DestinationPrefix $bootstrapPrefix -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore | Out-Null
+            $routedOwned=$true
+            $env:WBD_W3_ROUTED_PEER=$serverIP
+            $env:WBD_W3_ROUTED_GATEWAY=$guestIP
+            & python -u tools/m0_w2_direct_batch.py windows
+            $pressureExit=$LASTEXITCODE
+            if($pressureExit -ne 0){throw "native-retry A/B TCP300 fixture failed (exit $pressureExit)"}
+            $left=@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Where-Object {$_.DestinationPrefix -eq "$serverIP/32"})
+            if($left.Count -ne 0){throw 'routed product /32 remains after owned Stop'}
+            & wsl.exe -d Ubuntu -u root --exec sh -c 'links=$(ip -o link show) && names=$(ip netns list) && queues=$(tc qdisc show dev eth0) && ! printf "%s\n" "$links" | grep -Eq "^[0-9]+: l4router0(@[^:]+)?:" && ! printf "%s\n" "$names" | grep -Eq "^h228node([[:space:]]|$)" && ! printf "%s\n" "$queues" | grep -q "^qdisc prio 41:"'
+            if($LASTEXITCODE -ne 0){throw 'routed topology not absent after owned Stop'}
+            Write-Output 'WBD_RETRY_PAIR_OWNED_STOP_AND_GUEST_CLEAN'
+          } finally {
+            if($routedOwned){Remove-NetRoute -DestinationPrefix $bootstrapPrefix -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore -Confirm:$false}
+            Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
+            Remove-NetFirewallRule -Name ($name+'-tcp') -ErrorAction SilentlyContinue
+          }
+          if(@(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore | Where-Object {$_.DestinationPrefix -eq $bootstrapPrefix -and $_.InterfaceIndex -eq $nic[0].InterfaceIndex}).Count -ne 0){throw 'owned Windows bootstrap route remains'}
+          Write-Output 'WBD_RETRY_PAIR_OWNED_WINDOWS_CLEAN'
+      - name: Remove all private origin data before any upload
+        id: original_private_clean
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $p=Join-Path $env:RUNNER_TEMP 'm0-firstdata-private'
+          if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p -Recurse -Force}
+          if(Test-Path -LiteralPath $p){throw 'private origin scope still exists'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ always() && steps.original_private_clean.outcome == 'success' }}
+        with:
+          name: w1q-recovery-uplink-r${{ inputs.matched_replica }}
+          path: |
+            h2442-out/original-package-provenance.json
+            h2476-out/client/case-*/native-retry-pair-safe.json
+          if-no-files-found: ignore
+          retention-days: 4
