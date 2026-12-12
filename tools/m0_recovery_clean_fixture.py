@@ -13,7 +13,7 @@ def rw(a,b):
     s=one(s,a,b)
 rw('and MODE=="fixed" and WEAK_LOSS==WEAK_JITTER==20\n        assert sum((STOCK80_TCP300,RETRY_UP80,RETRY_UNLIMITED_DOWN))',
    'and MODE in ("normal","fixed") and ROUTED_NORMAL_TCP300_GE0 and WEAK_LOSS==0\n        assert sum((STOCK80_TCP300,RETRY_UP80,RETRY_UNLIMITED_DOWN))')
-rw('all(x["drops"]>0 and x["packets"]>0 for x in row["netem_delta"].values())','all(x["drops"]==0 and x["packets"]>0 for x in row["netem_delta"].values())')
+rw('        assert 0<accepted<=tx["sent"] and tx["sent"]-accepted<=65536\n        assert set(row["netem_delta"])=={"eth0","l4router0"} and all(x["drops"]>0 and x["packets"]>0 for x in row["netem_delta"].values())','        assert 0<accepted<=tx["sent"] and tx["sent"]-accepted<=65536\n        assert set(row["netem_delta"])=={"eth0","l4router0"} and all(x["drops"]==0 and x["packets"]>0 for x in row["netem_delta"].values())')
 rw('and "loss-gemodel" in opt\n        assert rx["rx_gaps_ge_10s"]','and not any(k.startswith("loss") for k in opt)\n        assert rx["rx_gaps_ge_10s"]')
 if up:
     rw('RETRY_UP80=RETRY_AB and os.environ.get("WBD_W3_SAT_DIRECTION")=="up"',

@@ -1,4 +1,4 @@
-name: M0 Recovery switchback GE0 TCP300 DOWN R6
+name: M0 Recovery switchback GE0 exact TCP300 DOWN R6
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
