@@ -33,7 +33,7 @@ permissions: {actions: read, contents: read}
 jobs:
   smoke:
     name: Native retry baseline and candidate / ${{ matrix.direction }}
-    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && inputs.unlimited_down && inputs.down_only && ((!inputs.covering_live && contains(github.event.head_commit.message, '[m0-original-data-rolling-live-six]')) || (inputs.covering_live && (contains(github.event.head_commit.message, '[m0-original-data-cover-live-gate]') || contains(github.event.head_commit.message, '[m0-original-data-cover-live-six]') || (inputs.socket_stage_short && inputs.rolling_cover_live && contains(github.event.head_commit.message, '[m0-original-data-socket-stage-short]')) || (inputs.socket_stage_long && inputs.rolling_cover_live && contains(github.event.head_commit.message, '[m0-original-data-socket-stage-long-six]')) || (inputs.frontier_live && inputs.rolling_cover_live && inputs.socket_stage_long && ((!inputs.head_repair && contains(github.event.head_commit.message, '[m0-true-frontier-live-six]')) || (inputs.head_repair && contains(github.event.head_commit.message, '[m0-recovery-probe-six]'))))))) }}
+    if: ${{ inputs.matched_replica >= 1 && inputs.matched_replica <= 6 && inputs.unlimited_down && inputs.down_only && ((!inputs.covering_live && contains(github.event.head_commit.message, '[m0-original-data-rolling-live-six]')) || (inputs.covering_live && (contains(github.event.head_commit.message, '[m0-original-data-cover-live-gate]') || contains(github.event.head_commit.message, '[m0-original-data-cover-live-six]') || (inputs.socket_stage_short && inputs.rolling_cover_live && contains(github.event.head_commit.message, '[m0-original-data-socket-stage-short]')) || (inputs.socket_stage_long && inputs.rolling_cover_live && contains(github.event.head_commit.message, '[m0-original-data-socket-stage-long-six]')) || (inputs.frontier_live && inputs.rolling_cover_live && inputs.socket_stage_long && ((!inputs.head_repair && contains(github.event.head_commit.message, '[m0-true-frontier-live-six]')) || (inputs.head_repair && contains(github.event.head_commit.message, '[m0-recovery-cross-six]'))))))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -274,9 +274,9 @@ jobs:
             python -c 'import ctypes,os,sys; d=ctypes.WinDLL(os.path.abspath(sys.argv[1])); getattr(d,"wbd_m0_win_native_v3_start"); print("ORIGINAL_DATA_PAIR_WINDOWS_V3_EXPORT_PASS")' "carrier-ab/$arm/wbd_engine.dll"
             if($LASTEXITCODE -ne 0){throw 'Windows A/B DLL cannot load original V3 ABI'}
           }
-      - name: Measure one same-runner native-retry A/B TCP300 per direction
+      - name: Measure two counterbalanced pairs on one runner (same Recovery binary)
         shell: pwsh
-        timeout-minutes: 22
+        timeout-minutes: 40
         run: |
           $ErrorActionPreference='Stop'
           $guestText=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)

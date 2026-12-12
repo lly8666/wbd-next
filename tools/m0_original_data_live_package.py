@@ -63,6 +63,14 @@ for arm,out,lp,wp in (("B",B,P("orig-native-linux-b"),P("orig-native-win-b")),
 assert (full["B"]["windows_dll"]==full["C"]["windows_dll"])==repair
 if repair:assert full["B"]["windows"]==full["C"]["windows"]
 assert full["B"]["linux_so"]!=full["C"]["linux_so"]
+if repair:
+    # Both original pins have passed. Stage the same OFF-by-default library
+    # on both sides for a within-runner switchback, never label it old B.
+    full["archived_reference_not_run"]=full["B"]["linux"]
+    for n in ("libwbd_engine.so","manifest.json","SHA256SUMS"):shutil.copy2(C/n,B/n)
+    assert all(h(B/n)==h(C/n) for n in ("libwbd_engine.so","wbd-v4-server","wbd-v4-client"))
+    full["B"].update(linux=full["C"]["linux"],linux_so=full["C"]["linux_so"])
+    print("WBD_M0_CROSSOVER_IDENTICAL_LINUX",full["C"]["linux_so"])
 write(P("h2442-out")/"original-package-provenance.json",full)
 print("WBD_M0_ORIGINAL_DATA_LIVE_PROVENANCE_B_AND_C_CHECKED")
 

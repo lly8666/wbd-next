@@ -96,6 +96,14 @@ rw('                          "measurement":row.get("normal_tcp300"),"qdisc_egre
    '                        safe["original_data_probe"]=diag\n'
    '                        row["original_data_probe"]=diag\n')
 if os.environ.get("WBD_M0_HEAD_PAIR")=="1":
+    rw("    b.CASES=[dict(b.CASES[0]) for _ in range(2 if RETRY_AB else len(DIRECTION_CASES) if DIRECTION_BOUNDARY else (4 if PAIR_REPEAT else 3))]","    b.CASES=[dict(b.CASES[0]) for _ in range(4 if RETRY_AB else len(DIRECTION_CASES) if DIRECTION_BOUNDARY else (4 if PAIR_REPEAT else 3))]")
+    rw("        for c,arm in zip(b.CASES,(\"C\",\"B\") if RETRY_REVERSE else (\"B\",\"C\")):","        for c,arm in zip(b.CASES,\"CBBC\" if RETRY_REVERSE else \"BCCB\"):")
+    rw("    if RETRY_AB:order=[\"C\",\"B\"] if RETRY_REVERSE else [\"B\",\"C\"];rotations=[False,False]","    if RETRY_AB:order=list(\"CBBC\" if RETRY_REVERSE else \"BCCB\");rotations=[False]*4")
+    rw("            if RETRY_AB and i==1:","            if RETRY_AB and i>0:")
+    rw("                assert rows[0].get(\"stop\") and rows[0].get(\"server\",{}).get(\"stop\")","                assert rows[-1].get(\"stop\") and rows[-1].get(\"server\",{}).get(\"stop\")")
+    rw("                assert rows[0].get(\"route_cleanup\") and all(v.get(\"absent\") for v in rows[0][\"route_cleanup\"])","                assert rows[-1].get(\"route_cleanup\") and all(v.get(\"absent\") for v in rows[-1][\"route_cleanup\"])")
+    rw("                            assert row[\"server\"][\"server_identity\"][\"retry_patch_sha256\"]==(os.environ[\"RETRY_PATCH_SHA256\"] if arm==\"C\" else \"none\")","                            assert row[\"server\"][\"server_identity\"][\"retry_patch_sha256\"]==os.environ[\"RETRY_PATCH_SHA256\"]")
+    rw("                    safe={\"arm\":\"variant\" if arm==\"C\" else \"baseline\",\"order\":\"BA\" if RETRY_REVERSE else \"AB\",","                    safe={\"arm\":\"variant\" if arm==\"C\" else \"baseline\",\"order\":\"BAAB\" if RETRY_REVERSE else \"ABBA\",\"period\":i+1,")
     # Windows is identical in both arms. Only the candidate Linux server
     # receives this option for the duration of its own original_start().
     rw('assert identity["retry_patch_sha256"]==(os.environ["RETRY_PATCH_SHA256"] if arm=="C" else "none")',
@@ -110,6 +118,7 @@ if os.environ.get("WBD_M0_HEAD_PAIR")=="1":
                         # Last observed counters, not a send/receipt proof. Missing != zero.
                         safe["head_repair"]={"enabled":arm=="C","flows_seen":len(head_seen),"last_observed":
                             dict(zip(("open","recovery","loss","armed","attempts","due","sent"),map(sum,zip(*head_seen.values())))) if head_seen else None}
+                        safe["linux_so"]=row.get("server",{}).get("server_identity",{}).get("sha256",{}).get("libwbd_engine.so")
                         safe["product_cpu_s_per_gib"]=row.get("product_cpu_s_per_gib")
                         safe["combined_cpu_s_per_gib"]=row.get("combined_cpu_s_per_gib")
 ''')
