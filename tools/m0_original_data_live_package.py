@@ -24,9 +24,9 @@ for arm,out,lp,wp in (("B",B,P("orig-native-linux-b"),P("orig-native-win-b")),
         assert lr.get("retx_overlay_sha256","none")==wr.get("retx_overlay_sha256","none")=="none"
         assert lr.get("head_repair_sha256","none")==need
         if c:
-            assert lr["head_repair"]=="94a3e4dd3fc34f501044be81837f8e3003cc6b5f"
-            assert lr["head_repair_tests"]=="9ff652d6e8844093a63b127c94d4073a853c37a4"
-            assert lr["source_sha"]=="e68da9da7e6f1be389544d92876a1ba8f9324271"
+            assert lr["head_repair"]=="54ee67f2a5237ea3a6ad1508b7f42dc8ab2ab84b"
+            assert lr["head_repair_tests"]=="54ee67f2a5237ea3a6ad1508b7f42dc8ab2ab84b"
+            assert lr["source_sha"]=="276250bbd45eb88b73f33d61050bb82d438b3434"
             assert lr["baseline_source"]==full["B"]["linux"]["source_sha"]=="ce78b8894c0f7bc931c28f9b7230406ade497687"
     else:
         assert lr.get("retx_overlay_sha256","none")==wr.get("retx_overlay_sha256","none")==need

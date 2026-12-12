@@ -101,15 +101,15 @@ if os.environ.get("WBD_M0_HEAD_PAIR")=="1":
     rw('assert identity["retry_patch_sha256"]==(os.environ["RETRY_PATCH_SHA256"] if arm=="C" else "none")',
        'assert identity["retry_patch_sha256"]=="none"')
     anchor='            assert not any(k in os.environ for k in diag_env);os.environ.update(diag_env)\n'
-    rw(anchor,'            if b.CASES[i]["server_variant"]=="candidate":diag_env["WBD_M0_MIDDLE_HEAD_REPAIR"]="1"\n'+anchor)
+    rw(anchor,'            if b.CASES[i]["server_variant"]=="candidate":diag_env["WBD_M0_MIDDLE_RECOVERY_PROBE"]="1"\n'+anchor)
     anchor='                        safe["original_data_probe"]=diag\n'
     rw(anchor,anchor+'''                        import re as head_re
                         head_seen={}
-                        for flow,*counts in head_re.findall(r"WBD_M0_HEAD_REPAIR leg=server-middle id=([0-9]+) attempts=([0-9]+) newer=([0-9]+) marked=([0-9]+) sent=([0-9]+)",llog):
+                        for flow,*counts in head_re.findall(r"WBD_M0_RECOVERY_PROBE leg=server-middle id=([0-9]+) open=([0-9]+) recovery=([0-9]+) loss=([0-9]+) armed=([0-9]+) attempts=([0-9]+) due=([0-9]+) sent=([0-9]+)",llog):
                             head_seen[flow]=tuple(map(int,counts))
                         # Last observed counters, not a send/receipt proof. Missing != zero.
                         safe["head_repair"]={"enabled":arm=="C","flows_seen":len(head_seen),"last_observed":
-                            dict(zip(("attempts","newer","marked","sent"),map(sum,zip(*head_seen.values())))) if head_seen else None}
+                            dict(zip(("open","recovery","loss","armed","attempts","due","sent"),map(sum,zip(*head_seen.values())))) if head_seen else None}
                         safe["product_cpu_s_per_gib"]=row.get("product_cpu_s_per_gib")
                         safe["combined_cpu_s_per_gib"]=row.get("combined_cpu_s_per_gib")
 ''')
