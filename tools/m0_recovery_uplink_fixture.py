@@ -42,8 +42,8 @@ rw(anchor,'''                    import re as head_re
 '''+anchor)
 ast.parse(s);w.write_bytes(s.encode("utf-8"))
 s=t.read_text(encoding="utf-8")
-s=one(s,'or (send,receive)!=((False,True) if windows else (True,False))):',
-      'or (send,receive)!=((True,False) if windows else (False,True))):')
+s=one(s,'    if retry_unlimited_down and (rate or seconds!=300 or not long_tcp or pressure or paced80 or paced_up100 or paired_cpu100 or (send,receive)!=((False,True) if windows else (True,False))):',
+      '    if retry_unlimited_down and (rate or seconds!=300 or not long_tcp or pressure or paced80 or paced_up100 or paired_cpu100 or (send,receive)!=((True,False) if windows else (False,True))):')
 s=s.replace("retry_unlimited_down","retry_unlimited_up").replace("300s Linux sender and Windows receiver","300s Windows sender and Linux receiver")
 ast.parse(s);t.write_bytes(s.encode("utf-8"))
 print("WBD_M0_W1Q_RECOVERY_UP_CROSSOVER_FIXTURE")
