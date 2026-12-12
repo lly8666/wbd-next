@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "e1656cbfcd7ec9254a0655bb2874bce13064eaab",
+  "product_source_sha": "6861154f7828c231770a7ab7cf6648ced87e5933",
+  "run_id": 48995929565,
+  "result": "PASS_SCOPED_LINUX_X86_GE0_JITTER_NO_RTO",
+  "artifact_verified": false,
+  "scope": "Six native Linux x86 hosted namespace runners, 24/24 exact TCP300 arms in same-binary ABBA/BAAB. Parsed actual job logs; archive digests are API metadata only, no independent ZIP replay. Product bundle reused from run 48990368821 artifact 16623317465 with digest checked by CI. GE0 400 ms RTT, 20 ms jitter, 50% correlation, paretonormal, actual qdisc drops zero; Fixed6/P2, L4 COPY both ends.",
+  "columns": [
+    "runner",
+    "order",
+    "steady_mbps",
+    "endpoint_cpu_s_per_gib",
+    "max_steady_gap_s",
+    "tcp_total_retrans_last",
+    "tcp_rto_last"
+  ],
+  "rows": [
+    [
+      1,
+      "ABBA",
+      [
+        187.120515,
+        189.740779,
+        188.000547,
+        193.733398
+      ],
+      [
+        93.31076,
+        92.367327,
+        92.957734,
+        91.274115
+      ],
+      [
+        0.398447,
+        0.403498,
+        0.394662,
+        0.402321
+      ],
+      [
+        3,
+        6,
+        3,
+        2
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      2,
+      "ABBA",
+      [
+        255.811232,
+        256.106061,
+        249.085379,
+        255.404472
+      ],
+      [
+        67.626897,
+        67.253233,
+        69.024119,
+        67.242518
+      ],
+      [
+        0.382791,
+        0.390197,
+        0.395005,
+        0.402131
+      ],
+      [
+        2,
+        2,
+        1,
+        5
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      3,
+      "ABBA",
+      [
+        196.42905,
+        196.271181,
+        197.053952,
+        198.260194
+      ],
+      [
+        90.032918,
+        89.680393,
+        89.491083,
+        88.982785
+      ],
+      [
+        0.39535,
+        0.409103,
+        0.591982,
+        0.401421
+      ],
+      [
+        4,
+        10,
+        320,
+        4
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      4,
+      "BAAB",
+      [
+        244.485721,
+        246.818731,
+        245.52065,
+        244.351397
+      ],
+      [
+        70.679714,
+        70.7196,
+        70.830023,
+        70.780373
+      ],
+      [
+        0.399961,
+        0.397331,
+        0.401148,
+        0.388113
+      ],
+      [
+        2,
+        1,
+        2,
+        2
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      5,
+      "BAAB",
+      [
+        225.877935,
+        222.38061,
+        223.248832,
+        216.169473
+      ],
+      [
+        74.874321,
+        76.798375,
+        76.207277,
+        79.170693
+      ],
+      [
+        0.404566,
+        0.389926,
+        0.406344,
+        0.401444
+      ],
+      [
+        7,
+        3,
+        6,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      6,
+      "BAAB",
+      [
+        212.474654,
+        213.856887,
+        218.376701,
+        213.795265
+      ],
+      [
+        82.388378,
+        82.215067,
+        80.584315,
+        82.596857
+      ],
+      [
+        0.395974,
+        0.398556,
+        0.39853,
+        0.387497
+      ],
+      [
+        3,
+        10,
+        10,
+        2
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  ],
+  "summary": {
+    "off": {
+      "n": 12,
+      "steady_mbps": 221.413439431579,
+      "endpoint_cpu_s_per_gib": 79.6520542667432,
+      "host_cpu_s_per_gib": 84.44251182364339,
+      "max_gap_s": 0.406344277,
+      "zero_seconds": 0,
+      "gaps5": 0,
+      "gaps10": 0,
+      "tcp_retrans_last": 52,
+      "tcp_timeouts_last": 0,
+      "tcp_recoveries_last": 30,
+      "reord_seen_last": 73111352,
+      "dsack_dups_last": 27,
+      "undos_last": 28,
+      "recovery_probe": null
+    },
+    "on": {
+      "n": 12,
+      "steady_mbps": 219.451028671345,
+      "endpoint_cpu_s_per_gib": 80.1053523106895,
+      "host_cpu_s_per_gib": 84.9633795027886,
+      "max_gap_s": 0.591981846,
+      "zero_seconds": 0,
+      "gaps5": 0,
+      "gaps10": 0,
+      "tcp_retrans_last": 359,
+      "tcp_timeouts_last": 0,
+      "tcp_recoveries_last": 40,
+      "reord_seen_last": 72524156,
+      "dsack_dups_last": 15,
+      "undos_last": 37,
+      "recovery_probe": {
+        "armed": 0,
+        "due": 0,
+        "sent": 0
+      }
+    }
+  },
+  "job_ids": [
+    150701119519,
+    150701119515,
+    150701119444,
+    150701119501,
+    150701119499,
+    150701119496
+  ],
+  "artifacts": [
+    {
+      "id": 16626527160,
+      "name": "R1",
+      "digest": "sha256:289d3a335cacd34fcef3d8dad42b3eef310662d6a4427d5d60020c0a5bd6feac"
+    },
+    {
+      "id": 16626337934,
+      "name": "R2",
+      "digest": "sha256:e5de45d2b7a8a9118385087094769b76c25a398ead73898f91f7b5f0f8e6b74d"
+    },
+    {
+      "id": 16626099881,
+      "name": "R3",
+      "digest": "sha256:eb517f5d4c959f3e9071374b6dd8a73f53c889320ba4b9591684c663007f7383"
+    },
+    {
+      "id": 16627066737,
+      "name": "R4",
+      "digest": "sha256:b474596e66565e723d1ae1e3af9a3dcb949b8d3a2ddb23c869fe7783cff6c9c1"
+    },
+    {
+      "id": 16626788110,
+      "name": "R5",
+      "digest": "sha256:a182f6d04ade055274f97b97d346dcff0d333990bd9b52c1ef2478a32b86fa83"
+    },
+    {
+      "id": 16626563537,
+      "name": "R6",
+      "digest": "sha256:a36cff111ea868cd8e74fe69bab27c27aa4a800b197674d832b303402b65c7cd"
+    }
+  ],
+  "governance": {
+    "run_id": 48995929506,
+    "result": "success",
+    "maintenance_run_id": 48995929515,
+    "maintenance_result": "failure",
+    "maintenance_detail": "2 historical fixture source-scope assertion failures and 1 substring error; no claim resolved"
+  },
+  "decision": "GE0 Linux did not reproduce Windows Recovery RTO event under matching injected jitter. Shared TCP does exhibit reordering and ordinary retransmissions; 320/359 ON retransmissions in one arm, Recovery never armed; no causal ON effect inferred. GE20 prior data supports scoped gap improvement but mixed upload; keep default OFF. Prioritize Windows GE0 original range / M4 attempt / authenticated ingress / covering ACK and owner advancement, compare actual frozen source and topology, do not rerun existing long screens without a discriminating change."
+}
