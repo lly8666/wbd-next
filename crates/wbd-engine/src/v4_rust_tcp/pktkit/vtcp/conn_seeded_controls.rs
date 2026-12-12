@@ -65,6 +65,21 @@ enum Event {
     Receipt { p: Segment, held_retry: bool },
     Wire { from: usize, p: Segment, head_round: usize, kind: Evidence },
 }
+fn stage(f: Frto) -> &'static str {
+    match f { Frto::Off=>"Off", Frto::First{..}=>"First", Frto::Second{..}=>"Second" }
+}
+#[derive(Debug)]
+struct AckProof {
+    at_ms: u128,
+    old: bool,
+    new_sack_bytes: usize,
+    frto_before: &'static str,
+    frto_after: &'static str,
+    new_loss_bytes_on_ack: u64,
+    no_local_receipt_pending: bool,
+    retransmit_preconditions_met: bool,
+    emitted_retry: bool,
+}
 struct Lab {
     c: [Conn; 2],
     q: Vec<(Instant, Event)>,
@@ -92,7 +107,7 @@ struct Lab {
     retry_receipt: Option<Instant>,
     advance_before_receipt: Option<(u128, bool)>,
     held_still_inert: bool,
-    ack_evidence: Vec<(u128, bool, usize, Frto, Frto, bool, bool)>,
+    ack_evidence: Vec<AckProof>,
 }
 impl Lab {
     fn new(case: Case) -> Self {
@@ -150,7 +165,7 @@ impl Lab {
                 assert!(!seq_before_eq(p.seq.wrapping_add(p.payload.len() as u32),self.tx_edge()),
                     "newly generated packet came entirely below current UNA");
                 let held_retry=self.head(&p) && self.first_rto.is_some() &&
-                    self.case.holds_until_rto() && self.retry_receipt.is_none();
+                    matches!(self.case,Case::OriginalBeforeReceipt { .. }) && self.retry_receipt.is_none();
                 let delay=if held_retry {Duration::from_millis(610)} else {Duration::from_micros(100)};
                 let at=test_now()+delay;
                 if held_retry {self.retry_receipt=Some(at);}
@@ -227,7 +242,13 @@ impl Lab {
             self.held_tail.push(p);
             return;
         }
-        self.put_wire(DOWN,p,ONEWAY,round,Evidence::Ordinary);
+        // For the F-RTO comparison the recovery DATA is already submitted
+        // at the normal native receipt time. Hold it on the virtual path,
+        // not in the local queue; a genuine peer ACK can come back first.
+        let path_delay=if round!=0 && matches!(self.case,Case::AckEvidence { .. }) {
+            ONEWAY+Duration::from_millis(610)
+        } else {ONEWAY};
+        self.put_wire(DOWN,p,path_delay,round,Evidence::Ordinary);
     }
     fn timer(&mut self, at: usize) {
         let old=self.c[at].stats.timeouts;
@@ -253,7 +274,7 @@ impl Lab {
                         if !new_sack {
                             let p=self.old_ack.clone().expect("warm ACK");
                             assert_eq!(Some(p.ack),self.start);
-                            self.put_wire(UP,p,Duration::from_millis(300),0,Evidence::OldAck);
+                            self.put_wire(UP,p,2*ONEWAY,0,Evidence::OldAck);
                         }
                         for p in tails {
                             let delay=if new_sack {ONEWAY} else {Duration::from_millis(910)};
@@ -273,6 +294,7 @@ impl Lab {
         let old_rx=if self.start.is_some() {Some(self.rx_edge())} else {None};
         let frto=self.c[DOWN].frto;
         let sacked=self.c[DOWN].score.sacked_bytes();
+        let lost=self.c[DOWN].score.rate().lost();
         let tx_nxt=self.c[DOWN].send_buf.as_ref().map(|b| b.nxt());
         // The only bytes held on the test path are existing outgoing Conn
         // frames. Every test input is a segment that Conn actually emitted.
@@ -316,9 +338,16 @@ impl Lab {
                         let s=parse(w);
                         !s.payload.is_empty() && tx_nxt.is_some_and(|n| seq_before(s.seq,n))
                     });
-                    let ready=self.best_ready();
-                    self.ack_evidence.push((self.ms(),kind==Evidence::OldAck,new_sacked,
-                        frto,self.c[DOWN].frto,ready,emitted_retry));
+                    let no_local=self.c[DOWN].score.native_pending()==0 &&
+                        !self.q.iter().any(|(_,e)| matches!(e,Event::Receipt { .. }));
+                    self.ack_evidence.push(AckProof {
+                        at_ms:self.ms(),old:kind==Evidence::OldAck,new_sack_bytes:new_sacked,
+                        frto_before:stage(frto),frto_after:stage(self.c[DOWN].frto),
+                        new_loss_bytes_on_ack:self.c[DOWN].score.rate().lost().saturating_sub(lost) as u64,
+                        no_local_receipt_pending:no_local,
+                        retransmit_preconditions_met:no_local && self.best_ready(),
+                        emitted_retry,
+                    });
                 }
             }
         }
@@ -420,6 +449,15 @@ fn original_ack_advances_before_native_retry_receipt() {
 fn post_rto_old_dup_ack_vs_real_first_delivery_sack() {
     let old=Lab::run(Case::AckEvidence {new_sack:false},8);
     let new=Lab::run(Case::AckEvidence {new_sack:true},8);
-    assert!(old.ack_evidence.iter().any(|e| e.1 && e.2==0 && matches!(e.3,Frto::First{..})));
-    assert!(new.ack_evidence.iter().any(|e| !e.1 && e.2>0 && matches!(e.3,Frto::First{..})));
+    for (lab,old,first_delivery) in [(&old,true,false),(&new,false,true)] {
+        // Require the clean contrast without assuming how F-RTO ought to
+        // respond to it. Always report the actual loss/credit/phase result.
+        let proof=lab.ack_evidence.iter().find(|e| e.old==old && (e.new_sack_bytes>0)==first_delivery
+            && e.frto_before=="First" && e.no_local_receipt_pending)
+            .expect("evidence came through real F-RTO First without a local native backlog");
+        assert!(lab.head_tx.iter().any(|&ms| lab.rto_times[0]<=ms && ms<proof.at_ms));
+        eprintln!("M0_CONN_FRTO_EVIDENCE old={old} at_ms={} new_sack_bytes={} callback_lost_bytes={} phase={}->{} local_pending={} preconditions_met={} emitted_retry={}",
+            proof.at_ms,proof.new_sack_bytes,proof.new_loss_bytes_on_ack,proof.frto_before,
+            proof.frto_after,!proof.no_local_receipt_pending,proof.retransmit_preconditions_met,proof.emitted_retry);
+    }
 }
