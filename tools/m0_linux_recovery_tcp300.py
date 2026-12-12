@@ -7,6 +7,7 @@ from m0_winxdp_pressure_tcp import exchange
 HOST="198.18.77.2"
 PORT=5402
 SECONDS=300
+GE0_JITTER=os.environ.get("RECOVERY_GE0_JITTER")=="1"
 ROOT=pathlib.Path("linux-plan029-public-bundle").resolve()
 def peer(role,direction):
     client=role=="client"
@@ -35,9 +36,11 @@ def peer(role,direction):
 def shape(loss):
     for dev in ("rc0","rs0"):
         args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms"]
+        if loss or GE0_JITTER:
+            args+=["20ms","50%","distribution","paretonormal"]
         if loss:
             p=25*(loss-.1)/(90-loss)
-            args+=["20ms","50%","distribution","paretonormal","loss","gemodel",f"{p:.8f}%","25%","90%","0.1%"]
+            args+=["loss","gemodel",f"{p:.8f}%","25%","90%","0.1%"]
         h.ns(h.R,*args,"limit","262144")
 
 def qdisc():
@@ -54,10 +57,21 @@ def recovery(log,role):
     for m in re.finditer(r"WBD_M0_RECOVERY_PROBE leg="+role+r"-middle id=(\d+) open=(\d+) recovery=(\d+) loss=(\d+) armed=(\d+) attempts=(\d+) due=(\d+) sent=(\d+)",log):
         rows[m[1]]=list(map(int,m.groups()[1:]))
     return dict(zip(("open","recovery","loss","armed","attempts","due","sent"),map(sum,zip(*rows.values())))) if rows else None
+def tcp_last(log,role):
+    fields=("bytes_sent","bytes_acked","bytes_received","bytes_retrans","total_retrans","timeouts","recoveries","reord_seen","dsack_dups","undos")
+    rows={}
+    for l in log.splitlines():
+        if "WBD_M0_TCP_INFO " not in l or "leg="+role+"-middle " not in l:continue
+        ident=re.search(r"\bid=(\d+)",l)
+        if not ident:continue
+        row={k:int(m.group(1)) for k in fields if (m:=re.search(r"\b"+k+r": (\d+)",l))}
+        if row:rows[ident[1]]=row
+    return rows
+
 def leg(index,direction,loss,on):
     d=h.O/f"{index:02}-{direction}-ge{loss}-{'on' if on else 'off'}";d.mkdir()
     sender="client" if direction=="up" else "server"
-    row={"index":index,"direction":direction,"loss":loss,"recovery":on,"sender":sender,"status":"INCOMPLETE"}
+    row={"index":index,"direction":direction,"loss":loss,"recovery":on,"sender":sender,"jitter_ms":20 if loss or GE0_JITTER else 0,"status":"INCOMPLETE"}
     procs=[]
     def spawn(ns,name,*args):
         p=h.spawn(ns,d/name,*args);procs.append(p);return p
@@ -98,6 +112,11 @@ def leg(index,direction,loss,on):
         gib=rx["received"]/2**30;ticks=os.sysconf("SC_CLK_TCK")
         row.update(steady_mbps=rx["steady_rx_bytes"]*8/285/1e6,window_mbps=sum(rx["rx_bytes_per_second"])*8/300/1e6,max_steady_gap_s=rx["max_steady_window_rx_gap_s"],gaps5=sum(x["steady_clipped_duration_s"]>=5 for x in rx["rx_gap_episodes_ge_200ms"]),gaps10=sum(x["steady_clipped_duration_s"]>=10 for x in rx["rx_gap_episodes_ge_200ms"]),zero_receive_seconds=sum(n==0 for n in rx["rx_bytes_per_second"]),endpoint_cpu_s_per_gib=sum(b-a for a,b in zip(pre,post))/ticks/gib,host_cpu_s_per_gib=sum(hz[j]-hp[j] for j in (0,1,2,5,6))/ticks/gib)
         for dev,delta in row["netem_delta"].items():
+            expected={"delay":.2,"jitter":.02,"correlation":.5} if loss or GE0_JITTER else {"delay":.2}
+            for snap in (before,after):
+                opts=snap[dev]["options"]
+                assert opts["delay"]==expected,(dev,opts)
+                if not loss:assert not any(k.startswith("loss") for k in opts),opts
             assert delta["packets"]>0 and delta["bytes"]>0
             delta["observed_drop_pct"]=100*delta["drops"]/(delta["packets"]+delta["drops"])
             assert (18<=delta["observed_drop_pct"]<=22) if loss else delta["drops"]==0
@@ -113,7 +132,8 @@ def leg(index,direction,loss,on):
             assert any(fec_marker in l and "mode=fixed" in l and "profile=6" in l and "applied=1" in l and "pending=false" in l for l in log.splitlines())
             counters=recovery(log,role)
             assert (counters is not None)==(on and role==sender), (role,counters)
-            row["native"][role]={"recovery_last_observed":counters,"copy_stop":[l for l in log.splitlines() if "WBD_M0_ARCH_L4_STOP " in l],"m4":[l for l in log.splitlines() if "WBD_M0_TCP_M4_CLOCK " in l],"tcp_final":[l for l in log.splitlines() if "WBD_M0_TCP_FLOW_FINAL " in l or "WBD_M0_TCP_FLOW_STOP " in l],"pipeline":[l for l in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]}
+            row["native"][role]={"recovery_last_observed":counters,"tcp_last_observed":tcp_last(log,role),"copy_stop":[l for l in log.splitlines() if "WBD_M0_ARCH_L4_STOP " in l],"m4":[l for l in log.splitlines() if "WBD_M0_TCP_M4_CLOCK " in l],"tcp_final":[l for l in log.splitlines() if "WBD_M0_TCP_FLOW_FINAL " in l or "WBD_M0_TCP_FLOW_STOP " in l],"pipeline":[l for l in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l]}
+        assert all(row["native"][role]["tcp_last_observed"] for role in ("client","server"))
         assert any(re.search(r"depth=2 source_copied=[1-9]\d* repair_copied=[1-9]\d*",l) for l in row["native"][sender]["pipeline"])
         row["status"]="MEASURED_EXACT"
     except Exception as e:
@@ -129,7 +149,7 @@ def leg(index,direction,loss,on):
     return row
 def main():
     order=os.environ["RECOVERY_ORDER"];assert order in ("ABBA","BAAB")
-    m=json.loads((ROOT/"manifest.json").read_text());assert m["source_sha"]==os.environ["GITHUB_SHA"] and m["architecture"]=="x86_64"
+    m=json.loads((ROOT/"manifest.json").read_text());assert m["source_sha"]==os.environ.get("RECOVERY_PRODUCT_SHA",os.environ["GITHUB_SHA"]) and m["architecture"]=="x86_64"
     for n in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
         assert hashlib.sha256((ROOT/n).read_bytes()).hexdigest()==m["sha256"][n]
     h.save(h.O/"build.json",m)
@@ -141,12 +161,12 @@ def main():
         for n in ("route-key.hex","users.json"):(h.O/n).chmod(0o600)
         h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-out",str(h.O/"cert.pem"),"-keyout",str(h.O/"key.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
         (h.O/"key.pem").chmod(0o600)
-        scenes=[("up",0,order),("up",20,order[:2]),("down",20,order[:2])]
+        scenes=[("up",0,order)] if GE0_JITTER else [("up",0,order),("up",20,order[:2]),("down",20,order[:2])]
         if order=="BAAB":scenes[1:]=reversed(scenes[1:])
         for direction,loss,arms in scenes:
             for arm in arms:
                 rows.append(leg(len(rows),direction,loss,arm=="B"))
-                h.save(h.O/"summary.json",{"source":m["source_sha"],"order":order,"rows":rows})
+                h.save(h.O/"summary.json",{"source":m["source_sha"],"fixture_source":os.environ["GITHUB_SHA"],"order":order,"ge0_jitter":GE0_JITTER,"rows":rows})
         assert all(r["status"]=="MEASURED_EXACT" for r in rows),"one or more incomplete periods"
     finally:
         for n in ("route-key.hex","users.json","key.pem","cert.pem"):(h.O/n).unlink(missing_ok=True)

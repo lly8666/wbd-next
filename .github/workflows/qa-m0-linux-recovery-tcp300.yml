@@ -7,6 +7,7 @@ on:
       - '.github/workflows/qa-m0-linux-recovery-tcp300.yml'
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -20,6 +21,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - name: Build exact native Linux client and server
+        if: ${{ !contains(github.event.head_commit.message, '[m0-linux-recovery-ge0-jitter]') }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -29,6 +31,20 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp::pktkit::vtcp::conn::tests
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - name: Reuse exact previously measured Linux product for jitter-only crossover
+        if: ${{ contains(github.event.head_commit.message, '[m0-linux-recovery-ge0-jitter]') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/m0_linux_recovery_tcp300.py
+          test "$(gh run view 48990368821 -R "$GITHUB_REPOSITORY" --json headSha,conclusion --jq '.headSha+" "+.conclusion')" = "6861154f7828c231770a7ab7cf6648ced87e5933 success"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16623317465/zip" > frozen-bundle.zip
+          printf '%s  %s\n' '530f82243bf9e486da498a592a749fd72369747dbffe883116d98be7c7d8614c' frozen-bundle.zip | sha256sum -c -
+          unzip -p frozen-bundle.zip bundle.tar > bundle.tar
+          mkdir -p linux-plan029-public-bundle
+          tar -C linux-plan029-public-bundle -xf bundle.tar
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: linux-recovery-bundle, path: bundle.tar, if-no-files-found: error}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -49,7 +65,7 @@ jobs:
           - {replica: 4, order: BAAB}
           - {replica: 5, order: BAAB}
           - {replica: 6, order: BAAB}
-    name: Linux native R${{ matrix.replica }} ${{ matrix.order }} GE0 up + GE20 up/down
+    name: Linux native R${{ matrix.replica }} ${{ matrix.order }} ${{ contains(github.event.head_commit.message, '[m0-linux-recovery-ge0-jitter]') && 'GE0 jitter up' || 'GE0 up + GE20 up/down' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
@@ -58,6 +74,8 @@ jobs:
       - name: Native Linux same-binary counterbalanced test
         env:
           RECOVERY_ORDER: ${{ matrix.order }}
+          RECOVERY_GE0_JITTER: ${{ contains(github.event.head_commit.message, '[m0-linux-recovery-ge0-jitter]') && '1' || '0' }}
+          RECOVERY_PRODUCT_SHA: ${{ contains(github.event.head_commit.message, '[m0-linux-recovery-ge0-jitter]') && '6861154f7828c231770a7ab7cf6648ced87e5933' || github.sha }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -65,7 +83,7 @@ jobs:
           mkdir linux-plan029-public-bundle
           tar -C linux-plan029-public-bundle -xf bundle.tar
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" RECOVERY_ORDER="$RECOVERY_ORDER" DUAL_TCP_OUT=linux-recovery-out python3 -u tools/m0_linux_recovery_tcp300.py
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" RECOVERY_ORDER="$RECOVERY_ORDER" RECOVERY_GE0_JITTER="$RECOVERY_GE0_JITTER" RECOVERY_PRODUCT_SHA="$RECOVERY_PRODUCT_SHA" DUAL_TCP_OUT=linux-recovery-out python3 -u tools/m0_linux_recovery_tcp300.py
       - name: Preserve actual business and native receipts
         if: always()
         run: |
