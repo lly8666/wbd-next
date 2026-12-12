@@ -6222,6 +6222,8 @@ mod tests {
     use crate::v4_rust_tcp::pktkit::vtcp::options::get_mss;
     use crate::v4_rust_tcp::pktkit::vtcp::rto::DEFAULT_RTO;
 
+    mod seeded_controls { include!("conn_seeded_controls.rs"); }
+
     thread_local! {
         static SKEW: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
         /// Set by [`freeze`]: the clock no longer follows the real one.
