@@ -1,0 +1,81 @@
+name: M0 Linux Recovery native TCP300 six-runner
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths:
+      - 'tools/m0_linux_recovery_tcp300.py'
+      - '.github/workflows/qa-m0-linux-recovery-tcp300.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_LINUX_GLIBC_BUILD_BASELINE: host
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Build exact native Linux client and server
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl kmod
+          python3 -m py_compile tools/m0_linux_recovery_tcp300.py
+          bash tools/m0_plan029_linux_dual_native_build.sh >linux-recovery-build.log 2>&1 || { tail -n 180 linux-recovery-build.log; exit 2; }
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp::pktkit::vtcp::conn::tests
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: linux-recovery-bundle, path: bundle.tar, if-no-files-found: error}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: linux-recovery-build-log, path: linux-recovery-build.log, if-no-files-found: warn}
+  pair:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - {replica: 1, order: ABBA}
+          - {replica: 2, order: ABBA}
+          - {replica: 3, order: ABBA}
+          - {replica: 4, order: BAAB}
+          - {replica: 5, order: BAAB}
+          - {replica: 6, order: BAAB}
+    name: Linux native R${{ matrix.replica }} ${{ matrix.order }} GE0 up + GE20 up/down
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: linux-recovery-bundle}
+      - name: Native Linux same-binary counterbalanced test
+        env:
+          RECOVERY_ORDER: ${{ matrix.order }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          mkdir linux-plan029-public-bundle
+          tar -C linux-plan029-public-bundle -xf bundle.tar
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" RECOVERY_ORDER="$RECOVERY_ORDER" DUAL_TCP_OUT=linux-recovery-out python3 -u tools/m0_linux_recovery_tcp300.py
+      - name: Preserve actual business and native receipts
+        if: always()
+        run: |
+          if test -d linux-recovery-out; then
+            sudo find linux-recovery-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" linux-recovery-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linux-recovery-R${{ matrix.replica }}
+          path: linux-recovery-out/
+          if-no-files-found: warn
