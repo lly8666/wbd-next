@@ -1,4 +1,4 @@
-name: M0 same-head retry order GE20 TCP300 R5
+name: M0 same-head retry order GE20 TCP300 repeat R5
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
