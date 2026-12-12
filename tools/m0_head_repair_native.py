@@ -24,6 +24,12 @@ def one(text,old,new):
 # closure around RACK decisions. Keep both diagnostic sites identical.
 patch=one(patch,"\n             self.resend(seq, len, fin);\n","\n             self.resend(seq, len, fin, false);\n")
 patch=one(patch,"+        self.resend(p.seq, p.len, false);","+        self.resend(p.seq, p.len, false, false);")
+# The pinned tree records true RTO versus non-RTO on resend's last argument.
+# Preserve its exact call at the timeout site bordering the new arming logic.
+before=P(conn).read_text().split("fn on_rto_timeout(&mut self) {",1)[1]
+actual=before.split("if let Some((seq, len, fin)) = self.score.head(room) {",1)[1].splitlines()[1]
+assert actual.replace(" ","")=="self.resend(seq,len,fin,true);",actual
+patch=one(patch,"\n                     self.resend(seq, len, fin);\n","\n "+actual+"\n")
 for side,target in (("-","_"),("+","marked")):
     old=f"        let ({target}, wait) = self.score.detect_loss(self.now, reo);"
     observed=["        #[cfg(target_os=\"linux\")]",

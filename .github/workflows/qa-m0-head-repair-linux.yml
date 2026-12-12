@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false, fetch-depth: 0}
-      - name: Bind only the exact frozen Linux DOWN ACK overlay
+      - name: Bind exact frozen DOWN ACK and retain the true RTO observation
         run: |
           cp tools/m0_head_repair_native.py "$RUNNER_TEMP/"
           python3 tools/m0_original_data_diag_prepare.py linux
