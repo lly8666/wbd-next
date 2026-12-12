@@ -1,0 +1,12 @@
+name: M0 Recovery switchback GE0 TCP300 UP R1
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-recovery-clean-r1.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-recovery-clean-six]') }}
+    uses: ./.github/workflows/qa-m0-recovery-clean.yml
+    with:
+      matched_replica: 1
