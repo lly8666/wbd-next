@@ -12,6 +12,7 @@ const TX_PORT: u16 = 5402;
 enum Case {
     Clear,
     HeadLoss(usize),
+    HeadUntil(u128), // virtual milliseconds from offer, not a packet count
     CoverAckLoss(usize),
     Reorder,
     OriginalBeforeReceipt { partial_flight: bool },
@@ -130,6 +131,7 @@ struct Lab {
     held_tail: Vec<Segment>,
     first_rto: Option<Instant>,
     rto_times: Vec<u128>,
+    entries: Vec<(LossState, Frto, u32, u32)>,
     head_tx: Vec<u128>,
     rx_head_round: usize,
     head_drop: usize,
@@ -153,7 +155,7 @@ impl Lab {
             c: [middle(TX_PORT, RX_PORT), middle(RX_PORT, TX_PORT)],
             q: Vec::new(), case, start: None, head_end: 0, end: 0, offered: test_now(),
             received: Vec::new(), old_ack: None, held_head: None, held_tail: Vec::new(),
-            first_rto: None, rto_times: Vec::new(), head_tx: Vec::new(), rx_head_round: 0,
+            first_rto: None, rto_times: Vec::new(), entries:Vec::new(), head_tx: Vec::new(), rx_head_round: 0,
             head_drop: 0, cover_drop: 0, cover_rounds_dropped: Vec::new(),
             ack_only_witness: false, ooo_behind_head: 0, rx_head_ms: None, una_head_ms: None,
             late_duplicate: 0, retry_receipt: None, advance_before_receipt: None,
@@ -292,6 +294,9 @@ impl Lab {
         if self.head(&p) {
             self.head_tx.push(self.ms());
             round=self.head_tx.len();
+            if let Case::HeadUntil(end)=self.case {
+                if self.ms()<end {self.head_drop+=1;return;}
+            }
             if let Case::HeadLoss(n)=self.case {
                 if round<=n {self.head_drop+=1;return;}
             }
@@ -337,10 +342,13 @@ impl Lab {
     }
     fn timer(&mut self, at: usize) {
         let old=self.c[at].stats.timeouts;
+        let before=(self.c[at].ca,self.c[at].score.sacked_bytes());
         self.c[at].begin_native_turn();
         let out=self.c[at].tick();
         if at==DOWN && self.start.is_some() && self.c[at].stats.timeouts>old {
             self.rto_times.push(self.ms());
+            let c=&self.c[at];
+            self.entries.push((before.0,c.frto,before.1,c.cc.cwnd().saturating_sub(c.in_flight())));
             if self.first_rto.is_none() {
                 self.first_rto=Some(test_now());
                 let held=self.held_head.take();
@@ -503,7 +511,11 @@ impl Lab {
         panic!("deadline made no bounded progress: {:?}",self.case);
     }
     fn run(case: Case, segments: usize) -> Self {
+        Self::profile(case,segments,false)
+    }
+    fn profile(case: Case, segments: usize, first: bool) -> Self {
         let mut s=Self::new(case);
+        s.c[DOWN].cfg.middle_head_repair=first;
         let mss=s.c[DOWN].send_mss();
         let payload: Vec<u8>=(0..segments*mss).map(|i| ((i*17+i/31)%251) as u8).collect();
         let head=s.tx_edge();
@@ -724,5 +736,28 @@ fn head_repair_respects_real_native_grant_and_backlog() {
             assert!(x.fresh.next_head.unwrap()>x.fresh.n_sack.unwrap());
         }
         assert_eq!(x.rto_times.len(),1);
+    }
+}
+
+#[test]
+fn qualify_recovery_timeout_before_changing_a_deadline() {
+    for case in [Case::HeadLoss(3),Case::HeadLoss(5),Case::HeadUntil(2500),
+                 Case::HeadUntil(3000),Case::HeadUntil(5000),Case::CoverAckLoss(5)] {
+        let s=Lab::profile(case,8,true);
+        let (ca,frto,sack,free)=s.entries[0];
+        eprintln!("M0_CA_ENTRY case={case:?} ca={ca:?} after={frto:?} sacked={sack} spare_cwnd={free} tx={:?} rx={:?} una={:?} counters={:?}",
+            s.head_tx,s.rx_head_ms,s.una_head_ms,s.c[DOWN].head_repair_counts);
+        if matches!(case,Case::CoverAckLoss(_)) {
+            assert_eq!(ca,LossState::Open);
+            assert!(matches!(frto,Frto::First{..}));
+            assert!(s.ack_only_witness && s.rx_head_ms.unwrap()<s.rto_times[0]);
+            assert_eq!(s.c[DOWN].head_repair_counts,[1,0,0,0]);
+        } else {
+            assert_eq!(ca,LossState::Recovery);
+            assert_eq!(frto,Frto::Off);
+            assert!(sack>0 && s.head_tx[1]<s.rto_times[0]);
+            assert_eq!(s.c[DOWN].head_repair_counts,[0;4]);
+            assert_eq!(s.entries[1].0,LossState::Loss);
+        }
     }
 }
