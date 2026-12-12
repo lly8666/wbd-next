@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2813,
-  "checkpoint_sha": "dbac3587406dab85eb9d555ed943fcdc9203998a",
-  "progress": "verifying",
+  "sequence": 2814,
+  "checkpoint_sha": "03087dab8fa14cc1e86efab46205aa0d110abd59",
+  "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2813 scoped L4 x W1Q: qualify real server XSK credit before M1/FEC admission",
-  "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
+  "current_task": "H2814 Linux native Recovery scoped acceptance; H2815 Windows GE0 upload RTO causal attribution",
+  "why_now": "Linux matched jitter GE0 did not reproduce Windows RTO/Recovery; discriminate actual Windows native attempt, DATA ingress and covering ACK rather than add retries.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Read existing run 47842200552 against exact SOURCE dbac3587406dab85eb9d555ed943fcdc9203998a, do not dispatch a duplicate. On one Windows/WSL host, compare L4/W1Q B/C/C/B with only existing server sender real credit disabled/enabled; verify credit exposure, XSK COPY/CQ and joined Stop, M4 short/backpressure and source_queued minus pipeline source_copied, exact TCP byte/hash/EOF, directional UDP missing and tail, throughput and combined CPU per business GiB. No default/outer/physical promotion.",
-  "unverified": true,
-  "last_tested_source": "debc67351a5b8d4249f0a2a59ad3f602da25c543",
-  "evidence_refs": [],
+  "next_action": "H2815: read existing Windows GE0 upload jobs and frozen product source, original-range/M4 attempt/authenticated ingress/covering ACK and owner advancement receipts. Locate first missing causal boundary before choosing one discriminating experiment; no duplicate dispatch.",
+  "unverified": false,
+  "last_tested_source": "e1656cbfcd7ec9254a0655bb2874bce13064eaab",
+  "evidence_refs": [
+    "docs/evidence/M0/20261213-H2814-LINUX-RECOVERY-GE0-JITTER-RESULT.json"
+  ],
   "context_refs": [
-    "docs/devlog/M0/20261207-M0-H2813-L4-SERVER-ADMISSION.md",
-    "docs/devlog/M0/20261207-M0-H2812-JOINT-FIXTURE-EXPRESSION-REPAIR.md",
-    "docs/devlog/M0/20261207-M0-H2811-L4-W1Q-JOINT-QUALIFICATION.md",
-    "docs/devlog/M0/20261207-M0-H2810-L4-INDEPENDENT-XSK-CREDIT.md",
-    "docs/devlog/M0/20261207-M0-H2809-CIPHER-AND-NORMAL-L4-QUALIFICATION.md",
-    "docs/evidence/M0/20261207-H2807-L4-MIXED-UP-RESULT.json"
+    "docs/devlog/M0/20261213-M0-H2814-LINUX-RECOVERY-ACCEPTANCE.md",
+    "docs/devlog/M0-LINUX-RECOVERY-GE0-JITTER-20261213.md",
+    "docs/devlog/M0-LINUX-RECOVERY-20261212.md",
+    "docs/devlog/M0/20261207-M0-H2813-L4-SERVER-ADMISSION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2812 audit complete: 16 exact TCP arms; three original ZIPs CRC/API SHA verified. Four joint L4 arms had XSK full=server M4 backpressure 4061/1335/860/2464, downstream UDP missing 20/9/1/45; Windows XDP and server Shared-TUN drop zero, no per-packet causal claim. H2813 push run in progress; C uses existing real TX admission on L4 server only, W1Q constant. No outer wire/default change."
+  "partial_summary": "Linux x86 native 48/48 first run and 24/24 matched jitter GE0 arms exact. GE20 tail gaps improved in aggregate, upload mixed; GE0 matched jitter no observed RTO or Recovery armed. No default promotion, ARM/physical untested, product source distinct from fixture; ZIPs not independently replayed. Governance maintenance remains FAIL; experimental branch only, no main integration. Previous H2813 cursor recovered through known remote S history without retroactive renumbering."
 }
