@@ -210,6 +210,17 @@ enum Frto {
     },
 }
 
+/// One optional, same-head exception to First's retransmission hold.
+/// No timer of its own. It never authorizes replay of the old tail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeadRepair {
+    Idle,
+    AwaitAttempt,
+    Watching { after: u32 },
+    LaterDelivered,
+    Ready,
+}
+
 /// A loss response, kept so it can be undone if it turns out spurious
 /// (Linux's `undo_marker` and what goes with it).
 #[derive(Debug, Default)]
@@ -459,6 +470,8 @@ pub struct ConnConfig {
     pub(crate) bbr_initial_pacing_rate:Option<u64>,
     /// Product owner reserves no more than one native batch per flow event.
     pub(crate) native_owner_turn: bool,
+    /// Opt-in paired Middle BBR1 experiment. Never an OS-facing leg.
+    pub(crate) middle_head_repair: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -576,6 +589,7 @@ impl Default for ConnConfig {
             gentle_bbr1_startup:false,
             bbr_initial_pacing_rate:None,
             native_owner_turn: false,
+            middle_head_repair: false,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -692,6 +706,9 @@ pub struct Conn {
     undo: Undo,
     /// Where F-RTO stands.
     frto: Frto,
+    head_repair: HeadRepair,
+    // First attempts, later delivery, fresh mark, early send.
+    head_repair_counts: [u64; 4],
     /// RFC 4015 step (11) is due on the first RTT sample from data sent
     /// after a spurious timeout: SRTT_prev, RTTVAR_prev, and SND.NXT when
     /// the timeout fired.
@@ -1013,6 +1030,8 @@ impl Conn {
             reno_sacked: 0,
             undo: Undo::default(),
             frto: Frto::Off,
+            head_repair: HeadRepair::Idle,
+            head_repair_counts: [0; 4],
             rto_adapt: None,
             prr_delivered: 0,
             prr_out: 0,
@@ -1337,6 +1356,11 @@ impl Conn {
 
     /// Low-frequency snapshot from the existing owner, not an independent timer.
     pub(crate) fn m0_probe(&self,leg:&'static str,id:u64,wall_ns:u128) {
+        if self.cfg.middle_head_repair {
+            crate::v4_rust_tcp::probe_record!("WBD_M0_HEAD_REPAIR leg={} id={} attempts={} newer={} marked={} sent={}",
+                v0=leg,v1=id,v2=self.head_repair_counts[0],v3=self.head_repair_counts[1],
+                v4=self.head_repair_counts[2],v5=self.head_repair_counts[3]);
+        }
         let now=wall_clock();
         let delay=|d:Option<Instant>|d.map(|t|if t>=now{t.duration_since(now).as_micros() as i64}else{-(now.duration_since(t).as_micros() as i64)});
         crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_INFO wall_ns={} leg={} id={} ack3={} ack_ratio={} sack_compress={} sack_rotate={} sack_sample={} sack_linux={} sack_no_reregister={} sack_deferred={} bounded_pacing={} linux_parity={} nodelay={} send_max={} recv_max={} pace_quantum_mss={} rack_keep_reo_window={} native_ack_grant_deferred={} native_pace_ceiling_bytes_s={} relay_pending_limit={} relay_pending_bytes={} relay_available={} native_feedback_mode={} native_reserved_bytes={} info={:?}",v0=wall_ns,v1=leg,v2=id,v3=self.cfg.middle_ack_three,v4=self.middle_ack_ratio(),v5=self.cfg.middle_sack_compress,v6=self.cfg.middle_sack_rotate,v7=self.cfg.middle_sack_sample,v8=self.cfg.middle_sack_linux,v9=self.cfg.middle_sack_no_reregister,v10=self.sack_ack_deferred,v11=self.cfg.native_bounded_pacing,v12=self.cfg.linux_parity,v13=self.cfg.nodelay,v14=self.cfg.send_max(),v15=self.cfg.recv_max(),v16=self.cfg.native_pace_quantum_mss,v17=self.cfg.rack_keep_reo_window,v18=self.native_ack_grant_deferred,v19=self.cfg.native_pace_ceiling.unwrap_or(0),v20=self.cfg.relay_pending_limit.unwrap_or(0),v21=self.send_buf.as_ref().map_or(0,|s|s.pending()),v22=self.relay_send_available(),v23=self.cfg.native_feedback_mode,v24=self.score.native_pending(),v25=self.info());
@@ -4055,6 +4079,20 @@ impl Conn {
             self.undo_black_hole(acked);
         }
 
+        if self.head_repair != HeadRepair::Idle {
+            if advanced || !matches!(self.frto, Frto::First { .. }) {
+                self.head_repair = HeadRepair::Idle;
+            } else if let HeadRepair::Watching { after } = self.head_repair {
+                // A late SACK of the old flight is not delivery of a segment
+                // generated after the retry's native attempt. No raw counters.
+                if ack == self.send_buf.as_ref().unwrap().una()
+                    && d.max_end.is_some_and(|end| seq_after(end, after))
+                {
+                    self.head_repair = HeadRepair::LaterDelivered;
+                    self.head_repair_counts[1] += 1;
+                }
+            }
+        }
         let mut exiting = undone && was != LossState::Open;
         if advanced && self.ca != LossState::Open && self.recovered(ack) {
             // RFC 6675 §5: done once RecoveryPoint is acknowledged; without
@@ -4460,7 +4498,15 @@ impl Conn {
         let reo = self
             .score
             .reo_wnd(dsack, recovering, exiting, self.rto.srtt(),self.cfg.rack_keep_reo_window);
-        let (_, wait) = self.score.detect_loss(self.now, reo);
+        // Only a new RACK decision for the current head qualifies. This
+        // also covers the natural REO timer, not just synchronous ACKs.
+        let watch = self.head_repair == HeadRepair::LaterDelivered
+            && matches!(self.frto, Frto::First { .. }) && !self.head_lost();
+        let (marked, wait) = self.score.detect_loss(self.now, reo);
+        if watch && marked && self.head_lost() {
+            self.head_repair = HeadRepair::Ready;
+            self.head_repair_counts[2] += 1;
+        }
         self.reo_deadline = wait.map(|w| self.now + w);
     }
 
@@ -4877,6 +4923,12 @@ impl Conn {
         }
     }
 
+    fn head_lost(&self) -> bool {
+        self.score.next_lost(1).is_some_and(|(seq, _, fin)| {
+            !fin && self.send_buf.as_ref().is_some_and(|b| b.una() == seq)
+        })
+    }
+
     /// Resend what the scoreboard deems lost, lowest first, while the pipe
     /// has room (RFC 6675 §5 NextSeg rule 1, RFC 8985's retransmissions).
     fn retransmit_lost(&mut self) {
@@ -4885,7 +4937,7 @@ impl Conn {
         // not spurious (RFC 5682 §2.1 step 2b).
         if self.snd_wnd == 0
             || !self.state.is_synchronized()
-            || self.frto != Frto::Off
+            || (self.frto != Frto::Off && self.head_repair != HeadRepair::Ready)
             || self.score.lost_bytes() == 0
         {
             return;
@@ -4905,11 +4957,41 @@ impl Conn {
             if seq != una && !seq_before(seq, una.wrapping_add(self.snd_wnd)) {
                 break;
             }
+            let early = self.frto != Frto::Off;
+            if early {
+                let Frto::First { head_end } = self.frto else { break };
+                // Leave one full feedback turn before the original
+                // timeout. A late grant cannot start two adjacent sends.
+                if seq != una || fin || seq.wrapping_add(len) != head_end
+                    || self.ca != LossState::Loss || len > self.snd_wnd
+                    || self.cc.cwnd() - self.in_flight() < len
+                    || !self.rto_deadline.is_some_and(|d|
+                        d.saturating_duration_since(self.now) > self.rto.srtt().max(CLOCK_TICK))
+                {
+                    break;
+                }
+                if self.score.native_pending() != 0 {
+                    self.native_waiting = true;
+                    break;
+                }
+            }
             if !self.pace_ready() {
                 self.pace_wait();
                 break;
             }
+            let fallback = self.rto_deadline;
             self.resend(seq, len, fin);
+            if early {
+                // Keep all normal send/CC/Karn accounting, but do not
+                // postpone the real RTO if this extra segment is also lost.
+                self.rto_deadline = fallback;
+                self.head_repair = HeadRepair::Idle;
+                self.head_repair_counts[3] += 1;
+                // A single D-SACK could describe either overlapping retry,
+                // not prove both were unnecessary. Keep Eifel and F-RTO.
+                self.undo.retrans = None;
+                break;
+            }
         }
     }
 
@@ -4970,6 +5052,16 @@ impl Conn {
     }
     pub(crate) fn native_admit_at(&mut self,seq:u32,len:u32,now:Instant,edt:Option<Instant>)->bool{
         let send_at=edt.map_or(now,|t|t.max(now));
+        if self.head_repair == HeadRepair::AwaitAttempt {
+            // The normal owner callback is an attempt, not proof of
+            // physical delivery. Retries keep their original accounting.
+            if let (Frto::First { head_end }, Some(buf)) = (self.frto, self.send_buf.as_ref()) {
+                if seq == buf.una() && seq.wrapping_add(len) == head_end {
+                    self.head_repair = HeadRepair::Watching { after: buf.nxt() };
+                    self.head_repair_counts[0] += 1;
+                }
+            }
+        }
         if !self.cfg.native_owner_turn||!self.score.admit_native(seq,len,send_at){return false}
         self.now=self.now.max(now);
         if let Some(t)=edt.filter(|&t|t>now){
@@ -5510,6 +5602,7 @@ impl Conn {
     }
 
     fn on_rto_timeout(&mut self) {
+        self.head_repair = HeadRepair::Idle;
         if self.score.head_native_pending(){self.stop_rto();return;}
         // The retransmission at a lowered MSS did not get through either.
         self.black_hole_undo = false;
@@ -5664,6 +5757,12 @@ impl Conn {
                         self.frto = Frto::First {
                             head_end: seq.wrapping_add(len),
                         };
+                        if self.cfg.middle_head_repair && self.cfg.native_owner_turn
+                            && self.cfg.linux_parity && self.cc.as_bbr1().is_some()
+                            && self.sack_ok && self.retries == 1 && !fin
+                        {
+                            self.head_repair = HeadRepair::AwaitAttempt;
+                        }
                     }
                 }
             }

@@ -69,6 +69,8 @@ impl Endpoint {
             middle_sack_no_reregister: middle && selected("WBD_M0_SACK_NO_REREGISTER",parity),
             middle_paws_disordered_ack: middle && parity && selected("WBD_M0_PAWS_DISORDERED_ACK",true),
             native_owner_turn: parity,
+            middle_head_repair: middle && parity && matches!(cc, CongestionKind::Bbr1)
+                && selected("WBD_M0_MIDDLE_HEAD_REPAIR", false),
             rack_keep_reo_window:middle&&parity&&std::env::var_os("WBD_M0_RACK_KEEP_WINDOW").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_pace_quantum_mss:quantum_mss,
             native_feedback_mode:if middle&&parity&&matches!(cc,CongestionKind::Bbr1|CongestionKind::Bbr){

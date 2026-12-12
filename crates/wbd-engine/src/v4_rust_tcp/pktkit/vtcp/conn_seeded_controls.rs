@@ -81,8 +81,22 @@ struct AckProof {
     retransmit_preconditions_met: bool,
     emitted_retry: bool,
 }
+#[derive(Default,Debug,Clone,Copy)]
+struct Trial {
+    enabled: bool,
+    lose_extra: bool,
+    repeat_sack: bool,
+    late_sack: bool,
+    defer_grant: bool,
+    continuous: bool,
+    keep_reo: bool,
+    cross_ack: bool,
+}
 #[derive(Default)]
 struct Fresh {
+    trial: Trial,
+    lost_at_n: u64,
+    dropped_extra: bool,
     h1: Option<u128>,
     n_seq: Option<u32>,
     n_send: Option<u128>,
@@ -223,6 +237,17 @@ impl Lab {
                     self.fresh.missed_n_acks+=1;
                     continue;
                 }
+                if from == UP && self.fresh.n_seq.is_some_and(|n|
+                    get_sack_blocks(&p.options).iter().any(|b| seq_before_eq(b.left,n) && seq_after(b.right,n)))
+                {
+                    if self.fresh.trial.late_sack {
+                        self.put_wire(from,p,ONEWAY+Duration::from_millis(1400),0,Evidence::Ordinary);
+                        continue;
+                    }
+                    if self.fresh.trial.repeat_sack {
+                        self.put_wire(from,p.clone(),ONEWAY+Duration::from_millis(10),0,Evidence::Ordinary);
+                    }
+                }
                 self.put_wire(from,p,ONEWAY,0,Evidence::Ordinary);
             }
         }
@@ -280,12 +305,17 @@ impl Lab {
                     // drop or delay. No hidden local retransmission queue.
                     self.fresh.h1=Some(self.ms());
                     if delayed {
-                        self.put_wire(DOWN,p,ONEWAY+Duration::from_millis(900),round,Evidence::Ordinary);
+                        let extra=if self.fresh.trial.cross_ack { 500 } else { 900 };
+                        self.put_wire(DOWN,p,ONEWAY+Duration::from_millis(extra),round,Evidence::Ordinary);
                     }
                     return;
                 }
                 if self.fresh.h1.is_some() && self.fresh.next_head.is_none() {
                     self.fresh.next_head=Some(self.ms());
+                    if self.fresh.trial.lose_extra {
+                        self.fresh.dropped_extra=true;
+                        return;
+                    }
                 }
             }
             if matches!(self.case,Case::Reorder) && round==1 {
@@ -376,12 +406,17 @@ impl Lab {
         }
         let ack_on_same_pending_head=self.start.is_some() && from==UP &&
             self.first_rto.is_some() && old_tx==self.start && p.has_flag(flags::ACK) && p.payload.is_empty();
-        self.c[to].begin_native_turn();
+        if n_ack && self.fresh.trial.defer_grant {
+            self.c[to].begin_native_ack_turn(&p);
+        } else {
+            self.c[to].begin_native_turn();
+        }
         let out=if self.c[to].state()==State::Closed && p.has_flag(flags::SYN) && !p.has_flag(flags::ACK) {
             self.c[to].accept_syn(&p)
         } else { self.c[to].handle_segment(&p) };
         if n_ack && self.fresh.n_seq.is_some_and(|n| self.c[DOWN].score.sacked_at(n)) {
             self.fresh.n_sack=Some(self.ms());
+            self.fresh.lost_at_n=self.c[DOWN].score.rate().lost()-lost;
         }
         if self.start.is_some() {
             let rx=self.rx_edge();
@@ -547,8 +582,14 @@ fn post_rto_old_dup_ack_vs_real_first_delivery_sack() {
 
 
 fn fresh_tail_after_first_rto(delayed:bool,new_data:bool,feedback:bool) -> Lab {
+    fresh_trial(delayed,new_data,feedback,Trial::default())
+}
+fn fresh_trial(delayed:bool,new_data:bool,feedback:bool,trial:Trial) -> Lab {
     let case=Case::FreshHead {delayed,new_data,feedback};
     let mut s=Lab::new(case);
+    s.c[DOWN].cfg.middle_head_repair=trial.enabled;
+    s.c[DOWN].cfg.rack_keep_reo_window=trial.keep_reo;
+    s.fresh.trial=trial;
     let mss=s.c[DOWN].send_mss();
     let mut data:Vec<u8>=(0..8*mss).map(|i| ((i*17+i/19)%251) as u8).collect();
     let head=s.tx_edge();
@@ -569,6 +610,14 @@ fn fresh_tail_after_first_rto(delayed:bool,new_data:bool,feedback:bool) -> Lab {
         s.end=s.end.wrapping_add(mss as u32);
         data.extend_from_slice(&n);
         s.offer(&n);
+        if trial.continuous {
+            // A real backlog once the first post-timeout segment is admitted.
+            // Count N itself even if the flight has grown beyond it.
+            s.drive(|s| s.fresh.n_send.is_some());
+            let tail=vec![0xae;32*mss];
+            s.offer(&tail);
+            data.extend_from_slice(&tail);
+        }
     }
     s.drive(|s| s.done(data.len()));
     assert_eq!(s.received,data);
@@ -580,6 +629,8 @@ fn fresh_tail_after_first_rto(delayed:bool,new_data:bool,feedback:bool) -> Lab {
         if feedback {assert!(s.fresh.n_sack.is_some());}
         else {assert!(s.fresh.n_sack.is_none() && s.fresh.missed_n_acks>0);}
     }
+    eprintln!("M0_HEAD_REPAIR trial={trial:?} counts={:?} undos={} fresh_lost={} head_times={:?}",
+        s.c[DOWN].head_repair_counts,s.c[DOWN].stats.undos,s.fresh.lost_at_n,s.head_tx);
     eprintln!("M0_CONN_FRESH case={case:?} h1_ms={:?} n_admit_ms={:?} n_sack_ms={:?} suppressed_n_acks={} real_head_retry_ms={:?} rto_original_ms={:?} rtos_ms={:?} rx_head_ms={:?} una_head_ms={:?} marks={:?}",
         s.fresh.h1,s.fresh.n_send,s.fresh.n_sack,s.fresh.missed_n_acks,s.fresh.next_head,s.fresh.original_rto,
         s.rto_times,s.rx_head_ms,s.una_head_ms,s.fresh.marks);
@@ -601,4 +652,59 @@ fn suppress_post_rto_new_data_sack_but_not_cumulative_recovery() {
 #[test]
 fn post_rto_old_tail_sack_without_new_data_control() {
     fresh_tail_after_first_rto(false,false,false);
+}
+
+#[test]
+fn head_repair_real_later_sack_vs_no_proof() {
+    let on=Trial{enabled:true,..Trial::default()};
+    let b=fresh_tail_after_first_rto(false,true,true);
+    let x=fresh_trial(false,true,true,on);
+    assert_eq!(b.fresh.next_head,b.fresh.original_rto);
+    assert!(b.fresh.marks.iter().any(|m|m.ready && m.f_rto=="First"));
+    assert_eq!(x.c[DOWN].head_repair_counts,[1,1,1,1]);
+    assert_eq!(x.fresh.lost_at_n,1323);
+    assert!(x.fresh.next_head.unwrap().abs_diff(x.fresh.n_sack.unwrap())<=1);
+    assert!(b.rx_head_ms.unwrap()>=x.rx_head_ms.unwrap()+1500);
+    assert_eq!(x.rto_times.len(),1);
+    for y in [fresh_trial(false,false,false,on),fresh_trial(false,true,false,on)] {
+        assert_eq!(y.c[DOWN].head_repair_counts,[1,0,0,0]);
+        assert_eq!(y.fresh.next_head,y.fresh.original_rto);
+        assert_eq!(y.rx_head_ms,b.rx_head_ms);
+    }
+}
+
+#[test]
+fn head_repair_delayed_duplicate_or_ack_in_flight_is_bounded() {
+    for cross_ack in [false,true] {
+        let x=fresh_trial(true,true,true,Trial{enabled:true,repeat_sack:true,cross_ack,..Trial::default()});
+        assert_eq!(x.c[DOWN].head_repair_counts,[1,1,1,1]);
+        assert_eq!(x.head_tx.len(),3);
+        assert_eq!(x.c[DOWN].stats.undos,0);
+        assert_eq!(x.rto_times.len(),1);
+        assert!(x.rx_head_ms.unwrap()<=3102);
+    }
+}
+
+#[test]
+fn head_repair_double_loss_and_late_evidence_keep_fallback() {
+    for late_sack in [false,true] {
+        let x=fresh_trial(false,true,true,Trial{enabled:true,lose_extra:!late_sack,late_sack,..Trial::default()});
+        assert_eq!(x.fresh.dropped_extra,!late_sack);
+        assert_eq!(x.c[DOWN].head_repair_counts[3],u64::from(!late_sack));
+        assert_eq!(x.rto_times.len(),2);
+        assert_eq!(x.rto_times[1],x.fresh.original_rto.unwrap());
+        assert_eq!(x.head_tx.last().copied(),x.fresh.original_rto);
+    }
+}
+
+#[test]
+fn head_repair_respects_real_native_grant_and_backlog() {
+    for flags in [Trial{defer_grant:true,..Trial::default()},
+                  Trial{keep_reo:true,..Trial::default()},
+                  Trial{continuous:true,..Trial::default()}] {
+        let x=fresh_trial(false,true,true,Trial{enabled:true,..flags});
+        assert_eq!(x.c[DOWN].head_repair_counts,[1,1,1,1]);
+        assert!(x.fresh.next_head.unwrap()<x.fresh.original_rto.unwrap());
+        assert_eq!(x.rto_times.len(),1);
+    }
 }
