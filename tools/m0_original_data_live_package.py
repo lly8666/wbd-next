@@ -7,6 +7,7 @@ def read(p):return json.loads(p.read_text(encoding="utf-8-sig"))
 def write(p,o):p.write_text(json.dumps(o,indent=2)+"\n",encoding="utf-8")
 B=P("linux-dual-tcp-bundle");C=P("linux-dual-tcp-candidate")
 shutil.copytree(B,C)
+repair=os.environ.get("WBD_M0_HEAD_PAIR")=="1"
 patch=os.environ["RETRY_PATCH_SHA256"]
 win_base=os.environ["EXPECTED_PRODUCT_SHA"];linux_base=os.environ["EXPECTED_LINUX_SHA"]
 features="m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial"
@@ -19,7 +20,16 @@ for arm,out,lp,wp in (("B",B,P("orig-native-linux-b"),P("orig-native-win-b")),
     assert lr["base_sha"]==linux_base and wr["base_sha"]==win_base
     assert lr["exact_acked_tree"]=="26ced2f9b1c6200d591ea71e2ff910b9db774824"
     assert wr["exact_acked_tree"]=="35bb5671bd81e6e4409c1c5db1fdd4925aa2c0a3"
-    assert lr.get("retx_overlay_sha256","none")==wr.get("retx_overlay_sha256","none")==need
+    if repair:
+        assert lr.get("retx_overlay_sha256","none")==wr.get("retx_overlay_sha256","none")=="none"
+        assert lr.get("head_repair_sha256","none")==need
+        if c:
+            assert lr["head_repair"]=="94a3e4dd3fc34f501044be81837f8e3003cc6b5f"
+            assert lr["head_repair_tests"]=="9ff652d6e8844093a63b127c94d4073a853c37a4"
+            assert lr["source_sha"]=="e68da9da7e6f1be389544d92876a1ba8f9324271"
+            assert lr["baseline_source"]==full["B"]["linux"]["source_sha"]=="ce78b8894c0f7bc931c28f9b7230406ade497687"
+    else:
+        assert lr.get("retx_overlay_sha256","none")==wr.get("retx_overlay_sha256","none")==need
     if os.environ.get("WBD_W3_ORIGINAL_COVER_LIVE")=="2":
         assert lr["rolling_cover_witness"]==wr["rolling_cover_witness"]=="THREE_EDGE_WINDOWS_LATE_COPY_V1"
     if os.environ.get("WBD_W3_ORIGINAL_FRONTIER")=="1":
@@ -48,9 +58,11 @@ for arm,out,lp,wp in (("B",B,P("orig-native-linux-b"),P("orig-native-win-b")),
     dest=P("carrier-ab")/arm;dest.mkdir(parents=True)
     for n in ("wbd_engine.dll","wbd-client-embedded.exe"):shutil.copy2(wp/n,dest/n)
     write(dest/"identity.json",dict(source_sha=win_base,carrier="WinXDP",exe=go["exe"],dll=dll["dll"],features=features,lab=False,
-                                  retry_patch_sha256=need,rust_library_provenance=wr))
+                                  retry_patch_sha256=('none' if repair else need),rust_library_provenance=wr))
     full[arm]=dict(windows=wr,windows_dll=dll["dll"],linux=lr,linux_so=lm["sha256"]["libwbd_engine.so"])
-assert full["B"]["windows_dll"]!=full["C"]["windows_dll"] and full["B"]["linux_so"]!=full["C"]["linux_so"]
+assert (full["B"]["windows_dll"]==full["C"]["windows_dll"])==repair
+if repair:assert full["B"]["windows"]==full["C"]["windows"]
+assert full["B"]["linux_so"]!=full["C"]["linux_so"]
 write(P("h2442-out")/"original-package-provenance.json",full)
 print("WBD_M0_ORIGINAL_DATA_LIVE_PROVENANCE_B_AND_C_CHECKED")
 
