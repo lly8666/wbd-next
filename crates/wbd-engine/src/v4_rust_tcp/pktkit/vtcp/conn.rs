@@ -221,6 +221,16 @@ enum HeadRepair {
     Ready,
 }
 
+/// One unbacked *head only* timeout inside the original backed-off interval.
+/// The clock starts on the matching owner attempt, never on generation.
+#[derive(Clone, Copy, Debug)]
+struct RecoveryProbe {
+    seq: u32,
+    len: u32,
+    issued: Instant,
+    due: Option<Instant>,
+}
+
 /// A loss response, kept so it can be undone if it turns out spurious
 /// (Linux's `undo_marker` and what goes with it).
 #[derive(Debug, Default)]
@@ -472,6 +482,7 @@ pub struct ConnConfig {
     pub(crate) native_owner_turn: bool,
     /// Opt-in paired Middle BBR1 experiment. Never an OS-facing leg.
     pub(crate) middle_head_repair: bool,
+    pub(crate) middle_recovery_probe: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -590,6 +601,7 @@ impl Default for ConnConfig {
             bbr_initial_pacing_rate:None,
             native_owner_turn: false,
             middle_head_repair: false,
+            middle_recovery_probe: false,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -709,6 +721,9 @@ pub struct Conn {
     head_repair: HeadRepair,
     // First attempts, later delivery, fresh mark, early send.
     head_repair_counts: [u64; 4],
+    recovery_probe: Option<RecoveryProbe>,
+    // First data timeout: Open / Recovery / Loss; armed, attempted, due, sent.
+    recovery_counts: [u64; 7],
     /// RFC 4015 step (11) is due on the first RTT sample from data sent
     /// after a spurious timeout: SRTT_prev, RTTVAR_prev, and SND.NXT when
     /// the timeout fired.
@@ -1032,6 +1047,8 @@ impl Conn {
             frto: Frto::Off,
             head_repair: HeadRepair::Idle,
             head_repair_counts: [0; 4],
+            recovery_probe: None,
+            recovery_counts: [0; 7],
             rto_adapt: None,
             prr_delivered: 0,
             prr_out: 0,
@@ -1356,6 +1373,11 @@ impl Conn {
 
     /// Low-frequency snapshot from the existing owner, not an independent timer.
     pub(crate) fn m0_probe(&self,leg:&'static str,id:u64,wall_ns:u128) {
+        if self.cfg.middle_recovery_probe {
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_PROBE leg={} id={} open={} recovery={} loss={} armed={} attempts={} due={} sent={}",
+                v0=leg,v1=id,v2=self.recovery_counts[0],v3=self.recovery_counts[1],v4=self.recovery_counts[2],
+                v5=self.recovery_counts[3],v6=self.recovery_counts[4],v7=self.recovery_counts[5],v8=self.recovery_counts[6]);
+        }
         if self.cfg.middle_head_repair {
             crate::v4_rust_tcp::probe_record!("WBD_M0_HEAD_REPAIR leg={} id={} attempts={} newer={} marked={} sent={}",
                 v0=leg,v1=id,v2=self.head_repair_counts[0],v3=self.head_repair_counts[1],
@@ -3924,6 +3946,7 @@ impl Conn {
         let mut rtt = None;
         if advanced {
             self.retries = 0;
+            self.recovery_probe = None;
             rtt = self.sample_rtt(seg, flight);
         }
         // A duplicate of the loss probe itself, SACK-less: both copies
@@ -5052,6 +5075,15 @@ impl Conn {
     }
     pub(crate) fn native_admit_at(&mut self,seq:u32,len:u32,now:Instant,edt:Option<Instant>)->bool{
         let send_at=edt.map_or(now,|t|t.max(now));
+        if let Some(p) = self.recovery_probe.as_mut() {
+            if p.due.is_none() && (seq, len) == (p.seq, p.len) && send_at >= p.issued {
+                // This is the old retry, not new-data admission. Refresh
+                // the owner alarm without changing the real RTO or RTT.
+                p.due = Some(send_at + self.rto.rto() / 2);
+                self.recovery_counts[4] += 1;
+                return true;
+            }
+        }
         if self.head_repair == HeadRepair::AwaitAttempt {
             // The normal owner callback is an attempt, not proof of
             // physical delivery. Retries keep their original accounting.
@@ -5457,6 +5489,7 @@ impl Conn {
             }
         };
         if live {
+            consider(self.recovery_probe.and_then(|p| p.due));
             consider(self.reo_deadline);
             consider(self.pto_deadline);
             consider(self.pace_deadline);
@@ -5497,6 +5530,7 @@ impl Conn {
         if live
             && (!self.cfg.native_owner_turn || self.native_source_dry)
             && [
+                self.recovery_probe.and_then(|p| p.due),
                 self.reo_deadline,
                 self.pto_deadline,
                 self.rto_deadline,
@@ -5529,6 +5563,9 @@ impl Conn {
             } else {
                 self.pace_deadline = None;self.native_resume=None;
             }
+        }
+        if live && self.recovery_probe.and_then(|p| p.due).is_some_and(|t| now >= t) {
+            self.on_recovery_probe();
         }
         // RTO.
         if self.rto_deadline.is_some_and(|d| now >= d)
@@ -5601,7 +5638,35 @@ impl Conn {
         self.take_outgoing()
     }
 
+    fn on_recovery_probe(&mut self) {
+        let Some(p) = self.recovery_probe.take() else { return };
+        self.recovery_counts[5] += 1;
+        let fallback = self.rto_deadline;
+        // With a SACKed tail the single head can occupy the entire loss
+        // window. Only its own expired transmission may be replaced. Never
+        // spend a new byte of flight or move the regular RTO to the right.
+        if self.ca != LossState::Loss || self.frto != Frto::Off || self.retries != 1
+            || !self.state.is_synchronized() || self.snd_wnd < p.len
+            || self.score.head(u32::MAX) != Some((p.seq, p.len, false))
+            || self.score.head_send_at() != Some(p.issued) || self.score.head_sacked()
+            || self.score.sacked_bytes() == 0 || self.score.native_pending() != 0
+            || self.in_flight() > self.cc.cwnd() || self.native_credit == 0
+            || !fallback.is_some_and(|d| d.saturating_duration_since(self.now) > self.rto.srtt().max(CLOCK_TICK))
+            || !self.pace_ready() || !self.score.mark_head_lost()
+        {
+            return;
+        }
+        self.feed_losses();
+        self.resend(p.seq, p.len, false);
+        self.rto_deadline = fallback;
+        // One D-SACK cannot disambiguate two copies of this same interval.
+        self.undo.retrans = None;
+        self.recovery_counts[6] += 1;
+    }
+
     fn on_rto_timeout(&mut self) {
+        let prior = self.ca;
+        self.recovery_probe = None;
         self.head_repair = HeadRepair::Idle;
         if self.score.head_native_pending(){self.stop_rto();return;}
         // The retransmission at a lowered MSS did not get through either.
@@ -5753,6 +5818,17 @@ impl Conn {
                 let room = self.send_mss() as u32;
                 if let Some((seq, len, fin)) = self.score.head(room) {
                     self.resend(seq, len, fin);
+                    if self.cfg.middle_recovery_probe && self.retries == 1 && !fin && !zero_window {
+                        self.recovery_counts[match prior {
+                            LossState::Open => 0, LossState::Recovery => 1, LossState::Loss => 2,
+                        }] += 1;
+                        if !frto && !black_hole && self.sack_ok && self.score.sacked_bytes() > 0
+                            && self.cfg.native_owner_turn && self.cfg.linux_parity && self.cc.as_bbr1().is_some()
+                        {
+                            self.recovery_probe = Some(RecoveryProbe { seq, len, issued: self.now, due: None });
+                            self.recovery_counts[3] += 1;
+                        }
+                    }
                     if frto && !black_hole && self.ca == LossState::Loss {
                         self.frto = Frto::First {
                             head_end: seq.wrapping_add(len),

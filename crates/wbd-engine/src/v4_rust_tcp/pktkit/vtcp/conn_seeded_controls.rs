@@ -514,8 +514,12 @@ impl Lab {
         Self::profile(case,segments,false)
     }
     fn profile(case: Case, segments: usize, first: bool) -> Self {
+        Self::recovery(case,segments,first,false)
+    }
+    fn recovery(case: Case, segments: usize, first: bool, recovery: bool) -> Self {
         let mut s=Self::new(case);
         s.c[DOWN].cfg.middle_head_repair=first;
+        s.c[DOWN].cfg.middle_recovery_probe=recovery;
         let mss=s.c[DOWN].send_mss();
         let payload: Vec<u8>=(0..segments*mss).map(|i| ((i*17+i/31)%251) as u8).collect();
         let head=s.tx_edge();
@@ -759,5 +763,54 @@ fn qualify_recovery_timeout_before_changing_a_deadline() {
             assert_eq!(s.c[DOWN].head_repair_counts,[0;4]);
             assert_eq!(s.entries[1].0,LossState::Loss);
         }
+    }
+}
+
+fn recovery_pair(case: Case) -> (Lab,Lab) {
+    let b=Lab::recovery(case,8,false,false);
+    let c=Lab::recovery(case,8,false,true);
+    assert_eq!(b.received,c.received);
+    assert_eq!(c.c[DOWN].head_repair_counts,[0;4]);
+    eprintln!("M0_RECOVERY_PAIR case={case:?} rx={:?}->{:?} head={:?}->{:?} rtos={:?}->{:?} counts={:?}",
+        b.rx_head_ms,c.rx_head_ms,b.head_tx,c.head_tx,b.rto_times,c.rto_times,c.c[DOWN].recovery_counts);
+    (b,c)
+}
+
+#[test]
+fn recovery_probe_replaces_only_the_expired_head() {
+    for n in [3,5] {
+        let (b,c)=recovery_pair(Case::HeadLoss(n));
+        assert_eq!(c.c[DOWN].recovery_counts,[0,1,0,1,1,1,1]);
+        assert!(c.rx_head_ms.unwrap()+1000<b.rx_head_ms.unwrap());
+        assert!(c.head_tx[3]<b.head_tx[3]);
+        assert_eq!(c.rto_times,&b.rto_times[..b.rto_times.len()-1]);
+    }
+}
+
+#[test]
+fn recovery_probe_fixed_time_loss_never_shifts_the_fallback() {
+    for t in [2500,3000,5000] {
+        let (b,c)=recovery_pair(Case::HeadUntil(t));
+        assert_eq!(c.c[DOWN].recovery_counts,[0,1,0,1,1,1,1]);
+        if t==2500 {
+            assert!(c.rx_head_ms<b.rx_head_ms);
+        } else {
+            assert_eq!(c.rto_times,b.rto_times);
+            assert_eq!(c.rx_head_ms,b.rx_head_ms);
+            assert_eq!(&c.head_tx[4..],&b.head_tx[3..]);
+        }
+    }
+}
+
+#[test]
+fn recovery_probe_ignores_ack_only_and_cancels_on_progress() {
+    for case in [Case::Clear,Case::Reorder,Case::CoverAckLoss(5),Case::HeadLoss(2)] {
+        let (b,c)=recovery_pair(case);
+        assert_eq!(c.c[DOWN].recovery_counts[6],0);
+        assert_eq!(c.head_tx,b.head_tx);
+        assert_eq!(c.rto_times,b.rto_times);
+        assert_eq!(c.rx_head_ms,b.rx_head_ms);
+        assert_eq!(c.una_head_ms,b.una_head_ms);
+        assert!(c.c[DOWN].recovery_probe.is_none());
     }
 }
