@@ -1,0 +1,883 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "525b92059be8402d82ba43023698c609f5445dcd",
+  "run_ids": [
+    49062718959,
+    49062718955,
+    49062718954,
+    49062719042,
+    49062718964,
+    49062719025
+  ],
+  "result": "PARTIAL_18_EXACT_VETH_DROP_CONFIRMED",
+  "scope": "4 complete groups, 2 partial, 18 verified/path qualified, 2 failed, 4 not run. H2819 remaining run 49060002118 failed before business; API job log unavailable 404, not attributed. H2820 corrected parser works; Windows adapter Stop snapshot unavailable. Full artifact ZIP not independently replayed.",
+  "rows": [
+    {
+      "run": 49062718959,
+      "job": 150917845999,
+      "period": 1,
+      "arm": "baseline",
+      "mode": "fixed",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 132.36010739649123,
+      "rtos": 27,
+      "first_rto_probe_s": 8,
+      "published": 9223041,
+      "completed": 9223041,
+      "invalid": 0,
+      "eth": {
+        "packets": 8865450,
+        "bytes": 12885898647
+      },
+      "forward": {
+        "packets": 8865450,
+        "bytes": 12885898647
+      },
+      "wan": {
+        "packets": 7874729,
+        "bytes": 11441950377
+      },
+      "veth_tx_dropped": 990720,
+      "wan_rx_dropped": 990720,
+      "raw": {
+        "packets": 7874719,
+        "drops": 169
+      },
+      "inbox": {
+        "offered": 3854108,
+        "full": 8391,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 23
+    },
+    {
+      "run": 49062718959,
+      "job": 150917845999,
+      "period": 2,
+      "arm": "variant",
+      "mode": "fixed",
+      "verified": false,
+      "path_qualified": false,
+      "mbps": null,
+      "rtos": 8,
+      "first_rto_probe_s": 15,
+      "published": 8201476,
+      "completed": 8201476,
+      "invalid": 0,
+      "eth": null,
+      "forward": null,
+      "wan": null,
+      "veth_tx_dropped": 901966,
+      "wan_rx_dropped": 901966,
+      "raw": {
+        "packets": 7133407,
+        "drops": 1255
+      },
+      "inbox": {
+        "offered": 3514670,
+        "full": 54161,
+        "disconnected": 0
+      },
+      "checks_failed": [
+        "peer_drain_error",
+        "stop_error"
+      ],
+      "zero": null
+    },
+    {
+      "run": 49062718955,
+      "job": 150917845815,
+      "period": 1,
+      "arm": "variant",
+      "mode": "fixed",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 218.52379469473684,
+      "rtos": 17,
+      "first_rto_probe_s": 33,
+      "published": 15072705,
+      "completed": 15072705,
+      "invalid": 0,
+      "eth": {
+        "packets": 14543619,
+        "bytes": 21173991071
+      },
+      "forward": {
+        "packets": 14543619,
+        "bytes": 21173991071
+      },
+      "wan": {
+        "packets": 12276222,
+        "bytes": 17870879828
+      },
+      "veth_tx_dropped": 2267397,
+      "wan_rx_dropped": 2267397,
+      "raw": {
+        "packets": 12276212,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 6221260,
+        "full": 76211,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 7
+    },
+    {
+      "run": 49062718955,
+      "job": 150917845815,
+      "period": 2,
+      "arm": "baseline",
+      "mode": "fixed",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 105.93210554385965,
+      "rtos": 38,
+      "first_rto_probe_s": 10,
+      "published": 7788100,
+      "completed": 7788100,
+      "invalid": 0,
+      "eth": {
+        "packets": 7108629,
+        "bytes": 10339191696
+      },
+      "forward": {
+        "packets": 7108629,
+        "bytes": 10339191696
+      },
+      "wan": {
+        "packets": 6068304,
+        "bytes": 8822846308
+      },
+      "veth_tx_dropped": 1040326,
+      "wan_rx_dropped": 1040326,
+      "raw": {
+        "packets": 6068294,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 3053939,
+        "full": 12022,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 53
+    },
+    {
+      "run": 49062718955,
+      "job": 150917845815,
+      "period": 3,
+      "arm": "baseline",
+      "mode": "fixed",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 113.49079118596491,
+      "rtos": 43,
+      "first_rto_probe_s": 8,
+      "published": 8198950,
+      "completed": 8198950,
+      "invalid": 0,
+      "eth": {
+        "packets": 7520519,
+        "bytes": 10936688183
+      },
+      "forward": {
+        "packets": 7520519,
+        "bytes": 10936688183
+      },
+      "wan": {
+        "packets": 6496707,
+        "bytes": 9444259347
+      },
+      "veth_tx_dropped": 1023812,
+      "wan_rx_dropped": 1023812,
+      "raw": {
+        "packets": 6496697,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 3250863,
+        "full": 5483,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 45
+    },
+    {
+      "run": 49062718955,
+      "job": 150917845815,
+      "period": 4,
+      "arm": "variant",
+      "mode": "fixed",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 249.89768808421053,
+      "rtos": 9,
+      "first_rto_probe_s": 90,
+      "published": 16293042,
+      "completed": 16293042,
+      "invalid": 0,
+      "eth": {
+        "packets": 15991665,
+        "bytes": 23282495029
+      },
+      "forward": {
+        "packets": 15991665,
+        "bytes": 23282495029
+      },
+      "wan": {
+        "packets": 14181864,
+        "bytes": 20646668407
+      },
+      "veth_tx_dropped": 1809802,
+      "wan_rx_dropped": 1809802,
+      "raw": {
+        "packets": 14181854,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 7034814,
+        "full": 18123,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 5
+    },
+    {
+      "run": 49062718954,
+      "job": 150917845928,
+      "period": 1,
+      "arm": "baseline",
+      "mode": "fixed",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 113.2334912,
+      "rtos": 47,
+      "first_rto_probe_s": 11,
+      "published": 8140348,
+      "completed": 8140348,
+      "invalid": 0,
+      "eth": {
+        "packets": 7402902,
+        "bytes": 10767701864
+      },
+      "forward": {
+        "packets": 7402902,
+        "bytes": 10767701864
+      },
+      "wan": {
+        "packets": 6354740,
+        "bytes": 9239770676
+      },
+      "veth_tx_dropped": 1048164,
+      "wan_rx_dropped": 1048164,
+      "raw": {
+        "packets": 6354730,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 3198812,
+        "full": 3542,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 44
+    },
+    {
+      "run": 49062718954,
+      "job": 150917845928,
+      "period": 2,
+      "arm": "variant",
+      "mode": "fixed",
+      "verified": false,
+      "path_qualified": false,
+      "mbps": null,
+      "rtos": 8,
+      "first_rto_probe_s": 13,
+      "published": 4745365,
+      "completed": 4745365,
+      "invalid": 0,
+      "eth": null,
+      "forward": null,
+      "wan": null,
+      "veth_tx_dropped": 709463,
+      "wan_rx_dropped": 709463,
+      "raw": {
+        "packets": 3883313,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 1972847,
+        "full": 21153,
+        "disconnected": 0
+      },
+      "checks_failed": [
+        "peer_drain_error",
+        "stop_error"
+      ],
+      "zero": null
+    },
+    {
+      "run": 49062719042,
+      "job": 150917846189,
+      "period": 1,
+      "arm": "baseline",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 242.75488395789475,
+      "rtos": 5,
+      "first_rto_probe_s": 34,
+      "published": 7134440,
+      "completed": 7134440,
+      "invalid": 0,
+      "eth": {
+        "packets": 7134440,
+        "bytes": 10395962566
+      },
+      "forward": {
+        "packets": 7134440,
+        "bytes": 10395962566
+      },
+      "wan": {
+        "packets": 7134362,
+        "bytes": 10395848686
+      },
+      "veth_tx_dropped": 78,
+      "wan_rx_dropped": 78,
+      "raw": {
+        "packets": 7134352,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 6803985,
+        "full": 41433,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 2
+    },
+    {
+      "run": 49062719042,
+      "job": 150917846189,
+      "period": 2,
+      "arm": "variant",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 471.65058043508776,
+      "rtos": 0,
+      "first_rto_probe_s": null,
+      "published": 13136993,
+      "completed": 13136993,
+      "invalid": 0,
+      "eth": {
+        "packets": 13136993,
+        "bytes": 19126589864
+      },
+      "forward": {
+        "packets": 13136993,
+        "bytes": 19126589864
+      },
+      "wan": {
+        "packets": 13136153,
+        "bytes": 19125364848
+      },
+      "veth_tx_dropped": 840,
+      "wan_rx_dropped": 840,
+      "raw": {
+        "packets": 13136143,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 13098159,
+        "full": 7642,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 0
+    },
+    {
+      "run": 49062719042,
+      "job": 150917846189,
+      "period": 3,
+      "arm": "variant",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 475.3873939368421,
+      "rtos": 0,
+      "first_rto_probe_s": null,
+      "published": 13198018,
+      "completed": 13198018,
+      "invalid": 0,
+      "eth": {
+        "packets": 13198018,
+        "bytes": 19214680786
+      },
+      "forward": {
+        "packets": 13198018,
+        "bytes": 19214680786
+      },
+      "wan": {
+        "packets": 13197473,
+        "bytes": 19213889238
+      },
+      "veth_tx_dropped": 545,
+      "wan_rx_dropped": 545,
+      "raw": {
+        "packets": 13197463,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 13158768,
+        "full": 686,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 0
+    },
+    {
+      "run": 49062719042,
+      "job": 150917846189,
+      "period": 4,
+      "arm": "baseline",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 242.57720861754385,
+      "rtos": 3,
+      "first_rto_probe_s": 61,
+      "published": 7149903,
+      "completed": 7149903,
+      "invalid": 0,
+      "eth": {
+        "packets": 7149903,
+        "bytes": 10404282347
+      },
+      "forward": {
+        "packets": 7149903,
+        "bytes": 10404282347
+      },
+      "wan": {
+        "packets": 7149903,
+        "bytes": 10404282347
+      },
+      "veth_tx_dropped": 0,
+      "wan_rx_dropped": 0,
+      "raw": {
+        "packets": 7149893,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 6801116,
+        "full": 32863,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 3
+    },
+    {
+      "run": 49062718964,
+      "job": 150917845938,
+      "period": 1,
+      "arm": "variant",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 473.5799771789474,
+      "rtos": 0,
+      "first_rto_probe_s": null,
+      "published": 13194412,
+      "completed": 13194412,
+      "invalid": 0,
+      "eth": {
+        "packets": 13194412,
+        "bytes": 19209687609
+      },
+      "forward": {
+        "packets": 13194412,
+        "bytes": 19209687609
+      },
+      "wan": {
+        "packets": 13194100,
+        "bytes": 19209232089
+      },
+      "veth_tx_dropped": 312,
+      "wan_rx_dropped": 312,
+      "raw": {
+        "packets": 13194090,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 13155586,
+        "full": 4490,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 0
+    },
+    {
+      "run": 49062718964,
+      "job": 150917845938,
+      "period": 2,
+      "arm": "baseline",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 233.25054096842103,
+      "rtos": 3,
+      "first_rto_probe_s": 51,
+      "published": 6892743,
+      "completed": 6892743,
+      "invalid": 0,
+      "eth": {
+        "packets": 6892742,
+        "bytes": 10033808389
+      },
+      "forward": {
+        "packets": 6892742,
+        "bytes": 10033808389
+      },
+      "wan": {
+        "packets": 6892740,
+        "bytes": 10033808216
+      },
+      "veth_tx_dropped": 0,
+      "wan_rx_dropped": 0,
+      "raw": {
+        "packets": 6892730,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 6569342,
+        "full": 41479,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 2
+    },
+    {
+      "run": 49062718964,
+      "job": 150917845938,
+      "period": 3,
+      "arm": "baseline",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 237.14155197192983,
+      "rtos": 2,
+      "first_rto_probe_s": 184,
+      "published": 6965442,
+      "completed": 6965442,
+      "invalid": 0,
+      "eth": {
+        "packets": 6965442,
+        "bytes": 10136195841
+      },
+      "forward": {
+        "packets": 6965442,
+        "bytes": 10136195841
+      },
+      "wan": {
+        "packets": 6965015,
+        "bytes": 10135576588
+      },
+      "veth_tx_dropped": 426,
+      "wan_rx_dropped": 426,
+      "raw": {
+        "packets": 6965005,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 6624989,
+        "full": 37330,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 2
+    },
+    {
+      "run": 49062718964,
+      "job": 150917845938,
+      "period": 4,
+      "arm": "variant",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 477.2083381894737,
+      "rtos": 0,
+      "first_rto_probe_s": null,
+      "published": 13284271,
+      "completed": 13284271,
+      "invalid": 0,
+      "eth": {
+        "packets": 13284271,
+        "bytes": 19340363738
+      },
+      "forward": {
+        "packets": 13284271,
+        "bytes": 19340363738
+      },
+      "wan": {
+        "packets": 13284270,
+        "bytes": 19340363698
+      },
+      "veth_tx_dropped": 0,
+      "wan_rx_dropped": 0,
+      "raw": {
+        "packets": 13284260,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 13245391,
+        "full": 0,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 0
+    },
+    {
+      "run": 49062719025,
+      "job": 150917846723,
+      "period": 1,
+      "arm": "variant",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 463.9513172491228,
+      "rtos": 0,
+      "first_rto_probe_s": null,
+      "published": 12937114,
+      "completed": 12937114,
+      "invalid": 0,
+      "eth": {
+        "packets": 12937114,
+        "bytes": 18839266272
+      },
+      "forward": {
+        "packets": 12937114,
+        "bytes": 18839266272
+      },
+      "wan": {
+        "packets": 12932942,
+        "bytes": 18833190376
+      },
+      "veth_tx_dropped": 4172,
+      "wan_rx_dropped": 4172,
+      "raw": {
+        "packets": 12932932,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 12898235,
+        "full": 49581,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 0
+    },
+    {
+      "run": 49062719025,
+      "job": 150917846723,
+      "period": 2,
+      "arm": "baseline",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 196.4618115368421,
+      "rtos": 5,
+      "first_rto_probe_s": 19,
+      "published": 5795378,
+      "completed": 5795378,
+      "invalid": 0,
+      "eth": {
+        "packets": 5795378,
+        "bytes": 8438664466
+      },
+      "forward": {
+        "packets": 5795378,
+        "bytes": 8438664466
+      },
+      "wan": {
+        "packets": 5787816,
+        "bytes": 8427625366
+      },
+      "veth_tx_dropped": 7562,
+      "wan_rx_dropped": 7562,
+      "raw": {
+        "packets": 5787806,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 5544329,
+        "full": 42314,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 6
+    },
+    {
+      "run": 49062719025,
+      "job": 150917846723,
+      "period": 3,
+      "arm": "baseline",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 216.59101847017544,
+      "rtos": 4,
+      "first_rto_probe_s": 21,
+      "published": 6353789,
+      "completed": 6353789,
+      "invalid": 0,
+      "eth": {
+        "packets": 6353789,
+        "bytes": 9255771641
+      },
+      "forward": {
+        "packets": 6353789,
+        "bytes": 9255771641
+      },
+      "wan": {
+        "packets": 6347100,
+        "bytes": 9246007028
+      },
+      "veth_tx_dropped": 6688,
+      "wan_rx_dropped": 6688,
+      "raw": {
+        "packets": 6347090,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 6043753,
+        "full": 16327,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 2
+    },
+    {
+      "run": 49062719025,
+      "job": 150917846723,
+      "period": 4,
+      "arm": "variant",
+      "mode": "normal",
+      "verified": true,
+      "path_qualified": true,
+      "mbps": 468.02812850526317,
+      "rtos": 0,
+      "first_rto_probe_s": null,
+      "published": 13034506,
+      "completed": 13034506,
+      "invalid": 0,
+      "eth": {
+        "packets": 13034506,
+        "bytes": 18981734853
+      },
+      "forward": {
+        "packets": 13034506,
+        "bytes": 18981734853
+      },
+      "wan": {
+        "packets": 13034506,
+        "bytes": 18981734853
+      },
+      "veth_tx_dropped": 0,
+      "wan_rx_dropped": 0,
+      "raw": {
+        "packets": 13034496,
+        "drops": 0
+      },
+      "inbox": {
+        "offered": 12999947,
+        "full": 18409,
+        "disconnected": 0
+      },
+      "checks_failed": [],
+      "zero": 0
+    }
+  ],
+  "summary": {
+    "fixed": {
+      "baseline": {
+        "n": 4,
+        "mbps": 116.25412383157895,
+        "rtos": 155,
+        "published": 33350439,
+        "eth": 30897500,
+        "wan": 26794480,
+        "tx_eth_gap": 2452939,
+        "eth_wan_gap": 4103020,
+        "veth_tx_dropped": 4103022,
+        "first_rto_probe_s": [
+          8,
+          10,
+          8,
+          11
+        ]
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 234.2107413894737,
+        "rtos": 26,
+        "published": 31365747,
+        "eth": 30535284,
+        "wan": 26458086,
+        "tx_eth_gap": 830463,
+        "eth_wan_gap": 4077198,
+        "veth_tx_dropped": 4077199,
+        "first_rto_probe_s": [
+          33,
+          90
+        ]
+      }
+    },
+    "normal": {
+      "baseline": {
+        "n": 6,
+        "mbps": 228.1295025871345,
+        "rtos": 22,
+        "published": 40291695,
+        "eth": 40291694,
+        "wan": 40276936,
+        "tx_eth_gap": 1,
+        "eth_wan_gap": 14758,
+        "veth_tx_dropped": 14754,
+        "first_rto_probe_s": [
+          34,
+          61,
+          51,
+          184,
+          19,
+          21
+        ]
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 471.6342892491229,
+        "rtos": 0,
+        "published": 78785314,
+        "eth": 78785314,
+        "wan": 78779444,
+        "tx_eth_gap": 0,
+        "eth_wan_gap": 5870,
+        "veth_tx_dropped": 5869,
+        "first_rto_probe_s": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    }
+  },
+  "decision": "Veth tx_dropped and peer rx_dropped match exact tuple eth-to-wan discrepancy within 2 packets in every verified arm; this is actual kernel link discard, not qdisc injection, not two additive losses. Fixed also has upstream completion/eth discrepancy; Normal essentially no upstream gap but forward-jitter inbox full/RTO persists. Need discriminate netif_rx backlog from other veth failure paths, not assume all drops are one mechanism. 90s diagnostic with existing guest backlog versus 8192, same forward jitter both arms, three fixed three normal, maintain four-arm pairs and exact delivery. 300s remains long-tail acceptance. No product change."
+}

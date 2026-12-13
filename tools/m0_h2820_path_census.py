@@ -67,7 +67,12 @@ def snap(st,port,initial=False):
             if item["kind"]=="netem" and item.get("handle")=="42:":
                 qdiscs[dev]={k:item.get(k) for k in ("packets","bytes","drops","qlen","backlog","handle","options")}
     result={"begin_ns":begin,"end_ns":time.monotonic_ns(),"counters":counters,"link_stats64":links,"qdiscs":qdiscs}
+    result["backlog_limit"]=int(h.root("sysctl","-n","net.core.netdev_max_backlog").stdout.strip())
+    result["softnet"]=[list(map(lambda x:int(x,16),line.split()[:3])) for line in h.root("cat","/proc/net/softnet_stat").stdout.splitlines()]
+    result["veth_driver_stats"]={name:run("ethtool","-S",dev,allow_fail=True).stdout for name,run,dev in (("router_veth",h.root,"l4router0"),("server_wan0",lambda *x,**kw:h.ns(h.NODE,*x,**kw),"wan0"))}
     if initial:
+        result["kernel"]=h.root("uname","-r").stdout.strip()
+        result["netdev_budget"]={k:h.root("sysctl","-n","net.core."+k,allow_fail=True).stdout.strip() for k in ("netdev_budget","netdev_budget_usecs")}
         result["offloads"]={name:run("ethtool","-k",dev,allow_fail=True).stdout for name,run,dev in (("wsl_eth0",h.root,"eth0"),("router_veth",h.root,"l4router0"),("server_wan0",lambda *x,**kw:h.ns(h.NODE,*x,**kw),"wan0"))}
     return result
 
@@ -78,5 +83,9 @@ if __name__=="__main__":
     if action=="open":res=open_(st,port)
     elif action=="snap":res=snap(st,port)
     elif action=="close":res=close(st,port)
+    elif action.startswith("backlog-"):
+        value=int(action.split("-",1)[1]);assert 1<=value<=1048576
+        h.root("sysctl","-w","net.core.netdev_max_backlog="+str(value))
+        res={"actual":int(h.root("sysctl","-n","net.core.netdev_max_backlog").stdout.strip())}
     else:raise ValueError(action)
     print(json.dumps(res))
