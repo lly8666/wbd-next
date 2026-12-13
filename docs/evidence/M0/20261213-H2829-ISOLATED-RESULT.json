@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+  "result": "SCOPED_MEASURED_36",
+  "artifact_verified": false,
+  "scope": "Job log derived; CI verified frozen manifests and hashes; ZIP independent inspection not done. Four native builds and nine paired jobs succeeded; old three workflows skipped. Outer ON/OFF is diagnostic only; default ON and sampling/pacing/byte quotas must not change. RACK candidate retained for research; no promotion.",
+  "outer_product": "dbac3587406dab85eb9d555ed943fcdc9203998a",
+  "outer": [
+    {
+      "run": 49089928565,
+      "arch": "x86_64",
+      "mode": "normal",
+      "work": "udp",
+      "on_mbps": [
+        400,
+        400
+      ],
+      "off_mbps": [
+        400,
+        400
+      ],
+      "on_cpu": [
+        16.614365,
+        16.893538
+      ],
+      "off_cpu": [
+        14.874903,
+        15.121864
+      ],
+      "on_repair": [
+        92202,
+        92276
+      ],
+      "off_repair": [
+        0,
+        0
+      ],
+      "missing": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "run": 49089928590,
+      "arch": "aarch64",
+      "mode": "normal",
+      "work": "udp",
+      "on_mbps": [
+        400,
+        400
+      ],
+      "off_mbps": [
+        400,
+        400
+      ],
+      "on_cpu": [
+        14.620785,
+        14.624364
+      ],
+      "off_cpu": [
+        13.529147,
+        13.575676
+      ],
+      "on_repair": [
+        92143,
+        92160
+      ],
+      "off_repair": [
+        0,
+        0
+      ],
+      "missing": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "run": 49089928568,
+      "arch": "x86_64",
+      "mode": "normal",
+      "work": "tcp",
+      "on_mbps": [
+        226.978548,
+        229.915254
+      ],
+      "off_mbps": [
+        233.177146,
+        232.342328
+      ],
+      "on_cpu": [
+        51.80533,
+        50.552467
+      ],
+      "off_cpu": [
+        51.36588,
+        49.321739
+      ],
+      "on_repair": [
+        55378,
+        54604
+      ],
+      "off_repair": [
+        0,
+        0
+      ]
+    },
+    {
+      "run": 49089928651,
+      "arch": "aarch64",
+      "mode": "fixed",
+      "work": "tcp",
+      "on_mbps": [
+        175.252459,
+        179.94517
+      ],
+      "off_mbps": [
+        178.896413,
+        177.384782
+      ],
+      "on_cpu": [
+        88.475815,
+        87.482623
+      ],
+      "off_cpu": [
+        83.851143,
+        84.290892
+      ],
+      "on_repair": [
+        72318,
+        72941
+      ],
+      "off_repair": [
+        0,
+        0
+      ]
+    },
+    {
+      "run": 49089928628,
+      "arch": "x86_64",
+      "mode": "fixed",
+      "work": "udp",
+      "on_mbps": [
+        361.07325,
+        363.913085
+      ],
+      "off_mbps": [
+        385.896577,
+        384.608585
+      ],
+      "on_cpu": [
+        37.556452,
+        37.314519
+      ],
+      "off_cpu": [
+        35.444796,
+        35.626776
+      ],
+      "on_missing": [
+        243290,
+        225541
+      ],
+      "off_missing": [
+        88144,
+        96194
+      ],
+      "on_repair": [
+        102313,
+        102219
+      ],
+      "off_repair": [
+        0,
+        0
+      ],
+      "missing_equals_sender_shared_tun_full": true
+    }
+  ],
+  "rack": {
+    "run": 49089928668,
+    "base": "95fbe8ce88a0a0636ba78e2bd717553c1917d3a5",
+    "candidate": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+    "scenes": [
+      {
+        "job": 151005260632,
+        "arch": "x86_64",
+        "mode": "normal",
+        "jitter": true,
+        "B_mbps": [
+          235.813962,
+          235.766216
+        ],
+        "C_mbps": [
+          253.026164,
+          256.41749
+        ],
+        "B_cpu": [
+          52.259091,
+          52.362413
+        ],
+        "C_cpu": [
+          48.469654,
+          48.700968
+        ],
+        "B_ingress_full": [
+          268344,
+          273714
+        ],
+        "C_ingress_full": [
+          164610,
+          167946
+        ]
+      },
+      {
+        "job": 151005260564,
+        "arch": "aarch64",
+        "mode": "fixed",
+        "jitter": true,
+        "B_mbps": [
+          170.345011,
+          168.526915
+        ],
+        "C_mbps": [
+          182.100307,
+          183.82597
+        ],
+        "B_cpu": [
+          89.481038,
+          90.368
+        ],
+        "C_cpu": [
+          86.38584,
+          85.973681
+        ]
+      },
+      {
+        "job": 151005260586,
+        "arch": "x86_64",
+        "mode": "normal",
+        "jitter": false,
+        "B_mbps": [
+          480.182896,
+          478.379551
+        ],
+        "C_mbps": [
+          469.531106,
+          478.914588
+        ],
+        "B_cpu": [
+          21.196388,
+          22.81688
+        ],
+        "C_cpu": [
+          21.274156,
+          20.950414
+        ]
+      },
+      {
+        "job": 151005260575,
+        "arch": "aarch64",
+        "mode": "fixed",
+        "jitter": false,
+        "B_mbps": [
+          308.926262,
+          317.147443
+        ],
+        "C_mbps": [
+          310.216334,
+          304.828373
+        ],
+        "B_cpu": [
+          50.739017,
+          50.831787
+        ],
+        "C_cpu": [
+          50.527012,
+          51.069027
+        ]
+      }
+    ]
+  },
+  "governance": {
+    "run": 49089928562,
+    "status": "FAIL_DECLARED_CARD_NOT_UPDATED",
+    "maintenance": 49089928502,
+    "maintenance_status": "FAIL_2_ASSERTIONS_1_ERROR"
+  },
+  "recovery": {
+    "current_default": "OFF",
+    "head_repair_default": "OFF",
+    "historical_outer_product": "feature absent",
+    "current_rack_candidate": "feature present, default OFF",
+    "prior_acceptance": "docs/devlog/M0/20261213-M0-H2814-LINUX-RECOVERY-ACCEPTANCE.md"
+  }
+}

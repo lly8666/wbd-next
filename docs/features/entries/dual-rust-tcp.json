@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2796 W1 same DLL mixed, clean gains/weak and saturated Fixed regressions; H2797 Linux client direct source owner L3 candidate pending, server multi-lease unchanged. L1/L2 and W2 scoped prior evidence retained. H2798 W1D direct same-thread TCP transfer and W1Q full-RX interleave experimental, independent same-binary comparisons pending; saturated Fixed H2796 driver pressure evidence retained.",
+  "summary": "H2829 scoped dual-ISA same-host RACK partition reuse improves GE0 forward-jitter TCP ~8% with modest clean throughput cost; retained research candidate, not promoted. Earlier W1/L4/retirement evidence retained. Recovery Probe and Head Repair default OFF; explicit lab only.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -86,7 +86,9 @@
     "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
     "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2798-WINDOWS-DIRECT-READY-AND-RX-INTERLEAVE.md"
+    "docs/devlog/M0/20261207-M0-H2798-WINDOWS-DIRECT-READY-AND-RX-INTERLEAVE.md",
+    "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2830-OUTER-REORDER-RECOVERY.md"
   ],
   "verification": [
     {
@@ -221,6 +223,13 @@
       "status": "FAIL",
       "source_sha": "26b11e2da236e909b73f461964c52d5a86d42dca",
       "evidence": "docs/evidence/M0/20261207-H2790-W3-250-OLD-A-FAIL-RESULT.json"
+    },
+    {
+      "platform": "Native Linux x86_64 and aarch64",
+      "scope": "H2829 16 exact TCP paired arms, four native builds and core tests; jitter +8.0/+8.0% throughput, CPU/GiB -7.1/-4.2%; clean -1.1/-1.8% throughput. Research candidate, Windows/real loss not yet qualified.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+      "evidence": "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json"
     }
   ],
   "limitations": [
@@ -232,7 +241,8 @@
     "P2 retained by user; H2740 saturated P2-only comparison NOT_RUN. Physical, NPF, Game, rotation, long-cycle Auto and product default remain separate.",
     "H2750 Windows existing ready FIFO same-flow DATA relay-read grouping candidate, exact product source 068970293b66ef15686c367270d42ecd3b5bc01c, native run47619173231 pending. No wire/default changes; initial Fixed P2 clean/GE5 download and clean upload only; Normal OFF, Game, NPF, physical and wider qualification remain NOT_RUN for this change.",
     "H2755 removes old Linux business splice implementation and CLI, no public false selection. Existing lower-level non-product test/handoff branches and historical frozen fixture code not represented as retired product. No whole-package or physical promotion.",
-    "H2764 exact preceding card including H2699–H2732 verification retained in docs/devlog/M0/20261206-H2764-DUAL-RUST-TCP-FEATURE-CARD-HISTORY.md; older historical failures and accepted source evidence unchanged."
+    "H2764 exact preceding card including H2699–H2732 verification retained in docs/devlog/M0/20261206-H2764-DUAL-RUST-TCP-FEATURE-CARD-HISTORY.md; older historical failures and accepted source evidence unchanged.",
+    "H2829 feature-catalog omission recovered by H2830; prior failure remains. Middle Recovery Probe/Head Repair defaults OFF, not outer repair; H2813 historical product lacks new probe."
   ],
   "promotion": null
 }
