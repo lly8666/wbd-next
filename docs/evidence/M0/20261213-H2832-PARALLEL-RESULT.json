@@ -1,0 +1,322 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "478d933df735457e1c59dc514b9b7134081c9eac",
+  "baseline_source": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+  "run": 49096298987,
+  "result": "SCOPED_MEASURED",
+  "artifact_verified": true,
+  "artifact_scope": "six business ZIPs locally SHA256/CRC checked, all 24 summary rows inspected; build and replay logs reviewed, no raw replay ZIP audit",
+  "rows": {
+    "tcp_exact": 8,
+    "udp_accounted": 16
+  },
+  "scope": "Linux native same host, client repair actual ON, same half sampling, 9% pacing and 10% byte cap. R/F=accepted repair wire bytes / first wire bytes. GE5/20 nonidentical packet counts are not paired loss seeds; existing fixture GE5/20 actual bilateral jitter, jitter label not authoritative.",
+  "scenes": [
+    {
+      "job": 151025173269,
+      "zip": 16668279264,
+      "digest": "8bc87307a56c45621d91bdc8c887a69e32035c3598774cd733467354dfb5fd66",
+      "arch": "x86_64",
+      "mode": "normal",
+      "protocol": "udp",
+      "loss": 0,
+      "jitter": true,
+      "B_mbps": [
+        399.9996048,
+        399.9995048
+      ],
+      "C_mbps": [
+        399.9995464,
+        399.9995392
+      ],
+      "B_cpu": [
+        16.9830165,
+        17.1512361
+      ],
+      "C_cpu": [
+        16.5606781,
+        16.6322609
+      ],
+      "B_repair": [
+        92232,
+        92289
+      ],
+      "C_repair": [
+        2066,
+        2161
+      ],
+      "B_rf": 3.69042,
+      "C_rf": 0.08454,
+      "B_missing": [
+        0,
+        0
+      ],
+      "C_missing": [
+        0,
+        0
+      ]
+    },
+    {
+      "job": 151025173210,
+      "zip": 16668637768,
+      "digest": "c266d77753a3d9a488eb8c9e30ca89470a352cdd2f5b4bc3c101e47fe611f47c",
+      "arch": "aarch64",
+      "mode": "normal",
+      "protocol": "udp",
+      "loss": 0,
+      "jitter": true,
+      "B_mbps": [
+        399.9995914,
+        399.9996182
+      ],
+      "C_mbps": [
+        399.9995939,
+        399.9995702
+      ],
+      "B_cpu": [
+        25.340307,
+        25.0539759
+      ],
+      "C_cpu": [
+        25.0933464,
+        25.0289219
+      ],
+      "B_repair": [
+        92558,
+        92591
+      ],
+      "C_repair": [
+        3540,
+        3348
+      ],
+      "B_rf": 3.70298,
+      "C_rf": 0.13776,
+      "B_missing": [
+        0,
+        0
+      ],
+      "C_missing": [
+        0,
+        0
+      ]
+    },
+    {
+      "job": 151025173160,
+      "zip": 16669141504,
+      "digest": "23e8ec96c72107285c06fa110bc954d02c2a7602f98d6181172ff57eb21c098f",
+      "arch": "x86_64",
+      "mode": "normal",
+      "protocol": "udp",
+      "loss": 0,
+      "jitter": false,
+      "B_mbps": [
+        399.9995601,
+        399.9995611
+      ],
+      "C_mbps": [
+        399.9995521,
+        399.9995455
+      ],
+      "B_cpu": [
+        10.4152957,
+        10.7338391
+      ],
+      "C_cpu": [
+        10.2470761,
+        10.5727778
+      ],
+      "B_repair": [
+        0,
+        0
+      ],
+      "C_repair": [
+        0,
+        0
+      ],
+      "B_rf": 0,
+      "C_rf": 0,
+      "B_missing": [
+        0,
+        0
+      ],
+      "C_missing": [
+        0,
+        0
+      ]
+    },
+    {
+      "job": 151025173178,
+      "zip": 16668314589,
+      "digest": "4f5c4cac936abc51ccb2fbc397286d3e27d631bbd2649263acac73451f02e8af",
+      "arch": "aarch64",
+      "mode": "fixed",
+      "protocol": "udp",
+      "loss": 5,
+      "jitter": true,
+      "B_mbps": [
+        326.358079,
+        324.553278
+      ],
+      "C_mbps": [
+        321.843568,
+        323.091041
+      ],
+      "B_cpu": [
+        47.565632,
+        47.988939
+      ],
+      "C_cpu": [
+        47.779141,
+        48.011158
+      ],
+      "B_repair": [
+        99102,
+        99074
+      ],
+      "C_repair": [
+        98618,
+        97989
+      ],
+      "B_rf": 2.2782458,
+      "C_rf": 2.2837598,
+      "B_missing": [
+        460260,
+        471540
+      ],
+      "C_missing": [
+        488477,
+        480679
+      ]
+    },
+    {
+      "job": 151025173187,
+      "zip": 16668662748,
+      "digest": "bb3b05dc72f1d6362cd4da1c32e3694dde04e325ce42176e4518aaf84c1bd738",
+      "arch": "aarch64",
+      "mode": "fixed",
+      "protocol": "tcp",
+      "loss": 20,
+      "jitter": true,
+      "B_mbps": [
+        183.721306,
+        193.554022
+      ],
+      "C_mbps": [
+        202.891752,
+        187.077309
+      ],
+      "B_cpu": [
+        83.100586,
+        83.553473
+      ],
+      "C_cpu": [
+        82.371148,
+        83.737844
+      ],
+      "B_repair": [
+        61563,
+        64189
+      ],
+      "C_repair": [
+        58812,
+        59535
+      ],
+      "B_rf": 2.7752809,
+      "C_rf": 2.6119159,
+      "B_max_gap": [
+        0.968023,
+        0.975198
+      ],
+      "C_max_gap": [
+        0.881345,
+        2.159288
+      ]
+    },
+    {
+      "job": 151025173254,
+      "zip": 16669181374,
+      "digest": "b254180a6dd45023b43b3bf91968d827aaac90ccbc4691187ba0cb14d82dadf6",
+      "arch": "x86_64",
+      "mode": "normal",
+      "protocol": "tcp",
+      "loss": 5,
+      "jitter": true,
+      "B_mbps": [
+        26.742701,
+        47.464026
+      ],
+      "C_mbps": [
+        104.05977,
+        47.556555
+      ],
+      "B_cpu": [
+        73.766825,
+        59.511935
+      ],
+      "C_cpu": [
+        60.084116,
+        62.918828
+      ],
+      "B_repair": [
+        9712,
+        18313
+      ],
+      "C_repair": [
+        34495,
+        17037
+      ],
+      "B_rf": 6.498983,
+      "C_rf": 6.158707,
+      "B_max_gap": [
+        1.48152,
+        1.42006
+      ],
+      "C_max_gap": [
+        5.045977,
+        1.822503
+      ]
+    }
+  ],
+  "replay": {
+    "runs": [
+      151023960583,
+      151023960611
+    ],
+    "scope": "optimistic ingress-as-verified, unknown initial boundary, per-packet abandonment approximation; not actual auth state",
+    "jitter_peak_cap2048": [
+      1178,
+      1191,
+      1180,
+      1114
+    ],
+    "omitted_by_cap": {
+      "256": 1550045,
+      "512": 1403661,
+      "1024": 14867,
+      "2048": 0,
+      "8192": 0
+    }
+  },
+  "builds": {
+    "x86_64": {
+      "job": 151023960716,
+      "artifact": 16669211149,
+      "digest": "5dab47231ffdaad45478329211dcd0832c6477ec4f96415341494bcdbfda73a1"
+    },
+    "aarch64": {
+      "job": 151023960336,
+      "artifact": 16669225934,
+      "digest": "7f13f248c7666c073376c2522829c96677095cd6daceb11b7869839d440f4618"
+    }
+  },
+  "decision": "Retain Linux cap2048 scoped candidate. GE0 jitter actual outer repair -97.7% x86/-96.3% ARM with 400Mbps no missing. Small CPU improvement, not a general throughput win; GE5 UDP slight regression, GE5 TCP large variance and longer gap, GE20 TCP mixed gap. Continue Normal GE0 TCP, mixed Fixed and long true GE; candidate exact data structure cost comparison separate. No Windows claim, Recovery OFF, main untouched.",
+  "governance": {
+    "run": 49096298791,
+    "artifact": 16668802085,
+    "feature_catalog": "PASS",
+    "structure": "BLOCKED evidence is for a different SOURCE (older evidence_ref attached to newer last_tested_source)",
+    "maintenance": 49096298814,
+    "status": "failure retained"
+  }
+}

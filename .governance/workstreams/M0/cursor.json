@@ -4,24 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2832,
+  "sequence": 2833,
   "checkpoint_sha": "478d933df735457e1c59dc514b9b7134081c9eac",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2832 isolate Linux receiver positive-range capacity",
-  "why_now": "H2831 49397/49397 repeats original ingress first; 47682 wire gaps emitted >=50ms after ingress. Receiver cap256 can omit real verified positives; test 2048 isolated, no repair quota change. RACK GE5 TCP300 retained; Recovery long current mixed.",
+  "current_task": "H2832 accepted; retain scoped capacity fix and qualify system cost",
+  "why_now": "Zero-loss repair -97.7% x86/-96.3% ARM, 400M exact accounting, CPU only slight improvement. Need remaining TCP/Fixed scope and separate exact interval representation cost.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept run49096298987 two offline trace replays, two native builds and six exact-source same-host pairs; verify cap hypothesis vs actual observed repair/delivery/CPU, no blanket cap promotion. Recovery event attribution partial two audited ZIPs, no new blind matrix. Old triggers 49096298967/49096298915/49096299347 skipped. Governance49096298791/maintenance49096298814 separate.",
+  "next_action": "Prepare H2833 frozen capacity qualification and interval representation crossover; keep same outer policy and Recovery OFF. Cursor evidence_refs must match last_tested_source, historical evidence via context.",
   "unverified": true,
-  "last_tested_source": "6efaf219e7ed5acbbea422c5a42292e36bb7b364",
+  "last_tested_source": "478d933df735457e1c59dc514b9b7134081c9eac",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json",
-    "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json"
+    "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261213-M0-H2832-OUTER-POSITIVE-RANGES.md",
-    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md"
+    "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2831 all10/40 measured, RACK long GE5 gain, Recovery mixed current long vs historical tail improvement; default OFF. Outer ACK coverage evidence, H2832 source-only Linux cap256→2048 experiment; outer ON/ratio/budget unchanged. Two Recovery ZIPs audited. Main untouched."
+  "partial_summary": "H2832 10 jobs success, 24 business rows independently ZIP audited, feature catalog PASS; governance old evidence source mismatch diagnosed. Keep unverified globally; main unchanged."
 }
