@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2823,
-  "checkpoint_sha": "e4dc077ca8abbc14782c11389e5fd7e5efdbcf1e",
+  "sequence": 2824,
+  "checkpoint_sha": "413107bfa3adeb4c41d8c80ecf1ffd1d06a5126b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2823 server product CPU placement versus network receive execution",
-  "why_now": "H2822 24 exact, RPS split eliminates Fixed veth drops and narrows upstream gap, but ingress refusal/dwell rises in both modes; Normal performance regresses with complete outer delivery. Distinguish consumer scheduling competition from owner work before changing product.",
+  "current_task": "H2824 calibrated within-runner residual jitter comparison after topology isolation",
+  "why_now": "H2823 24 exact, every paired host improved under server affinity separation; veth loss zero in all arms but residual inbox loss and RTO remain. User explicitly emphasizes CPU heterogeneity. Re-establish fixed-delay versus forward-jitter effect on same improved topology; record cold CPU capacity and drift.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six runs at SOURCE e4dc077ca8abbc14782c11389e5fd7e5efdbcf1e: fixed 49073374114/49073374388/49073374191; normal 49073374244/49073374232/49073374177. Both arms split RPS, equal8192 backlog, forward-only jitter, 90s, Recovery OFF. Verify actual server execution affinity and per-thread CPU deltas, real delivery, path census, normalized ingress full and dwell; no duplicate dispatch. If server isolation does not help, stop fixture micro-tuning and study owner work/batching or independent same-product UDP GE0. No product affinity policy, queue growth or controller. Physical path, UDP and long300 qualification pending.",
+  "next_action": "Accept six runs at SOURCE 413107bfa3adeb4c41d8c80ecf1ffd1d06a5126b: fixed 49074736402/49074736443/49074736409; normal 49074736406/49074736401/49074736391. Both arms split RPS, backlog8192, server affinity remaining two CPUs, 90s, Recovery OFF. Verify fixed vs forward jitter actual readback, per-arm Windows/WSL calibration, real delivery/path/Stop and per-pair throughput, CPU/GiB, normalized ingress full/RTO. Primary unit paired runner; preserve slow hosts, distinguish CPU calibration drift from product effect. No duplicate dispatch. No new topology parameter sweep. Independent UDP and physical verification, long300 qualification pending.",
   "unverified": true,
-  "last_tested_source": "2ff6deabd34637bacdd0d901d382db33bdfaa32c",
+  "last_tested_source": "e4dc077ca8abbc14782c11389e5fd7e5efdbcf1e",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261213-H2822-GUEST-RX-CPU-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2823-SERVER-OWNER-CPU-ISOLATION.md",
-    "docs/evidence/M0/20261213-H2821-VETH-BACKLOG-RESULT.json"
+    "docs/evidence/M0/20261213-H2823-SERVER-OWNER-CPU-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2824-CALIBRATED-JITTER.md",
+    "docs/evidence/M0/20261213-H2822-GUEST-RX-CPU-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2822 24/24 exact90s. Fixed same/split117.97/181.61Mbps, veth1466132/0, upstream gap10.50/.423%, RTO81/37, ingress full ratio.693/5.038%, sampled dwell2.58/7.46ms. Normal221.34/169.54Mbps, no veth drops, RTO9/27, full ratio1.234/4.870%, dwell3.10/8.53ms. Softnet no longer universally equals veth after RPS. H2823 six short same-product CPU placement trials submitted. No product modifications/default promotion; ZIP independent replay, UDP/physical pending."
+  "partial_summary": "H2823 24/24 exact90s, all six independent host pairs improve goodput, combined CPU/GiB, ingress refusal ratio and retx ratio. Fixed175.58→227.23Mbps full5.83→1.97% RTO33→18; Normal170.79→205.01Mbps full4.43→.93% RTO31→8; veth0 all. CPU model missing historically; same Fixed baseline R1 233.99 vs R3 117.95. H2824 six calibrated fixed-vs-jitter pairs submitted, no product changes/defaults; independent archive/UDP/physical pending."
 }
