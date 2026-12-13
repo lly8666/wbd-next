@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "faf16aae4ed1ec4e3ea1108a5b504efe78b6cc56",
+  "product_source": "dbac3587406dab85eb9d555ed943fcdc9203998a",
+  "result": "MEASURED_DIAGNOSTIC_20_OF_20",
+  "artifact_verified": true,
+  "scope": "All five original ZIPs independently downloaded; SHA256 matches API digest, CRC clean. Raw result.json, perf-script, client/server logs examined. 8 exact TCP and 12 accounted UDP; perf record/report 20/20, zero netem drops. Leaf samples not stack attribution; diagnostic only.",
+  "scenes": [
+    {
+      "run": 49085822584,
+      "artifact": 16664650847,
+      "sha256": "ae611204ad152a1da1a727fb3885808c6ed76508d521666d02e3304aa0be4172",
+      "arch": "x86_64",
+      "mode": "normal",
+      "work": "udp",
+      "mbps": [
+        400,
+        400
+      ],
+      "cpu": [
+        9.92,
+        16.99
+      ],
+      "outer_repair_fixed": [
+        0,
+        0
+      ],
+      "outer_repair_jitter": [
+        92209,
+        92230
+      ],
+      "missing": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "kernel_samples": [
+        1140,
+        2326
+      ],
+      "all_samples": [
+        2131,
+        3596
+      ]
+    },
+    {
+      "run": 49085822708,
+      "artifact": 16664796060,
+      "sha256": "9e317448e9bead81f25dc9b7cd77674213df588c5acff99a81eac4b47bd82525",
+      "arch": "aarch64",
+      "mode": "normal",
+      "work": "udp",
+      "mbps": [
+        400,
+        400
+      ],
+      "cpu": [
+        15.91,
+        24.22
+      ],
+      "outer_repair_fixed": [
+        0,
+        0
+      ],
+      "outer_repair_jitter": [
+        92846,
+        92860
+      ],
+      "missing": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "kernel_samples": [
+        1938,
+        3577
+      ],
+      "all_samples": [
+        3546,
+        5497
+      ]
+    },
+    {
+      "run": 49085822590,
+      "artifact": 16663509499,
+      "sha256": "9489c4424cae7a5303f050cba3ac8f6a51ae747929e3780d5a0363e32ecdf15e",
+      "arch": "x86_64",
+      "mode": "normal",
+      "work": "tcp",
+      "mbps": [
+        442.59,
+        174.88
+      ],
+      "cpu": [
+        34.44,
+        84.41
+      ],
+      "outer_repair_fixed": [
+        0,
+        0
+      ],
+      "outer_repair_jitter": [
+        52886,
+        47518
+      ],
+      "client_ingress_full_fixed": [
+        68,
+        150
+      ],
+      "client_ingress_full_jitter": [
+        197784,
+        241266
+      ],
+      "client_jitter_samples": 5285,
+      "client_vecdeque_partition_point": 1494,
+      "client_detect_loss": 402,
+      "server_insert_sack": 366
+    },
+    {
+      "run": 49085822573,
+      "artifact": 16664571767,
+      "sha256": "4ec494b14c2bfa36bdde6700bef1810cbd42e4088d2353b4f99dfd41ee027ce2",
+      "arch": "aarch64",
+      "mode": "fixed",
+      "work": "tcp",
+      "mbps": [
+        314.09,
+        171.99
+      ],
+      "cpu": [
+        50.45,
+        86.96
+      ],
+      "outer_repair_fixed": [
+        0,
+        2
+      ],
+      "outer_repair_jitter": [
+        71741,
+        70710
+      ],
+      "client_ingress_full_fixed": [
+        0,
+        0
+      ],
+      "client_ingress_full_jitter": [
+        7,
+        0
+      ],
+      "client_jitter_samples": 5314,
+      "client_detect_loss": 1068,
+      "server_insert_sack": 188
+    },
+    {
+      "run": 49085822641,
+      "artifact": 16664955407,
+      "sha256": "bf7958d457aec4e5b3add42dc8587f2de5ff7e1c55fbe6ae65bbe2594beb222f",
+      "arch": "x86_64",
+      "mode": "fixed",
+      "work": "udp",
+      "mbps": [
+        308.47,
+        231.33
+      ],
+      "cpu": [
+        49.8,
+        64.01
+      ],
+      "outer_repair_fixed": [
+        21448,
+        20294
+      ],
+      "outer_repair_jitter": [
+        95087,
+        95871
+      ],
+      "missing_fixed": [
+        569524,
+        574587
+      ],
+      "missing_jitter": [
+        1051751,
+        1056585
+      ]
+    }
+  ],
+  "maintenance": {
+    "run": 49085822538,
+    "result": "FAIL_2_ASSERTIONS_1_ERROR",
+    "tests": [
+      "test_original_raw_kernel_copy_statistics_only_after_send_success",
+      "test_no_legacy_two_generation_or_mock_product_pass",
+      "test_source_locked_four_parallel_five_sequential_real_sessions"
+    ]
+  },
+  "decision": "Two distinct causal lines: historical frozen same-product outer policy ON/OFF under same forward jitter; no default change. Shared scoreboard hot path exact partition cursor, no RACK timing changes. H2658 prior SACK interval allocation work not same mechanism. Kernel/netem/scheduling samples substantially increase independent of TCP; not physical attribution."
+}

@@ -1,0 +1,14 @@
+name: M0 H2829 outer aarch64 normal udp
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2829-outer-aarch64-normal-udp.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2829-isolated]') }}
+    uses: ./.github/workflows/qa-m0-h2829-outer-pair.yml
+    with:
+      arch: aarch64
+      mode: normal
+      protocol: udp

@@ -948,6 +948,12 @@ impl Scoreboard {
         // rest of those scanned: each entry is passed over once as stale.
         let mut w = 0;
         let mut r = 0;
+        // Segments do not move during this scan: mark_lost only changes flags.
+        // Consecutive original transmissions usually share the next sequence
+        // boundary; reuse that exact partition rather than binary-searching
+        // the full flight for every transmission record. Retransmissions and
+        // reordered EDT records fall back to the original partition search.
+        let mut seg_cursor = 0;
         while r < self.tq.len() {
             let rec = self.tq[r];
             // What follows went out no earlier. Segments sent in one burst
@@ -959,7 +965,7 @@ impl Scoreboard {
                 break;
             }
             r += 1;
-            let live = self.live_range(&rec);
+            let live = self.live_range(&rec, &mut seg_cursor);
             if live.is_empty() {
                 continue;
             }
@@ -989,11 +995,19 @@ impl Scoreboard {
 
     /// The segments of transmission `rec` still in flight as it left them:
     /// not delivered, not deemed lost, not sent again since.
-    fn live_range(&self, rec: &TxRec) -> std::ops::Range<usize> {
+    fn live_range(&self, rec: &TxRec, cursor: &mut usize) -> std::ops::Range<usize> {
         if rec.end <= self.una_off {
             return 0..0;
         }
-        let first = self.segs.partition_point(|s| s.end <= rec.start);
+        let n = self.segs.len();
+        let i = *cursor;
+        let first = if i <= n && (i == 0 || self.segs[i - 1].end <= rec.start)
+            && (i == n || self.segs[i].end > rec.start)
+        {
+            i
+        } else {
+            self.segs.partition_point(|s| s.end <= rec.start)
+        };
         let mut last = first;
         let mut any = false;
         while last < self.segs.len() && self.segs[last].start < rec.end {
@@ -1003,6 +1017,7 @@ impl Scoreboard {
             }
             last += 1;
         }
+        *cursor = last;
         if !any {
             return 0..0;
         }
@@ -1806,6 +1821,38 @@ mod tests {
         // The 50 is out of the window; the best since takes over.
         assert_eq!(m.update(100, 120, 80), 70);
         assert_eq!(m.update(100, 400, 90), 90);
+    }
+
+    #[test]
+    fn rack_live_range_cursor_matches_original_partition_with_reordering() {
+        let t0 = Instant::now();
+        let mut b = board(128, t0);
+        let now = t0 + Duration::from_millis(200);
+        b.begin_ack();
+        b.sack(&[blk(8, 26), blk(35, 44), blk(67, 100)], now, None);
+        b.ack(seq(5), now, None);
+        b.mark_range_lost(seq(45), seq(48));
+        b.on_retransmit(seq(45), MSS, now, 0);
+        let records: Vec<_> = b.tq.iter().copied().collect();
+        let old = |rec: &TxRec| {
+            if rec.end <= b.una_off { return 0..0; }
+            let first = b.segs.partition_point(|s| s.end <= rec.start);
+            let mut last = first;
+            let mut any = false;
+            while last < b.segs.len() && b.segs[last].start < rec.end {
+                let s = &b.segs[last];
+                if s.tx == rec.tx && s.flags & (SACKED | LOST) == 0 { any = true; }
+                last += 1;
+            }
+            if !any { return 0..0; }
+            let mut out = first;
+            while out < last && b.segs[out].tx != rec.tx { out += 1; }
+            out..last
+        };
+        let mut cursor = 0;
+        for rec in records.iter().chain(records.iter().rev()).chain(records.iter().skip(3).step_by(5)) {
+            assert_eq!(b.live_range(rec, &mut cursor), old(rec));
+        }
     }
 
     /// Random events against the bookkeeping, sequence numbers wrapping.

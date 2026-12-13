@@ -1,0 +1,110 @@
+name: M0 H2829 exact RACK scan source crossovers
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2829-rack-crossover.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  build:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2829-isolated]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        variant: [B, C]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      SOURCE: ${{ matrix.variant == 'B' && '95fbe8ce88a0a0636ba78e2bd717553c1917d3a5' || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Exact source and core tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp
+      - name: Build original native product
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          GITHUB_SHA="$SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >h2829-build.log 2>&1 || { tail -n 180 h2829-build.log; exit 2; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]==os.environ["SOURCE"]'
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h2829-score-bundle-${{ matrix.arch }}-${{ matrix.variant }}
+          path: bundle.tar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2829-score-buildlog-${{ matrix.arch }}-${{ matrix.variant }}
+          path: h2829-build.log
+          if-no-files-found: ignore
+  pair:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, mode: normal, jitter: '1'}
+          - {arch: x86_64, mode: normal, jitter: '0'}
+          - {arch: aarch64, mode: fixed, jitter: '1'}
+          - {arch: aarch64, mode: fixed, jitter: '0'}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h2829-score-bundle-${{ matrix.arch }}-B
+          path: frozen-B
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h2829-score-bundle-${{ matrix.arch }}-C
+          path: frozen-C
+      - name: Prepare and verify exact source pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p base-product candidate-product dual-tcp-out
+          tar -xf frozen-B/bundle.tar -C base-product
+          tar -xf frozen-C/bundle.tar -C candidate-product
+          (cd base-product && sha256sum -c SHA256SUMS)
+          (cd candidate-product && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; b=json.load(open("base-product/manifest.json")); c=json.load(open("candidate-product/manifest.json")); assert b["source_sha"]=="95fbe8ce88a0a0636ba78e2bd717553c1917d3a5" and c["source_sha"]==os.environ["GITHUB_SHA"] and b["architecture"]==c["architecture"]==platform.machine()'
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 tools/m0_h2827_native_jitter_fixture.py
+          H2829_PAIR=score python3 tools/m0_h2829_isolated_pairs.py
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+      - name: Same-host paired business, unchanged RACK decisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="95fbe8ce88a0a0636ba78e2bd717553c1917d3a5" CANDIDATE_SOURCE="$GITHUB_SHA" H2829_BASE_BUNDLE="$PWD/base-product" DUAL_PLATFORM_BUNDLE="$PWD/candidate-product" H2829_JITTER="${{ matrix.jitter }}" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_MATRIX_FINAL_NATIVE=tcp DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_DIRECTION=up DUAL_MATRIX_LOSS=0 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json; r=json.load(open("dual-tcp-out/summary.json"))["rows"]; assert len(r)==4 and sorted(x["arm"] for x in r)==["B","B","C","C"] and all(x["status"]=="MEASURED_EXACT" and all(v["drops"]==0 for v in x["netem_delta"].values()) and x["qdisc_before"]["rs0"]["options"]["delay"]["jitter"]==float("${{ matrix.jitter }}")*.02 and x["qdisc_before"]["rc0"]["options"]["delay"]["jitter"]==0 for x in r); print("WBD_H2829_SCORE_PAIR",json.dumps([{k:x.get(k) for k in ("arm","status","jitter_arm","business_mbps","cpu_s_per_business_gib","product_cpu_s","stage_receipts","netem_delta")} for x in r]))'
+      - name: Preserve owned fixture evidence
+        if: always()
+        run: |
+          sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+          sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2829-score-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.jitter }}
+          path: dual-tcp-out/
+          if-no-files-found: warn
