@@ -150,5 +150,37 @@
     "conclusion": "failure after 121 tests OK and exit2; card size check passed; remaining cause not established",
     "maintenance": 49093768471,
     "conclusion_maintenance": "failure"
+  },
+  "recovery_artifact_audit": {
+    "verified": [
+      {
+        "id": 16668825266,
+        "sha256": "47c8e73ad8f2a87ae1cfa09d88919c109785e1b1c775e3f2fc1f92355578d182",
+        "crc": "PASS",
+        "case": "01-down-ge20-on",
+        "max_gap_s": [
+          61.717811,
+          68.428052
+        ],
+        "first_sent_counter_observed_relative_s": 61.773,
+        "second": 120.87
+      },
+      {
+        "id": 16667982870,
+        "sha256": "d03a80029ca0dedd7d76976796f7154efdc29763c25dfed39b59990b4ad2fb47",
+        "crc": "PASS",
+        "case": "02-up-ge20-on",
+        "max_gap_s": [
+          232.387734,
+          234.236882
+        ],
+        "sent_counter_increments_observed_relative_s": [
+          207.486,
+          233.544,
+          288.657
+        ]
+      }
+    ],
+    "scope": "Two original ZIPs independently verified SHA256 and CRC, eight cases inspected. Counter snapshot wall_ns from preceding same-leg TCP_INFO relative to receiver window_start_unix; approximate observation, not exact generation or actual copy/arrival. ARM long stall despite first observed send-count increment near onset; x86 improved arm 01 had no extra send. No causal verdict."
   }
 }
