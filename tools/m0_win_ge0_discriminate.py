@@ -101,5 +101,46 @@ if boundary:
                         elif "'''+boundary+'''"=="pace":assert applied.get("pace_ceiling_Bps")== (20000000 if arm=="C" else 62500000),applied
                         else:assert applied.get("pace_ceiling_Bps")==62500000 and applied.get("pace_quantum_mss")== (8 if arm=="C" else 32),applied
 '''+anchor)
+census=os.environ.get("WBD_M0_WIN_GE0_CENSUS","")
+if census:
+    assert kind=="direction" and not boundary and census in ("fixed","normal")
+    # Request pre-existing socket statistics at Stop, no packet logging.
+    sp=pathlib.Path("tools/m0_winxdp_pressure_server.py")
+    st=sp.read_text(encoding="utf-8")
+    st=one(st,'        if "fec_pipeline" in c:pacing.append("WBD_FEC_MAX_PIPELINE="+c["fec_pipeline"])',
+       '        pacing.append("WBD_M0_RX_PACKET_STATS=1")\n        if "fec_pipeline" in c:pacing.append("WBD_FEC_MAX_PIPELINE="+c["fec_pipeline"])')
+    ast.parse(st);sp.write_bytes(st.encode("utf-8"))
+    anchor='                    safe["transport_last"]={}'
+    rw(anchor,'''                    safe["boundary_census"]={"mode":row.get("mode"),"server_inbox":row.get("server",{}).get("tcp_ingress") or None,"server_service":row.get("server",{}).get("tcp_ingress_service") or None,"stages":{},"timeline":{}}
+                    census_markers=("WBD_WIN_RUST_TCP_STOP","WBD_WIN_TCP_SERVICE_STOP","WBD_M0_ARCH_WIN_DIRECT_STOP","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP","WBD_WINDOWS_RUST_NATIVE_WAKE_BATCH","WBD_WINDOWS_NATIVE_OUTER_REPAIR","WBD_M0_RAW_RX_PACKET_STATS","WBD_M0_TCP_INGRESS","WBD_M0_TCP_INGRESS_SERVICE_STOP","WBD_M0_ARCH_L4_STOP","V4_PUBLIC_FEC2_EGRESS_DIAG","WBD_FEC_MAX_PIPELINE_STOP","WBD_M0_TCP_M4_CLOCK","V4_PUBLIC_SHARED_TUN_STOP")
+                    def numeric(line):
+                        return {k:int(v) for k,v in head_re.findall(r"\\\\b([A-Za-z_][A-Za-z_0-9]*)=(\\\\d+)\\\\b",line)}
+                    server_path=h.SERVER/("case-"+str(i))/"server.log"
+                    for side,lg in (("client",llog),("server",server_path.read_text(errors="replace") if server_path.exists() else "")):
+                        lines=lg.splitlines()
+                        safe["boundary_census"]["stages"][side]={marker:[numeric(v) for v in lines if marker+" " in v][-8:] for marker in census_markers}
+                        # Existing periodic probes: aggregate change per host-local
+                        # second; no cross-host clock subtraction or packet loss inference.
+                        per={}
+                        for v in lines:
+                            if "WBD_M0_TCP_INFO " not in v or "leg="+side+"-middle " not in v:continue
+                            tm=head_re.search(r"wall_ns=(\\\\d+).*? id=(\\\\d+)",v)
+                            if not tm:continue
+                            vals={k:int(m[1]) for k in ("bytes_acked","bytes_received","bytes_retrans","timeouts","total_retrans","reord_seen","dsack_dups","recoveries") if (m:=head_re.search(r"\\\\b"+k+r": (\\\\d+)",v))}
+                            per[(int(tm[1])//1000000000,tm[2])]=vals
+                        # Relative to first observed host second; retain distinct flows.
+                        first=min((sec for sec,f in per),default=0)
+                        safe["boundary_census"]["timeline"][side]=[{"second_from_first_probe":sec-first,"flow":f,**v} for (sec,f),v in sorted(per.items())]
+                    safe["boundary_census"]["worker_cpu"]={}
+                    if samples_path.exists():
+                        workers=head_re.findall(r"WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=(TX|RX) tid=(\\\\d+)",llog)
+                        for role,tid in workers:
+                            ts=[t for v in samples for t in (v.get("thread_cpu") or {}).get("hottest_threads",[]) if t.get("tid")==int(tid)]
+                            safe["boundary_census"]["worker_cpu"][role]={"observations":len(ts),"cpu_s_lower_bound":sum(max(0,t.get("cpu_delta_s",0)) for t in ts)}
+                    safe["boundary_census"]["failure_codes"]={}
+                    for key in ("error","task_error","validation_error","peer_drain_error","stop_error","route_cleanup_error"):
+                        if key in row:
+                            v=str(row[key]);safe["boundary_census"]["failure_codes"][key]={"exception_class":v.split("(",1)[0] if v.split("(",1)[0].isidentifier() else "unknown","winerror":head_re.findall(r"WinError (\\\\d+)",v)}
+'''+anchor)
 ast.parse(s);w.write_bytes(s.encode("utf-8"))
-print("WBD_H2816_GE0_DISCRIMINATE_FIXTURE",kind,boundary)
+print("WBD_H2816_GE0_DISCRIMINATE_FIXTURE",kind,boundary,census)
