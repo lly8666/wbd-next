@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2830,
-  "checkpoint_sha": "591ddc223a820a9a870eafc684a506c263056e50",
+  "sequence": 2831,
+  "checkpoint_sha": "6efaf219e7ed5acbbea422c5a42292e36bb7b364",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2830 outer first-arrival attribution and independent RACK/Recovery qualification",
-  "why_now": "H2829 both lines gains; explicit user preserves outer default ON and sampling/pacing/quota; investigate whether already arrived originals are repeated in GE0 jitter. Recovery Probe/Head Repair default OFF, historical H2813 lacks feature.",
+  "current_task": "H2831 ACK coverage causality and current-source TCP300 Recovery tail qualification",
+  "why_now": "H2830 50562 paired outer repeated sends all original ingress before repeat; need actual ACK coverage and emission vs arrival. Historical Recovery GE20 300s tail improves, H2830 short no due/sent. RACK GE0 down +19.8%; true loss high variance.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept H2830 matrix run49092386411 eight jobs; inspect capture completeness and first RX before repeat TX, GE5 RACK and GE20 explicit Recovery OFF/ON; default ON outer, default OFF Recovery unchanged. Governance49092386398 card recovery, maintenance49092386272 old failures separate. No duplicate dispatch.",
+  "next_action": "Accept H2831 10 jobs 49093768516; two reverse ACK trace and six same-C GE20 TCP300 Recovery, two B/C Fixed GE5 long RACK. Check actual drop and match counts, long gaps, zero seconds, throughput/CPU, real probe sends. Preserve outer defaults and ratios, no Recovery default promotion yet. Verify compacted card, old maintenance separately.",
   "unverified": true,
-  "last_tested_source": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+  "last_tested_source": "591ddc223a820a9a870eafc684a506c263056e50",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json",
-    "docs/evidence/M0/20261213-H2828-JITTER-WORK-RESULT.json"
+    "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json",
+    "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261213-M0-H2830-OUTER-REORDER-RECOVERY.md",
-    "docs/devlog/M0/20261213-M0-H2814-LINUX-RECOVERY-ACCEPTANCE.md"
+    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md",
+    "docs/devlog/M0-LINUX-RECOVERY-GE0-JITTER-20261213.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2829 36 measured, RACK jitter +8% each ISA scoped retain, clean small throughput decrease; outer OFF reduces cost but not adopted. H2830 eight jobs dispatched, no product modification, card recovery. Main untouched."
+  "partial_summary": "H2830 8/8 jobs, 32 measured. GE0 50562/50562 original arrived before repeat, not auth proof. RACK scoped candidate retained. Recovery short no actual send, historical long tail benefit confirmed. H2831 ten independent jobs source submitted; card compacted with full archive. No product change or main merge."
 }
