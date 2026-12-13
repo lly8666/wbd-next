@@ -4,25 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2844,
-  "checkpoint_sha": "0f22be9af93d34105687523335d97f819e0254ea",
+  "sequence": 2846,
+  "checkpoint_sha": "1dad91092171a18baf93e929703f452a040ec4d9",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2843 outer receive positive-span capacity parity, Windows and shared Game",
-  "why_now": "User explicitly requests first outer repair parity only; second inner GE0 false retransmission to analyze jointly with long TCP interruptions. H2841 same H2836 source Win native build and 8/9 exact functional scenarios, Game4 OFF 17/112491 UDP missing, TCP and six rotations and Stop exact; prior raw artifact audit. Linux Normal cap2048 already retained. Windows Normal and shared Linux/Windows Game cap256 were still distinct.",
+  "current_task": "H2843 partial outer parity acceptance; Windows Normal down missing evidence",
+  "why_now": "H2843 all builds pass, 13 business ZIPs/52 rows audited, 7 valid pairs, 6 incomplete. Linux Game modest/mixed, Win Normal up already corrected receiver Linux. Win Normal/Fixed down sender offer inadequate, Win RX socket drops unknown, shared Linux sender outer counter absent. Game down unknown socket census, Game up actual qdisc drops millions. No broad sweep.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept H2843 Action49121718050: actual native presentation_ack tests, frozen B vs C Game Linux native and WinXDP/WSL UDP GE0 forward jitter ABBA/BAAB, actual identities, qdisc/offer/application/Stop and directional raw sender outer counters; retain partial and do not confuse actual loss with false retrans. No inner change. After outer scope established, analyze historical inner GE0 false retrans and 300s/long TCP stalls as one system (original DATA, admitted OFO/SACK, ACK ownership/actual consumption, RACK/TLP/RTO, BBR and owner service); no parameter sweeps or new controller. Auto pressure/full coverage and physical/main remain open.",
+  "next_action": "Target only Windows Normal down actual GE0 forward jitter with verified offered PPS and actual sender outer repair counter/receive evidence, same runner and frozen B/C. No product policy change, no broad rerun. Then assess candidate retention and jointly analyze inner GE0 false retrans and historical long TCP interruptions per user. No inner changes yet.",
   "unverified": true,
-  "last_tested_source": "456b5e1970cd337320a278e0860766412f68450b",
+  "last_tested_source": "0f22be9af93d34105687523335d97f819e0254ea",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2839-CAPACITY-RESULT.json"
+    "docs/evidence/M0/20261213-H2843-OUTER-PARITY-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261213-M0-H2845-OUTER-PARITY-ACCEPTANCE.md",
     "docs/devlog/M0/20261213-M0-H2843-OUTER-PARITY.md",
-    "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json",
-    "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md"
+    "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2841 Windows 8/9 actual functional; Game4 OFF failure retained. H2843 production change only two remaining positive interval caps 256→2048 (Win Normal/Fixed/Auto and shared Game), initial allocation256 and existing semantics unchanged. Linux Normal unchanged. One Windows and two Linux builds plus representative 13 paired jobs submitted. Outer ON, same ratios/quota, no inner TCP, no main. Pending actual verification."
+  "partial_summary": "H2843 partial acceptance 10/16 jobs pass, 7 valid paired groups, 6 incomplete; no Windows receive parity perf claim; candidate on experimental branch, outer ON unchanged, inner untouched, no new tests dispatched. H2845 archive actual evidence."
 }
