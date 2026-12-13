@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2854,
-  "checkpoint_sha": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+  "sequence": 2856,
+  "checkpoint_sha": "66f525fefb2ecbb60b863164c878df1d158e8118",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2853 candidate actual SACK wire slots and outstanding feedback debt",
-  "why_now": "H2851 4/4 jobs, 10 exact TCP300. Forward-only jitter throughput −28.6–46.4% vs reverse-only, Fixed only 5–9 retrans and no RTO. Receiver preflush 1.5–4.2M. No ≥5s current gap. Need improve feedback cost while preserving coverage and true-loss tail.",
+  "current_task": "H2855 current GE0 carrier and long Recovery",
+  "why_now": "H2853 16 exact native long arms: CPU/GiB improves in all four; GE0 forward jitter still leaves substantial system work; GE20 ARM up gap worsens. H2853 fixture forced L4/EDT0, not RAW/train8. Recovery previous long-tail benefit mixed on later sources.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept run 49133939832: shared ACK candidate builds x86/ARM/Windows, four native same-host ABBA/BAAB TCP300 B frozen H2843 vs C H2853, Normal/Fixed GE0 forward-only and Fixed GE20 bilateral up/down. Verify unit tests, exact hashes/Stop, qdisc, per-runner CPU, actual SACK/ACK work, goodput, retrans/RTO and gap tails. New code unverified; if tests fail inspect actual failure, no arbitrary parameter scan. Only if native joint outcome supports candidate proceed Windows B/C using built DLL. No main merge or promotion.",
+  "next_action": "Inspect H2855 workflow run 49181876632: 2 GE0 RAW/train8 vs L4/EDT0 same frozen H2853 binary plus 4 GE20 Recovery OFF/ON sender-only on both carriers, x86 down/ARM up. Verify actual carrier/EDT, qdisc, exact bytes/hash/Stop, CPU/GiB, per-arm calibration, 5/10s gap/zero seconds/retrans/RTO and Recovery activation; no duplicate dispatch. H2853 scoped only; generic lane PAWS/Windows driver failures retained. Windows B/C pending; no main merge or default promotion.",
   "unverified": true,
-  "last_tested_source": "0f22be9af93d34105687523335d97f819e0254ea",
+  "last_tested_source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2851-DIRECTIONAL-FEEDBACK-RESULT.json"
+    "docs/evidence/M0/20261214-H2853-SACK-WIRE-DEBT-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261213-M0-H2853-SACK-WIRE-DEBT.md",
-    "docs/evidence/M0/20261213-H2849-INNER-TCP300-RESULT.json",
-    "docs/devlog/M0/20261129-M0-L2-LINUX-SACK-H2577-ACCEPTANCE.md",
-    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md"
+    "docs/devlog/M0/20261214-M0-H2855-GE0-AND-LONG-TAIL.md",
+    "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json",
+    "docs/evidence/M0/20261213-H2827-SYSTEM-PARALLEL-RESULT.json",
+    "docs/evidence/M0/20261213-H2836-SPLIT-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2851 accepted all four directional pairs, H2853 actual shared code candidate and run 49133939832 dispatched, builds/long tests unverified. Uses existing 3/4 ordinary SACK option slots and deferred count+tail, legacy exceptional path, no new queue/timer. Outer ON, Recovery/Head Repair OFF, main unchanged."
+  "partial_summary": "H2853 log-derived 16 exact, 4 pairs, all CPU/GiB down, throughput up; no independent ZIP audit. H2855 fixture commit pushed; no new product code, reuses H2853 frozen bundles. RACK and outer range changes already in source; Recovery test ON, defaults OFF, Head Repair and split OFF, no parameter sweep."
 }
