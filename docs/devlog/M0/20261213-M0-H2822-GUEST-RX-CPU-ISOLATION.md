@@ -1,0 +1,9 @@
+# H2822 — isolate guest receive execution capacity, not product tuning
+
+H2821 six complete 24/24 exact 90s arms, original backlog1000 vs8192 restored. Every arm softnet dropped equals veth tx_dropped exactly; each Fixed arm drops concentrated on one guest CPU. Fixed throughput124.89→155.26Mbps, veth drop ratio13.61→3.15%, RTO71→41, upstream Published-minus-eth gap ratio5.38→8.40%; Normal throughput227.35→235.99, veth33444→0, RTO19→10, ingress full108780→89913. See docs/evidence/M0/20261213-H2821-VETH-BACKLOG-RESULT.json. Actual kernel 6.18.58.1-microsoft-standard-WSL2. Bigger backlog is diagnostic only, not a product solution; residual Normal RTO requires separate product/feedback boundary attribution. No independent archive replay.
+
+H2822 six same-binary 90s ABBA/BAAB groups, 3 Fixed, 3 Normal. All app uncapped, 500M default, Recovery OFF, forward-only jitter20, reverse constant, GE0. Both arms backlog8192. Existing guest RPS: explicitly select the same receive CPU for eth0 and server wan0 in B, split them across two available guest CPUs in C. All eth0 RX queues and wan0 queues read back, verify through business/stop and restore original masks after each arm. RPS may be unsupported or ineffective for a particular raw flow, so actual per-CPU processed/dropped/time_squeeze redistribution is essential. Same-CPU control is a new controlled condition, not original default; compare absolute results with H2821 only descriptively. Not product affinity or queue tuning. No new product code, no persistent host changes. If actual service distribution fails to change, do not infer negative causal result; move to alternate topology / independent same-product UDP. Need physical network and 300s later acceptance, not claim all GE0 RTO fixed. Diagnostic duration retained 90s.
+
+```feature-impact
+{"kind":"none","ids":[],"reason":"Benchmark-only guest receive execution isolation and scoped evidence."}
+```

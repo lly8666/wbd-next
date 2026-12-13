@@ -1,5 +1,7 @@
 """Count only the fixture's owned IPv4 outer TCP tuple, without payload capture."""
 import ipaddress
+import base64
+import os
 import json
 import re
 import sys
@@ -76,6 +78,54 @@ def snap(st,port,initial=False):
         result["offloads"]={name:run("ethtool","-k",dev,allow_fail=True).stdout for name,run,dev in (("wsl_eth0",h.root,"eth0"),("router_veth",h.root,"l4router0"),("server_wan0",lambda *x,**kw:h.ns(h.NODE,*x,**kw),"wan0"))}
     return result
 
+# Linux receive packet steering is a guest-fixture intervention only.
+RPS_SCRIPT = r'''
+import json,pathlib,sys
+dev,action,arg=sys.argv[1:]
+root=pathlib.Path("/sys/class/net")/dev
+paths=sorted(root.glob("queues/rx-*/rps_cpus"))
+if not paths:raise RuntimeError("RPS_UNAVAILABLE "+dev)
+def read():
+    return {str(p.parent.name):p.read_text().strip() for p in paths}
+if action=="write":
+    masks=json.loads(arg)
+    assert set(masks)==set(read()),(dev,list(masks),list(read()))
+    for p in paths:p.write_text(masks[p.parent.name]+"\n")
+print(json.dumps(read()))
+'''
+def rps_read():
+    out={}
+    for name,run,dev in (("eth0",h.root,"eth0"),("wan0",lambda *x,**kw:h.ns(h.NODE,*x,**kw),"wan0")):
+        out[name]=json.loads(run("python3","-c",RPS_SCRIPT,dev,"read","{}").stdout)
+    return out
+
+def rps_write(config):
+    for name,run,dev in (("eth0",h.root,"eth0"),("wan0",lambda *x,**kw:h.ns(h.NODE,*x,**kw),"wan0")):
+        masks=config[name]
+        run("python3","-c",RPS_SCRIPT,dev,"write",json.dumps(masks))
+    observed=rps_read()
+    def normalize(x):
+        return {dev:{k:int(v.replace(",",""),16) for k,v in q.items()} for dev,q in x.items()}
+    assert normalize(observed)==normalize(config),(observed,config)
+    return observed
+
+def rps_trial(split):
+    original=rps_read()
+    cpus=sorted(os.sched_getaffinity(0))
+    assert len(cpus)>=2 and max(cpus)<32,cpus
+    a,b=cpus[0],cpus[len(cpus)//2]
+    target={"eth0":{q:format(1<<a,"x") for q in original["eth0"]},
+            "wan0":{q:format(1<<(b if split else a),"x") for q in original["wan0"]}}
+    try:
+        actual=rps_write(target)
+    except BaseException:
+        rps_write(original)
+        raise
+    return {"original":original,"target":target,"readback":actual,
+            "eth_cpu":a,"wan_cpu":b if split else a,"available_cpus":cpus,
+            "restore_token":base64.urlsafe_b64encode(json.dumps(original).encode()).decode().rstrip("=")}
+
+
 if __name__=="__main__":
     action,src,dst,port=sys.argv[1:]
     assert ipaddress.ip_address(src).is_private and dst=="10.248.82.2" and 41031<=int(port)<=41160
@@ -87,5 +137,10 @@ if __name__=="__main__":
         value=int(action.split("-",1)[1]);assert 1<=value<=1048576
         h.root("sysctl","-w","net.core.netdev_max_backlog="+str(value))
         res={"actual":int(h.root("sysctl","-n","net.core.netdev_max_backlog").stdout.strip())}
+    elif action=="rps-same":res=rps_trial(False)
+    elif action=="rps-split":res=rps_trial(True)
+    elif action=="rps-read":res=rps_read()
+    elif action.startswith("rps-restore-"):
+        token=action.removeprefix("rps-restore-");res=rps_write(json.loads(base64.urlsafe_b64decode(token+"="*((-len(token))%4))))
     else:raise ValueError(action)
     print(json.dumps(res))

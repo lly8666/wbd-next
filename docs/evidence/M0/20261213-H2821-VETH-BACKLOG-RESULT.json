@@ -1,0 +1,1330 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "bce575872d8f07cfd2fffa9f74df347f873e0043",
+  "run_ids": [
+    49066482922,
+    49066482978,
+    49066482896,
+    49066482901,
+    49066483048,
+    49066482900
+  ],
+  "result": "PASS_SHORT_CAUSAL_BACKLOG_VETH_CONFIRMED",
+  "artifact_verified": false,
+  "scope": "24/24 exact business and path, 90s diagnostic each. Same pinned binaries, forward jitter, zero injected qdisc drops, original guest backlog1000 vs8192, all restored. Last observed TCP counters. No independent ZIP replay.",
+  "rows": [
+    {
+      "run": 49066482922,
+      "job": 150929902161,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 143.70713525333332,
+      "cpu": 92.5830356786128,
+      "rtos": 12,
+      "retx": 150935525,
+      "acked": 1640300546,
+      "zero": 5,
+      "gap": 1.8108764899999983,
+      "published": 3033715,
+      "completed": 3033715,
+      "eth": 2940758,
+      "wan": 2564270,
+      "veth": 376488,
+      "softnet_per_cpu": [
+        [
+          430694,
+          0,
+          2
+        ],
+        [
+          478519,
+          0,
+          1
+        ],
+        [
+          5529199,
+          376488,
+          116
+        ],
+        [
+          343745,
+          0,
+          1
+        ]
+      ],
+      "full": 9627,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482922,
+      "job": 150929902161,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 164.05024405333333,
+      "cpu": 88.83367538055465,
+      "rtos": 6,
+      "retx": 147873033,
+      "acked": 1812529154,
+      "zero": 11,
+      "gap": 1.5740913449999994,
+      "published": 3320479,
+      "completed": 3320479,
+      "eth": 3059853,
+      "wan": 2968639,
+      "veth": 91214,
+      "softnet_per_cpu": [
+        [
+          6045863,
+          91214,
+          249
+        ],
+        [
+          305626,
+          0,
+          7
+        ],
+        [
+          558006,
+          0,
+          5
+        ],
+        [
+          596143,
+          0,
+          7
+        ]
+      ],
+      "full": 18593,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482922,
+      "job": 150929902161,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 166.5181802666667,
+      "cpu": 86.09608146018772,
+      "rtos": 6,
+      "retx": 128874628,
+      "acked": 1892220930,
+      "zero": 7,
+      "gap": 1.5773909479999588,
+      "published": 3427966,
+      "completed": 3427966,
+      "eth": 3233449,
+      "wan": 3128736,
+      "veth": 104712,
+      "softnet_per_cpu": [
+        [
+          649390,
+          0,
+          2
+        ],
+        [
+          561244,
+          0,
+          3
+        ],
+        [
+          6377487,
+          104712,
+          119
+        ],
+        [
+          297559,
+          0,
+          2
+        ]
+      ],
+      "full": 24951,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482922,
+      "job": 150929902161,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 122.37731168,
+      "cpu": 109.33127845884414,
+      "rtos": 9,
+      "retx": 179126084,
+      "acked": 1422000130,
+      "zero": 12,
+      "gap": 2.1203020880000167,
+      "published": 2685343,
+      "completed": 2685343,
+      "eth": 2536826,
+      "wan": 2168524,
+      "veth": 368301,
+      "softnet_per_cpu": [
+        [
+          4721147,
+          368301,
+          740
+        ],
+        [
+          301115,
+          0,
+          23
+        ],
+        [
+          406259,
+          0,
+          16
+        ],
+        [
+          366692,
+          0,
+          28
+        ]
+      ],
+      "full": 8465,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482978,
+      "job": 150929902131,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 123.50454250666667,
+      "cpu": 112.44618144057395,
+      "rtos": 10,
+      "retx": 188908471,
+      "acked": 1388445698,
+      "zero": 7,
+      "gap": 2.500799189999995,
+      "published": 2654974,
+      "completed": 2654974,
+      "eth": 2240842,
+      "wan": 2168670,
+      "veth": 72169,
+      "softnet_per_cpu": [
+        [
+          4433769,
+          72169,
+          210
+        ],
+        [
+          234453,
+          0,
+          9
+        ],
+        [
+          331457,
+          0,
+          4
+        ],
+        [
+          591122,
+          0,
+          21
+        ]
+      ],
+      "full": 12894,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482978,
+      "job": 150929902131,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 107.06140394666667,
+      "cpu": 115.4926267978804,
+      "rtos": 14,
+      "retx": 181870183,
+      "acked": 1212022786,
+      "zero": 9,
+      "gap": 1.8651746029999572,
+      "published": 2343643,
+      "completed": 2343643,
+      "eth": 2166466,
+      "wan": 1845191,
+      "veth": 321275,
+      "softnet_per_cpu": [
+        [
+          369123,
+          0,
+          0
+        ],
+        [
+          395422,
+          0,
+          0
+        ],
+        [
+          4032673,
+          321275,
+          94
+        ],
+        [
+          203232,
+          0,
+          0
+        ]
+      ],
+      "full": 1885,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482978,
+      "job": 150929902131,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 105.65975242666666,
+      "cpu": 117.83218045112781,
+      "rtos": 10,
+      "retx": 202437294,
+      "acked": 1240268271,
+      "zero": 16,
+      "gap": 2.3657315390000235,
+      "published": 2447478,
+      "completed": 2447478,
+      "eth": 2238910,
+      "wan": 1898578,
+      "veth": 340333,
+      "softnet_per_cpu": [
+        [
+          4159638,
+          340333,
+          113
+        ],
+        [
+          237513,
+          0,
+          0
+        ],
+        [
+          324098,
+          0,
+          1
+        ],
+        [
+          434191,
+          0,
+          0
+        ]
+      ],
+      "full": 1595,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482978,
+      "job": 150929902131,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 91.17167733333334,
+      "cpu": 129.04534373476352,
+      "rtos": 8,
+      "retx": 193287943,
+      "acked": 1075314690,
+      "zero": 16,
+      "gap": 2.8256060859999934,
+      "published": 2099974,
+      "completed": 2099974,
+      "eth": 1696900,
+      "wan": 1648993,
+      "veth": 47906,
+      "softnet_per_cpu": [
+        [
+          309579,
+          0,
+          71
+        ],
+        [
+          337668,
+          0,
+          67
+        ],
+        [
+          3364037,
+          47906,
+          980
+        ],
+        [
+          225069,
+          0,
+          66
+        ]
+      ],
+      "full": 7656,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482896,
+      "job": 150929902088,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 132.81094837333333,
+      "cpu": 87.26209242398214,
+      "rtos": 14,
+      "retx": 124057051,
+      "acked": 1525940226,
+      "zero": 8,
+      "gap": 1.8520505089999801,
+      "published": 2795977,
+      "completed": 2795977,
+      "eth": 2680746,
+      "wan": 2339066,
+      "veth": 341680,
+      "softnet_per_cpu": [
+        [
+          428708,
+          0,
+          0
+        ],
+        [
+          410075,
+          0,
+          0
+        ],
+        [
+          339561,
+          0,
+          3
+        ],
+        [
+          5055828,
+          341680,
+          27
+        ]
+      ],
+      "full": 3423,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482896,
+      "job": 150929902088,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 199.89702666666665,
+      "cpu": 71.46264936293494,
+      "rtos": 5,
+      "retx": 76014805,
+      "acked": 2216886274,
+      "zero": 5,
+      "gap": 2.1792193900000143,
+      "published": 3886446,
+      "completed": 3886446,
+      "eth": 3760149,
+      "wan": 3635480,
+      "veth": 124670,
+      "softnet_per_cpu": [
+        [
+          530191,
+          0,
+          0
+        ],
+        [
+          7426783,
+          124670,
+          26
+        ],
+        [
+          597212,
+          0,
+          1
+        ],
+        [
+          631568,
+          0,
+          0
+        ]
+      ],
+      "full": 8774,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482896,
+      "job": 150929902088,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 186.41096885333332,
+      "cpu": 76.24112326108056,
+      "rtos": 6,
+      "retx": 96930131,
+      "acked": 2025717762,
+      "zero": 6,
+      "gap": 1.6431452080000213,
+      "published": 3597384,
+      "completed": 3597384,
+      "eth": 3401276,
+      "wan": 3294082,
+      "veth": 107194,
+      "softnet_per_cpu": [
+        [
+          591094,
+          0,
+          0
+        ],
+        [
+          604717,
+          0,
+          1
+        ],
+        [
+          441736,
+          0,
+          0
+        ],
+        [
+          6724663,
+          107194,
+          13
+        ]
+      ],
+      "full": 7643,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482896,
+      "job": 150929902088,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 137.73174464,
+      "cpu": 91.77746123700801,
+      "rtos": 12,
+      "retx": 127927485,
+      "acked": 1538523138,
+      "zero": 15,
+      "gap": 1.7858184019999612,
+      "published": 2828854,
+      "completed": 2828854,
+      "eth": 2702460,
+      "wan": 2372137,
+      "veth": 330323,
+      "softnet_per_cpu": [
+        [
+          404022,
+          0,
+          2
+        ],
+        [
+          5107880,
+          330323,
+          94
+        ],
+        [
+          378785,
+          0,
+          2
+        ],
+        [
+          407343,
+          0,
+          9
+        ]
+      ],
+      "full": 3598,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482901,
+      "job": 150929902277,
+      "period": 1,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 231.47043818666666,
+      "cpu": 62.3623402152998,
+      "rtos": 2,
+      "retx": 47563367,
+      "acked": 2520383490,
+      "zero": 1,
+      "gap": 1.200234647000002,
+      "published": 2009981,
+      "completed": 2009981,
+      "eth": 2009981,
+      "wan": 2008533,
+      "veth": 1448,
+      "softnet_per_cpu": [
+        [
+          4050565,
+          1448,
+          78
+        ],
+        [
+          380145,
+          0,
+          2
+        ],
+        [
+          330231,
+          0,
+          2
+        ],
+        [
+          344623,
+          0,
+          2
+        ]
+      ],
+      "full": 29140,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482901,
+      "job": 150929902277,
+      "period": 2,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 226.94494591999998,
+      "cpu": 62.322403220811395,
+      "rtos": 4,
+      "retx": 34550754,
+      "acked": 2539388930,
+      "zero": 1,
+      "gap": 1.1388580649999938,
+      "published": 2016555,
+      "completed": 2016555,
+      "eth": 2016555,
+      "wan": 2016554,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          251398,
+          0,
+          3
+        ],
+        [
+          450007,
+          0,
+          9
+        ],
+        [
+          4061234,
+          0,
+          166
+        ],
+        [
+          362322,
+          0,
+          2
+        ]
+      ],
+      "full": 21043,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482901,
+      "job": 150929902277,
+      "period": 3,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 248.76470709333333,
+      "cpu": 59.76935913569987,
+      "rtos": 2,
+      "retx": 22188852,
+      "acked": 2760048642,
+      "zero": 0,
+      "gap": 1.1229213930000128,
+      "published": 2180776,
+      "completed": 2180776,
+      "eth": 2180776,
+      "wan": 2180776,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          4391970,
+          0,
+          127
+        ],
+        [
+          349478,
+          0,
+          2
+        ],
+        [
+          361803,
+          0,
+          0
+        ],
+        [
+          450456,
+          0,
+          0
+        ]
+      ],
+      "full": 12843,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482901,
+      "job": 150929902277,
+      "period": 4,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 224.3394592,
+      "cpu": 66.88599250936329,
+      "rtos": 0,
+      "retx": 35374806,
+      "acked": 2432237570,
+      "zero": 1,
+      "gap": 1.2600133899999832,
+      "published": 1929610,
+      "completed": 1929610,
+      "eth": 1929610,
+      "wan": 1928164,
+      "veth": 1446,
+      "softnet_per_cpu": [
+        [
+          310591,
+          0,
+          31
+        ],
+        [
+          377872,
+          0,
+          24
+        ],
+        [
+          3877496,
+          1446,
+          539
+        ],
+        [
+          340704,
+          0,
+          34
+        ]
+      ],
+      "full": 21654,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066483048,
+      "job": 150929902132,
+      "period": 1,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 275.37366378666667,
+      "cpu": 49.46109844198799,
+      "rtos": 1,
+      "retx": 14696304,
+      "acked": 3002753024,
+      "zero": 0,
+      "gap": 1.1291331250000098,
+      "published": 2375743,
+      "completed": 2375743,
+      "eth": 2375743,
+      "wan": 2375743,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          435300,
+          0,
+          0
+        ],
+        [
+          4797760,
+          0,
+          148
+        ],
+        [
+          399674,
+          0,
+          0
+        ],
+        [
+          422738,
+          0,
+          0
+        ]
+      ],
+      "full": 10017,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066483048,
+      "job": 150929902132,
+      "period": 2,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 275.98011061333335,
+      "cpu": 49.721065083666716,
+      "rtos": 1,
+      "retx": 13502363,
+      "acked": 3034739143,
+      "zero": 0,
+      "gap": 1.1947804719999908,
+      "published": 2397703,
+      "completed": 2397703,
+      "eth": 2397703,
+      "wan": 2397703,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          483859,
+          0,
+          0
+        ],
+        [
+          391369,
+          0,
+          0
+        ],
+        [
+          400671,
+          0,
+          0
+        ],
+        [
+          4841629,
+          0,
+          169
+        ]
+      ],
+      "full": 9263,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066483048,
+      "job": 150929902132,
+      "period": 3,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 266.1307965866667,
+      "cpu": 50.42486055776892,
+      "rtos": 3,
+      "retx": 28496818,
+      "acked": 2928017410,
+      "zero": 0,
+      "gap": 1.2445976800000267,
+      "published": 2315924,
+      "completed": 2315924,
+      "eth": 2315924,
+      "wan": 2313976,
+      "veth": 1948,
+      "softnet_per_cpu": [
+        [
+          403362,
+          0,
+          0
+        ],
+        [
+          4672510,
+          1948,
+          129
+        ],
+        [
+          412722,
+          0,
+          2
+        ],
+        [
+          409736,
+          0,
+          0
+        ]
+      ],
+      "full": 17318,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066483048,
+      "job": 150929902132,
+      "period": 4,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 279.5615863466667,
+      "cpu": 49.721493717599515,
+      "rtos": 0,
+      "retx": 20382577,
+      "acked": 2983460866,
+      "zero": 0,
+      "gap": 1.0250771680000526,
+      "published": 2359425,
+      "completed": 2359425,
+      "eth": 2359425,
+      "wan": 2359425,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          331572,
+          0,
+          0
+        ],
+        [
+          438319,
+          0,
+          0
+        ],
+        [
+          459051,
+          0,
+          1
+        ],
+        [
+          4776778,
+          0,
+          97
+        ]
+      ],
+      "full": 14545,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482900,
+      "job": 150929902090,
+      "period": 1,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 203.48536458666666,
+      "cpu": 72.31665918170948,
+      "rtos": 1,
+      "retx": 17502667,
+      "acked": 2236199073,
+      "zero": 0,
+      "gap": 1.1954030160000002,
+      "published": 1775788,
+      "completed": 1775788,
+      "eth": 1775788,
+      "wan": 1775788,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          216246,
+          0,
+          0
+        ],
+        [
+          3572463,
+          0,
+          123
+        ],
+        [
+          297172,
+          0,
+          0
+        ],
+        [
+          442507,
+          0,
+          0
+        ]
+      ],
+      "full": 10028,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482900,
+      "job": 150929902090,
+      "period": 2,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 166.39190656,
+      "cpu": 79.28521837776518,
+      "rtos": 10,
+      "retx": 73558558,
+      "acked": 1848639490,
+      "zero": 8,
+      "gap": 1.469232562000002,
+      "published": 1497861,
+      "completed": 1497861,
+      "eth": 1497861,
+      "wan": 1480953,
+      "veth": 16908,
+      "softnet_per_cpu": [
+        [
+          265486,
+          0,
+          3
+        ],
+        [
+          288980,
+          0,
+          3
+        ],
+        [
+          227992,
+          0,
+          4
+        ],
+        [
+          3001382,
+          16908,
+          88
+        ]
+      ],
+      "full": 23414,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482900,
+      "job": 150929902090,
+      "period": 3,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 1000,
+        "readback": 1000,
+        "restored": 1000
+      },
+      "mbps": 199.76312949333334,
+      "cpu": 74.5176933627527,
+      "rtos": 3,
+      "retx": 39878699,
+      "acked": 2181148043,
+      "zero": 3,
+      "gap": 1.3934711520000178,
+      "published": 1755970,
+      "completed": 1755970,
+      "eth": 1755970,
+      "wan": 1744276,
+      "veth": 11694,
+      "softnet_per_cpu": [
+        [
+          249358,
+          0,
+          0
+        ],
+        [
+          3521225,
+          11694,
+          114
+        ],
+        [
+          373426,
+          0,
+          0
+        ],
+        [
+          320934,
+          0,
+          0
+        ]
+      ],
+      "full": 7991,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    },
+    {
+      "run": 49066482900,
+      "job": 150929902090,
+      "period": 4,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 181.8011124266667,
+      "cpu": 78.58779471310531,
+      "rtos": 2,
+      "retx": 33986958,
+      "acked": 1988799977,
+      "zero": 0,
+      "gap": 1.1624257779999994,
+      "published": 1572464,
+      "completed": 1572464,
+      "eth": 1572464,
+      "wan": 1572464,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          319499,
+          0,
+          30
+        ],
+        [
+          266986,
+          0,
+          24
+        ],
+        [
+          254646,
+          0,
+          38
+        ],
+        [
+          3168576,
+          0,
+          343
+        ]
+      ],
+      "full": 21437,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2"
+    }
+  ],
+  "summary": {
+    "fixed": {
+      "baseline": {
+        "n": 6,
+        "mbps": 124.89138272000001,
+        "cpu": 102.37977917457589,
+        "rtos": 71,
+        "retx_ratio": 0.11264103226681958,
+        "zero": 65,
+        "veth": 2078400,
+        "veth_ratio": 0.13614420280769907,
+        "upstream_gap": 868844,
+        "upstream_ratio": 0.05384837071684492,
+        "softnet_dropped": 2078400,
+        "full": 28593
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 155.25877327999999,
+        "cpu": 94.02084244001588,
+        "rtos": 41,
+        "retx_ratio": 0.07990393443091694,
+        "zero": 52,
+        "veth": 547865,
+        "veth_ratio": 0.031500128015177147,
+        "upstream_gap": 1594754,
+        "upstream_ratio": 0.08399090272442684,
+        "softnet_dropped": 547865,
+        "full": 80511
+      }
+    },
+    "normal": {
+      "baseline": {
+        "n": 6,
+        "mbps": 227.34597344,
+        "cpu": 63.866195017769435,
+        "rtos": 19,
+        "retx_ratio": 0.01594994827232135,
+        "zero": 13,
+        "veth": 33444,
+        "veth_ratio": 0.0028087563929568107,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "softnet_dropped": 33444,
+        "full": 108780
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 235.98856336000003,
+        "cpu": 62.02980140181893,
+        "rtos": 10,
+        "retx_ratio": 0.00923933602198876,
+        "zero": 1,
+        "veth": 0,
+        "veth_ratio": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "softnet_dropped": 0,
+        "full": 89913
+      }
+    }
+  },
+  "decision": "All 24 arms softnet dropped exactly equals veth tx_dropped, all Fixed loss concentrated on one guest CPU per arm. Backlog increase reduces Fixed veth ratio13.61→3.15%, raises goodput24.3% but upstream gap ratio5.38→8.40%; Normal veth drops zero yet RTO10 and ingress full89913 persist. Do not promote larger queues or change product. H2822 isolate guest receive processing CPU with explicit same vs split RPS masks and equal8192 backlog; RPS may be unavailable or ineffective for raw frames; require real readback and per-CPU redistribution before attribution. One flow does not spread across all cores. No physical proof or independent UDP yet."
+}
