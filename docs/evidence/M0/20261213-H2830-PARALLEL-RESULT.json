@@ -1,0 +1,292 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "591ddc223a820a9a870eafc684a506c263056e50",
+  "product_C": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+  "product_B": "95fbe8ce88a0a0636ba78e2bd717553c1917d3a5",
+  "run": 49092386411,
+  "artifact_verified": false,
+  "scope": "8 jobs success 32 measured (20 exact TCP, 12 accounted UDP), parsed actual logs, no independent ZIP verification. All trace samples netem and pcap reported drops 0 and UDP missing0. GE5/20 existing qdisc bilateral jitter despite misleading H2830 Recovery arm label. Do not use that label to infer actual GE20 difference.",
+  "trace": [
+    {
+      "job": 151011625712,
+      "arch": "x86_64",
+      "rate": 100,
+      "eligible": [
+        1275,
+        1135
+      ],
+      "received_before_repeat": [
+        1275,
+        1135
+      ],
+      "median_lead_ms": [
+        259.314,
+        259.374
+      ]
+    },
+    {
+      "job": 151011625718,
+      "arch": "x86_64",
+      "rate": 400,
+      "eligible": [
+        12036,
+        12068
+      ],
+      "received_before_repeat": [
+        12036,
+        12068
+      ],
+      "median_lead_ms": [
+        485.771,
+        493.058
+      ]
+    },
+    {
+      "job": 151011625729,
+      "arch": "aarch64",
+      "rate": 400,
+      "eligible": [
+        11981,
+        12067
+      ],
+      "received_before_repeat": [
+        11981,
+        12067
+      ],
+      "median_lead_ms": [
+        491.699,
+        493.36
+      ]
+    }
+  ],
+  "rack": [
+    {
+      "job": 151011625780,
+      "mode": "normal",
+      "arch": "x86_64",
+      "direction": "down",
+      "loss": 0,
+      "B_mbps": [
+        232.429497,
+        233.889648
+      ],
+      "C_mbps": [
+        277.926047,
+        280.728141
+      ],
+      "B_cpu": [
+        50.256788,
+        51.005399
+      ],
+      "C_cpu": [
+        46.908253,
+        47.362546
+      ],
+      "B_gap": [
+        0.428733,
+        0.417746
+      ],
+      "C_gap": [
+        0.399736,
+        0.395321
+      ]
+    },
+    {
+      "job": 151011625498,
+      "mode": "fixed",
+      "arch": "aarch64",
+      "direction": "down",
+      "loss": 5,
+      "B_mbps": [
+        249.106917,
+        252.588408
+      ],
+      "C_mbps": [
+        250.802689,
+        272.130818
+      ],
+      "B_cpu": [
+        70.395202,
+        70.064265
+      ],
+      "C_cpu": [
+        68.519359,
+        68.162316
+      ],
+      "B_gap": [
+        0.758635,
+        0.524327
+      ],
+      "C_gap": [
+        0.836015,
+        0.524235
+      ]
+    },
+    {
+      "job": 151011625731,
+      "mode": "normal",
+      "arch": "x86_64",
+      "direction": "up",
+      "loss": 5,
+      "B_mbps": [
+        171.757309,
+        19.933383
+      ],
+      "C_mbps": [
+        128.138242,
+        72.97432
+      ],
+      "B_cpu": [
+        60.201764,
+        60.824558
+      ],
+      "C_cpu": [
+        56.435564,
+        53.200599
+      ],
+      "B_gap": [
+        1.621431,
+        1.736325
+      ],
+      "C_gap": [
+        1.462226,
+        2.564977
+      ],
+      "decision": "unstable within runner; no promotion from mean"
+    }
+  ],
+  "recovery": [
+    {
+      "job": 151011625677,
+      "arch": "aarch64",
+      "direction": "down",
+      "loss": 20,
+      "off_mbps": [
+        267.492566,
+        281.86208
+      ],
+      "on_mbps": [
+        256.769186,
+        275.835296
+      ],
+      "off_cpu": [
+        62.264233,
+        62.707826
+      ],
+      "on_cpu": [
+        63.042631,
+        62.50205
+      ],
+      "off_gap": [
+        0.832416,
+        0.732745
+      ],
+      "on_gap": [
+        0.879261,
+        0.643413
+      ],
+      "on_armed": [
+        1,
+        1
+      ],
+      "on_due": [
+        0,
+        0
+      ],
+      "on_sent": [
+        0,
+        0
+      ]
+    },
+    {
+      "job": 151011625749,
+      "arch": "x86_64",
+      "direction": "up",
+      "loss": 20,
+      "off_mbps": [
+        137.671813,
+        144.058469
+      ],
+      "on_mbps": [
+        144.694334,
+        141.527131
+      ],
+      "off_cpu": [
+        112.661535,
+        113.820852
+      ],
+      "on_cpu": [
+        114.075035,
+        114.605926
+      ],
+      "off_gap": [
+        1.022376,
+        0.967822
+      ],
+      "on_gap": [
+        1.021134,
+        0.94784
+      ],
+      "on_armed": [
+        2,
+        2
+      ],
+      "on_due": [
+        0,
+        0
+      ],
+      "on_sent": [
+        0,
+        0
+      ]
+    }
+  ],
+  "historical_recovery": {
+    "run": 48990368821,
+    "source": "6861154f7828c231770a7ab7cf6648ced87e5933",
+    "GE20_up": {
+      "off_on_max_gap_s": [
+        18.747739,
+        9.746234
+      ],
+      "zero_seconds": [
+        48,
+        27
+      ],
+      "mbps": [
+        203.2827,
+        204.6419
+      ],
+      "cpu": [
+        68.0732,
+        68.2379
+      ]
+    },
+    "GE20_down": {
+      "off_on_max_gap_s": [
+        9.123373,
+        2.141252
+      ],
+      "zero_seconds": [
+        35,
+        16
+      ],
+      "mbps": [
+        208.8266,
+        207.6041
+      ],
+      "cpu": [
+        61.8765,
+        62.9979
+      ]
+    },
+    "decision": "all six down pairs improved max gap; up mixed; validate tail benefit separately from throughput; default OFF unchanged"
+  },
+  "governance": {
+    "run": 49092386398,
+    "status": "FAIL_CARD_SIZE_16K",
+    "maintenance": 49092386272,
+    "status_maintenance": "FAIL"
+  }
+}

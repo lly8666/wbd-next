@@ -1,0 +1,83 @@
+name: M0 H2831 ACK causality and long Recovery
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2831-parallel.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2831-parallel]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, track: trace, mode: normal, protocol: udp, direction: up, loss: '0', rate: '400', order: ABBA, replica: 1}
+          - {arch: aarch64, track: trace, mode: normal, protocol: udp, direction: up, loss: '0', rate: '400', order: BAAB, replica: 1}
+          - {arch: x86_64, track: recovery, mode: fixed, protocol: tcp, direction: up, loss: '20', rate: '400', order: ABBA, replica: 1}
+          - {arch: x86_64, track: recovery, mode: fixed, protocol: tcp, direction: up, loss: '20', rate: '400', order: BAAB, replica: 2}
+          - {arch: x86_64, track: recovery, mode: fixed, protocol: tcp, direction: down, loss: '20', rate: '400', order: ABBA, replica: 1}
+          - {arch: x86_64, track: recovery, mode: fixed, protocol: tcp, direction: down, loss: '20', rate: '400', order: BAAB, replica: 2}
+          - {arch: aarch64, track: recovery, mode: fixed, protocol: tcp, direction: up, loss: '20', rate: '400', order: BAAB, replica: 1}
+          - {arch: aarch64, track: recovery, mode: fixed, protocol: tcp, direction: down, loss: '20', rate: '400', order: ABBA, replica: 1}
+          - {arch: x86_64, track: rack, mode: fixed, protocol: tcp, direction: up, loss: '5', rate: '400', order: ABBA, replica: 1}
+          - {arch: aarch64, track: rack, mode: fixed, protocol: tcp, direction: down, loss: '5', rate: '400', order: BAAB, replica: 1}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 55
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_B: 95fbe8ce88a0a0636ba78e2bd717553c1917d3a5
+      SOURCE_C: c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb
+      ID_B: ${{ matrix.arch == 'aarch64' && '16666347226' || '16665573124' }}
+      ID_C: ${{ matrix.arch == 'aarch64' && '16666600071' || '16666450701' }}
+      DIGEST_B: ${{ matrix.arch == 'aarch64' && '8f5fd36db9536bbccd65aff830d97d2b5c3e1553db48683b3f909aecb1d37206' || 'd751a7b022aba6607e59e96be12ae605885687ac2a5d5ed709a1903df0afcb20' }}
+      DIGEST_C: ${{ matrix.arch == 'aarch64' && '45a554a48a99410ef40cd6137f09b1024840250c465f6e9cfe804928e9f96100' || '8f66d2919fea800c51783626dfe36c57a0e518703a80117426fce5b9baa9506b' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Reuse verified H2829 native builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dual-tcp-out
+          for variant in C B; do
+            if test "$variant" = B && test "${{ matrix.track }}" != rack; then continue; fi
+            idvar=ID_$variant; digestvar=DIGEST_$variant; sourcevar=SOURCE_$variant
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${!idvar}/zip" > "frozen-$variant.zip"
+            printf '%s  %s\n' "${!digestvar}" "frozen-$variant.zip" | sha256sum -c -
+            mkdir -p "frozen-$variant" "product-$variant"
+            unzip -q "frozen-$variant.zip" -d "frozen-$variant"
+            tar -xf "frozen-$variant/bundle.tar" -C "product-$variant"
+            (cd "product-$variant" && sha256sum -c SHA256SUMS)
+            python3 -c 'import json,sys,platform; m=json.load(open(sys.argv[1])); assert m["source_sha"]==sys.argv[2] and m["architecture"]==platform.machine()' "product-$variant/manifest.json" "${!sourcevar}"
+          done
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 -m py_compile tools/m0_h2831_tcp300.py tools/m0_h2831_ack_ledger.py tools/m0_h2831_ack_fixture.py
+          if test "${{ matrix.track }}" = trace; then
+            python3 tools/m0_h2827_native_jitter_fixture.py
+            python3 tools/m0_h2830_fixture.py
+            python3 tools/m0_h2831_ack_fixture.py
+          fi
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod tcpdump
+      - name: Matched business and diagnostic receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          track="${{ matrix.track }}"
+          if test "$track" = trace; then
+            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$SOURCE_C" DUAL_PLATFORM_BUNDLE="$PWD/product-C" H2830_CAPTURE=1 DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_MATRIX_FINAL_NATIVE=udp DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=normal DUAL_MATRIX_DIRECTION=up DUAL_MATRIX_LOSS=0 WBD_UDP_RATE_MBPS=400 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+            python3 -c 'import json; r=json.load(open("dual-tcp-out/summary.json"))["rows"]; assert len(r)==4 and all(x["status"]=="MEASURED_UDP_ACCOUNTED" and all(v["drops"]==0 for v in x["netem_delta"].values()) for x in r); print("WBD_H2831_ACK",json.dumps([{k:x.get(k) for k in ("arm","jitter_arm","outer_arrival_ledger","ack_ledger","udp_up","business_mbps")} for x in r]))'
+          else
+            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" SOURCE_B="$SOURCE_B" SOURCE_C="$SOURCE_C" H2831_TRACK="$track" H2831_DIRECTION="${{ matrix.direction }}" H2831_LOSS="${{ matrix.loss }}" RECOVERY_ORDER="${{ matrix.order }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" python3 -u tools/m0_h2831_tcp300.py
+          fi
+      - name: Preserve owned diagnostic evidence
+        if: always()
+        run: |
+          sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+          sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2831-${{ matrix.arch }}-${{ matrix.track }}-${{ matrix.direction }}-${{ matrix.loss }}-${{ matrix.replica }}
+          path: dual-tcp-out/
+          if-no-files-found: warn

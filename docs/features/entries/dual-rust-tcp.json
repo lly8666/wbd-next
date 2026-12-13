@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2829 scoped dual-ISA same-host RACK partition reuse improves GE0 forward-jitter TCP ~8% with modest clean throughput cost; retained research candidate, not promoted. Earlier W1/L4/retirement evidence retained. Recovery Probe and Head Repair default OFF; explicit lab only.",
+  "summary": "H2829/H2830 scoped RACK lookup candidate retained: jitter upload +8% both ISA, x86 Normal GE0 download +19.8%, ARM Fixed GE5 down +4.2%, x86 GE5 up unstable. Recovery Probe default OFF; historical GE20 TCP300 tail benefit, long current-source verification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -43,159 +43,18 @@
     "crates/wbd-engine/src/v4_rust_tcp/windows_direct_owner.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261207-H2780-dual-rust-tcp-CARD-HISTORY.md",
-    "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md",
-    "docs/devlog/M0/20261206-H2764-DUAL-RUST-TCP-FEATURE-CARD-HISTORY.md",
-    "docs/devlog/M0/20261206-M0-H2765-CATALOG-HISTORY.md",
-    "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md",
-    "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md",
-    "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md",
-    "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md",
-    "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md",
-    "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2782-RETIRE-KERNEL-RELAY.md",
-    "docs/evidence/M0/20261207-H2782-H2783-RETIREMENT-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2784-GAME4-OFF-UDP-IDENTITY.md",
-    "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2785-DNS-TCP-NAT-RETIREMENT.md",
-    "docs/evidence/M0/20261207-H2785-DNS-TCP-NAT-BUILD-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2786-DNS-NAT-FUNCTIONAL-QUAL.md",
-    "docs/evidence/M0/20261207-H2786-DNS-NAT-FUNCTIONAL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2787-NATIVE-DIRECTION-ABBA.md",
-    "docs/evidence/M0/20261207-H2787-NATIVE-DIRECTION-ABBA-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2788-DIRECTION-DELAY-PLACEMENT.md",
-    "docs/evidence/M0/20261207-H2789-DIRECTION-PLACEMENT-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2790-W3-FINAL-250-PAIR.md",
-    "docs/evidence/M0/20261207-H2790-W3-250-OLD-A-FAIL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2791-WINDOWS-UPLINK-SENDER-DISCRIMINATION.md",
-    "docs/evidence/M0/20261207-H2791-UDP-UP-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2792-ARCHITECTURE-DIRECTION-DISCRIMINATION.md",
-    "docs/evidence/M0/20261207-H2792-UDP-DIRECTION-INCOMPLETE.json",
-    "docs/devlog/M0/20261207-M0-H2793-UDP-PACER-AND-NATIVE-PARALLEL.md",
-    "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md",
-    "docs/evidence/M0/20261207-H2793-UDP-DIRECTION-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2795-WINDOWS-OWNER-BUILD-RECEIPT.md",
-    "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json",
+    "docs/devlog/M0/20261213-H2831-FEATURE-CARD-ARCHIVE.md",
     "docs/devlog/M0/20261207-M0-H2796-W1-SAME-BINARY-QUALIFICATION.md",
     "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
     "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2798-WINDOWS-DIRECT-READY-AND-RX-INTERLEAVE.md",
     "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2830-OUTER-REORDER-RECOVERY.md"
+    "docs/devlog/M0/20261213-M0-H2830-OUTER-REORDER-RECOVERY.md",
+    "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md"
   ],
   "verification": [
-    {
-      "platform": "Linux native x86_64/ARM64",
-      "scope": "H2755 post-retirement build failed in Go test compilation: stale cfg.dualRustTCP references; native business NOT_RUN.",
-      "status": "FAIL",
-      "source_sha": "47ec85a4ca6f77bba5412a8fae9bd16d708a5ad3",
-      "evidence": "docs/evidence/M0/20261206-H2755-RETIRE-SPLICE-BUILD-RESULT.json"
-    },
-    {
-      "platform": "Linux native x86_64/ARM64",
-      "scope": "H2756 exact builds and core step PASS; raw Normal bidirectional TCP/UDP/eight concurrent and bilateral Stop on both ISA, no old symbols/CLI. Overall FAIL because fixture expects absent research snapshots; ARM Fixed NOT_RUN.",
-      "status": "FAIL",
-      "source_sha": "b1e1a43f8500c023b3d325986b73d4a4f0b705a5",
-      "evidence": "docs/evidence/M0/20261206-H2756-RETIRE-SPLICE-NATIVE-RESULT.json"
-    },
-    {
-      "platform": "Linux native x86_64/ARM64",
-      "scope": "H2757 both native build/core and Normal exact TCP/UDP/Stop PASS; ARM Fixed Maximum GE5 400ms exact 5.54GB, 381.95Mbps. Scoped retirement complete; no performance comparison.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "cc4e5d0b9753349a004afb92dfeefc06fbde8f41",
-      "evidence": "docs/evidence/M0/20261206-H2757-RETIRE-SPLICE-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + frozen H2757 Linux",
-      "scope": "H2762 433 test executions, release build PASS; H2763 Normal DNS/lifecycle and mixed exact TCP/UDP/Stop PASS, original postcheck path failure independently adjudicated.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
-      "evidence": "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"
-    },
-    {
-      "platform": "Windows Game4 Fixed + frozen H2757 Linux",
-      "scope": "H2763 actual 180s mixed TCP exact (Direct 125.00, Tunnel 107.57Mbps), DNS and Stop PASS; Tunnel UDP missing438/112490; overall incomplete. No matched regression or performance claim.",
-      "status": "FAIL",
-      "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
-      "evidence": "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux x86_64 WSL2",
-      "scope": "H2777 Game2 OFF/Fixed and Game4 OFF 180s real mixed exact UDP/TCP/DNS/rotation/Stop; each server RAW effective2MiB. All CPU gates skipped, no perf/physical claim.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
-      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux x86_64 WSL2",
-      "scope": "H2777 Game4 Fixed five exact upstream missing before Linux TUN; all origin returns received, crossed TCP and Stop pass, original job FAIL. No exact missing cause.",
-      "status": "FAIL",
-      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
-      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux x86_64 WSL2",
-      "scope": "H2778 Game4 Fixed 180s all112490 UDP exact, Wintun/offer/published/TUN/app identities, TCP hashes and Stop. Prior gap not reproduced; diagnostic source, no perf/physical claim.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
-      "evidence": "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux x86_64 WSL2",
-      "scope": "H2778 Fixed/Auto 6/10 downstream UDP missing after complete TUN; TCP exact and Stop. Original overall FAIL.",
-      "status": "FAIL",
-      "source_sha": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
-      "evidence": "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux WSL2 x86_64",
-      "scope": "H2779 same-host Fixed AB/Auto BA cold capacity both exact180s, EAGAIN0 vs237/185; defaults incomplete. No performance/physical qualification.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
-      "evidence": "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux WSL2 x86_64",
-      "scope": "H2780 final Fixed/Auto each112491 UDP exact, TCP crossed SHA/EOF, DNS10/echo14, real rotation/Stop, actual cold2MiB14/14 no server adaptation; dual ISA build PASS. CPU gates skipped; no physical/performance claim.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
-      "evidence": "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json"
-    },
-    {
-      "platform": "Linux native x86_64/ARM64",
-      "scope": "H2781 frozen H2780 seven modes per ISA, 13/14 job success; x86 Game4 OFF exact TCP/Stop, 5 upstream and 1 downstream UDP missing, strict zero-loss gate FAIL. Failure artifact independently audited; other success artifacts not independently re-audited.",
-      "status": "FAIL",
-      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
-      "evidence": "docs/evidence/M0/20261207-H2781-FINAL-NATIVE-RESULT.json"
-    },
-    {
-      "platform": "Windows native",
-      "scope": "H2782 original Go client, native platform readiness and Rust test selections, ISA-L release DLL PASS. H2783 833 governance maintenance tests pass on tests-only follow-up. No real business claim.",
-      "status": "BUILD_PASS",
-      "source_sha": "bcf199cec6784e007d7a6634f2e40df5474ba258",
-      "evidence": "docs/evidence/M0/20261207-H2782-H2783-RETIREMENT-RESULT.json"
-    },
-    {
-      "platform": "Linux native x86_64",
-      "scope": "H2784 original H2780 frozen 180s Game4 OFF exact112497 UDP, all 3 pcap sets independently audited, TCP crossed hash/EOF, 5 rotations and Stop. H2781 loss not reproduced; not a fix or physical claim.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
-      "evidence": "docs/evidence/M0/20261207-H2784-GAME4-OFF-UDP-IDENTITY-RESULT.json"
-    },
-    {
-      "platform": "Windows native",
-      "scope": "H2785 DNS NAT3/3, DNS actor5/5, Rust TCP394/394 and release Go/ISA-L DLL build; ZIP and actual binary identities checked. No live DNS claim.",
-      "status": "BUILD_PASS",
-      "source_sha": "195ad737199456f8f5a660c3fb1706873e8123a2",
-      "evidence": "docs/evidence/M0/20261207-H2785-DNS-TCP-NAT-BUILD-RESULT.json"
-    },
     {
       "platform": "Windows WinXDP + Linux WSL2 x86_64",
       "scope": "H2786 exact H2785/H2780 frozen product: 10/10 DNS original byte answers, 14/14 real IP echoes, lifecycle reset/abort/same socket 75 exchanges, 2 rotations, route cleanup and bilateral Stop. Old NAT inactive. Both ZIPs audited. No performance/physical claim.",
@@ -230,15 +89,17 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
       "evidence": "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json"
+    },
+    {
+      "platform": "Linux native x86_64/aarch64",
+      "scope": "H2830 12 exact RACK paired TCP arms; GE0 down +19.8%, GE5 Fixed ARM down +4.2%, x86 GE5 up high variance; no Windows/default promotion.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+      "evidence": "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json"
     }
   ],
   "limitations": [
-    "Earlier exact history retained in docs/devlog/M0/20261207-H2780-dual-rust-tcp-CARD-HISTORY.md",
-    "H2733 business NOT_RUN; H2734 test-scope/timing corrections only pending. Historical tagged RAW tests not qualified. No global default or physical promotion.",
-    "H2735 matched partial evidence 120s interval candidate NOT_RUN; no default/physical/Windows dynamic promotion.",
-    "H2736 Windows same-source P0/P2 original native carrier candidate NOT_RUN; NPF and physical qualification separate; defaults and Game unchanged.",
-    "Older exact verification and limitations archived at docs/devlog/M0/20261205-H2737-FEATURE-CARD-HISTORY.md",
-    "P2 retained by user; H2740 saturated P2-only comparison NOT_RUN. Physical, NPF, Game, rotation, long-cycle Auto and product default remain separate.",
+    "Earlier complete card, all references, limitations and verification retained at docs/devlog/M0/20261213-H2831-FEATURE-CARD-ARCHIVE.md.",
     "H2750 Windows existing ready FIFO same-flow DATA relay-read grouping candidate, exact product source 068970293b66ef15686c367270d42ecd3b5bc01c, native run47619173231 pending. No wire/default changes; initial Fixed P2 clean/GE5 download and clean upload only; Normal OFF, Game, NPF, physical and wider qualification remain NOT_RUN for this change.",
     "H2755 removes old Linux business splice implementation and CLI, no public false selection. Existing lower-level non-product test/handoff branches and historical frozen fixture code not represented as retired product. No whole-package or physical promotion.",
     "H2764 exact preceding card including H2699–H2732 verification retained in docs/devlog/M0/20261206-H2764-DUAL-RUST-TCP-FEATURE-CARD-HISTORY.md; older historical failures and accepted source evidence unchanged.",
