@@ -115,7 +115,7 @@
         197784,
         241266
       ],
-      "client_jitter_samples": 5285,
+      "client_jitter_samples": 5246,
       "client_vecdeque_partition_point": 1494,
       "client_detect_loss": 402,
       "server_insert_sack": 366
@@ -151,7 +151,7 @@
         7,
         0
       ],
-      "client_jitter_samples": 5314,
+      "client_jitter_samples": 5304,
       "client_detect_loss": 1068,
       "server_insert_sack": 188
     },
