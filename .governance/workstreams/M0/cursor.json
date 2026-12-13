@@ -4,25 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2829,
-  "checkpoint_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+  "sequence": 2830,
+  "checkpoint_sha": "591ddc223a820a9a870eafc684a506c263056e50",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2829 independently isolate outer repair work and exact shared RACK lookup candidate",
-  "why_now": "H2828 independently verified five ZIPs, 20 measured/profiled. Normal UDP jitter repair ~92k/60s vs0 with no application missing, excess samples mostly kernel; x86 jitter TCP partition_point 1494/5246 client samples plus detect_loss402, ARM Fixed detect_loss1068/5304. Current and H2813 detect_loss identical. Remove computation not TCP semantics.",
+  "current_task": "H2830 outer first-arrival attribution and independent RACK/Recovery qualification",
+  "why_now": "H2829 both lines gains; explicit user preserves outer default ON and sampling/pacing/quota; investigate whether already arrived originals are repeated in GE0 jitter. Recovery Probe/Head Repair default OFF, historical H2813 lacks feature.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept H2829 outer repair same historical binary ON/OFF five runs 49089928628/49089928590/49089928568/49089928651/49089928565, actual client policy/count, matched jitter/CPU/UDP/TCP; no OFF promotion. Accept exact current parent vs new candidate dual ISA build and four clean/jitter TCP crossover run49089928668. Old triggers 49089928571/49089928507/49089928670 must be checked, no manual duplication. Evaluate combined CPU, delivery, tail, true internal/outer repair and ingress; if independent gains then joint qualification. No current Windows physical/300s evidence. Kernel sampling delta not causal attribution. If full detect_loss scan remains dominant, redesign work elimination with exact clear_sacks/unmark_lost semantics.",
+  "next_action": "Accept H2830 matrix run49092386411 eight jobs; inspect capture completeness and first RX before repeat TX, GE5 RACK and GE20 explicit Recovery OFF/ON; default ON outer, default OFF Recovery unchanged. Governance49092386398 card recovery, maintenance49092386272 old failures separate. No duplicate dispatch.",
   "unverified": true,
-  "last_tested_source": "faf16aae4ed1ec4e3ea1108a5b504efe78b6cc56",
+  "last_tested_source": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2828-JITTER-WORK-RESULT.json",
-    "docs/evidence/M0/20261213-H2827-SYSTEM-PARALLEL-RESULT.json"
+    "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json",
+    "docs/evidence/M0/20261213-H2828-JITTER-WORK-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261213-M0-H2829-ISOLATED-HOTPATHS.md",
-    "docs/devlog/M0/20261124-OUTER-REPAIR-SCOPED-CLOSEOUT.md",
-    "docs/devlog/M0/20261201-M0-H2658-SACK-INTERVAL-COST.md"
+    "docs/devlog/M0/20261213-M0-H2830-OUTER-REORDER-RECOVERY.md",
+    "docs/devlog/M0/20261213-M0-H2814-LINUX-RECOVERY-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2828 five original ZIPs exact SHA/CRC, 8 TCP exact/12 UDP accounted, 20 perf. Normal UDP fixed vs jitter400M both, actual repair0→~92k; kernel samples increase. x86 TCP partition_point hot, ARM detect_loss hot. H2829 five independent outer policy tests and four exact-source paired TCP scenes after four builds; source candidate uses local exact partition cursor, no RACK semantics change. Old automatic triggers + maintenance failed historical scope tests retained. Main untouched."
+  "partial_summary": "H2829 36 measured, RACK jitter +8% each ISA scoped retain, clean small throughput decrease; outer OFF reduces cost but not adopted. H2830 eight jobs dispatched, no product modification, card recovery. Main untouched."
 }
