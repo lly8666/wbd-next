@@ -62,7 +62,9 @@
     "docs/devlog/M0/20261213-M0-H2836-SPLIT-ADMISSION.md",
     "docs/evidence/M0/20261213-H2835-SYSTEM-DIRECTION-RESULT.json",
     "docs/evidence/M0/20261213-H2836-SPLIT-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2837-NATIVE-CAPACITY.md"
+    "docs/devlog/M0/20261213-M0-H2837-NATIVE-CAPACITY.md",
+    "docs/evidence/M0/20261213-H2837-CAPACITY-INVALID-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2839-CAPACITY-FIXTURE-CORRECTION.md"
   ],
   "verification": [
     {
@@ -123,7 +125,7 @@
     "H2829 feature-catalog omission recovered by H2830; prior failure remains. Middle Recovery Probe/Head Repair defaults OFF, not outer repair; H2813 historical product lacks new probe.",
     "H2832 Linux receiver capacity repair scoped accepted, six exact business archive audits. H2833 separate original-vs-cap system qualification and Vec-vs-BTree cost comparison; existing RACK retained, Recovery OFF.",
     "H2833 ARM Fixed GE5 mixed 400Mbps UDP starved TCP steady all four arms, exact tail not steady pass. H2834 probe-only ready4 and cap-exit service factorial, baseline unchanged.",
-    "H2836 Linux Normal/Fixed split admission paired experiment: Fixed TCP starvation removed but aggregate delivery/CPU tradeoff mixed, no universal capacity gain; default OFF. H2837 frozen product kernel placement/packet-vs-byte work attribution pending."
+    "H2836 Linux Normal/Fixed split experiment recovers TCP with mixed aggregate/CPU, default OFF. H2837 frozen capacity contrasts invalid due to fixture variable collision; H2839 exact corrected replay pending."
   ],
   "promotion": null
 }
