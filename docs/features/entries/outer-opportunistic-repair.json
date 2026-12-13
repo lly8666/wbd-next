@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "outer-opportunistic-repair",
   "name": "外层机会式重传",
-  "summary": "Outer repair policy unchanged; Linux Normal Vec2048 retained H2832/H2833. H2843 aligns Windows Normal/Fixed/Auto and common Game per-lane positive-span cap to2048, candidate unverified.",
+  "summary": "Linux Normal H2832 Vec2048 retained. H2843 aligns remaining Windows Normal and common Game cap2048 on branch; unit/native builds and Linux Game scoped functional results, Windows down performance not accepted. Policy unchanged.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -56,7 +56,9 @@
     "docs/devlog/M0/20261213-M0-H2833-SYSTEM-AND-RANGE-REPRESENTATION.md",
     "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md",
-    "docs/devlog/M0/20261213-M0-H2843-OUTER-PARITY.md"
+    "docs/devlog/M0/20261213-M0-H2843-OUTER-PARITY.md",
+    "docs/evidence/M0/20261213-H2843-OUTER-PARITY-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2845-OUTER-PARITY-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -112,7 +114,8 @@
     "H2831 49397 observed eligible repeats; 47682 SACK gaps >50ms after ingress, not auth proof. H2832 Linux-only candidate 256→2048 disjoint positive range cap; unchanged outer ON, sampling, quota, wire and nomination. Pending native.",
     "H2833 BTreeMap exact same cap/merge/SACK/abandon candidate pending; separate frozen 256→2048 system cases. Windows original cap256 unchanged.",
     "H2833 48 logged business rows, four ZIP audits. Vec2048 retains GE0 Fixed UDP improvement; BTreeMap rejected. H2834 restores Vec and probes TCP staging only, no outer policy change.",
-    "H2843 only remaining two ledgers 256→2048; initial allocation256, merge, newest four, 250ms abandonment, ON/sample/pace/byte cap/sequence unchanged. Actual native and Windows GE0 paired business pending; no inner TCP change."
+    "H2843 only remaining two ledgers 256→2048; initial allocation256, merge, newest four, 250ms abandonment, ON/sample/pace/byte cap/sequence unchanged. Actual native and Windows GE0 paired business pending; no inner TCP change.",
+    "H2843 actual 13 pairs, 7 valid/6 incomplete; Game modest/mixed, no general perf promotion. Win Normal up unchanged Linux receiver, Win Normal/Fixed down offer unqualified and sender counter absent; Game down RX census unknown; Game up actual netem drops. Next targeted Win Normal down only; no new algorithm/default change."
   ],
   "promotion": null
 }
