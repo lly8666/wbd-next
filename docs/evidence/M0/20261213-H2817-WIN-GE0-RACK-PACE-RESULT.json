@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "9856960a88a8466679de01623baa21d3c40c8824",
+  "run_ids": [
+    49055107023,
+    49055106951,
+    49055107002,
+    49055106940,
+    49055107063,
+    49055107022
+  ],
+  "job_ids": [
+    150893134998,
+    150893135011,
+    150893134957,
+    150893134914,
+    150893134973,
+    150893135183
+  ],
+  "result": "RACK_SCOPED_REJECT_PACE_CONFIG_NOT_APPLIED",
+  "artifact_verified": false,
+  "scope": "Actual job logs; RACK 12/12 MEASURED_EXACT, readback true/false, 500M both. Pace all three jobs failed actual configuration assertion, one baseline accepted; failed candidates not qualified. GE0 forward-only jitter, no Recovery.",
+  "rack": {
+    "off": {
+      "n": 6,
+      "mbps": 180.56106212397663,
+      "client_cpu_s_gib": 40.367238422728406,
+      "combined_cpu_s_gib": 80.38359751822371,
+      "rtos": 163,
+      "retrans": 1494782,
+      "retrans_bytes": 1977570823,
+      "acked": 40495174622,
+      "retx_ratio": 0.04883472763013191,
+      "rtos_per_gib": 4.319710659717842,
+      "zero_seconds": 125,
+      "gaps1": 419,
+      "max_gap_s": 2.4364039179999963
+    },
+    "on": {
+      "n": 6,
+      "mbps": 180.094368102924,
+      "client_cpu_s_gib": 43.239287479707635,
+      "combined_cpu_s_gib": 84.03709793538026,
+      "rtos": 174,
+      "retrans": 1616734,
+      "retrans_bytes": 2138922431,
+      "acked": 40332058987,
+      "retx_ratio": 0.053032810243816876,
+      "rtos_per_gib": 4.630872417809298,
+      "zero_seconds": 162,
+      "gaps1": 435,
+      "max_gap_s": 2.5597442899999123
+    },
+    "runner_mbps": [
+      [
+        142.8374606456,
+        111.4831558596
+      ],
+      [
+        157.2910345123,
+        165.1449003228
+      ],
+      [
+        241.554691214,
+        263.6550481263
+      ]
+    ]
+  },
+  "pace": {
+    "status": "INVALID_INTERVENTION",
+    "candidate_expected_Bps": 20000000,
+    "candidate_observed_Bps": 62500000,
+    "reason": "fixture assigned WBD_M0_NATIVE_PACE_MBPS before shared GE0 env.pop; source confirms later cleanup removed it",
+    "verified_partial_baseline": {
+      "runner": 4,
+      "mbps": 226.88035548070175,
+      "rtos": 4
+    }
+  },
+  "decision": "Reject RACK keep-window simple switch for this scope, not all RACK hypotheses. Correct pace fixture assignment after cleanup; test quantum 32 vs 8 separately with 500M fixed. Same frozen product, no algorithm changes. No independent ZIP replay."
+}

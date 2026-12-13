@@ -70,7 +70,7 @@ else:
     ast.parse(q);p.write_bytes(q.encode("utf-8"))
 boundary=os.environ.get("WBD_M0_WIN_GE0_BOUNDARY","")
 if boundary:
-    assert kind=="direction" and boundary in ("rack","pace")
+    assert kind=="direction" and boundary in ("rack","pace","quantum")
     rw('shape_action="shape-ge0-data" if arm=="B" else "shape-ge0-ack"',
        'shape_action="shape-ge0-data"')
     rw('jitter=(dev==("l4router0" if row["arm"]=="B" else "eth0"))',
@@ -78,8 +78,13 @@ if boundary:
     anchor='                    env["WBD_M0_MIDDLE_RECOVERY_PROBE"]="0"'
     if boundary=="rack":
         rw(anchor,anchor+'\n                    env["WBD_M0_RACK_KEEP_WINDOW"]="1" if arm=="C" else "0"')
+    elif boundary=="pace":
+        # Set after GE0's ordinary env cleanup and profile selection.
+        anchor='                    args=[str(h.BIN/"wbd-client-embedded.exe"),'
+        rw(anchor,'                    env["WBD_M0_NATIVE_PACE_MBPS"]="160" if arm=="C" else "500"\n'+anchor)
     else:
-        rw(anchor,anchor+'\n                    env["WBD_M0_NATIVE_PACE_MBPS"]="160" if arm=="C" else "500"')
+        anchor='                    args=[str(h.BIN/"wbd-client-embedded.exe"),'
+        rw(anchor,'                    env["WBD_M0_NATIVE_PACE_MBPS"]="500"\n                    env["WBD_M0_NATIVE_PACE_QUANTUM8"]="1" if arm=="C" else "0"\n'+anchor)
     anchor='                    safe["transport_last"]={}'
     rw(anchor,'''                    safe["intervention"]["boundary"]="'''+boundary+'''"
                     infos=[v for v in llog.splitlines() if "WBD_M0_TCP_INFO " in v and "leg=client-middle " in v]
@@ -88,11 +93,13 @@ if boundary:
                         last=infos[-1]
                         m=head_re.search(r"rack_keep_reo_window=(true|false)",last)
                         n=head_re.search(r"native_pace_ceiling_bytes_s=(\\d+)",last)
-                        safe["client_tcp_config"]={"rack_keep":m[1] if m else None,"pace_ceiling_Bps":int(n[1]) if n else None}
+                        q=head_re.search(r"pace_quantum_mss=(\\d+)",last)
+                        safe["client_tcp_config"]={"rack_keep":m[1] if m else None,"pace_ceiling_Bps":int(n[1]) if n else None,"pace_quantum_mss":int(q[1]) if q else None}
                     if safe["verified"]:
                         applied=safe["client_tcp_config"] or {}
                         if "'''+boundary+'''"=="rack":assert applied.get("rack_keep")==("true" if arm=="C" else "false"),applied
-                        else:assert applied.get("pace_ceiling_Bps")== (20000000 if arm=="C" else 62500000),applied
+                        elif "'''+boundary+'''"=="pace":assert applied.get("pace_ceiling_Bps")== (20000000 if arm=="C" else 62500000),applied
+                        else:assert applied.get("pace_ceiling_Bps")==62500000 and applied.get("pace_quantum_mss")== (8 if arm=="C" else 32),applied
 '''+anchor)
 ast.parse(s);w.write_bytes(s.encode("utf-8"))
 print("WBD_H2816_GE0_DISCRIMINATE_FIXTURE",kind,boundary)

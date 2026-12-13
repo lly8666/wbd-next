@@ -1,0 +1,15 @@
+name: M0 H2818 GE0 UP pace R2
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2818-ge0-pace-r2.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2818-ge0]') }}
+    uses: ./.github/workflows/qa-m0-recovery-clean.yml
+    with:
+      matched_replica: 4
+      force_up: true
+      discriminate: direction
+      boundary: pace
