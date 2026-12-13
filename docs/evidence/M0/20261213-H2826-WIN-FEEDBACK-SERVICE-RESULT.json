@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "252f31090001629df79ed361196f468a8cff0cf5",
+  "run_ids": [
+    49078149333,
+    49078149315,
+    49078149364,
+    49078149302,
+    49078149345,
+    49078149372
+  ],
+  "result": "PASS_SCOPED_MIXED_RETAIN_W1Q_REFERENCE",
+  "artifact_verified": false,
+  "scope": "24 log-derived exact business/path/owner arms, 90s forward jitter, Windows W1Q extra RX exercised vs W1, matched binaries; no independent ZIP replay",
+  "paired": [
+    {
+      "run": 49078149333,
+      "mode": "fixed",
+      "cpu_model": "9V74",
+      "n_per_arm": 2,
+      "steady_mbps": {
+        "w1q": 219.348164,
+        "w1": 216.29455317333333
+      },
+      "combined_product_cpu_s_per_gib": {
+        "w1q": 71.61420717483897,
+        "w1": 75.20786279147747
+      },
+      "windows_ingress_full": {
+        "w1q": 0,
+        "w1": 582
+      },
+      "windows_xdp_received": {
+        "w1q": 3905316,
+        "w1": 3757600
+      },
+      "server_ingress_full": {
+        "w1q": 20959,
+        "w1": 43881
+      },
+      "windows_xdp_dropped": 0,
+      "all_four_exact_path_owner": true
+    },
+    {
+      "run": 49078149315,
+      "mode": "fixed",
+      "cpu_model": "8573C",
+      "n_per_arm": 2,
+      "steady_mbps": {
+        "w1q": 174.79498021333336,
+        "w1": 188.89642725333334
+      },
+      "combined_product_cpu_s_per_gib": {
+        "w1q": 90.11338043360598,
+        "w1": 86.77293138102121
+      },
+      "windows_ingress_full": {
+        "w1q": 17576,
+        "w1": 2936
+      },
+      "windows_xdp_received": {
+        "w1q": 2911478,
+        "w1": 3116773
+      },
+      "server_ingress_full": {
+        "w1q": 119450,
+        "w1": 95812
+      },
+      "windows_xdp_dropped": 0,
+      "all_four_exact_path_owner": true
+    },
+    {
+      "run": 49078149364,
+      "mode": "fixed",
+      "cpu_model": "7763",
+      "n_per_arm": 2,
+      "steady_mbps": {
+        "w1q": 144.00886495999998,
+        "w1": 175.5120528
+      },
+      "combined_product_cpu_s_per_gib": {
+        "w1q": 101.3837619039094,
+        "w1": 96.47533113673026
+      },
+      "windows_ingress_full": {
+        "w1q": 15727,
+        "w1": 3307
+      },
+      "windows_xdp_received": {
+        "w1q": 2467260,
+        "w1": 2957552
+      },
+      "server_ingress_full": {
+        "w1q": 93467,
+        "w1": 102761
+      },
+      "windows_xdp_dropped": 0,
+      "all_four_exact_path_owner": true
+    },
+    {
+      "run": 49078149302,
+      "mode": "normal",
+      "cpu_model": "9V45",
+      "n_per_arm": 2,
+      "steady_mbps": {
+        "w1q": 252.72086538666665,
+        "w1": 272.23276496
+      },
+      "combined_product_cpu_s_per_gib": {
+        "w1q": 52.50108784785722,
+        "w1": 51.54713206936032
+      },
+      "windows_ingress_full": {
+        "w1q": 452950,
+        "w1": 656
+      },
+      "windows_xdp_received": {
+        "w1q": 2162382,
+        "w1": 2299966
+      },
+      "server_ingress_full": {
+        "w1q": 12156,
+        "w1": 1962
+      },
+      "windows_xdp_dropped": 0,
+      "all_four_exact_path_owner": true
+    },
+    {
+      "run": 49078149345,
+      "mode": "normal",
+      "cpu_model": "7763",
+      "n_per_arm": 2,
+      "steady_mbps": {
+        "w1q": 171.24538576,
+        "w1": 149.80264144
+      },
+      "combined_product_cpu_s_per_gib": {
+        "w1q": 80.27195473577864,
+        "w1": 89.72501713109068
+      },
+      "windows_ingress_full": {
+        "w1q": 297736,
+        "w1": 52017
+      },
+      "windows_xdp_received": {
+        "w1q": 1494747,
+        "w1": 1271377
+      },
+      "server_ingress_full": {
+        "w1q": 51460,
+        "w1": 76627
+      },
+      "windows_xdp_dropped": 0,
+      "all_four_exact_path_owner": true
+    },
+    {
+      "run": 49078149372,
+      "mode": "normal",
+      "cpu_model": "7763",
+      "n_per_arm": 2,
+      "steady_mbps": {
+        "w1q": 195.36131562666668,
+        "w1": 147.24674954666668
+      },
+      "combined_product_cpu_s_per_gib": {
+        "w1q": 74.570002698829,
+        "w1": 90.9778361129201
+      },
+      "windows_ingress_full": {
+        "w1q": 285080,
+        "w1": 70844
+      },
+      "windows_xdp_received": {
+        "w1q": 1669560,
+        "w1": 1277085
+      },
+      "server_ingress_full": {
+        "w1q": 22525,
+        "w1": 88418
+      },
+      "windows_xdp_dropped": 0,
+      "all_four_exact_path_owner": true
+    }
+  ],
+  "decision": "Fixed W1 mixed-positive, Normal mixed-negative; ingress full sharply falls without uniform goodput/CPU gain. Do not select W1 or enlarge queue on count alone."
+}

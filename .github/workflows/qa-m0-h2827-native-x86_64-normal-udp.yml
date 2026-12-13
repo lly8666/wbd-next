@@ -1,0 +1,14 @@
+name: M0 H2827 native x86_64 normal udp jitter
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2827-native-x86_64-normal-udp.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2827-system]') }}
+    uses: ./.github/workflows/qa-m0-h2827-native-jitter-pair.yml
+    with:
+      arch: x86_64
+      mode: normal
+      protocol: udp
