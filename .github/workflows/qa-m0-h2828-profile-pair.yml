@@ -1,0 +1,67 @@
+name: M0 H2828 jitter work attribution
+on:
+  workflow_call:
+    inputs:
+      arch:
+        required: true
+        type: string
+      mode:
+        required: true
+        type: string
+      protocol:
+        required: true
+        type: string
+permissions: {contents: read, actions: read}
+jobs:
+  pair:
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PRODUCT_SOURCE: dbac3587406dab85eb9d555ed943fcdc9203998a
+      PRODUCT_RUN: '47842200552'
+      PRODUCT_JOB: ${{ inputs.arch == 'aarch64' && '146708495174' || '146708495559' }}
+      PRODUCT_ARTIFACT: ${{ inputs.arch == 'aarch64' && '16070332269' || '16069679814' }}
+      PRODUCT_DIGEST: ${{ inputs.arch == 'aarch64' && '6720650abad5e538ce75c8873a7039482121e840b520363b3a15354e7ae2e9cf' || 'ee7e0c50e0337d4e6a31a1a4ea6f870a71afd8c294b8443036952f94bc313aa4' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Reuse exact dual-ISA H2813 product and prepare fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ inputs.arch }}"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$PRODUCT_JOB" --jq '.head_sha+" "+.conclusion')" = "$PRODUCT_SOURCE success"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PRODUCT_ARTIFACT/zip" > frozen.zip
+          printf '%s  %s\n' "$PRODUCT_DIGEST" frozen.zip | sha256sum -c -
+          mkdir -p arch-product dual-tcp-out
+          unzip -q frozen.zip -d frozen
+          tar -xf frozen/bundle.tar -C arch-product
+          (cd arch-product && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; m=json.load(open("arch-product/manifest.json")); assert m["source_sha"]==os.environ["PRODUCT_SOURCE"] and m["architecture"]==platform.machine()'
+          cp arch-product/{manifest.json,SHA256SUMS} dual-tcp-out/
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 tools/m0_h2827_native_jitter_fixture.py
+          python3 tools/m0_h2828_jitter_work_fixture.py
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          find_perf() { find /usr/lib -maxdepth 3 -type f -path '/usr/lib/linux-tools-*/perf' -executable | sort -V | tail -1; }
+          perf="$(find_perf)"
+          if test -z "$perf"; then sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linux-tools-generic || true; perf="$(find_perf)"; fi
+          if test -x "$perf" && sudo "$perf" stat -e cpu-clock -- true >dual-tcp-out/perf-preflight.txt 2>&1 && ! grep -Eq '<not (supported|counted)>' dual-tcp-out/perf-preflight.txt; then echo "H2828_PERF=$perf" >> "$GITHUB_ENV"; else echo 'H2828_PERF=' >> "$GITHUB_ENV"; echo 'Profiler unavailable; boundary receipts only' >>dual-tcp-out/perf-preflight.txt; fi
+      - name: Fixed delay versus forward jitter, same product and native host
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" CANDIDATE_SOURCE="$PRODUCT_SOURCE" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_PLATFORM_BUNDLE="$PWD/arch-product" DUAL_MATRIX_PERF_BIN="${H2828_PERF:-}" DUAL_MATRIX_FINAL_NATIVE="${{ inputs.protocol }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ inputs.mode }}" DUAL_MATRIX_DIRECTION=up DUAL_MATRIX_LOSS=0 WBD_UDP_RATE_MBPS=400 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json; s=json.load(open("dual-tcp-out/summary.json")); r=s["rows"]; assert len(r)==4 and sorted(x["jitter_arm"] for x in r)==["fixed","fixed","forward20ms","forward20ms"]; print("WBD_H2828_NATIVE_PROFILE",json.dumps([{k:x.get(k) for k in ("arm","status","jitter_arm","netem_delta","product_cpu_s","business_mbps","udp_up","cpu_s_per_business_gib","profile_record_rc","profile_report_rc","profile_pids","thread_cpu_before","thread_cpu_after")} for x in r]))'
+      - name: Preserve existing fixture evidence
+        if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2828-profile-${{ inputs.arch }}-${{ inputs.mode }}-${{ inputs.protocol }}", path: dual-tcp-out/, if-no-files-found: warn, retention-days: 30}

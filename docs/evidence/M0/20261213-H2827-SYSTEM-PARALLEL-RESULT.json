@@ -1,0 +1,1945 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "862284fde96fb8162359b53d2bebf1644750d9d6",
+  "product_source": "dbac3587406dab85eb9d555ed943fcdc9203998a",
+  "run_ids": [
+    49082849108,
+    49082849150,
+    49082849197,
+    49082849121,
+    49082849132,
+    49082849211,
+    49082849117,
+    49082849010,
+    49082849100,
+    49082849034,
+    49082849153,
+    49082849160,
+    49082849068,
+    49082849096,
+    49082849142,
+    49082849145,
+    49082849171,
+    49082849229,
+    49082849189,
+    49082849048
+  ],
+  "result": "PARTIAL_32_NATIVE_MEASURED_12_WINDOWS_NOT_RUN",
+  "artifact_verified": false,
+  "scope": "Native 16 exact TCP and 16 accounted UDP, H2813 historical product, 60s 400ms base RTT, forward20ms normal distribution 50% correlation vs constant, both endpoints COPY; exact qdisc no injected or observed qdisc loss; no inference of no local loss. Original logs parsed, artifact IDs/digests listed, no independent ZIP readback. Windows pre-business artifact fetch failure all12, representative run49082849142 step5; no rerun. Governance source pass maintenance fail.",
+  "native": [
+    {
+      "run_id": 49082849108,
+      "job_id": 150981555548,
+      "artifact": [
+        {
+          "id": 16663595414,
+          "digest": "sha256:bb5a9933c584ba274668b072592cc636e3c1edb46d86643834673ea3393a0be0",
+          "expired": false,
+          "name": "h2827-native-aarch64-fixed-udp"
+        }
+      ],
+      "architecture": "aarch64",
+      "mode": "fixed",
+      "workload": "udp",
+      "rows": [
+        {
+          "arm": "C",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.9996056870554,
+          "cpu_s_per_business_gib": 30.10772074496,
+          "product_cpu_s": {
+            "client": 49.48,
+            "server": 34.64
+          },
+          "outer_tx_mbps": 948.5115246192476,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.9996056870554,
+            "delivered_mbps": 399.9996056870554,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 5585553,
+            "server": 8
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 539440,
+              "packets": 5995,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 7502401580,
+              "packets": 5661320,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.9998652667121,
+          "cpu_s_per_business_gib": 20.268666497706665,
+          "product_cpu_s": {
+            "client": 30.93,
+            "server": 25.7
+          },
+          "outer_tx_mbps": 943.1578726536212,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.9998652667121,
+            "delivered_mbps": 399.9998652667121,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 5625009,
+            "server": 7
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 321116,
+              "packets": 5939,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 7454376528,
+              "packets": 5625019,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.99961821369766,
+          "cpu_s_per_business_gib": 20.268666497706665,
+          "product_cpu_s": {
+            "client": 31,
+            "server": 25.63
+          },
+          "outer_tx_mbps": 943.1082848545444,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.99961821369766,
+            "delivered_mbps": 399.99961821369766,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 5625011,
+            "server": 8
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 321338,
+              "packets": 5943,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 7454376976,
+              "packets": 5625022,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.7023462383361,
+          "cpu_s_per_business_gib": 29.95460517627367,
+          "product_cpu_s": {
+            "client": 49.11,
+            "server": 34.52
+          },
+          "outer_tx_mbps": 949.5381918272601,
+          "udp": {
+            "sent": 2500000,
+            "received": 2498142,
+            "missing": 1858,
+            "loss_pct": 0.07432,
+            "offer_mbps": 399.9996259603499,
+            "delivered_mbps": 399.7023462383361,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 5589622,
+            "server": 9
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 539053,
+              "packets": 5989,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 7510325953,
+              "packets": 5667281,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2498142 unrouted=0 backpressure=4470 reader_joined=1 queue_full_drops=1858 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "run_id": 49082849150,
+      "job_id": 150981555760,
+      "artifact": [
+        {
+          "id": 16662887847,
+          "digest": "sha256:80c0b4849b2366464d2a111fe1e44d856fb2f761ebe0d1cc9b977b1dcbe646b0",
+          "expired": false,
+          "name": "h2827-native-aarch64-normal-udp"
+        }
+      ],
+      "architecture": "aarch64",
+      "mode": "normal",
+      "workload": "udp",
+      "rows": [
+        {
+          "arm": "C",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.9997533534854,
+          "cpu_s_per_business_gib": 25.78412033365333,
+          "product_cpu_s": {
+            "client": 39.32,
+            "server": 32.72
+          },
+          "outer_tx_mbps": 430.22939117998527,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.9997533534854,
+            "delivered_mbps": 399.9997533534854,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 2500008,
+            "server": 8
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 537692,
+              "packets": 5977,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3404058111,
+              "packets": 2592604,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.9996120070431,
+          "cpu_s_per_business_gib": 16.65373569024,
+          "product_cpu_s": {
+            "client": 25.34,
+            "server": 21.19
+          },
+          "outer_tx_mbps": 415.2125447127595,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.9996120070431,
+            "delivered_mbps": 399.9996120070431,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 2500010,
+            "server": 9
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 318931,
+              "packets": 5897,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3282501898,
+              "packets": 2500023,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.9996029137275,
+          "cpu_s_per_business_gib": 16.668052247893332,
+          "product_cpu_s": {
+            "client": 25.06,
+            "server": 21.51
+          },
+          "outer_tx_mbps": 415.2028151794714,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.9996029137275,
+            "delivered_mbps": 399.9996029137275,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 2500008,
+            "server": 8
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 319105,
+              "packets": 5900,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3282501364,
+              "packets": 2500018,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.9996074403851,
+          "cpu_s_per_business_gib": 25.24367028224,
+          "product_cpu_s": {
+            "client": 38.11,
+            "server": 32.42
+          },
+          "outer_tx_mbps": 430.2896324191639,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.9996074403851,
+            "delivered_mbps": 399.9996074403851,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 2500011,
+            "server": 7
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 536732,
+              "packets": 5966,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3404068549,
+              "packets": 2592608,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "run_id": 49082849197,
+      "job_id": 150981555783,
+      "artifact": [
+        {
+          "id": 16662867893,
+          "digest": "sha256:9ead833cc3b25537d64253e59e4319520313c1e91395c4aa8e1f6dc74951ee80",
+          "expired": false,
+          "name": "h2827-native-x86_64-normal-tcp"
+        }
+      ],
+      "architecture": "x86_64",
+      "mode": "normal",
+      "workload": "tcp",
+      "rows": [
+        {
+          "arm": "B",
+          "status": "MEASURED_EXACT",
+          "mbps": 446.6586814222222,
+          "cpu_s_per_business_gib": 33.92364050056883,
+          "product_cpu_s": {
+            "client": 62.94,
+            "server": 37.16
+          },
+          "outer_tx_mbps": 460.7776724386972,
+          "udp": null,
+          "copy_published": {
+            "client": 2369755,
+            "server": 250779
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 34655098,
+              "packets": 255967,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3493272834,
+              "packets": 2374913,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=2369739 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=250771 full=31 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2384930 unrouted=0 backpressure=296 reader_joined=1 queue_full_drops=77 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=2369744 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_EXACT",
+          "mbps": 174.75835395555555,
+          "cpu_s_per_business_gib": 81.35485596924535,
+          "product_cpu_s": {
+            "client": 59.46,
+            "server": 34.83
+          },
+          "outer_tx_mbps": 200.78246991147924,
+          "udp": null,
+          "copy_published": {
+            "client": 930844,
+            "server": 477604
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 77356602,
+              "packets": 482878,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 1445513066,
+              "packets": 985726,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=930830 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=477597 full=225455 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=947160 unrouted=0 backpressure=13486 reader_joined=1 queue_full_drops=1784 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=930834 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_EXACT",
+          "mbps": 180.03042524444442,
+          "cpu_s_per_business_gib": 81.22336545894964,
+          "product_cpu_s": {
+            "client": 60.73,
+            "server": 35.46
+          },
+          "outer_tx_mbps": 204.3675591637219,
+          "udp": null,
+          "copy_published": {
+            "client": 951144,
+            "server": 488020
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 79047686,
+              "packets": 493447,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 1477519202,
+              "packets": 1007587,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=951128 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=488012 full=236768 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=964343 unrouted=0 backpressure=14736 reader_joined=1 queue_full_drops=1902 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=951132 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_EXACT",
+          "mbps": 447.05881048888887,
+          "cpu_s_per_business_gib": 33.92992360439017,
+          "product_cpu_s": {
+            "client": 63.3,
+            "server": 37.27
+          },
+          "outer_tx_mbps": 467.5235991478154,
+          "udp": null,
+          "copy_published": {
+            "client": 2380440,
+            "server": 252350
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 34866286,
+              "packets": 257542,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3509023775,
+              "packets": 2385606,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=2380425 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=252342 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2398271 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=2380431 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "run_id": 49082849121,
+      "job_id": 150981555890,
+      "artifact": [
+        {
+          "id": 16663201874,
+          "digest": "sha256:a1c3af576cc92e333be4af12857b8611381a7ca472dfd05688161beff69e6381",
+          "expired": false,
+          "name": "h2827-native-aarch64-fixed-tcp"
+        }
+      ],
+      "architecture": "aarch64",
+      "mode": "fixed",
+      "workload": "tcp",
+      "rows": [
+        {
+          "arm": "C",
+          "status": "MEASURED_EXACT",
+          "mbps": 174.8279232,
+          "cpu_s_per_business_gib": 88.14155278189126,
+          "product_cpu_s": {
+            "client": 62.25,
+            "server": 39.47
+          },
+          "outer_tx_mbps": 424.9652205437858,
+          "udp": null,
+          "copy_published": {
+            "client": 1999044,
+            "server": 1043070
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 181155027,
+              "packets": 1048709,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3047802038,
+              "packets": 2075657,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=936632 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=463075 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=971576 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=936636 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_EXACT",
+          "mbps": 310.62064319999996,
+          "cpu_s_per_business_gib": 51.133174664107486,
+          "product_cpu_s": {
+            "client": 65.69,
+            "server": 40
+          },
+          "outer_tx_mbps": 721.854681487667,
+          "udp": null,
+          "copy_published": {
+            "client": 3640138,
+            "server": 721003
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 107886359,
+              "packets": 726267,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 5359097286,
+              "packets": 3645368,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=1677535 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=320424 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1732652 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=1677539 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_EXACT",
+          "mbps": 315.8173872,
+          "cpu_s_per_business_gib": 51.07252123327516,
+          "product_cpu_s": {
+            "client": 67,
+            "server": 40.17
+          },
+          "outer_tx_mbps": 731.6851566251124,
+          "udp": null,
+          "copy_published": {
+            "client": 3689810,
+            "server": 733175
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 109704036,
+              "packets": 738524,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 5432218274,
+              "packets": 3695122,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=1703047 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=325825 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1759133 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=1703051 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_EXACT",
+          "mbps": 170.04583680000002,
+          "cpu_s_per_business_gib": 87.74993772289349,
+          "product_cpu_s": {
+            "client": 61.66,
+            "server": 38.96
+          },
+          "outer_tx_mbps": 422.56319667885873,
+          "udp": null,
+          "copy_published": {
+            "client": 1986621,
+            "server": 1030084
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 178902499,
+              "packets": 1035679,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3029043240,
+              "packets": 2062875,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=930635 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=457336 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=964946 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=930639 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "run_id": 49082849132,
+      "job_id": 150981555559,
+      "artifact": [
+        {
+          "id": 16662834430,
+          "digest": "sha256:225a191bf25703f02082ceff26e7bee3f3038ec4aae08870f70ca10b97caffe8",
+          "expired": false,
+          "name": "h2827-native-x86_64-normal-udp"
+        }
+      ],
+      "architecture": "x86_64",
+      "mode": "normal",
+      "workload": "udp",
+      "rows": [
+        {
+          "arm": "B",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.99955066717155,
+          "cpu_s_per_business_gib": 10.143281097386666,
+          "product_cpu_s": {
+            "client": 16.27,
+            "server": 12.07
+          },
+          "outer_tx_mbps": 415.2407261130906,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.99955066717155,
+            "delivered_mbps": 399.99955066717155,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 2500008,
+            "server": 7
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 318916,
+              "packets": 5897,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3282501807,
+              "packets": 2500022,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.9995480338442,
+          "cpu_s_per_business_gib": 17.043861886293335,
+          "product_cpu_s": {
+            "client": 25.5,
+            "server": 22.12
+          },
+          "outer_tx_mbps": 430.2712842368028,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.9995480338442,
+            "delivered_mbps": 399.9995480338442,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 2500008,
+            "server": 8
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 540107,
+              "packets": 6001,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3403620367,
+              "packets": 2592263,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.9995534804988,
+          "cpu_s_per_business_gib": 16.904275449173333,
+          "product_cpu_s": {
+            "client": 25.15,
+            "server": 22.08
+          },
+          "outer_tx_mbps": 430.30891989926005,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.9995534804988,
+            "delivered_mbps": 399.9995534804988,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 2500009,
+            "server": 9
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 540339,
+              "packets": 6002,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3403646761,
+              "packets": 2592285,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.9995594271519,
+          "cpu_s_per_business_gib": 10.025169496746665,
+          "product_cpu_s": {
+            "client": 16.08,
+            "server": 11.93
+          },
+          "outer_tx_mbps": 415.26728348903606,
+          "udp": {
+            "sent": 2500000,
+            "received": 2500000,
+            "missing": 0,
+            "loss_pct": 0,
+            "offer_mbps": 399.9995594271519,
+            "delivered_mbps": 399.9995594271519,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 2500010,
+            "server": 7
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 318542,
+              "packets": 5892,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3282501712,
+              "packets": 2500020,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2500000 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "run_id": 49082849211,
+      "job_id": 150981555867,
+      "artifact": [
+        {
+          "id": 16662254303,
+          "digest": "sha256:cb2580292aa3bcff254c2b10ab4246e07b03258d4d95cd176e0eb66929407d12",
+          "expired": false,
+          "name": "h2827-native-x86_64-fixed-udp"
+        }
+      ],
+      "architecture": "x86_64",
+      "mode": "fixed",
+      "workload": "udp",
+      "rows": [
+        {
+          "arm": "B",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.4379953360243,
+          "cpu_s_per_business_gib": 25.383103202122445,
+          "product_cpu_s": {
+            "client": 41.11,
+            "server": 29.71
+          },
+          "outer_tx_mbps": 940.0099893292311,
+          "udp": {
+            "sent": 2500000,
+            "received": 2496490,
+            "missing": 3510,
+            "loss_pct": 0.1404,
+            "offer_mbps": 399.9995947670772,
+            "delivered_mbps": 399.4379953360243,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 5605895,
+            "server": 8
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 322907,
+              "packets": 5963,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 7429024389,
+              "packets": 5605912,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2496490 unrouted=0 backpressure=5968 reader_joined=1 queue_full_drops=3510 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 311.5180918618793,
+          "cpu_s_per_business_gib": 44.854365808418805,
+          "product_cpu_s": {
+            "client": 62.9,
+            "server": 34.7
+          },
+          "outer_tx_mbps": 723.3203569122785,
+          "udp": {
+            "sent": 2500000,
+            "received": 1946990,
+            "missing": 553010,
+            "loss_pct": 22.1204,
+            "offer_mbps": 399.9996043403913,
+            "delivered_mbps": 311.5180918618793,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 4218402,
+            "server": 8
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 538674,
+              "packets": 5985,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 5726985866,
+              "packets": 4321772,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1947002 unrouted=0 backpressure=1135506 reader_joined=1 queue_full_drops=552998 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 315.1607822474423,
+          "cpu_s_per_business_gib": 44.32229870980701,
+          "product_cpu_s": {
+            "client": 62.78,
+            "server": 34.79
+          },
+          "outer_tx_mbps": 731.6173219774606,
+          "udp": {
+            "sent": 2500000,
+            "received": 1969757,
+            "missing": 530243,
+            "loss_pct": 21.20972,
+            "offer_mbps": 399.99957132712603,
+            "delivered_mbps": 315.1607822474423,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 4266032,
+            "server": 7
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 538764,
+              "packets": 5989,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 5789832506,
+              "packets": 4369201,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1969757 unrouted=0 backpressure=1093776 reader_joined=1 queue_full_drops=530243 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_UDP_ACCOUNTED",
+          "mbps": 399.6128525141511,
+          "cpu_s_per_business_gib": 29.524231932712546,
+          "product_cpu_s": {
+            "client": 51.03,
+            "server": 31.38
+          },
+          "outer_tx_mbps": 935.5478550865905,
+          "udp": {
+            "sent": 2500000,
+            "received": 2497583,
+            "missing": 2417,
+            "loss_pct": 0.09668,
+            "offer_mbps": 399.99957210045784,
+            "delivered_mbps": 399.6128525141511,
+            "receiver_socket_drops": 0,
+            "sequence_accounted": true,
+            "receiver_app_qualified": true
+          },
+          "copy_published": {
+            "client": 5579015,
+            "server": 9
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 322117,
+              "packets": 5944,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 7393350990,
+              "packets": 5579027,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2497583 unrouted=0 backpressure=3989 reader_joined=1 queue_full_drops=2417 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=0 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=0 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "run_id": 49082849117,
+      "job_id": 150981556073,
+      "artifact": [
+        {
+          "id": 16663555533,
+          "digest": "sha256:548adc98714145c2065880a3b850a4eeb7d09736c36747abf2683a500ff27a4d",
+          "expired": false,
+          "name": "h2827-native-aarch64-normal-tcp"
+        }
+      ],
+      "architecture": "aarch64",
+      "mode": "normal",
+      "workload": "tcp",
+      "rows": [
+        {
+          "arm": "C",
+          "status": "MEASURED_EXACT",
+          "mbps": 231.57161368888887,
+          "cpu_s_per_business_gib": 44.69559409120103,
+          "product_cpu_s": {
+            "client": 44.09,
+            "server": 23.87
+          },
+          "outer_tx_mbps": 260.49632720429713,
+          "udp": null,
+          "copy_published": {
+            "client": 1221180,
+            "server": 622489
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 100662804,
+              "packets": 627632,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 1882200862,
+              "packets": 1281870,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=1221164 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=622481 full=234901 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1253689 unrouted=0 backpressure=9831 reader_joined=1 queue_full_drops=951 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=1221168 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_EXACT",
+          "mbps": 476.2403507555556,
+          "cpu_s_per_business_gib": 14.910567986230637,
+          "product_cpu_s": {
+            "client": 27.43,
+            "server": 19.1
+          },
+          "outer_tx_mbps": 495.7198515703314,
+          "udp": null,
+          "copy_published": {
+            "client": 2506168,
+            "server": 416850
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 57398795,
+              "packets": 422047,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3694349220,
+              "packets": 2511348,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=2506155 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=416842 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2579241 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=2506160 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_EXACT",
+          "mbps": 475.533464,
+          "cpu_s_per_business_gib": 14.867064203976684,
+          "product_cpu_s": {
+            "client": 27.25,
+            "server": 18.98
+          },
+          "outer_tx_mbps": 493.96269590170135,
+          "udp": null,
+          "copy_published": {
+            "client": 2497300,
+            "server": 414783
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 57114147,
+              "packets": 419965,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3681271417,
+              "packets": 2502463,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=2497283 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=414776 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2570649 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=2497289 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_EXACT",
+          "mbps": 232.06943555555554,
+          "cpu_s_per_business_gib": 44.8401475078314,
+          "product_cpu_s": {
+            "client": 44.82,
+            "server": 24.2
+          },
+          "outer_tx_mbps": 264.3001453865294,
+          "udp": null,
+          "copy_published": {
+            "client": 1236218,
+            "server": 630278
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 101924728,
+              "packets": 635496,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 1908232900,
+              "packets": 1299604,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=1236205 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=630270 full=235006 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=1269526 unrouted=0 backpressure=9327 reader_joined=1 queue_full_drops=938 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=1236209 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "run_id": 49082849010,
+      "job_id": 150981555569,
+      "artifact": [
+        {
+          "id": 16662962668,
+          "digest": "sha256:4dfca216f9e9f6bfb45d678c9efeb3dcb01808664d05b7a8b779a1dda96ad1ae",
+          "expired": false,
+          "name": "h2827-native-x86_64-fixed-tcp"
+        }
+      ],
+      "architecture": "x86_64",
+      "mode": "fixed",
+      "workload": "tcp",
+      "rows": [
+        {
+          "arm": "B",
+          "status": "MEASURED_EXACT",
+          "mbps": 461.2022688,
+          "cpu_s_per_business_gib": 35.35013113161729,
+          "product_cpu_s": {
+            "client": 66.35,
+            "server": 40.27
+          },
+          "outer_tx_mbps": 1058.4143470437866,
+          "udp": null,
+          "copy_published": {
+            "client": 5300175,
+            "server": 1387026
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 207272773,
+              "packets": 1392404,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 7802916257,
+              "packets": 5305529,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=2447869 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=616256 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2541607 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=2447873 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_EXACT",
+          "mbps": 175.5706848,
+          "cpu_s_per_business_gib": 74.322223024179,
+          "product_cpu_s": {
+            "client": 57.05,
+            "server": 30.94
+          },
+          "outer_tx_mbps": 442.63470593759195,
+          "udp": null,
+          "copy_published": {
+            "client": 2092616,
+            "server": 1059991
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 184089247,
+              "packets": 1065662,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3181739850,
+              "packets": 2166616,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=960854 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=469692 full=28722 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=987226 unrouted=0 backpressure=2736 reader_joined=1 queue_full_drops=655 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=960859 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "C",
+          "status": "MEASURED_EXACT",
+          "mbps": 175.47382702222222,
+          "cpu_s_per_business_gib": 73.68630507428924,
+          "product_cpu_s": {
+            "client": 56.86,
+            "server": 30.62
+          },
+          "outer_tx_mbps": 443.27953874550525,
+          "udp": null,
+          "copy_published": {
+            "client": 2098172,
+            "server": 1058706
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 183863429,
+              "packets": 1064395,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 3186659375,
+              "packets": 2170036,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0.02,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=963574 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=469015 full=49863 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=991543 unrouted=0 backpressure=3304 reader_joined=1 queue_full_drops=769 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=963578 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        },
+        {
+          "arm": "B",
+          "status": "MEASURED_EXACT",
+          "mbps": 463.23792480000003,
+          "cpu_s_per_business_gib": 34.95880996046787,
+          "product_cpu_s": {
+            "client": 65.2,
+            "server": 39.51
+          },
+          "outer_tx_mbps": 1054.053172006045,
+          "udp": null,
+          "copy_published": {
+            "client": 5277458,
+            "server": 1386973
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 207264825,
+              "packets": 1392294,
+              "drops": 0
+            },
+            "rs0": {
+              "bytes": 7769496236,
+              "packets": 5282756,
+              "drops": 0
+            }
+          },
+          "delay_forward": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0.5
+          },
+          "delay_reverse": {
+            "delay": 0.2,
+            "jitter": 0,
+            "correlation": 0
+          },
+          "stage_receipts": {
+            "client": [
+              "WBD_M0_TCP_M4_CLOCK copied=2430928 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=616250 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=2525463 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ],
+            "server": [
+              "WBD_M0_TCP_M4_CLOCK copied=1 not_proven_copied=0 no_normal_pn=0",
+              "WBD_M0_TCP_INGRESS offered=2430932 full=0 disconnected=0",
+              "V4_PUBLIC_SHARED_TUN_STOP generation=1 routed=0 unrouted=0 backpressure=0 reader_joined=1 queue_full_drops=0 retired_drops=0 queue_byte_drops=0 queue_age_drops=0"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "windows_not_run": [
+    49082849100,
+    49082849034,
+    49082849153,
+    49082849160,
+    49082849068,
+    49082849096,
+    49082849142,
+    49082849145,
+    49082849171,
+    49082849229,
+    49082849189,
+    49082849048
+  ],
+  "decision": "No promotion or architecture rerun. UDP Normal holds offered 400M but product CPU increases ~53–68% with no Shared-TUN full, TCP throughput collapses; ARM Fixed TCP no ingress refusals yet -45%. x86 Fixed UDP missing mostly equals sender Shared-TUN full. Attribute per-role work, not all loss to ingress or TCP. Historical H2814 Linux newer Recovery differs, no exact current source equivalence."
+}

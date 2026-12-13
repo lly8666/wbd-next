@@ -1,0 +1,14 @@
+name: M0 H2828 aarch64 fixed tcp work attribution
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2828-aarch64-fixed-tcp.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2828-work]') }}
+    uses: ./.github/workflows/qa-m0-h2828-profile-pair.yml
+    with:
+      arch: aarch64
+      mode: fixed
+      protocol: tcp
