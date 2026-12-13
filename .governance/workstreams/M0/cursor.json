@@ -4,22 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2826,
-  "checkpoint_sha": "252f31090001629df79ed361196f468a8cff0cf5",
+  "sequence": 2828,
+  "checkpoint_sha": "faf16aae4ed1ec4e3ea1108a5b504efe78b6cc56",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2826 Windows W1Q extra RX vs W1 feedback service",
-  "why_now": "H2825 24 exact; output-first small Fixed gain but Normal regression, keep ingress-first. Normal Windows authenticated inner inbox refusal >1M over six arms, whereas H2824 fixed-delay zero; need distinguish producer/service coupling on feedback path.",
+  "current_task": "H2828 separate actual endpoint work amplification under forward jitter",
+  "why_now": "H2827 native 32 measured on historical H2813; no qdisc drops. Normal UDP same400M but CPU/GiB +53–68%; TCP -45–62%, ARM Fixed TCP no ingress refusal. Historical SACK fixes and local backlog/RPS reduce specific causes, not whole GE0 jitter cost. Avoid repeating W1/L4/L7/RACK/pace.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six runs at SOURCE 252f31090001629df79ed361196f468a8cff0cf5: fixed 49078149333/49078149315/49078149364; normal 49078149302/49078149345/49078149372. Both arms server ingress-first, split RPS8192 affinity1,3,90s,forward jitter20,Recovery OFF. Verify actual W1Q/W1 owner marker, W1Q extra exercised, same host CPU calibration, exact business/path, Windows TCP_SERVICE timeline and ingress refusal, XDP RX drops, server ACK/dequeued, full/dwell, throughput/CPU. No duplicate dispatch. If W1 not beneficial, examine actual consumer service cost or measured ready-only gate rather than repeat topology/parameter screens. Independent UDP/physical and long300 qualification pending.",
+  "next_action": "Accept H2828 five work attribution jobs at SOURCE faf16aae4ed1ec4e3ea1108a5b504efe78b6cc56; x86/ARM Normal UDP, x86 Normal TCP, ARM Fixed TCP, x86 Fixed UDP. Compare actual per-role/thread CPU, sampled PID/TID/DSO/symbol (only if available), feedback/outer repair/ingress and actual delivery, no runner filtering. Profiles diagnostic not formal perf PASS. Select structurally distinct work-removal/owner dependency candidates only after attribution; no rerun H2827 Windows architecture or historical L7/W1D etc. Same-latest Windows independent UDP and long300/physical remain open.",
   "unverified": true,
-  "last_tested_source": "88c89640f59a81123b8c99d5dda9aef73d79aa4d",
-  "evidence_refs": [],
+  "last_tested_source": "862284fde96fb8162359b53d2bebf1644750d9d6",
+  "evidence_refs": [
+    "docs/evidence/M0/20261213-H2827-SYSTEM-PARALLEL-RESULT.json"
+  ],
   "context_refs": [
-    "docs/evidence/M0/20261213-H2825-INGRESS-SERVICE-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2826-WIN-FEEDBACK-SERVICE.md",
-    "docs/evidence/M0/20261213-H2824-CALIBRATED-JITTER-RESULT.json"
+    "docs/devlog/M0/20261213-M0-H2828-JITTER-WORK-ATTRIBUTION.md",
+    "docs/evidence/M0/20261213-H2826-WIN-FEEDBACK-SERVICE-RESULT.json",
+    "docs/devlog/M0/20261129-M0-L2-LINUX-SACK-H2577-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2825 24/24 exact90s, Fixed ingress/output223.20/228.34Mbps, Normal238.94/210.19, R6 -35.4%; retain ingress-first. ACK/dequeued .479/.515, Windows inbox full Fixed14979/15076, Normal1283449/1084912; H2824 Normal fixed delay zero vs jitter981k. H2826 six same-binary existing W1Q/W1 pairs submitted, server ingress-first fixed; no new product code/default promotion, independent archive/UDP/physical pending."
+  "partial_summary": "H2826 mixed retain W1Q reference. H2827 16 native exact TCP/16 UDP accounted, Windows12 artifact fetch pre-business fail; native Normal UDP400M but CPU/GiB +53–68%, TCP -45–62%, ARM Fixed no ingress full. H2827 product older H2813, no current source equivalence, log-derived no independent ZIP. H2828 five external profile jobs source committed, results pending. Main untouched."
 }
