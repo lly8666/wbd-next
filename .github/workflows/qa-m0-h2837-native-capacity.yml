@@ -1,0 +1,64 @@
+name: M0 H2837 native processing capacity attribution
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2837-native-capacity.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2837-capacity]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: aarch64, protocol: mixed, direction: down, trial: rps}
+          - {arch: x86_64, protocol: mixed, direction: down, trial: rps}
+          - {arch: aarch64, protocol: udp, direction: up, trial: rps}
+          - {arch: x86_64, protocol: udp, direction: up, trial: rps}
+          - {arch: aarch64, protocol: udp, direction: up, trial: equal-bits}
+          - {arch: x86_64, protocol: udp, direction: up, trial: equal-bits}
+          - {arch: aarch64, protocol: udp, direction: up, trial: equal-pps}
+          - {arch: x86_64, protocol: udp, direction: up, trial: equal-pps}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    env:
+      PRODUCT_SOURCE: 456b5e1970cd337320a278e0860766412f68450b
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h2836-bundle-${{ matrix.arch }}
+          path: frozen
+          run-id: '49106729940'
+          github-token: ${{ github.token }}
+      - name: Prepare frozen product and exact capacity fixture
+        run: |
+          set -euo pipefail
+          mkdir -p product dual-tcp-out
+          tar -xf frozen/bundle.tar -C product
+          (cd product && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; m=json.load(open("product/manifest.json")); assert m["source_sha"]==os.environ["PRODUCT_SOURCE"] and m["architecture"]==platform.machine()'
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 tools/m0_h2827_native_jitter_fixture.py
+          H2829_PAIR=score python3 tools/m0_h2829_isolated_pairs.py
+          python3 tools/m0_h2832_outer_fixture.py
+          python3 tools/m0_h2834_staging_fixture.py
+          H2836_COUNTER=0 python3 tools/m0_h2836_split_fixture.py
+          python3 tools/m0_h2837_capacity_fixture.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+      - name: Actual capacity contrast, same host, same binary
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$PRODUCT_SOURCE" CANDIDATE_SOURCE="$PRODUCT_SOURCE" H2829_BASE_BUNDLE="$PWD/product" DUAL_PLATFORM_BUNDLE="$PWD/product" H2829_JITTER=1 H2834_TRIAL=baseline H2837_CAPACITY="${{ matrix.trial }}" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_MATRIX_FINAL_NATIVE="${{ matrix.protocol }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE=fixed DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_LOSS=5 WBD_UDP_RATE_MBPS=400 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json; s=json.load(open("dual-tcp-out/summary.json")); r=s["rows"]; assert len(r)==4 and sorted(x["arm"] for x in r)==["B","B","C","C"] and all(x["status"] in ("MEASURED_EXACT","MEASURED_UDP_ACCOUNTED") and x["split_trial"]==int(x["workload"]=="mixed") and x["client_outer_receipt"]["repair_enabled"]==1 and len(x["split_receipts"])==2 and x["udp_sender"]["size"]==x["udp_payload_size"] and x["udp_sender"]["target_mbps"]==x["udp_offer_target_mbps"] and x["udp_up"]["receiver_app_qualified"] and "host_network_after" in x for x in r); print("WBD_H2837_PAIR",json.dumps([{k:x.get(k) for k in ("arm","status","capacity_trial","udp_payload_size","udp_offer_target_pps","business_mbps","mixed_accounted","udp_up","product_cpu_s","cpu_s_per_business_gib","outer_link_delta","netem_delta","router_rps_before","router_rps_after")} for x in r]))'
+      - if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2837-${{ matrix.arch }}-${{ matrix.protocol }}-${{ matrix.direction }}-${{ matrix.trial }}", path: dual-tcp-out/}
