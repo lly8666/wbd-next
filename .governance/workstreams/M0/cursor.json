@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2818,
-  "checkpoint_sha": "8363304f542afa9b3f841d8cf54498414ece161f",
+  "sequence": 2819,
+  "checkpoint_sha": "a588e8d765c70586dbe5bef9ced8e822800a0c9e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2818 Windows GE0 forward-jitter: corrected native rate ceiling and sender burst quantum",
-  "why_now": "H2817 RACK keep rejected; pace fixture removed intended setting after assignment. H2816 load and direction interventions implicated forward reorder/feedback coupling.",
+  "current_task": "H2819 Windows GE0 causal boundary census, fixed FEC vs normal directional cohorts",
+  "why_now": "H2818 native160 removes RTO at cost of throughput and combined unit CPU; quantum one complete positive host only; three unexplained incomplete business exits. Need actual receive/owner/submit boundary evidence, not more parameter search.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six runs at SOURCE 8363304f542afa9b3f841d8cf54498414ece161f: pace 49057502348/49057502308/49057502312; quantum 49057502277/49057502298/49057502323. Both app uncapped, forward-only jitter, Recovery OFF, same pinned binaries. Verify runtime pace ceiling/quantum readbacks, actual qdisc zero drops, exact hash/EOF/Stop, normalized retrans/RTO and gap, CPU/GiB, ACK/source copy. No duplicate dispatch. If neither helps, use targeted original DATA/ACK causal observation rather than repeat parameter trials.",
+  "next_action": "Accept six runs at SOURCE a588e8d765c70586dbe5bef9ced8e822800a0c9e: fixed 49060002145/49060002113/49060002125; normal 49060002310/49060002118/49060002130. Same mode within each runner, forward vs reverse jitter, app uncapped, 500M default, Recovery OFF. Verify actual mode/zero drops/hash/EOF/Stop; compare boundary census, per-flow local timeline, worker TID CPU, raw RX drops and ingress full. Missing != zero. No cross-host mode causal claim or cross-clock one-way inference. Diagnose failed business receipts first. Do not duplicate dispatch.",
   "unverified": true,
-  "last_tested_source": "9856960a88a8466679de01623baa21d3c40c8824",
+  "last_tested_source": "8363304f542afa9b3f841d8cf54498414ece161f",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261213-H2817-WIN-GE0-RACK-PACE-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2818-WIN-GE0-PACE-QUANTUM.md",
+    "docs/evidence/M0/20261213-H2818-WIN-GE0-PACE-QUANTUM-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2819-WIN-GE0-BOUNDARY-CENSUS.md",
     "docs/evidence/M0/20261213-H2816-WIN-GE0-DISCRIMINATE-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2817 RACK 12/12 exact, OFF/ON180.56/180.09Mbps, combined CPU/GiB80.38/84.04, RTO163/174, no promotion. Pace 3 FAIL config assertion expected160 observed500; GE0 env cleanup removed setting; no effect inference. H2818 six runs in progress, assignment after cleanup; native pace500/160 and quantum32/8 at500, fixture only. No independent ZIP replay; no main integration or product changes."
+  "partial_summary": "H2818 15 exact/3 incomplete/6 NOT_RUN. Pace complete 197.15→151.93Mbps, 100→0 RTO, retx/acked4.15→.080%, combined CPU/GiB69.71→83.75. All five exact160M arms no RTO. Quantum one complete host 299.81→312.03Mbps, 10→1 RTO. Three failure causes unknown. H2819 six mode-stratified directional census runs launched, no product change or promotion, historical ZIP independent replay pending."
 }
