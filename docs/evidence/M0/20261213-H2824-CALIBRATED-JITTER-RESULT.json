@@ -1,0 +1,3922 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "413107bfa3adeb4c41d8c80ecf1ffd1d06a5126b",
+  "run_ids": [
+    49074736402,
+    49074736443,
+    49074736409,
+    49074736406,
+    49074736401,
+    49074736391
+  ],
+  "result": "PASS_SHORT_PAIRED_RESIDUAL_JITTER",
+  "artifact_verified": false,
+  "scope": "24/24 exact business/path 90s, split RPS backlog8192 affinity1,3, fixed delay vs forward20ms jitter, same frozen binaries, Recovery OFF. CPU calibration SHA256 proxy only; each runner paired primary. Fixed baseline veth96152, jitter upstream count gap306164; do not claim actual zero loss. Normal all outer tuple counts match except negligible one-packet boundaries, veth0 both, real ingress refusals. No independent ZIP replay.",
+  "summary": {
+    "fixed": {
+      "baseline": {
+        "n": 6,
+        "mbps": 345.81823687111114,
+        "cpu": 46.93158241718623,
+        "rtos": 7,
+        "retx_ratio": 0.02126303538096136,
+        "zero": 4,
+        "max_gap": 1.5544892180000147,
+        "veth": 96152,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 222046,
+        "offered": 17384039,
+        "full_ratio": 0.012772981008613706,
+        "mean_sampled_dwell_us": 3142.031621732483,
+        "windows_cal_mib_s": 1547.9676259524074,
+        "wsl_cal_mib_s": 1522.3875164036842
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 182.7657020088889,
+        "cpu": 89.37058671697069,
+        "rtos": 35,
+        "retx_ratio": 0.03921481835341335,
+        "zero": 6,
+        "max_gap": 1.6155789009999353,
+        "veth": 0,
+        "upstream_gap": 306164,
+        "upstream_ratio": 0.014168941314479792,
+        "full": 249489,
+        "offered": 9542844,
+        "full_ratio": 0.02614409289306207,
+        "mean_sampled_dwell_us": 6776.69598952591,
+        "windows_cal_mib_s": 1537.0112394822106,
+        "wsl_cal_mib_s": 1518.7359611725135
+      }
+    },
+    "normal": {
+      "baseline": {
+        "n": 6,
+        "mbps": 450.23217395555554,
+        "cpu": 26.67886915945691,
+        "rtos": 0,
+        "retx_ratio": 0.0015427535128634778,
+        "zero": 0,
+        "max_gap": 0.6089971439999999,
+        "veth": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 33605,
+        "offered": 21926222,
+        "full_ratio": 0.0015326397771581442,
+        "mean_sampled_dwell_us": 418.4158281541421,
+        "windows_cal_mib_s": 1473.5681301980997,
+        "wsl_cal_mib_s": 1447.644329016649
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 197.00506808888892,
+        "cpu": 72.17265663829942,
+        "rtos": 8,
+        "retx_ratio": 0.014587227603117404,
+        "zero": 14,
+        "max_gap": 2.218035987999997,
+        "veth": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 91901,
+        "offered": 9743807,
+        "full_ratio": 0.009431734433984582,
+        "mean_sampled_dwell_us": 3538.33818712287,
+        "windows_cal_mib_s": 1471.9998496016754,
+        "wsl_cal_mib_s": 1445.9438439475825
+      }
+    }
+  },
+  "paired": [
+    {
+      "run": 49074736402,
+      "mode": "fixed",
+      "model": "Intel(R) Xeon(R) 6973P-C",
+      "baseline": {
+        "n": 2,
+        "mbps": 412.6776773866667,
+        "cpu": 38.14320156942993,
+        "rtos": 0,
+        "retx_ratio": 0.0006448349086360131,
+        "zero": 0,
+        "max_gap": 0.6926490409999815,
+        "veth": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 4025,
+        "offered": 6798447,
+        "full_ratio": 0.0005920469777877213,
+        "mean_sampled_dwell_us": 1130.4680682717305,
+        "windows_cal_mib_s": 1646.0104127531242,
+        "wsl_cal_mib_s": 1593.3639833601183
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 237.18637173333332,
+        "cpu": 68.8209205437237,
+        "rtos": 6,
+        "retx_ratio": 0.025127032212286352,
+        "zero": 2,
+        "max_gap": 1.2972864980000054,
+        "veth": 0,
+        "upstream_gap": 194259,
+        "upstream_ratio": 0.021271125464699177,
+        "full": 45699,
+        "offered": 4031169,
+        "full_ratio": 0.011336413829338338,
+        "mean_sampled_dwell_us": 4068.778938235105,
+        "windows_cal_mib_s": 1630.774038076016,
+        "wsl_cal_mib_s": 1596.8192163036806
+      }
+    },
+    {
+      "run": 49074736443,
+      "mode": "fixed",
+      "model": "AMD EPYC 7763 64-Core Processor",
+      "baseline": {
+        "n": 2,
+        "mbps": 337.3934808,
+        "cpu": 49.61698593454797,
+        "rtos": 4,
+        "retx_ratio": 0.03494398241341935,
+        "zero": 2,
+        "max_gap": 1.5544892180000147,
+        "veth": 44119,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 124978,
+        "offered": 5641399,
+        "full_ratio": 0.022153724634616342,
+        "mean_sampled_dwell_us": 4527.6794181784435,
+        "windows_cal_mib_s": 1504.6010973438267,
+        "wsl_cal_mib_s": 1488.0135801750093
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 151.17560890666667,
+        "cpu": 100.70212803138438,
+        "rtos": 16,
+        "retx_ratio": 0.05369820664601609,
+        "zero": 2,
+        "max_gap": 1.6155789009999353,
+        "veth": 0,
+        "upstream_gap": 60365,
+        "upstream_ratio": 0.009947376868562795,
+        "full": 108984,
+        "offered": 2683611,
+        "full_ratio": 0.040610952928721786,
+        "mean_sampled_dwell_us": 9199.79639854748,
+        "windows_cal_mib_s": 1476.6624641544443,
+        "wsl_cal_mib_s": 1474.1711545938704
+      }
+    },
+    {
+      "run": 49074736409,
+      "mode": "fixed",
+      "model": "AMD EPYC 7763 64-Core Processor",
+      "baseline": {
+        "n": 2,
+        "mbps": 287.38355242666665,
+        "cpu": 53.03455974758078,
+        "rtos": 3,
+        "retx_ratio": 0.034659591729875476,
+        "zero": 2,
+        "max_gap": 1.5471393700000249,
+        "veth": 52033,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 93043,
+        "offered": 4944193,
+        "full_ratio": 0.018818642395230123,
+        "mean_sampled_dwell_us": 4383.504103227168,
+        "windows_cal_mib_s": 1493.2913677602712,
+        "wsl_cal_mib_s": 1485.7849856759244
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 159.93512538666667,
+        "cpu": 98.58871157580398,
+        "rtos": 13,
+        "retx_ratio": 0.04612940741710626,
+        "zero": 2,
+        "max_gap": 1.54690281500001,
+        "veth": 0,
+        "upstream_gap": 51540,
+        "upstream_ratio": 0.00804413567837941,
+        "full": 94806,
+        "offered": 2828064,
+        "full_ratio": 0.03352328660171764,
+        "mean_sampled_dwell_us": 8442.817892122404,
+        "windows_cal_mib_s": 1503.597216216172,
+        "wsl_cal_mib_s": 1485.21751261999
+      }
+    },
+    {
+      "run": 49074736406,
+      "mode": "normal",
+      "model": "AMD EPYC 7763 64-Core Processor",
+      "baseline": {
+        "n": 2,
+        "mbps": 434.82446672000003,
+        "cpu": 28.45686960127588,
+        "rtos": 0,
+        "retx_ratio": 0.003994122012073448,
+        "zero": 0,
+        "max_gap": 0.6089971439999999,
+        "veth": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 28015,
+        "offered": 7082597,
+        "full_ratio": 0.0039554700062702985,
+        "mean_sampled_dwell_us": 784.177222998349,
+        "windows_cal_mib_s": 1500.2982766036348,
+        "wsl_cal_mib_s": 1480.4740638257142
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 188.11495530666667,
+        "cpu": 75.3238552983055,
+        "rtos": 3,
+        "retx_ratio": 0.015210031067289279,
+        "zero": 6,
+        "max_gap": 2.218035987999997,
+        "veth": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 30057,
+        "offered": 3129147,
+        "full_ratio": 0.00960549312640154,
+        "mean_sampled_dwell_us": 3469.205749927713,
+        "windows_cal_mib_s": 1505.6998059069651,
+        "wsl_cal_mib_s": 1484.3552013077174
+      }
+    },
+    {
+      "run": 49074736401,
+      "mode": "normal",
+      "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "baseline": {
+        "n": 2,
+        "mbps": 457.9425296,
+        "cpu": 23.057603706462977,
+        "rtos": 0,
+        "retx_ratio": 0,
+        "zero": 0,
+        "max_gap": 0.4030325979999816,
+        "veth": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 0,
+        "offered": 7449130,
+        "full_ratio": 0,
+        "mean_sampled_dwell_us": 109.63383452186613,
+        "windows_cal_mib_s": 1415.2115223328387,
+        "wsl_cal_mib_s": 1376.5508931786167
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 221.47115738666668,
+        "cpu": 63.108641403531436,
+        "rtos": 1,
+        "retx_ratio": 0.007554573991972187,
+        "zero": 2,
+        "max_gap": 1.4454881519999958,
+        "veth": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 19189,
+        "offered": 3647332,
+        "full_ratio": 0.005261105926194818,
+        "mean_sampled_dwell_us": 2741.18740079715,
+        "windows_cal_mib_s": 1407.660471053478,
+        "wsl_cal_mib_s": 1375.1862462157637
+      }
+    },
+    {
+      "run": 49074736391,
+      "mode": "normal",
+      "model": "AMD EPYC 7763 64-Core Processor",
+      "baseline": {
+        "n": 2,
+        "mbps": 457.9295255466667,
+        "cpu": 28.522134170631873,
+        "rtos": 0,
+        "retx_ratio": 0.0007619636288653919,
+        "zero": 0,
+        "max_gap": 0.41563060199999313,
+        "veth": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 5590,
+        "offered": 7394495,
+        "full_ratio": 0.000755967784142122,
+        "mean_sampled_dwell_us": 380.4755478562148,
+        "windows_cal_mib_s": 1505.1945916578252,
+        "wsl_cal_mib_s": 1485.9080300456158
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 181.42909157333332,
+        "cpu": 78.0854732130613,
+        "rtos": 4,
+        "retx_ratio": 0.022692464227741037,
+        "zero": 6,
+        "max_gap": 1.6155337359999749,
+        "veth": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "full": 42655,
+        "offered": 2967328,
+        "full_ratio": 0.014374885418801022,
+        "mean_sampled_dwell_us": 4600.874808492012,
+        "windows_cal_mib_s": 1502.6392718445832,
+        "wsl_cal_mib_s": 1478.2900843192665
+      }
+    }
+  ],
+  "rows": [
+    {
+      "run": 49074736402,
+      "job": 150956014539,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "Intel(R) Xeon(R) 6973P-C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 577,
+              "wall_s": 0.35015010000000757,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1647.864730011465,
+              "cpu_mib_s": 1605.5652173913043
+            },
+            {
+              "mib": 575,
+              "wall_s": 0.35019589999998857,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1641.938126631462,
+              "cpu_mib_s": 1672.7272727272727
+            },
+            {
+              "mib": 580,
+              "wall_s": 0.3504725000000235,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1654.9087303567644,
+              "cpu_mib_s": 1613.9130434782608
+            }
+          ]
+        },
+        "wsl": {
+          "model": "Intel(R) Xeon(R) 6973P-C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 562,
+              "wall_s": 0.3502473150000043,
+              "cpu_s": 0.3502447,
+              "wall_mib_s": 1604.5804662342468,
+              "cpu_mib_s": 1604.592446366783
+            },
+            {
+              "mib": 556,
+              "wall_s": 0.3501685519999995,
+              "cpu_s": 0.35016939999999996,
+              "wall_mib_s": 1587.806777120296,
+              "cpu_mib_s": 1587.8029319523637
+            },
+            {
+              "mib": 555,
+              "wall_s": 0.3500356549999992,
+              "cpu_s": 0.3494817,
+              "wall_mib_s": 1585.5527631892278,
+              "cpu_mib_s": 1588.065984570866
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 426.66761056,
+      "cpu": 36.912853536770065,
+      "rtos": 0,
+      "retx": 272538,
+      "acked": 4673241090,
+      "zero": 0,
+      "gap": 0.404079976999995,
+      "published": 7908431,
+      "eth": 7908431,
+      "wan": 7908431,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          8011547,
+          0,
+          44
+        ],
+        [
+          375666,
+          0,
+          14
+        ],
+        [
+          7933959,
+          0,
+          118
+        ],
+        [
+          424473,
+          0,
+          12
+        ]
+      ],
+      "inbox": {
+        "offered": 3532575,
+        "full": 194,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 3532381,
+        "samples": 27596,
+        "dwell_total_us": 18282906,
+        "dwell_max_us": 19685
+      }
+    },
+    {
+      "run": 49074736402,
+      "job": 150956014539,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "Intel(R) Xeon(R) 6973P-C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 568,
+              "wall_s": 0.35011580000002596,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1622.3203865691235,
+              "cpu_mib_s": 1652.3636363636363
+            },
+            {
+              "mib": 567,
+              "wall_s": 0.3502566000000229,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1618.8131786808954,
+              "cpu_mib_s": 1577.7391304347825
+            },
+            {
+              "mib": 570,
+              "wall_s": 0.35034220000000005,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1626.9807062923048,
+              "cpu_mib_s": 1658.1818181818182
+            }
+          ]
+        },
+        "wsl": {
+          "model": "Intel(R) Xeon(R) 6973P-C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 557,
+              "wall_s": 0.3504690000000039,
+              "cpu_s": 0.3503197,
+              "wall_mib_s": 1589.2989108879638,
+              "cpu_mib_s": 1589.9762417015086
+            },
+            {
+              "mib": 561,
+              "wall_s": 0.35037400199999524,
+              "cpu_s": 0.350341,
+              "wall_mib_s": 1601.146194631209,
+              "cpu_mib_s": 1601.2970220442369
+            },
+            {
+              "mib": 561,
+              "wall_s": 0.35061344499999336,
+              "cpu_s": 0.3504618999999999,
+              "wall_mib_s": 1600.052730436537,
+              "cpu_mib_s": 1600.7446173178887
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 240.86001024,
+      "cpu": 67.64101508983204,
+      "rtos": 4,
+      "retx": 71361655,
+      "acked": 2688352258,
+      "zero": 2,
+      "gap": 1.2972864980000054,
+      "published": 4663388,
+      "eth": 4521383,
+      "wan": 4521383,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          4522375,
+          78378,
+          348
+        ],
+        [
+          1069677,
+          0,
+          7
+        ],
+        [
+          4559205,
+          0,
+          50
+        ],
+        [
+          993750,
+          0,
+          6
+        ]
+      ],
+      "inbox": {
+        "offered": 2048968,
+        "full": 16354,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2032614,
+        "samples": 15876,
+        "dwell_total_us": 54766771,
+        "dwell_max_us": 83788
+      }
+    },
+    {
+      "run": 49074736402,
+      "job": 150956014539,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "Intel(R) Xeon(R) 6973P-C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 572,
+              "wall_s": 0.35024900000001935,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1633.1238633085845,
+              "cpu_mib_s": 1664
+            },
+            {
+              "mib": 574,
+              "wall_s": 0.35016489999998157,
+              "cpu_s": 0.328125,
+              "wall_mib_s": 1639.2276895829086,
+              "cpu_mib_s": 1749.3333333333333
+            },
+            {
+              "mib": 575,
+              "wall_s": 0.3500631999999655,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1642.5605433534763,
+              "cpu_mib_s": 1600
+            }
+          ]
+        },
+        "wsl": {
+          "model": "Intel(R) Xeon(R) 6973P-C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 547,
+              "wall_s": 0.35061035699999366,
+              "cpu_s": 0.3450989,
+              "wall_mib_s": 1560.136456550854,
+              "cpu_mib_s": 1585.052864555639
+            },
+            {
+              "mib": 561,
+              "wall_s": 0.35056615400003466,
+              "cpu_s": 0.350512,
+              "wall_mib_s": 1600.2685758418781,
+              "cpu_mib_s": 1600.5158168621901
+            },
+            {
+              "mib": 558,
+              "wall_s": 0.35015374400001065,
+              "cpu_s": 0.34991470000000013,
+              "wall_mib_s": 1593.5857021708243,
+              "cpu_mib_s": 1594.674359208115
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 233.51273322666665,
+      "cpu": 70.00082599761537,
+      "rtos": 2,
+      "retx": 61087572,
+      "acked": 2582832412,
+      "zero": 0,
+      "gap": 1.0690281050000294,
+      "published": 4469133,
+      "eth": 4416879,
+      "wan": 4416879,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          4419931,
+          52254,
+          368
+        ],
+        [
+          1016034,
+          0,
+          5
+        ],
+        [
+          4447556,
+          0,
+          127
+        ],
+        [
+          963958,
+          0,
+          4
+        ]
+      ],
+      "inbox": {
+        "offered": 1982201,
+        "full": 29345,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1952856,
+        "samples": 15242,
+        "dwell_total_us": 71845492,
+        "dwell_max_us": 87781
+      }
+    },
+    {
+      "run": 49074736402,
+      "job": 150956014539,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "Intel(R) Xeon(R) 6973P-C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 574,
+              "wall_s": 0.35023149999994985,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1638.9159741487622,
+              "cpu_mib_s": 1597.2173913043478
+            },
+            {
+              "mib": 576,
+              "wall_s": 0.3503316999999697,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1644.1560954947834,
+              "cpu_mib_s": 1675.6363636363637
+            },
+            {
+              "mib": 577,
+              "wall_s": 0.35051769999995486,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1646.1365574408205,
+              "cpu_mib_s": 1605.5652173913043
+            }
+          ]
+        },
+        "wsl": {
+          "model": "Intel(R) Xeon(R) 6973P-C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 561,
+              "wall_s": 0.35013411299996733,
+              "cpu_s": 0.3501478,
+              "wall_mib_s": 1602.2431953097137,
+              "cpu_mib_s": 1602.1805648928823
+            },
+            {
+              "mib": 549,
+              "wall_s": 0.3500786539999581,
+              "cpu_s": 0.34541789999999994,
+              "wall_mib_s": 1568.219009434565,
+              "cpu_mib_s": 1589.3791259804432
+            },
+            {
+              "mib": 560,
+              "wall_s": 0.3502361490000112,
+              "cpu_s": 0.35009480000000004,
+              "wall_mib_s": 1598.9211895999406,
+              "cpu_mib_s": 1599.5667459213903
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 398.6877442133333,
+      "cpu": 39.37354960208979,
+      "rtos": 0,
+      "retx": 5520879,
+      "acked": 4311100363,
+      "zero": 0,
+      "gap": 0.6926490409999815,
+      "published": 7292055,
+      "eth": 7292055,
+      "wan": 7292055,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          7330965,
+          0,
+          353
+        ],
+        [
+          368894,
+          0,
+          63
+        ],
+        [
+          7344483,
+          0,
+          291
+        ],
+        [
+          254600,
+          0,
+          32
+        ]
+      ],
+      "inbox": {
+        "offered": 3265872,
+        "full": 3831,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 3262041,
+        "samples": 25486,
+        "dwell_total_us": 41724600,
+        "dwell_max_us": 41703
+      }
+    },
+    {
+      "run": 49074736443,
+      "job": 150956014817,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 522,
+              "wall_s": 0.35018700000000536,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1490.632147966635,
+              "cpu_mib_s": 1518.5454545454545
+            },
+            {
+              "mib": 520,
+              "wall_s": 0.35050080000002026,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1483.591478250463,
+              "cpu_mib_s": 1512.7272727272727
+            },
+            {
+              "mib": 526,
+              "wall_s": 0.3506026999999676,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1500.2736715947954,
+              "cpu_mib_s": 1463.6521739130435
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 518,
+              "wall_s": 0.3504531350000022,
+              "cpu_s": 0.35036849999999997,
+              "wall_mib_s": 1478.0863638157973,
+              "cpu_mib_s": 1478.4434102951607
+            },
+            {
+              "mib": 519,
+              "wall_s": 0.35019683500000554,
+              "cpu_s": 0.35019980000000006,
+              "wall_mib_s": 1482.0236739146765,
+              "cpu_mib_s": 1482.0111262199462
+            },
+            {
+              "mib": 519,
+              "wall_s": 0.350180648999995,
+              "cpu_s": 0.35016630000000004,
+              "wall_mib_s": 1482.0921758015459,
+              "cpu_mib_s": 1482.1529084894803
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 146.78635274666667,
+      "cpu": 104.39446983949085,
+      "rtos": 9,
+      "retx": 98992413,
+      "acked": 1637285890,
+      "zero": 1,
+      "gap": 1.6091220969999966,
+      "published": 2927517,
+      "eth": 2896130,
+      "wan": 2896129,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          2899977,
+          31388,
+          488
+        ],
+        [
+          630430,
+          0,
+          92
+        ],
+        [
+          2912747,
+          0,
+          399
+        ],
+        [
+          637924,
+          0,
+          59
+        ]
+      ],
+      "inbox": {
+        "offered": 1296169,
+        "full": 57170,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1238999,
+        "samples": 9678,
+        "dwell_total_us": 100066184,
+        "dwell_max_us": 157687
+      }
+    },
+    {
+      "run": 49074736443,
+      "job": 150956014817,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 527,
+              "wall_s": 0.3502700000000232,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1504.5536300567137,
+              "cpu_mib_s": 1466.4347826086957
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.3501498999999626,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1505.0696858689844,
+              "cpu_mib_s": 1533.090909090909
+            },
+            {
+              "mib": 526,
+              "wall_s": 0.35008510000000115,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1502.4918227025323,
+              "cpu_mib_s": 1530.1818181818182
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 521,
+              "wall_s": 0.350253035999998,
+              "cpu_s": 0.3502208,
+              "wall_mib_s": 1487.496028442714,
+              "cpu_mib_s": 1487.6329447023136
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.35030068199998254,
+              "cpu_s": 0.35028410000000004,
+              "wall_mib_s": 1487.2937072957968,
+              "cpu_mib_s": 1487.3641138721396
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.35018547600000716,
+              "cpu_s": 0.35017339999999986,
+              "wall_mib_s": 1487.7830055978375,
+              "cpu_mib_s": 1487.8343129432453
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 367.9625169066667,
+      "cpu": 46.91670546164925,
+      "rtos": 1,
+      "retx": 76640067,
+      "acked": 3958571010,
+      "zero": 1,
+      "gap": 1.5544892180000147,
+      "published": 6829817,
+      "eth": 6829817,
+      "wan": 6829817,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          6864569,
+          0,
+          500
+        ],
+        [
+          209561,
+          0,
+          13
+        ],
+        [
+          6836656,
+          0,
+          548
+        ],
+        [
+          246859,
+          0,
+          71
+        ]
+      ],
+      "inbox": {
+        "offered": 3022532,
+        "full": 29485,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2993047,
+        "samples": 23388,
+        "dwell_total_us": 85078540,
+        "dwell_max_us": 122989
+      }
+    },
+    {
+      "run": 49074736443,
+      "job": 150956014817,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 527,
+              "wall_s": 0.35037929999998596,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1504.0842880844305,
+              "cpu_mib_s": 1533.090909090909
+            },
+            {
+              "mib": 528,
+              "wall_s": 0.350229000000013,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1507.5850372184495,
+              "cpu_mib_s": 1536
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.3502478999999994,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1504.6485646309397,
+              "cpu_mib_s": 1533.090909090909
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 521,
+              "wall_s": 0.35041137399997524,
+              "cpu_s": 0.35041639999999996,
+              "wall_mib_s": 1486.8238837476686,
+              "cpu_mib_s": 1486.8025583277497
+            },
+            {
+              "mib": 522,
+              "wall_s": 0.35015027399998644,
+              "cpu_s": 0.3500925,
+              "wall_mib_s": 1490.7884949992078,
+              "cpu_mib_s": 1491.0345123074617
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3500094749999789,
+              "cpu_s": 0.34999020000000014,
+              "wall_mib_s": 1488.5311319073044,
+              "cpu_mib_s": 1488.6131097385007
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 306.8244446933333,
+      "cpu": 52.31726640744668,
+      "rtos": 3,
+      "retx": 176946713,
+      "acked": 3298380330,
+      "zero": 1,
+      "gap": 1.3571971829999825,
+      "published": 5907959,
+      "eth": 5907959,
+      "wan": 5863840,
+      "veth": 44119,
+      "softnet_per_cpu": [
+        [
+          5933949,
+          0,
+          789
+        ],
+        [
+          244827,
+          0,
+          226
+        ],
+        [
+          5870449,
+          44119,
+          1383
+        ],
+        [
+          224907,
+          0,
+          48
+        ]
+      ],
+      "inbox": {
+        "offered": 2618867,
+        "full": 95493,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2523374,
+        "samples": 19718,
+        "dwell_total_us": 110091609,
+        "dwell_max_us": 271436
+      }
+    },
+    {
+      "run": 49074736443,
+      "job": 150956014817,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 513,
+              "wall_s": 0.3507230000000163,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1462.6927803422534,
+              "cpu_mib_s": 1427.4782608695652
+            },
+            {
+              "mib": 509,
+              "wall_s": 0.35052380000001904,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1452.1125241708903,
+              "cpu_mib_s": 1480.7272727272727
+            },
+            {
+              "mib": 526,
+              "wall_s": 0.3500629000000117,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1502.5871064885264,
+              "cpu_mib_s": 1463.6521739130435
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 506,
+              "wall_s": 0.35025202700001046,
+              "cpu_s": 0.3477693,
+              "wall_mib_s": 1444.6740089814953,
+              "cpu_mib_s": 1454.9875449040499
+            },
+            {
+              "mib": 519,
+              "wall_s": 0.35043972699997994,
+              "cpu_s": 0.35041089999999997,
+              "wall_mib_s": 1480.9964738958654,
+              "cpu_mib_s": 1481.1183099612485
+            },
+            {
+              "mib": 514,
+              "wall_s": 0.35053772599997046,
+              "cpu_s": 0.35042660000000003,
+              "wall_mib_s": 1466.3186352730643,
+              "cpu_mib_s": 1466.7836288683563
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 155.56486506666667,
+      "cpu": 97.0097862232779,
+      "rtos": 7,
+      "retx": 83747303,
+      "acked": 1765801986,
+      "zero": 1,
+      "gap": 1.6155789009999353,
+      "published": 3140917,
+      "eth": 3111939,
+      "wan": 3111939,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3116217,
+          28979,
+          326
+        ],
+        [
+          614952,
+          0,
+          14
+        ],
+        [
+          3131357,
+          0,
+          209
+        ],
+        [
+          757830,
+          0,
+          59
+        ]
+      ],
+      "inbox": {
+        "offered": 1387442,
+        "full": 51814,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1335628,
+        "samples": 10425,
+        "dwell_total_us": 84877323,
+        "dwell_max_us": 131854
+      }
+    },
+    {
+      "run": 49074736409,
+      "job": 150956014615,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 521,
+              "wall_s": 0.35045679999998924,
+              "cpu_s": 0.328125,
+              "wall_mib_s": 1486.6311625284943,
+              "cpu_mib_s": 1587.8095238095239
+            },
+            {
+              "mib": 524,
+              "wall_s": 0.35027679999998895,
+              "cpu_s": 0.328125,
+              "wall_mib_s": 1495.9597666760017,
+              "cpu_mib_s": 1596.952380952381
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3504752999999994,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1486.5526900183863,
+              "cpu_mib_s": 1515.6363636363637
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 521,
+              "wall_s": 0.3506120990000028,
+              "cpu_s": 0.3505679,
+              "wall_mib_s": 1485.972678883497,
+              "cpu_mib_s": 1486.1600277720806
+            },
+            {
+              "mib": 520,
+              "wall_s": 0.35008313600000207,
+              "cpu_s": 0.3495914,
+              "wall_mib_s": 1485.3614656833881,
+              "cpu_mib_s": 1487.4507782514102
+            },
+            {
+              "mib": 520,
+              "wall_s": 0.35050772499999994,
+              "cpu_s": 0.35030950000000005,
+              "wall_mib_s": 1483.5621668538122,
+              "cpu_mib_s": 1484.4016505404504
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 304.2525224533333,
+      "cpu": 50.98143718976708,
+      "rtos": 3,
+      "retx": 120199842,
+      "acked": 3432775682,
+      "zero": 2,
+      "gap": 1.5471393700000249,
+      "published": 5998260,
+      "eth": 5998260,
+      "wan": 5988930,
+      "veth": 9330,
+      "softnet_per_cpu": [
+        [
+          6029140,
+          0,
+          581
+        ],
+        [
+          224925,
+          0,
+          31
+        ],
+        [
+          5995588,
+          9330,
+          746
+        ],
+        [
+          239687,
+          0,
+          123
+        ]
+      ],
+      "inbox": {
+        "offered": 2648576,
+        "full": 53187,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2595389,
+        "samples": 20269,
+        "dwell_total_us": 82976303,
+        "dwell_max_us": 201756
+      }
+    },
+    {
+      "run": 49074736409,
+      "job": 150956014615,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 527,
+              "wall_s": 0.3503618999999958,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1504.1589853234793,
+              "cpu_mib_s": 1466.4347826086957
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.35050699999999324,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1503.5363059796528,
+              "cpu_mib_s": 1533.090909090909
+            },
+            {
+              "mib": 528,
+              "wall_s": 0.3506431000000134,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1505.8046201393377,
+              "cpu_mib_s": 1469.2173913043478
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 521,
+              "wall_s": 0.35047237999998515,
+              "cpu_s": 0.35039410000000004,
+              "wall_mib_s": 1486.5650753991572,
+              "cpu_mib_s": 1486.8971823441088
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3501870590000067,
+              "cpu_s": 0.35015240000000003,
+              "wall_mib_s": 1487.7762801622835,
+              "cpu_mib_s": 1487.923544148205
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3502684100000124,
+              "cpu_s": 0.35023990000000005,
+              "wall_mib_s": 1487.4307391865043,
+              "cpu_mib_s": 1487.5518180538538
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 165.24039744,
+      "cpu": 97.8347842056933,
+      "rtos": 6,
+      "retx": 81831956,
+      "acked": 1855586306,
+      "zero": 0,
+      "gap": 1.1225233790000289,
+      "published": 3283825,
+      "eth": 3260104,
+      "wan": 3260104,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3264776,
+          23721,
+          346
+        ],
+        [
+          740177,
+          0,
+          51
+        ],
+        [
+          3284512,
+          0,
+          217
+        ],
+        [
+          723233,
+          0,
+          19
+        ]
+      ],
+      "inbox": {
+        "offered": 1452825,
+        "full": 48200,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1404625,
+        "samples": 10974,
+        "dwell_total_us": 100292202,
+        "dwell_max_us": 179074
+      }
+    },
+    {
+      "run": 49074736409,
+      "job": 150956014615,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 527,
+              "wall_s": 0.35062379999999393,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1503.0354471088647,
+              "cpu_mib_s": 1533.090909090909
+            },
+            {
+              "mib": 525,
+              "wall_s": 0.35043480000001637,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1498.1388834669829,
+              "cpu_mib_s": 1460.8695652173913
+            },
+            {
+              "mib": 528,
+              "wall_s": 0.3503459000000362,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1507.0820009594675,
+              "cpu_mib_s": 1536
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 521,
+              "wall_s": 0.3506126290000111,
+              "cpu_s": 0.3505578,
+              "wall_mib_s": 1485.970432628037,
+              "cpu_mib_s": 1486.2028458645052
+            },
+            {
+              "mib": 508,
+              "wall_s": 0.35082801099997596,
+              "cpu_s": 0.3473258,
+              "wall_mib_s": 1448.0029646208461,
+              "cpu_mib_s": 1462.6036994660344
+            },
+            {
+              "mib": 520,
+              "wall_s": 0.3506395800000064,
+              "cpu_s": 0.3505340000000001,
+              "wall_mib_s": 1483.0042860534757,
+              "cpu_mib_s": 1483.4509633872885
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 154.62985333333333,
+      "cpu": 99.34263894591466,
+      "rtos": 7,
+      "retx": 84758000,
+      "acked": 1755774978,
+      "zero": 2,
+      "gap": 1.54690281500001,
+      "published": 3123327,
+      "eth": 3095508,
+      "wan": 3095508,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3100350,
+          27819,
+          293
+        ],
+        [
+          609237,
+          0,
+          16
+        ],
+        [
+          3116992,
+          0,
+          197
+        ],
+        [
+          795862,
+          0,
+          50
+        ]
+      ],
+      "inbox": {
+        "offered": 1375239,
+        "full": 46606,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1328633,
+        "samples": 10365,
+        "dwell_total_us": 79869089,
+        "dwell_max_us": 148851
+      }
+    },
+    {
+      "run": 49074736409,
+      "job": 150956014615,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 525,
+              "wall_s": 0.3500113000000056,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1499.951572992048,
+              "cpu_mib_s": 1460.8695652173913
+            },
+            {
+              "mib": 525,
+              "wall_s": 0.35037580000005164,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1498.391156009983,
+              "cpu_mib_s": 1527.2727272727273
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.3500637000000779,
+              "cpu_s": 0.3125,
+              "wall_mib_s": 1505.440295580155,
+              "cpu_mib_s": 1686.4
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 514,
+              "wall_s": 0.35055717000000186,
+              "cpu_s": 0.3473847,
+              "wall_mib_s": 1466.2373044602034,
+              "cpu_mib_s": 1479.6276289658124
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3505033699999558,
+              "cpu_s": 0.35043270000000004,
+              "wall_mib_s": 1486.433639710984,
+              "cpu_mib_s": 1486.733401306442
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3505564649999542,
+              "cpu_s": 0.3504783,
+              "wall_mib_s": 1486.208505668461,
+              "cpu_mib_s": 1486.5399655271096
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 270.5145824,
+      "cpu": 55.08768230539448,
+      "rtos": 0,
+      "retx": 102193383,
+      "acked": 2983723010,
+      "zero": 0,
+      "gap": 1.2270524539999315,
+      "published": 5165081,
+      "eth": 5165081,
+      "wan": 5122377,
+      "veth": 42703,
+      "softnet_per_cpu": [
+        [
+          5193584,
+          0,
+          796
+        ],
+        [
+          218297,
+          0,
+          320
+        ],
+        [
+          5127798,
+          42703,
+          1974
+        ],
+        [
+          165129,
+          0,
+          110
+        ]
+      ],
+      "inbox": {
+        "offered": 2295617,
+        "full": 39856,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2255761,
+        "samples": 17628,
+        "dwell_total_us": 83145352,
+        "dwell_max_us": 187313
+      }
+    },
+    {
+      "run": 49074736406,
+      "job": 150956014496,
+      "period": 1,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 524,
+              "wall_s": 0.350609999999989,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1494.5380907561578,
+              "cpu_mib_s": 1458.0869565217392
+            },
+            {
+              "mib": 522,
+              "wall_s": 0.35053270000000225,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1489.1620667629486,
+              "cpu_mib_s": 1518.5454545454545
+            },
+            {
+              "mib": 524,
+              "wall_s": 0.3500937000000022,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1496.742157885151,
+              "cpu_mib_s": 1524.3636363636363
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 519,
+              "wall_s": 0.3506123689999967,
+              "cpu_s": 0.35058120000000004,
+              "wall_mib_s": 1480.2672292488485,
+              "cpu_mib_s": 1480.3988348491018
+            },
+            {
+              "mib": 513,
+              "wall_s": 0.35027515299999834,
+              "cpu_s": 0.35021450000000004,
+              "wall_mib_s": 1464.5629174844794,
+              "cpu_mib_s": 1464.8165624210303
+            },
+            {
+              "mib": 517,
+              "wall_s": 0.3504156500000022,
+              "cpu_s": 0.35008169999999994,
+              "wall_mib_s": 1475.3907252715362,
+              "cpu_mib_s": 1476.7981302650212
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 465.6487466666667,
+      "cpu": 27.635111382441195,
+      "rtos": 0,
+      "retx": 112308,
+      "acked": 5045420034,
+      "zero": 0,
+      "gap": 0.40367649499999914,
+      "published": 3780649,
+      "eth": 3780649,
+      "wan": 3780649,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3872762,
+          0,
+          147
+        ],
+        [
+          234518,
+          0,
+          0
+        ],
+        [
+          3822226,
+          0,
+          7
+        ],
+        [
+          222776,
+          0,
+          1
+        ]
+      ],
+      "inbox": {
+        "offered": 3773806,
+        "full": 81,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 3773725,
+        "samples": 29482,
+        "dwell_total_us": 6407177,
+        "dwell_max_us": 19974
+      }
+    },
+    {
+      "run": 49074736406,
+      "job": 150956014496,
+      "period": 2,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 528,
+              "wall_s": 0.3506368999999836,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1505.8312459413846,
+              "cpu_mib_s": 1536
+            },
+            {
+              "mib": 528,
+              "wall_s": 0.350621799999999,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1505.8960965918307,
+              "cpu_mib_s": 1536
+            },
+            {
+              "mib": 528,
+              "wall_s": 0.3504588000000126,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1506.5964957934598,
+              "cpu_mib_s": 1536
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 516,
+              "wall_s": 0.35021927599999003,
+              "cpu_s": 0.3501997,
+              "wall_mib_s": 1473.3626483769406,
+              "cpu_mib_s": 1473.4450086622005
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.35009801199998947,
+              "cpu_s": 0.35008700000000004,
+              "wall_mib_s": 1488.154694234641,
+              "cpu_mib_s": 1488.2015041975278
+            },
+            {
+              "mib": 519,
+              "wall_s": 0.35028611799998544,
+              "cpu_s": 0.34926999999999997,
+              "wall_mib_s": 1481.6459269448455,
+              "cpu_mib_s": 1485.9564233973717
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 198.94698986666668,
+      "cpu": 74.6213028296207,
+      "rtos": 0,
+      "retx": 32299258,
+      "acked": 2157665767,
+      "zero": 3,
+      "gap": 1.315407399999998,
+      "published": 1727624,
+      "eth": 1727624,
+      "wan": 1727624,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1736060,
+          0,
+          6
+        ],
+        [
+          485327,
+          0,
+          1
+        ],
+        [
+          1746248,
+          0,
+          17
+        ],
+        [
+          429784,
+          0,
+          1
+        ]
+      ],
+      "inbox": {
+        "offered": 1652565,
+        "full": 14871,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1637694,
+        "samples": 12798,
+        "dwell_total_us": 46056099,
+        "dwell_max_us": 97331
+      }
+    },
+    {
+      "run": 49074736406,
+      "job": 150956014496,
+      "period": 3,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 528,
+              "wall_s": 0.35059810000001335,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1505.9978933142534,
+              "cpu_mib_s": 1536
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.3505314999999882,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1503.431218021826,
+              "cpu_mib_s": 1466.4347826086957
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.3500490000000127,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1505.5035152220998,
+              "cpu_mib_s": 1533.090909090909
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 521,
+              "wall_s": 0.35036616400003595,
+              "cpu_s": 0.3503708,
+              "wall_mib_s": 1487.0157381976717,
+              "cpu_mib_s": 1486.9960624572595
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3501480819999756,
+              "cpu_s": 0.3501157,
+              "wall_mib_s": 1487.941893110345,
+              "cpu_mib_s": 1488.0795120013186
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3503546809999989,
+              "cpu_s": 0.350302,
+              "wall_mib_s": 1487.0644756705894,
+              "cpu_mib_s": 1487.2881114010197
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 177.28292074666666,
+      "cpu": 76.0264077669903,
+      "rtos": 3,
+      "retx": 30059771,
+      "acked": 1942196273,
+      "zero": 3,
+      "gap": 2.218035987999997,
+      "published": 1530545,
+      "eth": 1530545,
+      "wan": 1530545,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1537909,
+          0,
+          247
+        ],
+        [
+          480415,
+          0,
+          2
+        ],
+        [
+          1550097,
+          0,
+          39
+        ],
+        [
+          338664,
+          0,
+          2
+        ]
+      ],
+      "inbox": {
+        "offered": 1476582,
+        "full": 15186,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1461396,
+        "samples": 11411,
+        "dwell_total_us": 37929903,
+        "dwell_max_us": 177008
+      }
+    },
+    {
+      "run": 49074736406,
+      "job": 150956014496,
+      "period": 4,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 528,
+              "wall_s": 0.35057229999995343,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1506.108725646807,
+              "cpu_mib_s": 1536
+            },
+            {
+              "mib": 526,
+              "wall_s": 0.3501684999999952,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1502.1339726446188,
+              "cpu_mib_s": 1463.6521739130435
+            },
+            {
+              "mib": 528,
+              "wall_s": 0.3505840000000262,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1506.0584624511116,
+              "cpu_mib_s": 1536
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 521,
+              "wall_s": 0.3507101100000227,
+              "cpu_s": 0.350668,
+              "wall_mib_s": 1485.5574023798922,
+              "cpu_mib_s": 1485.7357956813853
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.35059851300002265,
+              "cpu_s": 0.3505835,
+              "wall_mib_s": 1486.0302616285378,
+              "cpu_mib_s": 1486.09389774476
+            },
+            {
+              "mib": 511,
+              "wall_s": 0.35005681499995944,
+              "cpu_s": 0.34654469999999993,
+              "wall_mib_s": 1459.7630387514644,
+              "cpu_mib_s": 1474.5572504787986
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 404.0001867733333,
+      "cpu": 29.278627820110565,
+      "rtos": 0,
+      "retx": 37490100,
+      "acked": 4369016452,
+      "zero": 0,
+      "gap": 0.6089971439999999,
+      "published": 3313285,
+      "eth": 3313285,
+      "wan": 3313285,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3391418,
+          0,
+          63
+        ],
+        [
+          154423,
+          0,
+          40
+        ],
+        [
+          3325094,
+          0,
+          422
+        ],
+        [
+          165602,
+          0,
+          62
+        ]
+      ],
+      "inbox": {
+        "offered": 3308791,
+        "full": 27934,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 3280857,
+        "samples": 25635,
+        "dwell_total_us": 36814319,
+        "dwell_max_us": 138630
+      }
+    },
+    {
+      "run": 49074736401,
+      "job": 150956014516,
+      "period": 1,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 490,
+              "wall_s": 0.35002059999999346,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1399.9176048495692,
+              "cpu_mib_s": 1363.4782608695652
+            },
+            {
+              "mib": 492,
+              "wall_s": 0.3504919000000086,
+              "cpu_s": 0.328125,
+              "wall_mib_s": 1403.7414274052778,
+              "cpu_mib_s": 1499.4285714285713
+            },
+            {
+              "mib": 492,
+              "wall_s": 0.3504582000000198,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1403.8764109385147,
+              "cpu_mib_s": 1431.2727272727273
+            }
+          ]
+        },
+        "wsl": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 480,
+              "wall_s": 0.35050950699999817,
+              "cpu_s": 0.3500818,
+              "wall_mib_s": 1369.435037891861,
+              "cpu_mib_s": 1371.1081238727634
+            },
+            {
+              "mib": 481,
+              "wall_s": 0.35039377699999363,
+              "cpu_s": 0.3502392,
+              "wall_mib_s": 1372.7412744547935,
+              "cpu_mib_s": 1373.3471296188434
+            },
+            {
+              "mib": 480,
+              "wall_s": 0.350482085000003,
+              "cpu_s": 0.3502751999999999,
+              "wall_mib_s": 1369.5421835897714,
+              "cpu_mib_s": 1370.3510839477078
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 229.44009162666666,
+      "cpu": 60.93087452670061,
+      "rtos": 1,
+      "retx": 22103494,
+      "acked": 2509701122,
+      "zero": 1,
+      "gap": 1.4454881519999958,
+      "published": 1978540,
+      "eth": 1978540,
+      "wan": 1978540,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1985715,
+          0,
+          455
+        ],
+        [
+          501402,
+          0,
+          7
+        ],
+        [
+          2002778,
+          0,
+          39
+        ],
+        [
+          548737,
+          0,
+          1
+        ]
+      ],
+      "inbox": {
+        "offered": 1893718,
+        "full": 11264,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1882454,
+        "samples": 14709,
+        "dwell_total_us": 37508851,
+        "dwell_max_us": 75761
+      }
+    },
+    {
+      "run": 49074736401,
+      "job": 150956014516,
+      "period": 2,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 497,
+              "wall_s": 0.35064199999999346,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1417.4000832758463,
+              "cpu_mib_s": 1382.9565217391305
+            },
+            {
+              "mib": 492,
+              "wall_s": 0.3502260999999862,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1404.806780534116,
+              "cpu_mib_s": 1431.2727272727273
+            },
+            {
+              "mib": 496,
+              "wall_s": 0.35043150000001333,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1415.3978737641482,
+              "cpu_mib_s": 1442.909090909091
+            }
+          ]
+        },
+        "wsl": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 481,
+              "wall_s": 0.3505196749999868,
+              "cpu_s": 0.3505131,
+              "wall_mib_s": 1372.2482197326528,
+              "cpu_mib_s": 1372.2739606593875
+            },
+            {
+              "mib": 484,
+              "wall_s": 0.3504547260000095,
+              "cpu_s": 0.35038559999999996,
+              "wall_mib_s": 1381.0628423369783,
+              "cpu_mib_s": 1381.3353060171423
+            },
+            {
+              "mib": 482,
+              "wall_s": 0.3506821149999837,
+              "cpu_s": 0.35066949999999997,
+              "wall_mib_s": 1374.4641639338306,
+              "cpu_mib_s": 1374.5136089679886
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 461.8201682133333,
+      "cpu": 23.247531433197114,
+      "rtos": 0,
+      "retx": 0,
+      "acked": 5019467778,
+      "zero": 0,
+      "gap": 0.4023693919999971,
+      "published": 3759283,
+      "eth": 3759283,
+      "wan": 3759283,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3866728,
+          0,
+          0
+        ],
+        [
+          201552,
+          0,
+          0
+        ],
+        [
+          3794500,
+          0,
+          4
+        ],
+        [
+          198284,
+          0,
+          0
+        ]
+      ],
+      "inbox": {
+        "offered": 3754297,
+        "full": 0,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 3754297,
+        "samples": 29330,
+        "dwell_total_us": 3407604,
+        "dwell_max_us": 7956
+      }
+    },
+    {
+      "run": 49074736401,
+      "job": 150956014516,
+      "period": 3,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 485,
+              "wall_s": 0.350090200000011,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1385.3572593576878,
+              "cpu_mib_s": 1410.909090909091
+            },
+            {
+              "mib": 496,
+              "wall_s": 0.3505237999999622,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1415.0251709015295,
+              "cpu_mib_s": 1442.909090909091
+            },
+            {
+              "mib": 497,
+              "wall_s": 0.35001059999996187,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1419.9569955882882,
+              "cpu_mib_s": 1445.8181818181818
+            }
+          ]
+        },
+        "wsl": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 483,
+              "wall_s": 0.3503458720000481,
+              "cpu_s": 0.350273,
+              "wall_mib_s": 1378.6376224234025,
+              "cpu_mib_s": 1378.9244389376286
+            },
+            {
+              "mib": 484,
+              "wall_s": 0.3506675200000018,
+              "cpu_s": 0.35064449999999997,
+              "wall_mib_s": 1380.2247781602287,
+              "cpu_mib_s": 1380.3153906592006
+            },
+            {
+              "mib": 482,
+              "wall_s": 0.3504275399999983,
+              "cpu_s": 0.35039810000000005,
+              "wall_mib_s": 1375.4626705423962,
+              "cpu_mib_s": 1375.5782351559553
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 454.0648909866667,
+      "cpu": 22.867675979728837,
+      "rtos": 0,
+      "retx": 0,
+      "acked": 4939972610,
+      "zero": 0,
+      "gap": 0.4030325979999816,
+      "published": 3700802,
+      "eth": 3700802,
+      "wan": 3700802,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3757494,
+          0,
+          6
+        ],
+        [
+          205887,
+          0,
+          0
+        ],
+        [
+          3793177,
+          0,
+          6
+        ],
+        [
+          188427,
+          0,
+          0
+        ]
+      ],
+      "inbox": {
+        "offered": 3694833,
+        "full": 0,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 3694833,
+        "samples": 28865,
+        "dwell_total_us": 2972537,
+        "dwell_max_us": 6227
+      }
+    },
+    {
+      "run": 49074736401,
+      "job": 150956014516,
+      "period": 4,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 495,
+              "wall_s": 0.35067100000003393,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1411.579514701678,
+              "cpu_mib_s": 1440
+            },
+            {
+              "mib": 494,
+              "wall_s": 0.3503443999999263,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1410.0410909953291,
+              "cpu_mib_s": 1374.608695652174
+            },
+            {
+              "mib": 497,
+              "wall_s": 0.35068150000006426,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1417.2404304187958,
+              "cpu_mib_s": 1445.8181818181818
+            }
+          ]
+        },
+        "wsl": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 483,
+              "wall_s": 0.3504512439999985,
+              "cpu_s": 0.3504402,
+              "wall_mib_s": 1378.223100272408,
+              "cpu_mib_s": 1378.26653449005
+            },
+            {
+              "mib": 484,
+              "wall_s": 0.3505137430000218,
+              "cpu_s": 0.3504881,
+              "wall_mib_s": 1380.830308841756,
+              "cpu_mib_s": 1380.9313354718747
+            },
+            {
+              "mib": 485,
+              "wall_s": 0.35009565500001827,
+              "cpu_s": 0.35014670000000003,
+              "wall_mib_s": 1385.3356734746528,
+              "cpu_mib_s": 1385.1337168106966
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 213.50222314666667,
+      "cpu": 65.28640828036227,
+      "rtos": 0,
+      "retx": 14414156,
+      "acked": 2324145239,
+      "zero": 1,
+      "gap": 1.1424374629999647,
+      "published": 1826787,
+      "eth": 1826787,
+      "wan": 1826787,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1833573,
+          0,
+          28
+        ],
+        [
+          373130,
+          0,
+          21
+        ],
+        [
+          1845667,
+          0,
+          233
+        ],
+        [
+          607463,
+          0,
+          25
+        ]
+      ],
+      "inbox": {
+        "offered": 1753614,
+        "full": 7925,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1745689,
+        "samples": 13642,
+        "dwell_total_us": 40206553,
+        "dwell_max_us": 65973
+      }
+    },
+    {
+      "run": 49074736391,
+      "job": 150956014381,
+      "period": 1,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 521,
+              "wall_s": 0.3505938999999785,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1486.0498143294335,
+              "cpu_mib_s": 1449.7391304347825
+            },
+            {
+              "mib": 526,
+              "wall_s": 0.3502260000000206,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1501.887352737858,
+              "cpu_mib_s": 1530.1818181818182
+            },
+            {
+              "mib": 526,
+              "wall_s": 0.3505327000000307,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1500.5732703395545,
+              "cpu_mib_s": 1530.1818181818182
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 517,
+              "wall_s": 0.3503703189999996,
+              "cpu_s": 0.3503618,
+              "wall_mib_s": 1475.5816116946842,
+              "cpu_mib_s": 1475.6174902629225
+            },
+            {
+              "mib": 520,
+              "wall_s": 0.3506002230000007,
+              "cpu_s": 0.3505973,
+              "wall_mib_s": 1483.1707622730148,
+              "cpu_mib_s": 1483.1831277651027
+            },
+            {
+              "mib": 518,
+              "wall_s": 0.3501194010000006,
+              "cpu_s": 0.35008360000000005,
+              "wall_mib_s": 1479.4952765271044,
+              "cpu_mib_s": 1479.6465758464547
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 193.57595765333335,
+      "cpu": 75.22155902568812,
+      "rtos": 1,
+      "retx": 33453089,
+      "acked": 2069037058,
+      "zero": 0,
+      "gap": 1.390172174,
+      "published": 1648016,
+      "eth": 1648016,
+      "wan": 1648016,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1658113,
+          0,
+          6
+        ],
+        [
+          427923,
+          0,
+          1
+        ],
+        [
+          1665461,
+          0,
+          20
+        ],
+        [
+          445641,
+          0,
+          0
+        ]
+      ],
+      "inbox": {
+        "offered": 1572606,
+        "full": 15778,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1556828,
+        "samples": 12150,
+        "dwell_total_us": 37084028,
+        "dwell_max_us": 82376
+      }
+    },
+    {
+      "run": 49074736391,
+      "job": 150956014381,
+      "period": 2,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 527,
+              "wall_s": 0.3502585000000522,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1504.6030289055695,
+              "cpu_mib_s": 1466.4347826086957
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.3503264999999942,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1504.3109784729636,
+              "cpu_mib_s": 1533.090909090909
+            },
+            {
+              "mib": 528,
+              "wall_s": 0.3506456000000071,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1505.7938841952937,
+              "cpu_mib_s": 1469.2173913043478
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 520,
+              "wall_s": 0.3500591509999822,
+              "cpu_s": 0.3499711,
+              "wall_mib_s": 1485.4632381829276,
+              "cpu_mib_s": 1485.8369733958034
+            },
+            {
+              "mib": 520,
+              "wall_s": 0.3502130539999939,
+              "cpu_s": 0.3501371,
+              "wall_mib_s": 1484.8104434165639,
+              "cpu_mib_s": 1485.1325380829396
+            },
+            {
+              "mib": 522,
+              "wall_s": 0.3505230529999892,
+              "cpu_s": 0.3504963,
+              "wall_mib_s": 1489.2030510758334,
+              "cpu_mib_s": 1489.316720319159
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 450.3713627733333,
+      "cpu": 28.532616330232994,
+      "rtos": 0,
+      "retx": 7527310,
+      "acked": 4840685570,
+      "zero": 0,
+      "gap": 0.41563060199999313,
+      "published": 3633549,
+      "eth": 3633549,
+      "wan": 3633549,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3706283,
+          0,
+          178
+        ],
+        [
+          217803,
+          0,
+          6
+        ],
+        [
+          3670631,
+          0,
+          69
+        ],
+        [
+          199914,
+          0,
+          4
+        ]
+      ],
+      "inbox": {
+        "offered": 3626214,
+        "full": 5590,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 3620624,
+        "samples": 28286,
+        "dwell_total_us": 13610575,
+        "dwell_max_us": 43146
+      }
+    },
+    {
+      "run": 49074736391,
+      "job": 150956014381,
+      "period": 3,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 529,
+              "wall_s": 0.3505611000000499,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1509.009413765317,
+              "cpu_mib_s": 1538.909090909091
+            },
+            {
+              "mib": 528,
+              "wall_s": 0.3506474000000708,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1505.786154410081,
+              "cpu_mib_s": 1469.2173913043478
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.35062470000002577,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1503.0315890465254,
+              "cpu_mib_s": 1533.090909090909
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 520,
+              "wall_s": 0.3503002310000056,
+              "cpu_s": 0.3503025,
+              "wall_mib_s": 1484.4409280449252,
+              "cpu_mib_s": 1484.431312936676
+            },
+            {
+              "mib": 522,
+              "wall_s": 0.35056692800003475,
+              "cpu_s": 0.35056149999999997,
+              "wall_mib_s": 1489.0166707338356,
+              "cpu_mib_s": 1489.0397262677163
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3505224280000334,
+              "cpu_s": 0.35051429999999995,
+              "wall_mib_s": 1486.3528219083041,
+              "cpu_mib_s": 1486.3872886213203
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "B",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 465.48768832,
+      "cpu": 28.511652011030748,
+      "rtos": 0,
+      "retx": 0,
+      "acked": 5038145538,
+      "zero": 0,
+      "gap": 0.4023723040000391,
+      "published": 3774642,
+      "eth": 3774642,
+      "wan": 3774641,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3897515,
+          0,
+          4
+        ],
+        [
+          222656,
+          0,
+          2
+        ],
+        [
+          3792175,
+          0,
+          26
+        ],
+        [
+          223176,
+          0,
+          1
+        ]
+      ],
+      "inbox": {
+        "offered": 3768281,
+        "full": 0,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 3768281,
+        "samples": 29439,
+        "dwell_total_us": 8352376,
+        "dwell_max_us": 15061
+      }
+    },
+    {
+      "run": 49074736391,
+      "job": 150956014381,
+      "period": 4,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 524,
+              "wall_s": 0.350497799999971,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1495.0165165089293,
+              "cpu_mib_s": 1524.3636363636363
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.35023469999998724,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1504.7052733496116,
+              "cpu_mib_s": 1466.4347826086957
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.3501284999999825,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1505.1616763560417,
+              "cpu_mib_s": 1533.090909090909
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 517,
+              "wall_s": 0.35001373500000454,
+              "cpu_s": 0.3499884,
+              "wall_mib_s": 1477.0848921114289,
+              "cpu_mib_s": 1477.191815500171
+            },
+            {
+              "mib": 515,
+              "wall_s": 0.35037723400000687,
+              "cpu_s": 0.35033260000000005,
+              "wall_mib_s": 1469.8443563830117,
+              "cpu_mib_s": 1470.0316213792262
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.35035283400003436,
+              "cpu_s": 0.3503396,
+              "wall_mib_s": 1487.0723152190883,
+              "cpu_mib_s": 1487.1284890432028
+            }
+          ]
+        }
+      },
+      "intervention": {
+        "method": "direction",
+        "arm": "C",
+        "rate_mbps": 0,
+        "qdisc_options": {
+          "l4router0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0.02,
+              "correlation": 0.5
+            },
+            "ecn": false,
+            "gap": 0
+          },
+          "eth0": {
+            "limit": 262144,
+            "delay": {
+              "delay": 0.2,
+              "jitter": 0,
+              "correlation": 0
+            },
+            "ecn": false,
+            "gap": 0
+          }
+        }
+      },
+      "mbps": 169.28222549333333,
+      "cpu": 80.94938740043447,
+      "rtos": 3,
+      "retx": 54574188,
+      "acked": 1810104322,
+      "zero": 6,
+      "gap": 1.6155337359999749,
+      "published": 1448327,
+      "eth": 1448327,
+      "wan": 1448327,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1455101,
+          0,
+          417
+        ],
+        [
+          306796,
+          0,
+          10
+        ],
+        [
+          1462681,
+          0,
+          146
+        ],
+        [
+          458732,
+          0,
+          17
+        ]
+      ],
+      "inbox": {
+        "offered": 1394722,
+        "full": 26877,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1367845,
+        "samples": 10695,
+        "dwell_total_us": 68022957,
+        "dwell_max_us": 128967
+      }
+    }
+  ],
+  "decision": "All six paired throughput regressions under forward jitter, calibration stable within pairs. Normal 450.23→197.01Mbps, combined CPU/GiB26.68→72.17, full .153→.943%, dwell .418→3.538ms, RTO0→8; retrans ratio .154→1.459% cannot alone explain goodput collapse. Need evaluate existing server owner ingress/output arbitration and ACK generation cost; no new TCP retry, pacing limit, queue enlargement or topology changes. H2825 existing ingress-first ON vs OFF with actual stop readback and periodic counter census. Negative result does not reject all owner optimizations. Independent no-middle-TCP UDP/physical/300s pending."
+}
