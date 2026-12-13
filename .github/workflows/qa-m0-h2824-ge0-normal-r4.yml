@@ -1,0 +1,20 @@
+name: M0 H2824 GE0 UP normal calibrated jitter R4
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2824-ge0-normal-r4.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2824-ge0]') }}
+    uses: ./.github/workflows/qa-m0-recovery-clean.yml
+    with:
+      matched_replica: 3
+      force_up: true
+      discriminate: direction
+      census_mode: normal
+      path_census: true
+      backlog_diag: true
+      rps_diag: true
+      owner_cpu_diag: true
+      calibrated_jitter_diag: true

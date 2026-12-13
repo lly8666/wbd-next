@@ -29,6 +29,9 @@ on:
       owner_cpu_diag:
         type: boolean
         default: false
+      calibrated_jitter_diag:
+        type: boolean
+        default: false
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
@@ -38,6 +41,7 @@ jobs:
     timeout-minutes: 52
     env:
       GH_TOKEN: ${{ github.token }}
+      WBD_M0_H2824_CALIBRATED_JITTER_DIAG: ${{ inputs.calibrated_jitter_diag && '1' || '0' }}
       WBD_M0_H2823_OWNER_CPU_DIAG: ${{ inputs.owner_cpu_diag && '1' || '0' }}
       WBD_M0_H2822_RPS_DIAG: ${{ inputs.rps_diag && '1' || '0' }}
       WBD_M0_H2821_BACKLOG_DIAG: ${{ inputs.backlog_diag && '1' || '0' }}
@@ -103,6 +107,7 @@ jobs:
           if [[ "$WBD_M0_H2821_BACKLOG_DIAG" == 1 ]]; then python tools/m0_h2821_short_backlog_fixture.py; fi
           if [[ "$WBD_M0_H2822_RPS_DIAG" == 1 ]]; then python tools/m0_h2822_rps_fixture.py; fi
           if [[ "$WBD_M0_H2823_OWNER_CPU_DIAG" == 1 ]]; then python tools/m0_h2823_owner_cpu_fixture.py; fi
+          if [[ "$WBD_M0_H2824_CALIBRATED_JITTER_DIAG" == 1 ]]; then python tools/m0_h2824_calibrated_jitter_fixture.py; fi
       - name: Fetch immutable products, normalized control and isolated retry libraries
         shell: bash
         run: |
