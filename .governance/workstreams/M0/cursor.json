@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2824,
-  "checkpoint_sha": "413107bfa3adeb4c41d8c80ecf1ffd1d06a5126b",
+  "sequence": 2825,
+  "checkpoint_sha": "88c89640f59a81123b8c99d5dda9aef73d79aa4d",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2824 calibrated within-runner residual jitter comparison after topology isolation",
-  "why_now": "H2823 24 exact, every paired host improved under server affinity separation; veth loss zero in all arms but residual inbox loss and RTO remain. User explicitly emphasizes CPU heterogeneity. Re-establish fixed-delay versus forward-jitter effect on same improved topology; record cold CPU capacity and drift.",
+  "current_task": "H2825 server ingress-first vs output-first on calibrated forward-jitter topology",
+  "why_now": "H2824 24 exact; all six paired regressions despite stable cold CPU calibration. Normal outer delivery complete and 450.23→197.01 Mbps, CPU/GiB26.68→72.17, inbox refusal .153→.943%. Evaluate current owner consumption/output arbitration and actual ACK costs before product modification.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six runs at SOURCE 413107bfa3adeb4c41d8c80ecf1ffd1d06a5126b: fixed 49074736402/49074736443/49074736409; normal 49074736406/49074736401/49074736391. Both arms split RPS, backlog8192, server affinity remaining two CPUs, 90s, Recovery OFF. Verify fixed vs forward jitter actual readback, per-arm Windows/WSL calibration, real delivery/path/Stop and per-pair throughput, CPU/GiB, normalized ingress full/RTO. Primary unit paired runner; preserve slow hosts, distinguish CPU calibration drift from product effect. No duplicate dispatch. No new topology parameter sweep. Independent UDP and physical verification, long300 qualification pending.",
+  "next_action": "Accept six runs at SOURCE 88c89640f59a81123b8c99d5dda9aef73d79aa4d: fixed 49076048674/49076048657/49076048618; normal 49076048662/49076048581/49076048653. Both arms split RPS,8192 backlog,isolated server affinity,90s,forward jitter20,Recovery OFF. Verify actual TCP_PUBLISH ingress_first true/false, path/business exact, cold calibration and same-host paired effects. Analyze ingress/service periodic counters and ACK2/SACK merge; missing markers not zero. If output-first worse retain default and develop actual owner batching improvement based on measured cost, not another topology sweep. No duplicate dispatch. Independent UDP/physical and long300 qualification remain pending.",
   "unverified": true,
-  "last_tested_source": "e4dc077ca8abbc14782c11389e5fd7e5efdbcf1e",
+  "last_tested_source": "413107bfa3adeb4c41d8c80ecf1ffd1d06a5126b",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261213-H2823-SERVER-OWNER-CPU-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2824-CALIBRATED-JITTER.md",
-    "docs/evidence/M0/20261213-H2822-GUEST-RX-CPU-RESULT.json"
+    "docs/evidence/M0/20261213-H2824-CALIBRATED-JITTER-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2825-INGRESS-SERVICE-ARBITRATION.md",
+    "docs/evidence/M0/20261213-H2823-SERVER-OWNER-CPU-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2823 24/24 exact90s, all six independent host pairs improve goodput, combined CPU/GiB, ingress refusal ratio and retx ratio. Fixed175.58→227.23Mbps full5.83→1.97% RTO33→18; Normal170.79→205.01Mbps full4.43→.93% RTO31→8; veth0 all. CPU model missing historically; same Fixed baseline R1 233.99 vs R3 117.95. H2824 six calibrated fixed-vs-jitter pairs submitted, no product changes/defaults; independent archive/UDP/physical pending."
+  "partial_summary": "H2824 24/24 exact90s; Fixed delay/jitter345.82/182.77Mbps, RTO7/35, veth96152/0, upstream gap0/306164. Normal450.23/197.01Mbps, CPU/GiB26.68/72.17, full .153/.943%, dwell .418/3.538ms, RTO0/8, outer path near-exact both. All six paired losses despite stable calibration; CPU models 6973P-C, EPYC7763, 8573C. H2825 six existing server arbitration switch pairs submitted; no product changes/default promotion. Archive independent replay, UDP/physical pending."
 }
