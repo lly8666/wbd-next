@@ -1,0 +1,668 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "a588e8d765c70586dbe5bef9ced8e822800a0c9e",
+  "run_ids": [
+    49060002145,
+    49060002113,
+    49060002125,
+    49060002310,
+    49060002118,
+    49060002130
+  ],
+  "jobs": [
+    {
+      "run": 49060002145,
+      "id": 150909083832,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run": 49060002113,
+      "id": 150909083760,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run": 49060002125,
+      "id": 150909083681,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run": 49060002310,
+      "id": 150909084563,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run": 49060002118,
+      "id": 150909083647,
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "run": 49060002130,
+      "id": 150909083727,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "result": "PARTIAL_DIRECTION_RESULTS_PENDING_NORMAL",
+  "artifact_verified": false,
+  "scope": "Verified business logs only; no independent ZIP replay. Existing structured server inbox/service receipt valid. Additional stage/timeline/TID parser overescaped, cannot interpret empty maps as zero. Mode across hosts descriptive; directional within-host. qdisc delta captured before peer drain despite name; no exact packet loss attribution.",
+  "rows": [
+    {
+      "run": 49060002145,
+      "period": 1,
+      "arm": "baseline",
+      "mode": "fixed",
+      "mbps": 133.49968053333333,
+      "cpu": 99.4092884675487,
+      "rtos": 47,
+      "retx": 518748005,
+      "acked": 5032640514,
+      "zero": 38,
+      "gap": 2.0692068779999886,
+      "inbox": {
+        "offered": 3830041,
+        "full": 25106,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 3804935,
+        "samples": 29730,
+        "dwell_total_us": 67286561,
+        "dwell_max_us": 160549
+      },
+      "copied": 9289077,
+      "router": 9068582,
+      "drop": 0
+    },
+    {
+      "run": 49060002145,
+      "period": 2,
+      "arm": "variant",
+      "mode": "fixed",
+      "mbps": 292.14523800701755,
+      "cpu": 47.56528079263035,
+      "rtos": 2,
+      "retx": 130564224,
+      "acked": 11019812866,
+      "zero": 1,
+      "gap": 1.3828383930000427,
+      "inbox": {
+        "offered": 8363770,
+        "full": 32922,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 8330848,
+        "samples": 65085,
+        "dwell_total_us": 110543768,
+        "dwell_max_us": 177467
+      },
+      "copied": 18832308,
+      "router": 18872369,
+      "drop": 0
+    },
+    {
+      "run": 49060002145,
+      "period": 3,
+      "arm": "variant",
+      "mode": "fixed",
+      "mbps": 423.18770152982455,
+      "cpu": 43.02101586134278,
+      "rtos": 0,
+      "retx": 108230661,
+      "acked": 15684337666,
+      "zero": 0,
+      "gap": 0.7431945859999587,
+      "inbox": {
+        "offered": 11889437,
+        "full": 33252,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 11856185,
+        "samples": 92628,
+        "dwell_total_us": 145391558,
+        "dwell_max_us": 77550
+      },
+      "copied": 26739070,
+      "router": 26779522,
+      "drop": 0
+    },
+    {
+      "run": 49060002145,
+      "period": 4,
+      "arm": "baseline",
+      "mode": "fixed",
+      "mbps": 147.40489552280704,
+      "cpu": 91.83456391762361,
+      "rtos": 48,
+      "retx": 482819526,
+      "acked": 5509679568,
+      "zero": 37,
+      "gap": 1.9322410540000874,
+      "inbox": {
+        "offered": 4192058,
+        "full": 14452,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 4177606,
+        "samples": 32636,
+        "dwell_total_us": 58770564,
+        "dwell_max_us": 102052
+      },
+      "copied": 10078590,
+      "router": 9886862,
+      "drop": 0
+    },
+    {
+      "run": 49060002113,
+      "period": 1,
+      "arm": "variant",
+      "mode": "fixed",
+      "mbps": 437.60968348070173,
+      "cpu": 33.12258940021103,
+      "rtos": 0,
+      "retx": 183272523,
+      "acked": 16147707268,
+      "zero": 0,
+      "gap": 0.8595103220000055,
+      "inbox": {
+        "offered": 12229843,
+        "full": 22574,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 12207269,
+        "samples": 95364,
+        "dwell_total_us": 54502409,
+        "dwell_max_us": 64688
+      },
+      "copied": 27732563,
+      "router": 27701994,
+      "drop": 0
+    },
+    {
+      "run": 49060002113,
+      "period": 2,
+      "arm": "baseline",
+      "mode": "fixed",
+      "mbps": 182.73505636491228,
+      "cpu": 69.01059954935519,
+      "rtos": 29,
+      "retx": 408255308,
+      "acked": 6835077122,
+      "zero": 14,
+      "gap": 2.005824321000091,
+      "inbox": {
+        "offered": 5190320,
+        "full": 20781,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 5169539,
+        "samples": 40384,
+        "dwell_total_us": 44818737,
+        "dwell_max_us": 129005
+      },
+      "copied": 12195216,
+      "router": 11884712,
+      "drop": 0
+    },
+    {
+      "run": 49060002113,
+      "period": 3,
+      "arm": "baseline",
+      "mode": "fixed",
+      "mbps": 194.6150413754386,
+      "cpu": 64.89795468264337,
+      "rtos": 29,
+      "retx": 353840478,
+      "acked": 7274168322,
+      "zero": 21,
+      "gap": 1.5945108539999637,
+      "inbox": {
+        "offered": 5517693,
+        "full": 17060,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 5500633,
+        "samples": 42978,
+        "dwell_total_us": 34625347,
+        "dwell_max_us": 114938
+      },
+      "copied": 12857909,
+      "router": 12695158,
+      "drop": 0
+    },
+    {
+      "run": 49060002113,
+      "period": 4,
+      "arm": "variant",
+      "mode": "fixed",
+      "mbps": 438.46349392280706,
+      "cpu": 33.18909913080056,
+      "rtos": 0,
+      "retx": 164453819,
+      "acked": 16203055106,
+      "zero": 0,
+      "gap": 0.9771829759999946,
+      "inbox": {
+        "offered": 12263366,
+        "full": 15468,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 12247898,
+        "samples": 95687,
+        "dwell_total_us": 51865735,
+        "dwell_max_us": 101662
+      },
+      "copied": 27805621,
+      "router": 27700888,
+      "drop": 0
+    },
+    {
+      "run": 49060002125,
+      "period": 1,
+      "arm": "baseline",
+      "mode": "fixed",
+      "mbps": 250.16143236491226,
+      "cpu": 55.46396116831739,
+      "rtos": 10,
+      "retx": 206265154,
+      "acked": 9343074306,
+      "zero": 5,
+      "gap": 1.3686188049999828,
+      "inbox": {
+        "offered": 7077768,
+        "full": 13269,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 7064499,
+        "samples": 55193,
+        "dwell_total_us": 33178375,
+        "dwell_max_us": 130176
+      },
+      "copied": 16124980,
+      "router": 16041897,
+      "drop": 0
+    },
+    {
+      "run": 49060002125,
+      "period": 2,
+      "arm": "variant",
+      "mode": "fixed",
+      "mbps": 415.64742181052634,
+      "cpu": 33.612833943714215,
+      "rtos": 0,
+      "retx": 209692364,
+      "acked": 15370861581,
+      "zero": 1,
+      "gap": 1.1943013229999906,
+      "inbox": {
+        "offered": 11656114,
+        "full": 36602,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 11619512,
+        "samples": 90771,
+        "dwell_total_us": 61543355,
+        "dwell_max_us": 116913
+      },
+      "copied": 26440997,
+      "router": 26378130,
+      "drop": 0
+    },
+    {
+      "run": 49060002125,
+      "period": 3,
+      "arm": "variant",
+      "mode": "fixed",
+      "mbps": 447.75430167017544,
+      "cpu": 32.42516655170375,
+      "rtos": 0,
+      "retx": 143146455,
+      "acked": 16626810882,
+      "zero": 0,
+      "gap": 0.9600741990000188,
+      "inbox": {
+        "offered": 12590701,
+        "full": 22409,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 12568292,
+        "samples": 98195,
+        "dwell_total_us": 50345746,
+        "dwell_max_us": 98893
+      },
+      "copied": 28484136,
+      "router": 28496924,
+      "drop": 0
+    },
+    {
+      "run": 49060002125,
+      "period": 4,
+      "arm": "baseline",
+      "mode": "fixed",
+      "mbps": 223.20656564210526,
+      "cpu": 58.6578282776833,
+      "rtos": 25,
+      "retx": 275693355,
+      "acked": 8363245570,
+      "zero": 9,
+      "gap": 1.5093316269999377,
+      "inbox": {
+        "offered": 6330314,
+        "full": 5812,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 6324502,
+        "samples": 49412,
+        "dwell_total_us": 28836752,
+        "dwell_max_us": 79933
+      },
+      "copied": 14571253,
+      "router": 14413736,
+      "drop": 0
+    },
+    {
+      "run": 49060002310,
+      "period": 1,
+      "arm": "baseline",
+      "mode": "normal",
+      "mbps": 210.03822840701753,
+      "cpu": 72.34163637891906,
+      "rtos": 7,
+      "retx": 67379880,
+      "acked": 7796817922,
+      "zero": 6,
+      "gap": 1.6568046890000119,
+      "inbox": {
+        "offered": 5879839,
+        "full": 35588,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 5844251,
+        "samples": 45656,
+        "dwell_total_us": 101770793,
+        "dwell_max_us": 77868
+      },
+      "copied": null,
+      "router": 6166063,
+      "drop": 0
+    },
+    {
+      "run": 49060002310,
+      "period": 2,
+      "arm": "variant",
+      "mode": "normal",
+      "mbps": 434.26472783157897,
+      "cpu": 29.735172436141514,
+      "rtos": 1,
+      "retx": 103775874,
+      "acked": 16179134466,
+      "zero": 0,
+      "gap": 1.3785927999999785,
+      "inbox": {
+        "offered": 12172559,
+        "full": 68901,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 12103658,
+        "samples": 94580,
+        "dwell_total_us": 99345986,
+        "dwell_max_us": 212160
+      },
+      "copied": null,
+      "router": 12213962,
+      "drop": 0
+    },
+    {
+      "run": 49060002310,
+      "period": 3,
+      "arm": "variant",
+      "mode": "normal",
+      "mbps": 470.38192536140355,
+      "cpu": 28.63890284750815,
+      "rtos": 0,
+      "retx": 19247807,
+      "acked": 17413308418,
+      "zero": 0,
+      "gap": 0.8135588039999675,
+      "inbox": {
+        "offered": 13035327,
+        "full": 9930,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 13025397,
+        "samples": 101760,
+        "dwell_total_us": 63646121,
+        "dwell_max_us": 109284
+      },
+      "copied": null,
+      "router": 13074944,
+      "drop": 0
+    },
+    {
+      "run": 49060002310,
+      "period": 4,
+      "arm": "baseline",
+      "mode": "normal",
+      "mbps": 215.292429922807,
+      "cpu": 71.0887837615554,
+      "rtos": 3,
+      "retx": 38825672,
+      "acked": 7966012895,
+      "zero": 3,
+      "gap": 1.6635376660001384,
+      "inbox": {
+        "offered": 5987389,
+        "full": 19142,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 5968247,
+        "samples": 46632,
+        "dwell_total_us": 77748042,
+        "dwell_max_us": 88558
+      },
+      "copied": null,
+      "router": 6288382,
+      "drop": 0
+    },
+    {
+      "run": 49060002130,
+      "period": 1,
+      "arm": "variant",
+      "mode": "normal",
+      "mbps": 476.24351295438595,
+      "cpu": 19.615480109917414,
+      "rtos": 0,
+      "retx": 1220681,
+      "acked": 17672241154,
+      "zero": 0,
+      "gap": 0.46923905500000274,
+      "inbox": {
+        "offered": 13219370,
+        "full": 680,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 13218690,
+        "samples": 103271,
+        "dwell_total_us": 8337381,
+        "dwell_max_us": 34427
+      },
+      "copied": null,
+      "router": 13258438,
+      "drop": 0
+    },
+    {
+      "run": 49060002130,
+      "period": 2,
+      "arm": "baseline",
+      "mode": "normal",
+      "mbps": 236.68341089122808,
+      "cpu": 60.3428490117171,
+      "rtos": 2,
+      "retx": 56042048,
+      "acked": 8839761120,
+      "zero": 1,
+      "gap": 1.2441474939999466,
+      "inbox": {
+        "offered": 6656075,
+        "full": 39625,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 6616450,
+        "samples": 51689,
+        "dwell_total_us": 62796896,
+        "dwell_max_us": 93215
+      },
+      "copied": null,
+      "router": 6985655,
+      "drop": 0
+    },
+    {
+      "run": 49060002130,
+      "period": 3,
+      "arm": "baseline",
+      "mode": "normal",
+      "mbps": 233.44900715789473,
+      "cpu": 60.321856338303526,
+      "rtos": 6,
+      "retx": 78511314,
+      "acked": 8715829250,
+      "zero": 1,
+      "gap": 1.3145933819999982,
+      "inbox": {
+        "offered": 6577863,
+        "full": 52162,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 6525701,
+        "samples": 51002,
+        "dwell_total_us": 61953100,
+        "dwell_max_us": 132781
+      },
+      "copied": null,
+      "router": 6906617,
+      "drop": 0
+    },
+    {
+      "run": 49060002130,
+      "period": 4,
+      "arm": "variant",
+      "mode": "normal",
+      "mbps": 474.06552336842105,
+      "cpu": 19.09914036701005,
+      "rtos": 0,
+      "retx": 0,
+      "acked": 17590703440,
+      "zero": 0,
+      "gap": 0.4752652689999195,
+      "inbox": {
+        "offered": 13166834,
+        "full": 0,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 13166834,
+        "samples": 102865,
+        "dwell_total_us": 5984419,
+        "dwell_max_us": 5237
+      },
+      "copied": null,
+      "router": 13205490,
+      "drop": 0
+    }
+  ],
+  "summary": {
+    "fixed": {
+      "baseline": {
+        "n": 6,
+        "mbps": 188.6037786339181,
+        "cpu": 73.2123660105286,
+        "rtos": 188,
+        "retxRatio": 0.053015437496177965,
+        "zero": 124,
+        "full": 96480,
+        "offered": 32138194,
+        "fullRatio": 0.0030020355219711474
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 409.13464007017546,
+        "cpu": 37.155997613400444,
+        "rtos": 2,
+        "retxRatio": 0.010316676261230217,
+        "zero": 2,
+        "full": 163227,
+        "offered": 68993231,
+        "fullRatio": 0.0023658407880622376
+      }
+    },
+    "normal": {
+      "baseline": {
+        "n": 4,
+        "mbps": 223.86576909473683,
+        "cpu": 66.02378137262377,
+        "rtos": 18,
+        "retxRatio": 0.007226000075115744,
+        "zero": 11,
+        "full": 146517,
+        "offered": 25101166,
+        "fullRatio": 0.005837059521458087
+      },
+      "variant": {
+        "n": 4,
+        "mbps": 463.7389223789474,
+        "cpu": 24.27217394014428,
+        "rtos": 1,
+        "retxRatio": 0.0018044247015485512,
+        "zero": 0,
+        "full": 79511,
+        "offered": 51594090,
+        "fullRatio": 0.0015410873609748713
+      }
+    }
+  },
+  "decision": "Normal reproduces forward jitter degradation; FEC not necessary. Linux ingress full is actual refusal, not proof sole root cause; high throughput Fixed reverse arm also full. H2820 correct parser and collect same tuple lifetime and business-window counts; independent no-TCP external sender pending exact frozen fixture compatibility."
+}
