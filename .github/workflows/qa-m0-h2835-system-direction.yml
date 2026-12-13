@@ -1,0 +1,61 @@
+name: M0 H2835 system mixed directional crossover
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2835-system-direction.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2835-direction]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: aarch64, mode: fixed, direction: up}
+          - {arch: aarch64, mode: fixed, direction: down}
+          - {arch: x86_64, mode: fixed, direction: up}
+          - {arch: x86_64, mode: fixed, direction: down}
+          - {arch: x86_64, mode: normal, direction: up}
+          - {arch: aarch64, mode: normal, direction: down}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    env:
+      PRODUCT_SOURCE: a693d726c06abfa5b1a1c2ea69b7d1d7e549870f
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h2834-bundle-${{ matrix.arch }}
+          path: frozen
+          run-id: '49099624714'
+          github-token: ${{ github.token }}
+      - name: Reuse exact frozen product and existing fixture
+        run: |
+          set -euo pipefail
+          mkdir -p product dual-tcp-out
+          tar -xf frozen/bundle.tar -C product
+          (cd product && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; m=json.load(open("product/manifest.json")); assert m["source_sha"]==os.environ["PRODUCT_SOURCE"] and m["architecture"]==platform.machine()'
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 tools/m0_h2827_native_jitter_fixture.py
+          H2829_PAIR=score python3 tools/m0_h2829_isolated_pairs.py
+          python3 tools/m0_h2832_outer_fixture.py
+          python3 tools/m0_h2834_staging_fixture.py
+          python3 tools/m0_h2835_direction_fixture.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+      - name: Same-host fixed TCP direction vs moving identical UDP load
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$PRODUCT_SOURCE" CANDIDATE_SOURCE="$PRODUCT_SOURCE" H2829_BASE_BUNDLE="$PWD/product" DUAL_PLATFORM_BUNDLE="$PWD/product" H2829_JITTER=1 H2834_TRIAL=baseline DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_MATRIX_FINAL_NATIVE=mixed DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_LOSS=5 WBD_UDP_RATE_MBPS=400 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json; r=json.load(open("dual-tcp-out/summary.json"))["rows"]; assert len(r)==4 and sorted(x["arm"] for x in r)==["B","B","C","C"] and all(x["status"]=="MEASURED_EXACT" and x["staging_trial"]=="baseline" and x["client_outer_receipt"]["repair_enabled"]==1 and len(x["staging_receipts"])==2 and len(x["thread_cpu_before"])==len(x["thread_cpu_after"])==2 and (x["udp_direction"]==x["direction"])==(x["arm"]=="B") for x in r); print("WBD_H2835_PAIR",json.dumps([{k:x.get(k) for k in ("arm","direction","udp_direction","direction_trial","mixed_accounted","udp_up","product_cpu_s","netem_delta","outer_link_delta","stage_receipts","thread_cpu_before","thread_cpu_after")} for x in r]))'
+      - if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2835-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.direction }}", path: dual-tcp-out/}
