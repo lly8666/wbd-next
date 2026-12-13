@@ -1,0 +1,517 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+  "baseline_source": "0f22be9af93d34105687523335d97f819e0254ea",
+  "run_id": 49133939832,
+  "result": "PASS_SCOPED_16_LOG_DERIVED_EXACT",
+  "artifact_verified": false,
+  "scope": "Four Linux same-host ABBA/BAAB TCP300 jobs, two ISA; all reported exact crossed bytes/hash/EOF, bilateral Stop, actual qdisc; three build jobs and core tests successful. Derived from actual job logs; four business ZIPs listed but not independently downloaded or rehashed. All arms L4 COPY, EDT0, Recovery/Head Repair OFF, outer ON, Fixed P2; not product RAW/train8 or Windows dynamic qualification. Reverse netem packets include all outer traffic, not pure ACK. No >=5s steady gap. x86 GE20 down C retrans increases with improved goodput/CPU/tail; ARM up C tail max and zero seconds worsen. Separate generic run 49133939638 failed lane continuity: Normal and Fixed sampled jobs client PAWS expectation assertion; remaining not adjudicated. Run 49133939667 driver-fetch failures and coverage fail, not performance acceptance.",
+  "rows": [
+    {
+      "job": 151144821458,
+      "artifact": 16685153183,
+      "arms": [
+        {
+          "arm": "B",
+          "mode": "normal",
+          "direction": "up",
+          "loss": 0,
+          "status": "MEASURED_EXACT",
+          "source": "0f22be9af93d34105687523335d97f819e0254ea",
+          "steady_mbps": 224.65997743157894,
+          "cpu_s_per_gib": 74.288764584871,
+          "host_cpu_s_per_gib": 79.53491731968153,
+          "max_steady_gap_s": 0.4642937119999715,
+          "zero_seconds": 0,
+          "retrans": 4,
+          "rto": 0,
+          "reverse_packets": 3245170,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 520442729,
+              "packets": 3245170,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 9264371433,
+              "packets": 6312274,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          }
+        },
+        {
+          "arm": "C",
+          "mode": "normal",
+          "direction": "up",
+          "loss": 0,
+          "status": "MEASURED_EXACT",
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "steady_mbps": 225.34962543157894,
+          "cpu_s_per_gib": 70.17642801733257,
+          "host_cpu_s_per_gib": 74.65047539198095,
+          "max_steady_gap_s": 0.41598675399995955,
+          "zero_seconds": 0,
+          "retrans": 1,
+          "rto": 0,
+          "reverse_packets": 2230260,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 357061786,
+              "packets": 2230260,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 9352713302,
+              "packets": 6372139,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          }
+        },
+        {
+          "arm": "C",
+          "mode": "normal",
+          "direction": "up",
+          "loss": 0,
+          "status": "MEASURED_EXACT",
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "steady_mbps": 225.79683388070174,
+          "cpu_s_per_gib": 70.40629880848999,
+          "host_cpu_s_per_gib": 74.6400594581485,
+          "max_steady_gap_s": 0.4611834769999632,
+          "zero_seconds": 0,
+          "retrans": 1,
+          "rto": 0,
+          "reverse_packets": 2233345,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 357563478,
+              "packets": 2233345,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 9359506169,
+              "packets": 6376692,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          }
+        },
+        {
+          "arm": "B",
+          "mode": "normal",
+          "direction": "up",
+          "loss": 0,
+          "status": "MEASURED_EXACT",
+          "source": "0f22be9af93d34105687523335d97f819e0254ea",
+          "steady_mbps": 216.26237072280702,
+          "cpu_s_per_gib": 73.75571412228088,
+          "host_cpu_s_per_gib": 78.82190922908461,
+          "max_steady_gap_s": 0.40969734300006166,
+          "zero_seconds": 0,
+          "retrans": 5,
+          "rto": 0,
+          "reverse_packets": 3123575,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 500901666,
+              "packets": 3123575,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 8948913262,
+              "packets": 6097501,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "job": 151144821381,
+      "artifact": 16685880839,
+      "arms": [
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 0,
+          "status": "MEASURED_EXACT",
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "steady_mbps": 263.1673805754386,
+          "cpu_s_per_gib": 62.28936551114209,
+          "host_cpu_s_per_gib": 65.23456443378402,
+          "max_steady_gap_s": 0.40559729500000685,
+          "zero_seconds": 0,
+          "retrans": 1,
+          "rto": 0,
+          "reverse_packets": 6034260,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 23340755001,
+              "packets": 15882893,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 1042784804,
+              "packets": 6034260,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          }
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 0,
+          "status": "MEASURED_EXACT",
+          "source": "0f22be9af93d34105687523335d97f819e0254ea",
+          "steady_mbps": 262.32704544561403,
+          "cpu_s_per_gib": 65.10521901687848,
+          "host_cpu_s_per_gib": 68.28043843722682,
+          "max_steady_gap_s": 0.40850793200002045,
+          "zero_seconds": 0,
+          "retrans": 7,
+          "rto": 0,
+          "reverse_packets": 8106874,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 23306139169,
+              "packets": 15859413,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 1401765050,
+              "packets": 8106874,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          }
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 0,
+          "status": "MEASURED_EXACT",
+          "source": "0f22be9af93d34105687523335d97f819e0254ea",
+          "steady_mbps": 235.52387025964913,
+          "cpu_s_per_gib": 67.01060880324451,
+          "host_cpu_s_per_gib": 70.50316919857327,
+          "max_steady_gap_s": 0.4113204110000197,
+          "zero_seconds": 0,
+          "retrans": 9,
+          "rto": 0,
+          "reverse_packets": 7177487,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 20526182534,
+              "packets": 13970839,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 1240725773,
+              "packets": 7177487,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          }
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 0,
+          "status": "MEASURED_EXACT",
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "steady_mbps": 238.4471636491228,
+          "cpu_s_per_gib": 63.38641681928951,
+          "host_cpu_s_per_gib": 66.64501430366144,
+          "max_steady_gap_s": 0.4105741079999916,
+          "zero_seconds": 0,
+          "retrans": 8,
+          "rto": 0,
+          "reverse_packets": 5320963,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 20750816848,
+              "packets": 14123136,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 919188621,
+              "packets": 5320963,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "job": 151144821430,
+      "artifact": 16684894034,
+      "arms": [
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "status": "MEASURED_EXACT",
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "steady_mbps": 238.01789263157895,
+          "cpu_s_per_gib": 60.71412195339701,
+          "host_cpu_s_per_gib": 63.82972948843853,
+          "max_steady_gap_s": 1.5880836840000256,
+          "zero_seconds": 0,
+          "retrans": 53968,
+          "rto": 7,
+          "reverse_packets": 3645669,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 17313559698,
+              "packets": 11782709,
+              "drops": 2943782,
+              "observed_drop_pct": 19.989704268314835
+            },
+            "rs0": {
+              "bytes": 629652702,
+              "packets": 3645669,
+              "drops": 912794,
+              "observed_drop_pct": 20.02416165273251
+            }
+          }
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "status": "MEASURED_EXACT",
+          "source": "0f22be9af93d34105687523335d97f819e0254ea",
+          "steady_mbps": 225.9412675368421,
+          "cpu_s_per_gib": 67.01186026652461,
+          "host_cpu_s_per_gib": 70.64952594345165,
+          "max_steady_gap_s": 2.1387940249999247,
+          "zero_seconds": 2,
+          "retrans": 50063,
+          "rto": 9,
+          "reverse_packets": 4981550,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 16471302293,
+              "packets": 11210382,
+              "drops": 2794116,
+              "observed_drop_pct": 19.951561276955445
+            },
+            "rs0": {
+              "bytes": 861017275,
+              "packets": 4981550,
+              "drops": 1243336,
+              "observed_drop_pct": 19.973634858533956
+            }
+          }
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "status": "MEASURED_EXACT",
+          "source": "0f22be9af93d34105687523335d97f819e0254ea",
+          "steady_mbps": 198.25358141754387,
+          "cpu_s_per_gib": 62.193511705080795,
+          "host_cpu_s_per_gib": 66.08680983425714,
+          "max_steady_gap_s": 3.8949565719999555,
+          "zero_seconds": 4,
+          "retrans": 36908,
+          "rto": 10,
+          "reverse_packets": 4380070,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 14310257813,
+              "packets": 9742260,
+              "drops": 2438520,
+              "observed_drop_pct": 20.019407624142296
+            },
+            "rs0": {
+              "bytes": 756771018,
+              "packets": 4380070,
+              "drops": 1091719,
+              "observed_drop_pct": 19.951774456215325
+            }
+          }
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "status": "MEASURED_EXACT",
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "steady_mbps": 243.31012701754386,
+          "cpu_s_per_gib": 58.35908084212369,
+          "host_cpu_s_per_gib": 61.25026247063801,
+          "max_steady_gap_s": 2.1475146230000064,
+          "zero_seconds": 1,
+          "retrans": 54197,
+          "rto": 10,
+          "reverse_packets": 3714537,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 17657713985,
+              "packets": 12016205,
+              "drops": 3003363,
+              "observed_drop_pct": 19.996334115601726
+            },
+            "rs0": {
+              "bytes": 641588195,
+              "packets": 3714537,
+              "drops": 927509,
+              "observed_drop_pct": 19.980607688937162
+            }
+          }
+        }
+      ]
+    },
+    {
+      "job": 151144821432,
+      "artifact": 16685801395,
+      "arms": [
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "status": "MEASURED_EXACT",
+          "source": "0f22be9af93d34105687523335d97f819e0254ea",
+          "steady_mbps": 207.58685153684212,
+          "cpu_s_per_gib": 79.98838124877767,
+          "host_cpu_s_per_gib": 84.84494307118015,
+          "max_steady_gap_s": 1.3401326759999392,
+          "zero_seconds": 1,
+          "retrans": 30843,
+          "rto": 6,
+          "reverse_packets": 4602219,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 795272396,
+              "packets": 4602219,
+              "drops": 1154889,
+              "observed_drop_pct": 20.060228156220102
+            },
+            "rs0": {
+              "bytes": 15221428548,
+              "packets": 10361602,
+              "drops": 2589750,
+              "observed_drop_pct": 19.995981886678702
+            }
+          }
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "status": "MEASURED_EXACT",
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "steady_mbps": 208.07104168421054,
+          "cpu_s_per_gib": 74.88633792751403,
+          "host_cpu_s_per_gib": 79.30781555215246,
+          "max_steady_gap_s": 2.748156664000021,
+          "zero_seconds": 5,
+          "retrans": 27512,
+          "rto": 6,
+          "reverse_packets": 3196604,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 551877148,
+              "packets": 3196604,
+              "drops": 797230,
+              "observed_drop_pct": 19.961520684134594
+            },
+            "rs0": {
+              "bytes": 15225743561,
+              "packets": 10363947,
+              "drops": 2588995,
+              "observed_drop_pct": 19.987698547557766
+            }
+          }
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "status": "MEASURED_EXACT",
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "steady_mbps": 210.00030063157897,
+          "cpu_s_per_gib": 74.78052974584932,
+          "host_cpu_s_per_gib": 79.20804436328302,
+          "max_steady_gap_s": 1.007554225999911,
+          "zero_seconds": 0,
+          "retrans": 27469,
+          "rto": 5,
+          "reverse_packets": 3250649,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 561195258,
+              "packets": 3250649,
+              "drops": 812464,
+              "observed_drop_pct": 19.996096588994696
+            },
+            "rs0": {
+              "bytes": 15458842219,
+              "packets": 10522627,
+              "drops": 2632125,
+              "observed_drop_pct": 20.008929092695933
+            }
+          }
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "status": "MEASURED_EXACT",
+          "source": "0f22be9af93d34105687523335d97f819e0254ea",
+          "steady_mbps": 201.6248473263158,
+          "cpu_s_per_gib": 82.1270876376582,
+          "host_cpu_s_per_gib": 86.93668010811473,
+          "max_steady_gap_s": 1.0027316969999447,
+          "zero_seconds": 0,
+          "retrans": 25058,
+          "rto": 5,
+          "reverse_packets": 4474840,
+          "netem_delta": {
+            "rc0": {
+              "bytes": 773226017,
+              "packets": 4474840,
+              "drops": 1120775,
+              "observed_drop_pct": 20.029523117655522
+            },
+            "rs0": {
+              "bytes": 14792066005,
+              "packets": 10069787,
+              "drops": 2518778,
+              "observed_drop_pct": 20.00846005879145
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "decision": "Retain H2853 candidate for further tests; no default promotion/main merge. Test actual RAW/train8 vs L4/EDT0 on current same product and Recovery sender-only ON/OFF under GE20 each carrier; keep head repair off."
+}
