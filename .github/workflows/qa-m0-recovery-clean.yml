@@ -35,6 +35,9 @@ on:
       ingress_service_diag:
         type: boolean
         default: false
+      win_rx_service_diag:
+        type: boolean
+        default: false
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
@@ -44,6 +47,7 @@ jobs:
     timeout-minutes: 52
     env:
       GH_TOKEN: ${{ github.token }}
+      WBD_M0_H2826_WIN_RX_SERVICE_DIAG: ${{ inputs.win_rx_service_diag && '1' || '0' }}
       WBD_M0_H2825_INGRESS_SERVICE_DIAG: ${{ inputs.ingress_service_diag && '1' || '0' }}
       WBD_M0_H2824_CALIBRATED_JITTER_DIAG: ${{ inputs.calibrated_jitter_diag && '1' || '0' }}
       WBD_M0_H2823_OWNER_CPU_DIAG: ${{ inputs.owner_cpu_diag && '1' || '0' }}
@@ -113,6 +117,7 @@ jobs:
           if [[ "$WBD_M0_H2823_OWNER_CPU_DIAG" == 1 ]]; then python tools/m0_h2823_owner_cpu_fixture.py; fi
           if [[ "$WBD_M0_H2824_CALIBRATED_JITTER_DIAG" == 1 ]]; then python tools/m0_h2824_calibrated_jitter_fixture.py; fi
           if [[ "$WBD_M0_H2825_INGRESS_SERVICE_DIAG" == 1 ]]; then python tools/m0_h2825_ingress_service_fixture.py; fi
+          if [[ "$WBD_M0_H2826_WIN_RX_SERVICE_DIAG" == 1 ]]; then python tools/m0_h2826_win_rx_service_fixture.py; fi
       - name: Fetch immutable products, normalized control and isolated retry libraries
         shell: bash
         run: |

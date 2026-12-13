@@ -1,0 +1,4498 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "88c89640f59a81123b8c99d5dda9aef73d79aa4d",
+  "run_ids": [
+    49076048674,
+    49076048657,
+    49076048618,
+    49076048662,
+    49076048581,
+    49076048653
+  ],
+  "result": "PASS_SCOPED_RETAIN_INGRESS_FIRST",
+  "artifact_verified": false,
+  "scope": "24/24 exact business/path 90s, calibrated same host crossover, forward jitter, server ingress-first true vs false confirmed at Stop. No independent ZIP replay. Last-observed ACK counters, not exact per-packet join.",
+  "summary": {
+    "fixed": {
+      "baseline": {
+        "n": 6,
+        "mbps": 223.1970550577778,
+        "cpu": 70.05930708952657,
+        "rtos": 10,
+        "retx_ratio": 0.01305724947157121,
+        "zero": 6,
+        "max_gap": 1.768407931000013,
+        "veth": 238,
+        "upstream_gap": 55430,
+        "full": 122161,
+        "offered": 11255896,
+        "full_ratio": 0.010853067583424723,
+        "mean_sampled_dwell_us": 4040.342531272995,
+        "ack_per_dequeued": 0.4785628542443304,
+        "pending_peak": 65,
+        "windows_ingress_full": 14979
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 228.34267322666665,
+        "cpu": 69.5868324607133,
+        "rtos": 8,
+        "retx_ratio": 0.012885877750255424,
+        "zero": 1,
+        "max_gap": 1.7475639830000205,
+        "veth": 0,
+        "upstream_gap": 44875,
+        "full": 133697,
+        "offered": 11493718,
+        "full_ratio": 0.011632180291877701,
+        "mean_sampled_dwell_us": 3737.4331101794246,
+        "ack_per_dequeued": 0.4787349424794197,
+        "pending_peak": 2,
+        "windows_ingress_full": 15076
+      }
+    },
+    "normal": {
+      "baseline": {
+        "n": 6,
+        "mbps": 238.94064119111113,
+        "cpu": 62.28413768968502,
+        "rtos": 3,
+        "retx_ratio": 0.005087773683477521,
+        "zero": 5,
+        "max_gap": 1.710992458000021,
+        "veth": 0,
+        "upstream_gap": 0,
+        "full": 40605,
+        "offered": 11746211,
+        "full_ratio": 0.003456859407684742,
+        "mean_sampled_dwell_us": 1710.0652468622907,
+        "ack_per_dequeued": 0.5145161215916545,
+        "pending_peak": 32,
+        "windows_ingress_full": 1283449
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 210.1937790577778,
+        "cpu": 65.53154186957943,
+        "rtos": 5,
+        "retx_ratio": 0.0065670560439348115,
+        "zero": 1,
+        "max_gap": 1.508880855999962,
+        "veth": 0,
+        "upstream_gap": 0,
+        "full": 50854,
+        "offered": 10493633,
+        "full_ratio": 0.004846176724495701,
+        "mean_sampled_dwell_us": 1900.4390261841718,
+        "ack_per_dequeued": 0.5152211877700371,
+        "pending_peak": 2,
+        "windows_ingress_full": 1084912
+      }
+    }
+  },
+  "paired": [
+    {
+      "run": 49076048674,
+      "mode": "fixed",
+      "model": "AMD EPYC 9V74 80-Core Processor",
+      "baseline": {
+        "n": 2,
+        "mbps": 186.50208890666667,
+        "cpu": 79.5108569021289,
+        "rtos": 9,
+        "retx_ratio": 0.02965757334378013,
+        "zero": 5,
+        "max_gap": 1.768407931000013,
+        "veth": 0,
+        "upstream_gap": 42020,
+        "full": 74158,
+        "offered": 3173435,
+        "full_ratio": 0.023368368975573785,
+        "mean_sampled_dwell_us": 5699.258783700095,
+        "ack_per_dequeued": 0.4701593307084201,
+        "pending_peak": 65,
+        "windows_ingress_full": 9159
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 187.0445645866667,
+        "cpu": 78.80713054686527,
+        "rtos": 8,
+        "retx_ratio": 0.03375102947554062,
+        "zero": 1,
+        "max_gap": 1.7475639830000205,
+        "veth": 0,
+        "upstream_gap": 22410,
+        "full": 97464,
+        "offered": 3213449,
+        "full_ratio": 0.030330028576772184,
+        "mean_sampled_dwell_us": 5565.7389336843835,
+        "ack_per_dequeued": 0.468616825819123,
+        "pending_peak": 2,
+        "windows_ingress_full": 12854
+      }
+    },
+    {
+      "run": 49076048657,
+      "mode": "fixed",
+      "model": "AMD EPYC 9V74 80-Core Processor",
+      "baseline": {
+        "n": 2,
+        "mbps": 218.6207288,
+        "cpu": 71.18718349670559,
+        "rtos": 0,
+        "retx_ratio": 0.009379768642963537,
+        "zero": 0,
+        "max_gap": 1.1297802359999878,
+        "veth": 238,
+        "upstream_gap": 10728,
+        "full": 29948,
+        "offered": 3686846,
+        "full_ratio": 0.008122932175631963,
+        "mean_sampled_dwell_us": 3974.2741754779076,
+        "ack_per_dequeued": 0.4827739247854329,
+        "pending_peak": 65,
+        "windows_ingress_full": 4767
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 223.49859349333332,
+        "cpu": 70.97133408254513,
+        "rtos": 0,
+        "retx_ratio": 0.007048122360165749,
+        "zero": 0,
+        "max_gap": 1.0239849870000057,
+        "veth": 0,
+        "upstream_gap": 18950,
+        "full": 21710,
+        "offered": 3739263,
+        "full_ratio": 0.005805956949270484,
+        "mean_sampled_dwell_us": 3414.2345266781413,
+        "ack_per_dequeued": 0.4887045322554917,
+        "pending_peak": 1,
+        "windows_ingress_full": 1946
+      }
+    },
+    {
+      "run": 49076048618,
+      "mode": "fixed",
+      "model": "AMD EPYC 9V45 96-Core Processor",
+      "baseline": {
+        "n": 2,
+        "mbps": 264.46834746666667,
+        "cpu": 59.47988086974523,
+        "rtos": 1,
+        "retx_ratio": 0.004363013976570113,
+        "zero": 1,
+        "max_gap": 1.1334156400000097,
+        "veth": 0,
+        "upstream_gap": 2682,
+        "full": 18055,
+        "offered": 4395615,
+        "full_ratio": 0.00410750259065,
+        "mean_sampled_dwell_us": 2920.4183897288917,
+        "ack_per_dequeued": 0.48099466369392996,
+        "pending_peak": 64,
+        "windows_ingress_full": 1053
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 274.48486160000004,
+        "cpu": 58.98203275272948,
+        "rtos": 0,
+        "retx_ratio": 0.00332488719542667,
+        "zero": 0,
+        "max_gap": 0.8364190149999899,
+        "veth": 0,
+        "upstream_gap": 3515,
+        "full": 14523,
+        "offered": 4541006,
+        "full_ratio": 0.0031981900045936957,
+        "mean_sampled_dwell_us": 2746.3802657619453,
+        "ack_per_dequeued": 0.4775122319027819,
+        "pending_peak": 1,
+        "windows_ingress_full": 276
+      }
+    },
+    {
+      "run": 49076048662,
+      "mode": "normal",
+      "model": "AMD EPYC 7763 64-Core Processor",
+      "baseline": {
+        "n": 2,
+        "mbps": 196.43233866666668,
+        "cpu": 75.25897106310644,
+        "rtos": 1,
+        "retx_ratio": 0.013342045151010885,
+        "zero": 4,
+        "max_gap": 1.454803193000032,
+        "veth": 0,
+        "upstream_gap": 0,
+        "full": 29339,
+        "offered": 3236558,
+        "full_ratio": 0.00906487694643507,
+        "mean_sampled_dwell_us": 2899.57686477862,
+        "ack_per_dequeued": 0.516032113803267,
+        "pending_peak": 31,
+        "windows_ingress_full": 273972
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 200.92108234666665,
+        "cpu": 74.1419452508147,
+        "rtos": 0,
+        "retx_ratio": 0.005807597644457298,
+        "zero": 1,
+        "max_gap": 1.2558068049999918,
+        "veth": 0,
+        "upstream_gap": 0,
+        "full": 13128,
+        "offered": 3298884,
+        "full_ratio": 0.003979527622068554,
+        "mean_sampled_dwell_us": 2283.3254917234663,
+        "ack_per_dequeued": 0.5154001088334009,
+        "pending_peak": 2,
+        "windows_ingress_full": 235877
+      }
+    },
+    {
+      "run": 49076048581,
+      "mode": "normal",
+      "model": "AMD EPYC 9V45 96-Core Processor",
+      "baseline": {
+        "n": 2,
+        "mbps": 278.74736053333334,
+        "cpu": 49.21903736127713,
+        "rtos": 0,
+        "retx_ratio": 0.0003805756303959766,
+        "zero": 0,
+        "max_gap": 0.8266252150000071,
+        "veth": 0,
+        "upstream_gap": 0,
+        "full": 1142,
+        "offered": 4566039,
+        "full_ratio": 0.00025010736877192685,
+        "mean_sampled_dwell_us": 343.1411586562728,
+        "ack_per_dequeued": 0.5137502554822156,
+        "pending_peak": 25,
+        "windows_ingress_full": 621577
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 273.4471018666667,
+        "cpu": 50.45279935382676,
+        "rtos": 0,
+        "retx_ratio": 0.0012964710665065281,
+        "zero": 0,
+        "max_gap": 0.7776352220000149,
+        "veth": 0,
+        "upstream_gap": 0,
+        "full": 3607,
+        "offered": 4458012,
+        "full_ratio": 0.0008091050450290398,
+        "mean_sampled_dwell_us": 495.5761669349276,
+        "ack_per_dequeued": 0.5139267758544631,
+        "pending_peak": 2,
+        "windows_ingress_full": 606903
+      }
+    },
+    {
+      "run": 49076048653,
+      "mode": "normal",
+      "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "baseline": {
+        "n": 2,
+        "mbps": 241.64222437333333,
+        "cpu": 62.374404644671465,
+        "rtos": 2,
+        "retx_ratio": 0.0038406355678683793,
+        "zero": 1,
+        "max_gap": 1.710992458000021,
+        "veth": 0,
+        "upstream_gap": 0,
+        "full": 10124,
+        "offered": 3943614,
+        "full_ratio": 0.0025671883708699686,
+        "mean_sampled_dwell_us": 2325.8314679854243,
+        "ack_per_dequeued": 0.5141688424274626,
+        "pending_peak": 32,
+        "windows_ingress_full": 387900
+      },
+      "variant": {
+        "n": 2,
+        "mbps": 156.21315296,
+        "cpu": 71.99988100409684,
+        "rtos": 5,
+        "retx_ratio": 0.016205316392957227,
+        "zero": 0,
+        "max_gap": 1.508880855999962,
+        "veth": 0,
+        "upstream_gap": 0,
+        "full": 34119,
+        "offered": 2736737,
+        "full_ratio": 0.012467036474458452,
+        "mean_sampled_dwell_us": 3750.2366762992087,
+        "ack_per_dequeued": 0.517137087076309,
+        "pending_peak": 2,
+        "windows_ingress_full": 242132
+      }
+    }
+  ],
+  "rows": [
+    {
+      "run": 49076048674,
+      "job": 150960223862,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 601,
+              "wall_s": 0.35030029999998646,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1715.6708115865822,
+              "cpu_mib_s": 1672.3478260869565
+            },
+            {
+              "mib": 600,
+              "wall_s": 0.3505325000000141,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1711.6815131263886,
+              "cpu_mib_s": 1745.4545454545455
+            },
+            {
+              "mib": 600,
+              "wall_s": 0.350502199999994,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1711.8294835239558,
+              "cpu_mib_s": 1669.5652173913043
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 595,
+              "wall_s": 0.35048846999999483,
+              "cpu_s": 0.3504303,
+              "wall_mib_s": 1697.6307380382834,
+              "cpu_mib_s": 1697.9125378142246
+            },
+            {
+              "mib": 598,
+              "wall_s": 0.35054161400000083,
+              "cpu_s": 0.350547,
+              "wall_mib_s": 1705.9315531079815,
+              "cpu_mib_s": 1705.9053422222983
+            },
+            {
+              "mib": 597,
+              "wall_s": 0.35033338599999553,
+              "cpu_s": 0.35034789999999993,
+              "wall_mib_s": 1704.091085398317,
+              "cpu_mib_s": 1704.0204893478742
+            }
+          ]
+        }
+      },
+      "mbps": 191.23242325333334,
+      "cpu": 78.03194783418724,
+      "rtos": 4,
+      "retx": 57422169,
+      "acked": 2110586882,
+      "zero": 3,
+      "gap": 1.2373863400000005,
+      "published": 3681319,
+      "eth": 3660848,
+      "wan": 3660848,
+      "veth": 0,
+      "inbox": {
+        "offered": 1631265,
+        "full": 35411,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1595854,
+        "samples": 12465,
+        "dwell_total_us": 65233479,
+        "dwell_max_us": 84313
+      },
+      "publish": {
+        "calls": 752902,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 64,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1348532,
+        "ingress_first_service_turns": 288488,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797142967667503400,
+        "id": 1,
+        "quick_consumed": 871,
+        "near_deadline_ack": 0,
+        "timer_arms": 24,
+        "max_ato_us": 124989,
+        "pure_ack": 752919,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797142967667503400,
+        "id": 1,
+        "deferred": 853828,
+        "saved_equivalent": 246266,
+        "flush_new": 588015,
+        "flush_promote": 11617,
+        "flush_timer": 7930,
+        "max_pending": 22,
+        "pending": 0,
+        "suppressed": 599609,
+        "tail_timer": 10002,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        87,
+        87,
+        188
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1638760,
+        "middle_copied": 1638760,
+        "ingress_full": 3639,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1654318,
+        "batches": 102168,
+        "waits": 27550,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 285729413
+      }
+    },
+    {
+      "run": 49076048674,
+      "job": 150960223862,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 602,
+              "wall_s": 0.35054039999999986,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1717.3484140487094,
+              "cpu_mib_s": 1751.2727272727273
+            },
+            {
+              "mib": 601,
+              "wall_s": 0.3501529999999775,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1716.392548400381,
+              "cpu_mib_s": 1748.3636363636363
+            },
+            {
+              "mib": 603,
+              "wall_s": 0.3504136000000244,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1720.8236210008915,
+              "cpu_mib_s": 1754.1818181818182
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 598,
+              "wall_s": 0.3505224770000268,
+              "cpu_s": 0.3504799,
+              "wall_mib_s": 1706.0246895378245,
+              "cpu_mib_s": 1706.2319408331261
+            },
+            {
+              "mib": 597,
+              "wall_s": 0.3503916459999914,
+              "cpu_s": 0.3503622,
+              "wall_mib_s": 1703.8077443205214,
+              "cpu_mib_s": 1703.9509399130386
+            },
+            {
+              "mib": 596,
+              "wall_s": 0.3501556370000003,
+              "cpu_s": 0.3501381,
+              "wall_mib_s": 1702.1002577776565,
+              "cpu_mib_s": 1702.185509089128
+            }
+          ]
+        }
+      },
+      "mbps": 178.60703968,
+      "cpu": 80.6658393630026,
+      "rtos": 5,
+      "retx": 79458116,
+      "acked": 1983578114,
+      "zero": 1,
+      "gap": 1.7475639830000205,
+      "published": 3500903,
+      "eth": 3486813,
+      "wan": 3486810,
+      "veth": 0,
+      "inbox": {
+        "offered": 1555911,
+        "full": 55551,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1500360,
+        "samples": 11699,
+        "dwell_total_us": 67086709,
+        "dwell_max_us": 92006
+      },
+      "publish": {
+        "calls": 702088,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 2,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143096062567200,
+        "id": 1,
+        "quick_consumed": 1286,
+        "near_deadline_ack": 0,
+        "timer_arms": 9,
+        "max_ato_us": 86593,
+        "pure_ack": 702159,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143096062567200,
+        "id": 1,
+        "deferred": 812328,
+        "saved_equivalent": 237166,
+        "flush_new": 553880,
+        "flush_promote": 11425,
+        "flush_timer": 9857,
+        "max_pending": 28,
+        "pending": 0,
+        "suppressed": 565231,
+        "tail_timer": 12713,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        90,
+        90,
+        194
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1559413,
+        "middle_copied": 1559413,
+        "ingress_full": 8292,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1548155,
+        "batches": 100929,
+        "waits": 30517,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 267330661
+      }
+    },
+    {
+      "run": 49076048674,
+      "job": 150960223862,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 601,
+              "wall_s": 0.3504049000000009,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1715.1586635917433,
+              "cpu_mib_s": 1672.3478260869565
+            },
+            {
+              "mib": 603,
+              "wall_s": 0.35051939999999604,
+              "cpu_s": 0.328125,
+              "wall_mib_s": 1720.3042114074337,
+              "cpu_mib_s": 1837.7142857142858
+            },
+            {
+              "mib": 603,
+              "wall_s": 0.35042879999997467,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1720.748979536053,
+              "cpu_mib_s": 1677.9130434782608
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 597,
+              "wall_s": 0.3501696659999993,
+              "cpu_s": 0.3501054,
+              "wall_mib_s": 1704.887824292585,
+              "cpu_mib_s": 1705.2007766803938
+            },
+            {
+              "mib": 597,
+              "wall_s": 0.35008767400000806,
+              "cpu_s": 0.35005050000000004,
+              "wall_mib_s": 1705.2871161638964,
+              "cpu_mib_s": 1705.4682110152676
+            },
+            {
+              "mib": 597,
+              "wall_s": 0.3505331850000175,
+              "cpu_s": 0.35048080000000004,
+              "wall_mib_s": 1703.119777375629,
+              "cpu_mib_s": 1703.3743360549279
+            }
+          ]
+        }
+      },
+      "mbps": 195.48208949333335,
+      "cpu": 76.94842173072794,
+      "rtos": 3,
+      "retx": 59595659,
+      "acked": 2136408066,
+      "zero": 0,
+      "gap": 1.2343902040000216,
+      "published": 3728888,
+      "eth": 3720568,
+      "wan": 3720567,
+      "veth": 0,
+      "inbox": {
+        "offered": 1657538,
+        "full": 41913,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1615625,
+        "samples": 12609,
+        "dwell_total_us": 68205273,
+        "dwell_max_us": 60424
+      },
+      "publish": {
+        "calls": 758010,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 2,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143222679027000,
+        "id": 1,
+        "quick_consumed": 1149,
+        "near_deadline_ack": 0,
+        "timer_arms": 7,
+        "max_ato_us": 44561,
+        "pure_ack": 758044,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143222679027000,
+        "id": 1,
+        "deferred": 869975,
+        "saved_equivalent": 253142,
+        "flush_new": 596829,
+        "flush_promote": 11464,
+        "flush_timer": 8540,
+        "max_pending": 21,
+        "pending": 0,
+        "suppressed": 608238,
+        "tail_timer": 11436,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        87,
+        87,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1659919,
+        "middle_copied": 1659919,
+        "ingress_full": 4562,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1664516,
+        "batches": 102159,
+        "waits": 27716,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 287489283
+      }
+    },
+    {
+      "run": 49076048674,
+      "job": 150960223862,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 596,
+              "wall_s": 0.3500357000000349,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1702.6834691431204,
+              "cpu_mib_s": 1733.8181818181818
+            },
+            {
+              "mib": 595,
+              "wall_s": 0.35007440000003953,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1699.638705372152,
+              "cpu_mib_s": 1655.6521739130435
+            },
+            {
+              "mib": 602,
+              "wall_s": 0.35010890000000927,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1719.465000746865,
+              "cpu_mib_s": 1751.2727272727273
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 595,
+              "wall_s": 0.3503337800000281,
+              "cpu_s": 0.3503195,
+              "wall_mib_s": 1698.3803274692843,
+              "cpu_mib_s": 1698.4495581890246
+            },
+            {
+              "mib": 588,
+              "wall_s": 0.35014607599998726,
+              "cpu_s": 0.34678559999999997,
+              "wall_mib_s": 1679.2991277161175,
+              "cpu_mib_s": 1695.572134483093
+            },
+            {
+              "mib": 594,
+              "wall_s": 0.3502188790000105,
+              "cpu_s": 0.3501650999999999,
+              "wall_mib_s": 1696.0821806524664,
+              "cpu_mib_s": 1696.342668072861
+            }
+          ]
+        }
+      },
+      "mbps": 181.77175456,
+      "cpu": 80.98976597007054,
+      "rtos": 5,
+      "retx": 64138828,
+      "acked": 1988231170,
+      "zero": 2,
+      "gap": 1.768407931000013,
+      "published": 3482431,
+      "eth": 3460882,
+      "wan": 3460882,
+      "veth": 0,
+      "inbox": {
+        "offered": 1542170,
+        "full": 38747,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1503423,
+        "samples": 11756,
+        "dwell_total_us": 72808268,
+        "dwell_max_us": 76396
+      },
+      "publish": {
+        "calls": 704135,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 65,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1281217,
+        "ingress_first_service_turns": 267059,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143351078444300,
+        "id": 1,
+        "quick_consumed": 633,
+        "near_deadline_ack": 0,
+        "timer_arms": 18,
+        "max_ato_us": 58418,
+        "pure_ack": 704235,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143351078444300,
+        "id": 1,
+        "deferred": 811280,
+        "saved_equivalent": 235442,
+        "flush_new": 555585,
+        "flush_promote": 11644,
+        "flush_timer": 8609,
+        "max_pending": 32,
+        "pending": 0,
+        "suppressed": 567126,
+        "tail_timer": 10718,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        89,
+        89,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1551349,
+        "middle_copied": 1551349,
+        "ingress_full": 5520,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1531570,
+        "batches": 94289,
+        "waits": 26898,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 264449030
+      }
+    },
+    {
+      "run": 49076048657,
+      "job": 150960223957,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 599,
+              "wall_s": 0.3505590999999981,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1708.6990467513272,
+              "cpu_mib_s": 1742.5454545454545
+            },
+            {
+              "mib": 600,
+              "wall_s": 0.3505636999999524,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1711.529174298655,
+              "cpu_mib_s": 1745.4545454545455
+            },
+            {
+              "mib": 600,
+              "wall_s": 0.3500408000000448,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1714.0859008433395,
+              "cpu_mib_s": 1669.5652173913043
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 593,
+              "wall_s": 0.35042813100000103,
+              "cpu_s": 0.35041259999999996,
+              "wall_mib_s": 1692.2157428051867,
+              "cpu_mib_s": 1692.290745252882
+            },
+            {
+              "mib": 594,
+              "wall_s": 0.3502522619999979,
+              "cpu_s": 0.3502293,
+              "wall_mib_s": 1695.920524847327,
+              "cpu_mib_s": 1696.0317140798898
+            },
+            {
+              "mib": 594,
+              "wall_s": 0.3505056950000025,
+              "cpu_s": 0.3504206000000001,
+              "wall_mib_s": 1694.694290202605,
+              "cpu_mib_s": 1695.1058242580484
+            }
+          ]
+        }
+      },
+      "mbps": 223.46749685333333,
+      "cpu": 71.21967493855547,
+      "rtos": 0,
+      "retx": 17772052,
+      "acked": 2479816706,
+      "zero": 0,
+      "gap": 0.8325389179999974,
+      "published": 4232069,
+      "eth": 4224345,
+      "wan": 4224345,
+      "veth": 0,
+      "inbox": {
+        "offered": 1885478,
+        "full": 10993,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1874485,
+        "samples": 14649,
+        "dwell_total_us": 51361826,
+        "dwell_max_us": 41531
+      },
+      "publish": {
+        "calls": 922797,
+        "local_batch_max": 0,
+        "middle_batch_max": 1,
+        "pending_peak": 1,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797142984680603400,
+        "id": 1,
+        "quick_consumed": 250,
+        "near_deadline_ack": 0,
+        "timer_arms": 17,
+        "max_ato_us": 192059,
+        "pure_ack": 922794,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797142984680603400,
+        "id": 1,
+        "deferred": 960176,
+        "saved_equivalent": 269823,
+        "flush_new": 673072,
+        "flush_promote": 11897,
+        "flush_timer": 5384,
+        "max_pending": 25,
+        "pending": 0,
+        "suppressed": 684969,
+        "tail_timer": 8125,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1887891,
+        "middle_copied": 1887891,
+        "ingress_full": 1047,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 2021295,
+        "batches": 121490,
+        "waits": 29608,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 349260833
+      }
+    },
+    {
+      "run": 49076048657,
+      "job": 150960223957,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 603,
+              "wall_s": 0.35050819999997884,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1720.3591813259616,
+              "cpu_mib_s": 1754.1818181818182
+            },
+            {
+              "mib": 602,
+              "wall_s": 0.35054509999997663,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1717.3253883738216,
+              "cpu_mib_s": 1675.1304347826087
+            },
+            {
+              "mib": 593,
+              "wall_s": 0.35011310000004414,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1693.7383948213455,
+              "cpu_mib_s": 1725.090909090909
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 592,
+              "wall_s": 0.3503435510000088,
+              "cpu_s": 0.3503191,
+              "wall_mib_s": 1689.7699367098814,
+              "cpu_mib_s": 1689.8878765103016
+            },
+            {
+              "mib": 597,
+              "wall_s": 0.3500434510000048,
+              "cpu_s": 0.35004359999999995,
+              "wall_mib_s": 1705.5025548813705,
+              "cpu_mib_s": 1705.5018289150269
+            },
+            {
+              "mib": 598,
+              "wall_s": 0.3503946719999931,
+              "cpu_s": 0.35039469999999995,
+              "wall_mib_s": 1706.6469549514493,
+              "cpu_mib_s": 1706.6468185734548
+            }
+          ]
+        }
+      },
+      "mbps": 236.20755466666665,
+      "cpu": 67.92777679407077,
+      "rtos": 0,
+      "retx": 7784278,
+      "acked": 2590834690,
+      "zero": 0,
+      "gap": 1.0230212220000112,
+      "published": 4398039,
+      "eth": 4392007,
+      "wan": 4392007,
+      "veth": 0,
+      "inbox": {
+        "offered": 1963149,
+        "full": 4753,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1958396,
+        "samples": 15300,
+        "dwell_total_us": 39824219,
+        "dwell_max_us": 32296
+      },
+      "publish": {
+        "calls": 965934,
+        "local_batch_max": 0,
+        "middle_batch_max": 1,
+        "pending_peak": 64,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1684399,
+        "ingress_first_service_turns": 289331,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143108392201200,
+        "id": 1,
+        "quick_consumed": 96,
+        "near_deadline_ack": 0,
+        "timer_arms": 11,
+        "max_ato_us": 43518,
+        "pure_ack": 965931,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143108392201200,
+        "id": 1,
+        "deferred": 999602,
+        "saved_equivalent": 282009,
+        "flush_new": 700711,
+        "flush_promote": 11953,
+        "flush_timer": 4929,
+        "max_pending": 25,
+        "pending": 0,
+        "suppressed": 712664,
+        "tail_timer": 6793,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        184
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1964261,
+        "middle_copied": 1964261,
+        "ingress_full": 0,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 2118456,
+        "batches": 121420,
+        "waits": 24482,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 366086292
+      }
+    },
+    {
+      "run": 49076048657,
+      "job": 150960223957,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 601,
+              "wall_s": 0.3504447999999911,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1714.9633836770163,
+              "cpu_mib_s": 1672.3478260869565
+            },
+            {
+              "mib": 603,
+              "wall_s": 0.3502874000000702,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1721.4435917474598,
+              "cpu_mib_s": 1754.1818181818182
+            },
+            {
+              "mib": 603,
+              "wall_s": 0.35036250000007385,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1721.0746013054277,
+              "cpu_mib_s": 1677.9130434782608
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 595,
+              "wall_s": 0.3502061360000539,
+              "cpu_s": 0.3501371,
+              "wall_mib_s": 1698.9993573382403,
+              "cpu_mib_s": 1699.3343464602867
+            },
+            {
+              "mib": 597,
+              "wall_s": 0.35001014599998825,
+              "cpu_s": 0.3499347,
+              "wall_mib_s": 1705.6648409272686,
+              "cpu_mib_s": 1706.0325826504202
+            },
+            {
+              "mib": 598,
+              "wall_s": 0.3501289480000196,
+              "cpu_s": 0.3501154999999999,
+              "wall_mib_s": 1707.9421836322044,
+              "cpu_mib_s": 1708.0077860020483
+            }
+          ]
+        }
+      },
+      "mbps": 201.03390293333334,
+      "cpu": 74.44659019934039,
+      "rtos": 0,
+      "retx": 37579047,
+      "acked": 2245459970,
+      "zero": 0,
+      "gap": 1.1297802359999878,
+      "published": 3858756,
+      "eth": 3854060,
+      "wan": 3853822,
+      "veth": 238,
+      "inbox": {
+        "offered": 1723697,
+        "full": 25195,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1698502,
+        "samples": 13262,
+        "dwell_total_us": 73689000,
+        "dwell_max_us": 80374
+      },
+      "publish": {
+        "calls": 799451,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 65,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1498464,
+        "ingress_first_service_turns": 222926,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143232089859600,
+        "id": 1,
+        "quick_consumed": 1216,
+        "near_deadline_ack": 0,
+        "timer_arms": 11,
+        "max_ato_us": 62215,
+        "pure_ack": 799524,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 50039,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143232089859600,
+        "id": 1,
+        "deferred": 908616,
+        "saved_equivalent": 271317,
+        "flush_new": 619050,
+        "flush_promote": 11829,
+        "flush_timer": 6420,
+        "max_pending": 24,
+        "pending": 0,
+        "suppressed": 630803,
+        "tail_timer": 8812,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        87,
+        87,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1725707,
+        "middle_copied": 1725707,
+        "ingress_full": 4767,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1716769,
+        "batches": 93846,
+        "waits": 22971,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 296513905
+      }
+    },
+    {
+      "run": 49076048657,
+      "job": 150960223957,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 597,
+              "wall_s": 0.3505206999999473,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1703.1804398430386,
+              "cpu_mib_s": 1661.2173913043478
+            },
+            {
+              "mib": 602,
+              "wall_s": 0.3503626000000395,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1718.219924158378,
+              "cpu_mib_s": 1751.2727272727273
+            },
+            {
+              "mib": 602,
+              "wall_s": 0.3500463000000309,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1719.7724986664532,
+              "cpu_mib_s": 1751.2727272727273
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V74 80-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 588,
+              "wall_s": 0.35025442599999224,
+              "cpu_s": 0.3478901,
+              "wall_mib_s": 1678.7796423163916,
+              "cpu_mib_s": 1690.1889418526139
+            },
+            {
+              "mib": 596,
+              "wall_s": 0.35001827399997865,
+              "cpu_s": 0.3500193,
+              "wall_mib_s": 1702.768238894968,
+              "cpu_mib_s": 1702.763247626631
+            },
+            {
+              "mib": 594,
+              "wall_s": 0.3500178740000024,
+              "cpu_s": 0.3500082,
+              "wall_mib_s": 1697.0561909075418,
+              "cpu_mib_s": 1697.1030964417405
+            }
+          ]
+        }
+      },
+      "mbps": 223.52969013333333,
+      "cpu": 70.72299322653478,
+      "rtos": 0,
+      "retx": 16890741,
+      "acked": 2438201346,
+      "zero": 0,
+      "gap": 1.0239849870000057,
+      "published": 4162336,
+      "eth": 4151110,
+      "wan": 4151110,
+      "veth": 0,
+      "inbox": {
+        "offered": 1853785,
+        "full": 10717,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1843068,
+        "samples": 14401,
+        "dwell_total_us": 47821687,
+        "dwell_max_us": 60014
+      },
+      "publish": {
+        "calls": 893994,
+        "local_batch_max": 0,
+        "middle_batch_max": 1,
+        "pending_peak": 1,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143359315253200,
+        "id": 1,
+        "quick_consumed": 409,
+        "near_deadline_ack": 0,
+        "timer_arms": 15,
+        "max_ato_us": 59482,
+        "pure_ack": 893991,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 41049,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143359315253200,
+        "id": 1,
+        "deferred": 957887,
+        "saved_equivalent": 272344,
+        "flush_new": 667905,
+        "flush_promote": 11820,
+        "flush_timer": 5818,
+        "max_pending": 34,
+        "pending": 0,
+        "suppressed": 679725,
+        "tail_timer": 8365,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        87,
+        87,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1855768,
+        "middle_copied": 1855768,
+        "ingress_full": 899,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1968086,
+        "batches": 116920,
+        "waits": 25673,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 340073542
+      }
+    },
+    {
+      "run": 49076048618,
+      "job": 150960223874,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 690,
+              "wall_s": 0.3502498000000003,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1970.0225381998775,
+              "cpu_mib_s": 1920
+            },
+            {
+              "mib": 681,
+              "wall_s": 0.35045990000000415,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1943.1609721967961,
+              "cpu_mib_s": 1981.090909090909
+            },
+            {
+              "mib": 689,
+              "wall_s": 0.3502613000000281,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1967.1028457895427,
+              "cpu_mib_s": 1917.2173913043478
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 689,
+              "wall_s": 0.35038631900000183,
+              "cpu_s": 0.3503508,
+              "wall_mib_s": 1966.4009769742077,
+              "cpu_mib_s": 1966.600333151801
+            },
+            {
+              "mib": 689,
+              "wall_s": 0.3503085199999987,
+              "cpu_s": 0.35029489999999996,
+              "wall_mib_s": 1966.837689246047,
+              "cpu_mib_s": 1966.9141628953207
+            },
+            {
+              "mib": 678,
+              "wall_s": 0.35034793199999825,
+              "cpu_s": 0.3503284000000001,
+              "wall_mib_s": 1935.2190724505358,
+              "cpu_mib_s": 1935.3269674967826
+            }
+          ]
+        }
+      },
+      "mbps": 275.16614656,
+      "cpu": 58.08901167484997,
+      "rtos": 0,
+      "retx": 3905312,
+      "acked": 2998247044,
+      "zero": 0,
+      "gap": 0.6493758590000027,
+      "published": 5070131,
+      "eth": 5069993,
+      "wan": 5069993,
+      "veth": 0,
+      "inbox": {
+        "offered": 2272874,
+        "full": 2797,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2270077,
+        "samples": 17731,
+        "dwell_total_us": 38151496,
+        "dwell_max_us": 46275
+      },
+      "publish": {
+        "calls": 1104562,
+        "local_batch_max": 0,
+        "middle_batch_max": 1,
+        "pending_peak": 64,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1952280,
+        "ingress_first_service_turns": 332471,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797142971025643800,
+        "id": 1,
+        "quick_consumed": 48,
+        "near_deadline_ack": 0,
+        "timer_arms": 18,
+        "max_ato_us": 80000,
+        "pure_ack": 1104559,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797142971025643800,
+        "id": 1,
+        "deferred": 1171495,
+        "saved_equivalent": 344677,
+        "flush_new": 810374,
+        "flush_promote": 12302,
+        "flush_timer": 4142,
+        "max_pending": 21,
+        "pending": 0,
+        "suppressed": 822676,
+        "tail_timer": 5733,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 2273022,
+        "middle_copied": 2273022,
+        "ingress_full": 0,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 41,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 2426179,
+        "batches": 141438,
+        "waits": 32691,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 419378163
+      }
+    },
+    {
+      "run": 49076048618,
+      "job": 150960223874,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 658,
+              "wall_s": 0.35010859999999866,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1879.4168438021875,
+              "cpu_mib_s": 1914.1818181818182
+            },
+            {
+              "mib": 686,
+              "wall_s": 0.3505129999999781,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1957.131404541466,
+              "cpu_mib_s": 1995.6363636363637
+            },
+            {
+              "mib": 694,
+              "wall_s": 0.35029509999998254,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1981.1867194260913,
+              "cpu_mib_s": 1931.1304347826087
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 686,
+              "wall_s": 0.35038768699999423,
+              "cpu_s": 0.3503448,
+              "wall_mib_s": 1957.8313549585757,
+              "cpu_mib_s": 1958.0710203205526
+            },
+            {
+              "mib": 695,
+              "wall_s": 0.35049406699999963,
+              "cpu_s": 0.3504681,
+              "wall_mib_s": 1982.915163011877,
+              "cpu_mib_s": 1983.0620818271334
+            },
+            {
+              "mib": 691,
+              "wall_s": 0.3502809630000172,
+              "cpu_s": 0.35026619999999997,
+              "wall_mib_s": 1972.7021248367587,
+              "cpu_mib_s": 1972.7852701745132
+            }
+          ]
+        }
+      },
+      "mbps": 276.35021685333334,
+      "cpu": 58.071235881700076,
+      "rtos": 0,
+      "retx": 8742384,
+      "acked": 3011444738,
+      "zero": 0,
+      "gap": 0.7981755359999738,
+      "published": 5105799,
+      "eth": 5104464,
+      "wan": 5104464,
+      "veth": 0,
+      "inbox": {
+        "offered": 2282725,
+        "full": 6410,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2276315,
+        "samples": 17783,
+        "dwell_total_us": 40162078,
+        "dwell_max_us": 44298
+      },
+      "publish": {
+        "calls": 1103878,
+        "local_batch_max": 0,
+        "middle_batch_max": 1,
+        "pending_peak": 1,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143091466177500,
+        "id": 1,
+        "quick_consumed": 154,
+        "near_deadline_ack": 0,
+        "timer_arms": 18,
+        "max_ato_us": 55454,
+        "pure_ack": 1103873,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143091466177500,
+        "id": 1,
+        "deferred": 1179925,
+        "saved_equivalent": 345139,
+        "flush_new": 817745,
+        "flush_promote": 12466,
+        "flush_timer": 4575,
+        "max_pending": 23,
+        "pending": 0,
+        "suppressed": 830211,
+        "tail_timer": 7191,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 2282907,
+        "middle_copied": 2282907,
+        "ingress_full": 0,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 2430000,
+        "batches": 141134,
+        "waits": 35286,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 420073240
+      }
+    },
+    {
+      "run": 49076048618,
+      "job": 150960223874,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 688,
+              "wall_s": 0.35049660000004224,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1962.9291696407813,
+              "cpu_mib_s": 2001.4545454545455
+            },
+            {
+              "mib": 691,
+              "wall_s": 0.35006709999998975,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1973.9072880599754,
+              "cpu_mib_s": 1922.7826086956522
+            },
+            {
+              "mib": 694,
+              "wall_s": 0.35013799999995854,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1982.0756387483855,
+              "cpu_mib_s": 2018.909090909091
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 678,
+              "wall_s": 0.35031335299999,
+              "cpu_s": 0.34557910000000003,
+              "wall_mib_s": 1935.4100955438582,
+              "cpu_mib_s": 1961.9242020133738
+            },
+            {
+              "mib": 690,
+              "wall_s": 0.35041974600000003,
+              "cpu_s": 0.350401,
+              "wall_mib_s": 1969.0671198648718,
+              "cpu_mib_s": 1969.172462407356
+            },
+            {
+              "mib": 689,
+              "wall_s": 0.35033764600001405,
+              "cpu_s": 0.3502607,
+              "wall_mib_s": 1966.6741723781874,
+              "cpu_mib_s": 1967.1062154560875
+            }
+          ]
+        }
+      },
+      "mbps": 272.6195063466667,
+      "cpu": 59.892829623758885,
+      "rtos": 0,
+      "retx": 11167993,
+      "acked": 2976841730,
+      "zero": 0,
+      "gap": 0.8364190149999899,
+      "published": 5032725,
+      "eth": 5030545,
+      "wan": 5030545,
+      "veth": 0,
+      "inbox": {
+        "offered": 2258281,
+        "full": 8113,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2250168,
+        "samples": 17587,
+        "dwell_total_us": 56977392,
+        "dwell_max_us": 51936
+      },
+      "publish": {
+        "calls": 1057581,
+        "local_batch_max": 0,
+        "middle_batch_max": 1,
+        "pending_peak": 1,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143212581261300,
+        "id": 1,
+        "quick_consumed": 378,
+        "near_deadline_ack": 0,
+        "timer_arms": 16,
+        "max_ato_us": 58944,
+        "pure_ack": 1057578,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143212581261300,
+        "id": 1,
+        "deferred": 1200560,
+        "saved_equivalent": 366616,
+        "flush_new": 816286,
+        "flush_promote": 12654,
+        "flush_timer": 5004,
+        "max_pending": 27,
+        "pending": 0,
+        "suppressed": 828940,
+        "tail_timer": 7622,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 2258581,
+        "middle_copied": 2258581,
+        "ingress_full": 276,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 46,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 2316362,
+        "batches": 132124,
+        "waits": 26813,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 400360509
+      }
+    },
+    {
+      "run": 49076048618,
+      "job": 150960223874,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 693,
+              "wall_s": 0.35003900000003796,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1979.779396009944,
+              "cpu_mib_s": 1928.3478260869565
+            },
+            {
+              "mib": 693,
+              "wall_s": 0.35020829999996295,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1978.8223180320779,
+              "cpu_mib_s": 2016
+            },
+            {
+              "mib": 695,
+              "wall_s": 0.35019709999994575,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1984.5966742731669,
+              "cpu_mib_s": 2021.8181818181818
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 674,
+              "wall_s": 0.35022586799999544,
+              "cpu_s": 0.34550569999999997,
+              "wall_mib_s": 1924.4723522250183,
+              "cpu_mib_s": 1950.7637645341308
+            },
+            {
+              "mib": 692,
+              "wall_s": 0.3503759599999512,
+              "cpu_s": 0.35036219999999996,
+              "wall_mib_s": 1975.0213456428244,
+              "cpu_mib_s": 1975.0989119260014
+            },
+            {
+              "mib": 690,
+              "wall_s": 0.35015535700000555,
+              "cpu_s": 0.35008249999999996,
+              "wall_mib_s": 1970.5538875990667,
+              "cpu_mib_s": 1970.9639870601932
+            }
+          ]
+        }
+      },
+      "mbps": 253.77054837333333,
+      "cpu": 60.87075006464049,
+      "rtos": 1,
+      "retx": 21314738,
+      "acked": 2782172211,
+      "zero": 1,
+      "gap": 1.1334156400000097,
+      "published": 4746314,
+      "eth": 4743770,
+      "wan": 4743770,
+      "veth": 0,
+      "inbox": {
+        "offered": 2122741,
+        "full": 15258,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2107483,
+        "samples": 16462,
+        "dwell_total_us": 61706370,
+        "dwell_max_us": 66086
+      },
+      "publish": {
+        "calls": 1001027,
+        "local_batch_max": 0,
+        "middle_batch_max": 1,
+        "pending_peak": 64,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1860160,
+        "ingress_first_service_turns": 260364,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143334281261800,
+        "id": 1,
+        "quick_consumed": 80,
+        "near_deadline_ack": 0,
+        "timer_arms": 18,
+        "max_ato_us": 83734,
+        "pure_ack": 1001024,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1323,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143334281261800,
+        "id": 1,
+        "deferred": 1114100,
+        "saved_equivalent": 330549,
+        "flush_new": 766318,
+        "flush_promote": 12372,
+        "flush_timer": 4861,
+        "max_pending": 24,
+        "pending": 0,
+        "suppressed": 778690,
+        "tail_timer": 7197,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 2123585,
+        "middle_copied": 2123585,
+        "ingress_full": 1053,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 2163575,
+        "batches": 118032,
+        "waits": 30220,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 373899803
+      }
+    },
+    {
+      "run": 49076048662,
+      "job": 150960223680,
+      "period": 1,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 517,
+              "wall_s": 0.350573699999984,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1474.7255712565534,
+              "cpu_mib_s": 1504
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3505390999999918,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1486.2821294400887,
+              "cpu_mib_s": 1449.7391304347825
+            },
+            {
+              "mib": 521,
+              "wall_s": 0.3503327999999897,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1487.1573543785091,
+              "cpu_mib_s": 1515.6363636363637
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 514,
+              "wall_s": 0.3501261449999973,
+              "cpu_s": 0.35007320000000003,
+              "wall_mib_s": 1468.0423251454245,
+              "cpu_mib_s": 1468.2643515699
+            },
+            {
+              "mib": 517,
+              "wall_s": 0.3506657860000004,
+              "cpu_s": 0.3506878,
+              "wall_mib_s": 1474.3383034237602,
+              "cpu_mib_s": 1474.245753630437
+            },
+            {
+              "mib": 516,
+              "wall_s": 0.3502555540000003,
+              "cpu_s": 0.3499827000000001,
+              "wall_mib_s": 1473.2100436585783,
+              "cpu_mib_s": 1474.3585897245775
+            }
+          ]
+        }
+      },
+      "mbps": 203.48013408,
+      "cpu": 73.59820865619751,
+      "rtos": 0,
+      "retx": 13531777,
+      "acked": 2224357378,
+      "zero": 0,
+      "gap": 1.3064150980000022,
+      "published": 1754225,
+      "eth": 1754225,
+      "wan": 1754225,
+      "veth": 0,
+      "inbox": {
+        "offered": 1673883,
+        "full": 5824,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1668059,
+        "samples": 13036,
+        "dwell_total_us": 29849656,
+        "dwell_max_us": 71722
+      },
+      "publish": {
+        "calls": 858608,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 30,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1389168,
+        "ingress_first_service_turns": 296380,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797142990701998300,
+        "id": 1,
+        "quick_consumed": 2542,
+        "near_deadline_ack": 0,
+        "timer_arms": 10,
+        "max_ato_us": 49170,
+        "pure_ack": 860046,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797142990701998300,
+        "id": 1,
+        "deferred": 812945,
+        "saved_equivalent": 16436,
+        "flush_new": 784958,
+        "flush_promote": 9234,
+        "flush_timer": 2317,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 792751,
+        "tail_timer": 3326,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1673878,
+        "middle_copied": 1673878,
+        "ingress_full": 126657,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 868468,
+        "batches": 88392,
+        "waits": 31061,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 139228130
+      }
+    },
+    {
+      "run": 49076048662,
+      "job": 150960223680,
+      "period": 2,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 525,
+              "wall_s": 0.3503651999999988,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1498.4364885553753,
+              "cpu_mib_s": 1460.8695652173913
+            },
+            {
+              "mib": 524,
+              "wall_s": 0.35020179999997936,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1496.2801447623367,
+              "cpu_mib_s": 1524.3636363636363
+            },
+            {
+              "mib": 527,
+              "wall_s": 0.3501003999999739,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1505.2824846816493,
+              "cpu_mib_s": 1466.4347826086957
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 516,
+              "wall_s": 0.35005983799999285,
+              "cpu_s": 0.3500001,
+              "wall_mib_s": 1474.0337050604776,
+              "cpu_mib_s": 1474.2852930613449
+            },
+            {
+              "mib": 519,
+              "wall_s": 0.350306723000017,
+              "cpu_s": 0.3502947,
+              "wall_mib_s": 1481.5587767065917,
+              "cpu_mib_s": 1481.609627550745
+            },
+            {
+              "mib": 520,
+              "wall_s": 0.35045341899999016,
+              "cpu_s": 0.3504379000000001,
+              "wall_mib_s": 1483.7920585389256,
+              "cpu_mib_s": 1483.8577676672526
+            }
+          ]
+        }
+      },
+      "mbps": 199.64750229333333,
+      "cpu": 74.26581188863808,
+      "rtos": 0,
+      "retx": 16644489,
+      "acked": 2177433602,
+      "zero": 0,
+      "gap": 1.2558068049999918,
+      "published": 1723239,
+      "eth": 1723239,
+      "wan": 1723238,
+      "veth": 0,
+      "inbox": {
+        "offered": 1641118,
+        "full": 8599,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1632519,
+        "samples": 12757,
+        "dwell_total_us": 26533431,
+        "dwell_max_us": 69674
+      },
+      "publish": {
+        "calls": 840371,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 2,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143124559754800,
+        "id": 1,
+        "quick_consumed": 1267,
+        "near_deadline_ack": 1,
+        "timer_arms": 15,
+        "max_ato_us": 84641,
+        "pure_ack": 841746,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143124559754800,
+        "id": 1,
+        "deferred": 796194,
+        "saved_equivalent": 15665,
+        "flush_new": 769164,
+        "flush_promote": 8793,
+        "flush_timer": 2572,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 776579,
+        "tail_timer": 3799,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        86,
+        86,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1641113,
+        "middle_copied": 1641113,
+        "ingress_full": 118591,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 849996,
+        "batches": 85182,
+        "waits": 31639,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 136266537
+      }
+    },
+    {
+      "run": 49076048662,
+      "job": 150960223680,
+      "period": 3,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 523,
+              "wall_s": 0.35025690000009035,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1493.1897130359605,
+              "cpu_mib_s": 1521.4545454545455
+            },
+            {
+              "mib": 524,
+              "wall_s": 0.35049850000007154,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1495.0135307280716,
+              "cpu_mib_s": 1458.0869565217392
+            },
+            {
+              "mib": 526,
+              "wall_s": 0.3505678999999873,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1500.422600015629,
+              "cpu_mib_s": 1530.1818181818182
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 517,
+              "wall_s": 0.3503582310000297,
+              "cpu_s": 0.3503476,
+              "wall_mib_s": 1475.6325219599482,
+              "cpu_mib_s": 1475.6772987741317
+            },
+            {
+              "mib": 520,
+              "wall_s": 0.35041033099997776,
+              "cpu_s": 0.35037830000000003,
+              "wall_mib_s": 1483.9745121556732,
+              "cpu_mib_s": 1484.1101746312484
+            },
+            {
+              "mib": 513,
+              "wall_s": 0.350062620000017,
+              "cpu_s": 0.3468673000000001,
+              "wall_mib_s": 1465.4520953993178,
+              "cpu_mib_s": 1478.951748982968
+            }
+          ]
+        }
+      },
+      "mbps": 202.1946624,
+      "cpu": 74.01807861299133,
+      "rtos": 0,
+      "retx": 8821526,
+      "acked": 2207514626,
+      "zero": 1,
+      "gap": 1.213183287999982,
+      "published": 1738046,
+      "eth": 1738046,
+      "wan": 1738044,
+      "veth": 0,
+      "inbox": {
+        "offered": 1657766,
+        "full": 4529,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1653237,
+        "samples": 12918,
+        "dwell_total_us": 32090951,
+        "dwell_max_us": 82724
+      },
+      "publish": {
+        "calls": 850998,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 2,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143258632968200,
+        "id": 1,
+        "quick_consumed": 1469,
+        "near_deadline_ack": 0,
+        "timer_arms": 15,
+        "max_ato_us": 60535,
+        "pure_ack": 851733,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40037,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143258632968200,
+        "id": 1,
+        "deferred": 806171,
+        "saved_equivalent": 16098,
+        "flush_new": 778889,
+        "flush_promote": 8742,
+        "flush_timer": 2442,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 786893,
+        "tail_timer": 3738,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        87,
+        87,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1657760,
+        "middle_copied": 1657760,
+        "ingress_full": 117286,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 46,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 860040,
+        "batches": 84898,
+        "waits": 28179,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 137879633
+      }
+    },
+    {
+      "run": 49076048662,
+      "job": 150960223680,
+      "period": 4,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 484,
+              "wall_s": 0.35058390000006057,
+              "cpu_s": 0.296875,
+              "wall_mib_s": 1380.5539843669842,
+              "cpu_mib_s": 1630.3157894736842
+            },
+            {
+              "mib": 514,
+              "wall_s": 0.35005610000007437,
+              "cpu_s": 0.328125,
+              "wall_mib_s": 1468.3360752744798,
+              "cpu_mib_s": 1566.4761904761904
+            },
+            {
+              "mib": 512,
+              "wall_s": 0.35007869999992636,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1462.528282926404,
+              "cpu_mib_s": 1424.695652173913
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 7763 64-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 488,
+              "wall_s": 0.350357860000031,
+              "cpu_s": 0.35036,
+              "wall_mib_s": 1392.861573021244,
+              "cpu_mib_s": 1392.8530654184267
+            },
+            {
+              "mib": 507,
+              "wall_s": 0.3501607599999943,
+              "cpu_s": 0.35016369999999997,
+              "wall_mib_s": 1447.9063844846814,
+              "cpu_mib_s": 1447.8942277569035
+            },
+            {
+              "mib": 509,
+              "wall_s": 0.35056655800002545,
+              "cpu_s": 0.35051450000000006,
+              "wall_mib_s": 1451.9354125043583,
+              "cpu_mib_s": 1452.1510522389228
+            }
+          ]
+        }
+      },
+      "mbps": 189.38454325333333,
+      "cpu": 76.91973347001537,
+      "rtos": 1,
+      "retx": 43440479,
+      "acked": 2045771778,
+      "zero": 4,
+      "gap": 1.454803193000032,
+      "published": 1634008,
+      "eth": 1634008,
+      "wan": 1634006,
+      "veth": 0,
+      "inbox": {
+        "offered": 1562675,
+        "full": 23515,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1539160,
+        "samples": 12034,
+        "dwell_total_us": 42842736,
+        "dwell_max_us": 84078
+      },
+      "publish": {
+        "calls": 791631,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 31,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1283171,
+        "ingress_first_service_turns": 284571,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143402729939500,
+        "id": 1,
+        "quick_consumed": 2431,
+        "near_deadline_ack": 0,
+        "timer_arms": 4,
+        "max_ato_us": 59861,
+        "pure_ack": 794982,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143402729939500,
+        "id": 1,
+        "deferred": 752449,
+        "saved_equivalent": 14632,
+        "flush_new": 725606,
+        "flush_promote": 8760,
+        "flush_timer": 3451,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 731012,
+        "tail_timer": 4557,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        87,
+        87,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1562670,
+        "middle_copied": 1562670,
+        "ingress_full": 147315,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 803355,
+        "batches": 77960,
+        "waits": 27054,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 128748218
+      }
+    },
+    {
+      "run": 49076048581,
+      "job": 150960223399,
+      "period": 1,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 691,
+              "wall_s": 0.35038620000000265,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1972.1096321715718,
+              "cpu_mib_s": 1922.7826086956522
+            },
+            {
+              "mib": 693,
+              "wall_s": 0.3500651000000232,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1979.63178848721,
+              "cpu_mib_s": 2016
+            },
+            {
+              "mib": 701,
+              "wall_s": 0.35001760000000104,
+              "cpu_s": 0.328125,
+              "wall_mib_s": 2002.7564328193723,
+              "cpu_mib_s": 2136.3809523809523
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 703,
+              "wall_s": 0.35040324900000286,
+              "cpu_s": 0.35035439999999995,
+              "wall_mib_s": 2006.259936248463,
+              "cpu_mib_s": 2006.5396638375316
+            },
+            {
+              "mib": 701,
+              "wall_s": 0.35040049100000203,
+              "cpu_s": 0.3502922,
+              "wall_mib_s": 2000.5679729484052,
+              "cpu_mib_s": 2001.1864380651352
+            },
+            {
+              "mib": 707,
+              "wall_s": 0.3501303780000029,
+              "cpu_s": 0.35008339999999993,
+              "wall_mib_s": 2019.2478128818464,
+              "cpu_mib_s": 2019.5187775255843
+            }
+          ]
+        }
+      },
+      "mbps": 274.84461482666666,
+      "cpu": 49.902867855430095,
+      "rtos": 0,
+      "retx": 1296890,
+      "acked": 3006398466,
+      "zero": 0,
+      "gap": 0.4293134560000027,
+      "published": 2353716,
+      "eth": 2353716,
+      "wan": 2353716,
+      "veth": 0,
+      "inbox": {
+        "offered": 2249662,
+        "full": 721,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2248941,
+        "samples": 17568,
+        "dwell_total_us": 5476078,
+        "dwell_max_us": 36361
+      },
+      "publish": {
+        "calls": 1155429,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 2,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797142966444800300,
+        "id": 1,
+        "quick_consumed": 306,
+        "near_deadline_ack": 0,
+        "timer_arms": 15,
+        "max_ato_us": 152056,
+        "pure_ack": 1155514,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 62040064
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797142966444800300,
+        "id": 1,
+        "deferred": 1094561,
+        "saved_equivalent": 18961,
+        "flush_new": 1065844,
+        "flush_promote": 9061,
+        "flush_timer": 695,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 1074817,
+        "tail_timer": 860,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        89,
+        89,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 2249657,
+        "middle_copied": 2249657,
+        "ingress_full": 300367,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 40,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1163979,
+        "batches": 143659,
+        "waits": 70695,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 186798276
+      }
+    },
+    {
+      "run": 49076048581,
+      "job": 150960223399,
+      "period": 2,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 674,
+              "wall_s": 0.35033739999994395,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1923.8596849782748,
+              "cpu_mib_s": 1960.7272727272727
+            },
+            {
+              "mib": 680,
+              "wall_s": 0.3504466999999636,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1940.3806627372169,
+              "cpu_mib_s": 1892.1739130434783
+            },
+            {
+              "mib": 688,
+              "wall_s": 0.35041609999996126,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1963.3801072498554,
+              "cpu_mib_s": 2001.4545454545455
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 678,
+              "wall_s": 0.35023830200000816,
+              "cpu_s": 0.350188,
+              "wall_mib_s": 1935.8248259209074,
+              "cpu_mib_s": 1936.102893303026
+            },
+            {
+              "mib": 657,
+              "wall_s": 0.3500395719999858,
+              "cpu_s": 0.3500459,
+              "wall_mib_s": 1876.9306460014373,
+              "cpu_mib_s": 1876.8967155450184
+            },
+            {
+              "mib": 672,
+              "wall_s": 0.35028143400001,
+              "cpu_s": 0.3502552000000001,
+              "wall_mib_s": 1918.4573739068935,
+              "cpu_mib_s": 1918.6010657372105
+            }
+          ]
+        }
+      },
+      "mbps": 280.08804885333336,
+      "cpu": 48.99153120061504,
+      "rtos": 0,
+      "retx": 1488081,
+      "acked": 3068788738,
+      "zero": 0,
+      "gap": 0.8266252150000071,
+      "published": 2400435,
+      "eth": 2400435,
+      "wan": 2400435,
+      "veth": 0,
+      "inbox": {
+        "offered": 2296479,
+        "full": 767,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2295712,
+        "samples": 17935,
+        "dwell_total_us": 6706951,
+        "dwell_max_us": 31396
+      },
+      "publish": {
+        "calls": 1179505,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 25,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1772404,
+        "ingress_first_service_turns": 578684,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143089682898200,
+        "id": 1,
+        "quick_consumed": 80,
+        "near_deadline_ack": 0,
+        "timer_arms": 11,
+        "max_ato_us": 80029,
+        "pure_ack": 1179639,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143089682898200,
+        "id": 1,
+        "deferred": 1117159,
+        "saved_equivalent": 19051,
+        "flush_new": 1088396,
+        "flush_promote": 9073,
+        "flush_timer": 639,
+        "max_pending": 3,
+        "pending": 0,
+        "suppressed": 1097324,
+        "tail_timer": 802,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 2296466,
+        "middle_copied": 2296466,
+        "ingress_full": 312329,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 32,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1188168,
+        "batches": 143357,
+        "waits": 72080,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 190689766
+      }
+    },
+    {
+      "run": 49076048581,
+      "job": 150960223399,
+      "period": 3,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 681,
+              "wall_s": 0.3503172000000063,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1943.9525093257987,
+              "cpu_mib_s": 1981.090909090909
+            },
+            {
+              "mib": 691,
+              "wall_s": 0.350158399999998,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1973.3926131716503,
+              "cpu_mib_s": 2010.1818181818182
+            },
+            {
+              "mib": 690,
+              "wall_s": 0.35017190000002074,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1970.4607936843565,
+              "cpu_mib_s": 1920
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 679,
+              "wall_s": 0.3503505659999746,
+              "cpu_s": 0.3503069,
+              "wall_mib_s": 1938.058807075109,
+              "cpu_mib_s": 1938.3003874602528
+            },
+            {
+              "mib": 678,
+              "wall_s": 0.35012176599997247,
+              "cpu_s": 0.35012479999999996,
+              "wall_mib_s": 1936.4691539915668,
+              "cpu_mib_s": 1936.4523735536588
+            },
+            {
+              "mib": 682,
+              "wall_s": 0.3500751349999973,
+              "cpu_s": 0.3500637999999999,
+              "wall_mib_s": 1948.153215737545,
+              "cpu_mib_s": 1948.2162965722252
+            }
+          ]
+        }
+      },
+      "mbps": 277.4066722133333,
+      "cpu": 49.44654352193921,
+      "rtos": 0,
+      "retx": 834288,
+      "acked": 3033464834,
+      "zero": 0,
+      "gap": 0.6423106839999946,
+      "published": 2373884,
+      "eth": 2373884,
+      "wan": 2373884,
+      "veth": 0,
+      "inbox": {
+        "offered": 2269560,
+        "full": 375,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2269185,
+        "samples": 17727,
+        "dwell_total_us": 5530149,
+        "dwell_max_us": 24110
+      },
+      "publish": {
+        "calls": 1165474,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 21,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1738606,
+        "ingress_first_service_turns": 581541,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143211436657400,
+        "id": 1,
+        "quick_consumed": 112,
+        "near_deadline_ack": 0,
+        "timer_arms": 7,
+        "max_ato_us": 59181,
+        "pure_ack": 1165578,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143211436657400,
+        "id": 1,
+        "deferred": 1104486,
+        "saved_equivalent": 18877,
+        "flush_new": 1076103,
+        "flush_promote": 8985,
+        "flush_timer": 521,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 1084981,
+        "tail_timer": 665,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 2269555,
+        "middle_copied": 2269555,
+        "ingress_full": 309248,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 36,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1174022,
+        "batches": 144411,
+        "waits": 71922,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 188416557
+      }
+    },
+    {
+      "run": 49076048581,
+      "job": 150960223399,
+      "period": 4,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 680,
+              "wall_s": 0.3504788999999846,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1940.2023916419216,
+              "cpu_mib_s": 1978.1818181818182
+            },
+            {
+              "mib": 682,
+              "wall_s": 0.35016700000005585,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1947.642125042883,
+              "cpu_mib_s": 1897.7391304347825
+            },
+            {
+              "mib": 684,
+              "wall_s": 0.3502387999999428,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1952.9532421882207,
+              "cpu_mib_s": 1989.8181818181818
+            }
+          ]
+        },
+        "wsl": {
+          "model": "AMD EPYC 9V45 96-Core Processor",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 682,
+              "wall_s": 0.3502196210000079,
+              "cpu_s": 0.3502155,
+              "wall_mib_s": 1947.3494890224456,
+              "cpu_mib_s": 1947.372403562949
+            },
+            {
+              "mib": 581,
+              "wall_s": 0.3501443230000518,
+              "cpu_s": 0.3501528,
+              "wall_mib_s": 1659.3157787679281,
+              "cpu_mib_s": 1659.2756076775624
+            },
+            {
+              "mib": 680,
+              "wall_s": 0.3502435089999949,
+              "cpu_s": 0.35015319999999994,
+              "wall_mib_s": 1941.5063592228055,
+              "cpu_mib_s": 1942.0070986071244
+            }
+          ]
+        }
+      },
+      "mbps": 272.0495889066667,
+      "cpu": 51.00273085222343,
+      "rtos": 0,
+      "retx": 6420274,
+      "acked": 2946039810,
+      "zero": 0,
+      "gap": 0.7776352220000149,
+      "published": 2305480,
+      "eth": 2305480,
+      "wan": 2305480,
+      "veth": 0,
+      "inbox": {
+        "offered": 2208350,
+        "full": 2886,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2205464,
+        "samples": 17224,
+        "dwell_total_us": 11766008,
+        "dwell_max_us": 38081
+      },
+      "publish": {
+        "calls": 1133005,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 2,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143333890400800,
+        "id": 1,
+        "quick_consumed": 939,
+        "near_deadline_ack": 0,
+        "timer_arms": 6,
+        "max_ato_us": 51202,
+        "pure_ack": 1133724,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40008,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143333890400800,
+        "id": 1,
+        "deferred": 1074249,
+        "saved_equivalent": 18635,
+        "flush_new": 1045551,
+        "flush_promote": 9014,
+        "flush_timer": 1049,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 1053843,
+        "tail_timer": 1645,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        188
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 2208345,
+        "middle_copied": 2208345,
+        "ingress_full": 306536,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1142205,
+        "batches": 135211,
+        "waits": 65107,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 183293073
+      }
+    },
+    {
+      "run": 49076048653,
+      "job": 150960223741,
+      "period": 1,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 476,
+              "wall_s": 0.350047399999994,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1359.815842083124,
+              "cpu_mib_s": 1384.7272727272727
+            },
+            {
+              "mib": 475,
+              "wall_s": 0.3501774999999725,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1356.4549407087472,
+              "cpu_mib_s": 1321.7391304347825
+            },
+            {
+              "mib": 478,
+              "wall_s": 0.35022830000002614,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1364.824030496577,
+              "cpu_mib_s": 1390.5454545454545
+            }
+          ]
+        },
+        "wsl": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 461,
+              "wall_s": 0.3500552709999951,
+              "cpu_s": 0.35006299999999996,
+              "wall_mib_s": 1316.9348905476313,
+              "cpu_mib_s": 1316.90581409632
+            },
+            {
+              "mib": 460,
+              "wall_s": 0.3501251420000031,
+              "cpu_s": 0.34998650000000003,
+              "wall_mib_s": 1313.815961265632,
+              "cpu_mib_s": 1314.336410118676
+            },
+            {
+              "mib": 461,
+              "wall_s": 0.3504129700000007,
+              "cpu_s": 0.3503687999999999,
+              "wall_mib_s": 1315.5905730315835,
+              "cpu_mib_s": 1315.756425800471
+            }
+          ]
+        }
+      },
+      "mbps": 118.63068842666667,
+      "cpu": 71.81246217934664,
+      "rtos": 0,
+      "retx": 8231909,
+      "acked": 1494548482,
+      "zero": 0,
+      "gap": 0.9354725889999997,
+      "published": 1173420,
+      "eth": 1173420,
+      "wan": 1173420,
+      "veth": 0,
+      "inbox": {
+        "offered": 1124030,
+        "full": 4981,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1119049,
+        "samples": 8746,
+        "dwell_total_us": 12384850,
+        "dwell_max_us": 55946
+      },
+      "publish": {
+        "calls": 582493,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 2,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797142980396762400,
+        "id": 1,
+        "quick_consumed": 352,
+        "near_deadline_ack": 0,
+        "timer_arms": 16,
+        "max_ato_us": 58933,
+        "pure_ack": 582947,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 66443264
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797142980396762400,
+        "id": 1,
+        "deferred": 546101,
+        "saved_equivalent": 13667,
+        "flush_new": 517829,
+        "flush_promote": 7670,
+        "flush_timer": 6935,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 525042,
+        "tail_timer": 7583,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        84,
+        85,
+        184
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1124025,
+        "middle_copied": 1124025,
+        "ingress_full": 54054,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 591039,
+        "batches": 109222,
+        "waits": 72416,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 94561706
+      }
+    },
+    {
+      "run": 49076048653,
+      "job": 150960223741,
+      "period": 2,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 482,
+              "wall_s": 0.35031630000003133,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1375.899437165661,
+              "cpu_mib_s": 1402.1818181818182
+            },
+            {
+              "mib": 482,
+              "wall_s": 0.35046979999998484,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1375.2968158740664,
+              "cpu_mib_s": 1402.1818181818182
+            },
+            {
+              "mib": 482,
+              "wall_s": 0.35041339999997945,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1375.5181736772288,
+              "cpu_mib_s": 1341.2173913043478
+            }
+          ]
+        },
+        "wsl": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 466,
+              "wall_s": 0.3500222310000254,
+              "cpu_s": 0.3499549,
+              "wall_mib_s": 1331.3440082609102,
+              "cpu_mib_s": 1331.6001576203105
+            },
+            {
+              "mib": 465,
+              "wall_s": 0.35014251900000204,
+              "cpu_s": 0.34921909999999995,
+              "wall_mib_s": 1328.0306582817418,
+              "cpu_mib_s": 1331.5422896399425
+            },
+            {
+              "mib": 466,
+              "wall_s": 0.3505373109999823,
+              "cpu_s": 0.3504769,
+              "wall_mib_s": 1329.3877295704579,
+              "cpu_mib_s": 1329.6168734658404
+            }
+          ]
+        }
+      },
+      "mbps": 233.01526677333334,
+      "cpu": 63.13874285714285,
+      "rtos": 1,
+      "retx": 10059600,
+      "acked": 2562874799,
+      "zero": 1,
+      "gap": 1.710992458000021,
+      "published": 2020283,
+      "eth": 2020283,
+      "wan": 2020283,
+      "veth": 0,
+      "inbox": {
+        "offered": 1929073,
+        "full": 4755,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1924318,
+        "samples": 15034,
+        "dwell_total_us": 35103469,
+        "dwell_max_us": 171949
+      },
+      "publish": {
+        "calls": 987733,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 32,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1661287,
+        "ingress_first_service_turns": 277457,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143109812129800,
+        "id": 1,
+        "quick_consumed": 2162,
+        "near_deadline_ack": 0,
+        "timer_arms": 4,
+        "max_ato_us": 57952,
+        "pure_ack": 988637,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143109812129800,
+        "id": 1,
+        "deferred": 939634,
+        "saved_equivalent": 16578,
+        "flush_new": 912318,
+        "flush_promote": 8809,
+        "flush_timer": 1929,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 920220,
+        "tail_timer": 2834,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        89,
+        89,
+        184
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1929068,
+        "middle_copied": 1929068,
+        "ingress_full": 171161,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 44,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 996885,
+        "batches": 86664,
+        "waits": 24754,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 159911606
+      }
+    },
+    {
+      "run": 49076048653,
+      "job": 150960223741,
+      "period": 3,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 484,
+              "wall_s": 0.35062889999994695,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1380.3768029391565,
+              "cpu_mib_s": 1408
+            },
+            {
+              "mib": 471,
+              "wall_s": 0.35052860000007513,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1343.684937548317,
+              "cpu_mib_s": 1310.608695652174
+            },
+            {
+              "mib": 483,
+              "wall_s": 0.3500094999999419,
+              "cpu_s": 0.328125,
+              "wall_mib_s": 1379.9625438740381,
+              "cpu_mib_s": 1472
+            }
+          ]
+        },
+        "wsl": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 465,
+              "wall_s": 0.35071684000001824,
+              "cpu_s": 0.3506732,
+              "wall_mib_s": 1325.855924112386,
+              "cpu_mib_s": 1326.0209220436577
+            },
+            {
+              "mib": 467,
+              "wall_s": 0.3504115460000321,
+              "cpu_s": 0.3503782,
+              "wall_mib_s": 1332.7186427811291,
+              "cpu_mib_s": 1332.8454795418209
+            },
+            {
+              "mib": 465,
+              "wall_s": 0.35073471300000847,
+              "cpu_s": 0.35067899999999996,
+              "wall_mib_s": 1325.7883601615126,
+              "cpu_mib_s": 1325.998990529801
+            }
+          ]
+        }
+      },
+      "mbps": 250.26918197333333,
+      "cpu": 61.61006643220008,
+      "rtos": 1,
+      "retx": 10026175,
+      "acked": 2666930176,
+      "zero": 0,
+      "gap": 1.1301320289999808,
+      "published": 2108861,
+      "eth": 2108861,
+      "wan": 2108861,
+      "veth": 0,
+      "inbox": {
+        "offered": 2014541,
+        "full": 5369,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2009172,
+        "samples": 15702,
+        "dwell_total_us": 36383287,
+        "dwell_max_us": 111727
+      },
+      "publish": {
+        "calls": 1033017,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 32,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 1738163,
+        "ingress_first_service_turns": 282886,
+        "ingress_first": true
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143240472526300,
+        "id": 1,
+        "quick_consumed": 892,
+        "near_deadline_ack": 0,
+        "timer_arms": 6,
+        "max_ato_us": 49714,
+        "pure_ack": 1033841,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40822,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143240472526300,
+        "id": 1,
+        "deferred": 979184,
+        "saved_equivalent": 17727,
+        "flush_new": 950438,
+        "flush_promote": 9030,
+        "flush_timer": 1989,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 958639,
+        "tail_timer": 2794,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 2014533,
+        "middle_copied": 2014533,
+        "ingress_full": 216739,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 44,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 1042251,
+        "batches": 89475,
+        "waits": 25377,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 167203361
+      }
+    },
+    {
+      "run": 49076048653,
+      "job": 150960223741,
+      "period": 4,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "calibration": {
+        "windows": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": null,
+          "python": "3.12.10",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 435,
+              "wall_s": 0.3507244999999557,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1240.2897430891055,
+              "cpu_mib_s": 1265.4545454545455
+            },
+            {
+              "mib": 472,
+              "wall_s": 0.3500305000000026,
+              "cpu_s": 0.359375,
+              "wall_mib_s": 1348.4539204440657,
+              "cpu_mib_s": 1313.391304347826
+            },
+            {
+              "mib": 467,
+              "wall_s": 0.3501147999999148,
+              "cpu_s": 0.34375,
+              "wall_mib_s": 1333.8482120724793,
+              "cpu_mib_s": 1358.5454545454545
+            }
+          ]
+        },
+        "wsl": {
+          "model": "INTEL(R) XEON(R) PLATINUM 8573C",
+          "logical_cpus": 4,
+          "affinity": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "python": "3.12.3",
+          "hash_backend": "_hashlib",
+          "runs": [
+            {
+              "mib": 458,
+              "wall_s": 0.35012543700003107,
+              "cpu_s": 0.34588969999999997,
+              "wall_mib_s": 1308.1026158061156,
+              "cpu_mib_s": 1324.121533540895
+            },
+            {
+              "mib": 452,
+              "wall_s": 0.35041943400000264,
+              "cpu_s": 0.35035550000000004,
+              "wall_mib_s": 1289.8827979957202,
+              "cpu_mib_s": 1290.1181799629233
+            },
+            {
+              "mib": 460,
+              "wall_s": 0.35013493600001766,
+              "cpu_s": 0.35007330000000003,
+              "wall_mib_s": 1313.7792111095614,
+              "cpu_mib_s": 1314.0105229390529
+            }
+          ]
+        }
+      },
+      "mbps": 193.79561749333334,
+      "cpu": 72.18729982884705,
+      "rtos": 5,
+      "retx": 50116108,
+      "acked": 2105999362,
+      "zero": 0,
+      "gap": 1.508880855999962,
+      "published": 1682818,
+      "eth": 1682818,
+      "wan": 1682817,
+      "veth": 0,
+      "inbox": {
+        "offered": 1612707,
+        "full": 29138,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1583569,
+        "samples": 12363,
+        "dwell_total_us": 66778896,
+        "dwell_max_us": 201729
+      },
+      "publish": {
+        "calls": 811617,
+        "local_batch_max": 0,
+        "middle_batch_max": 2,
+        "pending_peak": 2,
+        "local_write_failed": 0,
+        "ingress_turn_peak": 32,
+        "ingress_with_pending": 0,
+        "ingress_first_service_turns": 0,
+        "ingress_first": false
+      },
+      "ack": {
+        "marker": "ACK2",
+        "wall_ns": 1797143379162758700,
+        "id": 1,
+        "quick_consumed": 2687,
+        "near_deadline_ack": 0,
+        "timer_arms": 13,
+        "max_ato_us": 50052,
+        "pure_ack": 814677,
+        "data": 1,
+        "psh_data": 1,
+        "piggyback_ack": 1,
+        "rcv_mss": 1337,
+        "ato_us": 40000,
+        "quick": 0,
+        "last_wnd": 67108864
+      },
+      "sack": {
+        "marker": "SACK_MERGE",
+        "wall_ns": 1797143379162758700,
+        "id": 1,
+        "deferred": 779644,
+        "saved_equivalent": 13348,
+        "flush_new": 752355,
+        "flush_promote": 8933,
+        "flush_timer": 5008,
+        "max_pending": 4,
+        "pending": 0,
+        "suppressed": 758225,
+        "tail_timer": 7043,
+        "ack_ratio": 2,
+        "limit": 44,
+        "delay_cap_us": 1000,
+        "expected_blocks": 2
+      },
+      "live_counts": [
+        88,
+        88,
+        186
+      ],
+      "windows_tcp": {
+        "generation": 4294989646,
+        "local_attempts": 1,
+        "middle_attempts": 1612702,
+        "middle_copied": 1612702,
+        "ingress_full": 188078,
+        "parse_errors": 0,
+        "local_peak": 24,
+        "tunnel_peak": 47,
+        "pending_local": 0,
+        "pending_tunnel": 0,
+        "pending_middle": 0
+      },
+      "windows_rx": {
+        "received": 822608,
+        "batches": 64682,
+        "waits": 17638,
+        "dropped": 0,
+        "truncated": 0,
+        "queues": 1,
+        "received_bytes": 131876536
+      }
+    }
+  ],
+  "decision": "Fixed +2.3% output-first, Normal -12.0%, R6 -35.4%; retain ingress-first. Output pending decreases to <=2 but does not resolve performance. ACK/dequeued essentially unchanged .479 Fixed/.515 Normal. H2824 prior Normal jitter Windows ingress_full 162021,122571,234000,145314,141247,175736 vs zero fixed-delay; client inbox rejection is a concrete additional boundary. H2826 isolate W1Q extra RX vs existing W1 (no extra turn), same cooperative worker, fixed server ingress-first and improved topology. No new code, queue capacity or timers. Need qualify actual extra RX occurrence and count drops, not assume W1 superior."
+}

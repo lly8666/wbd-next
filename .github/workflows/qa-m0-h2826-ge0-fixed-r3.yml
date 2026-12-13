@@ -1,0 +1,22 @@
+name: M0 H2826 GE0 UP fixed feedback R3
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2826-ge0-fixed-r3.yml']
+permissions: {actions: read, contents: read}
+jobs:
+  pair:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2826-ge0]') }}
+    uses: ./.github/workflows/qa-m0-recovery-clean.yml
+    with:
+      matched_replica: 2
+      force_up: true
+      discriminate: direction
+      census_mode: fixed
+      path_census: true
+      backlog_diag: true
+      rps_diag: true
+      owner_cpu_diag: true
+      calibrated_jitter_diag: true
+      ingress_service_diag: true
+      win_rx_service_diag: true
