@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2815,
-  "checkpoint_sha": "259782ee6ad2ceab1a7413c89a5fc16231f06b3b",
+  "sequence": 2816,
+  "checkpoint_sha": "52ec2c99b580bc1e2cec240004210892d5afea56",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2815 Windows GE0 upload-only six same-binary Recovery pairs; CPU/FEC saturation attribution",
-  "why_now": "Linux matched jitter GE0 no RTO; Windows prior three runners had high CPU/GiB and repeated receive gaps. User explicitly requested six new upload-only repeats.",
+  "current_task": "H2816 Windows GE0 UP two causal interventions: application offer versus directional jitter",
+  "why_now": "H2815 six repeat pairs exact, zero qdisc drops but 885 observed RTO and 9,985,021 retransmitted segments; H2814 native Linux matched jitter had zero observed RTO. Distinguish load-dependent feedback starvation from forward/reverse reordering.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six already dispatched runs 49000685559/49000685545/49000685523/49000685554/49000685560/49000685642 at exact SOURCE 259782ee6ad2ceab1a7413c89a5fc16231f06b3b. Verify same DLL/SO, qdisc zero drops, exact TCP/Stop, CPU samples and per-thread lower bounds, FEC copies, ordinary RTO and Recovery counters. Do not duplicate dispatch; distinguish actual saturation from low goodput denominator and compare existing Windows evidence before choosing causal intervention.",
+  "next_action": "Accept six runs at SOURCE 52ec2c99b580bc1e2cec240004210892d5afea56: load 49050119578/49050119646/49050119648; direction 49050119659/49050119563/49050119580. Same frozen binaries Recovery OFF, ABBA/BAAB. Verify exact delivery/Stop and actual zero drops, pacing acceptance and direction-specific qdisc readback, normalized RTO/retrans and gaps, host/guest CPU and existing transport counters. Do not repeat dispatch. First repair fixture failure if needed; distinguish measured effect from hypothesized causal location.",
   "unverified": true,
-  "last_tested_source": "e1656cbfcd7ec9254a0655bb2874bce13064eaab",
+  "last_tested_source": "259782ee6ad2ceab1a7413c89a5fc16231f06b3b",
   "evidence_refs": [],
   "context_refs": [
-    "docs/devlog/M0/20261213-M0-H2815-WIN-GE0-UP-CPU-INTENT.md",
-    "docs/evidence/M0/20261213-H2814-LINUX-RECOVERY-GE0-JITTER-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2814-LINUX-RECOVERY-ACCEPTANCE.md"
+    "docs/evidence/M0/20261213-H2815-WIN-GE0-UP-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2816-WIN-GE0-DISCRIMINATE.md",
+    "docs/evidence/M0/20261213-H2814-LINUX-RECOVERY-GE0-JITTER-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "Six Windows GE0 UP-only Actions launched, same frozen products and existing fixture, new CPU and TCP summary receipts only; 24 arms pending. Historical three UP pairs baseline/variant 119.43/117.65 Mbps, combined product CPU 121.09/123.21 s/GiB, zero receive seconds 198/208, max gap 3.273/2.339 s. Combined CPU is endpoint process sum, not host saturation. No product default promotion or main integration."
+  "partial_summary": "H2815 24/24 exact; OFF/ON 152.39/151.99 Mbps, RTO438/447, retrans4972596/5012425, no Recovery performance gain. Four logical CPUs, ~0.8 client process core concentrated in one unnamed thread; no H2815 host CPU receipt; no host saturation proof. H2816 three load and three direction groups in progress. No product change, default OFF, no main integration; independent ZIP replay pending."
 }
