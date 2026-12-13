@@ -1,0 +1,185 @@
+name: M0 H2833 system and range representation
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2833-system-range.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  build:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2833-range]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      SOURCE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Exact source and core tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features fec2_product_record original_presentation_ack_tests
+      - name: Build original native product
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          GITHUB_SHA="$SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >h2829-build.log 2>&1 || { tail -n 180 h2829-build.log; exit 2; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]==os.environ["SOURCE"]'
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h2833-tree-bundle-${{ matrix.arch }}
+          path: bundle.tar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2833-tree-buildlog-${{ matrix.arch }}
+          path: h2829-build.log
+          if-no-files-found: ignore
+  cap:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, mode: normal, protocol: tcp, direction: up, loss: '0', jitter: '1', profile: '0'}
+          - {arch: x86_64, mode: normal, protocol: tcp, direction: down, loss: '0', jitter: '1', profile: '0'}
+          - {arch: aarch64, mode: fixed, protocol: tcp, direction: down, loss: '0', jitter: '1', profile: '0'}
+          - {arch: x86_64, mode: fixed, protocol: udp, direction: up, loss: '0', jitter: '1', profile: '0'}
+          - {arch: aarch64, mode: fixed, protocol: mixed, direction: up, loss: '5', jitter: '1', profile: '0'}
+          - {arch: x86_64, mode: normal, protocol: udp, direction: down, loss: '0', jitter: '1', profile: '0'}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE_SOURCE: c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb
+      CANDIDATE_SOURCE: 478d933df735457e1c59dc514b9b7134081c9eac
+      BASE_ARTIFACT: ${{ matrix.arch == 'aarch64' && '16666600071' || '16666450701' }}
+      BASE_DIGEST: ${{ matrix.arch == 'aarch64' && '45a554a48a99410ef40cd6137f09b1024840250c465f6e9cfe804928e9f96100' || '8f66d2919fea800c51783626dfe36c57a0e518703a80117426fce5b9baa9506b' }}
+      CAP_ARTIFACT: ${{ matrix.arch == 'aarch64' && '16669225934' || '16669211149' }}
+      CAP_DIGEST: ${{ matrix.arch == 'aarch64' && '7f13f248c7666c073376c2522829c96677095cd6daceb11b7869839d440f4618' || '5dab47231ffdaad45478329211dcd0832c6477ec4f96415341494bcdbfda73a1' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Prepare exact frozen and candidate sources
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$BASE_ARTIFACT/zip" > base.zip
+          printf '%s  %s\n' "$BASE_DIGEST" base.zip | sha256sum -c -
+          unzip -q base.zip -d frozen-B
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CAP_ARTIFACT/zip" > cap.zip
+          printf '%s  %s\n' "$CAP_DIGEST" cap.zip | sha256sum -c -
+          unzip -q cap.zip -d frozen-C
+          mkdir -p base-product candidate-product dual-tcp-out
+          tar -xf frozen-B/bundle.tar -C base-product
+          tar -xf frozen-C/bundle.tar -C candidate-product
+          (cd base-product && sha256sum -c SHA256SUMS)
+          (cd candidate-product && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; b=json.load(open("base-product/manifest.json")); c=json.load(open("candidate-product/manifest.json")); assert b["source_sha"]==os.environ["BASE_SOURCE"] and c["source_sha"]==os.environ["CANDIDATE_SOURCE"] and b["architecture"]==c["architecture"]==platform.machine()'
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 tools/m0_h2827_native_jitter_fixture.py
+          H2829_PAIR=score python3 tools/m0_h2829_isolated_pairs.py
+          python3 tools/m0_h2832_outer_fixture.py
+          if test "${{ matrix.profile }}" = 1; then python3 tools/m0_h2828_jitter_work_fixture.py; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          if test "${{ matrix.profile }}" = 1; then
+            find_perf() { find /usr/lib -maxdepth 3 -type f -path '/usr/lib/linux-tools-*/perf' -executable | sort -V | tail -1; }
+            perf="$(find_perf)"
+            if test -z "$perf"; then sudo apt-get install -y -qq linux-tools-generic || true; perf="$(find_perf)"; fi
+            if test -x "$perf" && sudo "$perf" stat -e cpu-clock -- true >dual-tcp-out/perf-preflight.txt 2>&1 && ! grep -Eq '<not (supported|counted)>' dual-tcp-out/perf-preflight.txt; then echo "H2833_PERF=$perf" >> "$GITHUB_ENV"; else echo 'H2833_PERF=' >> "$GITHUB_ENV"; fi
+          fi
+      - name: Same-host ABBA business, unchanged outer ON
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$BASE_SOURCE" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" H2829_BASE_BUNDLE="$PWD/base-product" DUAL_PLATFORM_BUNDLE="$PWD/candidate-product" H2829_JITTER="${{ matrix.jitter }}" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_MATRIX_PERF_BIN="${H2833_PERF:-}" DUAL_MATRIX_FINAL_NATIVE="${{ matrix.protocol }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_LOSS="${{ matrix.loss }}" WBD_UDP_RATE_MBPS=400 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json; r=json.load(open("dual-tcp-out/summary.json"))["rows"]; assert len(r)==4 and sorted(x["arm"] for x in r)==["B","B","C","C"] and all(x["status"] in ("MEASURED_EXACT","MEASURED_UDP_ACCOUNTED") and x["client_outer_receipt"]["repair_enabled"]==1 for x in r); print("WBD_H2833_PAIR",json.dumps([{k:x.get(k) for k in ("arm","status","business_mbps","cpu_s_per_business_gib","udp_up","udp_down","client_outer_receipt","netem_delta","profile_record_rc","profile_report_rc")} for x in r]))'
+      - if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2833-cap-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.protocol }}-${{ matrix.direction }}-${{ matrix.loss }}-${{ matrix.jitter }}", path: dual-tcp-out/}
+  tree:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, mode: normal, protocol: udp, direction: up, loss: '0', jitter: '1', profile: '1'}
+          - {arch: aarch64, mode: normal, protocol: udp, direction: up, loss: '0', jitter: '1', profile: '1'}
+          - {arch: x86_64, mode: normal, protocol: tcp, direction: up, loss: '0', jitter: '1', profile: '1'}
+          - {arch: aarch64, mode: fixed, protocol: tcp, direction: down, loss: '0', jitter: '1', profile: '0'}
+          - {arch: x86_64, mode: normal, protocol: udp, direction: up, loss: '0', jitter: '0', profile: '0'}
+          - {arch: aarch64, mode: fixed, protocol: udp, direction: up, loss: '5', jitter: '1', profile: '0'}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE_SOURCE: 478d933df735457e1c59dc514b9b7134081c9eac
+      CANDIDATE_SOURCE: ${{ github.sha }}
+      BASE_ARTIFACT: ${{ matrix.arch == 'aarch64' && '16669225934' || '16669211149' }}
+      BASE_DIGEST: ${{ matrix.arch == 'aarch64' && '7f13f248c7666c073376c2522829c96677095cd6daceb11b7869839d440f4618' || '5dab47231ffdaad45478329211dcd0832c6477ec4f96415341494bcdbfda73a1' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: "h2833-tree-bundle-${{ matrix.arch }}", path: frozen-C}
+      - name: Prepare exact frozen and candidate sources
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$BASE_ARTIFACT/zip" > base.zip
+          printf '%s  %s\n' "$BASE_DIGEST" base.zip | sha256sum -c -
+          unzip -q base.zip -d frozen-B
+          mkdir -p base-product candidate-product dual-tcp-out
+          tar -xf frozen-B/bundle.tar -C base-product
+          tar -xf frozen-C/bundle.tar -C candidate-product
+          (cd base-product && sha256sum -c SHA256SUMS)
+          (cd candidate-product && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; b=json.load(open("base-product/manifest.json")); c=json.load(open("candidate-product/manifest.json")); assert b["source_sha"]==os.environ["BASE_SOURCE"] and c["source_sha"]==os.environ["CANDIDATE_SOURCE"] and b["architecture"]==c["architecture"]==platform.machine()'
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 tools/m0_h2827_native_jitter_fixture.py
+          H2829_PAIR=score python3 tools/m0_h2829_isolated_pairs.py
+          python3 tools/m0_h2832_outer_fixture.py
+          if test "${{ matrix.profile }}" = 1; then python3 tools/m0_h2828_jitter_work_fixture.py; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          if test "${{ matrix.profile }}" = 1; then
+            find_perf() { find /usr/lib -maxdepth 3 -type f -path '/usr/lib/linux-tools-*/perf' -executable | sort -V | tail -1; }
+            perf="$(find_perf)"
+            if test -z "$perf"; then sudo apt-get install -y -qq linux-tools-generic || true; perf="$(find_perf)"; fi
+            if test -x "$perf" && sudo "$perf" stat -e cpu-clock -- true >dual-tcp-out/perf-preflight.txt 2>&1 && ! grep -Eq '<not (supported|counted)>' dual-tcp-out/perf-preflight.txt; then echo "H2833_PERF=$perf" >> "$GITHUB_ENV"; else echo 'H2833_PERF=' >> "$GITHUB_ENV"; fi
+          fi
+      - name: Same-host ABBA business, unchanged outer ON
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$BASE_SOURCE" CANDIDATE_SOURCE="$CANDIDATE_SOURCE" H2829_BASE_BUNDLE="$PWD/base-product" DUAL_PLATFORM_BUNDLE="$PWD/candidate-product" H2829_JITTER="${{ matrix.jitter }}" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_MATRIX_PERF_BIN="${H2833_PERF:-}" DUAL_MATRIX_FINAL_NATIVE="${{ matrix.protocol }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_LOSS="${{ matrix.loss }}" WBD_UDP_RATE_MBPS=400 python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json; r=json.load(open("dual-tcp-out/summary.json"))["rows"]; assert len(r)==4 and sorted(x["arm"] for x in r)==["B","B","C","C"] and all(x["status"] in ("MEASURED_EXACT","MEASURED_UDP_ACCOUNTED") and x["client_outer_receipt"]["repair_enabled"]==1 for x in r); print("WBD_H2833_PAIR",json.dumps([{k:x.get(k) for k in ("arm","status","business_mbps","cpu_s_per_business_gib","udp_up","udp_down","client_outer_receipt","netem_delta","profile_record_rc","profile_report_rc")} for x in r]))'
+      - if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2833-tree-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.protocol }}-${{ matrix.direction }}-${{ matrix.loss }}-${{ matrix.jitter }}", path: dual-tcp-out/}

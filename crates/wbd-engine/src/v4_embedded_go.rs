@@ -6065,13 +6065,13 @@ fn original_cosmetic_ack_due(changed:bool,authenticated_future:bool,
     any(target_arch="x86_64",target_arch="aarch64"),
     any(target_env="gnu",target_env="musl")))]
 struct OriginalPresentationAck{
-    next:u64,future:Vec<(u64,u64)>,stalled:Option<(u64,u64)>
+    next:u64,future:std::collections::BTreeMap<u64,u64>,stalled:Option<(u64,u64)>
 }
 #[cfg(all(feature="fec2_product_record",target_os="linux",
     any(target_arch="x86_64",target_arch="aarch64"),
     any(target_env="gnu",target_env="musl")))]
 impl OriginalPresentationAck{
-    fn new(next:u64)->Self{Self{next,future:Vec::with_capacity(256),stalled:None}}
+    fn new(next:u64)->Self{Self{next,future:std::collections::BTreeMap::new(),stalled:None}}
     fn verified(&mut self,start:u64,len:usize)->u32{
         let Some(end)=start.checked_add(len as u64)else{return self.next as u32};
         if end<=self.next{return self.next as u32}
@@ -6080,28 +6080,35 @@ impl OriginalPresentationAck{
             // Consecutive verified future records form ONE SACK-like span.
             // The old one-entry-per-record 256 cap saturated after ~256
             // packets behind a single genuine hole and could never catch up.
-            let at=self.future.partition_point(|(_,last)|*last<start);
-            let(mut first,mut last)=(start,end);
-            let mut until=at;
-            while until<self.future.len() && self.future[until].0<=last{
-                first=first.min(self.future[until].0);
-                last=last.max(self.future[until].1);
-                until+=1;
+            // Same disjoint interval algebra and cap as H2832. Replace
+            // shifting the dense Vec on every out-of-order insert/merge
+            // with one predecessor lookup and adjacent successor removals.
+            let previous=self.future.range(..=start).next_back()
+                .map(|(&s,&e)|(s,e)).filter(|&(_,e)|e>=start);
+            let (first,mut last)=previous.map_or((start,end),|(s,e)|(s,e.max(end)));
+            if previous.is_none() && self.future.len()>=2048 &&
+                self.future.range(start..).next().is_none_or(|(&s,_)|s>end){
+                return self.next as u32
             }
-            if until==at && self.future.len()>=2048{return self.next as u32}
-            self.future.splice(at..until,std::iter::once((first,last)));
+            use std::ops::Bound::{Excluded,Unbounded};
+            while let Some((&s,&e))=self.future.range((Excluded(first),Unbounded)).next(){
+                if s>last{break}
+                last=last.max(e);
+                self.future.remove(&s);
+            }
+            self.future.insert(first,last);
         }
-        while let Some(&(first,end))=self.future.first(){
+        while let Some((&first,&end))=self.future.first_key_value(){
             if first>self.next{break}
             self.next=self.next.max(end);
-            self.future.remove(0);
+            self.future.pop_first();
         }
         self.next as u32
     }
     // Cosmetic appearance only: authentic future spans may abandon a
     // persistent old hole; never marks an original M3 business byte delivered.
     fn abandon_stalled(&mut self,now:u64)->bool{
-        let Some((_,end))=self.future.last().copied()else{
+        let Some((_,&end))=self.future.last_key_value()else{
             self.stalled=None;return false
         };
         if self.stalled.is_none_or(|(seq,_)|seq!=self.next){
@@ -6119,7 +6126,7 @@ impl OriginalPresentationAck{
         // earlier holes; never allocate or scan the outer repair cache.
         // Fresh authenticated positive spans bound the latest eligible
         // gaps. Oldest-four alone repeat stale hints after the first hole.
-        self.future.iter().rev().take(4).map(|&(start,end)|
+        self.future.iter().rev().take(4).map(|(&start,&end)|
             wbd_platform::ipv4_tcp::SackRange32{
                 start:start as u32,end:end as u32,
             }).collect()
@@ -6156,7 +6163,7 @@ mod original_presentation_ack_tests{
             assert_eq!(x.verified(2000+i*10,10),1000);
         }
         assert_eq!(x.future.len(),1);
-        assert_eq!(x.future[0],(2000,8000));
+        assert_eq!(x.future.first_key_value(),Some((&2000,&8000)));
         assert_eq!(x.verified(1000,1000),8000);
         assert!(x.future.is_empty());
         assert_eq!(x.verified(7000,20),8000); // duplicate never regresses
@@ -6187,6 +6194,56 @@ mod original_presentation_ack_tests{
         for i in 0..600u64{x.verified(1000+i*20,10);}
         assert_eq!(x.next,13000);
         assert!(x.future.is_empty());
+    }
+    #[test]
+    fn h2833_tree_matches_h2832_vec_at_every_turn(){
+        // Exact former capacity/merge/cumulative/abandon behavior,
+        // including cap rejection, duplicate ranges and seq32 wrap.
+        struct Reference{next:u64,future:Vec<(u64,u64)>,stalled:Option<(u64,u64)>}
+        impl Reference{
+            fn verified(&mut self,start:u64,len:usize){
+                let end=start+len as u64;
+                if end<=self.next{return}
+                if start<=self.next{self.next=self.next.max(end)}
+                else{
+                    let at=self.future.partition_point(|(_,last)|*last<start);
+                    let(mut first,mut last)=(start,end);
+                    let mut until=at;
+                    while until<self.future.len()&&self.future[until].0<=last{
+                        first=first.min(self.future[until].0);last=last.max(self.future[until].1);until+=1;
+                    }
+                    if until==at&&self.future.len()>=2048{return}
+                    self.future.splice(at..until,std::iter::once((first,last)));
+                }
+                while let Some(&(first,end))=self.future.first(){
+                    if first>self.next{break}
+                    self.next=self.next.max(end);self.future.remove(0);
+                }
+            }
+            fn abandon(&mut self,now:u64)->bool{
+                let Some((_,end))=self.future.last().copied()else{self.stalled=None;return false};
+                if self.stalled.is_none_or(|(seq,_)|seq!=self.next){self.stalled=Some((self.next,now));return false}
+                if now.saturating_sub(self.stalled.unwrap().1)<250_000_000{return false}
+                self.next=self.next.max(end);self.future.clear();self.stalled=None;true
+            }
+        }
+        let base=(1u64<<32)-8192;
+        let mut v=Reference{next:base,future:Vec::new(),stalled:None};
+        let mut t=OriginalPresentationAck::new(base);
+        let mut seed=17u64;
+        for i in 0..14000u64{
+            seed=seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let (start,len)=if i<2200{(base+10+i*20,10)}
+                else if i<4400{(base+(i-2200)*20,10)}
+                else{(v.next+(seed>>32)%70000,1+((seed>>16)%250) as usize)};
+            v.verified(start,len);assert_eq!(t.verified(start,len),v.next as u32);
+            if i%17==0{let now=i*500_000;assert_eq!(t.abandon_stalled(now),v.abandon(now));}
+            assert_eq!(t.next,v.next);
+            assert_eq!(t.stalled,v.stalled);
+            assert_eq!(t.future.iter().map(|(&s,&e)|(s,e)).collect::<Vec<_>>(),v.future);
+            let expected=v.future.iter().rev().take(4).map(|&(s,e)|(s as u32,e as u32)).collect::<Vec<_>>();
+            assert_eq!(t.sacks().iter().map(|b|(b.start,b.end)).collect::<Vec<_>>(),expected);
+        }
     }
     #[test]
     fn h515_real_authenticated_gap_exposes_sack_until_contiguous(){

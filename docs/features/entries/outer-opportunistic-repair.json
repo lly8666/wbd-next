@@ -51,7 +51,9 @@
     "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md",
     "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2832-OUTER-POSITIVE-RANGES.md"
+    "docs/devlog/M0/20261213-M0-H2832-OUTER-POSITIVE-RANGES.md",
+    "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2833-SYSTEM-AND-RANGE-REPRESENTATION.md"
   ],
   "verification": [
     {
@@ -88,6 +90,13 @@
       "status": "NOT_RUN",
       "source_sha": "9d2a3230a84b1581e1f7abbf7f3d0d4fccfea347",
       "evidence": "docs/evidence/M0/20261124-M0-OUTER-OPPORTUNISTIC-V3-SCOPED-CLOSEOUT.json"
+    },
+    {
+      "platform": "Linux native x86_64/aarch64",
+      "scope": "H2832 scoped 2048 cap actual GE0 Normal UDP 400Mbps 8 jitter/clean arms, zero business missing; jitter outer retrans -97.7%/-96.3%; real GE5/20 mixed and policy unchanged.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "478d933df735457e1c59dc514b9b7134081c9eac",
+      "evidence": "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json"
     }
   ],
   "limitations": [
@@ -97,7 +106,8 @@
     "Win v5 MTU: native unit and wire controls pass (48111825378). Fixed/Auto parity tail ACK bound is copy-only; separate Win unit gate.",
     "H2829 same historical H2813 product GE0 jitter ON/OFF diagnostic only; default ON, sampling and 9% pace/10% line-byte cap unchanged by explicit user instruction. No product outer policy change. Actual arrival vs re-send attribution pending H2830.",
     "H2830 50562 eligible repeats all had earlier observed receiver ingress, 6 GE0 Normal UDP trace arms, no pcap reported drops or app missing. Not proof of authenticated acceptance; no defaults, ratios or quotas modified.",
-    "H2831 49397 observed eligible repeats; 47682 SACK gaps >50ms after ingress, not auth proof. H2832 Linux-only candidate 256→2048 disjoint positive range cap; unchanged outer ON, sampling, quota, wire and nomination. Pending native."
+    "H2831 49397 observed eligible repeats; 47682 SACK gaps >50ms after ingress, not auth proof. H2832 Linux-only candidate 256→2048 disjoint positive range cap; unchanged outer ON, sampling, quota, wire and nomination. Pending native.",
+    "H2833 BTreeMap exact same cap/merge/SACK/abandon candidate pending; separate frozen 256→2048 system cases. Windows original cap256 unchanged."
   ],
   "promotion": null
 }
