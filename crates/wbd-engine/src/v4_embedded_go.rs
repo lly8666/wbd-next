@@ -4575,6 +4575,7 @@ pub(crate) struct SharedTunSession{
 pub(crate) struct NativeTcpRun{
     pub(crate) owner:NativeTcpOwner,
     pub(crate) ingress:Receiver<OriginalTunIngress>,
+    pub(crate) middle_ingress:Option<Receiver<OriginalTunIngress>>,
     pub(crate) output:VecDeque<Vec<u8>>,
     pub(crate) ready:NativeTcpOutput,
     pub(crate) wakeup:Option<OriginalTunIngress>,
@@ -4586,6 +4587,7 @@ pub(crate) struct NativeTcpLogical{
     active:AtomicU32,
     pub(crate) wake:Arc<NativeTcpWake>,
     pub(crate) sender:SyncSender<OriginalTunIngress>,
+    pub(crate) middle_sender:Option<SyncSender<OriginalTunIngress>>,
     state:Mutex<Option<NativeTcpRun>>,
 }
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
@@ -4646,10 +4648,20 @@ impl SharedTunSession{
             let wake=NativeTcpWake::new().map_err(|_|INVALID)?;
             let owner=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&wake)).map_err(|_|INVALID)?;
             let ingress=self.receiver.take().ok_or(BAD_STAGE)?;
+            // Same total admission capacity, two existing producers. Lab only.
+            let (middle_sender,middle_ingress)=if carrier=="normal"&&h2836_split_ingress(){
+                let (tx,rx)=mpsc::sync_channel(h2836_native_inbox_slots()/2);
+                (Some(tx),Some(rx))
+            }else{(None,None)};
+            if carrier=="normal"&&cfg!(feature="m0_v4_probe"){
+                let active=middle_sender.is_some();
+                let slots=h2836_native_inbox_slots();
+                eprintln!("WBD_M0_H2836_SPLIT active={} local_slots={} middle_slots={}",u8::from(active),if active{slots/2}else{slots},if active{slots/2}else{0});
+            }
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier={}",self.generation,server,mtu,carrier);
             Arc::new(NativeTcpLogical{epoch,first_generation:self.generation,carrier,
-                active:AtomicU32::new(0),wake,sender:self.sender.clone(),
-                state:Mutex::new(Some(NativeTcpRun{owner,ingress,output:VecDeque::new(),
+                active:AtomicU32::new(0),wake,sender:self.sender.clone(),middle_sender,
+                state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
         self.native_tcp=Some(Arc::clone(&logical));
@@ -5845,6 +5857,15 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_close(handle:u64)->i32{
 // H2437: Game remains latency-oriented; Normal uses 1024 on both ends.
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 fn shared_tun_product_inbox_slots()->usize{128}
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+fn h2836_split_ingress()->bool{
+    cfg!(feature="m0_v4_probe")&&std::env::var_os("WBD_M0_H2836_SPLIT").as_deref()==Some(std::ffi::OsStr::new("1"))
+}
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+fn h2836_native_inbox_slots()->usize{
+    if std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1"))&&
+        std::env::var_os("WBD_M0_NATIVE_INBOX_DOUBLE").as_deref()==Some(std::ffi::OsStr::new("1")){2048}else{1024}
+}
 #[cfg(all(test,target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 #[test]
 fn m0_plan029_linux_game_default_128(){
@@ -5875,8 +5896,9 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     // before native M4 activation; no per-DATA probe or heap growth loop.
     // H2437: 1024 on both Normal endpoints. Explicit paired-TCP
     // capacity experiment only; never alter Game or nondual Normal.
-    let inbox_slots=if std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1"))
-        &&std::env::var_os("WBD_M0_NATIVE_INBOX_DOUBLE").as_deref()==Some(std::ffi::OsStr::new("1")){2048}else{1024};
+    let inbox_slots=if h2836_split_ingress()&&std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1")){
+        h2836_native_inbox_slots()/2
+    }else{h2836_native_inbox_slots()};
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",
         if e.server_side{"server"}else{"client"},e.generation,inbox_slots);
     let (sender,receiver)=mpsc::sync_channel::<OriginalTunIngress>(inbox_slots);
@@ -8504,7 +8526,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         let Some(sh)=e.shared_tun.as_ref()else{return BAD_STAGE};
         match shared_tun_reader(sh.router){Ok(r)=>Some(r),Err(rc)=>return rc}
     }else{None};
-    let native_tcp_rx=native_tcp_logical.as_ref().map(|tcp|(tcp.sender.clone(),Arc::clone(&tcp.wake)));
+    let native_tcp_rx=native_tcp_logical.as_ref().map(|tcp|(tcp.middle_sender.as_ref().unwrap_or(&tcp.sender).clone(),Arc::clone(&tcp.wake)));
     let mut native_tcp_owner:Option<NativeTcpOwner>=None;
     // Build the independent RX arena and move the exact protected opener
     // only after both original raw/TUN devices have been installed. Never
@@ -9006,6 +9028,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut deferred_shared=None::<SharedTunPacket>;
             let mut wakeup_shared=None::<OriginalTunIngress>;
             let mut tcp_out=VecDeque::<Vec<u8>>::new();
+            let mut middle_ingress:Option<Receiver<OriginalTunIngress>>=None;
+            let mut prefer_middle=true;
+            let mut prefer_generated=false;
+            let (mut split_middle_dequeued,mut split_local_dequeued,mut split_generated_staged)=(0u64,0u64,0u64);
             let native_round_robin=dual_tcp&&std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0"));
             let fair_native_turn=native_round_robin&&if tx_server_side{
                 std::env::var_os("WBD_M0_NATIVE_INGRESS_FIRST").as_deref()!=Some(std::ffi::OsStr::new("0"))
@@ -9095,6 +9121,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             if let Some(run)=logical.take(generation){
                                 native_tcp_owner=Some(run.owner);
                                 ingress_recv=Some(run.ingress);
+                                middle_ingress=run.middle_ingress;
                                 tcp_out=run.output;
                                 wakeup_shared=run.wakeup;
                                 deferred_shared=run.deferred;
@@ -9112,7 +9139,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         output.append(&mut jumbo_queue);
                         output.append(&mut tcp_out);
                         tx_prefetched.clear();
-                        logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),
+                        logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
                     }
@@ -9206,7 +9233,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // Above the soft watermark, drain output first; one
                         // normal owner event may exceed it, never drop frames.
                         // A failed try_recv immediately falls through to output.
-                        let output_first = if native_round_robin&&!native_ingress_first {
+                        let output_first = if middle_ingress.is_some(){
+                            // Alternate actual ready work, not a priority or a rate cap.
+                            prefer_generated||input_empty||input_turns>=32||tcp_out.len()>=64
+                        }else if native_round_robin&&!native_ingress_first {
                             // Explicit historical output-first comparison.
                             true
                         }else{
@@ -9239,11 +9269,15 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             let n=frame.len();
                             if n>M0_SMALL_ARENA_PAYLOAD{
                                 if native_round_robin&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
-                                jumbo_queue.push_back(tcp_out.pop_front().unwrap());staged_tcp+=1;continue
+                                jumbo_queue.push_back(tcp_out.pop_front().unwrap());staged_tcp+=1;
+                                if middle_ingress.is_some(){prefer_generated=false;split_generated_staged+=1;}
+                                continue
                             }
                             slab.writable()[14..14+n].copy_from_slice(frame);
                             if native_round_robin&&!native_m4_clock&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
-                            tcp_out.pop_front();tx_pending.push((slab,n));staged_tcp+=1;continue
+                            tcp_out.pop_front();tx_pending.push((slab,n));staged_tcp+=1;
+                            if middle_ingress.is_some(){prefer_generated=false;split_generated_staged+=1;}
+                            continue
                         }
                         if input_turns==32{
                             if !local_ready.is_empty(){
@@ -9266,7 +9300,27 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             }
                             break
                         }
-                        let next=if direct_source_due{None}else if let Some(buf)=deferred_shared.take(){
+                        let next=if let Some(middle)=middle_ingress.as_ref(){
+                            // Preserve FIFO within each producer; when one is empty,
+                            // spend its unused turn on the other immediately.
+                            let local=||if let Some(buf)=deferred_shared.take(){
+                                Ok(OriginalTunIngress::Shared(buf))
+                            }else if let Some(packet)=wakeup_shared.take(){
+                                Ok(packet)
+                            }else{ingress_recv.as_ref().unwrap().try_recv()};
+                            let mut local=local;
+                            let ready=if prefer_middle{
+                                middle.try_recv().or_else(|_|local())
+                            }else{
+                                local().or_else(|_|middle.try_recv())
+                            };
+                            match &ready{
+                                Ok(OriginalTunIngress::MiddleTcp(..))=>{prefer_middle=false;split_middle_dequeued+=1;prefer_generated=true;},
+                                Ok(_)=>{prefer_middle=true;split_local_dequeued+=1;prefer_generated=true;},
+                                Err(_)=>{},
+                            }
+                            Some(ready)
+                        }else if direct_source_due{None}else if let Some(buf)=deferred_shared.take(){
                             Some(Ok(OriginalTunIngress::Shared(buf)))
                         }else if let Some(packet)=wakeup_shared.take(){
                             Some(Ok(packet))
@@ -9464,7 +9518,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let cap_service=trial_cap_service&&input_turns>0&&carrier_slots>0&&
                         (tx_pending.len()+jumbo_queue.len()>=carrier_slots||jumbo_queue.len()>=M0_MAX_PENDING_JUMBO)&&
                         native_tcp_owner.as_ref().is_some_and(|o|o.has_service_work());
-                    if (input_turns==32||cap_service)&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
+                    // Under split admission, actual input work at a staging exit
+                    // also earns the original service opportunity. No new wake or timer.
+                    let split_service=middle_ingress.is_some()&&input_turns>0&&carrier_slots>0;
+                    if (input_turns==32||cap_service||split_service)&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
                         ingress_first_service_turns+=1;
                         let owner=native_tcp_owner.as_mut().expect("native ingress owner");
                         match owner.service(Duration::ZERO){
@@ -9798,6 +9855,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
             if dual_tcp{
+                if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_edt{eprintln!("WBD_M0_TCP_EDT timed_copied={} max_delay_ns={} mode={} planned_copied={} group_heads={} max_group={}",edt_copied,edt_max_delay_ns,native_edt_mode,edt_planned,edt_group_heads,edt_group_max);}
                 if native_m4_clock{eprintln!("WBD_M0_TCP_M4_CLOCK copied={} not_proven_copied={} no_normal_pn={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);}
@@ -9817,7 +9875,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         output.append(&mut jumbo_queue);
                         output.append(&mut tcp_out);
                         tx_prefetched.clear();
-                        logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),
+                        logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
                     }

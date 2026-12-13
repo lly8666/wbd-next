@@ -58,7 +58,9 @@
     "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2833-SYSTEM-AND-RANGE-REPRESENTATION.md",
     "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md"
+    "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md",
+    "docs/devlog/M0/20261213-M0-H2836-SPLIT-ADMISSION.md",
+    "docs/evidence/M0/20261213-H2835-SYSTEM-DIRECTION-RESULT.json"
   ],
   "verification": [
     {
@@ -118,7 +120,8 @@
     "H2764 exact preceding card including H2699–H2732 verification retained in docs/devlog/M0/20261206-H2764-DUAL-RUST-TCP-FEATURE-CARD-HISTORY.md; older historical failures and accepted source evidence unchanged.",
     "H2829 feature-catalog omission recovered by H2830; prior failure remains. Middle Recovery Probe/Head Repair defaults OFF, not outer repair; H2813 historical product lacks new probe.",
     "H2832 Linux receiver capacity repair scoped accepted, six exact business archive audits. H2833 separate original-vs-cap system qualification and Vec-vs-BTree cost comparison; existing RACK retained, Recovery OFF.",
-    "H2833 ARM Fixed GE5 mixed 400Mbps UDP starved TCP steady all four arms, exact tail not steady pass. H2834 probe-only ready4 and cap-exit service factorial, baseline unchanged."
+    "H2833 ARM Fixed GE5 mixed 400Mbps UDP starved TCP steady all four arms, exact tail not steady pass. H2834 probe-only ready4 and cap-exit service factorial, baseline unchanged.",
+    "H2836 probe-only Linux Normal/Fixed same-total-capacity split admission and ready-work service candidate; exact native paired qualification pending, default OFF. H2835 direction control retained separately."
   ],
   "promotion": null
 }

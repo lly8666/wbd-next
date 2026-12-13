@@ -364,7 +364,7 @@ impl GameKernelOwner{
         let mut lane_openers=lane_openers.into_iter();
         let mtu=u16::try_from(inner_mtu).map_err(|_|())?;
         let logical=shared.attach_native_tcp(server,epoch,mtu,"game").map_err(|_|())?;
-        let native_ingress=(logical.sender.clone(),Arc::clone(&logical.wake));
+        let native_ingress=(logical.middle_sender.as_ref().unwrap_or(&logical.sender).clone(),Arc::clone(&logical.wake));
         let epoch_clock=Instant::now();
         let lane_activity=Arc::new(GameLaneActivity::new(n,epoch_clock));
         let tx_health_rx=Arc::clone(&health_rx);
@@ -393,6 +393,7 @@ impl GameKernelOwner{
                 let mut wakeup_shared=None::<OriginalTunIngress>;
                 let mut native_tcp:Option<NativeTcpOwner>=None;
                 let mut shared_ingress:Option<Receiver<OriginalTunIngress>>=None;
+                let mut middle_ingress:Option<Receiver<OriginalTunIngress>>=None;
                 let mut native_pending=NativeTcpOutput::default();
                 let mut tcp_out=VecDeque::<Vec<u8>>::new();
                 let mut local_gso=(0u64,0u64);
@@ -424,6 +425,7 @@ impl GameKernelOwner{
                             if let Some(run)=logical.take(generation){
                                 native_tcp=Some(run.owner);
                                 shared_ingress=Some(run.ingress);
+                                middle_ingress=run.middle_ingress;
                                 tcp_out=run.output;
                                 native_pending=run.ready;
                                 wakeup_shared=run.wakeup.or_else(||run.deferred.map(OriginalTunIngress::Shared));
@@ -431,7 +433,7 @@ impl GameKernelOwner{
                         }
                     }else{
                         if let Some(owner)=native_tcp.take(){
-                        logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),
+                        logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
@@ -502,7 +504,7 @@ impl GameKernelOwner{
                     publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
                     let mut extra_accepted=0u64;
                     for turn in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
-                        let next=if let Some(packet)=wakeup_shared.take(){Ok(packet)}else{shared_ingress.as_ref().unwrap().try_recv()};
+                        let next=if let Some(packet)=wakeup_shared.take(){Ok(packet)}else{shared_ingress.as_ref().unwrap().try_recv().or_else(|err|middle_ingress.as_ref().map_or(Err(err),|rx|rx.try_recv()))};
                         let packet=match next{
                             Ok(p)=>p,
                             Err(std::sync::mpsc::TryRecvError::Empty)=>break,
@@ -977,7 +979,7 @@ impl GameKernelOwner{
                     arena.drain_returns();
                 }
                 if let Some(owner)=native_tcp.take(){
-                        logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),
+                        logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
