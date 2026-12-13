@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2825,
-  "checkpoint_sha": "88c89640f59a81123b8c99d5dda9aef73d79aa4d",
+  "sequence": 2826,
+  "checkpoint_sha": "252f31090001629df79ed361196f468a8cff0cf5",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2825 server ingress-first vs output-first on calibrated forward-jitter topology",
-  "why_now": "H2824 24 exact; all six paired regressions despite stable cold CPU calibration. Normal outer delivery complete and 450.23→197.01 Mbps, CPU/GiB26.68→72.17, inbox refusal .153→.943%. Evaluate current owner consumption/output arbitration and actual ACK costs before product modification.",
+  "current_task": "H2826 Windows W1Q extra RX vs W1 feedback service",
+  "why_now": "H2825 24 exact; output-first small Fixed gain but Normal regression, keep ingress-first. Normal Windows authenticated inner inbox refusal >1M over six arms, whereas H2824 fixed-delay zero; need distinguish producer/service coupling on feedback path.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six runs at SOURCE 88c89640f59a81123b8c99d5dda9aef73d79aa4d: fixed 49076048674/49076048657/49076048618; normal 49076048662/49076048581/49076048653. Both arms split RPS,8192 backlog,isolated server affinity,90s,forward jitter20,Recovery OFF. Verify actual TCP_PUBLISH ingress_first true/false, path/business exact, cold calibration and same-host paired effects. Analyze ingress/service periodic counters and ACK2/SACK merge; missing markers not zero. If output-first worse retain default and develop actual owner batching improvement based on measured cost, not another topology sweep. No duplicate dispatch. Independent UDP/physical and long300 qualification remain pending.",
+  "next_action": "Accept six runs at SOURCE 252f31090001629df79ed361196f468a8cff0cf5: fixed 49078149333/49078149315/49078149364; normal 49078149302/49078149345/49078149372. Both arms server ingress-first, split RPS8192 affinity1,3,90s,forward jitter20,Recovery OFF. Verify actual W1Q/W1 owner marker, W1Q extra exercised, same host CPU calibration, exact business/path, Windows TCP_SERVICE timeline and ingress refusal, XDP RX drops, server ACK/dequeued, full/dwell, throughput/CPU. No duplicate dispatch. If W1 not beneficial, examine actual consumer service cost or measured ready-only gate rather than repeat topology/parameter screens. Independent UDP/physical and long300 qualification pending.",
   "unverified": true,
-  "last_tested_source": "413107bfa3adeb4c41d8c80ecf1ffd1d06a5126b",
+  "last_tested_source": "88c89640f59a81123b8c99d5dda9aef73d79aa4d",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261213-H2824-CALIBRATED-JITTER-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2825-INGRESS-SERVICE-ARBITRATION.md",
-    "docs/evidence/M0/20261213-H2823-SERVER-OWNER-CPU-RESULT.json"
+    "docs/evidence/M0/20261213-H2825-INGRESS-SERVICE-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2826-WIN-FEEDBACK-SERVICE.md",
+    "docs/evidence/M0/20261213-H2824-CALIBRATED-JITTER-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2824 24/24 exact90s; Fixed delay/jitter345.82/182.77Mbps, RTO7/35, veth96152/0, upstream gap0/306164. Normal450.23/197.01Mbps, CPU/GiB26.68/72.17, full .153/.943%, dwell .418/3.538ms, RTO0/8, outer path near-exact both. All six paired losses despite stable calibration; CPU models 6973P-C, EPYC7763, 8573C. H2825 six existing server arbitration switch pairs submitted; no product changes/default promotion. Archive independent replay, UDP/physical pending."
+  "partial_summary": "H2825 24/24 exact90s, Fixed ingress/output223.20/228.34Mbps, Normal238.94/210.19, R6 -35.4%; retain ingress-first. ACK/dequeued .479/.515, Windows inbox full Fixed14979/15076, Normal1283449/1084912; H2824 Normal fixed delay zero vs jitter981k. H2826 six same-binary existing W1Q/W1 pairs submitted, server ingress-first fixed; no new product code/default promotion, independent archive/UDP/physical pending."
 }
