@@ -1,0 +1,253 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "0f22be9af93d34105687523335d97f819e0254ea",
+  "fixture_source": "2c54623a462a123c08d5db1c7a71348dbc5ba427",
+  "run_id": 49127768127,
+  "result": "PARTIAL_10_MEASURED_4_FIXTURE_INCOMPLETE_ALL_14_APP_EXACT",
+  "scope": "All five ZIP SHA256 and CRC independently verified, summary/case equality, raw crossed app bytes/hash/EOF and native Stop markers reviewed for all14. Win six exact original guards; Linux jitter four exact; Linux constant four raw exact but original qdisc format assertion rejects kernel delay object with jitter=0 and possibly inert correlation .5, retained red; no reclassifying CI. TCP values maximum observed cumulative bulk Middle per-flow samples; ingress_full sum of actual reported Linux owner refusals, not end-to-end missing. Receiver SACK flush_new maximum observed (last in logs); no cross-host exact event time claim. Win client ingress census unavailable. All qdisc drops zero. CPU values rounded.",
+  "columns": [
+    "scenario",
+    "artifact",
+    "sha256",
+    "job",
+    "arms in measured order"
+  ],
+  "arm_columns": [
+    "jitter_ms",
+    "steady_mbps",
+    "endpoint_cpu_s_per_gib",
+    "max_steady_gap_s",
+    "zero_rx_seconds",
+    "sender_middle_total_retrans_observed",
+    "sender_middle_bytes_retrans_observed",
+    "sender_middle_timeouts_observed",
+    "linux_ingress_full_observed",
+    "receiver_flush_new_observed",
+    "netem_drops"
+  ],
+  "rows": [
+    [
+      "Windows Normal up EPYC9V45 R1",
+      16682326998,
+      "5e19cf762608d89e8f121286ad8bc334d63c0472cbaba3b7356c2c885b2f8570",
+      151123457332,
+      [
+        20,
+        315.6973,
+        49.7457,
+        1.056791,
+        1,
+        91195,
+        121926803,
+        3,
+        86160,
+        4246038,
+        0
+      ],
+      [
+        0,
+        474.6572,
+        19.4817,
+        0.402633,
+        0,
+        2283,
+        3052371,
+        0,
+        1796,
+        2,
+        0
+      ]
+    ],
+    [
+      "Windows Normal up EPYC9V45 R2",
+      16682112979,
+      "085fd495bed2633d6080acce12ae7672202c8f74856e55c790b5bfa840601b90",
+      151123457366,
+      [
+        0,
+        474.4516,
+        16.3254,
+        0.401783,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        20,
+        352.6392,
+        45.6872,
+        1.356767,
+        0,
+        82636,
+        110483568,
+        2,
+        80939,
+        4738847,
+        0
+      ]
+    ],
+    [
+      "Windows Fixed down Xeon8573C",
+      16682855084,
+      "ff8f5d5244d08a6360b538e6870dadb1ea160f72e4b7dfa9665e15f12d90994e",
+      151123457217,
+      [
+        0,
+        223.9649,
+        61.0886,
+        0.407,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        20,
+        107.1743,
+        136.5009,
+        0.391,
+        0,
+        4,
+        5292,
+        0,
+        0,
+        1083456,
+        0
+      ]
+    ],
+    [
+      "Linux Normal up Xeon8573C",
+      16682731411,
+      "ba2d800a725c76ad88e881d1cfbef10ef49f47e2020f3a19b19fa86734fa63bf",
+      151123457130,
+      [
+        0,
+        470.1965,
+        25.0579,
+        0.401159,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        20,
+        276.4664,
+        57.6934,
+        0.404495,
+        0,
+        6,
+        8022,
+        0,
+        170318,
+        3656552,
+        0
+      ],
+      [
+        20,
+        277.0318,
+        57.409,
+        0.39202,
+        0,
+        1,
+        1337,
+        0,
+        189776,
+        3655561,
+        0
+      ],
+      [
+        0,
+        461.4216,
+        25.1265,
+        0.400991,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      "Linux Fixed down Neoverse-N2",
+      16682044020,
+      "67868cd0b0e588a77f2dfbf418f456abef9b3d3591d24702832a9c7bfcf2f573",
+      151123457352,
+      [
+        20,
+        295.3896,
+        66.3552,
+        0.408959,
+        0,
+        7,
+        7939,
+        0,
+        0,
+        3097091,
+        0
+      ],
+      [
+        0,
+        383.961,
+        46.6846,
+        0.401758,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        385.1626,
+        46.7884,
+        0.40199,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        20,
+        290.3917,
+        67.2254,
+        0.396735,
+        0,
+        6,
+        6616,
+        0,
+        0,
+        3044635,
+        0
+      ]
+    ]
+  ],
+  "decision": "Main causal distinction: Win Fixed down107M vs224M, four Middle repeats and zero RTO/zero ingress full on Linux sender, ARM Fixed down293M vs385M with six/seven repeats and both Linux ingress full0. Severe throughput/CPU degradation does not require retrans. Normal Win up jitter ~83-91k retrans and real Linux queue refused ~81-86k; Linux Normal up many reverse owner refusals but 1/6 repeats. Receiver flush_new millions under reorder. Forward reorder workload/ACK production vs reverse ACK arrival reorder are distinct mechanisms; investigate direction with same source, no RACK/CC change. Current long >5s stall not reproduced, historical GE20 tail improvement not invalidated.",
+  "governance": {
+    "source_run": 49127768051,
+    "source_result": "PASS",
+    "checkpoint_run": 49127797307,
+    "checkpoint_result": "FAIL",
+    "reason": "Feature-check PASS, structure BLOCKED evidence is for a different SOURCE (H2847 evidence lacks source_sha; use new actual product-bound evidence); prior failure retained",
+    "maintenance_run": 49127768047,
+    "maintenance_result": "FAIL retained"
+  }
+}

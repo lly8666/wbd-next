@@ -71,7 +71,9 @@
     "docs/evidence/M0/20261213-H2843-OUTER-PARITY-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2845-OUTER-PARITY-ACCEPTANCE.md",
     "docs/evidence/M0/20261213-H2847-OUTER-LOAD-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2849-INNER-GE0-LONG-SYSTEM.md"
+    "docs/devlog/M0/20261213-M0-H2849-INNER-GE0-LONG-SYSTEM.md",
+    "docs/evidence/M0/20261213-H2849-INNER-TCP300-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2851-DIRECTIONAL-FEEDBACK.md"
   ],
   "verification": [
     {
@@ -135,7 +137,8 @@
     "H2836 split default OFF. H2839 corrected four size/PPS pairs show per-record cost; RPS only ARM V3 pure complete, three incomplete; no production RPS or further matrix. H2841 current Windows full functional qualification pending.",
     "H2841 current exact native Windows H2836 build + Linux x86 peer 8/9 functional scenarios pass; Game4 OFF 17 missing UDP echoes of112491, TCP/rotation/Stop pass; failure retained. H2843 outer-only correction pending. Inner GE0 retrans and long TCP interruption must be analyzed jointly; no inner tuning in H2843.",
     "H2843 partial outer-only 7 valid pairs/6 incomplete. Windows main receive path Normal down still unqualified. Inner GE0 and long TCP stalls joint analysis remains deferred until outer closure.",
-    "H2847 scoped outer evidence; proceed to joint inner GE0 and long stall research. Recovery/Head Repair OFF. No inner code change."
+    "H2847 scoped outer evidence; proceed to joint inner GE0 and long stall research. Recovery/Head Repair OFF. No inner code change.",
+    "H2849 14 exact raw TCP300 app transfers, 10 full guards/4 Linux constant formatting incomplete. Win Fixed down −52% goodput with four retrans/zero RTO; ARM Fixed −24% with 6/7 retrans and zero owner refusals. Receiver SACK flush_new millions; distinguish forward workload vs reverse feedback order before changing core. No long ≥5s reproduction."
   ],
   "promotion": null
 }
