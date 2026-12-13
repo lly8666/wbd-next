@@ -1,0 +1,3146 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "2ff6deabd34637bacdd0d901d382db33bdfaa32c",
+  "run_ids": [
+    49070432589,
+    49070432609,
+    49070432566,
+    49070432565,
+    49070432643,
+    49070432587
+  ],
+  "result": "PASS_SHORT_RPS_DISCRIMINATION_BOTTLENECK_MIGRATION",
+  "artifact_verified": false,
+  "scope": "24/24 exact business and path, 90s diagnostic each. Same pinned binaries, forward jitter, actual zero netem drops, backlog8192 both arms; same CPU0 vs split CPU0/2; masks restored and per-CPU processing redistribution observed. Last observed counters, no independent ZIP replay.",
+  "rows": [
+    {
+      "run": 49070432589,
+      "job": 150942489629,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 115.66185653333334,
+      "cpu": 109.44003165026457,
+      "rtos": 12,
+      "retx": 228953917,
+      "acked": 1325203458,
+      "zero": 13,
+      "gap": 2.201532082,
+      "published": 2610965,
+      "completed": 2610965,
+      "eth": 2369256,
+      "wan": 2133496,
+      "veth": 235759,
+      "softnet_per_cpu": [
+        [
+          4533014,
+          477473,
+          34
+        ],
+        [
+          218497,
+          0,
+          7
+        ],
+        [
+          437658,
+          0,
+          3
+        ],
+        [
+          376716,
+          0,
+          2
+        ]
+      ],
+      "inbox": {
+        "offered": 1012259,
+        "full": 10083,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1002176,
+        "samples": 7830,
+        "dwell_total_us": 22855070,
+        "dwell_max_us": 65123
+      }
+    },
+    {
+      "run": 49070432589,
+      "job": 150942489629,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 184.77864469333332,
+      "cpu": 87.96138389716698,
+      "rtos": 5,
+      "retx": 109453173,
+      "acked": 2049572866,
+      "zero": 1,
+      "gap": 1.3610126969999783,
+      "published": 3656703,
+      "completed": 3656703,
+      "eth": 3625409,
+      "wan": 3625409,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3663774,
+          31294,
+          131
+        ],
+        [
+          652772,
+          0,
+          14
+        ],
+        [
+          3908994,
+          0,
+          62
+        ],
+        [
+          625256,
+          0,
+          25
+        ]
+      ],
+      "inbox": {
+        "offered": 1615596,
+        "full": 65267,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1550329,
+        "samples": 12112,
+        "dwell_total_us": 95124569,
+        "dwell_max_us": 163245
+      }
+    },
+    {
+      "run": 49070432589,
+      "job": 150942489629,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 169.05946474666666,
+      "cpu": 91.61557689631175,
+      "rtos": 5,
+      "retx": 110478150,
+      "acked": 1879169059,
+      "zero": 1,
+      "gap": 1.4115813140000455,
+      "published": 3381760,
+      "completed": 3381760,
+      "eth": 3361848,
+      "wan": 3361848,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3405909,
+          19911,
+          112
+        ],
+        [
+          567451,
+          0,
+          25
+        ],
+        [
+          3613265,
+          0,
+          56
+        ],
+        [
+          614661,
+          0,
+          9
+        ]
+      ],
+      "inbox": {
+        "offered": 1497348,
+        "full": 73457,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1423891,
+        "samples": 11121,
+        "dwell_total_us": 92079394,
+        "dwell_max_us": 146073
+      }
+    },
+    {
+      "run": 49070432589,
+      "job": 150942489629,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 106.52395264,
+      "cpu": 123.8303428880476,
+      "rtos": 13,
+      "retx": 275670229,
+      "acked": 1211760642,
+      "zero": 10,
+      "gap": 2.203641280999989,
+      "published": 2475053,
+      "completed": 2475053,
+      "eth": 2202175,
+      "wan": 1919363,
+      "veth": 282810,
+      "softnet_per_cpu": [
+        [
+          4147543,
+          555691,
+          646
+        ],
+        [
+          263697,
+          0,
+          18
+        ],
+        [
+          352016,
+          0,
+          28
+        ],
+        [
+          331254,
+          0,
+          80
+        ]
+      ],
+      "inbox": {
+        "offered": 926464,
+        "full": 7149,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 919315,
+        "samples": 7182,
+        "dwell_total_us": 31839108,
+        "dwell_max_us": 83414
+      }
+    },
+    {
+      "run": 49070432609,
+      "job": 150942489618,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 175.02657408000002,
+      "cpu": 82.3746511706249,
+      "rtos": 9,
+      "retx": 128670227,
+      "acked": 1945436162,
+      "zero": 5,
+      "gap": 2.5797046830000028,
+      "published": 3514034,
+      "completed": 3514034,
+      "eth": 3505392,
+      "wan": 3505392,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3580657,
+          0,
+          591
+        ],
+        [
+          628076,
+          0,
+          8
+        ],
+        [
+          3730207,
+          0,
+          21
+        ],
+        [
+          635202,
+          0,
+          1
+        ]
+      ],
+      "inbox": {
+        "offered": 1563802,
+        "full": 90685,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1473117,
+        "samples": 11498,
+        "dwell_total_us": 70059050,
+        "dwell_max_us": 155614
+      }
+    },
+    {
+      "run": 49070432609,
+      "job": 150942489618,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 116.70250293333334,
+      "cpu": 101.1508024751989,
+      "rtos": 15,
+      "retx": 235960983,
+      "acked": 1334444034,
+      "zero": 16,
+      "gap": 2.5493477630000143,
+      "published": 2629573,
+      "completed": 2629573,
+      "eth": 2322019,
+      "wan": 2077209,
+      "veth": 244807,
+      "softnet_per_cpu": [
+        [
+          4442196,
+          552363,
+          4
+        ],
+        [
+          255667,
+          0,
+          1
+        ],
+        [
+          333231,
+          0,
+          0
+        ],
+        [
+          470867,
+          0,
+          0
+        ]
+      ],
+      "inbox": {
+        "offered": 1012166,
+        "full": 1702,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1010464,
+        "samples": 7894,
+        "dwell_total_us": 9597688,
+        "dwell_max_us": 57373
+      }
+    },
+    {
+      "run": 49070432609,
+      "job": 150942489618,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 118.04802016,
+      "cpu": 94.99100655611261,
+      "rtos": 11,
+      "retx": 230118750,
+      "acked": 1359478786,
+      "zero": 12,
+      "gap": 2.264734955999984,
+      "published": 2676245,
+      "completed": 2676245,
+      "eth": 2344160,
+      "wan": 2125676,
+      "veth": 218484,
+      "softnet_per_cpu": [
+        [
+          4512726,
+          550574,
+          252
+        ],
+        [
+          276597,
+          0,
+          0
+        ],
+        [
+          368207,
+          0,
+          0
+        ],
+        [
+          460509,
+          0,
+          0
+        ]
+      ],
+      "inbox": {
+        "offered": 1029252,
+        "full": 814,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1028438,
+        "samples": 8034,
+        "dwell_total_us": 5243185,
+        "dwell_max_us": 46567
+      }
+    },
+    {
+      "run": 49070432609,
+      "job": 150942489618,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 154.84979530666666,
+      "cpu": 90.96152713960178,
+      "rtos": 6,
+      "retx": 139546289,
+      "acked": 1754333186,
+      "zero": 8,
+      "gap": 2.299276476999921,
+      "published": 3201379,
+      "completed": 3201379,
+      "eth": 3192440,
+      "wan": 3192440,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3256814,
+          7947,
+          424
+        ],
+        [
+          666775,
+          0,
+          55
+        ],
+        [
+          3330625,
+          0,
+          474
+        ],
+        [
+          491510,
+          0,
+          34
+        ]
+      ],
+      "inbox": {
+        "offered": 1416449,
+        "full": 88428,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1328021,
+        "samples": 10360,
+        "dwell_total_us": 87709556,
+        "dwell_max_us": 117603
+      }
+    },
+    {
+      "run": 49070432566,
+      "job": 150942489116,
+      "period": 1,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 128.05651573333333,
+      "cpu": 94.35965728274174,
+      "rtos": 13,
+      "retx": 245611270,
+      "acked": 1499201538,
+      "zero": 10,
+      "gap": 1.781933538000004,
+      "published": 2941132,
+      "completed": 2941132,
+      "eth": 2667059,
+      "wan": 2407894,
+      "veth": 259165,
+      "softnet_per_cpu": [
+        [
+          5107729,
+          533241,
+          28
+        ],
+        [
+          320816,
+          0,
+          0
+        ],
+        [
+          445521,
+          0,
+          0
+        ],
+        [
+          426938,
+          0,
+          4
+        ]
+      ],
+      "inbox": {
+        "offered": 1149253,
+        "full": 10517,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1138736,
+        "samples": 8900,
+        "dwell_total_us": 24632346,
+        "dwell_max_us": 78255
+      }
+    },
+    {
+      "run": 49070432566,
+      "job": 150942489116,
+      "period": 2,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 190.58528309333335,
+      "cpu": 82.06085326725754,
+      "rtos": 8,
+      "retx": 125740946,
+      "acked": 2063007746,
+      "zero": 3,
+      "gap": 1.3730257510000001,
+      "published": 3708004,
+      "completed": 3708004,
+      "eth": 3696214,
+      "wan": 3696214,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3741625,
+          11790,
+          56
+        ],
+        [
+          614860,
+          0,
+          10
+        ],
+        [
+          3986247,
+          0,
+          26
+        ],
+        [
+          636583,
+          0,
+          7
+        ]
+      ],
+      "inbox": {
+        "offered": 1650938,
+        "full": 91408,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1559530,
+        "samples": 12198,
+        "dwell_total_us": 90811579,
+        "dwell_max_us": 127042
+      }
+    },
+    {
+      "run": 49070432566,
+      "job": 150942489116,
+      "period": 3,
+      "mode": "fixed",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 215.37459754666665,
+      "cpu": 77.5962176825555,
+      "rtos": 4,
+      "retx": 112040486,
+      "acked": 2367553538,
+      "zero": 0,
+      "gap": 1.1253528340000116,
+      "published": 4195376,
+      "completed": 4195376,
+      "eth": 4184392,
+      "wan": 4184390,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          4227621,
+          10984,
+          87
+        ],
+        [
+          705228,
+          0,
+          7
+        ],
+        [
+          4516730,
+          0,
+          41
+        ],
+        [
+          741796,
+          0,
+          14
+        ]
+      ],
+      "inbox": {
+        "offered": 1866477,
+        "full": 74940,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1791537,
+        "samples": 13984,
+        "dwell_total_us": 95897062,
+        "dwell_max_us": 122120
+      }
+    },
+    {
+      "run": 49070432566,
+      "job": 150942489116,
+      "period": 4,
+      "mode": "fixed",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 122.83853472,
+      "cpu": 102.91380239380427,
+      "rtos": 17,
+      "retx": 225848281,
+      "acked": 1396244482,
+      "zero": 15,
+      "gap": 1.871220605000019,
+      "published": 2718910,
+      "completed": 2718910,
+      "eth": 2461438,
+      "wan": 2236332,
+      "veth": 225107,
+      "softnet_per_cpu": [
+        [
+          4722478,
+          482579,
+          345
+        ],
+        [
+          251484,
+          0,
+          27
+        ],
+        [
+          373873,
+          0,
+          6
+        ],
+        [
+          477139,
+          0,
+          23
+        ]
+      ],
+      "inbox": {
+        "offered": 1069700,
+        "full": 12689,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1057011,
+        "samples": 8252,
+        "dwell_total_us": 30019983,
+        "dwell_max_us": 127226
+      }
+    },
+    {
+      "run": 49070432565,
+      "job": 150942489193,
+      "period": 1,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 266.87064224,
+      "cpu": 56.466591772223865,
+      "rtos": 2,
+      "retx": 37225400,
+      "acked": 2881814530,
+      "zero": 1,
+      "gap": 1.9688697090000176,
+      "published": 2292735,
+      "completed": 2292735,
+      "eth": 2292735,
+      "wan": 2292735,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          4623800,
+          0,
+          72
+        ],
+        [
+          378908,
+          0,
+          1
+        ],
+        [
+          423322,
+          0,
+          7
+        ],
+        [
+          397050,
+          0,
+          8
+        ]
+      ],
+      "inbox": {
+        "offered": 2183340,
+        "full": 25929,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2157411,
+        "samples": 16864,
+        "dwell_total_us": 39934195,
+        "dwell_max_us": 127632
+      }
+    },
+    {
+      "run": 49070432565,
+      "job": 150942489193,
+      "period": 2,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 232.42202581333333,
+      "cpu": 62.771813689412255,
+      "rtos": 3,
+      "retx": 97058178,
+      "acked": 2493251586,
+      "zero": 0,
+      "gap": 1.2535309009999764,
+      "published": 2030392,
+      "completed": 2030392,
+      "eth": 2030392,
+      "wan": 2030391,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          2088480,
+          0,
+          1
+        ],
+        [
+          354487,
+          0,
+          1
+        ],
+        [
+          2396359,
+          0,
+          16
+        ],
+        [
+          282208,
+          0,
+          0
+        ]
+      ],
+      "inbox": {
+        "offered": 1936180,
+        "full": 62556,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1873624,
+        "samples": 14628,
+        "dwell_total_us": 74871794,
+        "dwell_max_us": 141697
+      }
+    },
+    {
+      "run": 49070432565,
+      "job": 150942489193,
+      "period": 3,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 200.00606165333335,
+      "cpu": 65.53427868163534,
+      "rtos": 1,
+      "retx": 64184022,
+      "acked": 2183266306,
+      "zero": 2,
+      "gap": 1.569206667000003,
+      "published": 1753568,
+      "completed": 1753568,
+      "eth": 1753568,
+      "wan": 1753568,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1822719,
+          0,
+          0
+        ],
+        [
+          244980,
+          0,
+          0
+        ],
+        [
+          2127593,
+          0,
+          10
+        ],
+        [
+          244039,
+          0,
+          0
+        ]
+      ],
+      "inbox": {
+        "offered": 1681003,
+        "full": 46377,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1634626,
+        "samples": 12782,
+        "dwell_total_us": 58673506,
+        "dwell_max_us": 213065
+      }
+    },
+    {
+      "run": 49070432565,
+      "job": 150942489193,
+      "period": 4,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 255.16716768,
+      "cpu": 56.8058411518811,
+      "rtos": 1,
+      "retx": 30764370,
+      "acked": 2821980162,
+      "zero": 0,
+      "gap": 1.1157517660000167,
+      "published": 2233106,
+      "completed": 2233106,
+      "eth": 2233106,
+      "wan": 2233106,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          4498932,
+          0,
+          84
+        ],
+        [
+          382515,
+          0,
+          8
+        ],
+        [
+          420226,
+          0,
+          2
+        ],
+        [
+          372386,
+          0,
+          5
+        ]
+      ],
+      "inbox": {
+        "offered": 2133746,
+        "full": 22255,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 2111491,
+        "samples": 16494,
+        "dwell_total_us": 40536689,
+        "dwell_max_us": 112369
+      }
+    },
+    {
+      "run": 49070432643,
+      "job": 150942489835,
+      "period": 1,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 177.16253589333334,
+      "cpu": 85.83654191410027,
+      "rtos": 3,
+      "retx": 84610708,
+      "acked": 1898184706,
+      "zero": 2,
+      "gap": 1.9101487589999948,
+      "published": 1520656,
+      "completed": 1520656,
+      "eth": 1520656,
+      "wan": 1520655,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1593689,
+          0,
+          0
+        ],
+        [
+          302530,
+          0,
+          1
+        ],
+        [
+          1728004,
+          0,
+          4
+        ],
+        [
+          230852,
+          0,
+          0
+        ]
+      ],
+      "inbox": {
+        "offered": 1483062,
+        "full": 57904,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1425158,
+        "samples": 11141,
+        "dwell_total_us": 85620105,
+        "dwell_max_us": 157176
+      }
+    },
+    {
+      "run": 49070432643,
+      "job": 150942489835,
+      "period": 2,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 191.55224736000002,
+      "cpu": 76.20454901960784,
+      "rtos": 4,
+      "retx": 38316552,
+      "acked": 2131497751,
+      "zero": 1,
+      "gap": 1.2566679409999892,
+      "published": 1701471,
+      "completed": 1701471,
+      "eth": 1701471,
+      "wan": 1701471,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3433822,
+          0,
+          9
+        ],
+        [
+          269331,
+          0,
+          2
+        ],
+        [
+          310993,
+          0,
+          1
+        ],
+        [
+          315805,
+          0,
+          2
+        ]
+      ],
+      "inbox": {
+        "offered": 1628637,
+        "full": 24924,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1603713,
+        "samples": 12534,
+        "dwell_total_us": 34578224,
+        "dwell_max_us": 123020
+      }
+    },
+    {
+      "run": 49070432643,
+      "job": 150942489835,
+      "period": 3,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 197.92576480000002,
+      "cpu": 75.47155834318092,
+      "rtos": 0,
+      "retx": 27108664,
+      "acked": 2162884610,
+      "zero": 0,
+      "gap": 1.3554507470000203,
+      "published": 1716412,
+      "completed": 1716412,
+      "eth": 1716412,
+      "wan": 1716412,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3452104,
+          0,
+          63
+        ],
+        [
+          226846,
+          0,
+          10
+        ],
+        [
+          287288,
+          0,
+          5
+        ],
+        [
+          412689,
+          0,
+          2
+        ]
+      ],
+      "inbox": {
+        "offered": 1638060,
+        "full": 12955,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1625105,
+        "samples": 12688,
+        "dwell_total_us": 33061003,
+        "dwell_max_us": 81781
+      }
+    },
+    {
+      "run": 49070432643,
+      "job": 150942489835,
+      "period": 4,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 151.33824373333331,
+      "cpu": 93.07147297243861,
+      "rtos": 5,
+      "retx": 71493708,
+      "acked": 1657339906,
+      "zero": 1,
+      "gap": 1.5034884579999925,
+      "published": 1320575,
+      "completed": 1320575,
+      "eth": 1320575,
+      "wan": 1320574,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1387825,
+          0,
+          68
+        ],
+        [
+          212072,
+          0,
+          37
+        ],
+        [
+          1517505,
+          0,
+          380
+        ],
+        [
+          234988,
+          0,
+          82
+        ]
+      ],
+      "inbox": {
+        "offered": 1293116,
+        "full": 48237,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1244879,
+        "samples": 9723,
+        "dwell_total_us": 101970113,
+        "dwell_max_us": 149786
+      }
+    },
+    {
+      "run": 49070432587,
+      "job": 150942489120,
+      "period": 1,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 160.24123765333334,
+      "cpu": 87.96899588960659,
+      "rtos": 5,
+      "retx": 93386664,
+      "acked": 1785724930,
+      "zero": 2,
+      "gap": 1.7568763259999969,
+      "published": 1439600,
+      "completed": 1439600,
+      "eth": 1439600,
+      "wan": 1439599,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1499122,
+          0,
+          9
+        ],
+        [
+          246773,
+          0,
+          6
+        ],
+        [
+          1679384,
+          0,
+          62
+        ],
+        [
+          207728,
+          0,
+          5
+        ]
+      ],
+      "inbox": {
+        "offered": 1405503,
+        "full": 64396,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1341107,
+        "samples": 10475,
+        "dwell_total_us": 124023739,
+        "dwell_max_us": 215288
+      }
+    },
+    {
+      "run": 49070432587,
+      "job": 150942489120,
+      "period": 2,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 206.43482464,
+      "cpu": 75.20667816160295,
+      "rtos": 1,
+      "retx": 47210450,
+      "acked": 2204499970,
+      "zero": 2,
+      "gap": 1.2543782099999987,
+      "published": 1764682,
+      "completed": 1764682,
+      "eth": 1764682,
+      "wan": 1764682,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3555146,
+          0,
+          42
+        ],
+        [
+          312259,
+          0,
+          1
+        ],
+        [
+          342677,
+          0,
+          1
+        ],
+        [
+          276676,
+          0,
+          1
+        ]
+      ],
+      "inbox": {
+        "offered": 1684211,
+        "full": 28249,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1655962,
+        "samples": 12928,
+        "dwell_total_us": 59450079,
+        "dwell_max_us": 182834
+      }
+    },
+    {
+      "run": 49070432587,
+      "job": 150942489120,
+      "period": 3,
+      "mode": "normal",
+      "arm": "baseline",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 0,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "1"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 210.07824949333335,
+      "cpu": 73.46349535586073,
+      "rtos": 1,
+      "retx": 33820752,
+      "acked": 2300182530,
+      "zero": 0,
+      "gap": 1.3442966620000334,
+      "published": 1834719,
+      "completed": 1834719,
+      "eth": 1834718,
+      "wan": 1834717,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          3695081,
+          0,
+          42
+        ],
+        [
+          367571,
+          0,
+          4
+        ],
+        [
+          276874,
+          0,
+          2
+        ],
+        [
+          323439,
+          0,
+          1
+        ]
+      ],
+      "inbox": {
+        "offered": 1745760,
+        "full": 21557,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 1724203,
+        "samples": 13470,
+        "dwell_total_us": 55645017,
+        "dwell_max_us": 159292
+      }
+    },
+    {
+      "run": 49070432587,
+      "job": 150942489120,
+      "period": 4,
+      "mode": "normal",
+      "arm": "variant",
+      "verified": true,
+      "path_qualified": true,
+      "seconds": 90,
+      "rps": {
+        "original": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        },
+        "target": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "readback": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "eth_cpu": 0,
+        "wan_cpu": 2,
+        "available_cpus": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "before_restore": {
+          "eth0": {
+            "rx-0": "1",
+            "rx-1": "1",
+            "rx-2": "1",
+            "rx-3": "1"
+          },
+          "wan0": {
+            "rx-0": "4"
+          }
+        },
+        "restored": {
+          "eth0": {
+            "rx-0": "0",
+            "rx-1": "0",
+            "rx-2": "0",
+            "rx-3": "0"
+          },
+          "wan0": {
+            "rx-0": "0"
+          }
+        }
+      },
+      "backlog": {
+        "original": 1000,
+        "requested": 8192,
+        "readback": 8192,
+        "restored": 1000
+      },
+      "mbps": 96.08631221333334,
+      "cpu": 123.55055852469609,
+      "rtos": 10,
+      "retx": 233064858,
+      "acked": 1115881474,
+      "zero": 13,
+      "gap": 2.165794548000008,
+      "published": 1044229,
+      "completed": 1044229,
+      "eth": 1044229,
+      "wan": 1044228,
+      "veth": 0,
+      "softnet_per_cpu": [
+        [
+          1079002,
+          0,
+          80
+        ],
+        [
+          232313,
+          0,
+          45
+        ],
+        [
+          1146250,
+          0,
+          265
+        ],
+        [
+          135723,
+          0,
+          35
+        ]
+      ],
+      "inbox": {
+        "offered": 1008961,
+        "full": 149495,
+        "disconnected": 0
+      },
+      "service": {
+        "generation": 1,
+        "dequeued": 859466,
+        "samples": 6701,
+        "dwell_total_us": 113155741,
+        "dwell_max_us": 214324
+      }
+    }
+  ],
+  "summary": {
+    "fixed": {
+      "baseline": {
+        "n": 6,
+        "mbps": 117.97189712,
+        "cpu": 104.44760720769494,
+        "rtos": 81,
+        "retx_ratio": 0.17746792318848803,
+        "zero": 76,
+        "veth": 1466132,
+        "veth_ratio": 0.10205492691931085,
+        "upstream_gap": 1685771,
+        "upstream_ratio": 0.10502017271748515,
+        "softnet_dropped": 3151921,
+        "full": 42954,
+        "offered": 6199094,
+        "full_ratio": 0.0069290770554535875,
+        "mean_sampled_dwell_us": 2582.287698577726,
+        "max_dwell_us": 127226
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 181.61239324444443,
+        "cpu": 85.42836834225308,
+        "rtos": 37,
+        "retx_ratio": 0.06019776956882274,
+        "zero": 18,
+        "veth": 0,
+        "veth_ratio": 0,
+        "upstream_gap": 91561,
+        "upstream_ratio": 0.004227728572816427,
+        "softnet_dropped": 81926,
+        "full": 484185,
+        "offered": 9610610,
+        "full_ratio": 0.0503802568203267,
+        "mean_sampled_dwell_us": 7459.784350314986,
+        "max_dwell_us": 163245
+      }
+    },
+    "normal": {
+      "baseline": {
+        "n": 6,
+        "mbps": 221.33814936888885,
+        "cpu": 68.93645230072623,
+        "rtos": 9,
+        "retx_ratio": 0.01478647622672734,
+        "zero": 4,
+        "veth": 0,
+        "veth_ratio": 0,
+        "upstream_gap": 1,
+        "upstream_ratio": 8.663165304022957e-8,
+        "softnet_dropped": 0,
+        "full": 135869,
+        "offered": 11013754,
+        "full_ratio": 0.01233630240878814,
+        "mean_sampled_dwell_us": 3097.333509849608,
+        "max_dwell_us": 182834
+      },
+      "variant": {
+        "n": 6,
+        "mbps": 169.54273616,
+        "cpu": 86.4556102786482,
+        "rtos": 27,
+        "retx_ratio": 0.05782454102153371,
+        "zero": 20,
+        "veth": 0,
+        "veth_ratio": 0,
+        "upstream_gap": 0,
+        "upstream_ratio": 0,
+        "softnet_dropped": 0,
+        "full": 428965,
+        "offered": 8807825,
+        "full_ratio": 0.04870271605078439,
+        "mean_sampled_dwell_us": 8530.404858670741,
+        "max_dwell_us": 215288
+      }
+    }
+  },
+  "decision": "Fixed split removes veth drops and shrinks upstream gap, but raises real server ingress refusal. Normal path near exact both arms, split lowers goodput and increases ingress full/dwell/RTO. RPS cross-core cost and guest scheduling may contribute; do not infer product defect from full alone. Next both arms split+8192, compare unrestricted server scheduling vs dedicated remaining two guest cores for actual product process, sample per-thread CPU/affinity. Not a product affinity policy; no queue enlargement or new controller. Independent same-product UDP and physical still pending."
+}
