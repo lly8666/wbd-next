@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2850,
-  "checkpoint_sha": "2c54623a462a123c08d5db1c7a71348dbc5ba427",
+  "sequence": 2852,
+  "checkpoint_sha": "5bec2320a362cd8d619a1fb0c5cdd883fd67ebf9",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2849 joint inner GE0 and TCP300 interruption system study",
-  "why_now": "H2847 12/13, 51/52 exact; current Windows Normal down200M repeats -84–86% on three CPU SKUs, AMD7763 one C missing2215. Fixed and Game low-load no general improvement; no further outer sweep. User requires inner retrans and long interruption together.",
+  "current_task": "H2851 separate forward reorder workload and reverse feedback arrival effects, joint inner GE0/long stalls",
+  "why_now": "H2849 14 raw app exact, Windows6 and Linux jitter4 fully measured, Linux constant4 qdisc format incomplete. Severe Fixed GE0 throughput loss with 4–7 retrans/zero RTO, ARM ingress full0. Win Normal up real queue refusal and 82–91k retrans; SACK preflush millions. No ≥5s gaps in current data.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept run 49127768127, two native Linux and three Windows same-current-binary TCP300 constant vs GE0 bilateral jitter jobs. Preserve all CPU SKUs, actual raw logs/Stop/hash/EOF/qdisc/owner/TcpInfo/RTO and receiver gap seconds. No cross-host causal equivalence or algorithm/default promotion. If complete, identify common or distinct boundary using H2575/77 and historical long per-flow event records; do not just retune RACK/RTO. If fixture fails, retain red. Outer ON, Recovery/Head Repair OFF.",
+  "next_action": "Accept run 49130760210: same frozen H2843 forward-only vs reverse-only jitter 300s, ARM Fixed down ABBA and Win Normal up two hosts reverse order plus Fixed down. Verify actual qdisc, exact app/Stop, CPU SKU/calibration, raw SACK flush/owner/refusal and per-second TCP/gap traces. Then choose structural feedback service or consume boundary based on evidence; no repeat tuning, no claim historical GE20 long stalls resolved.",
   "unverified": true,
   "last_tested_source": "0f22be9af93d34105687523335d97f819e0254ea",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2847-OUTER-LOAD-RESULT.json"
+    "docs/evidence/M0/20261213-H2849-INNER-TCP300-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261213-M0-H2849-INNER-GE0-LONG-SYSTEM.md",
+    "docs/devlog/M0/20261213-M0-H2851-DIRECTIONAL-FEEDBACK.md",
+    "docs/evidence/M0/20261213-H2847-OUTER-LOAD-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md",
-    "docs/devlog/M0/20261213-M0-H2828-JITTER-WORK-ATTRIBUTION.md",
-    "docs/devlog/M0/20261213-M0-H2814-LINUX-RECOVERY-ACCEPTANCE.md"
+    "docs/devlog/M0/20261213-M0-H2828-JITTER-WORK-ATTRIBUTION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2847 scoped outer acceptance logs only, one AMD candidate failure retained. H2849 analysis and current TCP300 fixture-only dispatch run49127768127, no product change, main untouched."
+  "partial_summary": "H2849 source-bound evidence, prior H2850 governance failure retained; H2851 fixture-only diagnostic 49130760210 dispatched. Outer ON, Recovery/Head Repair OFF. Product/main unchanged."
 }
