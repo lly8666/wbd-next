@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2822,
-  "checkpoint_sha": "2ff6deabd34637bacdd0d901d382db33bdfaa32c",
+  "sequence": 2823,
+  "checkpoint_sha": "e4dc077ca8abbc14782c11389e5fd7e5efdbcf1e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2822 short same-product guest receive CPU isolation",
-  "why_now": "H2821 24/24 exact, softnet drops exactly veth tx_dropped each arm; Fixed drops on one guest CPU, backlog8192 helps but shifts pressure upstream. Isolate execution capacity rather than enlarge queues again.",
+  "current_task": "H2823 server product CPU placement versus network receive execution",
+  "why_now": "H2822 24 exact, RPS split eliminates Fixed veth drops and narrows upstream gap, but ingress refusal/dwell rises in both modes; Normal performance regresses with complete outer delivery. Distinguish consumer scheduling competition from owner work before changing product.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six runs at SOURCE 2ff6deabd34637bacdd0d901d382db33bdfaa32c: fixed 49070432589/49070432609/49070432566; normal 49070432565/49070432643/49070432587. 90s same forward jitter, equal8192 backlog, app uncapped, Recovery OFF. Verify actual RPS masks and restoration, per-CPU redistribution of processed/dropped/time_squeeze, business hash/EOF/Stop, path counters. Missing RPS support or no actual redistribution invalidates causal interpretation. No duplicate dispatch. If environment remains bottleneck move to alternate topology / independent same-product UDP; residual Normal RTO and ingress refusal separate. Physical path and long300 acceptance pending.",
+  "next_action": "Accept six runs at SOURCE e4dc077ca8abbc14782c11389e5fd7e5efdbcf1e: fixed 49073374114/49073374388/49073374191; normal 49073374244/49073374232/49073374177. Both arms split RPS, equal8192 backlog, forward-only jitter, 90s, Recovery OFF. Verify actual server execution affinity and per-thread CPU deltas, real delivery, path census, normalized ingress full and dwell; no duplicate dispatch. If server isolation does not help, stop fixture micro-tuning and study owner work/batching or independent same-product UDP GE0. No product affinity policy, queue growth or controller. Physical path, UDP and long300 qualification pending.",
   "unverified": true,
-  "last_tested_source": "bce575872d8f07cfd2fffa9f74df347f873e0043",
+  "last_tested_source": "2ff6deabd34637bacdd0d901d382db33bdfaa32c",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261213-H2821-VETH-BACKLOG-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2822-GUEST-RX-CPU-ISOLATION.md",
-    "docs/evidence/M0/20261213-H2820-WIN-GE0-PATH-RESULT.json"
+    "docs/evidence/M0/20261213-H2822-GUEST-RX-CPU-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2823-SERVER-OWNER-CPU-ISOLATION.md",
+    "docs/evidence/M0/20261213-H2821-VETH-BACKLOG-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2821 24/24 exact90s, every softnet dropped equals veth tx_dropped; Fixed 124.89→155.26Mbps, veth13.61→3.15%, RTO71→41, upstream gap5.38→8.40%; Normal227.35→235.99Mbps, veth33444→0, RTO19→10. All backlog values restored. H2822 six short guest RPS same vs split CPU trials in flight, equal8192, no product code/default change. Independent UDP/physical path and ZIP independent replay pending."
+  "partial_summary": "H2822 24/24 exact90s. Fixed same/split117.97/181.61Mbps, veth1466132/0, upstream gap10.50/.423%, RTO81/37, ingress full ratio.693/5.038%, sampled dwell2.58/7.46ms. Normal221.34/169.54Mbps, no veth drops, RTO9/27, full ratio1.234/4.870%, dwell3.10/8.53ms. Softnet no longer universally equals veth after RPS. H2823 six short same-product CPU placement trials submitted. No product modifications/default promotion; ZIP independent replay, UDP/physical pending."
 }
