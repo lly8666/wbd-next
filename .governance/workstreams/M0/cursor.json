@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2819,
-  "checkpoint_sha": "a588e8d765c70586dbe5bef9ced8e822800a0c9e",
+  "sequence": 2820,
+  "checkpoint_sha": "525b92059be8402d82ba43023698c609f5445dcd",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2819 Windows GE0 causal boundary census, fixed FEC vs normal directional cohorts",
-  "why_now": "H2818 native160 removes RTO at cost of throughput and combined unit CPU; quantum one complete positive host only; three unexplained incomplete business exits. Need actual receive/owner/submit boundary evidence, not more parameter search.",
+  "current_task": "H2820 Windows XDP→WSL matched tuple path accounting; H2819 final Normal pending",
+  "why_now": "H2816-H2818 48-arm independent recompute strong copied/router gap association; H2819 five runs exact show real Linux ingress refusal and Normal forward-jitter pathology. Need locate first boundary, not tune TCP recovery.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six runs at SOURCE a588e8d765c70586dbe5bef9ced8e822800a0c9e: fixed 49060002145/49060002113/49060002125; normal 49060002310/49060002118/49060002130. Same mode within each runner, forward vs reverse jitter, app uncapped, 500M default, Recovery OFF. Verify actual mode/zero drops/hash/EOF/Stop; compare boundary census, per-flow local timeline, worker TID CPU, raw RX drops and ingress full. Missing != zero. No cross-host mode causal claim or cross-clock one-way inference. Diagnose failed business receipts first. Do not duplicate dispatch.",
+  "next_action": "First accept outstanding H2819 Normal run 49060002118; evidence currently 5/6, 20 exact. Accept six H2820 runs at SOURCE 525b92059be8402d82ba43023698c609f5445dcd: fixed 49062718959/49062718955/49062718954; normal 49062719042/49062718964/49062719025. Verify actual business and path_census_qualified separately; scoped counter rule ownership/cleanup, GRO/GSO readback, lifetime XDP published/completed/invalid vs WSL tuple, ingress→forward→wan0, qdisc backlog and original snapshot windows, corrected raw RX/ingress/timeline/TID parser. Counter-only observer may perturb performance. No duplicate dispatch. Next adapt independent routed UDP no-Middle-TCP GE0 with same frozen products and scope, or targeted header identity joins; physical verification still unprovided.",
   "unverified": true,
-  "last_tested_source": "8363304f542afa9b3f841d8cf54498414ece161f",
+  "last_tested_source": "a588e8d765c70586dbe5bef9ced8e822800a0c9e",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261213-H2818-WIN-GE0-PACE-QUANTUM-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2819-WIN-GE0-BOUNDARY-CENSUS.md",
-    "docs/evidence/M0/20261213-H2816-WIN-GE0-DISCRIMINATE-RESULT.json"
+    "docs/evidence/M0/20261213-H2819-WIN-GE0-CENSUS-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2820-WIN-GE0-PATH-ACCOUNTING.md",
+    "docs/evidence/M0/20261213-H2818-WIN-GE0-PACE-QUANTUM-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2818 15 exact/3 incomplete/6 NOT_RUN. Pace complete 197.15→151.93Mbps, 100→0 RTO, retx/acked4.15→.080%, combined CPU/GiB69.71→83.75. All five exact160M arms no RTO. Quantum one complete host 299.81→312.03Mbps, 10→1 RTO. Three failure causes unknown. H2819 six mode-stratified directional census runs launched, no product change or promotion, historical ZIP independent replay pending."
+  "partial_summary": "H2819 five complete, 20 exact, final Normal in progress. Fixed forward/reverse188.60/409.13Mbps RTO188/2 ingress full96480/163227. Normal partial223.87/463.74Mbps RTO18/1 full146517/79511. Stage/timeline/TID regex was overescaped; fixed in H2820, empty maps not zero. New same-product path counter fixture six runs submitted; no product changes, no per-packet or physical loss proof. Independent no-TCP test not dispatched: existing routed UDP fixture GE20 constraints need adapting. Historical ZIP independent replay pending."
 }
