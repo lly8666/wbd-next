@@ -1,0 +1,108 @@
+name: M0 H2834 mixed staging and service crossover
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2834-staging-turn.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  build:
+    if: ${{ contains(github.event.head_commit.message, '[m0-h2834-staging]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      SOURCE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Exact source and core tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features fec2_product_record original_presentation_ack_tests
+      - name: Build original native product
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          GITHUB_SHA="$SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >h2829-build.log 2>&1 || { tail -n 180 h2829-build.log; exit 2; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]==os.environ["SOURCE"]'
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h2834-bundle-${{ matrix.arch }}
+          path: bundle.tar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2834-buildlog-${{ matrix.arch }}
+          path: h2829-build.log
+          if-no-files-found: ignore
+  pair:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: aarch64, mode: fixed, protocol: mixed, direction: up, loss: '5', rate: '400', trial: ready4}
+          - {arch: aarch64, mode: fixed, protocol: mixed, direction: up, loss: '5', rate: '400', trial: service}
+          - {arch: aarch64, mode: fixed, protocol: mixed, direction: up, loss: '5', rate: '400', trial: both}
+          - {arch: x86_64, mode: fixed, protocol: mixed, direction: up, loss: '5', rate: '400', trial: ready4}
+          - {arch: aarch64, mode: fixed, protocol: mixed, direction: down, loss: '5', rate: '400', trial: ready4}
+          - {arch: x86_64, mode: normal, protocol: mixed, direction: up, loss: '0', rate: '400', trial: ready4}
+          - {arch: aarch64, mode: fixed, protocol: mixed, direction: up, loss: '5', rate: '200', trial: ready4}
+          - {arch: aarch64, mode: fixed, protocol: mixed, direction: up, loss: '5', rate: '300', trial: ready4}
+          - {arch: x86_64, mode: normal, protocol: tcp, direction: up, loss: '0', rate: '400', trial: ready4}
+          - {arch: aarch64, mode: fixed, protocol: tcp, direction: down, loss: '0', rate: '400', trial: ready4}
+          - {arch: aarch64, mode: fixed, protocol: udp, direction: up, loss: '5', rate: '400', trial: ready4}
+          - {arch: x86_64, mode: normal, protocol: udp, direction: up, loss: '0', rate: '400', trial: ready4}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: "h2834-bundle-${{ matrix.arch }}", path: frozen}
+      - name: Prepare exact same-binary source and matched fixture
+        run: |
+          set -euo pipefail
+          mkdir -p product dual-tcp-out
+          tar -xf frozen/bundle.tar -C product
+          (cd product && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os,platform; m=json.load(open("product/manifest.json")); assert m["source_sha"]==os.environ["GITHUB_SHA"] and m["architecture"]==platform.machine()'
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 tools/m0_h2827_native_jitter_fixture.py
+          H2829_PAIR=score python3 tools/m0_h2829_isolated_pairs.py
+          python3 tools/m0_h2832_outer_fixture.py
+          python3 tools/m0_h2834_staging_fixture.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+      - name: Actual same-host baseline vs one staging policy, outer ON
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" BASELINE_SOURCE="$GITHUB_SHA" CANDIDATE_SOURCE="$GITHUB_SHA" H2829_BASE_BUNDLE="$PWD/product" DUAL_PLATFORM_BUNDLE="$PWD/product" H2829_JITTER=1 H2834_TRIAL="${{ matrix.trial }}" DUAL_PLATFORM_AB=1 DUAL_MATRIX_NATIVE_HOST=1 DUAL_MATRIX_FINAL_NATIVE="${{ matrix.protocol }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" DUAL_MATRIX_MODE="${{ matrix.mode }}" DUAL_MATRIX_DIRECTION="${{ matrix.direction }}" DUAL_MATRIX_LOSS="${{ matrix.loss }}" WBD_UDP_RATE_MBPS="${{ matrix.rate }}" python3 -u tools/m0_dual_tcp_symmetric_matrix.py
+          python3 -c 'import json; r=json.load(open("dual-tcp-out/summary.json"))["rows"]; assert len(r)==4 and sorted(x["arm"] for x in r)==["B","B","C","C"] and all(x["status"] in ("MEASURED_EXACT","MEASURED_UDP_ACCOUNTED") and x["client_outer_receipt"]["repair_enabled"]==1 and len(x["staging_receipts"])==2 for x in r); print("WBD_H2834_PAIR",json.dumps([{k:x.get(k) for k in ("arm","status","business_mbps","cpu_s_per_business_gib","staging_trial","mixed_accounted","udp_up","client_outer_receipt","netem_delta")} for x in r]))'
+      - if: always()
+        run: |
+          if test -d dual-tcp-out; then
+            sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+            sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2834-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.protocol }}-${{ matrix.direction }}-${{ matrix.loss }}-${{ matrix.rate }}-${{ matrix.trial }}", path: dual-tcp-out/}

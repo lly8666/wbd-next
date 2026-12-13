@@ -6065,13 +6065,13 @@ fn original_cosmetic_ack_due(changed:bool,authenticated_future:bool,
     any(target_arch="x86_64",target_arch="aarch64"),
     any(target_env="gnu",target_env="musl")))]
 struct OriginalPresentationAck{
-    next:u64,future:std::collections::BTreeMap<u64,u64>,stalled:Option<(u64,u64)>
+    next:u64,future:Vec<(u64,u64)>,stalled:Option<(u64,u64)>
 }
 #[cfg(all(feature="fec2_product_record",target_os="linux",
     any(target_arch="x86_64",target_arch="aarch64"),
     any(target_env="gnu",target_env="musl")))]
 impl OriginalPresentationAck{
-    fn new(next:u64)->Self{Self{next,future:std::collections::BTreeMap::new(),stalled:None}}
+    fn new(next:u64)->Self{Self{next,future:Vec::with_capacity(256),stalled:None}}
     fn verified(&mut self,start:u64,len:usize)->u32{
         let Some(end)=start.checked_add(len as u64)else{return self.next as u32};
         if end<=self.next{return self.next as u32}
@@ -6080,35 +6080,28 @@ impl OriginalPresentationAck{
             // Consecutive verified future records form ONE SACK-like span.
             // The old one-entry-per-record 256 cap saturated after ~256
             // packets behind a single genuine hole and could never catch up.
-            // Same disjoint interval algebra and cap as H2832. Replace
-            // shifting the dense Vec on every out-of-order insert/merge
-            // with one predecessor lookup and adjacent successor removals.
-            let previous=self.future.range(..=start).next_back()
-                .map(|(&s,&e)|(s,e)).filter(|&(_,e)|e>=start);
-            let (first,mut last)=previous.map_or((start,end),|(s,e)|(s,e.max(end)));
-            if previous.is_none() && self.future.len()>=2048 &&
-                self.future.range(start..).next().is_none_or(|(&s,_)|s>end){
-                return self.next as u32
+            let at=self.future.partition_point(|(_,last)|*last<start);
+            let(mut first,mut last)=(start,end);
+            let mut until=at;
+            while until<self.future.len() && self.future[until].0<=last{
+                first=first.min(self.future[until].0);
+                last=last.max(self.future[until].1);
+                until+=1;
             }
-            use std::ops::Bound::{Excluded,Unbounded};
-            while let Some((&s,&e))=self.future.range((Excluded(first),Unbounded)).next(){
-                if s>last{break}
-                last=last.max(e);
-                self.future.remove(&s);
-            }
-            self.future.insert(first,last);
+            if until==at && self.future.len()>=2048{return self.next as u32}
+            self.future.splice(at..until,std::iter::once((first,last)));
         }
-        while let Some((&first,&end))=self.future.first_key_value(){
+        while let Some(&(first,end))=self.future.first(){
             if first>self.next{break}
             self.next=self.next.max(end);
-            self.future.pop_first();
+            self.future.remove(0);
         }
         self.next as u32
     }
     // Cosmetic appearance only: authentic future spans may abandon a
     // persistent old hole; never marks an original M3 business byte delivered.
     fn abandon_stalled(&mut self,now:u64)->bool{
-        let Some((_,&end))=self.future.last_key_value()else{
+        let Some((_,end))=self.future.last().copied()else{
             self.stalled=None;return false
         };
         if self.stalled.is_none_or(|(seq,_)|seq!=self.next){
@@ -6126,7 +6119,7 @@ impl OriginalPresentationAck{
         // earlier holes; never allocate or scan the outer repair cache.
         // Fresh authenticated positive spans bound the latest eligible
         // gaps. Oldest-four alone repeat stale hints after the first hole.
-        self.future.iter().rev().take(4).map(|(&start,&end)|
+        self.future.iter().rev().take(4).map(|&(start,end)|
             wbd_platform::ipv4_tcp::SackRange32{
                 start:start as u32,end:end as u32,
             }).collect()
@@ -6163,7 +6156,7 @@ mod original_presentation_ack_tests{
             assert_eq!(x.verified(2000+i*10,10),1000);
         }
         assert_eq!(x.future.len(),1);
-        assert_eq!(x.future.first_key_value(),Some((&2000,&8000)));
+        assert_eq!(x.future[0],(2000,8000));
         assert_eq!(x.verified(1000,1000),8000);
         assert!(x.future.is_empty());
         assert_eq!(x.verified(7000,20),8000); // duplicate never regresses
@@ -6194,56 +6187,6 @@ mod original_presentation_ack_tests{
         for i in 0..600u64{x.verified(1000+i*20,10);}
         assert_eq!(x.next,13000);
         assert!(x.future.is_empty());
-    }
-    #[test]
-    fn h2833_tree_matches_h2832_vec_at_every_turn(){
-        // Exact former capacity/merge/cumulative/abandon behavior,
-        // including cap rejection, duplicate ranges and seq32 wrap.
-        struct Reference{next:u64,future:Vec<(u64,u64)>,stalled:Option<(u64,u64)>}
-        impl Reference{
-            fn verified(&mut self,start:u64,len:usize){
-                let end=start+len as u64;
-                if end<=self.next{return}
-                if start<=self.next{self.next=self.next.max(end)}
-                else{
-                    let at=self.future.partition_point(|(_,last)|*last<start);
-                    let(mut first,mut last)=(start,end);
-                    let mut until=at;
-                    while until<self.future.len()&&self.future[until].0<=last{
-                        first=first.min(self.future[until].0);last=last.max(self.future[until].1);until+=1;
-                    }
-                    if until==at&&self.future.len()>=2048{return}
-                    self.future.splice(at..until,std::iter::once((first,last)));
-                }
-                while let Some(&(first,end))=self.future.first(){
-                    if first>self.next{break}
-                    self.next=self.next.max(end);self.future.remove(0);
-                }
-            }
-            fn abandon(&mut self,now:u64)->bool{
-                let Some((_,end))=self.future.last().copied()else{self.stalled=None;return false};
-                if self.stalled.is_none_or(|(seq,_)|seq!=self.next){self.stalled=Some((self.next,now));return false}
-                if now.saturating_sub(self.stalled.unwrap().1)<250_000_000{return false}
-                self.next=self.next.max(end);self.future.clear();self.stalled=None;true
-            }
-        }
-        let base=(1u64<<32)-8192;
-        let mut v=Reference{next:base,future:Vec::new(),stalled:None};
-        let mut t=OriginalPresentationAck::new(base);
-        let mut seed=17u64;
-        for i in 0..14000u64{
-            seed=seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-            let (start,len)=if i<2200{(base+10+i*20,10)}
-                else if i<4400{(base+(i-2200)*20,10)}
-                else{(v.next+(seed>>32)%70000,1+((seed>>16)%250) as usize)};
-            v.verified(start,len);assert_eq!(t.verified(start,len),v.next as u32);
-            if i%17==0{let now=i*500_000;assert_eq!(t.abandon_stalled(now),v.abandon(now));}
-            assert_eq!(t.next,v.next);
-            assert_eq!(t.stalled,v.stalled);
-            assert_eq!(t.future.iter().map(|(&s,&e)|(s,e)).collect::<Vec<_>>(),v.future);
-            let expected=v.future.iter().rev().take(4).map(|&(s,e)|(s as u32,e as u32)).collect::<Vec<_>>();
-            assert_eq!(t.sacks().iter().map(|b|(b.start,b.end)).collect::<Vec<_>>(),expected);
-        }
     }
     #[test]
     fn h515_real_authenticated_gap_exposes_sack_until_contiguous(){
@@ -9074,6 +9017,17 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // Finish already-generated output, then give authenticated ingress
             // its existing bounded turn before servicing due TCP/origin work.
             let native_ingress_first=native_round_robin&&fair_native_turn;
+            // Probe-build crossover only. Baseline keeps the existing policy.
+            #[cfg(feature="m0_v4_probe")]
+            let (trial_ready4,trial_cap_service)={
+                let trial=std::env::var("WBD_M0_H2834_STAGING_TURN").unwrap_or_default();
+                let ready=matches!(trial.as_str(),"ready4"|"both");
+                let service=matches!(trial.as_str(),"service"|"both");
+                eprintln!("WBD_M0_H2834_TURN ready4={} cap_exit_service={}",u8::from(ready),u8::from(service));
+                (ready,service)
+            };
+            #[cfg(not(feature="m0_v4_probe"))]
+            let (trial_ready4,trial_cap_service)=(false,false);
             let mut ingress_first_service_turns=0u64;
             let mut ingress_turn_peak=0usize;
             let mut ingress_with_pending=0u64;
@@ -9243,6 +9197,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let mut input_turns=0;
                     let mut input_empty=false;
                     let mut native_service_done=false;
+                    let mut staged_tcp=0usize;
                     loop {
                         if tx_pending.len()+jumbo_queue.len()>=carrier_slots ||
                             jumbo_queue.len()>=M0_MAX_PENDING_JUMBO{break}
@@ -9259,7 +9214,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             // another send grant, bounded by the EXISTING input
                             // turn and generated-output watermark. No ACK
                             // filtering, queue enlargement or wait-to-fill.
-                            !fair_native_turn||input_empty||input_turns>=32||tcp_out.len()>=64
+                            !fair_native_turn||input_empty||input_turns>=32||tcp_out.len()>=64||
+                                (trial_ready4&&input_turns==0&&staged_tcp<4)
                         };
                         // L6: one existing ready TUN quantum at the start
                         // of the owner turn, even with generated TCP output.
@@ -9283,11 +9239,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             let n=frame.len();
                             if n>M0_SMALL_ARENA_PAYLOAD{
                                 if native_round_robin&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
-                                jumbo_queue.push_back(tcp_out.pop_front().unwrap());continue
+                                jumbo_queue.push_back(tcp_out.pop_front().unwrap());staged_tcp+=1;continue
                             }
                             slab.writable()[14..14+n].copy_from_slice(frame);
                             if native_round_robin&&!native_m4_clock&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
-                            tcp_out.pop_front();tx_pending.push((slab,n));continue
+                            tcp_out.pop_front();tx_pending.push((slab,n));staged_tcp+=1;continue
                         }
                         if input_turns==32{
                             if !local_ready.is_empty(){
@@ -9500,13 +9456,20 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     // Same single service grant and existing output watermark.
                     if input_turns==32 {
                         tcp_input_exhausted=native_tcp_owner.is_some();
-                        if native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
-                            ingress_first_service_turns+=1;
-                            let owner=native_tcp_owner.as_mut().expect("native ingress owner");
-                            match owner.service(Duration::ZERO){
-                                Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
-                                Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
-                            }
+                    }
+                    // Diagnostic contrast: the existing packet staging cap
+                    // may end this turn before the input quantum is reached.
+                    // Service only real active TCP work, once in this actual
+                    // turn; no new timer, wake, queue or sleep.
+                    let cap_service=trial_cap_service&&input_turns>0&&carrier_slots>0&&
+                        (tx_pending.len()+jumbo_queue.len()>=carrier_slots||jumbo_queue.len()>=M0_MAX_PENDING_JUMBO)&&
+                        native_tcp_owner.as_ref().is_some_and(|o|o.has_service_work());
+                    if (input_turns==32||cap_service)&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
+                        ingress_first_service_turns+=1;
+                        let owner=native_tcp_owner.as_mut().expect("native ingress owner");
+                        match owner.service(Duration::ZERO){
+                            Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                            Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                         }
                     }
                 }

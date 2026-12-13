@@ -1,0 +1,401 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "662611d1479196fb3cafaec938629f6f796d1717",
+  "run": 49098045269,
+  "result": "SCOPED_MEASURED",
+  "artifact_verified": false,
+  "artifact_scope": "all 48 rows from actual job logs; four ZIPs independently SHA256/CRC checked (three profile archives and mixed failure archive), remaining eight not independently downloaded",
+  "rows": 48,
+  "scenes": [
+    {
+      "track": "cap",
+      "job": 151029502409,
+      "zip": 16669264405,
+      "arch": "x86_64",
+      "mode": "normal",
+      "protocol": "tcp",
+      "direction": "down",
+      "loss": 0,
+      "B_mbps": [
+        269.378025,
+        281.110402
+      ],
+      "C_mbps": [
+        283.836636,
+        280.459585
+      ],
+      "B_cpu": [
+        47.601565,
+        47.798749
+      ],
+      "C_cpu": [
+        46.883202,
+        46.537355
+      ]
+    },
+    {
+      "track": "cap",
+      "job": 151029502464,
+      "zip": 16669501883,
+      "arch": "aarch64",
+      "mode": "fixed",
+      "protocol": "tcp",
+      "direction": "down",
+      "loss": 0,
+      "B_mbps": [
+        236.502925,
+        229.832997
+      ],
+      "C_mbps": [
+        231.76451,
+        236.185379
+      ],
+      "B_cpu": [
+        66.909724,
+        66.068962
+      ],
+      "C_cpu": [
+        67.535919,
+        66.572922
+      ]
+    },
+    {
+      "track": "cap",
+      "job": 151029502510,
+      "zip": 16669058658,
+      "arch": "x86_64",
+      "mode": "normal",
+      "protocol": "udp",
+      "direction": "down",
+      "loss": 0,
+      "B_mbps": [
+        399.983392,
+        399.999539
+      ],
+      "C_mbps": [
+        399.999502,
+        399.999613
+      ],
+      "B_cpu": [
+        21.507918,
+        22.190664
+      ],
+      "C_cpu": [
+        21.66811,
+        22.047499
+      ]
+    },
+    {
+      "track": "cap",
+      "job": 151029502562,
+      "zip": 16669408814,
+      "arch": "x86_64",
+      "mode": "normal",
+      "protocol": "tcp",
+      "direction": "up",
+      "loss": 0,
+      "B_mbps": [
+        226.361124,
+        228.31826
+      ],
+      "C_mbps": [
+        223.804009,
+        234.965365
+      ],
+      "B_cpu": [
+        61.158752,
+        60.421066
+      ],
+      "C_cpu": [
+        61.086025,
+        59.33399
+      ]
+    },
+    {
+      "track": "cap",
+      "job": 151029502577,
+      "zip": 16669058610,
+      "arch": "aarch64",
+      "mode": "fixed",
+      "protocol": "mixed",
+      "direction": "up",
+      "loss": 5,
+      "B_mbps": [
+        0,
+        0
+      ],
+      "C_mbps": [
+        0,
+        0
+      ],
+      "B_cpu": [
+        17074.354951,
+        16940.737864
+      ],
+      "C_cpu": [
+        17225.469515,
+        17262.055146
+      ]
+    },
+    {
+      "track": "cap",
+      "job": 151029502669,
+      "zip": 16669631515,
+      "arch": "x86_64",
+      "mode": "fixed",
+      "protocol": "udp",
+      "direction": "up",
+      "loss": 0,
+      "B_mbps": [
+        354.572935,
+        349.581431
+      ],
+      "C_mbps": [
+        361.884829,
+        359.136599
+      ],
+      "B_cpu": [
+        38.240929,
+        38.786954
+      ],
+      "C_cpu": [
+        38.461242,
+        38.835297
+      ]
+    },
+    {
+      "track": "tree",
+      "job": 151030926618,
+      "zip": 16668979469,
+      "arch": "aarch64",
+      "mode": "fixed",
+      "protocol": "tcp",
+      "direction": "down",
+      "loss": 0,
+      "B_mbps": [
+        229.593752,
+        224.639879
+      ],
+      "C_mbps": [
+        233.461763,
+        221.133437
+      ],
+      "B_cpu": [
+        69.724958,
+        71.044488
+      ],
+      "C_cpu": [
+        69.80964,
+        71.090835
+      ]
+    },
+    {
+      "track": "tree",
+      "job": 151030926638,
+      "zip": 16669792435,
+      "arch": "x86_64",
+      "mode": "normal",
+      "protocol": "udp",
+      "direction": "up",
+      "loss": 0,
+      "B_mbps": [
+        399.999548,
+        399.999545
+      ],
+      "C_mbps": [
+        399.999533,
+        399.997847
+      ],
+      "B_cpu": [
+        23.257248,
+        23.439784
+      ],
+      "C_cpu": [
+        23.157032,
+        22.985233
+      ]
+    },
+    {
+      "track": "tree",
+      "job": 151030926642,
+      "zip": 16668784881,
+      "arch": "x86_64",
+      "mode": "normal",
+      "protocol": "tcp",
+      "direction": "up",
+      "loss": 0,
+      "B_mbps": [
+        208.079655,
+        207.133502
+      ],
+      "C_mbps": [
+        200.8163,
+        203.363343
+      ],
+      "B_cpu": [
+        74.982774,
+        75.553724
+      ],
+      "C_cpu": [
+        79.946652,
+        76.377485
+      ]
+    },
+    {
+      "track": "tree",
+      "job": 151030926647,
+      "zip": 16669900995,
+      "arch": "aarch64",
+      "mode": "normal",
+      "protocol": "udp",
+      "direction": "up",
+      "loss": 0,
+      "B_mbps": [
+        399.999581,
+        399.99958
+      ],
+      "C_mbps": [
+        399.99959,
+        399.999593
+      ],
+      "B_cpu": [
+        25.855703,
+        25.290199
+      ],
+      "C_cpu": [
+        25.547897,
+        25.819912
+      ]
+    },
+    {
+      "track": "tree",
+      "job": 151030926651,
+      "zip": 16669986796,
+      "arch": "x86_64",
+      "mode": "normal",
+      "protocol": "udp",
+      "direction": "up",
+      "loss": 0,
+      "B_mbps": [
+        399.999608,
+        399.999522
+      ],
+      "C_mbps": [
+        399.999609,
+        399.999605
+      ],
+      "B_cpu": [
+        16.145498,
+        16.285084
+      ],
+      "C_cpu": [
+        16.700265,
+        16.657315
+      ]
+    },
+    {
+      "track": "tree",
+      "job": 151030926667,
+      "zip": 16670220231,
+      "arch": "aarch64",
+      "mode": "fixed",
+      "protocol": "udp",
+      "direction": "up",
+      "loss": 5,
+      "B_mbps": [
+        350.336454,
+        350.179628
+      ],
+      "C_mbps": [
+        343.224775,
+        350.727058
+      ],
+      "B_cpu": [
+        43.893232,
+        43.818855
+      ],
+      "C_cpu": [
+        44.836077,
+        44.199505
+      ]
+    }
+  ],
+  "cap_fixed_udp": {
+    "B_repair": [
+      102647,
+      102875
+    ],
+    "C_repair": [
+      13377,
+      14095
+    ],
+    "B_missing": [
+      283917,
+      315114
+    ],
+    "C_missing": [
+      238217,
+      255394
+    ]
+  },
+  "mixed": {
+    "artifact": 16669058610,
+    "digest": "e01df27e1a0910f647eaf93500b77aab1a3517bcc0feeec7344358035f281c53",
+    "B_udp_missing": [
+      386356,
+      408923
+    ],
+    "C_udp_missing": [
+      328045,
+      350028
+    ],
+    "tcp_all_received_bytes": 6750208,
+    "tcp_after_business_bytes": 6736978,
+    "tcp_all_steady_bytes": 0,
+    "tcp_probe_service_gap_s": "~60 from last at 0.03–0.05s to next at 60.03–60.05s for every arm",
+    "client_m4_acked_early": "bytes_sent=13231 bytes_acked=1 at startup, bytes_sent=39691 bytes_acked=13231 at 60s",
+    "tcp_ingress_full": [
+      1,
+      2,
+      2,
+      3
+    ],
+    "client_shared_tun_full": [
+      325776,
+      384132,
+      406917,
+      347637
+    ],
+    "client_ingress_with_pending_case0": 2159918,
+    "scope": "exact tail delivery not steady mixed pass; old CPU/GiB uses only tiny TCP denominator, not mixed efficiency; hypothesis full staging before output/service turn, not proof exact causal path"
+  },
+  "profiles": {
+    "scope": "leaf cpu-clock samples, two arms pooled per source; not call stacks, not cross-run relative CPU attribution",
+    "zip_tcp": 16668784881,
+    "digest_tcp": "ace591d593b35ba1dc38cba7d07bcbc301a0263d516802985ba5e21280ad61a1",
+    "tcp_vec_total": 8788,
+    "tcp_vec_engine": 4015,
+    "tcp_vec_kernel": 4032,
+    "tcp_vec_other": 741,
+    "tcp_vec_client_detect_loss": 698,
+    "tcp_vec_client_partition": 666,
+    "tcp_vec_client_swap": 307,
+    "tcp_vec_server_insert_sack": 421,
+    "zip_udp_x86": 16669986796,
+    "digest_udp_x86": "d362bba7c9db75fd336152584b203c7bcfde932a47737a7d5ffc66179b80f4c1",
+    "udp_x86_vec_total": 3410,
+    "udp_x86_vec_kernel": 2165,
+    "zip_udp_arm": 16669900995,
+    "digest_udp_arm": "9162c78727642072aeca936ead6187f35239f081d15449920b338fe0b5e6222a",
+    "udp_arm_vec_total": 5805,
+    "udp_arm_vec_kernel": 3720
+  },
+  "decision": "Retain H2832 Vec cap2048; reject tree no global improvement, restore exact former Linux presentation code. Mixed GE5 real starvation investigate separately. No policy or Recovery change.",
+  "governance": {
+    "run": 49098045207,
+    "result": "success",
+    "maintenance": 49098045192,
+    "result_maintenance": "failure"
+  }
+}

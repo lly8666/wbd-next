@@ -201,6 +201,9 @@ impl Owner{
     pub(crate) fn finish_middle_turn(&mut self)->io::Result<()>{
         if let Some(id)=self.pending_refresh{self.refresh(id)?;}Ok(())
     }
+    pub(crate) fn has_service_work(&self)->bool{
+        self.client.as_ref().map_or(!self.flows.is_empty(),|c|c.next_deadline().is_some())
+    }
     /// Real readiness or earliest TCP/outer deadline. No per-flow scan.
     /// A zero duration services only already-ready work.
     pub(crate) fn service(&mut self,wait:Duration)->io::Result<ClientOutput>{

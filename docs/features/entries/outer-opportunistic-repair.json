@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "outer-opportunistic-repair",
   "name": "外层机会式重传",
-  "summary": "Normal v3 真实 ACK/SACK、半量有界 shadow、同原 PN/Seq/密文最多一次外观重传，9% pace/10% 线字节限额；Game2/4 Linux 最终源原生双端七场通过，Windows 历史独立签名原生七场通过但最终源码未重测原生 CPU；M0 于 2026-11-24 按用户指令作范围限定集成收口，仍保持未覆盖平台的资格开放。",
+  "summary": "Outer opportunistic repair existing policy unchanged; Linux Vec capacity2048 retained after H2832/H2833 scoped real business. H2833 ordered tree rejected on overall CPU/throughput. Windows remains unqualified for capacity change.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -53,7 +53,9 @@
     "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2832-OUTER-POSITIVE-RANGES.md",
     "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2833-SYSTEM-AND-RANGE-REPRESENTATION.md"
+    "docs/devlog/M0/20261213-M0-H2833-SYSTEM-AND-RANGE-REPRESENTATION.md",
+    "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md"
   ],
   "verification": [
     {
@@ -107,7 +109,8 @@
     "H2829 same historical H2813 product GE0 jitter ON/OFF diagnostic only; default ON, sampling and 9% pace/10% line-byte cap unchanged by explicit user instruction. No product outer policy change. Actual arrival vs re-send attribution pending H2830.",
     "H2830 50562 eligible repeats all had earlier observed receiver ingress, 6 GE0 Normal UDP trace arms, no pcap reported drops or app missing. Not proof of authenticated acceptance; no defaults, ratios or quotas modified.",
     "H2831 49397 observed eligible repeats; 47682 SACK gaps >50ms after ingress, not auth proof. H2832 Linux-only candidate 256→2048 disjoint positive range cap; unchanged outer ON, sampling, quota, wire and nomination. Pending native.",
-    "H2833 BTreeMap exact same cap/merge/SACK/abandon candidate pending; separate frozen 256→2048 system cases. Windows original cap256 unchanged."
+    "H2833 BTreeMap exact same cap/merge/SACK/abandon candidate pending; separate frozen 256→2048 system cases. Windows original cap256 unchanged.",
+    "H2833 48 logged business rows, four ZIP audits. Vec2048 retains GE0 Fixed UDP improvement; BTreeMap rejected. H2834 restores Vec and probes TCP staging only, no outer policy change."
   ],
   "promotion": null
 }
