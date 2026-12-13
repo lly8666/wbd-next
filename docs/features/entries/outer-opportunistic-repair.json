@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "outer-opportunistic-repair",
   "name": "外层机会式重传",
-  "summary": "Linux Normal H2832 Vec2048 retained. H2843 aligns remaining Windows Normal and common Game cap2048 on branch; unit/native builds and Linux Game scoped functional results, Windows down performance not accepted. Policy unchanged.",
+  "summary": "H2832 Linux Normal retained; H2847 supports H2843 Windows Normal receive correction at 200M, two exact pairs and one incomplete; Game no broad gain. Outer policy unchanged.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -58,7 +58,9 @@
     "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md",
     "docs/devlog/M0/20261213-M0-H2843-OUTER-PARITY.md",
     "docs/evidence/M0/20261213-H2843-OUTER-PARITY-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2845-OUTER-PARITY-ACCEPTANCE.md"
+    "docs/devlog/M0/20261213-M0-H2845-OUTER-PARITY-ACCEPTANCE.md",
+    "docs/evidence/M0/20261213-H2847-OUTER-LOAD-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2849-INNER-GE0-LONG-SYSTEM.md"
   ],
   "verification": [
     {
@@ -115,7 +117,8 @@
     "H2833 BTreeMap exact same cap/merge/SACK/abandon candidate pending; separate frozen 256→2048 system cases. Windows original cap256 unchanged.",
     "H2833 48 logged business rows, four ZIP audits. Vec2048 retains GE0 Fixed UDP improvement; BTreeMap rejected. H2834 restores Vec and probes TCP staging only, no outer policy change.",
     "H2843 only remaining two ledgers 256→2048; initial allocation256, merge, newest four, 250ms abandonment, ON/sample/pace/byte cap/sequence unchanged. Actual native and Windows GE0 paired business pending; no inner TCP change.",
-    "H2843 actual 13 pairs, 7 valid/6 incomplete; Game modest/mixed, no general perf promotion. Win Normal up unchanged Linux receiver, Win Normal/Fixed down offer unqualified and sender counter absent; Game down RX census unknown; Game up actual netem drops. Next targeted Win Normal down only; no new algorithm/default change."
+    "H2843 actual 13 pairs, 7 valid/6 incomplete; Game modest/mixed, no general perf promotion. Win Normal up unchanged Linux receiver, Win Normal/Fixed down offer unqualified and sender counter absent; Game down RX census unknown; Game up actual netem drops. Next targeted Win Normal down only; no new algorithm/default change.",
+    "H2847 12/13, 51/52 exact. Win Normal down200M repeats -85% across Intel8573C/6973P-C and -84% AMD7763 (one C missing2215). Fixed80/Game low load no broad gain. Egress observation, not authenticated proof. No main merge."
   ],
   "promotion": null
 }
