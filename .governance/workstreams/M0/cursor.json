@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2821,
-  "checkpoint_sha": "bce575872d8f07cfd2fffa9f74df347f873e0043",
+  "sequence": 2822,
+  "checkpoint_sha": "2ff6deabd34637bacdd0d901d382db33bdfaa32c",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2821 short same-product causal veth backlog diagnostic",
-  "why_now": "H2820 actual kernel veth drop counter matches tuple forward-to-wan loss within two packets per exact arm; Fixed separate XDP-to-eth gap, Normal forward-only RTO remains. First Fixed forward RTO 8–11s, so use 90s diagnostics not 300s qualification.",
+  "current_task": "H2822 short same-product guest receive CPU isolation",
+  "why_now": "H2821 24/24 exact, softnet drops exactly veth tx_dropped each arm; Fixed drops on one guest CPU, backlog8192 helps but shifts pressure upstream. Isolate execution capacity rather than enlarge queues again.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six runs at SOURCE bce575872d8f07cfd2fffa9f74df347f873e0043: fixed 49066482922/49066482978/49066482896; normal 49066482901/49066483048/49066482900. Verify 90s actual both arms, same forward jitter, actual guest backlog original/8192 readback and restored, real business hash/EOF/Stop, path counters, veth drops, per-CPU softnet dropped/time_squeeze and kernel version. Diagnose failed fixture first; no duplicate dispatch. Do not treat short absence of RTO as long acceptance. If backlog has no effect examine actual kernel veth receive path/NAPI and alternative topology; independent same-product UDP GE0 and physical path remain pending. No product queue change or promotion.",
+  "next_action": "Accept six runs at SOURCE 2ff6deabd34637bacdd0d901d382db33bdfaa32c: fixed 49070432589/49070432609/49070432566; normal 49070432565/49070432643/49070432587. 90s same forward jitter, equal8192 backlog, app uncapped, Recovery OFF. Verify actual RPS masks and restoration, per-CPU redistribution of processed/dropped/time_squeeze, business hash/EOF/Stop, path counters. Missing RPS support or no actual redistribution invalidates causal interpretation. No duplicate dispatch. If environment remains bottleneck move to alternate topology / independent same-product UDP; residual Normal RTO and ingress refusal separate. Physical path and long300 acceptance pending.",
   "unverified": true,
-  "last_tested_source": "525b92059be8402d82ba43023698c609f5445dcd",
+  "last_tested_source": "bce575872d8f07cfd2fffa9f74df347f873e0043",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261213-H2820-WIN-GE0-PATH-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2821-VETH-BACKLOG-DIAG.md",
-    "docs/evidence/M0/20261213-H2819-WIN-GE0-CENSUS-RESULT.json"
+    "docs/evidence/M0/20261213-H2821-VETH-BACKLOG-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2822-GUEST-RX-CPU-ISOLATION.md",
+    "docs/evidence/M0/20261213-H2820-WIN-GE0-PATH-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2820 18 exact/path-qualified, 2 incomplete, 4 NOT_RUN. Fixed forward four: XDP→eth gap2452939, eth→wan4103020, veth dropped4103022; reverse two 830463/4077198/4077199. Normal forward six gap1/14758/veth14754, RTO22; reverse six gap0/5870/veth5869, RTO0. Confirm kernel discard; don't add veth peer counters or assume upstream gap physical loss. H2819 last runner failed pre-business, log 404. H2821 six short 90s diagnostic groups launched, no product changes, long acceptance stays300. Windows adapter Stop readback missing, ZIP independent replay pending."
+  "partial_summary": "H2821 24/24 exact90s, every softnet dropped equals veth tx_dropped; Fixed 124.89→155.26Mbps, veth13.61→3.15%, RTO71→41, upstream gap5.38→8.40%; Normal227.35→235.99Mbps, veth33444→0, RTO19→10. All backlog values restored. H2822 six short guest RPS same vs split CPU trials in flight, equal8192, no product code/default change. Independent UDP/physical path and ZIP independent replay pending."
 }
