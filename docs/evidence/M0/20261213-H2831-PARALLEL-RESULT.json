@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "6efaf219e7ed5acbbea422c5a42292e36bb7b364",
+  "product": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+  "run": 49093768516,
+  "rows": 40,
+  "exact_tcp300": 32,
+  "accounted_udp": 8,
+  "artifact_verified": false,
+  "ack": {
+    "x86": {
+      "job": 151015958191,
+      "eligible": [
+        12672,
+        12693
+      ],
+      "late_gap": [
+        12242,
+        12272
+      ],
+      "positive": [
+        10,
+        7
+      ]
+    },
+    "arm": {
+      "job": 151015958409,
+      "eligible": [
+        12007,
+        12025
+      ],
+      "late_gap": [
+        11593,
+        11575
+      ],
+      "positive": [
+        10,
+        0
+      ]
+    },
+    "total_eligible": 49397,
+    "late_gap_50ms": 47682,
+    "positive": 27,
+    "netem_capture_and_udp_missing_zero": true,
+    "scope": "wire observation, not auth or owner nomination"
+  },
+  "rack": [
+    {
+      "job": 151015958451,
+      "arch": "x86_64",
+      "direction": "up",
+      "B_mbps": [
+        223.292431,
+        228.974469
+      ],
+      "C_mbps": [
+        250.6004,
+        249.969782
+      ],
+      "B_cpu": [
+        68.543708,
+        67.272698
+      ],
+      "C_cpu": [
+        64.933939,
+        65.314688
+      ],
+      "B_gap": [
+        0.983605,
+        0.979063
+      ],
+      "C_gap": [
+        0.947424,
+        0.958522
+      ]
+    },
+    {
+      "job": 151015958496,
+      "arch": "aarch64",
+      "direction": "down",
+      "B_mbps": [
+        236.763916,
+        244.062172
+      ],
+      "C_mbps": [
+        254.861938,
+        253.967305
+      ],
+      "B_cpu": [
+        72.02841,
+        70.510755
+      ],
+      "C_cpu": [
+        68.467479,
+        69.296068
+      ],
+      "B_gap": [
+        1.294535,
+        1.060354
+      ],
+      "C_gap": [
+        0.853265,
+        0.828734
+      ]
+    }
+  ],
+  "recovery": {
+    "jobs": [
+      151015958325,
+      151015958430,
+      151015958475,
+      151015958385,
+      151015958433,
+      151015958404
+    ],
+    "up": {
+      "off_on_mean_mbps": [
+        264.97,
+        264.25
+      ],
+      "max_gap": [
+        2.570742,
+        1.849147
+      ],
+      "zero_seconds": [
+        19,
+        11
+      ]
+    },
+    "down": {
+      "off_on_mean_mbps": [
+        227.16,
+        231.55
+      ],
+      "max_gap": [
+        4.090963,
+        6.710241
+      ],
+      "zero_seconds": [
+        25,
+        24
+      ]
+    },
+    "actual_extra_generated": 12,
+    "decision": "mixed; default OFF retained, historical long tail benefit not erased"
+  },
+  "governance": {
+    "catalog_job": 151015958210,
+    "conclusion": "failure after 121 tests OK and exit2; card size check passed; remaining cause not established",
+    "maintenance": 49093768471,
+    "conclusion_maintenance": "failure"
+  }
+}

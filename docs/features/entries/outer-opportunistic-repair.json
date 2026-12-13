@@ -49,7 +49,9 @@
     "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2830-OUTER-REORDER-RECOVERY.md",
     "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md"
+    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md",
+    "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2832-OUTER-POSITIVE-RANGES.md"
   ],
   "verification": [
     {
@@ -94,7 +96,8 @@
     "2026-11-24 M0 用户授权范围限定集成收口：最新 Linux 双端原生已验，Windows 最终共享 ReceiptState 源未做原生 CPU ABBA，物理 WAN /完整弱网档位仍独立开放；历史 Windows 签名 native PASS 均绑定较早 SOURCE。",
     "Win v5 MTU: native unit and wire controls pass (48111825378). Fixed/Auto parity tail ACK bound is copy-only; separate Win unit gate.",
     "H2829 same historical H2813 product GE0 jitter ON/OFF diagnostic only; default ON, sampling and 9% pace/10% line-byte cap unchanged by explicit user instruction. No product outer policy change. Actual arrival vs re-send attribution pending H2830.",
-    "H2830 50562 eligible repeats all had earlier observed receiver ingress, 6 GE0 Normal UDP trace arms, no pcap reported drops or app missing. Not proof of authenticated acceptance; no defaults, ratios or quotas modified."
+    "H2830 50562 eligible repeats all had earlier observed receiver ingress, 6 GE0 Normal UDP trace arms, no pcap reported drops or app missing. Not proof of authenticated acceptance; no defaults, ratios or quotas modified.",
+    "H2831 49397 observed eligible repeats; 47682 SACK gaps >50ms after ingress, not auth proof. H2832 Linux-only candidate 256→2048 disjoint positive range cap; unchanged outer ON, sampling, quota, wire and nomination. Pending native."
   ],
   "promotion": null
 }

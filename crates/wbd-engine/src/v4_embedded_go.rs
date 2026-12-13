@@ -6088,7 +6088,7 @@ impl OriginalPresentationAck{
                 last=last.max(self.future[until].1);
                 until+=1;
             }
-            if until==at && self.future.len()>=256{return self.next as u32}
+            if until==at && self.future.len()>=2048{return self.next as u32}
             self.future.splice(at..until,std::iter::once((first,last)));
         }
         while let Some(&(first,end))=self.future.first(){
@@ -6109,7 +6109,7 @@ impl OriginalPresentationAck{
         }
         if now.saturating_sub(self.stalled.unwrap().1)<250_000_000{return false}
         self.next=self.next.max(end);
-        self.future.clear(); // <=256 bounded authentic positive spans
+        self.future.clear(); // bounded authentic positive spans
         self.stalled=None;
         true
     }
@@ -6164,19 +6164,29 @@ mod original_presentation_ack_tests{
     #[test]
     fn h533_stale_gap_abandon_rearms_following_authenticated_opportunity(){
         let mut x=OriginalPresentationAck::new(100);
-        for i in 0..300u64{x.verified(200+i*20,10);}
-        assert_eq!(x.future.len(),256);
+        for i in 0..2100u64{x.verified(200+i*20,10);}
+        assert_eq!(x.future.len(),2048);
         assert!(!x.abandon_stalled(1));
         assert!(!x.abandon_stalled(200_000_000));
         assert!(x.abandon_stalled(250_000_001));
-        assert_eq!(x.next,200+255*20+10);
+        let last=200+2047*20+10;
+        assert_eq!(x.next,last);
         assert!(x.sacks().is_empty());
-        x.verified(7000,10);
+        x.verified(last+100,10);
         assert!(!x.abandon_stalled(250_000_002));
         assert!(x.abandon_stalled(500_000_003));
-        assert_eq!(x.next,7010);
-        x.verified(7010,10);
-        assert_eq!(x.next,7020);
+        assert_eq!(x.next,last+110);
+        x.verified(last+110,10);
+        assert_eq!(x.next,last+120);
+    }
+    #[test]
+    fn h2832_retains_and_merges_600_disjoint_positives(){
+        let mut x=OriginalPresentationAck::new(1000);
+        for i in 0..600u64{x.verified(1010+i*20,10);}
+        assert_eq!(x.future.len(),600);
+        for i in 0..600u64{x.verified(1000+i*20,10);}
+        assert_eq!(x.next,13000);
+        assert!(x.future.is_empty());
     }
     #[test]
     fn h515_real_authenticated_gap_exposes_sack_until_contiguous(){

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2829/H2830 scoped RACK lookup candidate retained: jitter upload +8% both ISA, x86 Normal GE0 download +19.8%, ARM Fixed GE5 down +4.2%, x86 GE5 up unstable. Recovery Probe default OFF; historical GE20 TCP300 tail benefit, long current-source verification pending.",
+  "summary": "H2831 Fixed GE5 TCP300 RACK +10.7% x86 up/+5.8% ARM down, CPU/GiB improves; Recovery long GE20 mixed; default OFF.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -52,7 +52,9 @@
     "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2830-OUTER-REORDER-RECOVERY.md",
     "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md"
+    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md",
+    "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2832-OUTER-POSITIVE-RANGES.md"
   ],
   "verification": [
     {
@@ -96,6 +98,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
       "evidence": "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json"
+    },
+    {
+      "platform": "Linux native dual ISA",
+      "scope": "H2831 8 exact GE5 TCP300 RACK arms and 24 GE20 Recovery arms; scoped RACK retained, Recovery no default promotion.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+      "evidence": "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json"
     }
   ],
   "limitations": [
