@@ -4,24 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2840,
-  "checkpoint_sha": "2346c4b3f4ce135b0528fdb3befaa4d211608f61",
+  "sequence": 2842,
+  "checkpoint_sha": "f76f568780e07fb668864460e75a3aaaa442cd09",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2839 corrected native capacity attribution: actual experiment contract",
-  "why_now": "H2837 8 ZIPs/32 rows audited, 28 measured, 4 incomplete due to actual receiver socket drops; no complete planned pair valid: legacy H2834 staging receipt overwrote local trial, changed size/rate and skipped RPS mask readbacks. Preserve all results; one exact fixture correction, no product change.",
+  "current_task": "H2841 current Windows whole-product qualification",
+  "why_now": "H2839 eight ZIPs/32 rows audited, 28 measured, four socket-drop incomplete; four size/PPS pairs valid and ARM V3 pure RPS valid. Per-record work material, no universal placement promotion. End capacity screen, return to actual product Windows scope. H2827 old diagnostic Windows/Linux bundles unavailable.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept H2839 Action49110798309: same frozen H2836 bundles, corrected explicit capacity_kind and immutable per-arm plan with independent external matrix acceptance. Verify each actual size/rate/PPS, RPS before/after masks and actual softirq distribution, exact business/Stop, per-worker and whole CPU/wire. Preserve failed partials; no further ratio/placement/size scans. Select measured structural work reduction or remaining Windows/whole-product qualification; no default/wire/main changes.",
+  "next_action": "Accept H2841 Action49112378640: fresh Windows exact H2836 build, original signed-driver installer republish, current x86 Linux frozen H2836 bundle, nine current product functional cases DNS/lifecycle/Normal/Fixed/Auto/Game2/4 off/fixed. Verify actual identities, real IP/retired policy, original TCP/UDP/Stop and driver/route receipts. Preserve failures. Then same-host Windows download ACK/TX CPU and useful delivery comparison; no more capacity grid, no physical/main promotion.",
   "unverified": true,
   "last_tested_source": "456b5e1970cd337320a278e0860766412f68450b",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2837-CAPACITY-INVALID-RESULT.json",
-    "docs/evidence/M0/20261213-H2836-SPLIT-RESULT.json"
+    "docs/evidence/M0/20261213-H2839-CAPACITY-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261213-M0-H2839-CAPACITY-FIXTURE-CORRECTION.md",
-    "docs/devlog/M0/20261213-M0-H2837-NATIVE-CAPACITY.md"
+    "docs/devlog/M0/20261213-M0-H2841-CURRENT-WINDOWS.md",
+    "docs/evidence/M0/20261213-H2836-SPLIT-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2837 5 green/3 red; all 8 ZIPs checked, 28 original business measured/4 incomplete; all planned pairs invalid due to fixture variable collision. Unplanned same-offer packet-size differences descriptive only. H2839 correction submitted, same 8 pairs running, no new product code or default. Split OFF, outer ON, Recovery OFF. Historical maintenance fail retained."
+  "partial_summary": "H2839 5 complete pairs/3 incomplete; all 8 ZIPs, 28 measured of 32; actual per-record cost and ARM RPS placement evidence, no product promotion. H2841 exact current Windows build and driver staging queued, nine functional jobs dependent. Split OFF, outer ON, Recovery OFF; main untouched, historical maintenance FAIL retained."
 }
