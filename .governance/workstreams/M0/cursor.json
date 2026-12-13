@@ -4,23 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2836,
-  "checkpoint_sha": "f08729c3946d4b7e779881c1dd179b0f150598c0",
+  "sequence": 2837,
+  "checkpoint_sha": "456b5e1970cd337320a278e0860766412f68450b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2835 system mixed direction coupling; preserve product baseline",
-  "why_now": "H2834 independently audited all 12 business ZIPs/48 rows; standalone service ineffective, ready4/both only partial up and no down solution, not promoted. Recovered TCP supply raises ingress refusal; investigate shared execution and offered work rather than next staging count.",
+  "current_task": "H2836 split producer admission and work-conserving ready service",
+  "why_now": "H2835 all six ZIPs/24 rows audited. Fixed TCP <=0.834Mbps regardless direction; UDP-heavy sender M4 thread 55–58 CPU seconds in 60s offer plus tail; Normal opposite-direction TCP worse with little queue overflow. Same-direction contention insufficient; try one structural contrast, not a ready-count scan.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept H2835 Action49104769449: exact frozen H2834 bundle, six same-host co-direction vs counter-direction 400M UDP+TCP GE5 pairs, two ISA, Fixed and Normal. Read actual TCP/UDP direction, business/Stop, aggregate delivery/CPU, per-endpoint worker/queue/line and runner receipts; discriminate data-sender vs feedback-sender/shared capacity. Choose structural candidate only if evidence warrants, otherwise return to remaining product Windows/weak/mixed and integration scope; no ready-count scan or historical experiment replay.",
+  "next_action": "Accept H2836 Action49106729940: two native builds, eight same-binary baseline vs split admission/ready service pairs, same total 1024 entry capacity, mixed and pure controls across ISA/directions. Read split active/dequeued/staged receipts, TCP steady and tails, UDP delivery, combined and per-worker CPU, wire and Stop. If no material system improvement reject rather than ratio/quantum scan; then prioritize actual TX/RX cost or remaining Windows/whole-product qualification and integration. No default promotion or outer policy change.",
   "unverified": true,
   "last_tested_source": "a693d726c06abfa5b1a1c2ea69b7d1d7e549870f",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2834-STAGING-RESULT.json"
+    "docs/evidence/M0/20261213-H2835-SYSTEM-DIRECTION-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261213-M0-H2835-SYSTEM-DIRECTION-CROSSOVER.md",
-    "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json"
+    "docs/devlog/M0/20261213-M0-H2836-SPLIT-ADMISSION.md",
+    "docs/evidence/M0/20261213-H2834-STAGING-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2834 14/14 jobs, 12 ZIP SHA256/CRC and all 48 original case/raw app/Stop receipts audited. Retain baseline and Vec2048, reject standalone service; ready4/both no promotion. H2835 frozen product, six new jobs queued; fixture unverified. No product/default/wire or main changes, Recovery OFF."
+  "partial_summary": "H2835 6/6 jobs, six ZIP SHA256/CRC and 24 original app/Stop rows checked. Direction contrast rejects simple same-direction contention. H2836 probe candidate splits local/middle queues within old total capacity and alternates generated/ingress work; original baseline retained. New builds and eight pairs pending, Game not qualified. No main/default/wire change; historical maintenance fail retained."
 }
