@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "52ec2c99b580bc1e2cec240004210892d5afea56",
+  "run_id": 49050119578,
+  "run_ids": [
+    49050119578,
+    49050119646,
+    49050119648,
+    49050119659,
+    49050119563,
+    49050119580
+  ],
+  "result": "PASS_SCOPED_TWO_INTERVENTIONS",
+  "artifact_verified": false,
+  "scope": "24/24 real TCP300 arms verified; Recovery OFF; same frozen binaries. API job logs, no independent ZIP replay. Load: uncapped vs QPC app 80 with both path jitter. Direction: uncapped forward-only vs reverse-only jitter. Both 400 ms RTT, zero qdisc drops. Last-observed TCP counters; normalized retransmitted bytes / acknowledged bytes, no physical loss attribution.",
+  "summary": {
+    "load": {
+      "off": {
+        "n": 6,
+        "mbps": 122.130494863,
+        "accepted": 122.48532764,
+        "client_cpu_s_gib": 60.01935145,
+        "combined_cpu_s_gib": 119.44384579,
+        "max_gap_s": 2.33535096,
+        "zero_seconds": 229,
+        "gaps1": 667,
+        "rtos": 263,
+        "retrans": 2731809,
+        "retrans_bytes": 3614095047,
+        "acked": 27525023173,
+        "retrans_bytes_per_acked": 0.1313021618,
+        "host_busy": 0.73328927,
+        "client_cores": 0.8220191,
+        "hot_thread_cores": 0.80805714,
+        "server_cores": 0.82195
+      },
+      "on": {
+        "n": 6,
+        "mbps": 79.9045896,
+        "accepted": 79.65274567,
+        "client_cpu_s_gib": 43.32769067,
+        "combined_cpu_s_gib": 135.71461278,
+        "max_gap_s": 0.773031824,
+        "zero_seconds": 0,
+        "gaps1": 0,
+        "rtos": 0,
+        "retrans": 18195,
+        "retrans_bytes": 24068430,
+        "acked": 17919901036,
+        "retrans_bytes_per_acked": 0.00134311177,
+        "host_busy": 0.71550111,
+        "client_cores": 0.40120492,
+        "hot_thread_cores": 0.38954577,
+        "server_cores": 0.85658889
+      }
+    },
+    "direction": {
+      "forward": {
+        "n": 6,
+        "mbps": 127.28606653,
+        "combined_cpu_s_gib": 105.10225314,
+        "max_gap_s": 2.560493023,
+        "zero_seconds": 208,
+        "gaps1": 607,
+        "rtos": 232,
+        "retrans": 2165149,
+        "retrans_bytes": 2864449531,
+        "acked": 28860826368,
+        "retrans_bytes_per_acked": 0.0992504336,
+        "rtos_per_gib": 8.62834508,
+        "host_busy": 0.72309164
+      },
+      "reverse": {
+        "n": 6,
+        "mbps": 296.52237325,
+        "combined_cpu_s_gib": 52.90130851,
+        "max_gap_s": 2.30422539,
+        "zero_seconds": 27,
+        "gaps1": 132,
+        "rtos": 78,
+        "retrans": 2001808,
+        "retrans_bytes": 2648371054,
+        "acked": 66206917625,
+        "retrans_bytes_per_acked": 0.04000142506,
+        "rtos_per_gib": 1.26414126,
+        "host_busy": 0.78571031
+      }
+    }
+  },
+  "decision": "Load pacing removes RTO at 80, but whole host busy changes little; combined CPU/GiB increases. Forward-only jitter much worse than reverse-only. Forward jitter receiver ACK/source copy ratio ~0.40-0.42 vs 0.059-0.092 reverse-only; actual server L4 full/pending zero in these 12 arms. Not per-packet causal or physical loss proof. Next test existing RACK keep window and native pace ceiling as distinct perturbations, forward-only jitter, app uncapped, no Recovery. No default promotion."
+}

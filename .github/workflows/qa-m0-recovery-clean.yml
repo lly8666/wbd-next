@@ -11,6 +11,9 @@ on:
       discriminate:
         type: string
         default: ''
+      boundary:
+        type: string
+        default: ''
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
@@ -20,6 +23,7 @@ jobs:
     timeout-minutes: 52
     env:
       GH_TOKEN: ${{ github.token }}
+      WBD_M0_WIN_GE0_BOUNDARY: ${{ inputs.boundary }}
       WBD_M0_WIN_GE0_DISCRIMINATE: ${{ inputs.discriminate }}
       WBD_M0_WIN_GE0_CPU_RECEIPT: ${{ inputs.force_up && '1' || '0' }}
       WBD_M0_RETRY_NATIVE_AB: '1'

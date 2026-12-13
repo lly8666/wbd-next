@@ -68,5 +68,31 @@ else:
     q=one(q,'    elif action=="shape-ge0-long":print(json.dumps(shape(sys.argv[2],loss_free=True,keep_jitter=True)))',
         '    elif action=="shape-ge0-long":print(json.dumps(shape(sys.argv[2],loss_free=True,keep_jitter=True)))\n    elif action=="shape-ge0-data":print(json.dumps(shape(sys.argv[2],loss_free=True,jitter_device=VETH)))\n    elif action=="shape-ge0-ack":print(json.dumps(shape(sys.argv[2],loss_free=True,jitter_device="eth0")))')
     ast.parse(q);p.write_bytes(q.encode("utf-8"))
+boundary=os.environ.get("WBD_M0_WIN_GE0_BOUNDARY","")
+if boundary:
+    assert kind=="direction" and boundary in ("rack","pace")
+    rw('shape_action="shape-ge0-data" if arm=="B" else "shape-ge0-ack"',
+       'shape_action="shape-ge0-data"')
+    rw('jitter=(dev==("l4router0" if row["arm"]=="B" else "eth0"))',
+       'jitter=(dev=="l4router0")')
+    anchor='                    env["WBD_M0_MIDDLE_RECOVERY_PROBE"]="0"'
+    if boundary=="rack":
+        rw(anchor,anchor+'\n                    env["WBD_M0_RACK_KEEP_WINDOW"]="1" if arm=="C" else "0"')
+    else:
+        rw(anchor,anchor+'\n                    env["WBD_M0_NATIVE_PACE_MBPS"]="160" if arm=="C" else "500"')
+    anchor='                    safe["transport_last"]={}'
+    rw(anchor,'''                    safe["intervention"]["boundary"]="'''+boundary+'''"
+                    infos=[v for v in llog.splitlines() if "WBD_M0_TCP_INFO " in v and "leg=client-middle " in v]
+                    safe["client_tcp_config"]=None
+                    if infos:
+                        last=infos[-1]
+                        m=head_re.search(r"rack_keep_reo_window=(true|false)",last)
+                        n=head_re.search(r"native_pace_ceiling_bytes_s=(\\d+)",last)
+                        safe["client_tcp_config"]={"rack_keep":m[1] if m else None,"pace_ceiling_Bps":int(n[1]) if n else None}
+                    if safe["verified"]:
+                        applied=safe["client_tcp_config"] or {}
+                        if "'''+boundary+'''"=="rack":assert applied.get("rack_keep")==("true" if arm=="C" else "false"),applied
+                        else:assert applied.get("pace_ceiling_Bps")== (20000000 if arm=="C" else 62500000),applied
+'''+anchor)
 ast.parse(s);w.write_bytes(s.encode("utf-8"))
-print("WBD_H2816_GE0_DISCRIMINATE_FIXTURE",kind)
+print("WBD_H2816_GE0_DISCRIMINATE_FIXTURE",kind,boundary)
