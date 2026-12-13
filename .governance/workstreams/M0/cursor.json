@@ -4,23 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2835,
-  "checkpoint_sha": "a693d726c06abfa5b1a1c2ea69b7d1d7e549870f",
+  "sequence": 2836,
+  "checkpoint_sha": "f08729c3946d4b7e779881c1dd179b0f150598c0",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2834 separate mixed generated-output and service starvation",
-  "why_now": "H2833 cap2048 Vec retained, BTreeMap rejected. Four ARM Fixed GE5 400M mixed arms zero TCP steady; client owner snapshots absent ~60s, tail-only delivery; possible actual staged-ready output starvation and early cap exit service omission.",
+  "current_task": "H2835 system mixed direction coupling; preserve product baseline",
+  "why_now": "H2834 independently audited all 12 business ZIPs/48 rows; standalone service ineffective, ready4/both only partial up and no down solution, not promoted. Recovered TCP supply raises ingress refusal; investigate shared execution and offered work rather than next staging count.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept H2834 49099624714: two ISA builds and twelve same-binary paired jobs; baseline vs ready4, service, both at 400M mixed, direction/ISA/Normal contrasts, 200/300 offer and four pure controls. Read both endpoint mode receipts, combined delivery, TCP window/zero/tail, UDP missing, CPU/GiB. No product option promotion before results. Restore/retain Vec cap2048; outer ratio/default unchanged, Recovery OFF.",
+  "next_action": "Accept H2835 Action49104769449: exact frozen H2834 bundle, six same-host co-direction vs counter-direction 400M UDP+TCP GE5 pairs, two ISA, Fixed and Normal. Read actual TCP/UDP direction, business/Stop, aggregate delivery/CPU, per-endpoint worker/queue/line and runner receipts; discriminate data-sender vs feedback-sender/shared capacity. Choose structural candidate only if evidence warrants, otherwise return to remaining product Windows/weak/mixed and integration scope; no ready-count scan or historical experiment replay.",
   "unverified": true,
-  "last_tested_source": "662611d1479196fb3cafaec938629f6f796d1717",
+  "last_tested_source": "a693d726c06abfa5b1a1c2ea69b7d1d7e549870f",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json"
+    "docs/evidence/M0/20261213-H2834-STAGING-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md",
-    "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json"
+    "docs/devlog/M0/20261213-M0-H2835-SYSTEM-DIRECTION-CROSSOVER.md",
+    "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2833 14 jobs/48 logged rows, four ZIP audits. Vec cap retained, tree rejected; H2834 restores exact prior cap and isolates two staging/service mechanisms, default baseline in probe binary. Governance passed, old maintenance failed. Main untouched."
+  "partial_summary": "H2834 14/14 jobs, 12 ZIP SHA256/CRC and all 48 original case/raw app/Stop receipts audited. Retain baseline and Vec2048, reject standalone service; ready4/both no promotion. H2835 frozen product, six new jobs queued; fixture unverified. No product/default/wire or main changes, Recovery OFF."
 }
