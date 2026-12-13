@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2816,
-  "checkpoint_sha": "52ec2c99b580bc1e2cec240004210892d5afea56",
+  "sequence": 2817,
+  "checkpoint_sha": "9856960a88a8466679de01623baa21d3c40c8824",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2816 Windows GE0 UP two causal interventions: application offer versus directional jitter",
-  "why_now": "H2815 six repeat pairs exact, zero qdisc drops but 885 observed RTO and 9,985,021 retransmitted segments; H2814 native Linux matched jitter had zero observed RTO. Distinguish load-dependent feedback starvation from forward/reverse reordering.",
+  "current_task": "H2817 Windows GE0 forward-only jitter: RACK keep window versus native sender pace ceiling",
+  "why_now": "H2816 two causal interventions: 80 Mbps app pacing eliminated observed RTO; forward-only jitter much worse than reverse-only. Distinguish loss marking vs native burst pressure before new transport changes.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept six runs at SOURCE 52ec2c99b580bc1e2cec240004210892d5afea56: load 49050119578/49050119646/49050119648; direction 49050119659/49050119563/49050119580. Same frozen binaries Recovery OFF, ABBA/BAAB. Verify exact delivery/Stop and actual zero drops, pacing acceptance and direction-specific qdisc readback, normalized RTO/retrans and gaps, host/guest CPU and existing transport counters. Do not repeat dispatch. First repair fixture failure if needed; distinguish measured effect from hypothesized causal location.",
+  "next_action": "Accept six runs at SOURCE 9856960a88a8466679de01623baa21d3c40c8824: rack 49055107023/49055106951/49055107002; pace 49055106940/49055107063/49055107022. Both app uncapped, forward-only jitter, Recovery OFF, same binaries. Read actual client TCP config, exact delivery/Stop and zero qdisc drops, normalized RTO/retrans/gaps and CPU. If fixture fails repair before attribution; no repeat dispatch. No default promotion or production cap.",
   "unverified": true,
-  "last_tested_source": "259782ee6ad2ceab1a7413c89a5fc16231f06b3b",
+  "last_tested_source": "52ec2c99b580bc1e2cec240004210892d5afea56",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261213-H2815-WIN-GE0-UP-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2816-WIN-GE0-DISCRIMINATE.md",
-    "docs/evidence/M0/20261213-H2814-LINUX-RECOVERY-GE0-JITTER-RESULT.json"
+    "docs/evidence/M0/20261213-H2816-WIN-GE0-DISCRIMINATE-RESULT.json",
+    "docs/devlog/M0/20261213-M0-H2817-WIN-GE0-FORWARD-BOUNDARY.md",
+    "docs/evidence/M0/20261213-H2815-WIN-GE0-UP-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2815 24/24 exact; OFF/ON 152.39/151.99 Mbps, RTO438/447, retrans4972596/5012425, no Recovery performance gain. Four logical CPUs, ~0.8 client process core concentrated in one unnamed thread; no H2815 host CPU receipt; no host saturation proof. H2816 three load and three direction groups in progress. No product change, default OFF, no main integration; independent ZIP replay pending."
+  "partial_summary": "H2816 24/24 exact; load 122.13/79.90 Mbps, RTO263/0, retrans/acked 13.13/.134%, host busy .733/.716. Direction forward/reverse 127.29/296.52 Mbps, RTO232/78, L4 full/pending zero. Forward ACK/source-copy ratio ~40-42% vs 6-9%. No per-packet loss attribution. H2817 six runs in progress, existing RACK and pace env settings only; no new product code. Independent ZIP replay pending."
 }
