@@ -557,19 +557,19 @@ impl RecvBuf {
         out
     }
 
-    /// Linux v7.0 expects the first two SACK blocks to be reported
-    /// reliably. A change outside those two may displace an owed report.
-    /// Return whether this is a new block (true) or promotion of an older
-    /// block (false). Inspect only the existing bounded recent marks.
-    pub(crate) fn sack_promotion_flush(&self,left:u32,right:u32)->Option<bool>{
+    /// A promotion outside the first `slots` reportable blocks can
+    /// displace a pending positive report. The caller supplies the actual
+    /// ACK option capacity, or the legacy two-block policy.
+    /// Return new block (true) or older-block promotion (false).
+    pub(crate) fn sack_promotion_flush(&self,left:u32,right:u32,slots:usize)->Option<bool>{
         let mut n=0;
         for e in self.recent.iter().filter_map(|&s|self.range_of(s)){
             if !seq_before(right,e.seq)&&!seq_after(left,e.end()){
-                return (n>=2).then_some(false);
+                return (n>=slots).then_some(false);
             }
             n+=1;
         }
-        (n>=2).then_some(true)
+        (n>=slots).then_some(true)
     }
 
     /// The selected list, without synthesizing additional reports from
