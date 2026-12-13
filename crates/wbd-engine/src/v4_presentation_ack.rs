@@ -36,9 +36,9 @@ impl NativePresentationAck{
         if end<=self.next{return self.ack()}
         if begin<=self.next{self.next=self.next.max(end)}
         else{
-            // Merge adjacent authenticated ranges before enforcing 256
-            // disjoint-hole bound: a 1Gbps train must not saturate on
-            // the 257th packet behind one missing span.
+            // Merge adjacent authenticated ranges before enforcing the
+            // 2048 disjoint-positive-span bound, matching Normal's ledger.
+            // Initial allocation remains 256; a contiguous train is one span.
             let at=self.future.partition_point(|(_,last)|*last<begin);
             let (mut first,mut tail)=(begin,end);
             let mut until=at;
@@ -47,7 +47,7 @@ impl NativePresentationAck{
                 tail=tail.max(self.future[until].1);
                 until+=1;
             }
-            if at==until&&self.future.len()>=256{return self.ack()}
+            if at==until&&self.future.len()>=2048{return self.ack()}
             self.future.splice(at..until,std::iter::once((first,tail)));
         }
         while self.future.first().is_some_and(|(head,_)|*head<=self.next){
@@ -182,6 +182,32 @@ mod tests{
         assert_eq!(a.verified(1000,300),66300);
         assert!(a.future.is_empty());
         assert_eq!(a.verified(1400,100),66300);
+    }
+    #[test]
+    fn h2843_retains_and_merges_600_disjoint_positives(){
+        let mut x=NativePresentationAck::new(1000);
+        for i in 0..600u32{x.verified(1010+i*20,10);}
+        assert_eq!(x.future.len(),600);
+        for i in 0..600u32{x.verified(1000+i*20,10);}
+        assert_eq!(x.ack(),13000);
+        assert!(x.future.is_empty());
+        assert_eq!(x.sacks4(),[None;4]);
+    }
+    #[test]
+    fn h2843_game_capacity_and_existing_abandonment(){
+        let mut x=NativePresentationAck::new(100);
+        for i in 0..2100u32{x.verified(200+i*20,10);}
+        assert_eq!(x.future.len(),2048);
+        assert!(!x.abandon_stalled(1));
+        assert!(!x.abandon_stalled(250_000_000));
+        assert!(x.abandon_stalled(250_000_001));
+        let last=200+2047*20+10;
+        assert_eq!(x.ack(),last);
+        assert!(x.future.is_empty());
+        x.verified(last+100,10);
+        assert!(!x.abandon_stalled(250_000_002));
+        assert!(x.abandon_stalled(500_000_002));
+        assert_eq!(x.ack(),last+110);
     }
     #[test]
     fn h2229_wrap_and_rekey_fenced(){

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "outer-opportunistic-repair",
   "name": "外层机会式重传",
-  "summary": "Outer opportunistic repair existing policy unchanged; Linux Vec capacity2048 retained after H2832/H2833 scoped real business. H2833 ordered tree rejected on overall CPU/throughput. Windows remains unqualified for capacity change.",
+  "summary": "Outer repair policy unchanged; Linux Normal Vec2048 retained H2832/H2833. H2843 aligns Windows Normal/Fixed/Auto and common Game per-lane positive-span cap to2048, candidate unverified.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -55,7 +55,8 @@
     "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2833-SYSTEM-AND-RANGE-REPRESENTATION.md",
     "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md"
+    "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md",
+    "docs/devlog/M0/20261213-M0-H2843-OUTER-PARITY.md"
   ],
   "verification": [
     {
@@ -110,7 +111,8 @@
     "H2830 50562 eligible repeats all had earlier observed receiver ingress, 6 GE0 Normal UDP trace arms, no pcap reported drops or app missing. Not proof of authenticated acceptance; no defaults, ratios or quotas modified.",
     "H2831 49397 observed eligible repeats; 47682 SACK gaps >50ms after ingress, not auth proof. H2832 Linux-only candidate 256→2048 disjoint positive range cap; unchanged outer ON, sampling, quota, wire and nomination. Pending native.",
     "H2833 BTreeMap exact same cap/merge/SACK/abandon candidate pending; separate frozen 256→2048 system cases. Windows original cap256 unchanged.",
-    "H2833 48 logged business rows, four ZIP audits. Vec2048 retains GE0 Fixed UDP improvement; BTreeMap rejected. H2834 restores Vec and probes TCP staging only, no outer policy change."
+    "H2833 48 logged business rows, four ZIP audits. Vec2048 retains GE0 Fixed UDP improvement; BTreeMap rejected. H2834 restores Vec and probes TCP staging only, no outer policy change.",
+    "H2843 only remaining two ledgers 256→2048; initial allocation256, merge, newest four, 250ms abandonment, ON/sample/pace/byte cap/sequence unchanged. Actual native and Windows GE0 paired business pending; no inner TCP change."
   ],
   "promotion": null
 }

@@ -284,7 +284,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          }
          if now.saturating_sub(self.stalled.unwrap().1)<250_000_000{return false}
          self.next=self.next.max(end);
-         self.future.clear(); // <=256 authenticated positive spans, no full-cache scan
+         self.future.clear(); // <=2048 authenticated positive spans, no full-cache scan
          self.stalled=None;
          true
      }
@@ -315,7 +315,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
                  last=last.max(self.future[until].1);
                  until+=1;
              }
-             if until==at && self.future.len()>=256{return self.next as u32}
+             if until==at && self.future.len()>=2048{return self.next as u32}
              self.future.splice(at..until,std::iter::once((first,last)));
          }
          while let Some(&(begin,limit))=self.future.first(){
@@ -343,19 +343,30 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      #[test]
      fn h533_old_gap_abandon_rearms_later_authentic_ack(){
          let mut x=PresentationAck::new(100);
-         for i in 0..300u32{x.verified(200+i*20,10);}
-         assert_eq!(x.future.len(),256);
+         for i in 0..2100u32{x.verified(200+i*20,10);}
+         assert_eq!(x.future.len(),2048);
          assert!(!x.abandon_stalled(1));
          assert!(!x.abandon_stalled(200_000_000));
          assert!(x.abandon_stalled(250_000_001));
-         assert_eq!(x.next,200+255*20+10);
+         let last=200+2047*20+10;
+         assert_eq!(x.next,last);
          assert!(x.future.is_empty());
-         x.verified(7000,10);
+         x.verified((last+100) as u32,10);
          assert!(!x.abandon_stalled(250_000_002));
          assert!(x.abandon_stalled(500_000_003));
-         assert_eq!(x.next,7010);
-         x.verified(7010,10);
-         assert_eq!(x.next,7020);
+         assert_eq!(x.next,last+110);
+         x.verified((last+110) as u32,10);
+         assert_eq!(x.next,last+120);
+     }
+     #[test]
+     fn h2843_retains_and_merges_600_disjoint_positives(){
+         let mut x=PresentationAck::new(1000);
+         for i in 0..600u32{x.verified(1010+i*20,10);}
+         assert_eq!(x.future.len(),600);
+         for i in 0..600u32{x.verified(1000+i*20,10);}
+         assert_eq!(x.next,13000);
+         assert!(x.future.is_empty());
+         assert_eq!(x.sacks().1,0);
      }
      #[test]
      fn h541_sack_prefers_recent_authenticated_future_without_forged_ack(){

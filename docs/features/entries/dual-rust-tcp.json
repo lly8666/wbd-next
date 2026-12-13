@@ -66,7 +66,8 @@
     "docs/evidence/M0/20261213-H2837-CAPACITY-INVALID-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2839-CAPACITY-FIXTURE-CORRECTION.md",
     "docs/evidence/M0/20261213-H2839-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2841-CURRENT-WINDOWS.md"
+    "docs/devlog/M0/20261213-M0-H2841-CURRENT-WINDOWS.md",
+    "docs/devlog/M0/20261213-M0-H2843-OUTER-PARITY.md"
   ],
   "verification": [
     {
@@ -127,7 +128,8 @@
     "H2829 feature-catalog omission recovered by H2830; prior failure remains. Middle Recovery Probe/Head Repair defaults OFF, not outer repair; H2813 historical product lacks new probe.",
     "H2832 Linux receiver capacity repair scoped accepted, six exact business archive audits. H2833 separate original-vs-cap system qualification and Vec-vs-BTree cost comparison; existing RACK retained, Recovery OFF.",
     "H2833 ARM Fixed GE5 mixed 400Mbps UDP starved TCP steady all four arms, exact tail not steady pass. H2834 probe-only ready4 and cap-exit service factorial, baseline unchanged.",
-    "H2836 split default OFF. H2839 corrected four size/PPS pairs show per-record cost; RPS only ARM V3 pure complete, three incomplete; no production RPS or further matrix. H2841 current Windows full functional qualification pending."
+    "H2836 split default OFF. H2839 corrected four size/PPS pairs show per-record cost; RPS only ARM V3 pure complete, three incomplete; no production RPS or further matrix. H2841 current Windows full functional qualification pending.",
+    "H2841 current exact native Windows H2836 build + Linux x86 peer 8/9 functional scenarios pass; Game4 OFF 17 missing UDP echoes of112491, TCP/rotation/Stop pass; failure retained. H2843 outer-only correction pending. Inner GE0 retrans and long TCP interruption must be analyzed jointly; no inner tuning in H2843."
   ],
   "promotion": null
 }
