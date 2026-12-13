@@ -4,23 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2834,
-  "checkpoint_sha": "662611d1479196fb3cafaec938629f6f796d1717",
+  "sequence": 2835,
+  "checkpoint_sha": "a693d726c06abfa5b1a1c2ea69b7d1d7e549870f",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2833 frozen capacity system qualification and exact interval representation",
-  "why_now": "H2832 independently audited actual repair -97.7% x86/-96.3% ARM GE0 400Mbps, CPU gain small; genuine loss mixed. Need separate global scope and exact algorithm cost.",
+  "current_task": "H2834 separate mixed generated-output and service starvation",
+  "why_now": "H2833 cap2048 Vec retained, BTreeMap rejected. Four ARM Fixed GE5 400M mixed arms zero TCP steady; client owner snapshots absent ~60s, tail-only delivery; possible actual staged-ready output starvation and early cap exit service omission.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Accept H2833 49098045269: 6 frozen 256→2048 system pairs, two new ISA builds and 6 Vec→BTree same-cap pairs (3 external perf); verify actual business, outer ON, CPU, gap, stage counters; no tree promotion unless overall. Down client repair counters reverse only. Recovery remains OFF; Windows capacity and qualification open.",
+  "next_action": "Accept H2834 49099624714: two ISA builds and twelve same-binary paired jobs; baseline vs ready4, service, both at 400M mixed, direction/ISA/Normal contrasts, 200/300 offer and four pure controls. Read both endpoint mode receipts, combined delivery, TCP window/zero/tail, UDP missing, CPU/GiB. No product option promotion before results. Restore/retain Vec cap2048; outer ratio/default unchanged, Recovery OFF.",
   "unverified": true,
-  "last_tested_source": "478d933df735457e1c59dc514b9b7134081c9eac",
+  "last_tested_source": "662611d1479196fb3cafaec938629f6f796d1717",
   "evidence_refs": [
-    "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json"
+    "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261213-M0-H2833-SYSTEM-AND-RANGE-REPRESENTATION.md",
-    "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json"
+    "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md",
+    "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2832 10/10, 24 measured and six ZIP SHA/CRC audited; scoped cap2048 retained. H2833 experiments submitted; historical governance source mismatch corrected. No product default or main changes. Main remains 4d1f32f9."
+  "partial_summary": "H2833 14 jobs/48 logged rows, four ZIP audits. Vec cap retained, tree rejected; H2834 restores exact prior cap and isolates two staging/service mechanisms, default baseline in probe binary. Governance passed, old maintenance failed. Main untouched."
 }
