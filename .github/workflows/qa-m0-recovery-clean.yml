@@ -8,6 +8,9 @@ on:
       force_up:
         type: boolean
         default: false
+      discriminate:
+        type: string
+        default: ''
 permissions: {actions: read, contents: read}
 jobs:
   smoke:
@@ -17,6 +20,7 @@ jobs:
     timeout-minutes: 52
     env:
       GH_TOKEN: ${{ github.token }}
+      WBD_M0_WIN_GE0_DISCRIMINATE: ${{ inputs.discriminate }}
       WBD_M0_WIN_GE0_CPU_RECEIPT: ${{ inputs.force_up && '1' || '0' }}
       WBD_M0_RETRY_NATIVE_AB: '1'
       WBD_M0_RETRY_NATIVE_BA: ${{ inputs.matched_replica >= 4 && '1' || '0' }}
@@ -70,6 +74,7 @@ jobs:
           git apply --index tools/m0_native_retry_pair_unlimited.patch
           test "$(git diff --cached --name-only | paste -sd ' ' -)" = 'tools/m0_w2_direct_batch.py tools/m0_winxdp_pressure_tcp.py'
           python tools/m0_recovery_clean_fixture.py
+          if [[ -n "$WBD_M0_WIN_GE0_DISCRIMINATE" ]]; then python tools/m0_win_ge0_discriminate.py; fi
       - name: Fetch immutable products, normalized control and isolated retry libraries
         shell: bash
         run: |

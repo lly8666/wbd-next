@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "259782ee6ad2ceab1a7413c89a5fc16231f06b3b",
+  "run_id": 49000685559,
+  "run_ids": [
+    49000685559,
+    49000685545,
+    49000685523,
+    49000685554,
+    49000685560,
+    49000685642
+  ],
+  "result": "PASS_SCOPED_EXACT_GE0_RTO_REPRODUCED_NO_RECOVERY_GAIN",
+  "artifact_verified": false,
+  "scope": "six Windows/WSL native pairs 24/24 exact; last-observed counters, no independent ZIP replay; host snapshots absent in H2815. Four logical CPUs; hottest unnamed thread accounts for nearly all client CPU; not proof whole host saturation.",
+  "summary": {
+    "off": {
+      "n": 12,
+      "steady_mbps": 152.3853749,
+      "client_cpu_s_per_gib": 49.6751155,
+      "combined_cpu_s_per_gib": 104.1537108,
+      "zero_seconds": 288,
+      "gaps1": 1019,
+      "max_gap_s": 2.4338722,
+      "timeouts": 438,
+      "total_retrans": 4972596,
+      "process_cores": 0.80083665
+    },
+    "on": {
+      "n": 12,
+      "steady_mbps": 151.9868206,
+      "client_cpu_s_per_gib": 50.3421354,
+      "combined_cpu_s_per_gib": 104.9071484,
+      "zero_seconds": 311,
+      "gaps1": 1026,
+      "max_gap_s": 3.5137879,
+      "timeouts": 447,
+      "total_retrans": 5012425,
+      "process_cores": 0.80328285,
+      "armed": 173,
+      "generated": 44
+    }
+  },
+  "decision": "No default promotion. R6 231-284 Mbps with 3-20 RTO per arm, slow groups mostly 100-150 Mbps 34-49 RTO; high CPU/GiB may be consequence of repeated retrans and low goodput. Discriminate load and forward/reverse jitter independently; no claim physical packet loss or named hot owner."
+}
