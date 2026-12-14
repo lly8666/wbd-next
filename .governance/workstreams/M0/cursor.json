@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2910,
-  "checkpoint_sha": "3ff22d5e8081feaf8beb94e1d528f3a16d6fcd5b",
+  "sequence": 2912,
+  "checkpoint_sha": "cdbaa10b6a787473c82323b6ef94dcb667e12249",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Urgency-scaled regional Middle TCP recovery and weak-network continuity",
-  "why_now": "H2907 both native builds and eight ABBA/BAAB jobs success, 32 periods independently audited; Mode5 RTO476→77, gaps mixed, ARM Normal up/down throughput fell. Mode6 advances early repair according to SACK tail, extends nearby actual loss region, preserves Mode5 RTO/budget.",
+  "current_task": "Recovery-aware BBR ProbeBW and weak-network system throughput",
+  "why_now": "H2909 12/12 jobs success 40 exact periods audited, Mode6 RTO93→50 and zeros14→9 vs5, mixed throughput and direct ARM Normal vs4 regression. Low bandwidth model after early Startup exit persists despite recovery; H2911 isolates existing BBR ProbeBW gain/duration during recovery, same Mode6 repair.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2909 exact source 3ff22d5e8081feaf8beb94e1d528f3a16d6fcd5b run49295028070, both native core/build and 10 same-runner crossover jobs (8 Mode5/6 Normal GE5 Fixed GE20 both ISA/directions, 2 Mode4/6 ARM Normal, 40 TCP300 periods). Independently audit exact source bytes/hash/EOF/Stop, extra budget, gaps/zero/goodput/CPU/wire/RTO and BBR model. Inspect actual independent W1 auto run49295027784; do not conflate with H2909. No duplicate dispatch, no Auto testing/default/main/physical promotion.",
+  "next_action": "Settle H2911 exact source cdbaa10b6a787473c82323b6ef94dcb667e12249 run49301896728, both native core/build and 10 same-runner crossover jobs (8 Mode6/7 Normal GE5 Fixed GE20 both ISA/directions, 2 Mode4/7 ARM Normal, 40 TCP300 periods). Independently audit exact source bytes/hash/EOF/Stop, actual budget, gap/zero/goodput/CPU/wire/RTO, model growth first full_bw and per-period median pacing/cwnd/receiver credit. If mixed investigate receive-window and relay supply rather than blindly increasing probe gain; historical H2605/H2584/H2672/H2673 retained. W1 H2909 all jobs skipped. No duplicate dispatch, no Auto testing/default/main/physical promotion.",
   "unverified": true,
-  "last_tested_source": "310115a366bf474dd8f65832a88eefbdff73013a",
+  "last_tested_source": "3ff22d5e8081feaf8beb94e1d528f3a16d6fcd5b",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2907-PROGRESS-RESULT.json"
+    "docs/evidence/M0/20261214-H2909-URGENT-RESULT.json"
   ],
   "context_refs": [
-    "docs/evidence/M0/20261214-H2904-EARLY-REGION-RESULT.json",
-    "docs/devlog/M0/20261214-M0-H2907-PROGRESS-RECOVERY.md",
+    "docs/evidence/M0/20261214-H2907-PROGRESS-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2909-URGENT-RECOVERY.md",
+    "docs/devlog/M0/20261214-M0-H2911-RECOVERY-PROBEBW.md",
     "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
     "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "Mode5 RTO476→77, zero20→19, longest7.710→3.132s; x86 Fixed up7.710→0.980s with stable goodput, ARM Normal down107.181→72.315M, up92.542→76.251. Extra generated4,417,977/first admitted88,220,303,376 bytes (0.005008%), 434 deferred/122 converted, max sampled arm0.0284%; no wire attribution. ARM Normal down BBR pacing model associated with wide per-leg throughput variation, lt_bw zero, no causal claim. Mode6 half-SRTT/quarter-SRTT initial alarm according to SACK tail, 128MSS/15 neighbours only large tail, existing owner-timed later waves and budget. H2909 queued, no new-source PASS yet. W1Q/L4 prior unified implementation retained; main and physical not promoted."
+  "partial_summary": "H2909 Mode6 vs5 x86 Normal up+59.9%, ARM Normal down+29.0%, ARM Normal up−24.6%; direct ARM vs4 up−40.3% down−21.0%. Mode6 extra generated23,261,467/first admitted117,681,553,428=0.01977%, max arm0.09132%, no physical wire claim. ARM low Mode6 direct up45.5M exits Startup sample6 bw18.3Mbps, sample60 59M, 120 83.3M; no sampled lt_bw. H2911 Mode7 same Mode6 recovery with BBR1 ProbeBW up gain1.5 during recovery, valid nonapp delivery up to two model RTT rather than loss-only exit; target/CE after one RTT, drain/policer/model/native caps unchanged. Run49301896728 in_progress, no new-source PASS yet. No main/physical/default promotion."
 }
