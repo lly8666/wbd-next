@@ -4,34 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2894,
-  "checkpoint_sha": "dcd1a9e322a34332bf4b0bbff01107395f1f703f",
+  "sequence": 2898,
+  "checkpoint_sha": "258cc437592968c62365572f79f2b955162be46e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "W1Q/L4 closure and independent continuity-first tail recovery research",
-  "why_now": "H2891 frozen six PASS; candidate builds 2/2, Linux 13/14 and Windows 3/7. H2893 exact paired Game fixture and complete Auto readback, six same-host Recovery tail/wire tradeoff jobs dispatched. User prioritizes network continuity over local retrans/CPU counts.",
+  "current_task": "Finish single Windows W1Q owner and L4 all-mode exact source acceptance; continuity-first Recovery research",
+  "why_now": "H2893 Game8/8, Auto1/1, recovery24/24 exact. H2895 deletes 116 net lines old Windows owner; old test fixture fields caused compile failure, H2897 fixes both. H2896 parallel frozen crossover and trace. User prioritizes delivery continuity with useful overhead.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Read H2893 paired Game run49246977569 and x86 Auto49246977568; independently inspect artifacts and preserve real failures. Retire remaining Win non-XDP separate owner and unify shared owner scheduling only after call-site audit, exact native build and actual same-source final qualification. In parallel settle Recovery tail run49246977543 (Fixed mode1 vs 0 both directions/ISAs; Auto mode2 vs0 both ISAs); compare actual gaps, zero secs, goodput, endpoint/host CPU and observed wire/app, genuine inner due/generated and outer repair counters. H2886 repeated budget no stable benefit. Historical a291a78e→d9dc8c86 reverted larger burst, 6746e32e failed 20ms rearm, 1818e012 10x caps not qualifying; do not blindly repeat. Trace causal head vs outer nomination/actual M4 DATA and ACK attempt, preserve outer ON, single immutable copy, 1/2 sample, 9% pacing/10% quota until justified separately. No main or physical promotion.",
+  "next_action": "Read H2897 exact-source qualification workflow qa-m0-h2897-single-owner.yml and retained H2895 run49252890681; original NPF E0560 fixture failure preserved. Inspect Windows same-source seven modes and native dual ISA14, NPF compile and Stop, real artifacts. Independently settle H2896 run49253471999 32 TCP300 periods and trace49253471921 two Fixed uplink 1/2 jobs, correlate head RTO/M4 DATA and advancing ACK copy, admission and progress. H2893 Fixed down mode1 positive both; x86 up9.455s; Auto down mode2 positive both but H2886 earlier ARM mixed. No blanket default; retain outer ON, current sampling/pace/quota, one immutable repair. Judge gap/zero seconds and goodput before local overhead, compare same host, no SKU selection. No main or physical promotion.",
   "unverified": true,
   "last_tested_source": "7b7f55270402f9257545bbd91f7c681cd877f588",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json",
-    "docs/evidence/M0/20261214-H2882-H2881-WINDOWS-PARTIAL.json"
+    "docs/evidence/M0/20261214-H2893-FUNCTIONAL-AND-TAIL-AUDIT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261214-M0-H2876-UNIFIED-NATIVE-OWNERS.md",
-    "docs/devlog/M0/20261214-M0-H2881-SHARED-FIXTURE-AND-RECOVERY-MATH.md",
-    "docs/devlog/M0/20261214-M0-H2882-WIN-W1Q-WORKER-RECEIPT.md",
-    "docs/devlog/M0/20261214-M0-H2883-L4-RETIREMENT.md",
-    "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md",
-    "docs/devlog/M0/20261214-M0-H2886-RECOVERY-FIXTURE.md",
-    "docs/devlog/M0/20261214-M0-H2888-PARALLEL-ALL-MODE.md",
     "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
     "docs/devlog/M0/20261214-M0-H2893-TAIL-AND-PAIRED-QUALIFICATION.md",
-    "docs/devlog/M0-RECOVERY-HEAD-20261212.md",
-    "docs/devlog/M0-LINUX-RECOVERY-GE0-JITTER-20261213.md",
-    "docs/devlog/network-matrix-work/20261023-P2-TCP1-10x-ceilings-diagnostic-intent.md"
+    "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
+    "docs/devlog/M0/20261214-M0-H2896-RECOVERY-CROSSOVER-WITNESS.md",
+    "docs/devlog/M0/20261214-M0-H2897-STOP-FIXTURE.md",
+    "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2891 2 builds PASS, 13 native continuity PASS; x86 Auto 360382464 exact bytes/EOF, 600/600 UDP, max .101s; two interleaved/truncated client log samples, complete 58/58 expected; server61/61. Four Win Game still FAIL with RX5/5/8/7; Linux UDP generator exits early independently; WSL link flap and actual recovered neighbor; H2893 paired proof stronger same deadline, baseline and candidate 4+4, no pinned Linux MAC. H2886 exact eight ZIP periods audited: Fixed 1/2 max1.958/1.360s but mode2 sent0; ARM Auto 0/2 max2.558/3.774s, sent7, no stable benefit. H2814 down six pairs max9.123→2.141 and zero35→16, +1.8% CPU/GiB, -.6% goodput. H2893 6 parallel TCP300 jobs 24 periods; user priority tail continuity. No product change H2893, no extra runtime option. Governance H2892 PASS; H2893 pending."
+  "partial_summary": "All 15 H2893 ZIPs CRC audited. Game8/8 low-rate post-READY distinct UDP, both Stop, old and candidate Linux, frozen Win; raw_route still nonzero, candidate lower in independently hosted runs. Auto x86 complete config61/61 both, actual L4 drained. Recovery24 exact: Auto2 down x86 4.524→1.924s, ARM4.449→2.499, zeros20→7/22→12, goodput+2.6/+4.1%, CPU/GiB+3.3/+2.8%. Fixed1 down positive, x86 up9.455s same RTO backoff plateau; no default. H2895 removed independent RX; NPF unit E0560 old struct fields, corrected H2897, candidate not yet qualified. H2896 trace opt-in actual covering ACK receipt separate from native DATA. H2894 had 12 context refs, governance BLOCKED; compacted to six and matched evidence source. Earlier failures retained; main untouched."
 }
