@@ -2405,9 +2405,10 @@ fn stage_sources(
      let guard=match active().lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
      let Some(session)=guard.get(&h)else{return UNKNOWN};
      #[cfg(feature="winxdp_native_trial")]
-     let snapshot=session.rotation.as_ref().map_or_else(||session.counters.snapshot(),|r|r.snapshot());
+     let mut snapshot=session.rotation.as_ref().map_or_else(||session.counters.snapshot(),|r|r.snapshot());
      #[cfg(not(feature="winxdp_native_trial"))]
-     let snapshot=session.counters.snapshot();
+     let mut snapshot=session.counters.snapshot();
+     snapshot.workers=if session.rx.is_some(){2}else{1};
      unsafe{out.write(snapshot)};
      OK
  }

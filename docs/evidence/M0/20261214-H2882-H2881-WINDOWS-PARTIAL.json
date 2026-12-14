@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
+  "fixture_sha": "42993100c3c95deb44f5e023f24ebb90919ab05f",
+  "run_id": 49226354662,
+  "result": "PARTIAL_FUNCTIONAL_PASS",
+  "artifact_verified": true,
+  "scope": "Normal/Fixed/Auto independently audited original ZIP hashes and CRC, all actual data/Stop PASS; Game2 and Game4-FEC ZIP readback, remaining two Game failure from exact job logs. All four stopped at OS Apply, not data-plane performance.",
+  "pass": [
+    {
+      "mode": "normal",
+      "artifact": 16723261997,
+      "published": 114,
+      "completed": 114,
+      "pending": 0
+    },
+    {
+      "mode": "fixed",
+      "artifact": 16722877524,
+      "published": 262,
+      "completed": 262,
+      "pending": 0
+    },
+    {
+      "mode": "auto",
+      "artifact": 16721934411,
+      "published": 830,
+      "completed": 830,
+      "pending": 0
+    }
+  ],
+  "fail": [
+    {
+      "mode": "game2",
+      "artifact": 16723406859,
+      "published": 25
+    },
+    {
+      "mode": "game4-fec",
+      "artifact": 16722283657,
+      "published": 67
+    },
+    {
+      "mode": "game2-fec",
+      "artifact": 16723705830
+    },
+    {
+      "mode": "game4",
+      "artifact": 16722547985
+    }
+  ],
+  "cause": "Go nativeGameExpectedWorkersLocked uses retired environment selector, defaults two while Rust reports actual one; startup verification refuses. Normal Rust stats hardcoded workers=2 masked same issue. Fix Go product expectation and Normal actual stats."
+}

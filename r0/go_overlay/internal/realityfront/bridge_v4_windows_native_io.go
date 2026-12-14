@@ -40,7 +40,7 @@ type V4WindowsNativeWorkerStatsV1 struct {
 }
 // The native V2 wrapper changes the operating mode without touching the
 // proven 192-byte V1 device/identity handoff. Exactly one of Fixed or Auto
-// may use the same two Rust workers; Game needs multi-lane attachment.
+// uses the same WinXDP W1Q owner; Game needs multi-lane attachment.
 type V4WindowsNativeIOV2 struct {
     Version,Size uint32
     Mode,Reserved uint32
@@ -119,7 +119,7 @@ func(s *V4WindowsAuthenticatedClientOwner) NativeIOStats(
     runtime.KeepAlive(&state)
     if err!=nil{return state,err}
     if state.Version!=1||state.Size!=uint32(unsafe.Sizeof(state))||
-       state.Workers!=2{return state,errV4WindowsOwner}
+       state.Workers!=1{return state,errV4WindowsOwner}
     return state,nil
 }
 // The active original M1/Rust Auto actor is the sole grade authority.
