@@ -325,3 +325,5 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+
+# H2882c: synchronize exact Go assembly blobs; rerun current source.

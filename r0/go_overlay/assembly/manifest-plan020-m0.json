@@ -1678,7 +1678,7 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_native_io.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_io.go",
-      "result_blob": "96f24e506ea765e9719b252e850a94e4896f18b4"
+      "result_blob": "8849e37f34627c2d070e82ba20c681d952c1a763"
     },
     {
       "kind": "create",
@@ -1702,13 +1702,13 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_game_native_io.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_game_native_io.go",
-      "result_blob": "5ad139153e3aa2bd9bfb3c5caddf3d7c7485ee47"
+      "result_blob": "8acb0b8bc59f2eddd7bd4eebf150aa4c417763b9"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_rust_peer_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_rust_peer_windows.go",
-      "result_blob": "6f357861831cda63ddca2c7aa05c151cc9f70bba"
+      "result_blob": "3bac89645bc47eec77de82ce240732b01a256148"
     },
     {
       "kind": "create",
