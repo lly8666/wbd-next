@@ -1,0 +1,41 @@
+name: M0 H2888 frozen L4 all Game modes lane handoff
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2888-l4-all-game.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  linux-game-handoff:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        scene: [game2-off, game2-fixed6, game4-off, game4-fixed6]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: "h2884-bundle-${{ matrix.arch }}", path: current, run-id: 49228342497, github-token: "${{ github.token }}"}
+      - name: Current native routed L4 Game mixed traffic and real lane replacement
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p product fixed-kernel-result
+          tar -xf current/bundle.tar -C product
+          (cd product && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; assert json.load(open("product/manifest.json"))["source_sha"]=="20f10034f5071d04e51865b21310a7b63b89db21"'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          sudo modprobe xsk || true
+          python3 tools/m0_game_shared_lane_linux_fixture.py "$RUNNER_TEMP/hot.sh" "${{ matrix.scene }}"
+          bash -n "$RUNNER_TEMP/hot.sh"
+          bash "$RUNNER_TEMP/hot.sh" product | tee fixed-kernel-result/h2888-game.log
+          grep -Fq "GAME_NATIVE_EIGHT_TRUE_SINGLE_LANE_HOT_SWAPS_PASS ${{ matrix.scene }}" fixed-kernel-result/h2888-game.log
+          for f in fixed-kernel-result/hot-runtime-*.log; do
+            grep -q 'WBD_M0_ARCH_L4 active=1.*routed=1' "$f"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2888-game-${{ matrix.arch }}-${{ matrix.scene }}", path: fixed-kernel-result/}
