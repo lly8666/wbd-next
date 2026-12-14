@@ -4,16 +4,16 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2892,
-  "checkpoint_sha": "d597b0c896164cdb40ed190ff9b692d6f59caf9d",
+  "sequence": 2894,
+  "checkpoint_sha": "dcd1a9e322a34332bf4b0bbff01107395f1f703f",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2890 shared L4 next-hop resolution and RAW steady worker retirement: native and Windows functional verification",
-  "why_now": "H2888 L4 native all Game 8/8 PASS; observed Windows neighbor disappearance and late recovery. H2890 candidate uses kernel NTF_USE, deletes old RAW worker open/reopen and diagnostics; smoke oracle corrected.",
+  "current_task": "W1Q/L4 closure and independent continuity-first tail recovery research",
+  "why_now": "H2891 frozen six PASS; candidate builds 2/2, Linux 13/14 and Windows 3/7. H2893 exact paired Game fixture and complete Auto readback, six same-host Recovery tail/wire tradeoff jobs dispatched. User prioritizes network continuity over local retrans/CPU counts.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2891 runs49243562520 and49243562444: parallel frozen H2884 six continuity jobs and candidate dual ISA native 14 + Windows seven (frozen H2882c client, candidate Linux server) jobs. Check exact byte/hash/EOF, L4 stops, Game UDP, next-hop state, original owner. Fix actual failures; then retire Windows non-XDP old owner and qualify exact same-source final build. No main merge, Recovery default unchanged.",
+  "next_action": "Read H2893 paired Game run49246977569 and x86 Auto49246977568; independently inspect artifacts and preserve real failures. Retire remaining Win non-XDP separate owner and unify shared owner scheduling only after call-site audit, exact native build and actual same-source final qualification. In parallel settle Recovery tail run49246977543 (Fixed mode1 vs 0 both directions/ISAs; Auto mode2 vs0 both ISAs); compare actual gaps, zero secs, goodput, endpoint/host CPU and observed wire/app, genuine inner due/generated and outer repair counters. H2886 repeated budget no stable benefit. Historical a291a78e→d9dc8c86 reverted larger burst, 6746e32e failed 20ms rearm, 1818e012 10x caps not qualifying; do not blindly repeat. Trace causal head vs outer nomination/actual M4 DATA and ACK attempt, preserve outer ON, single immutable copy, 1/2 sample, 9% pacing/10% quota until justified separately. No main or physical promotion.",
   "unverified": true,
-  "last_tested_source": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
+  "last_tested_source": "7b7f55270402f9257545bbd91f7c681cd877f588",
   "evidence_refs": [
     "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json",
     "docs/evidence/M0/20261214-H2882-H2881-WINDOWS-PARTIAL.json"
@@ -26,8 +26,12 @@
     "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md",
     "docs/devlog/M0/20261214-M0-H2886-RECOVERY-FIXTURE.md",
     "docs/devlog/M0/20261214-M0-H2888-PARALLEL-ALL-MODE.md",
-    "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md"
+    "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
+    "docs/devlog/M0/20261214-M0-H2893-TAIL-AND-PAIRED-QUALIFICATION.md",
+    "docs/devlog/M0-RECOVERY-HEAD-20261212.md",
+    "docs/devlog/M0-LINUX-RECOVERY-GE0-JITTER-20261213.md",
+    "docs/devlog/network-matrix-work/20261023-P2-TCP1-10x-ceilings-diagnostic-intent.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2888 native Game 8/8 PASS; H2888 Windows one of four PASS; 3 frozen Normal/Fixed/Auto ZIP logs confirm both endpoint SACK/PAWS true, feedback0, L4 actual completions. H2890 product candidate removes 152 net lines from steady worker and asks kernel neighbor resolution; NOT qualified yet. H2891 runs parallel frozen and candidate matrices. H2890 feature catalog FAIL (missing feature card update); H2892 sync only. Both native builds and six frozen jobs started."
+  "partial_summary": "H2891 2 builds PASS, 13 native continuity PASS; x86 Auto 360382464 exact bytes/EOF, 600/600 UDP, max .101s; two interleaved/truncated client log samples, complete 58/58 expected; server61/61. Four Win Game still FAIL with RX5/5/8/7; Linux UDP generator exits early independently; WSL link flap and actual recovered neighbor; H2893 paired proof stronger same deadline, baseline and candidate 4+4, no pinned Linux MAC. H2886 exact eight ZIP periods audited: Fixed 1/2 max1.958/1.360s but mode2 sent0; ARM Auto 0/2 max2.558/3.774s, sent7, no stable benefit. H2814 down six pairs max9.123→2.141 and zero35→16, +1.8% CPU/GiB, -.6% goodput. H2893 6 parallel TCP300 jobs 24 periods; user priority tail continuity. No product change H2893, no extra runtime option. Governance H2892 PASS; H2893 pending."
 }
