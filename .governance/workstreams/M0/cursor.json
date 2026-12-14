@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2887,
-  "checkpoint_sha": "963f1be96c689bfc0cf4af4d19770c2abe303cfb",
+  "sequence": 2889,
+  "checkpoint_sha": "109fabe9ae6e29522ab85ce75b53ebc8a3673c33",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "All-mode W1Q/L4 owner retirement; H2886 fixture-only repeated head Recovery requalification",
-  "why_now": "H2883 six native jobs PASS; H2882c Windows Normal/Fixed/Auto PASS but all four Game modes fail actual business after worker-count fix. H2884 builds PASS, eight periods fail prebusiness fq fixture assertion. H2886 explicit fq in fixture only, reuse frozen H2884 dual-ISA bundles.",
+  "current_task": "All-mode W1Q/L4 integration, remaining old owner retirement, reverse-route fault localization",
+  "why_now": "H2888 frozen H2882c Windows/H2876 Linux actual Game route comparison and H2884 dual-ISA four Game handoffs dispatched concurrently. H2886 exact Recovery 8/8 complete; no default change.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Review H2886 run49233190409 exact ABBA/BAAB results before Recovery policy change. Independently read four H2882c Game artifacts and locate first actual duplex UDP delivery failure; fix single W1Q data path, do not revive alternative owners. Then retire remaining unused product paths and reconcile real-mode continuity fixture expectations with actual source. Same-host total app goodput/gaps/CPU/GiB/wire costs; mode2 default OFF; no main merge/physical deployment.",
+  "next_action": "Finish run49236422531 audit; fix actual routed L4 peer/neighbor recovery after WSL eth0 carrier flap using shared product path, not fixture static neighbors or alternate owner. H2888 Game4 pinned passes UDP/TCP/Stop; Game2 pinned receives 11 but fails UDP qualification; observed variants 0. Independently correct obsolete Normal/Fixed/Auto smoke oracle (both endpoint SACK/PAWS defaults, feedback mode0, L4 not EDT), then qualify all seven modes on current product source. Retire remaining legacy non-WinXDP RX worker/RAW product paths and redundant owner scheduling with complete call-site and native build tests; retain historical evidence. No speculative product deletion, main merge or Recovery default change.",
   "unverified": true,
   "last_tested_source": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
   "evidence_refs": [
@@ -24,8 +24,9 @@
     "docs/devlog/M0/20261214-M0-H2882-WIN-W1Q-WORKER-RECEIPT.md",
     "docs/devlog/M0/20261214-M0-H2883-L4-RETIREMENT.md",
     "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md",
-    "docs/devlog/M0/20261214-M0-H2886-RECOVERY-FIXTURE.md"
+    "docs/devlog/M0/20261214-M0-H2886-RECOVERY-FIXTURE.md",
+    "docs/devlog/M0/20261214-M0-H2888-PARALLEL-ALL-MODE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2883 native x86/ARM build and four Game handoff jobs PASS; Windows three modes PASS and four Game failures, Game2 READY then UDP win=8 linux=0. H2884 Recovery experiment INCOMPLETE 8/8 before app, both wan0 noqueue versus fixture fq assertion. H2886 explicit endpoint fq and existing source/hash-locked H2884 bundles, run49233190409 in progress at query. H2884 generic Normal bytes/hash/EOF and UDP 600/600 but stale feedback expectation fails; maintenance/driver fetch failures separate. No product change or performance promotion."
+  "partial_summary": "H2882c all four Game real UDP Windows RX=0, Linux received business, server raw_route rejects. H2888 run49236422526 completed: Game4 observed RX0/raw_route354 FAIL; pinned RX16/raw_route2 UDP/TCP/Stop PASS. Game2 observed RX0/raw_route182 FAIL; pinned RX11/raw_route2 FAIL; separate hosts, not causal performance pair. Four artifacts downloaded CRC verified. WSL eth0 carrier flaps and observed reciprocal neighbor deletion. Linux run49236422531 four of eight jobs PASS at last poll, remainder active. H2886 run49233190409 success, both artifact ZIPs audited all 8 rows exact; mode2 no decisive tail benefit, stays OFF. H2884 Normal/Fixed/Auto true 600/600 UDP and TCP byte/hash/EOF but stale fixture oracle fails. No new product code or product retirement in H2888."
 }
