@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2885,
-  "checkpoint_sha": "20f10034f5071d04e51865b21310a7b63b89db21",
+  "sequence": 2887,
+  "checkpoint_sha": "963f1be96c689bfc0cf4af4d19770c2abe303cfb",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2882/H2883 all-mode W1Q/L4 live owner retirement; H2884 repeated head Recovery qualification",
-  "why_now": "H2876 7/7 native jobs; H2880 mixed Auto same-runner throughput and ARM GE20 18.706s stall; H2881 three modes exact business, four Game cold W1Q worker-contract refusal. H2882 corrected Go/Rust contract and assembly blobs; H2883 deletes live L2/EDT selector and shadow RAW descriptor; H2884 adds opt-in mode2 on existing recovery. Exact builds/traffic pending.",
+  "current_task": "All-mode W1Q/L4 owner retirement; H2886 fixture-only repeated head Recovery requalification",
+  "why_now": "H2883 six native jobs PASS; H2882c Windows Normal/Fixed/Auto PASS but all four Game modes fail actual business after worker-count fix. H2884 builds PASS, eight periods fail prebusiness fq fixture assertion. H2886 explicit fq in fixture only, reuse frozen H2884 dual-ISA bundles.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Read current Windows seven-mode run49227726481, Linux retirement run49228039981, Recovery run49228342497; fix actual compile or semantic regressions, preserve raw evidence; verify full business/hash/EOF/completion/Stop and same-host throughput/gap/CPU/retrans before any promotion. Mode2 off by default. No main merge/physical deployment.",
+  "next_action": "Review H2886 run49233190409 exact ABBA/BAAB results before Recovery policy change. Independently read four H2882c Game artifacts and locate first actual duplex UDP delivery failure; fix single W1Q data path, do not revive alternative owners. Then retire remaining unused product paths and reconcile real-mode continuity fixture expectations with actual source. Same-host total app goodput/gaps/CPU/GiB/wire costs; mode2 default OFF; no main merge/physical deployment.",
   "unverified": true,
   "last_tested_source": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
   "evidence_refs": [
@@ -23,8 +23,9 @@
     "docs/devlog/M0/20261214-M0-H2881-SHARED-FIXTURE-AND-RECOVERY-MATH.md",
     "docs/devlog/M0/20261214-M0-H2882-WIN-W1Q-WORKER-RECEIPT.md",
     "docs/devlog/M0/20261214-M0-H2883-L4-RETIREMENT.md",
-    "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md"
+    "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md",
+    "docs/devlog/M0/20261214-M0-H2886-RECOVERY-FIXTURE.md"
   ],
   "open_requests": [],
-  "partial_summary": "Independent H2876 Game ZIP audit: 18435/18435 UDP, 32 lane replacements. H2881 Normal/Fixed/Auto actual W1Q/L4 complete; Game old expected workers rejected. H2880 ARM tail consistent with 18.346s backed RTO wait + ~RTT. H2882b manifest fail corrected H2882c. H2883 first governance missing block corrected H2884; all new products pending. Historical Recovery mixed, mode2 candidate not promoted."
+  "partial_summary": "H2883 native x86/ARM build and four Game handoff jobs PASS; Windows three modes PASS and four Game failures, Game2 READY then UDP win=8 linux=0. H2884 Recovery experiment INCOMPLETE 8/8 before app, both wan0 noqueue versus fixture fq assertion. H2886 explicit endpoint fq and existing source/hash-locked H2884 bundles, run49233190409 in progress at query. H2884 generic Normal bytes/hash/EOF and UDP 600/600 but stale feedback expectation fails; maintenance/driver fetch failures separate. No product change or performance promotion."
 }
