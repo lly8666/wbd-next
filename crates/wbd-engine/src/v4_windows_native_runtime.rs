@@ -1225,7 +1225,7 @@ fn stage_sources(
              return OK
          }
          let (rx_progress,rx_wait,rx_full)=if let Some(rx)=cooperative_rx.as_mut(){
-             match rx(RxCommand::Drive(true,None),&mut []){
+             match rx(RxCommand::Drive(true),&mut []){
                  Ok(RxStep::Stop)=>return OK,
                  Ok(RxStep::Progress{worked,wait_ms,full})=>(worked,wait_ms,full),
                  Ok(_)=>unreachable!(),Err(e)=>return e,
@@ -1408,7 +1408,7 @@ fn stage_sources(
              // the existing parity service; retain every TX/FEC quota.
              if rx_full{
                  if let Some(rx)=cooperative_rx.as_mut(){
-                     match rx(RxCommand::Drive(true,None),&mut []){
+                     match rx(RxCommand::Drive(true),&mut []){
                          Ok(RxStep::Stop)=>return Ok(true),
                          Ok(RxStep::Progress{worked,..})=>{
                              direct_progress|=worked;
@@ -1775,9 +1775,9 @@ fn stage_sources(
  // The original RX turn is reused in either the two-worker baseline or
  // a single, event-driven executor. The cooperative path never waits inside
  // a receive turn; XDP readiness joins the same native TX wait set.
- enum RxCommand<'a>{Drive(bool,Option<&'a mut NormalTcp>),Arm,Signaled(usize)}
+ enum RxCommand{Drive(bool),Arm,Signaled(usize)}
  enum RxStep{Stop,Progress{worked:bool,wait_ms:u32,full:bool},Armed(usize),Signaled}
- type RxOwner=Box<dyn for<'a> FnMut(RxCommand<'a>,&mut [usize])->Result<RxStep,i32>+Send>;
+ type RxOwner=Box<dyn FnMut(RxCommand,&mut [usize])->Result<RxStep,i32>+Send>;
  fn make_rx_owner(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunTx,mut npf:NativeRx,stop:Arc<WakeEvent>,
      tx_notify:Arc<WakeEvent>,early_notify:Arc<WakeEvent>,
@@ -1804,7 +1804,7 @@ fn stage_sources(
      #[cfg(feature="winxdp_native_trial")]
      let mut armed=0usize;
      Ok(Box::new(move|command,handles|{
-         let (cooperative,mut direct_owner)=match command{
+         let cooperative=match command{
              RxCommand::Arm=>{
                  #[cfg(feature="winxdp_native_trial")]
                  {
@@ -1823,7 +1823,7 @@ fn stage_sources(
                  let _=i;
                  return Ok(RxStep::Signaled)
              },
-             RxCommand::Drive(v,owner)=>(v,owner),
+             RxCommand::Drive(v)=>v,
          };
          let mut ready_work=false;
          if root_counters.stopping.load(Ordering::Acquire){return Ok(RxStep::Stop)}
@@ -1904,7 +1904,7 @@ fn stage_sources(
                  flush_tx_wake(&tx_notify,&counters);
              }
          }
-         if let Err(e)=tcp_rx.publish_to(&tx_notify,direct_owner.as_deref_mut()){return Err(e)}
+         if let Err(e)=tcp_rx.publish(&tx_notify){return Err(e)}
          if early_wakes.finish(){flush_tx_wake(&tx_notify,&counters);}
          // Only a real TCP Wintun allocation refusal needs a bounded
          // 5ms retry. Otherwise preserve the original event-driven,
@@ -2007,7 +2007,7 @@ fn stage_sources(
           }
           #[cfg(feature="winxdp_native_trial")]
           drop(batch); // recycle all driver chunks before taking the next Entry lock
-          if let Err(e)=tcp_rx.publish_to(&tx_notify,direct_owner.as_deref_mut()){return Err(e)}
+          if let Err(e)=tcp_rx.publish(&tx_notify){return Err(e)}
           // Advance only on a genuine authenticated RX ready batch; this
           // cannot create a timer, extra DATA, or an inner delivery ACK.
           if sack_negotiated&&verified_batch&&ack.abandon_stalled(m2_clock().0){
@@ -2314,7 +2314,7 @@ fn stage_sources(
          set_native_thread_name(&NATIVE_RX_WIDE);
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});
          let rc=loop{
-             match rx_owner(RxCommand::Drive(false,None),&mut []){
+             match rx_owner(RxCommand::Drive(false),&mut []){
                  Ok(RxStep::Stop)=>break OK,
                  Ok(RxStep::Progress{..})=>{},
                  Ok(_)=>unreachable!(),Err(rc)=>break rc,
