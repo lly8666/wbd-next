@@ -2600,7 +2600,6 @@ fn stage_sources(
              early:Arc::new(Mutex::new(VecDeque::new())),
              counters:Arc::clone(&counters),
              tx:thread::spawn(||AUTHENTICATED_PEER_DEAD),
-             rx:Some(thread::spawn(||OK)),
              #[cfg(feature="winxdp_native_trial")]
              rotation:None,
          };
@@ -2624,7 +2623,6 @@ fn stage_sources(
              early:Arc::new(Mutex::new(VecDeque::new())),
              counters:Arc::clone(&counters),
              tx:thread::spawn(||INVALID),
-             rx:Some(thread::spawn(||OK)),
              #[cfg(feature="winxdp_native_trial")]
              rotation:None,
          };
