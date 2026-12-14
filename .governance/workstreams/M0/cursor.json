@@ -4,28 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2900,
-  "checkpoint_sha": "0ada014767b6ea41e36e4770f434d7d2b841a28f",
+  "sequence": 2903,
+  "checkpoint_sha": "a20787f096723dac5d34d74f58f1af91d3c89aaf",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Finish single Windows W1Q owner and L4 all-mode exact source acceptance; continuity-first Recovery research",
-  "why_now": "H2893 Game8/8, Auto1/1, recovery24/24 exact. H2895 deletes 116 net lines old Windows owner; old test fixture fields caused compile failure, H2897 fixes both. H2896 parallel frozen crossover and trace. User prioritizes delivery continuity with useful overhead.",
+  "current_task": "Regional Recovery continuity-first crossovers and single-owner final qualification",
+  "why_now": "H2897 exact same-source Windows seven modes 7/7 independently audited, NPF and dual ISA build PASS; Linux13/14 plus ARM Normal exact app/Stop numbers but interleaved log. User explicitly requests regional repair and Normal GE5, FEC GE20. H2901 actual regional mode3 candidate committed.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "H2897 same-source run49253905669: NPF compile/one owner and Stop PASS; WinXDP build and dual ISA Linux builds still in progress. Settle seven Windows real modes there and fourteen Linux modes in H2899 run49254255828 (reuse H2897 exact builds, manifest NameError fixed). H2895 original failures preserved; no repeated builds for fixture. Independently settle H2896 run49253471999 32 TCP300 periods and trace49253471921 two Fixed uplink 1/2 jobs, correlate RTO/M4 DATA and advancing ACK copy, admission and progress. H2893 Fixed down mode1 positive both; x86 up9.455s; Auto down mode2 positive both but H2886 earlier ARM mixed. No blanket default; outer ON/current sampling/pace/quota, one immutable repair. Judge gap/zero seconds and goodput before local overhead, same host, no SKU selection. No main or physical promotion.",
+  "next_action": "Read H2901 run49267889313: both native core tests PASS, build in progress; 16 independent same-runner ABBA/BAAB jobs, 64 TCP300 periods. Normal GE5 only; Fixed/Auto GE20; compare 0/3 all modes/directions/ISAs and 2/3 Fixed up/Auto down. Judge real tail/zero seconds, goodput, CPU/wire, generated vs actual repair attempts. Mode3 32 MSS region, head+up to7 old LOST/aged RETRANS, half base RTO, shared grant, regular RTO unchanged, no default or outer policy change. Settle H2902 run49268303821 frozen H2897 ARM Normal only, exact known interleaved Stop oracle, original H2899 failure retained. H2896 seven jobs complete, 31/32 exact, Normal GE20 incomplete not repeat. No physical or main promotion.",
   "unverified": true,
-  "last_tested_source": "7b7f55270402f9257545bbd91f7c681cd877f588",
+  "last_tested_source": "258cc437592968c62365572f79f2b955162be46e",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2893-FUNCTIONAL-AND-TAIL-AUDIT.json"
+    "docs/evidence/M0/20261214-H2897-OWNER-QUALIFICATION.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
-    "docs/devlog/M0/20261214-M0-H2893-TAIL-AND-PAIRED-QUALIFICATION.md",
     "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
     "docs/devlog/M0/20261214-M0-H2896-RECOVERY-CROSSOVER-WITNESS.md",
-    "docs/devlog/M0/20261214-M0-H2897-STOP-FIXTURE.md",
-    "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md",
-    "docs/devlog/M0/20261214-M0-H2899-LINUX-MANIFEST-FIXTURE.md"
+    "docs/devlog/M0/20261214-M0-H2899-LINUX-MANIFEST-FIXTURE.md",
+    "docs/devlog/M0/20261214-M0-H2901-REGIONAL-RECOVERY.md",
+    "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md",
+    "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md"
   ],
   "open_requests": [],
-  "partial_summary": "All 15 H2893 ZIPs CRC audited. Game8/8 low-rate post-READY distinct UDP, both Stop, old and candidate Linux, frozen Win; raw_route still nonzero, candidate lower in independently hosted runs. Auto x86 complete config61/61 both, actual L4 drained. Recovery24 exact: Auto2 down x86 4.524→1.924s, ARM4.449→2.499, zeros20→7/22→12, goodput+2.6/+4.1%, CPU/GiB+3.3/+2.8%. Fixed1 down positive, x86 up9.455s same RTO backoff plateau; no default. H2895 removed independent RX; NPF unit E0560 old struct fields, corrected H2897, candidate not yet qualified. H2896 trace opt-in actual covering ACK receipt separate from native DATA. H2894 had 12 context refs, governance BLOCKED; compacted to six and matched evidence source. Earlier failures retained; main untouched. H2895 dual ISA builds PASS, Windows both configurations E0560 obsolete fixture, Linux14 pre-business NameError. H2897 NPF compile/unit/Stop PASS. H2899 exact H2897 Linux artifacts rendezvous dispatched. H2898 governance PASS. New WinXDP and continuity results pending."
+  "partial_summary": "H2897 seven Windows artifact CRC/source/one-worker/actual UDP/TCP/owned Stop PASS; both Linux builds and NPF unit PASS. H2899 13 Linux PASS, ARM Normal original incomplete because client L4 Stop count interrupted by Go line; exact 360448000 bytes hash/EOF, UDP600/600, client158523=158523 and server292546=292546 pending0. Targeted frozen requalification H2902. H2896 10 ZIPs CRC audited; 31/32 exact plus 8 trace periods; user prohibits Normal GE20 going forward. H2901 actual mode3 candidate core tests PASS both ISA; native release builds/performance still pending, no default promotion. H2900 governance PASS. H2901 governance PASS. Main unchanged."
 }
