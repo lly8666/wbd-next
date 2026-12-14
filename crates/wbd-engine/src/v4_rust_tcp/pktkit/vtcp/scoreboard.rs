@@ -1213,6 +1213,12 @@ impl Scoreboard {
         Some((seq, len, fin))
     }
 
+    /// O(1) evidence at the earliest unconfirmed DATA. A later SACK
+    /// alone is not enough to infer that an unsent/new head was lost.
+    pub(crate) fn recovery_head_evidence(&self)->bool {
+        self.segs.front().is_some_and(|s| !s.has(SACKED|FIN|NATIVE_PENDING) && s.has(LOST|RETRANS))
+    }
+
     /// Extra repair only in the earliest loss neighbourhood, not the
     /// whole outstanding window. LOST is actual RACK/RTO evidence; a
     /// previous retry still missing after a base RTO is eligible again.

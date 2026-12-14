@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2901 opt-in Middle BBR1 regional Recovery candidate on unified L4/W1Q; H2897 WinXDP seven-mode same-source PASS, Linux13/14 corrected fixture PASS; default recovery unchanged.",
+  "summary": "H2904 early regional Recovery candidate addresses SACK-tail progress with fixed cumulative ACK before RTO. H2901 dual ISA builds and 64/64 exact periods PASS; mode3 mixed, no default.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,7 +20,7 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset OFF; 1 first-RTO single extra; 2 up to 8 head-only at base RTO; 3 experimental 32 MSS neighbourhood / up to 8 old DATA per wave, half base RTO, existing grant and RTO, no new-data cwnd inflation."
+    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset OFF; 1 first-RTO single extra; 2 up to 8 head-only at base RTO; 3 experimental 32 MSS neighbourhood / up to 8 old DATA per wave, half base RTO, existing grant and RTO, no new-data cwnd inflation. 4 experimental mode3 plus one pre-RTO anchored regional alarm per persistent RACK/RETRANS head after new SACK tail (>=32 MSS) with one SRTT delay."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -80,7 +80,8 @@
     "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md",
     "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
     "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md",
-    "docs/devlog/M0/20261214-M0-H2901-REGIONAL-RECOVERY.md"
+    "docs/devlog/M0/20261214-M0-H2901-REGIONAL-RECOVERY.md",
+    "docs/devlog/M0/20261214-M0-H2904-EARLY-REGION.md"
   ],
   "verification": [
     {
@@ -149,7 +150,8 @@
     "H2851 four directional pairs/10 exact raw TCP300; forward jitter dominates throughput cost, SACK preflush millions; H2853 experimental wire-slot/debt scheduling on existing ACK path, no timer or Recovery changes; unverified until B/C actual GE0 and GE20 tails.",
     "H2884 mode 2 exact-byte seeded and same-runner GE20 Auto OFF vs 2, Fixed 1 vs 2 dispatched; not qualified or enabled by default.",
     "H2890 candidate source 7b7f55270402f9257545bbd91f7c681cd877f588, H2891 native dual-ISA and mixed Windows/Linux qualification run49243562444; frozen six continuity controls run49243562520. Unverified candidate; physical and performance qualification pending. Original feature catalog failure run49243442625 retained; H2892 corrects missing card updates.",
-    "H2901 region mode3 not qualified at commit; Normal GE5, Fixed/Auto GE20 paired experiments. No default promotion."
+    "H2901 region mode3 not qualified at commit; Normal GE5, Fixed/Auto GE20 paired experiments. No default promotion.",
+    "H2904 no Auto testing per user; Normal GE5 and Fixed GE20. Mode4 unqualified; source log atomic Stop correction, original ARM fixture failures retained."
   ],
   "promotion": null
 }

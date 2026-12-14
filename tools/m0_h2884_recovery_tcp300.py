@@ -156,9 +156,9 @@ def leg(index,direction,loss,on,variant,carrier):
             counters=recovery(log,role)
             assert (counters is not None)==(bool(on) and role==sender), (role,counters)
             row["native"][role]={"recovery_last_observed":counters,"tcp_last_observed":tcp_last(log,role),"copy_stop":[l for l in log.splitlines() if "WBD_M0_ARCH_L4_STOP " in l],"m4":[l for l in log.splitlines() if "WBD_M0_TCP_M4_CLOCK " in l],"tcp_final":[l for l in log.splitlines() if "WBD_M0_TCP_FLOW_FINAL " in l or "WBD_M0_TCP_FLOW_STOP " in l],"pipeline":[l for l in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l],"edt":[l for l in log.splitlines() if "WBD_M0_TCP_EDT " in l],"sack_merge":[l for l in log.splitlines() if "WBD_M0_SACK_MERGE " in l][-2:],"ingress":[l for l in log.splitlines() if "WBD_M0_TCP_INGRESS " in l or "V4_PUBLIC_SHARED_TUN_STOP " in l][-8:]}
-            region_rows={m[1]:list(map(int,m.groups()[1:])) for m in re.finditer(r"WBD_M0_RECOVERY_REGION leg="+role+r"-middle id=(\d+) waves=(\d+) neighbours=(\d+) bytes=(\d+)",log)}
-            assert bool(region_rows)==(on==3 and role==sender),(role,region_rows)
-            row["native"][role]["region_last_observed"]=dict(zip(("waves","neighbours","bytes"),map(sum,zip(*region_rows.values())))) if region_rows else None
+            region_rows={m[1]:list(map(int,m.groups()[1:])) for m in re.finditer(r"WBD_M0_RECOVERY_REGION leg="+role+r"-middle id=(\d+) waves=(\d+) neighbours=(\d+) bytes=(\d+) early=(\d+)",log)}
+            assert bool(region_rows)==(on in (3,4) and role==sender),(role,region_rows)
+            row["native"][role]["region_last_observed"]=dict(zip(("waves","neighbours","bytes","early"),map(sum,zip(*region_rows.values())))) if region_rows else None
             # Preserve actual outer repair receipts, not inferred copies.
             if os.environ.get("H2896_HEAD_WITNESS")=="1":
                 head_events=[l for l in log.splitlines() if "WBD_H2872_HEAD " in l]
@@ -184,7 +184,7 @@ def leg(index,direction,loss,on,variant,carrier):
 def main():
     global ROOT,GE0_JITTER,JITTER_SIDE
     order=os.environ["RECOVERY_ORDER"];assert order in ("ABBA","BAAB")
-    track=os.environ["H2855_TRACK"];assert track in ("recovery","recovery1","recovery0","region0","region2")
+    track=os.environ["H2855_TRACK"];assert track in ("recovery","recovery1","recovery0","region0","region2","early0","early3")
     path=os.environ["H2855_PATH"];assert path in ("raw","l4")
     ROOT=pathlib.Path("product-C").resolve()
     m=json.loads((ROOT/"manifest.json").read_text());assert m["source_sha"]==os.environ["SOURCE_C"] and m["architecture"]==platform.machine()
@@ -209,7 +209,7 @@ def main():
         for arm in order:
             variant="B" if arm=="A" else "C";GE0_JITTER=True;JITTER_SIDE="forward"
             carrier="l4"
-            on=(3 if track.startswith("region") else 1 if track=="recovery0" else 2) if variant=="C" else (2 if track=="region2" else 1 if track=="recovery1" else 0)
+            on=(4 if track.startswith("early") else 3 if track.startswith("region") else 1 if track=="recovery0" else 2) if variant=="C" else (3 if track=="early3" else 2 if track=="region2" else 1 if track=="recovery1" else 0)
             rows.append(leg(len(rows),direction,loss,on,variant,carrier))
             h.save(h.O/"summary.json",{"sources":manifests,"fixture_source":os.environ["GITHUB_SHA"],"order":order,"track":track,"rows":rows})
         assert all(r["status"]=="MEASURED_EXACT" for r in rows),"one or more incomplete periods"

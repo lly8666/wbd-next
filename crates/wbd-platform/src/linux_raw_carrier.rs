@@ -365,7 +365,10 @@ impl XskTx{
 impl Drop for XskTx{
     fn drop(&mut self){
         self.reap();
-        eprintln!("WBD_M0_ARCH_L4_STOP published={} completed={} full={} kicks={} pending={}",self.published,self.completed,self.full,self.kicks,self.pending());
+        // Go and Rust share the process log fd. Emit the complete short
+        // Stop record in one write, not one formatting write per field.
+        let line=format!("WBD_M0_ARCH_L4_STOP published={} completed={} full={} kicks={} pending={}\n",self.published,self.completed,self.full,self.kicks,self.pending());
+        let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
     }
 }
 // All current native owners in a process share the kernel TX queue, not
