@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2915 opt-in window-pressure head retry cadence (Mode9); H2913 Mode8 actual sparse repair with shorter maximum gap, mixed but broadly retained throughput. No default promotion.",
+  "summary": "H2917 converged Middle BBR1 recovery: Mode9 selected for qualification, Mode1–8 runtime variants retired; H2915 direct Normal GE5 improvement and GE0 parity. Product default remains OFF pending Fixed/Windows/native coverage.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,7 +20,7 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset OFF; 1 first-RTO single extra; 2 up to 8 head-only at base RTO; 3 experimental 32 MSS neighbourhood / up to 8 old DATA per wave, half base RTO, existing grant and RTO, no new-data cwnd inflation. 4 experimental mode3 plus one pre-RTO anchored regional alarm per persistent RACK/RETRANS head after new SACK tail (>=32 MSS) with one SRTT delay. 5 experimental: mode4 plus fresh-SACK-progress-aware RTO decision and <=10% incremental generated repair bytes per admitted first DATA bytes, ordinary TCP repair unchanged. 6 experimental: mode5 plus half-SRTT first repair alarm, quarter-SRTT and 128 MSS/15 neighbouring repairs for SACK tail >=256 MSS; REO timer may arm on fresh SACK; same incremental budget and owner-timed subsequent waves. 7 experimental: Mode6 identical repair plus recovery ProbeBW up gain 1.5, up to two model RTT when actual non-app-limited delivery continues, existing target/ECN exit, normal drain/policer unchanged. 8 experimental: same Mode7 with true RTO Loss sparse wave using existing loss index, up to 15 nearest proven LOST DATA beyond separately resent head inside rwnd and native grant, same incremental budget; no full window scan. 9 experimental: same Mode8, quarter-SRTT subsequent owner-timed head repair when SACK occupies >=75% peer window and >=256 MSS in Recovery; fresh delivery may shorten an existing attempt alarm, no exhausted rearm or RTO change."
+    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset: original TCP (qualification control/current default); 9: single integrated Middle BBR1 policy (progress-aware RTO, urgent regional and sparse actual Loss repair, window-pressure owner cadence, recovery ProbeBW, incremental <=10%). Historical 1–8 retired at H2917; use exact historical binaries for reproduction."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -90,7 +90,9 @@
     "docs/devlog/M0/20261214-M0-H2913-SPARSE-RECOVERY.md",
     "docs/evidence/M0/20261214-H2911-PROBEBW-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2915-WINDOW-PRESSURE.md",
-    "docs/evidence/M0/20261214-H2913-SPARSE-RESULT.json"
+    "docs/evidence/M0/20261214-H2913-SPARSE-RESULT.json",
+    "docs/devlog/M0/20261214-M0-H2917-CONVERGED-RECOVERY.md",
+    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json"
   ],
   "verification": [
     {

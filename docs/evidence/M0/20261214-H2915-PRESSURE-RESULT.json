@@ -1,0 +1,603 @@
+{
+  "schema_version": 1,
+  "source_sha": "15420c075c2d0c2039792d281f188df5e575fa2b",
+  "run_id": 49317737003,
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "scope": "16/16 jobs, both native builds, 14 original ZIP CRC and locally computed SHA256, 56 exact source summary/period, bidirectional bytes/hash/EOF/errors, L4 Stop published=completed pending/full zero where observed; raw progress/sparse/pressure last per flow independently matched and extra<=first/10. No physical/default qualification.",
+  "columns": [
+    "recovery",
+    "mean_steady_mbps",
+    "max_steady_gap_s",
+    "sum_zero_receive_seconds",
+    "sum_last_observed_rto",
+    "mean_endpoint_cpu_s_per_gib",
+    "mean_netem_bytes_per_app_byte",
+    "first_admitted",
+    "extra_generated",
+    "pressure_waves",
+    "sparse_segments"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16774800849,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "up",
+      "track": "pressure8",
+      "order": "BAAB",
+      "sha_mib_s": 1974.749,
+      "local_zip_sha256": "16e52d4a540ac7501eae73e049ac1611e0a7d6a42da3f75023acf329527ac120",
+      "values": [
+        [
+          8,
+          233.766,
+          1.256461,
+          0,
+          5,
+          61.89,
+          2.03909,
+          17286168578,
+          1967301,
+          0,
+          30
+        ],
+        [
+          9,
+          226.926,
+          0.965446,
+          0,
+          3,
+          65.184,
+          2.03856,
+          16891117570,
+          2009637,
+          40,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16774596773,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "down",
+      "track": "pressure8",
+      "order": "BAAB",
+      "sha_mib_s": 2041.381,
+      "local_zip_sha256": "c1c5411fc3435e36a9b10cceaa443e0514a9157edf21c901d8da411747fb3b7a",
+      "values": [
+        [
+          8,
+          234.176,
+          0.959901,
+          0,
+          1,
+          65.166,
+          2.03981,
+          17202348034,
+          1570876,
+          0,
+          15
+        ],
+        [
+          9,
+          246.207,
+          1.239486,
+          0,
+          1,
+          64.486,
+          2.03516,
+          18208587778,
+          1626347,
+          96,
+          12
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16774471841,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "track": "pressure0",
+      "order": "BAAB",
+      "sha_mib_s": 1945.829,
+      "local_zip_sha256": "d3fa590b99dd30bd811086cbc81c621d9bdf2b7535b983750526c57d18df2c77",
+      "values": [
+        [
+          0,
+          93.184,
+          1.68362,
+          8,
+          45,
+          33.803,
+          1.21691,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          9,
+          160.476,
+          1.416169,
+          1,
+          3,
+          34.375,
+          1.20129,
+          11771314178,
+          3684772,
+          1268,
+          75
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16774072673,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "track": "pressure8",
+      "order": "ABBA",
+      "sha_mib_s": 1713.345,
+      "local_zip_sha256": "747841f562e44a10bb2171ce1a24eb47c589dd4f8618c6f1425e7df6ba77e6ff",
+      "values": [
+        [
+          8,
+          150.651,
+          1.272128,
+          1,
+          7,
+          64.653,
+          1.20534,
+          11122900994,
+          2564366,
+          0,
+          105
+        ],
+        [
+          9,
+          136.659,
+          1.271537,
+          3,
+          6,
+          65.828,
+          1.2061,
+          10181869570,
+          3353196,
+          799,
+          150
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16774002151,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "track": "pressure8",
+      "order": "ABBA",
+      "sha_mib_s": 2048.302,
+      "local_zip_sha256": "c1e274f42e18da2171a3bbd5258e00d808c954f2538c8dcb260d1bb9bda73a01",
+      "values": [
+        [
+          8,
+          215.014,
+          0.971406,
+          0,
+          2,
+          73.74,
+          2.0471,
+          15966076930,
+          1823094,
+          0,
+          31
+        ],
+        [
+          9,
+          214.211,
+          0.936995,
+          0,
+          2,
+          73.584,
+          2.04701,
+          15901720578,
+          1964655,
+          2,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16773962294,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "track": "pressure8",
+      "order": "BAAB",
+      "sha_mib_s": 2044.444,
+      "local_zip_sha256": "097795cc08381bcd89bd57b03ad3a021a0b527640ea3e8d548c94b8043946599",
+      "values": [
+        [
+          8,
+          140.147,
+          1.705796,
+          1,
+          6,
+          67.336,
+          1.205,
+          10240458754,
+          2632553,
+          0,
+          113
+        ],
+        [
+          9,
+          148.259,
+          1.209068,
+          2,
+          8,
+          65.476,
+          1.20379,
+          10912792578,
+          3508288,
+          993,
+          152
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16773867623,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "track": "pressure8",
+      "order": "ABBA",
+      "sha_mib_s": 1945.393,
+      "local_zip_sha256": "5ca78e4de57d086701c23e6235aca902cae85f5d0439262389af548447ebce3b",
+      "values": [
+        [
+          8,
+          143.289,
+          1.121361,
+          1,
+          7,
+          34.089,
+          1.20327,
+          10529931266,
+          2639238,
+          0,
+          147
+        ],
+        [
+          9,
+          124.041,
+          1.120261,
+          0,
+          5,
+          33.935,
+          1.20814,
+          9134145538,
+          3564442,
+          1084,
+          81
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16773522472,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "track": "pressureclean",
+      "order": "BAAB",
+      "sha_mib_s": 2051.003,
+      "local_zip_sha256": "0cd458459f45c2d760717b5749cfa595f86cc717939792412cffb5c906771e17",
+      "values": [
+        [
+          0,
+          396.007,
+          0.467872,
+          0,
+          0,
+          42.726,
+          1.1451,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          9,
+          395.215,
+          0.463281,
+          0,
+          0,
+          43.08,
+          1.14508,
+          29343285250,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16773452223,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "down",
+      "track": "pressure8",
+      "order": "BAAB",
+      "sha_mib_s": 1709.978,
+      "local_zip_sha256": "d32d07e4af946b1a256275f2e262dda5044ed1fd53490738bfe016a1d2c29a41",
+      "values": [
+        [
+          8,
+          158.776,
+          1.376066,
+          2,
+          5,
+          55.859,
+          1.20183,
+          11751587842,
+          2434677,
+          0,
+          91
+        ],
+        [
+          9,
+          160.15,
+          1.506915,
+          2,
+          7,
+          55.621,
+          1.20294,
+          11802771458,
+          3608563,
+          1134,
+          165
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16773162629,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "down",
+      "track": "pressure0",
+      "order": "ABBA",
+      "sha_mib_s": 1791.006,
+      "local_zip_sha256": "0a0a0cdf8fd36f2506c40adc6f894f9ae2f72a286d0c802b74f128133920a89d",
+      "values": [
+        [
+          0,
+          102.233,
+          2.201944,
+          13,
+          46,
+          46.178,
+          1.21344,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          9,
+          142.74,
+          1.112366,
+          1,
+          7,
+          48.765,
+          1.202,
+          10450108418,
+          3551072,
+          1129,
+          150
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16772947536,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "track": "pressure0",
+      "order": "BAAB",
+      "sha_mib_s": 2013.991,
+      "local_zip_sha256": "aa2770523956eb6409ffd73bd44a5c81f2c79105ad79803d6000405a93a3ab94",
+      "values": [
+        [
+          0,
+          103.461,
+          13.468977,
+          66,
+          51,
+          48.818,
+          1.20955,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          9,
+          146.698,
+          1.546383,
+          0,
+          7,
+          48.933,
+          1.20357,
+          10855251970,
+          3707501,
+          1078,
+          180
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16772897674,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "track": "pressureclean",
+      "order": "ABBA",
+      "sha_mib_s": 1877.716,
+      "local_zip_sha256": "2e7a3e3e91d032bc21dfa3901981b759f84d591e30ad30554a330b4cad7f3f48",
+      "values": [
+        [
+          0,
+          334.818,
+          0.466913,
+          0,
+          0,
+          43.847,
+          1.15039,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          9,
+          336.314,
+          0.471541,
+          0,
+          0,
+          44.469,
+          1.14862,
+          24923727745,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16772682533,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "track": "pressure0",
+      "order": "ABBA",
+      "sha_mib_s": 1944.886,
+      "local_zip_sha256": "03dcf7c249b493356aea6f31270b41a4a1c923f67bd142b94bc0e9044ef704b6",
+      "values": [
+        [
+          0,
+          85.597,
+          2.877645,
+          21,
+          42,
+          37.129,
+          1.21687,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          9,
+          145.07,
+          1.783492,
+          0,
+          6,
+          38.474,
+          1.20468,
+          10678632450,
+          3620596,
+          1028,
+          150
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16772402629,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "down",
+      "track": "pressure8",
+      "order": "ABBA",
+      "sha_mib_s": 1511.925,
+      "local_zip_sha256": "369ba9c3874747f1c98b3f694b0328e7282d732463065549e476d165db02a4d4",
+      "values": [
+        [
+          8,
+          173.396,
+          1.526034,
+          0,
+          8,
+          91.361,
+          2.04202,
+          12827426818,
+          1759875,
+          0,
+          75
+        ],
+        [
+          9,
+          173.271,
+          1.46374,
+          1,
+          3,
+          91.283,
+          2.0416,
+          12805799938,
+          1685502,
+          5,
+          60
+        ]
+      ]
+    }
+  ],
+  "totals": {
+    "mode8_vs9": {
+      "rto": [
+        41,
+        35
+      ],
+      "zero": [
+        5,
+        8
+      ],
+      "max_gap": [
+        1.705796,
+        1.506915
+      ]
+    },
+    "off_vs9_GE5": {
+      "rto": [
+        184,
+        23
+      ],
+      "zero": [
+        108,
+        2
+      ],
+      "max_gap": [
+        13.468977,
+        1.783492
+      ]
+    },
+    "mode9": {
+      "first": 203861125019,
+      "extra": 35884571,
+      "pressure": [
+        3028,
+        8656,
+        11568614
+      ],
+      "sparse": [
+        94,
+        1175,
+        1569967
+      ],
+      "max_period_extra_pct": 0.05724118789858728
+    }
+  },
+  "limitations": [
+    "Per-arm raw receipts in artifact; no physical wire proof. Only within-runner contrasts are causal candidates; stochastic netem runs not identical draws. Mode9 vs8 mixed: ARM Normal down -13.4%, x86 Normal up -9.3%, zeros5→8. Direct OFF Normal positive, no direct Fixed OFF control yet, Windows not qualified."
+  ]
+}
