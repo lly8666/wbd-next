@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2856,
-  "checkpoint_sha": "66f525fefb2ecbb60b863164c878df1d158e8118",
+  "sequence": 2858,
+  "checkpoint_sha": "ef53455d3a5a6b628bd858c023143fd6f273c05e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2855 current GE0 carrier and long Recovery",
-  "why_now": "H2853 16 exact native long arms: CPU/GiB improves in all four; GE0 forward jitter still leaves substantial system work; GE20 ARM up gap worsens. H2853 fixture forced L4/EDT0, not RAW/train8. Recovery previous long-tail benefit mixed on later sources.",
+  "current_task": "H2857 current Windows dual vs W1/W1Q and core placement",
+  "why_now": "H2855 24 exact, two GE0 L4 carrier gains, mixed Recovery GE20 tail, no >=5s gap. Historical W1/W1Q mixed; user wants joint test and TX/RX CPU isolation. Current H2853 frozen Win/L4 peer not yet qualified for these owner comparisons.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Inspect H2855 workflow run 49181876632: 2 GE0 RAW/train8 vs L4/EDT0 same frozen H2853 binary plus 4 GE20 Recovery OFF/ON sender-only on both carriers, x86 down/ARM up. Verify actual carrier/EDT, qdisc, exact bytes/hash/Stop, CPU/GiB, per-arm calibration, 5/10s gap/zero seconds/retrans/RTO and Recovery activation; no duplicate dispatch. H2853 scoped only; generic lane PAWS/Windows driver failures retained. Windows B/C pending; no main merge or default promotion.",
+  "next_action": "Inspect H2857 run 49185188225: six Windows same-host ABBA/BAAB GE0 forward jitter TCP300 with L4 Linux H2853, dual vs W1/W1Q and dual pinned separate reported core masks. Check actual source/hash, owner TIDs, extra RX, affinity, qdisc, app/Stop, CPU and gap; fix any prebusiness fixture failure, not a product regression. Recovery OFF remains. Then GE20/mixed qualification for supported joint candidates and H2853 Windows source B/C. No duplicate dispatch or main merge/default promotion.",
   "unverified": true,
   "last_tested_source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2853-SACK-WIRE-DEBT-RESULT.json"
+    "docs/evidence/M0/20261214-H2855-SYSTEM-TAIL-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261214-M0-H2855-GE0-AND-LONG-TAIL.md",
-    "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json",
-    "docs/evidence/M0/20261213-H2827-SYSTEM-PARALLEL-RESULT.json",
-    "docs/evidence/M0/20261213-H2836-SPLIT-RESULT.json"
+    "docs/devlog/M0/20261214-M0-H2857-WIN-OWNER-PLACEMENT.md",
+    "docs/evidence/M0/20261213-H2826-WIN-FEEDBACK-SERVICE-RESULT.json",
+    "docs/evidence/M0/20261213-H2823-SERVER-OWNER-CPU-RESULT.json",
+    "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2853 log-derived 16 exact, 4 pairs, all CPU/GiB down, throughput up; no independent ZIP audit. H2855 fixture commit pushed; no new product code, reuses H2853 frozen bundles. RACK and outer range changes already in source; Recovery test ON, defaults OFF, Head Repair and split OFF, no parameter sweep."
+  "partial_summary": "H2855 accepted 24 exact log-derived, L4 positive scoped, Recovery mixed, independent ZIP audit pending. H2857 fixture pushed; current frozen binaries, no production changes. Windows past separate-core evidence not located; new test of real native worker placement."
 }
