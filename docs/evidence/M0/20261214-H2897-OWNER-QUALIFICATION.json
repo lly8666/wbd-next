@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "source_sha": "258cc437592968c62365572f79f2b955162be46e",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "scope": "H2897 Windows seven functional source exact; H2899 Linux13/14 Actions status, ARM Normal original INCOMPLETE with independently audited exact bytes and interrupted Stop record. No physical or main promotion.",
+  "runs": {
+    "windows": 49253905669,
+    "linux": 49254255828
+  },
+  "windows": [
+    {
+      "mode": "normal",
+      "artifact_id": 16735856729,
+      "result": "PASS",
+      "source_equal": true,
+      "workers": 1,
+      "udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED"
+    },
+    {
+      "mode": "fixed",
+      "artifact_id": 16735816703,
+      "result": "PASS",
+      "source_equal": true,
+      "workers": 1,
+      "udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED"
+    },
+    {
+      "mode": "auto",
+      "artifact_id": 16735647283,
+      "result": "PASS",
+      "source_equal": true,
+      "workers": 1,
+      "udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED"
+    },
+    {
+      "mode": "game2",
+      "artifact_id": 16735701240,
+      "result": "PASS",
+      "source_equal": true,
+      "workers": 1,
+      "udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED"
+    },
+    {
+      "mode": "game4",
+      "artifact_id": 16735747981,
+      "result": "PASS",
+      "source_equal": true,
+      "workers": 1,
+      "udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED"
+    },
+    {
+      "mode": "game2-fec",
+      "artifact_id": 16736450028,
+      "result": "PASS",
+      "source_equal": true,
+      "workers": 1,
+      "udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED"
+    },
+    {
+      "mode": "game4-fec",
+      "artifact_id": 16735249290,
+      "result": "PASS",
+      "source_equal": true,
+      "workers": 1,
+      "udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED"
+    }
+  ],
+  "linux": {
+    "actions_pass": 13,
+    "actions_fail": 1,
+    "arm_normal": {
+      "artifact_id": 16735970292,
+      "status": "INCOMPLETE",
+      "sent": 360448000,
+      "received": 360448000,
+      "sha256": "54855410df8cc85a77e80e177014acc958222bb8686ec58817080b12c82fb9b9",
+      "eof": true,
+      "udp_sent": 600,
+      "udp_received": 600,
+      "old_exact_stops": 3,
+      "client_stop_raw": "WBD_M0_ARCH_L4_STOP published=2026/12/14 09:32:06 V4_PUBLIC_NATIVE_STOP_DRAINED role=client\n158523 completed=158523 full=0 kicks=37692 pending=0",
+      "server_stop_raw": "WBD_M0_ARCH_L4_STOP published=292546 completed=292546 full=0 kicks=33685 pending=0"
+    }
+  }
+}

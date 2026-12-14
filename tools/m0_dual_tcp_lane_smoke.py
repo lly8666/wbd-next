@@ -224,7 +224,13 @@ def mode_smoke(mode):
             if role=="server":assert clocks.get("copied",0)>0,clocks
             row.setdefault("native_m4_clock",{})[role]=clocks
             assert any("WBD_M0_ARCH_L4 active=1" in x and "routed=1" in x for x in log.splitlines()),role
-            l4_stops=re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=\d+ kicks=\d+ pending=(\d+)",log)
+            # H2899 exact observed Go Stop line interrupted the Rust
+            # format write between published= and its number. Remove only
+            # that complete known insertion; all numeric fields still
+            # have to be present and every observed Stop must parse.
+            stop_log=re.sub(r"(WBD_M0_ARCH_L4_STOP published=)\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} V4_PUBLIC_NATIVE_STOP_DRAINED role="+role+r"\r?\n(?=\d+ completed=)",r"\1",log)
+            l4_stops=re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=\d+ kicks=\d+ pending=(\d+)",stop_log)
+            assert len(l4_stops)==log.count("WBD_M0_ARCH_L4_STOP "),(role,l4_stops)
             assert l4_stops and all(int(p)>0 and p==c and pending=="0" for p,c,pending in l4_stops),(role,l4_stops)
             row.setdefault("l4_stop",{})[role]=l4_stops
             if not game and role=="client":assert "WBD_M0_LOCAL_READY_GROUP " in log
