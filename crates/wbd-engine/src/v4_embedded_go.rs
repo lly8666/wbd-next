@@ -8483,10 +8483,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tun_fd=tun.readiness_fd();
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
     let edt_request=std::env::var("WBD_M0_NATIVE_EDT").ok();
-    // Normal/Fixed selected COPY. Explicit historical EDT modes keep RAW;
+    // All dual Rust TCP modes select COPY. Explicit historical EDT modes keep RAW;
     // the old MAC switch selects L4 for frozen fixture compatibility only.
     let use_l4=dual_tcp&&std::env::var_os("WBD_M0_ARCH_RING_NEXT_HOP").is_none()
-        &&((!e.auto_low_rate_mode&&edt_request.is_none())
+        &&(edt_request.is_none()
             ||std::env::var_os("WBD_M0_ARCH_XSK_NEXT_HOP").is_some());
     if e.raw_tx.is_none(){
         let source=Ipv4Addr::from(if e.server_side{e.flow.server_ip}else{e.flow.client_ip});

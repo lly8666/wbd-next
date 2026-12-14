@@ -56,5 +56,7 @@
     "No >=5s or >=10s gaps in these periods; historical 18.17s L4/9.33s RAW not invalidated.",
     "RX watch sampled; ACK-only M4 not observed; absence of trace not proof of absence on wire.",
     "No inference of performance delta or recovery fix."
-  ]
+  ],
+  "schema_version": 1,
+  "owner": "M0"
 }

@@ -28,7 +28,7 @@ use crate::v4_presentation_ack::{NativePresentationAck,presentation_game_ack_due
 use crate::memory::{Arena,FrozenRecord};
 use wbd_types::{MonoNs,RecordPn,SeqOffset,LaneKey,TunnelKey,LogicalPacketId};
 use wbd_types::buffer_contract::{FrozenMetadata,UniqueSealable,FrozenRecordHandle};
-use wbd_platform::linux_raw_carrier::{GameCopyTx,ScopedRawIpv4Tx,ScopedRawIpv4Rx};
+use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Tx,ScopedRawIpv4Rx};
 use wbd_platform::linux_batch::KernelSendSignal;
 use wbd_platform::linux_tun_sink::ScopedTunSink;
 use wbd_platform::ipv4_tcp::{Ipv4Tuple,PacketPersona,Presentation,SackRange32};
@@ -49,6 +49,7 @@ struct TxLane{
 // One command to the EXISTING Game4 TX worker, never a second scheduler.
 struct TxLaneSwitch{
     slot:usize,flow:GoFlow,seq:u64,rx_seq:u32,prepared:OriginalGameLaneRekey,
+    raw:Arc<ScopedRawIpv4Tx>,
     ready:SyncSender<Result<GameLaneOpener,()>>,
 }
 struct RxLaneSwitch{
@@ -103,7 +104,6 @@ pub(crate) struct GameKernelOwner{
     stop:Arc<AtomicBool>,threads:Vec<JoinHandle<()>>,
     tun:Arc<ScopedTunSink>,
     tx:Vec<Arc<ScopedRawIpv4Tx>>,rx:Vec<Arc<ScopedRawIpv4Rx>>,
-    game_copy:Option<Arc<GameCopyTx>>,
     copied:Arc<AtomicU64>,delivered:Arc<AtomicU64>,rejected:Arc<AtomicU64>,
     padded_copied_records:Arc<AtomicU64>,padded_copied_bytes:Arc<AtomicU64>,
     raw_received:Arc<AtomicU64>,rx_reject:Arc<RxRejectReasons>,
@@ -193,24 +193,6 @@ impl GameKernelOwner{
         if !matches!(n,2|4)||seqs.len()!=n||rx_seqs.len()!=n||generation==0||
             ifindex==0||ifname.is_empty()||tun_name.is_empty()||
             tun_name.len()>15||seqs.contains(&0){return Err(())}
-        let game_copy_config=if let Some(mac)=std::env::var_os("WBD_M0_ARCH_GAME_XSK_NEXT_HOP"){
-            let mac=mac.into_string().map_err(|_|())?;
-            // The established Game2 request still means exactly two lanes.
-            // A fixed-peer Game4 group must explicitly ask for four.
-            let copy_lanes=match std::env::var("WBD_M0_ARCH_GAME_XSK_LANES"){
-                Err(std::env::VarError::NotPresent)=>2,
-                Ok(value) if value=="2"=>2,
-                Ok(value) if value=="4"=>4,
-                _=>return Err(()),
-            };
-            let peer:std::net::Ipv4Addr=std::env::var("WBD_M0_ARCH_GAME_XSK_PEER")
-                .ok().and_then(|s|s.parse().ok()).ok_or(())?;
-            if n!=copy_lanes||flows.iter().any(|f|std::net::Ipv4Addr::from(
-                if server{f.client_ip}else{f.server_ip})!=peer)||
-                std::env::var_os("WBD_M0_ARCH_XSK_NEXT_HOP").is_some()||
-                std::env::var_os("WBD_M0_ARCH_RING_NEXT_HOP").is_some(){return Err(())}
-            Some((mac,peer))
-        }else{None};
         let tun=Arc::new(ScopedTunSink::from_owned_fd(fd,generation,tun_name)
             .map_err(|_|())?);
         // One actual cold Win32/Go-equivalent OS-address readback, not
@@ -220,15 +202,12 @@ impl GameKernelOwner{
         let mut rx=Vec::with_capacity(n);
         let mut carrier_wire_mtu=usize::MAX;
         for i in 0..n{
-            let mut raw_tx=ScopedRawIpv4Tx::open(ifname,ifindex,generation).map_err(|_|())?;
-            if server{
-                // H2776: default per-lane RAW capacity caused actual local loss.
-                // Set the proven cold resource once; Linux owns the cap.
-                let state=raw_tx.configure_cold_tx_sndbuf(1_048_576).map_err(|_|())?;
-                eprintln!("V4_PUBLIC_RAW_TX_SOCKET_OPEN role=server mode=game requested_bytes=1048576 effective_bytes={}",state.sndbuf_effective_bytes);
-            }
-            tx.push(Arc::new(raw_tx));
             let f=flows[i];
+            let source=std::net::Ipv4Addr::from(if server{f.server_ip}else{f.client_ip});
+            let peer=std::net::Ipv4Addr::from(if server{f.client_ip}else{f.server_ip});
+            // Each authenticated lane owns its actual route; all lanes on the
+            // interface publish to the existing shared physical COPY ring.
+            tx.push(Arc::new(ScopedRawIpv4Tx::open_l4(ifname,ifindex,generation,source,peer).map_err(|_|())?));
             // One cold route observation per original lane; no per-record
             // budget probe and no independent TCP MSS calculation.
             let destination=std::net::Ipv4Addr::from(if server{f.client_ip}else{f.server_ip});
@@ -252,13 +231,6 @@ impl GameKernelOwner{
             rx.push(Arc::new(ScopedRawIpv4Rx::open_exact_tuple(
                 ifname,ifindex,generation,exact_rx).map_err(|_|())?));
         }
-        let game_copy=if let Some((mac,peer))=game_copy_config{
-            let copy=GameCopyTx::open(ifname,ifindex,generation,&mac,peer).map_err(|_|())?;
-            eprintln!("WBD_M0_ARCH_L4_GAME role={} lanes={} owner_rings=1 tx_business_only=1",
-                if server{"server"}else{"client"},n);
-            Some(Arc::new(copy))
-        }else{None};
-        let tx_game_copy=game_copy.clone();
         let stop=Arc::new(AtomicBool::new(false));
         let copied=Arc::new(AtomicU64::new(0));
         let padded_copied_records=Arc::new(AtomicU64::new(0));
@@ -454,6 +426,7 @@ impl GameKernelOwner{
                                     match game.apply_original_game_lane_tx_rekey(
                                         change.prepared){
                                         Ok((actual,opener)) if actual==slot=>{
+                                            lanes[slot].raw=change.raw;
                                             lanes[slot].flow=change.flow;
                                             lanes[slot].seq=change.seq;
                                             lanes[slot].last_initial_id=None;
@@ -672,12 +645,8 @@ impl GameKernelOwner{
                             // Same ready lane batches, no fill wait. Only the
                             // chosen carrier's definite prefix earns credit.
                             let submit_at=Instant::now();
-                            let report=match &tx_game_copy{
-                                Some(copy)=>item.raw.send_game_copy_multimsg(copy,generation,
-                                    records.as_slice(),tuple,presentations.as_slice()),
-                                None=>item.raw.send_game_multimsg(generation,
-                                    records.as_slice(),tuple,presentations.as_slice()),
-                            };
+                            let report=item.raw.send_game_multimsg(generation,
+                                records.as_slice(),tuple,presentations.as_slice());
                             let copied=report.outcome.accepted_prefix.min(records.len());
                             if tx_sample_enabled&&copied>0{
                                 let ns=submit_at.duration_since(start).as_nanos() as u64;
@@ -1340,7 +1309,7 @@ impl GameKernelOwner{
                 }
             }
         }
-        Ok(Self{stop,threads,tun,tx,rx,game_copy,copied,delivered,rejected,
+        Ok(Self{stop,threads,tun,tx,rx,copied,delivered,rejected,
             padded_copied_records,padded_copied_bytes,
             raw_received,rx_reject,
             rx_driver_timeout,rx_driver_other,rx_mutex_acquired,
@@ -1361,7 +1330,7 @@ impl GameKernelOwner{
         &mut self,slot:usize,flow:GoFlow,seq:u64,rx_seq:u32,
         prepared:OriginalGameLaneRekey,
     )->Result<(),()>{
-        if self.game_copy.is_some()||self.stop.load(Ordering::Acquire)||slot>=self.rx.len()||
+        if self.stop.load(Ordering::Acquire)||slot>=self.rx.len()||
             slot>=self.rx_lane_switch.len()||seq==0||
             prepared.slot!=slot{return Err(())}
         let (src,dst,sp,dp)=if self.server{
@@ -1373,12 +1342,31 @@ impl GameKernelOwner{
         let new_raw=Arc::new(ScopedRawIpv4Rx::open_exact_tuple(
             &self.physical_ifname,self.physical_ifindex,
             self.physical_generation,tuple).map_err(|_|())?);
+        // A port-only rekey retains the existing physical TX endpoint.
+        // If an authenticated lane changes IP, prepare its new route before
+        // the existing TX owner commits the crypto/tuple switch.
+        let source=std::net::Ipv4Addr::from(dst);
+        let peer=std::net::Ipv4Addr::from(src);
+        let new_tx=if self.tx[slot].l4_route_matches(source,peer){
+            Arc::clone(&self.tx[slot])
+        }else{
+            Arc::new(ScopedRawIpv4Tx::open_l4(&self.physical_ifname,self.physical_ifindex,
+                self.physical_generation,source,peer).map_err(|_|())?)
+        };
         let (tx_ack,tx_done)=mpsc::sync_channel(1);
         self.tx_lane_switch.try_send(TxLaneSwitch{
-            slot,flow,seq,rx_seq,prepared,ready:tx_ack
+            slot,flow,seq,rx_seq,prepared,raw:Arc::clone(&new_tx),ready:tx_ack
         }).map_err(|_|())?;
         let opener=tx_done.recv_timeout(Duration::from_secs(2))
             .map_err(|_|())??;
+        let old_tx=std::mem::replace(&mut self.tx[slot],new_tx);
+        if !Arc::ptr_eq(&old_tx,&self.tx[slot]){
+            old_tx.begin_stop();
+            if old_tx.stop_until(Instant::now()+Duration::from_secs(2))!=StopResult::Drained{
+                self.stop.store(true,Ordering::Release);
+                return Err(())
+            }
+        }
         let (rx_ack,rx_done)=mpsc::sync_channel(1);
         self.rx_lane_switch[slot].try_send(RxLaneSwitch{
             flow,raw:Arc::clone(&new_raw),rx_seq,opener,ready:rx_ack
@@ -1535,10 +1523,6 @@ impl GameKernelOwner{
         if self.tun.stop_until(deadline)!=StopResult::Drained{return Err(())}
         for x in &self.tx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
         for x in &self.rx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
-        if let Some(copy)=&self.game_copy{
-            if copy.stop_until(deadline)!=StopResult::Drained{return Err(())}
-        }
-        self.game_copy=None;
         Ok(())
     }
 }

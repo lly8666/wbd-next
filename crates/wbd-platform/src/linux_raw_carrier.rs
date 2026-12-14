@@ -532,36 +532,29 @@ struct RoutedXskBinding{
     revision:u64,valid:bool,
 }
 struct XskEndpoint{
-    ring:XskRing,eth:[u8;14],peer:Ipv4Addr,routed:Option<RoutedXskBinding>,
+    ring:XskRing,eth:[u8;14],peer:Ipv4Addr,routed:RoutedXskBinding,
 }
 impl XskEndpoint{
-    fn fixed(ifname:&str,ifindex:u32,mac:&str,peer:Ipv4Addr)->Result<Self,RawTxError>{
-        Self::new(ifindex,ethernet_header(ifname,mac)?,peer,None)
-    }
     fn routed(ifname:&str,ifindex:u32,source:Ipv4Addr,peer:Ipv4Addr)->Result<Self,RawTxError>{
         let events=crate::linux_route_events::subscribe();
         let revision=events.ethernet_revision();
         let eth=routed_ethernet_header(ifname,source,peer)?;
-        Self::new(ifindex,eth,peer,Some(RoutedXskBinding{ifname:ifname.into(),source,events,revision,valid:true}))
-    }
-    fn new(ifindex:u32,eth:[u8;14],peer:Ipv4Addr,routed:Option<RoutedXskBinding>)->Result<Self,RawTxError>{
         let ring=shared_xsk_ring(ifindex)?;
         let count=ring.lock().unwrap().count;
-        eprintln!("WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots={} ifindex={} peer={} routed={}",count,ifindex,peer,u8::from(routed.is_some()));
-        Ok(Self{ring,eth,peer,routed})
+        eprintln!("WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots={} ifindex={} peer={} routed=1",count,ifindex,peer);
+        Ok(Self{ring,eth,peer,routed:RoutedXskBinding{ifname:ifname.into(),source,events,revision,valid:true}})
     }
     fn refresh(&mut self,dest:Ipv4Addr)->Result<(),RawTxError>{
         if dest!=self.peer{return Err(RawTxError::InvalidScope)}
-        if let Some(route)=self.routed.as_mut(){
-            let revision=route.events.ethernet_revision();
-            if revision!=route.revision{
-                route.revision=revision;
-                let next=routed_ethernet_header(&route.ifname,route.source,self.peer);
-                route.valid=next.is_ok();
-                if let Ok(eth)=next{self.eth=eth;}
-            }
-            if !route.valid{return Err(RawTxError::RouteUnavailable)}
+        let route=&mut self.routed;
+        let revision=route.events.ethernet_revision();
+        if revision!=route.revision{
+            route.revision=revision;
+            let next=routed_ethernet_header(&route.ifname,route.source,self.peer);
+            route.valid=next.is_ok();
+            if let Ok(eth)=next{self.eth=eth;}
         }
+        if !route.valid{return Err(RawTxError::RouteUnavailable)}
         Ok(())
     }
     fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],dest:Ipv4Addr)->KernelSendReport{
@@ -586,22 +579,6 @@ fn l4_owner_ethernet_route_tokens_and_mac(){
     assert_eq!(word_after(&["10.0.0.2","via","10.0.0.1","dev","eth0"],"via"),Some("10.0.0.1"));
     assert_eq!(parse_ethernet_mac("02:00:00:00:00:01"),Ok([2,0,0,0,0,1]));
     assert!(parse_ethernet_mac("02:00:00:00:00").is_err());
-}
-/// The fixed-peer Game owner's single AF_XDP COPY ring. Each original
-/// lane's RAW handle still validates its outgoing frames.
-pub struct GameCopyTx {
-    generation:u32,
-    ifindex:u32,
-    xsk:Mutex<XskEndpoint>,
-}
-impl GameCopyTx {
-    pub fn open(ifname:&str,ifindex:u32,generation:u32,mac:&str,peer:Ipv4Addr)
-        ->Result<Self,RawTxError>{
-        Ok(Self{generation,ifindex,xsk:Mutex::new(XskEndpoint::fixed(ifname,ifindex,mac,peer)?)})
-    }
-    pub fn stop_until(&self,deadline:Instant)->StopResult{
-        self.xsk.lock().unwrap().drain_until(deadline)
-    }
 }
 pub struct ScopedRawIpv4Tx {
     fd:OwnedFd,
@@ -671,6 +648,12 @@ impl ScopedRawIpv4Tx {
         Ok(tx)
     }
     pub fn uses_l4(&self)->bool{self.xsk_tx.is_some()}
+    pub fn l4_route_matches(&self,source:Ipv4Addr,peer:Ipv4Addr)->bool{
+        self.xsk_tx.as_ref().is_some_and(|endpoint|{
+            let endpoint=endpoint.lock().unwrap();
+            endpoint.peer==peer&&endpoint.routed.source==source
+        })
+    }
     /// Cold explicit EDT candidate on the original owned RAW socket.
     pub fn configure_txtime(&self)->Result<(),RawTxError>{
         let opt=RawTxtime{clockid:1,flags:0};
@@ -793,7 +776,7 @@ impl ScopedRawIpv4Tx {
             packet[16..20]!=tuple.dst_ip[..]{
             return Err(RawTxError::InvalidPacket)
         }
-        if !game{if let Some(xsk)=&self.xsk_tx{return xsk.lock().unwrap().submit_packet(dest_ip,packet)}}
+        if let Some(xsk)=&self.xsk_tx{return xsk.lock().unwrap().submit_packet(dest_ip,packet)}
         let dest=[tuple.dst_ip[0],tuple.dst_ip[1],tuple.dst_ip[2],tuple.dst_ip[3]];
         let addr=SockAddrIn{
             family:AF_INET as u16,port:0,
@@ -1446,7 +1429,7 @@ impl ScopedRawIpv4Tx {
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,
     )->KernelSendReport {
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,false,None)
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,false)
     }
     /// Original authenticated Fixed/Auto owner only. A positive partial
     /// kernel result loses errno; retain the same fd but require a fresh
@@ -1455,26 +1438,16 @@ impl ScopedRawIpv4Tx {
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,
     )->KernelSendReport {
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,true,None)
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,true)
     }
     pub fn send_game_multimsg<H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
     )->KernelSendReport{
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true,false,None)
-    }
-    pub fn send_game_copy_multimsg<H:FrozenRecordHandle>(
-        &self,copy:&GameCopyTx,generation:u32,records:&[H],
-        tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
-    )->KernelSendReport{
-        if copy.generation!=generation||copy.ifindex!=self.ifindex{
-            return raw_batch_failure(0,RawTxError::InvalidScope)
-        }
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true,false,Some(copy))
+        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true,false)
     }
     fn send_kernel_multimsg_scoped<H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,game:bool,fec:bool,
-        game_copy:Option<&GameCopyTx>,
     )->KernelSendReport {
         if generation!=self.generation {
             return raw_batch_failure(0,RawTxError::InvalidScope)
@@ -1522,10 +1495,8 @@ impl ScopedRawIpv4Tx {
                 Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket)
             };
         }
-        let result=if let Some(copy)=game_copy{
-            copy.xsk.lock().unwrap().submit(&headers,&sizes,records,dest)
-        }else if let Some(xsk)=&self.xsk_tx{
-            if game||txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
+        let result=if let Some(xsk)=&self.xsk_tx{
+            if txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
             xsk.lock().unwrap().submit(&headers,&sizes,records,dest)
         }else if let Some(ring)=&self.packet_ring{
             if game||txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}

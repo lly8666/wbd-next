@@ -1172,12 +1172,8 @@ fn stage_sources(
      }
  }
  // Select once at native attach; the TX loop receives the same owner choice.
- fn use_w1q_owner(requested:Option<&str>,auto:bool)->bool{
-     cfg!(feature="winxdp_native_trial") && match requested{
-         Some("w1q")=>true,
-         None=>!auto,
-         _=>false,
-     }
+ pub(super) const fn use_w1q_owner()->bool{
+     cfg!(feature="winxdp_native_trial")
  }
  fn tx_loop(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunRx,mut npf:NativeTx,stop:Arc<WakeEvent>,
@@ -2279,7 +2275,7 @@ fn stage_sources(
          let Some(m)=e.m2.as_mut()else{return BAD_STAGE};
          m.health.arm_client_cold_ready(m2_clock().0);
      }
-     let cooperative=use_w1q_owner(std::env::var("WBD_M0_ARCH_WIN").ok().as_deref(),auto_policy.is_some());
+     let cooperative=use_w1q_owner();
      let rx_owner=match make_rx_owner(config,Arc::clone(&lane),wrx,capture,Arc::clone(&stop),
          Arc::clone(&notify),Arc::clone(&rx_notify),Arc::clone(&early),Arc::clone(&counters),
          fixed,sack_negotiated,direct_receiver,tunnel_dns_map,tcp_rx,
@@ -2507,13 +2503,7 @@ fn stage_sources(
      #[cfg(feature="winxdp_native_trial")]
      #[test]
      fn m0_win_native_owner_default(){
-         assert!(use_w1q_owner(None,false));
-         assert!(!use_w1q_owner(None,true));
-         assert!(!use_w1q_owner(Some("dual"),false));
-         assert!(use_w1q_owner(Some("w1q"),true));
-         assert!(!use_w1q_owner(Some("w1"),false));
-         assert!(!use_w1q_owner(Some("w1d"),false));
-         assert!(!use_w1q_owner(Some("w3"),false));
+         assert!(use_w1q_owner());
      }
      #[cfg(feature="fec2_product_record")]
      #[test]
