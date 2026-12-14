@@ -4,28 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2865,
-  "checkpoint_sha": "630e21be899199f517bd6671fc8d1428e3d8b062",
+  "sequence": 2868,
+  "checkpoint_sha": "974ba3d298d90c6a6583f8181981c0365e3f09d1",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2864 current routed shared L4 and W1Q cleanup qualification",
-  "why_now": "User requests full W1Q/L4 wiring and dead code cleanup. H2860 new Windows build and 16 exact GE20 arms, W1Q +5.8/+9.9%, L4 +10.5/+2.4%, long gaps 13.28/18.17s remain. Normal down fixture prebusiness timeout. H2862 removes W1/W1D/W3 selection and W3 opening branch; H2863 selected Normal/Fixed routed per-owner L4 with one shared namespace/interface COPY ring, actual source and peer route/neighbor and single/presentation path.",
+  "current_task": "H2867 missing multipeer and Normal down closure + offline tail audit",
+  "why_now": "H2864 all three builds and 12 exact TCP300 arms; routed L4 x86 GE0 +0.7%/-2.9% CPU, ARM GE20 +4.7%/-3.6%; W1Q -3.2%/-9.1% CPU with 9.95s gap. Two multipeer 47 exact each, scheduled retirement 16.583/17.282s exceeds obsolete fixture12s; Normal down twice prebusiness 8s route query timeout. Remove now orphan W1D direct inbox. User continues prior task.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Inspect H2864 run 49193823725 exact dual ISA/Windows builds, both ISA real 4 underlay peers/3 installations shared queue handoff with exact app and Stop, native current L4 unset vs explicit RAW/train8 GE0/GE20 and Windows actual unset W1Q vs dual with current routed L4 peer. Fix build/fixture defects without masking; if routing or multi-peer fails, no generic promotion, investigate actual cold route/neighbor, XSK ring lifecycle, raw single/ACK and backpressure. H2860 feature catalog bound failure repaired by archive; verify new governance. Recovery OFF, Auto/Game default unchanged, no main merge or physical deploy. Current remaining RAW fd and direct owner helpers are not yet retired; only retire unused after current verification. Long stall evidence needs actual event-level sender/reception chain. No duplicate sweep.",
+  "next_action": "Inspect H2867 run 49198875624. Both ISA frozen H2864 exact multipeer fixtures with actual scheduled retirement plus bounded cold margin, active sibling echo during grace, actual ring counts and Stop. New Windows build and actual unset W1Q vs dual Normal GE0 down using frozen H2864 Linux. Original artifact ZIP digest and exact raw row audit, both-side owner samples near >=5s gap. If insufficient causal evidence, identify missing event receipt and design focused trace, no blind tuning. Do not repeat completed Linux pairs. W1Q/L4 selected experimental default, Recovery OFF, no physical deployment/main merge. Remaining RAW fd/legacy lab selector not yet retired; do not remove necessary diagnostics/Auto/Game. H2864 checkpoint feature gate exit2 and maintenance fail preserved; verify new source governance.",
   "unverified": true,
-  "last_tested_source": "6f24ed9267c608dc0d757a8e9e6eff788d508524",
+  "last_tested_source": "630e21be899199f517bd6671fc8d1428e3d8b062",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json",
-    "docs/evidence/M0/20261214-H2857-WIN-OWNER-RESULT.json",
-    "docs/evidence/M0/20261214-H2855-SYSTEM-TAIL-RESULT.json"
+    "docs/evidence/M0/20261214-H2864-ROUTED-L4-RESULT.json",
+    "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261214-M0-H2862-W1Q-CLEANUP.md",
-    "docs/devlog/M0/20261214-M0-H2863-L4-PRODUCT-WIRING.md",
-    "docs/devlog/M0/20261214-M0-H2864-CURRENT-QUALIFICATION.md",
-    "docs/features/entries/windows-native-transport.json",
-    "docs/features/entries/linux-raw-tun.json"
+    "docs/devlog/M0/20261214-M0-H2866-H2864-ACCEPTANCE-CLEANUP.md",
+    "docs/devlog/M0/20261214-M0-H2867-TAIL-AUDIT-AND-CLOSURE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2860 16 exact GE20 log-derived (Linux frozen H2853, Windows H2860) retained, 4 windows Normal arms NOT_RUN route timeout, no independent ZIP replay. H2862 W1Q code cleanup and bounded card archive committed; H2863 actual per-owner L4/default wiring committed; H2864 exact new-source qualification dispatched. Multi-peer/current code/physical NOT_VERIFIED. Remaining historical options and RAW fd not fully cleaned. L4 route uses existing iproute2 on attach/event, no new polling; neighbor separate L2 revision. No main modification."
+  "partial_summary": "H2864 12 exact scoped, 2 partial multipeer47 each, Normal down NOT_RUN. H2866 orphan W1D cleanup; H2867 reruns missing scopes only and audits original ZIPs. New Windows source unverified; no L4 runtime change this turn. No independent ZIP claim until audit actual success."
 }
