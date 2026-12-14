@@ -327,13 +327,14 @@ fn make_cc(
     linux_parity: bool,
     gentle_bbr1_startup:bool,
     bbr_initial_pacing_rate:Option<u64>,
+    recovery_probe_bw:bool,
 ) -> Box<dyn CongestionController> {
     let mut cc: Box<dyn CongestionController> = match kind {
         CongestionKind::Cubic => Box::new(Cubic::new(mss).with_linux_parity(linux_parity)),
         CongestionKind::NewReno => Box::new(NewReno::new(mss)),
         CongestionKind::HighSpeed => Box::new(HighSpeed::new(mss)),
         CongestionKind::Bbr => Box::new(Bbr::new(mss, now).with_initial_pacing_rate(bbr_initial_pacing_rate)),
-        CongestionKind::Bbr1 => Box::new(Bbr1::new(mss, now).with_gentle_startup(gentle_bbr1_startup).with_initial_pacing_rate(bbr_initial_pacing_rate)),
+        CongestionKind::Bbr1 => Box::new(Bbr1::new(mss, now).with_gentle_startup(gentle_bbr1_startup).with_initial_pacing_rate(bbr_initial_pacing_rate).with_recovery_probe_bw(recovery_probe_bw)),
     };
     cc.set_paced(paced || cc.model_based());
     cc
@@ -489,6 +490,7 @@ pub struct ConnConfig {
     pub(crate) middle_recovery_early: bool,
     pub(crate) middle_recovery_progress: bool,
     pub(crate) middle_recovery_urgent: bool,
+    pub(crate) middle_recovery_probe_bw: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -613,6 +615,7 @@ impl Default for ConnConfig {
             middle_recovery_early: false,
             middle_recovery_progress: false,
             middle_recovery_urgent: false,
+            middle_recovery_probe_bw: false,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -1022,7 +1025,7 @@ impl Conn {
         let now = wall_clock();
         let rcv_shift = cfg.rcv_wscale();
         let mss = cfg.mss.max(1);
-        let cc = make_cc(cfg.congestion, mss as u32, cfg.pacing, now, cfg.linux_parity,cfg.gentle_bbr1_startup,cfg.bbr_initial_pacing_rate);
+        let cc = make_cc(cfg.congestion, mss as u32, cfg.pacing, now, cfg.linux_parity,cfg.gentle_bbr1_startup,cfg.bbr_initial_pacing_rate,cfg.middle_recovery_probe_bw);
         let ts_offset = super::secret::keyed_hash((
             "tsval",
             cfg.local_addr.map(|a| a.ip()),
@@ -2126,6 +2129,7 @@ impl Conn {
             self.cfg.linux_parity,
             self.cfg.gentle_bbr1_startup,
             self.cfg.bbr_initial_pacing_rate,
+            self.cfg.middle_recovery_probe_bw,
         );
     }
 
@@ -8111,6 +8115,7 @@ mod tests {
             client.cfg.linux_parity,
             client.cfg.gentle_bbr1_startup,
             client.cfg.bbr_initial_pacing_rate,
+            client.cfg.middle_recovery_probe_bw,
         );
 
         let (_, segs) = client.write(&[4; 10_000]);

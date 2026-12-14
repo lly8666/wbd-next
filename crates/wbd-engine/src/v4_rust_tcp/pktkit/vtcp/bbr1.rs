@@ -16,6 +16,7 @@ enum Mode { Startup, Drain, ProbeBw, ProbeRtt }
 pub struct Bbr1 {
     mss:u32, init:u32, cwnd:u32, rate:u64,
     startup_pacing_gain:f64,
+    recovery_probe_bw:bool,
     initial_pacing_rate:Option<u64>,
     mode:Mode, cycle:usize, cycle_at:Instant,
     round:u64, next_round:u64, bw_samples:VecDeque<(u64,u64)>, bw:u64,
@@ -31,7 +32,7 @@ pub struct Bbr1 {
 impl Bbr1 {
     pub fn new(mss:u32,now:Instant)->Self{
         let mss=mss.max(1); let init=initial_window(mss);
-        Self{mss,init,cwnd:init,rate:(HIGH*f64::from(init)*1000.) as u64,startup_pacing_gain:HIGH,initial_pacing_rate:None,
+        Self{mss,init,cwnd:init,rate:(HIGH*f64::from(init)*1000.) as u64,startup_pacing_gain:HIGH,recovery_probe_bw:false,initial_pacing_rate:None,
             mode:Mode::Startup,cycle:0,cycle_at:now,round:0,next_round:0,
             bw_samples:VecDeque::with_capacity(10),bw:0,full_bw:0,full_rounds:0,full:false,
             min_rtt:None,min_stamp:now,seen_rtt:false,probe_until:None,probe_round:0,
@@ -48,6 +49,16 @@ impl Bbr1 {
             self.rate=(self.startup_pacing_gain*f64::from(self.init)*1000.) as u64;
         }
         self
+    }
+    // Lab-only loss recovery ProbeBW experiment; keep the same model,
+    // measured bandwidth filter, receive window and native pacing ceiling.
+    pub(crate) fn with_recovery_probe_bw(mut self,enabled:bool)->Self{
+        self.recovery_probe_bw=enabled;self
+    }
+    fn probe_gain(&self)->f64{
+        if self.lt_bw!=0{1.}
+        else if self.recovery_probe_bw&&self.recovery&&self.cycle==0{1.5}
+        else{CYCLE[self.cycle]}
     }
     // Diagnostic seed only: not a measured bandwidth, a cap or an initial cwnd.
     // The existing Startup maximum-rate rule applies until actual full_bw.
@@ -84,7 +95,7 @@ impl Bbr1 {
     fn inflight_target(&self,gain:f64)->u32{self.quantize(self.bdp(gain))}
     fn gains(&self)->(f64,f64){match self.mode{
         Mode::Startup=>(self.startup_pacing_gain,HIGH),Mode::Drain=>(88./256.,HIGH),
-        Mode::ProbeBw=>(if self.lt_bw!=0{1.}else{CYCLE[self.cycle]},2.),Mode::ProbeRtt=>(1.,1.),
+        Mode::ProbeBw=>(self.probe_gain(),2.),Mode::ProbeRtt=>(1.,1.),
     }}
     fn probe_bw(&mut self,now:Instant){
         self.mode=Mode::ProbeBw;
@@ -161,10 +172,20 @@ impl Bbr1 {
         if self.mode==Mode::Drain&&a.inflight<=self.inflight_target(1.){self.probe_bw(a.now);}
         if self.mode==Mode::ProbeBw{
             let elapsed=a.now.saturating_duration_since(self.cycle_at)>=self.rtt();
-            let gain=if self.lt_bw!=0{1.}else{CYCLE[self.cycle]};
+            let gain=self.probe_gain();
             let prior=a.flight;
             let target=self.quantize(self.bdp_for(self.bw,gain));
-            let next=if gain>1.{elapsed&&(a.newly_lost>0||prior>=target)}
+            // Loss with continued delivery does not prove that the next
+            // 25% probe hit capacity. In the existing recovery episode,
+            // allow a second RTT of the 1.5x probe if real, non-app-limited
+            // delivery continues and the model's target is still unfilled.
+            // No rate floor or invented delivery sample; drain is unchanged.
+            let active=self.recovery_probe_bw&&self.recovery&&gain>1.&&a.newly_acked>0
+                &&a.rs.is_some_and(|s|s.delivery_rate>0&&!s.is_app_limited);
+            let next=if gain>1.{
+                if active {elapsed&&(a.ce||prior>=target||a.now.saturating_duration_since(self.cycle_at)>=self.rtt()*2)}
+                else {elapsed&&(a.newly_lost>0||prior>=target)}
+            }
                 else if gain<1.{elapsed||prior<=self.quantize(self.bdp_for(self.bw,1.))}else{elapsed};
             if next{self.cycle=(self.cycle+1)%8;self.cycle_at=a.now;}
         }
@@ -301,6 +322,26 @@ mod tests{
         assert_eq!(candidate.gains(),(1.25,2.));
         candidate.mode=Mode::ProbeRtt;
         assert_eq!(candidate.gains(),(1.,1.));
+    }
+    #[test]
+    fn recovery_probe_bw_uses_delivery_not_loss_alone_to_end_up_phase(){
+        let now=Instant::now();
+        let mut b=Bbr1::new(1000,now).with_recovery_probe_bw(true);
+        b.mode=Mode::ProbeBw;b.cycle=0;b.min_rtt=Some(Duration::from_millis(100));
+        b.bw=1_000_000;b.recovery=true;
+        assert_eq!(b.gains().0,1.5);
+        let mut a=Ack::of(now+Duration::from_millis(100),1000,10_000);
+        a.newly_acked=1000;a.newly_lost=1000;
+        a.rs=Some(RateSample{delivery_rate:1_000_000,..Default::default()});
+        b.update_mode(&a);assert_eq!(b.cycle,0,"a delivering lossy path gets a second probe RTT");
+        a.now=now+Duration::from_millis(200);
+        b.update_mode(&a);assert_eq!(b.cycle,1);assert_eq!(b.gains().0,0.75);
+        b.cycle=0;b.cycle_at=now;a.now=now+Duration::from_millis(100);a.ce=true;
+        b.update_mode(&a);assert_eq!(b.cycle,1);
+        b.cycle=0;b.cycle_at=now;a.ce=false;a.rs.as_mut().unwrap().is_app_limited=true;
+        b.update_mode(&a);assert_eq!(b.cycle,1);
+        b.cycle=0;b.lt_bw=1_000_000;assert_eq!(b.gains().0,1.);
+        b.lt_bw=0;b.recovery=false;assert_eq!(b.gains().0,1.25);
     }
     #[test]
     fn v1_plateau_enters_probe_and_does_not_bound_bw_by_random_loss(){

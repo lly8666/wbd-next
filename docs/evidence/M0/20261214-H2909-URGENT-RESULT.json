@@ -1,0 +1,535 @@
+{
+  "schema_version": 1,
+  "source_sha": "3ff22d5e8081feaf8beb94e1d528f3a16d6fcd5b",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run_id": 49295028070,
+  "scope": "Dual native build + all 10 four-period jobs successful. Independent original ZIP CRC, summary equality to per-period result, exact source, bytes/hash/EOF, inactive payload zero, no peer errors, observed L4 Stop, generated incremental budget. No physical/default qualification.",
+  "columns": [
+    "recovery_mode",
+    "mean_steady_mbps",
+    "max_steady_gap_s",
+    "sum_zero_receive_seconds",
+    "mean_endpoint_cpu_s_per_gib",
+    "mean_netem_bytes_per_app_byte",
+    "sum_last_observed_timeouts",
+    "sum_last_observed_tcp_retrans_bytes",
+    "mean_period_median_sender_bbr_pacing_mbps",
+    "mean_period_median_sender_bbr_bw_mbps",
+    "mean_period_median_sender_bbr_cwnd",
+    "sum_generated_region_bytes",
+    "progress_array"
+  ],
+  "progress_columns": [
+    "first_admitted",
+    "extra_generated",
+    "deferred",
+    "converted"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16760285422,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "BAAB",
+      "track": "urgent5",
+      "loss": 20,
+      "values": [
+        [
+          5,
+          242.3559,
+          0.998,
+          0,
+          63.0757,
+          2.0407,
+          10,
+          106579454,
+          290.3679,
+          292.254,
+          25266008.25,
+          445851,
+          [
+            17935761410,
+            432621,
+            34,
+            11
+          ]
+        ],
+        [
+          6,
+          256.1935,
+          0.9964,
+          0,
+          61.9334,
+          2.035,
+          5,
+          117154443,
+          295.1886,
+          296.9582,
+          25675632.75,
+          1730484,
+          [
+            18868666370,
+            1723869,
+            22,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16759685488,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "BAAB",
+      "track": "urgent5",
+      "loss": 5,
+      "values": [
+        [
+          5,
+          111.5703,
+          1.4016,
+          4,
+          71.161,
+          1.2126,
+          12,
+          448006351,
+          151.1565,
+          151.1664,
+          10817535.5,
+          790167,
+          [
+            8342470658,
+            774123,
+            83,
+            26
+          ]
+        ],
+        [
+          6,
+          84.1229,
+          2.3773,
+          3,
+          73.5037,
+          1.2199,
+          6,
+          333720034,
+          110.247,
+          111.0205,
+          8269352,
+          2678011,
+          [
+            6222053378,
+            2669989,
+            25,
+            5
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16759590710,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "ABBA",
+      "track": "urgent5",
+      "loss": 5,
+      "values": [
+        [
+          5,
+          96.6631,
+          2.5368,
+          2,
+          48.8278,
+          1.2154,
+          15,
+          384299258,
+          136.5109,
+          137.3138,
+          9833441.25,
+          843647,
+          [
+            7192313858,
+            823592,
+            97,
+            37
+          ]
+        ],
+        [
+          6,
+          154.573,
+          2.9199,
+          3,
+          50.0386,
+          1.2096,
+          4,
+          604079046,
+          227.2862,
+          229.5881,
+          15555993.5,
+          2506875,
+          [
+            11290148866,
+            2501527,
+            23,
+            2
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16759580640,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "ABBA",
+      "track": "urgent5",
+      "loss": 20,
+      "values": [
+        [
+          5,
+          256.5264,
+          1.1246,
+          0,
+          58.1524,
+          2.0319,
+          14,
+          181207583,
+          313.0653,
+          312.9851,
+          26560671.75,
+          601965,
+          [
+            19050987522,
+            583443,
+            33,
+            6
+          ]
+        ],
+        [
+          6,
+          255.178,
+          1.0748,
+          0,
+          58.16,
+          2.0355,
+          6,
+          175255406,
+          311.4171,
+          312.083,
+          26661264,
+          2054904,
+          [
+            18925223938,
+            2048289,
+            37,
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16759575459,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "BAAB",
+      "track": "urgent4",
+      "loss": 5,
+      "values": [
+        [
+          4,
+          99.0134,
+          1.4542,
+          3,
+          55.0459,
+          1.2125,
+          69,
+          393256631,
+          155.0068,
+          157.0492,
+          8398365.5,
+          820918,
+          null
+        ],
+        [
+          6,
+          78.2035,
+          1.3104,
+          1,
+          56.8219,
+          1.2221,
+          3,
+          315419151,
+          108.6164,
+          108.5461,
+          7600266,
+          2607150,
+          [
+            5840437250,
+            2603139,
+            29,
+            6
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16759290630,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "ABBA",
+      "track": "urgent5",
+      "loss": 5,
+      "values": [
+        [
+          5,
+          110.7568,
+          1.71,
+          4,
+          60.0478,
+          1.2124,
+          16,
+          436306740,
+          169.5879,
+          171.3127,
+          11642228.5,
+          822255,
+          [
+            8227586050,
+            802200,
+            90,
+            27
+          ]
+        ],
+        [
+          6,
+          142.8494,
+          1.2159,
+          0,
+          59.5791,
+          1.2098,
+          10,
+          567645654,
+          206.183,
+          208.8395,
+          14431602,
+          2592443,
+          [
+            10598875138,
+            2579073,
+            25,
+            8
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16759055649,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "BAAB",
+      "track": "urgent5",
+      "loss": 20,
+      "values": [
+        [
+          5,
+          231.1788,
+          1.1402,
+          1,
+          63.4688,
+          2.0411,
+          6,
+          116295671,
+          272.3339,
+          272.3051,
+          23242350,
+          412776,
+          [
+            17145135106,
+            406161,
+            33,
+            9
+          ]
+        ],
+        [
+          6,
+          230.0242,
+          1.0173,
+          0,
+          63.4487,
+          2.0424,
+          7,
+          115401321,
+          269.9227,
+          270.9351,
+          23351820,
+          2302020,
+          [
+            17107779586,
+            2292759,
+            23,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16758855856,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "ABBA",
+      "track": "urgent5",
+      "loss": 20,
+      "values": [
+        [
+          5,
+          210.8786,
+          1.1453,
+          1,
+          74.2812,
+          2.046,
+          11,
+          72497754,
+          242.0457,
+          243.5732,
+          21119700,
+          332073,
+          [
+            15638069250,
+            317520,
+            28,
+            6
+          ]
+        ],
+        [
+          6,
+          212.5351,
+          0.9662,
+          0,
+          74.0268,
+          2.0465,
+          2,
+          75294769,
+          243.4181,
+          244.5903,
+          21394710,
+          1766205,
+          [
+            15785525250,
+            1763559,
+            19,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16758156277,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "ABBA",
+      "track": "urgent4",
+      "loss": 5,
+      "values": [
+        [
+          4,
+          135.1944,
+          1.4101,
+          3,
+          69.0388,
+          1.2094,
+          103,
+          540788891,
+          202.2093,
+          200.1802,
+          14191923.75,
+          886431,
+          null
+        ],
+        [
+          6,
+          80.731,
+          1.3407,
+          3,
+          74.1024,
+          1.225,
+          2,
+          326428017,
+          107.9605,
+          108.6528,
+          7697757.25,
+          2518908,
+          [
+            6045958146,
+            2516234,
+            29,
+            6
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16757506897,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "BAAB",
+      "track": "urgent5",
+      "loss": 5,
+      "values": [
+        [
+          5,
+          102.9682,
+          2.0068,
+          2,
+          75.8566,
+          1.2147,
+          9,
+          408594573,
+          145.5531,
+          146.2379,
+          9862539,
+          752731,
+          [
+            7689994242,
+            740698,
+            79,
+            25
+          ]
+        ],
+        [
+          6,
+          94.9384,
+          2.4914,
+          3,
+          76.873,
+          1.2168,
+          10,
+          374389945,
+          137.4194,
+          141.2808,
+          8584291.5,
+          2576399,
+          [
+            6996885506,
+            2563029,
+            26,
+            6
+          ]
+        ]
+      ]
+    }
+  ],
+  "limitations": [
+    "Cross-job sums descriptive, no cross-runner performance inference. BBR medians from per-period sender logs omitting first20/last5 samples; no nonzero lt_bw there. Native admission is attempt, not physical delivery. Regional bytes include ordinary head.",
+    "ARM Normal up direct Mode4/6 four periods 148.9/45.5/116.0/121.5Mbps (ABBA); first full_bw reached sampled at 9/6/6/9s, bw 229.9/18.3/34.1/96.5Mbps. Mode6 low period bw at sample60 59.0Mbps, sample120 83.3. Association not causal."
+  ]
+}
