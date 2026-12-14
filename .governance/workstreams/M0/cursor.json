@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2912,
-  "checkpoint_sha": "cdbaa10b6a787473c82323b6ef94dcb667e12249",
+  "sequence": 2914,
+  "checkpoint_sha": "2aa2829166530b3e56f1c2ee4652d6bc23d5d17f",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Recovery-aware BBR ProbeBW and weak-network system throughput",
-  "why_now": "H2909 12/12 jobs success 40 exact periods audited, Mode6 RTO93→50 and zeros14→9 vs5, mixed throughput and direct ARM Normal vs4 regression. Low bandwidth model after early Startup exit persists despite recovery; H2911 isolates existing BBR ProbeBW gain/duration during recovery, same Mode6 repair.",
+  "current_task": "Sparse proven-loss repair after true RTO, preserve Mode7 bandwidth probing",
+  "why_now": "H2911 12/12 jobs, 40 exact periods audited: Mode7 vs6 normal 3/4 goodput improvements; direct ARM vs4 both positive, RTO180→11, zero5→0. Mode7 worst ARM Normal up gap5.261s with true RTO, 645771 bytes lost and 17447850 SACKed, regional neighbours unchanged. H2913 uses existing loss index after real RTO only.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2911 exact source cdbaa10b6a787473c82323b6ef94dcb667e12249 run49301896728, both native core/build and 10 same-runner crossover jobs (8 Mode6/7 Normal GE5 Fixed GE20 both ISA/directions, 2 Mode4/7 ARM Normal, 40 TCP300 periods). Independently audit exact source bytes/hash/EOF/Stop, actual budget, gap/zero/goodput/CPU/wire/RTO, model growth first full_bw and per-period median pacing/cwnd/receiver credit. If mixed investigate receive-window and relay supply rather than blindly increasing probe gain; historical H2605/H2584/H2672/H2673 retained. W1 H2909 all jobs skipped. No duplicate dispatch, no Auto testing/default/main/physical promotion.",
+  "next_action": "Settle H2913 exact source 2aa2829166530b3e56f1c2ee4652d6bc23d5d17f run49308977655, both native core/build and ten same-runner crossover jobs (8 Mode7/8 Normal GE5 Fixed GE20 both ISA/directions, 2 Mode4/8 ARM Normal; 40 TCP300 periods). Audit source/bytes/hash/EOF/Stop, budget, sparse wave/segment/bytes actual, tail/goodput/CPU/wire/RTO and model. Preserve Mode7 comparator; if tails persist distinguish true lack of ACK feedback vs repair selection using existing trace. No duplicate dispatch, no Auto testing/default/main/physical promotion.",
   "unverified": true,
-  "last_tested_source": "3ff22d5e8081feaf8beb94e1d528f3a16d6fcd5b",
+  "last_tested_source": "cdbaa10b6a787473c82323b6ef94dcb667e12249",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2909-URGENT-RESULT.json"
+    "docs/evidence/M0/20261214-H2911-PROBEBW-RESULT.json"
   ],
   "context_refs": [
-    "docs/evidence/M0/20261214-H2907-PROGRESS-RESULT.json",
-    "docs/devlog/M0/20261214-M0-H2909-URGENT-RECOVERY.md",
+    "docs/evidence/M0/20261214-H2909-URGENT-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2911-RECOVERY-PROBEBW.md",
+    "docs/devlog/M0/20261214-M0-H2913-SPARSE-RECOVERY.md",
     "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
     "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2909 Mode6 vs5 x86 Normal up+59.9%, ARM Normal down+29.0%, ARM Normal up−24.6%; direct ARM vs4 up−40.3% down−21.0%. Mode6 extra generated23,261,467/first admitted117,681,553,428=0.01977%, max arm0.09132%, no physical wire claim. ARM low Mode6 direct up45.5M exits Startup sample6 bw18.3Mbps, sample60 59M, 120 83.3M; no sampled lt_bw. H2911 Mode7 same Mode6 recovery with BBR1 ProbeBW up gain1.5 during recovery, valid nonapp delivery up to two model RTT rather than loss-only exit; target/CE after one RTT, drain/policer/model/native caps unchanged. Run49301896728 in_progress, no new-source PASS yet. No main/physical/default promotion."
+  "partial_summary": "H2911 Mode7 vs6 x86 Normal up+21.8%, down+77.6%, ARM up+73.9%, down−14.7%; direct ARM vs4 up+51.0% down+28.1%, RTO180→11. Mode6/7 RTO40→35, zero3→14, max gap2.206→5.261s. Extra21574377/first137568911380=0.01568% across 20 Mode7 periods, generated not wire. Worst tail sender sample274–278 ACK/SACK plateau, true RTO backoff1→2, 645771 lost, cwnd1349, flight1337, neighbours unchanged56. H2913 Mode8 same Mode7 BBR and pre-RTO repair, actual RTO Loss uses existing sorted lost_set to select up to15 LOST DATA after head inside window and native grant; existing 10% budget, no full scan. New-source PASS not yet observed. No main/physical/default promotion."
 }
