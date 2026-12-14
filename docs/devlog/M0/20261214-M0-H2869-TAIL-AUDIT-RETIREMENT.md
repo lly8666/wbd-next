@@ -1,0 +1,9 @@
+# H2869 — original tail audit and actual generation retirement receipt
+
+H2867 audit job151351391791 PASS: three actual ZIPs SHA256 checked, 12 raw exact rows, two historical >=5s gaps. Evidence docs/evidence/M0/20261214-H2867-TAIL-ZIP-AUDIT.json. H2860 x86 Fixed down L4 18.1689s at145.3008..163.4697s; sender cumulative bytes_acked3996763852 unchanged, relay pending131072/available0, unacked33597066, SACKed21003429, cwnd1335, native pending0; RTO backoff1/2/3/4/5, retrans counter21486->21490, RTO1.173/2.347/4.694/9.388/18.775s. Receiver rcv_wnd67108864, OFO8082761 bytes/25 intervals during stall. RAW9.332s 135.5202..144.8522, cumulative ACK3386893842 unchanged, SACKed20190303, unacked20293497, cwnd1335, backoff1..4; receiver OFO20194015 bytes/29 intervals. Source H2853. Not sender dry/zero receive window or one carrier only; cannot infer exact copied/received head from 1s snapshots. Need exact head retransmit generation->M4 copy->receiver ingest/PAWS/OFO->ACK at next focused test; no automatic Recovery promotion or RTO knob adjustment.
+
+H2867 both multi-peer runs x86/ARM actual 65 echo each and actual old Stop reason=same-protected-normal-grace-expired remaining=3. Old fixture waited obsolete same-lease-new-generation string after observed real scheduled retirement (13.798/12.387s), causing false red after correct handoff. Preserve exact actual receipt and original final Stop checks. H2869 only two missing final Stop runs, same H2864 binary, updated exact reason oracle, no product change; H2867 Windows build/pair independently continues. H2866 source governance feature gate structure command exit2 after 121 tests OK, exact structure output not inspected, do not call green. No main merge/physical deployment.
+
+```feature-impact
+{"kind":"none","ids":[],"reason":"Original ZIP audit receipt and scoped fixture correction only."}
+```

@@ -1,0 +1,33 @@
+name: M0 H2869 exact current generation retirement and shared L4 Stop
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2869-multipeer-stop.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  linux-multipeer:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: "h2864-bundle-${{ matrix.arch }}", path: frozen-C, run-id: "49193823725", github-token: "${{ github.token }}"}
+      - name: Distinct peer MACs and one actual TX queue through generation handoff
+        run: |
+          set -euo pipefail
+          mkdir -p product-C fixed-kernel-result
+          tar -xf frozen-C/bundle.tar -C product-C
+          (cd product-C && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; assert json.load(open("product-C/manifest.json"))["source_sha"]=="630e21be899199f517bd6671fc8d1428e3d8b062"'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          env -u WBD_M0_NATIVE_EDT -u WBD_M0_ARCH_XSK_NEXT_HOP -u WBD_M0_ARCH_XSK_PEER bash tools/m0_h2869_multipeer.sh product-C | tee fixed-kernel-result/h2869-multipeer.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2869-multipeer-${{ matrix.arch }}", path: fixed-kernel-result/}
+
