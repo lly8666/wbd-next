@@ -206,8 +206,16 @@ def mode_smoke(mode):
             log=(d/(role+".log")).read_text()
             assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "WBD_DUAL_TCP_WIRE role=" in log and "WBD_M0_TCP_INFO " in log,role
             assert "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log,role
-            middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
-            assert middle and all("sack_compress=true" in x and "sack_linux=true" in x and "sack_no_reregister=true" in x and "native_feedback_mode=0" in x for x in middle),role
+            middle_lines=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
+            # Go and Rust share the same stdout file; H2891 x86 Auto had
+            # two interleaved/truncated samples, not false default readback.
+            # Require complete readback for every observed Middle flow.
+            middle=[x for x in middle_lines if " info=TcpInfo {" in x and x.rstrip().endswith("}")]
+            def middle_ids(lines):
+                return {re.search(r"\bleg="+role+r"-middle id=(\d+)",x).group(1) for x in lines}
+            assert middle and middle_ids(middle)==middle_ids(middle_lines),(role,len(middle),len(middle_lines))
+            assert all("sack_compress=true" in x and "sack_linux=true" in x and "sack_no_reregister=true" in x and "native_feedback_mode=0" in x for x in middle),role
+            row.setdefault("middle_readback",{})[role]={"complete":len(middle),"interleaved":len(middle_lines)-len(middle),"flow_ids":sorted(middle_ids(middle))}
             assert any("WBD_M0_ACK2 " in x and "leg="+role+"-middle " in x and "enabled=true" in x for x in log.splitlines()),role
             assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true" in x for x in log.splitlines()),role
             clocks={}

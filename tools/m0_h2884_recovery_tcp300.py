@@ -155,6 +155,10 @@ def leg(index,direction,loss,on,variant,carrier):
             counters=recovery(log,role)
             assert (counters is not None)==(bool(on) and role==sender), (role,counters)
             row["native"][role]={"recovery_last_observed":counters,"tcp_last_observed":tcp_last(log,role),"copy_stop":[l for l in log.splitlines() if "WBD_M0_ARCH_L4_STOP " in l],"m4":[l for l in log.splitlines() if "WBD_M0_TCP_M4_CLOCK " in l],"tcp_final":[l for l in log.splitlines() if "WBD_M0_TCP_FLOW_FINAL " in l or "WBD_M0_TCP_FLOW_STOP " in l],"pipeline":[l for l in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l],"edt":[l for l in log.splitlines() if "WBD_M0_TCP_EDT " in l],"sack_merge":[l for l in log.splitlines() if "WBD_M0_SACK_MERGE " in l][-2:],"ingress":[l for l in log.splitlines() if "WBD_M0_TCP_INGRESS " in l or "V4_PUBLIC_SHARED_TUN_STOP " in l][-8:]}
+            # Preserve actual outer repair receipts, not inferred copies.
+            markers=[l for l in log.splitlines() if "V4_PUBLIC_M2_OUTER role="+role+" " in l]
+            row["native"][role]["outer_last_observed"]=dict(re.findall(r"(\w+)=(\d+)",markers[-1])) if markers else None
+        row["netem_observed_bytes_per_app_byte"]=sum(v["bytes"] for v in row["netem_delta"].values())/rx["received"]
         assert all(row["native"][role]["tcp_last_observed"] for role in ("client","server"))
         if MODE=="fixed":assert any(re.search(r"depth=2 source_copied=[1-9]\d* repair_copied=[1-9]\d*",l) for l in row["native"][sender]["pipeline"])
         row["status"]="MEASURED_EXACT"
@@ -173,7 +177,7 @@ def leg(index,direction,loss,on,variant,carrier):
 def main():
     global ROOT,GE0_JITTER,JITTER_SIDE
     order=os.environ["RECOVERY_ORDER"];assert order in ("ABBA","BAAB")
-    track=os.environ["H2855_TRACK"];assert track in ("recovery","recovery1")
+    track=os.environ["H2855_TRACK"];assert track in ("recovery","recovery1","recovery0")
     path=os.environ["H2855_PATH"];assert path in ("raw","l4")
     ROOT=pathlib.Path("product-C").resolve()
     m=json.loads((ROOT/"manifest.json").read_text());assert m["source_sha"]==os.environ["SOURCE_C"] and m["architecture"]==platform.machine()
@@ -198,7 +202,7 @@ def main():
         for arm in order:
             variant="B" if arm=="A" else "C";GE0_JITTER=True;JITTER_SIDE="forward"
             carrier="l4"
-            on=2 if variant=="C" else (1 if track=="recovery1" else 0)
+            on=(1 if track=="recovery0" else 2) if variant=="C" else (1 if track=="recovery1" else 0)
             rows.append(leg(len(rows),direction,loss,on,variant,carrier))
             h.save(h.O/"summary.json",{"sources":manifests,"fixture_source":os.environ["GITHUB_SHA"],"order":order,"track":track,"rows":rows})
         assert all(r["status"]=="MEASURED_EXACT" for r in rows),"one or more incomplete periods"
