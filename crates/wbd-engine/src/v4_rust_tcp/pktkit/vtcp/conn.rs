@@ -487,6 +487,7 @@ pub struct ConnConfig {
     pub(crate) middle_recovery_probe_budget: u8,
     pub(crate) middle_recovery_region: bool,
     pub(crate) middle_recovery_early: bool,
+    pub(crate) middle_recovery_progress: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -609,6 +610,7 @@ impl Default for ConnConfig {
             middle_recovery_probe_budget: 1,
             middle_recovery_region: false,
             middle_recovery_early: false,
+            middle_recovery_progress: false,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -735,6 +737,13 @@ pub struct Conn {
     recovery_region_counts: [u64; 3],
     recovery_early_head: Option<u32>,
     recovery_early_armed: u64,
+    // Mode5: new admitted DATA earns 10% extra-repair credit. Ordinary TCP
+    // retransmission is not charged to this incremental budget.
+    recovery_first_bytes: u64,
+    recovery_extra_bytes: u64,
+    recovery_sack_progress: Option<Instant>,
+    recovery_last_attempt: Option<(u32, Instant)>,
+    recovery_progress_counts: [u64; 2],
     /// RFC 4015 step (11) is due on the first RTT sample from data sent
     /// after a spurious timeout: SRTT_prev, RTTVAR_prev, and SND.NXT when
     /// the timeout fired.
@@ -1063,6 +1072,11 @@ impl Conn {
             recovery_region_counts: [0; 3],
             recovery_early_head: None,
             recovery_early_armed: 0,
+            recovery_first_bytes: 0,
+            recovery_extra_bytes: 0,
+            recovery_sack_progress: None,
+            recovery_last_attempt: None,
+            recovery_progress_counts: [0; 2],
             rto_adapt: None,
             prr_delivered: 0,
             prr_out: 0,
@@ -1399,6 +1413,10 @@ impl Conn {
         if self.cfg.middle_recovery_region {
             crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_REGION leg={} id={} waves={} neighbours={} bytes={} early={}",
                 v0=leg,v1=id,v2=self.recovery_region_counts[0],v3=self.recovery_region_counts[1],v4=self.recovery_region_counts[2],v5=self.recovery_early_armed);
+        }
+        if self.cfg.middle_recovery_progress {
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_PROGRESS leg={} id={} first={} extra={} deferred={} converted={}",
+                v0=leg,v1=id,v2=self.recovery_first_bytes,v3=self.recovery_extra_bytes,v4=self.recovery_progress_counts[0],v5=self.recovery_progress_counts[1]);
         }
         if self.cfg.middle_head_repair {
             crate::v4_rust_tcp::probe_record!("WBD_M0_HEAD_REPAIR leg={} id={} attempts={} newer={} marked={} sent={}",
@@ -4018,6 +4036,8 @@ impl Conn {
             self.retries = 0;
             self.recovery_probe = None;
             self.recovery_early_head = None;
+            self.recovery_sack_progress = None;
+            self.recovery_last_attempt = None;
             rtt = self.sample_rtt(seg, flight);
         }
         // A duplicate of the loss probe itself, SACK-less: both copies
@@ -4062,6 +4082,7 @@ impl Conn {
         // ACKs which deliver a SACKed tail but leave SND.UNA stuck can
         // keep ordinary recovery busy for seconds without a new RTO.
         if self.cfg.middle_recovery_early && !advanced && d.delivered>0 {
+            if self.cfg.middle_recovery_progress { self.recovery_sack_progress=Some(self.now); }
             self.arm_early_region();
         }
         if advanced {
@@ -5165,6 +5186,7 @@ impl Conn {
                     self.rto.srtt() + (self.rto.rttvar() * 4).max(super::rto::MIN_RTO)
                 } else { self.rto.rto() / 2 };
                 p.due = Some(send_at + interval);
+                if self.cfg.middle_recovery_progress { self.recovery_last_attempt=Some((seq,send_at)); }
                 self.recovery_counts[4] += 1;
                 return true;
             }
@@ -5180,6 +5202,7 @@ impl Conn {
             }
         }
         if !self.cfg.native_owner_turn||!self.score.admit_native(seq,len,send_at){return false}
+        if self.cfg.middle_recovery_progress { self.recovery_first_bytes+=u64::from(len); }
         self.now=self.now.max(now);
         if let Some(t)=edt.filter(|&t|t>now){
             self.native_edt_tail=Some(self.native_edt_tail.map_or(t,|old|old.max(t)));
@@ -5732,13 +5755,65 @@ impl Conn {
             || !self.state.is_synchronized() || !self.score.recovery_head_evidence()
             || self.score.sacked_bytes()<self.mss.saturating_mul(32) as u32 {return}
         let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return};
-        if self.recovery_early_head==Some(seq) || self.snd_wnd<len {return}
+        if self.recovery_early_head==Some(seq) || self.snd_wnd<len || !self.recovery_budget_allows(len) {return}
         let due=self.now+self.rto.srtt().max(CLOCK_TICK);
         if !self.rto_deadline.is_some_and(|d|d>due){return}
         self.recovery_early_head=Some(seq);
         self.recovery_probe=Some(RecoveryProbe{seq,len,issued:self.now,due:Some(due),remaining:self.cfg.middle_recovery_probe_budget});
         self.recovery_early_armed+=1;
         self.recovery_counts[3]+=1;
+    }
+
+    fn recovery_budget_allows(&self,len:u32)->bool {
+        !self.cfg.middle_recovery_progress || self.recovery_extra_bytes.saturating_add(u64::from(len))<=self.recovery_first_bytes/10
+    }
+
+    fn recovery_extra_resend(&mut self,seq:u32,len:u32)->bool {
+        if !self.recovery_budget_allows(len) {return false}
+        if !self.cfg.middle_recovery_progress {self.resend(seq,len,false);return true}
+        let before=self.stats.bytes_retrans;
+        self.resend(seq,len,false);
+        let generated=self.stats.bytes_retrans-before;
+        self.recovery_extra_bytes+=generated;
+        generated!=0
+    }
+
+    // A real new SACK without cumulative advancement is forward progress,
+    // not a dead path. Give a recent actual owner attempt its feedback
+    // turn, or spend incremental credit on the known oldest hole instead
+    // of immediately entering BBR timeout loss. Consume the witness: no
+    // fresh delivery means the ordinary RTO/backoff remains authoritative.
+    fn recovery_progress_rto(&mut self)->bool {
+        if !self.cfg.middle_recovery_progress || !self.state.is_synchronized()
+            || self.ca==LossState::Open || self.frto!=Frto::Off || !self.sack_ok
+            || !self.score.recovery_head_evidence() || self.score.sacked_bytes()==0 {return false}
+        let base=self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO);
+        if !self.recovery_sack_progress.is_some_and(|at|self.now.saturating_duration_since(at)<=base){return false}
+        let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return false};
+        if self.snd_wnd<len {return false}
+        if let Some((_,at))=self.recovery_last_attempt.filter(|(s,_)|*s==seq) {
+            let feedback=at+self.rto.srtt().max(CLOCK_TICK);
+            if feedback>self.now {
+                self.rto_deadline=Some(feedback);
+                if let Some(p)=self.recovery_probe.as_mut().filter(|p|p.seq==seq) {
+                    if let Some(due)=p.due.as_mut(){*due=(*due).max(feedback);}
+                }
+                self.recovery_sack_progress=None;
+                self.recovery_progress_counts[0]+=1;
+                return true
+            }
+        }
+        if self.native_credit==0 || !self.recovery_extra_resend(seq,len){return false}
+        self.recovery_region_wave(len);
+        self.recovery_sack_progress=None;
+        self.recovery_early_head=Some(seq);
+        self.recovery_probe=Some(RecoveryProbe{seq,len,issued:self.now,due:None,remaining:self.cfg.middle_recovery_probe_budget});
+        self.recovery_counts[3]+=1;
+        self.recovery_progress_counts[1]+=1;
+        // The actual owner callback anchors the next repair wave. If no
+        // more SACK progress arrives, this real RTO is not suppressed.
+        self.rto_deadline=Some(self.now+base);
+        true
     }
 
     // A region wave is retransmission-only. The existing native owner
@@ -5751,8 +5826,8 @@ impl Conn {
         let neighbours=self.score.recovery_neighbours(room,self.snd_wnd,self.now,age,self.native_credit);
         self.recovery_region_counts[0]+=1;
         self.recovery_region_counts[2]+=u64::from(head_len);
-        for (seq,len,fin) in neighbours.into_iter().flatten(){
-            self.resend(seq,len,fin);
+        for (seq,len,_) in neighbours.into_iter().flatten(){
+            if !self.recovery_extra_resend(seq,len){break}
             self.recovery_region_counts[1]+=1;
             self.recovery_region_counts[2]+=u64::from(len);
         }
@@ -5782,7 +5857,7 @@ impl Conn {
             if self.native_credit==0 {
                 self.recovery_probe=Some(RecoveryProbe{due:Some(self.now+interval.min(Duration::from_millis(20))),..p});return
             }
-            self.resend(p.seq,p.len,false);
+            if !self.recovery_extra_resend(p.seq,p.len){return}
             self.recovery_region_wave(p.len);
             self.rto_deadline=fallback;
             self.recovery_counts[6]+=1;
@@ -5819,6 +5894,8 @@ impl Conn {
     }
 
     fn on_rto_timeout(&mut self) {
+        if self.recovery_progress_rto(){return}
+        self.recovery_sack_progress=None;
         let prior = self.ca;
         self.recovery_probe = None;
         self.head_repair = HeadRepair::Idle;
@@ -6988,6 +7065,37 @@ mod tests {
         c.arm_early_region();
         assert!(c.recovery_probe.is_none(),"same exhausted head must not rearm on ACK");
         assert_eq!(c.recovery_early_armed,1);
+    }
+
+    #[test]
+    fn progress_rto_consumes_witness_and_preserves_feedback_turn(){
+        let (mut c,_)=established(40493);
+        c.cfg.middle_recovery_progress=true;
+        c.cfg.middle_recovery_region=true;
+        c.ca=LossState::Recovery;
+        c.sack_ok=true;
+        let now=c.now;
+        let una=c.send_buf.as_ref().unwrap().una();
+        let mss=c.mss as u32;
+        c.snd_wnd=64*mss;
+        c.score=Scoreboard::new(una,now);
+        for i in 0..4 {c.score.on_send(una.wrapping_add(i*mss),mss,false,now,0);}
+        c.score.begin_ack();
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(4*mss)}],now,None);
+        assert!(c.score.mark_head_lost());
+        c.recovery_last_attempt=Some((una,now));
+        assert!(!c.recovery_progress_rto());
+        c.recovery_sack_progress=Some(now);
+        assert!(c.recovery_progress_rto());
+        assert_eq!(c.rto_deadline,Some(now+c.rto.srtt().max(CLOCK_TICK)));
+        assert_eq!(c.recovery_progress_counts,[1,0]);
+        assert!(!c.recovery_progress_rto(),"a consumed witness cannot postpone the next timeout");
+        assert!(!c.recovery_budget_allows(1));
+        c.recovery_first_bytes=10*u64::from(mss);
+        assert!(c.recovery_budget_allows(mss));
+        assert!(!c.recovery_budget_allows(mss+1));
+        c.recovery_extra_bytes=u64::from(mss);
+        assert!(!c.recovery_budget_allows(1));
     }
 
     /// Feed `pkts` to `to`, returning everything it sends in reply.

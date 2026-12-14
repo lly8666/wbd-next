@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2904 early regional Recovery candidate addresses SACK-tail progress with fixed cumulative ACK before RTO. H2901 dual ISA builds and 64/64 exact periods PASS; mode3 mixed, no default.",
+  "summary": "H2907 experimental delivery-progress-aware Middle Recovery (Mode5); 10% incremental admitted-DATA credit, preserve feedback turn before RTO or convert to known-head regional repair. H2904 all 13 jobs complete; mixed throughput, strong continuity. Default unchanged.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,7 +20,7 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset OFF; 1 first-RTO single extra; 2 up to 8 head-only at base RTO; 3 experimental 32 MSS neighbourhood / up to 8 old DATA per wave, half base RTO, existing grant and RTO, no new-data cwnd inflation. 4 experimental mode3 plus one pre-RTO anchored regional alarm per persistent RACK/RETRANS head after new SACK tail (>=32 MSS) with one SRTT delay."
+    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset OFF; 1 first-RTO single extra; 2 up to 8 head-only at base RTO; 3 experimental 32 MSS neighbourhood / up to 8 old DATA per wave, half base RTO, existing grant and RTO, no new-data cwnd inflation. 4 experimental mode3 plus one pre-RTO anchored regional alarm per persistent RACK/RETRANS head after new SACK tail (>=32 MSS) with one SRTT delay. 5 experimental: mode4 plus fresh-SACK-progress-aware RTO decision and <=10% incremental generated repair bytes per admitted first DATA bytes, ordinary TCP repair unchanged."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -81,7 +81,8 @@
     "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
     "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md",
     "docs/devlog/M0/20261214-M0-H2901-REGIONAL-RECOVERY.md",
-    "docs/devlog/M0/20261214-M0-H2904-EARLY-REGION.md"
+    "docs/devlog/M0/20261214-M0-H2904-EARLY-REGION.md",
+    "docs/devlog/M0/20261214-M0-H2907-PROGRESS-RECOVERY.md"
   ],
   "verification": [
     {
