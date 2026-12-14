@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2831 Fixed GE5 TCP300 RACK +10.7% x86 up/+5.8% ARM down, CPU/GiB improves; Recovery long GE20 mixed; default OFF.",
+  "summary": "H2884 opt-in repeated head Recovery on existing state machine, mode 2 budget 8 per eligible RTO interval; default OFF; H2814/H2831 mixed evidence retained.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -15,11 +15,12 @@
     "local-cc": "CUBIC",
     "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit; native feedback mode0 both Middle endpoints (existing service lab override); both Linux endpoints bounded ingress-first",
     "middle-ack": "Linux ACK2, SACK compression, SACK preflush/no-reregister; Middle old SACK exception; H2661 experimental old DATA in-current-window exception bounded by existing RTO age and 1s, no TS.Recent or old window update",
-    "native-M4": "Normal/Fixed/Auto actual attempt and train8 EDT; Game same-turn logical-ID first copied attempt, no credit for stagger/parity copies",
+    "native-M4": "Normal/Fixed/Auto actual routed L4 attempt; Game same-turn logical-ID first copied attempt; no live train8 EDT.",
     "local-ready-GSO": "client on, no join required",
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting",
-    "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged"
+    "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged",
+    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset OFF; 1 original one extra first RTO; 2 candidate up to 8 per eligible interval at unbacked RTO; preserve regular RTO."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -75,7 +76,8 @@
     "docs/evidence/M0/20261213-H2849-INNER-TCP300-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2851-DIRECTIONAL-FEEDBACK.md",
     "docs/evidence/M0/20261213-H2851-DIRECTIONAL-FEEDBACK-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2853-SACK-WIRE-DEBT.md"
+    "docs/devlog/M0/20261213-M0-H2853-SACK-WIRE-DEBT.md",
+    "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md"
   ],
   "verification": [
     {
@@ -141,7 +143,8 @@
     "H2843 partial outer-only 7 valid pairs/6 incomplete. Windows main receive path Normal down still unqualified. Inner GE0 and long TCP stalls joint analysis remains deferred until outer closure.",
     "H2847 scoped outer evidence; proceed to joint inner GE0 and long stall research. Recovery/Head Repair OFF. No inner code change.",
     "H2849 14 exact raw TCP300 app transfers, 10 full guards/4 Linux constant formatting incomplete. Win Fixed down −52% goodput with four retrans/zero RTO; ARM Fixed −24% with 6/7 retrans and zero owner refusals. Receiver SACK flush_new millions; distinguish forward workload vs reverse feedback order before changing core. No long ≥5s reproduction.",
-    "H2851 four directional pairs/10 exact raw TCP300; forward jitter dominates throughput cost, SACK preflush millions; H2853 experimental wire-slot/debt scheduling on existing ACK path, no timer or Recovery changes; unverified until B/C actual GE0 and GE20 tails."
+    "H2851 four directional pairs/10 exact raw TCP300; forward jitter dominates throughput cost, SACK preflush millions; H2853 experimental wire-slot/debt scheduling on existing ACK path, no timer or Recovery changes; unverified until B/C actual GE0 and GE20 tails.",
+    "H2884 mode 2 exact-byte seeded and same-runner GE20 Auto OFF vs 2, Fixed 1 vs 2 dispatched; not qualified or enabled by default."
   ],
   "promotion": null
 }

@@ -517,9 +517,13 @@ impl Lab {
         Self::recovery(case,segments,first,false)
     }
     fn recovery(case: Case, segments: usize, first: bool, recovery: bool) -> Self {
+        Self::recovery_budget(case,segments,first,recovery,1)
+    }
+    fn recovery_budget(case: Case, segments: usize, first: bool, recovery: bool, budget:u8) -> Self {
         let mut s=Self::new(case);
         s.c[DOWN].cfg.middle_head_repair=first;
         s.c[DOWN].cfg.middle_recovery_probe=recovery;
+        s.c[DOWN].cfg.middle_recovery_probe_budget=budget;
         let mss=s.c[DOWN].send_mss();
         let payload: Vec<u8>=(0..segments*mss).map(|i| ((i*17+i/31)%251) as u8).collect();
         let head=s.tx_edge();
@@ -813,4 +817,16 @@ fn recovery_probe_ignores_ack_only_and_cancels_on_progress() {
         assert_eq!(c.una_head_ms,b.una_head_ms);
         assert!(c.c[DOWN].recovery_probe.is_none());
     }
+}
+
+#[test]
+fn recovery_budget_repeated_intervals_preserves_exact_stream() {
+    let old=Lab::recovery(Case::HeadUntil(5000),8,false,true);
+    let new=Lab::recovery_budget(Case::HeadUntil(5000),8,false,true,8);
+    assert_eq!(old.received,new.received);
+    assert!(new.c[DOWN].recovery_counts[6]>=2, "{:?}",new.c[DOWN].recovery_counts);
+    assert!(new.rx_head_ms<=old.rx_head_ms);
+    assert_eq!(new.rto_times[0],old.rto_times[0]);
+    let clean=Lab::recovery_budget(Case::Clear,8,false,true,8);
+    assert_eq!(clean.c[DOWN].recovery_counts[6],0);
 }

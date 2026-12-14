@@ -72,7 +72,8 @@ impl Endpoint {
             middle_head_repair: middle && parity && matches!(cc, CongestionKind::Bbr1)
                 && selected("WBD_M0_MIDDLE_HEAD_REPAIR", false),
             middle_recovery_probe: middle && parity && matches!(cc, CongestionKind::Bbr1)
-                && selected("WBD_M0_MIDDLE_RECOVERY_PROBE", false),
+                && matches!(std::env::var_os("WBD_M0_MIDDLE_RECOVERY_PROBE").as_deref().and_then(|s|s.to_str()), Some("1" | "2")),
+            middle_recovery_probe_budget: if std::env::var_os("WBD_M0_MIDDLE_RECOVERY_PROBE").as_deref()==Some(std::ffi::OsStr::new("2")) {8} else {1},
             rack_keep_reo_window:middle&&parity&&std::env::var_os("WBD_M0_RACK_KEEP_WINDOW").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_pace_quantum_mss:quantum_mss,
             native_feedback_mode:if middle&&parity&&matches!(cc,CongestionKind::Bbr1|CongestionKind::Bbr){

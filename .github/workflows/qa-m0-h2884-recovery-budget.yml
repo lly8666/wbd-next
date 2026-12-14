@@ -1,0 +1,91 @@
+name: M0 H2884 repeated head Recovery paired TCP300
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2884-recovery-budget.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  linux-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      SOURCE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Exact source and core tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-platform --lib l4_owner_ethernet_route_tokens_and_mac
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features fec2_product_record presentation_ack
+      - name: Build original native product
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          GITHUB_SHA="$SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >h2829-build.log 2>&1 || { tail -n 180 h2829-build.log; exit 2; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]==os.environ["SOURCE"]'
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h2884-bundle-${{ matrix.arch }}
+          path: bundle.tar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2884-buildlog-${{ matrix.arch }}
+          path: h2829-build.log
+          if-no-files-found: ignore
+  linux-long:
+    needs: linux-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {track: recovery1, path: l4, arch: x86_64, mode: fixed, direction: down, loss: '20', order: BAAB}
+          - {track: recovery, path: l4, arch: aarch64, mode: auto, direction: down, loss: '20', order: ABBA}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    env:
+      SOURCE_C: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: "h2884-bundle-${{ matrix.arch }}", path: frozen-C}
+      - name: Same binary sequential TCP300
+        run: |
+          set -euo pipefail
+          mkdir -p product-C dual-tcp-out
+          tar -xf frozen-C/bundle.tar -C product-C
+          (cd product-C && sha256sum -c SHA256SUMS)
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 -m py_compile tools/m0_h2884_recovery_tcp300.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" SOURCE_C="$SOURCE_C" H2855_TRACK="${{ matrix.track }}" H2855_PATH="${{ matrix.path }}" H2849_MODE="${{ matrix.mode }}" H2831_DIRECTION="${{ matrix.direction }}" H2831_LOSS="${{ matrix.loss }}" RECOVERY_ORDER="${{ matrix.order }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" python3 -u tools/m0_h2884_recovery_tcp300.py
+      - if: always()
+        run: |
+          sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+          sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2884-${{ matrix.track }}-${{ matrix.path }}-${{ matrix.arch }}-${{ matrix.direction }}", path: dual-tcp-out/}
+

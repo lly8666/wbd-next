@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2876 unified routed L4 both ISA Game handoff ZIP audited 18435/18435 UDP and 32 live lane swaps. Auto H2880 x86 GE0 gain, ARM GE20 mixed/regressed tail; unified candidate not fully qualified.",
+  "summary": "H2883 removes live L2/RAW/EDT selection and unused RAW TX socket from routed L4. H2876 Game and H2880 Auto evidence retained, new source qualification pending.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -18,7 +18,7 @@
     "Normal/Game 客户端与服务端 M1 inbox": "128；同一满队列五元组公平准入，H2397已合main",
     "Linux Game server RAW TX": "H2776/H2777 historical fixed-source RAW evidence; current H2876 Game uses shared Routed L4.",
     "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged",
-    "Native experimental carrier": "Routed L4 COPY all modes on H2876; historical explicit RAW/EDT retained for Normal/Fixed/Auto comparison only; no fallback."
+    "Native experimental carrier": "H2883 routed L4 COPY only for dual Rust TCP; RAW explicit non-product probes retained; no live RAW/EDT override."
   },
   "usage": {
     "cli": "Linux --raw-interface --local-ip --tun-ipv4 --tun-name；需要CAP_NET_RAW和/dev/net/tun；Linux --tun-txqlen-packets 2048|500：只修改已绑定的自身 TUN H2206 server --raw-interface eth0 --local-ip 0.0.0.0（或省略本参数）从网卡冷解析唯一IPv4；NAT网关TCP443映射需手动配置。多个IPv4要求显式地址，客户端拒绝零地址。",
@@ -80,7 +80,8 @@
     "docs/devlog/M0/20261214-M0-H2879-H2880-QUALIFY-ALL-MODES.md",
     "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2881-SHARED-FIXTURE-AND-RECOVERY-MATH.md",
-    "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json"
+    "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json",
+    "docs/devlog/M0/20261214-M0-H2883-L4-RETIREMENT.md"
   ],
   "verification": [
     {
@@ -205,7 +206,8 @@
     "L7 Fixed P2 client fixture scope only; XSK POLLOUT is a ring hint, no guaranteed CQ event; actual zero-credit bounded owner wait only, no physical NIC or general mode qualification.",
     "H2810 separates L7 XSK credit and M4 quota from L3 direct reader; same-binary L4 Shared-TUN both arms, Fixed P2 only, 256 and diagnostic16 slots. NOT_RUN; existing defaults, wire and physical qualification unchanged.",
     "H2863 new shared physical ring and single/presentation ACK path, route/neighbor binding and Stop require new-source multi-owner and performance verification; physical egress/qdisc/NAT outside current lab scope.",
-    "H2876 exact dual ISA builds and Game handoff jobs pending; all-mode real traffic, Auto pacing, physical qdisc/NAT and legacy RAW descriptor retirement not verified."
+    "H2876 exact dual ISA builds and Game handoff jobs pending; all-mode real traffic, Auto pacing, physical qdisc/NAT and legacy RAW descriptor retirement not verified.",
+    "H2883 source unverified; dual ISA build and actual Game handoff dispatched; physical and GE20 throughput qualification pending."
   ],
   "promotion": null
 }

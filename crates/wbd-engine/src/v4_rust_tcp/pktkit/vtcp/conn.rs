@@ -221,7 +221,7 @@ enum HeadRepair {
     Ready,
 }
 
-/// One unbacked *head only* timeout inside the original backed-off interval.
+/// Unbacked head-only opportunities inside the original backed-off interval.
 /// The clock starts on the matching owner attempt, never on generation.
 #[derive(Clone, Copy, Debug)]
 struct RecoveryProbe {
@@ -229,6 +229,7 @@ struct RecoveryProbe {
     len: u32,
     issued: Instant,
     due: Option<Instant>,
+    remaining: u8,
 }
 
 /// A loss response, kept so it can be undone if it turns out spurious
@@ -483,6 +484,7 @@ pub struct ConnConfig {
     /// Opt-in paired Middle BBR1 experiment. Never an OS-facing leg.
     pub(crate) middle_head_repair: bool,
     pub(crate) middle_recovery_probe: bool,
+    pub(crate) middle_recovery_probe_budget: u8,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -602,6 +604,7 @@ impl Default for ConnConfig {
             native_owner_turn: false,
             middle_head_repair: false,
             middle_recovery_probe: false,
+            middle_recovery_probe_budget: 1,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -5135,7 +5138,10 @@ impl Conn {
             if p.due.is_none() && (seq, len) == (p.seq, p.len) && send_at >= p.issued {
                 // This is the old retry, not new-data admission. Refresh
                 // the owner alarm without changing the real RTO or RTT.
-                p.due = Some(send_at + self.rto.rto() / 2);
+                let interval = if self.cfg.middle_recovery_probe_budget > 1 {
+                    self.rto.srtt() + (self.rto.rttvar() * 4).max(super::rto::MIN_RTO)
+                } else { self.rto.rto() / 2 };
+                p.due = Some(send_at + interval);
                 self.recovery_counts[4] += 1;
                 return true;
             }
@@ -5701,7 +5707,8 @@ impl Conn {
         // With a SACKed tail the single head can occupy the entire loss
         // window. Only its own expired transmission may be replaced. Never
         // spend a new byte of flight or move the regular RTO to the right.
-        if self.ca != LossState::Loss || self.frto != Frto::Off || self.retries != 1
+        if self.ca != LossState::Loss || self.frto != Frto::Off || self.retries == 0
+            || (self.retries != 1 && self.cfg.middle_recovery_probe_budget <= 1)
             || !self.state.is_synchronized() || self.snd_wnd < p.len
             || self.score.head(u32::MAX) != Some((p.seq, p.len, false))
             || self.score.head_send_at() != Some(p.issued) || self.score.head_sacked()
@@ -5718,6 +5725,9 @@ impl Conn {
         // One D-SACK cannot disambiguate two copies of this same interval.
         self.undo.retrans = None;
         self.recovery_counts[6] += 1;
+        if p.remaining > 1 {
+            self.recovery_probe = Some(RecoveryProbe { issued: self.now, due: None, remaining: p.remaining - 1, ..p });
+        }
     }
 
     fn on_rto_timeout(&mut self) {
@@ -5878,14 +5888,14 @@ impl Conn {
                         crate::v4_rust_tcp::head_trace::tx_rto(self.cfg.local_port,seq,len,self.retries);
                     }
                     self.resend(seq, len, fin);
-                    if self.cfg.middle_recovery_probe && self.retries == 1 && !fin && !zero_window {
+                    if self.cfg.middle_recovery_probe && (self.retries == 1 || self.cfg.middle_recovery_probe_budget > 1) && !fin && !zero_window {
                         self.recovery_counts[match prior {
                             LossState::Open => 0, LossState::Recovery => 1, LossState::Loss => 2,
                         }] += 1;
                         if !frto && !black_hole && self.sack_ok && self.score.sacked_bytes() > 0
                             && self.cfg.native_owner_turn && self.cfg.linux_parity && self.cc.as_bbr1().is_some()
                         {
-                            self.recovery_probe = Some(RecoveryProbe { seq, len, issued: self.now, due: None });
+                            self.recovery_probe = Some(RecoveryProbe { seq, len, issued: self.now, due: None, remaining: self.cfg.middle_recovery_probe_budget });
                             self.recovery_counts[3] += 1;
                         }
                     }
