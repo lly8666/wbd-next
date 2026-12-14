@@ -1,0 +1,41 @@
+name: M0 H2891 frozen H2884 Normal Fixed Auto continuity
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2891-frozen-continuity.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  linux-continuity:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        mode: [normal, fec-fixed, fec-auto]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: "h2884-bundle-${{ matrix.arch }}", path: current, run-id: 49228342497, github-token: "${{ github.token }}"}
+      - name: Real continuous TCP UDP and L4 Stop
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p linux-plan029-public-bundle dual-tcp-out
+          tar -xf current/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json; assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]=="20f10034f5071d04e51865b21310a7b63b89db21"'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod tcpdump
+          mode="${{ matrix.mode }}"
+          fec=off
+          if [[ "$mode" == game*-fec ]]; then mode="${mode%-fec}"; fec=fixed6; fi
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="20f10034f5071d04e51865b21310a7b63b89db21" DUAL_TCP_OUT=dual-tcp-out DUAL_TCP_MODE_SMOKE="$mode" DUAL_TCP_OUTER_MTU=1460 DUAL_TCP_GAME_FEC="$fec" DUAL_TCP_CANDIDATE_FAULT=0 python3 -u tools/m0_dual_tcp_lane_smoke.py
+      - if: always()
+        run: |
+          sudo find dual-tcp-out -type f \( -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+          sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2891-frozen-continuity-${{ matrix.arch }}-${{ matrix.mode }}", path: dual-tcp-out/}
