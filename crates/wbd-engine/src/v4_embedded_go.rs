@@ -8819,6 +8819,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let Some((sender,wake))=&native_tcp_rx else{return false};
                     middle_offered+=1;
                     let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
+                    #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+                    let witness=crate::v4_rust_tcp::head_trace::ingress(&bytes);
                     let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes,at)){
                         Ok(())=>{
                             if admitted_this_batch==0{wake.signal();}
@@ -8828,6 +8830,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         Err(TrySendError::Full(_))=>{middle_full+=1;false},
                         Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
                     };
+                    #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+                    if let Some(w)=witness{w.record(admitted);}
                     if let Some(now)=at{
                         if now.duration_since(middle_diag_last)>=Duration::from_secs(1){
                             middle_diag_last=now;
@@ -9757,6 +9761,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 let dst=u16::from_be_bytes(receipt.header[22..24].try_into().unwrap());
                                 let len=receipt.len-20-usize::from(receipt.header[32]>>4)*4;
                                 eprintln!("WBD_M0_SACK_SAMPLE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,receipt.edt,receipt.pn);
+                            }
+                            #[cfg(target_os="linux")]
+                            if crate::v4_rust_tcp::head_trace::tx_data(u16::from_be_bytes(receipt.header[20..22].try_into().unwrap()),seq){
+                                eprintln!("WBD_H2872_HEAD stage=m4 head={} seq={} len={} pn={:?} copied={} at={:?} wall_ns={}",seq,seq,receipt.len-20-usize::from(receipt.header[32]>>4)*4,receipt.pn,receipt.copied,receipt.at,crate::v4_rust_tcp::head_trace::wall());
                             }
                             if crate::v4_rust_tcp::m0_trace_seq(seq){
                                 let src=u16::from_be_bytes(receipt.header[20..22].try_into().unwrap());

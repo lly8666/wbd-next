@@ -1373,6 +1373,10 @@ impl Conn {
 
     /// Low-frequency snapshot from the existing owner, not an independent timer.
     pub(crate) fn m0_probe(&self,leg:&'static str,id:u64,wall_ns:u128) {
+        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+        if self.cfg.native_owner_turn && leg=="client-middle" {
+            if let Some(rb)=self.recv_buf.as_ref(){crate::v4_rust_tcp::head_trace::rx_watch(self.cfg.remote_port,rb.nxt(),rb.has_ooo());}
+        }
         if self.cfg.middle_recovery_probe {
             crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_PROBE leg={} id={} open={} recovery={} loss={} armed={} attempts={} due={} sent={}",
                 v0=leg,v1=id,v2=self.recovery_counts[0],v3=self.recovery_counts[1],v4=self.recovery_counts[2],
@@ -2411,6 +2415,13 @@ impl Conn {
             ..Default::default()
         };
         self.add_options(&mut seg);
+        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+        if self.cfg.native_owner_turn {
+            if let Some(head)=crate::v4_rust_tcp::head_trace::rx_ack(seg.dst_port,seg.ack){
+                eprintln!("WBD_H2872_HEAD stage=ack_emit head={} ack={} ts={:?} sacks={:?} wall_ns={}",head,seg.ack,get_timestamp(&seg.options),get_sack_blocks(&seg.options),crate::v4_rust_tcp::head_trace::wall());
+                crate::v4_rust_tcp::head_trace::rx_progress(head,seg.ack);
+            }
+        }
         #[cfg(feature="m0_v4_probe")]
         if self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_enabled(){
             crate::v4_rust_tcp::probe_record!("WBD_M0_RETRANS_TRACE event=ack_emit seq={} ack={} src={} dst={} at={:?} timestamps={:?} sacks={:?} window={}",v0=seg.seq,v1=seg.ack,v2=seg.src_port,v3=seg.dst_port,v4=self.now,v5=get_timestamp(&seg.options),v6=get_sack_blocks(&seg.options),v7=seg.window);
@@ -2682,6 +2693,12 @@ impl Conn {
     }
 
     fn handle_synchronized(&mut self, seg: &Segment) -> Vec<Vec<u8>> {
+        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+        if self.cfg.native_owner_turn {
+            if let Some(head)=crate::v4_rust_tcp::head_trace::rx_data(seg.src_port,seg.seq,seg.payload.len()){
+                eprintln!("WBD_H2872_HEAD stage=owner_input head={} seq={} len={} ts={:?} wall_ns={}",head,seg.seq,seg.payload.len(),get_timestamp(&seg.options),crate::v4_rust_tcp::head_trace::wall());
+            }
+        }
         // A retransmitted SYN means our SYN-ACK was lost. The RFC's answer,
         // an ACK for an unacceptable segment, is useless to a peer in
         // SYN-SENT, which then has to outlast our RTO; resend the SYN-ACK
@@ -2708,6 +2725,12 @@ impl Conn {
         // 1) Sequence number check. The SYN-ACK completing a simultaneous
         // open repeats the peer's SYN, before RCV.NXT.
         if !self.segment_acceptable(seg) && !simopen_synack {
+            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+            if self.cfg.native_owner_turn {
+                if let Some(head)=crate::v4_rust_tcp::head_trace::rx_data(seg.src_port,seg.seq,seg.payload.len()){
+                    eprintln!("WBD_H2872_HEAD stage=seq_reject head={} seq={} len={} wall_ns={}",head,seg.seq,seg.payload.len(),crate::v4_rust_tcp::head_trace::wall());
+                }
+            }
             #[cfg(feature="m0_v4_probe")]
             if self.cfg.middle_sack_sample&&!seg.payload.is_empty()
                 &&crate::v4_rust_tcp::m0_sack_sample_seq(seg.seq){
@@ -3118,6 +3141,12 @@ impl Conn {
                 }
             }
         }
+        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+        if self.cfg.native_owner_turn {
+            let h=crate::v4_rust_tcp::head_trace::rx_data(seg.src_port,seg.seq,seg.payload.len())
+                .or_else(||crate::v4_rust_tcp::head_trace::tx_ack(seg.dst_port,seg.ack));
+            if let Some(head)=h{eprintln!("WBD_H2872_HEAD stage=paws_reject head={} seq={} ack={} len={} ts={:?} recent={} wall_ns={}",head,seg.seq,seg.ack,seg.payload.len(),get_timestamp(&seg.options),self.ts_recent,crate::v4_rust_tcp::head_trace::wall());}
+        }
         // RFC 7323 §5.3 answers with an ACK, but through the invalid-
         // segment throttle as Linux does: replayed old segments must not
         // each draw one.
@@ -3187,6 +3216,13 @@ impl Conn {
                 rb.sack_promotion_flush(seg.seq,end,slots)
             } else { None };
             let ofo=self.process_data(seg,flush.is_none());
+            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+            if self.cfg.native_owner_turn{
+                if let Some(head)=crate::v4_rust_tcp::head_trace::rx_data(seg.src_port,seg.seq,seg.payload.len()){
+                    let rb=self.recv_buf.as_ref().unwrap();
+                    eprintln!("WBD_H2872_HEAD stage=insert head={} seq={} len={} before={} after={} ofo={} wall_ns={}",head,seg.seq,seg.payload.len(),nxt,rb.nxt(),ofo,crate::v4_rust_tcp::head_trace::wall());
+                }
+            }
             let dup = self.recv_buf.as_mut().unwrap().take_dup();
             if self.sack_ok && dup.is_some() {
                 self.dsack_out = dup;
@@ -3904,6 +3940,14 @@ impl Conn {
             self.m0_paws[11]+=(d.delivered>0) as u64;
             self.m0_paws[12]+=u64::from(d.delivered);
             self.m0_paws[13]+=u64::from(d.packets);
+        }
+        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+        if self.cfg.native_owner_turn {
+            if let Some(head)=crate::v4_rust_tcp::head_trace::tx_ack(seg.dst_port,ack){
+                let after=self.send_buf.as_ref().unwrap().una();
+                eprintln!("WBD_H2872_HEAD stage=ack_input head={} ack={} before={} after={} delivered={} ts={:?} wall_ns={}",head,ack,una,after,d.delivered,get_timestamp(opts),crate::v4_rust_tcp::head_trace::wall());
+                crate::v4_rust_tcp::head_trace::tx_progress(head,after);
+            }
         }
         // ECN feedback, before the rate sample, which counts what it
         // reports marked.
@@ -4925,6 +4969,10 @@ impl Conn {
         let payload=if fin{&[][..]}else{self.send_buf.as_ref().unwrap().data_at(seq,payload_len)};
         self.outgoing.push(seg.marshal_payload(payload));
         let tsval = self.ts_now();
+        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+        if !fin&&self.cfg.native_owner_turn&&crate::v4_rust_tcp::head_trace::tx_data(self.cfg.local_port,seq){
+            eprintln!("WBD_H2872_HEAD stage=generate head={} seq={} len={} ts={:?} wall_ns={}",seq,seq,len,get_timestamp(&seg.options),crate::v4_rust_tcp::head_trace::wall());
+        }
         #[cfg(feature="m0_v4_probe")]
         if !fin&&self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_trace_seq(seq){
             crate::v4_rust_tcp::probe_record!("WBD_M0_RETRANS_TRACE event=generate seq={} len={} src={} dst={} at={:?} book_at={:?} tsval={}",v0=seq,v1=len,v2=self.cfg.local_port,v3=self.cfg.remote_port,v4=Instant::now(),v5=self.now,v6=tsval);
@@ -5825,6 +5873,10 @@ impl Conn {
                 // the window; the rest follows as ACKs open cwnd.
                 let room = self.send_mss() as u32;
                 if let Some((seq, len, fin)) = self.score.head(room) {
+                    #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+                    if self.cfg.native_owner_turn&&!fin&&!zero_window{
+                        crate::v4_rust_tcp::head_trace::tx_rto(self.cfg.local_port,seq,len,self.retries);
+                    }
                     self.resend(seq, len, fin);
                     if self.cfg.middle_recovery_probe && self.retries == 1 && !fin && !zero_window {
                         self.recovery_counts[match prior {

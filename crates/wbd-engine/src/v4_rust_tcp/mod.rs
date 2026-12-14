@@ -3,6 +3,8 @@
 mod pktkit;
 mod ipv4;
 mod flow;
+#[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+pub(crate) mod head_trace;
 pub(crate) mod client_owner;
 #[cfg(target_os="windows")]
 pub(crate) mod monitor;
