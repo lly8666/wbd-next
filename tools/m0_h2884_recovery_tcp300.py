@@ -89,6 +89,7 @@ def leg(index,direction,loss,on,variant,carrier):
             route=json.loads(h.ns(space,"ip","-j","route","get",peer_ip))[0]
             assert route["dev"]=="wan0" and route["gateway"]==gateway
             envs[role]=["-u","WBD_M0_NATIVE_EDT","-u","WBD_M0_ARCH_XSK_NEXT_HOP","-u","WBD_M0_ARCH_XSK_PEER","LD_LIBRARY_PATH="+str(ROOT),"WBD_M0_ACK_PROBE=2","WBD_M0_ACK_PROBE_PORT=5402","WBD_M0_RX_PACKET_STATS=1","WBD_FEC_MAX_PIPELINE="+("2" if MODE=="fixed" else "0"),"WBD_M0_MIDDLE_HEAD_REPAIR=0","WBD_M0_MIDDLE_RECOVERY_PROBE="+str(on if role==sender else 0)]
+            if os.environ.get("H2896_HEAD_WITNESS")=="1":envs[role].append("WBD_M0_INNER_STALL_TRACE=1")
             if carrier=="raw":envs[role].append("WBD_M0_NATIVE_EDT=train8")
         server=spawn(h.S,"server.log","env",*envs["server"],ROOT/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",h.O/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",h.O/"cert.pem","--tls-key",h.O/"key.pem",*common)
         h.until(server,lambda:"V4_PUBLIC_MULTI_SERVER_READY role=server port=443" in (d/"server.log").read_text())
@@ -156,6 +157,9 @@ def leg(index,direction,loss,on,variant,carrier):
             assert (counters is not None)==(bool(on) and role==sender), (role,counters)
             row["native"][role]={"recovery_last_observed":counters,"tcp_last_observed":tcp_last(log,role),"copy_stop":[l for l in log.splitlines() if "WBD_M0_ARCH_L4_STOP " in l],"m4":[l for l in log.splitlines() if "WBD_M0_TCP_M4_CLOCK " in l],"tcp_final":[l for l in log.splitlines() if "WBD_M0_TCP_FLOW_FINAL " in l or "WBD_M0_TCP_FLOW_STOP " in l],"pipeline":[l for l in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l],"edt":[l for l in log.splitlines() if "WBD_M0_TCP_EDT " in l],"sack_merge":[l for l in log.splitlines() if "WBD_M0_SACK_MERGE " in l][-2:],"ingress":[l for l in log.splitlines() if "WBD_M0_TCP_INGRESS " in l or "V4_PUBLIC_SHARED_TUN_STOP " in l][-8:]}
             # Preserve actual outer repair receipts, not inferred copies.
+            if os.environ.get("H2896_HEAD_WITNESS")=="1":
+                head_events=[l for l in log.splitlines() if "WBD_H2872_HEAD " in l]
+                row["native"][role]["head_witness_counts"]={stage:sum("stage="+stage+" " in l for l in head_events) for stage in ("rto","generate","m4","m4_ack","watch","auth_ingress","owner_input","paws_reject","seq_reject","insert","ack_emit","ack_input")}
             markers=[l for l in log.splitlines() if "V4_PUBLIC_M2_OUTER role="+role+" " in l]
             row["native"][role]["outer_last_observed"]=dict(re.findall(r"(\w+)=(\d+)",markers[-1])) if markers else None
         row["netem_observed_bytes_per_app_byte"]=sum(v["bytes"] for v in row["netem_delta"].values())/rx["received"]

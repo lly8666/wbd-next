@@ -6640,12 +6640,21 @@ struct TxTurnCompletion{
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 pub(crate) struct NativeM4Clock{
     pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,
+    #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+    ack_witness:Option<u32>,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 impl NativeM4Clock{
     pub(crate) fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0||20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
-        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false})
+        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,
+            #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+            ack_witness:None})
+    }
+    #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+    fn from_ack_witness(ip:&[u8],at:Instant)->Option<Self>{
+        let head=crate::v4_rust_tcp::head_trace::ack_m4_head(ip)?;
+        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,ack_witness:Some(head)})
     }
     // A Game logical source can have multiple independent physical PNs.
     // First successful actual copy wins; an all-failed attempt still starts
@@ -7386,7 +7395,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         for (_source_index,(mut slab,n)) in pending.drain(..turn_sources).enumerate(){
             if stop.load(Ordering::Acquire){failed=true;break}
             let native_receipt=if native_m4_clock{
-                NativeM4Clock::from_inner(&slab.writable()[14..14+n],started).map(|r|{
+                let ip=&slab.writable()[14..14+n];
+                let r=NativeM4Clock::from_inner(ip,started);
+                #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+                let r=r.or_else(||NativeM4Clock::from_ack_witness(ip,started));
+                r.map(|r|{
                     let i=native_clock_receipts.len();native_clock_receipts.push(r);i
                 })
             }else{None};
@@ -9570,6 +9583,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // outer re-seal/retry. A copied PN alone is a positive M4 receipt.
                 if let Some(owner)=native_tcp_owner.as_mut(){
                     for receipt in native_clock_receipts.drain(..){
+                        #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
+                        if let Some(head)=receipt.ack_witness{
+                            let ack=u32::from_be_bytes(receipt.header[28..32].try_into().unwrap());
+                            eprintln!("WBD_H2872_HEAD stage=m4_ack head={} ack={} pn={:?} copied={} at={:?} wall_ns={}",head,ack,receipt.pn,receipt.copied,receipt.at,crate::v4_rust_tcp::head_trace::wall());
+                            continue // trace-only receipt, not inner DATA admission
+                        }
                         native_m4_counts[if receipt.copied{0}else if receipt.pn.is_some(){1}else{2}]+=1;
                         #[cfg(feature="m0_v4_probe")]
                         {
@@ -9581,7 +9600,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 eprintln!("WBD_M0_SACK_SAMPLE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,None::<Instant>,receipt.pn);
                             }
                             #[cfg(target_os="linux")]
-                            if crate::v4_rust_tcp::head_trace::tx_data(u16::from_be_bytes(receipt.header[20..22].try_into().unwrap()),seq){
+                            if crate::v4_rust_tcp::head_trace::tx_data(u16::from_be_bytes(receipt.header[20..22].try_into().unwrap()),u16::from_be_bytes(receipt.header[22..24].try_into().unwrap()),seq){
                                 eprintln!("WBD_H2872_HEAD stage=m4 head={} seq={} len={} pn={:?} copied={} at={:?} wall_ns={}",seq,seq,receipt.len-20-usize::from(receipt.header[32]>>4)*4,receipt.pn,receipt.copied,receipt.at,crate::v4_rust_tcp::head_trace::wall());
                             }
                             if crate::v4_rust_tcp::m0_trace_seq(seq){
