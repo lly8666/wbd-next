@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2871 selected routed L4 experimental default Normal/Fixed, both ISA real four-session three-installation shared ring generation replacement and all Stop passed H2869; H2864 current performance positive; long-tail and physical scope still open.",
+  "summary": "H2876 unverified experimental all-mode routed L4 source (Normal/Fixed/Auto/Game2/Game4), fixed-peer GameCopy removed; H2871 scoped Normal/Fixed multi-peer and performance prior SOURCE only.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -16,9 +16,9 @@
     "IPv6": "在owned Linux V4 TUN禁用",
     "--tun-txqlen-packets": "2048（只对本进程原始 Go 新建 Linux V4 TUN 生效；显式 500 回退）",
     "Normal/Game 客户端与服务端 M1 inbox": "128；同一满队列五元组公平准入，H2397已合main",
-    "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting",
+    "Linux Game server RAW TX": "H2776/H2777 historical fixed-source RAW evidence; current H2876 Game uses shared Routed L4.",
     "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged",
-    "Normal/Fixed carrier": "L4 COPY candidate default; actual source/peer route and neighbor; explicit existing EDT train8 selects RAW. Auto/Game unchanged; no fallback."
+    "Native experimental carrier": "Routed L4 COPY all modes on H2876; historical explicit RAW/EDT retained for Normal/Fixed/Auto comparison only; no fallback."
   },
   "usage": {
     "cli": "Linux --raw-interface --local-ip --tun-ipv4 --tun-name；需要CAP_NET_RAW和/dev/net/tun；Linux --tun-txqlen-packets 2048|500：只修改已绑定的自身 TUN H2206 server --raw-interface eth0 --local-ip 0.0.0.0（或省略本参数）从网卡冷解析唯一IPv4；NAT网关TCP443映射需手动配置。多个IPv4要求显式地址，客户端拒绝零地址。",
@@ -34,7 +34,8 @@
     "r0/go_overlay/internal/realityfront/bridge_v4_linux_client_product.go",
     "r0/go_overlay/internal/realityfront/bridge_v4_linux_server_product.go",
     "crates/wbd-engine/src/v4_embedded_go.rs",
-    "r0/go_overlay/internal/v4productcli/server_nat_bind_linux_test.go"
+    "r0/go_overlay/internal/v4productcli/server_nat_bind_linux_test.go",
+    "crates/wbd-engine/src/v4_game_public_kernel.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261206-H2777-linux-raw-tun-CARD-HISTORY.md",
@@ -74,7 +75,8 @@
     "docs/devlog/M0/20261214-M0-H2863-L4-PRODUCT-WIRING.md",
     "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2871-W1Q-L4-CLOSURE.md",
-    "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json"
+    "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json",
+    "docs/devlog/M0/20261214-M0-H2876-UNIFIED-NATIVE-OWNERS.md"
   ],
   "verification": [
     {
@@ -184,7 +186,8 @@
     "H2805 mixed native fixture timestamp missing after application delivery; raw partial evidence only. L6 opt-in; full XSK credit/wait closure unqualified, no product backpressure layer added.",
     "L7 Fixed P2 client fixture scope only; XSK POLLOUT is a ring hint, no guaranteed CQ event; actual zero-credit bounded owner wait only, no physical NIC or general mode qualification.",
     "H2810 separates L7 XSK credit and M4 quota from L3 direct reader; same-binary L4 Shared-TUN both arms, Fixed P2 only, 256 and diagnostic16 slots. NOT_RUN; existing defaults, wire and physical qualification unchanged.",
-    "H2863 new shared physical ring and single/presentation ACK path, route/neighbor binding and Stop require new-source multi-owner and performance verification; physical egress/qdisc/NAT outside current lab scope."
+    "H2863 new shared physical ring and single/presentation ACK path, route/neighbor binding and Stop require new-source multi-owner and performance verification; physical egress/qdisc/NAT outside current lab scope.",
+    "H2876 exact dual ISA builds and Game handoff jobs pending; all-mode real traffic, Auto pacing, physical qdisc/NAT and legacy RAW descriptor retirement not verified."
   ],
   "promotion": null
 }
