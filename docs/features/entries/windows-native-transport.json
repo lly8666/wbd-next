@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-native-transport",
   "name": "Windows WinXDP/Wintun 原生传输",
-  "summary": "H2881 actual Normal/Fixed/Auto WinXDP W1Q and Linux routed L4 PASS. Game OS Apply refused due to stale Go expected-worker selector; H2882 removes stale contract and fixes truthful Normal stats; new exact source pending.",
+  "summary": "H2895 single W1Q owner candidate removes separate RX worker in every Windows native build; H2893 frozen Windows + L4 Game eight functional passes; final same-source qualification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -19,7 +19,7 @@
     "record-cipher": "chacha20-poly1305（AES128/256均需显式选择）",
     "lease4": "留空=原始TLS按设备身份申请自动 /32；显式 IPv4/32=手动；OS仅使用TLS鉴权后的 /32",
     "native TX": "就绪批量16帧、直接 UMEM、completion 回收；Game 共用接口级 pool",
-    "native WinXDP owner": "H2876 W1Q all native modes; no runtime architecture selector or hard affinity. Non-WinXDP driver source still present."
+    "native WinXDP owner": "H2895 single bidirectional owner for Normal/Fixed/Auto/Game, same ready-turn contract for carrier adapters; independent RX worker retired. Non-WinXDP compile/probe adapter is not product fallback."
   },
   "usage": {
     "cli": "wbd-client.exe --config xxx.json（默认 native-v4-product=true）；可显式 --native-v4-product；--record-cipher 三选一、lease4 留空/显式、lanes 与 FEC；不可用组合拒绝，无旧V3静默回落。",
@@ -73,7 +73,8 @@
     "docs/devlog/M0/20261214-M0-H2881-SHARED-FIXTURE-AND-RECOVERY-MATH.md",
     "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json",
     "docs/evidence/M0/20261214-H2882-H2881-WINDOWS-PARTIAL.json",
-    "docs/devlog/M0/20261214-M0-H2882-WIN-W1Q-WORKER-RECEIPT.md"
+    "docs/devlog/M0/20261214-M0-H2882-WIN-W1Q-WORKER-RECEIPT.md",
+    "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md"
   ],
   "verification": [
     {
@@ -154,7 +155,8 @@
     "H2802 same-host clean directional only; 300M upload relative first-arrival p99 ~1s, weak/general/physical qualification pending. H2804 trace opt-in diagnostics only.",
     "H2807 W3 experimental only: no default change, no claim of universal W1Q improvement, no physical qualification.",
     "H2862 source build and W1Q cleanup runtime qualification pending; Normal down H2860 pre-business route timeout; GE20 13.28s gap persists.",
-    "H2876 new-source Windows compilation and actual Auto/Game W1Q business/rotation/Stop pending; no physical qualification or old loop retirement claim."
+    "H2876 new-source Windows compilation and actual Auto/Game W1Q business/rotation/Stop pending; no physical qualification or old loop retirement claim.",
+    "H2893 eight paired post-READY Game functional jobs passed, mixed source; low-rate qualification only. H2895 candidate not yet qualified; final same-source native builds and seven Windows modes dispatched."
   ],
   "promotion": null,
   "legacy_branch_reason": "旧M4/集成分支为冻结历史；M0现只在main接线和验收，旧SOURCE原始证据均保留。",
