@@ -1224,10 +1224,10 @@ impl Scoreboard {
     /// previous retry still missing after a base RTO is eligible again.
     /// The caller sends the current head separately. Fixed-size snapshot
     /// avoids walking a multi-megabyte SACK tail or allocating a new queue.
-    pub(crate) fn recovery_neighbours(&self, room:u32, wnd:u32, now:Instant, age:Duration, limit:usize) -> [Option<SegRef>;7] {
-        let mut out=[None;7];
+    pub(crate) fn recovery_neighbours(&self, room:u32, wnd:u32, now:Instant, age:Duration, limit:usize, span:u32) -> [Option<SegRef>;15] {
+        let mut out=[None;15];
         let mut n=0;
-        let end=self.una_off+u64::from(wnd.min(room.saturating_mul(32)));
+        let end=self.una_off+u64::from(wnd.min(room.saturating_mul(span)));
         let now=self.ns(now);
         let age=age.as_nanos().min(u128::from(u64::MAX)) as u64;
         for seg in self.segs.iter().skip(1) {
@@ -1421,11 +1421,13 @@ mod tests {
         b.mark_range_lost(seq(32),seq(34));
         b.on_retransmit(seq(5),MSS,now,0);
         b.reserve_native(seq(40),MSS,now,0);
-        let near=b.recovery_neighbours(MSS,40*MSS,now,Duration::from_millis(100),7);
+        let near=b.recovery_neighbours(MSS,40*MSS,now,Duration::from_millis(100),7,32);
         assert_eq!(near.into_iter().flatten().map(|v|v.0).collect::<Vec<_>>(),vec![seq(1),seq(4),seq(6)]);
-        let later=b.recovery_neighbours(MSS,40*MSS,now+Duration::from_millis(100),Duration::from_millis(100),7);
+        let later=b.recovery_neighbours(MSS,40*MSS,now+Duration::from_millis(100),Duration::from_millis(100),7,32);
         assert_eq!(later.into_iter().flatten().map(|v|v.0).collect::<Vec<_>>(),vec![seq(1),seq(4),seq(5),seq(6)]);
-        assert_eq!(b.recovery_neighbours(MSS,1500,now,Duration::ZERO,7)[0],Some((seq(1),500,false)));
+        assert_eq!(b.recovery_neighbours(MSS,1500,now,Duration::ZERO,7,32)[0],Some((seq(1),500,false)));
+        let wide=b.recovery_neighbours(MSS,40*MSS,now,Duration::from_millis(100),15,128);
+        assert_eq!(wide.into_iter().flatten().map(|v|v.0).collect::<Vec<_>>(),vec![seq(1),seq(4),seq(6),seq(32),seq(33)]);
         b.check();
     }
 

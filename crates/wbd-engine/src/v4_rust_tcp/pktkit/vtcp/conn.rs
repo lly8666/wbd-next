@@ -488,6 +488,7 @@ pub struct ConnConfig {
     pub(crate) middle_recovery_region: bool,
     pub(crate) middle_recovery_early: bool,
     pub(crate) middle_recovery_progress: bool,
+    pub(crate) middle_recovery_urgent: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -611,6 +612,7 @@ impl Default for ConnConfig {
             middle_recovery_region: false,
             middle_recovery_early: false,
             middle_recovery_progress: false,
+            middle_recovery_urgent: false,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -4973,6 +4975,12 @@ impl Conn {
             self.prr_update(0);
         }
         self.flush_send_queue();
+        // A REO timer can be the first actual loss decision after a new
+        // SACK. Do not wait for another ACK to start the early alarm.
+        if self.cfg.middle_recovery_urgent && self.recovery_sack_progress.is_some_and(|at|
+            self.now.saturating_duration_since(at)<=self.rto.srtt().max(CLOCK_TICK)) {
+            self.arm_early_region();
+        }
     }
 
     /// Send `[seq, seq+len)` again, or the FIN at `seq` if `fin`.
@@ -5756,12 +5764,24 @@ impl Conn {
             || self.score.sacked_bytes()<self.mss.saturating_mul(32) as u32 {return}
         let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return};
         if self.recovery_early_head==Some(seq) || self.snd_wnd<len || !self.recovery_budget_allows(len) {return}
-        let due=self.now+self.rto.srtt().max(CLOCK_TICK);
+        let delay=self.recovery_head_delay();
+        let due=self.now+delay;
         if !self.rto_deadline.is_some_and(|d|d>due){return}
         self.recovery_early_head=Some(seq);
         self.recovery_probe=Some(RecoveryProbe{seq,len,issued:self.now,due:Some(due),remaining:self.cfg.middle_recovery_probe_budget});
         self.recovery_early_armed+=1;
         self.recovery_counts[3]+=1;
+    }
+
+    // A large delivered tail is blocked behind the first hole. Spend the
+    // extra-repair budget on latency of that hole, not on every loss.
+    // Early duplicates are intentional; subsequent waves still wait for
+    // the existing native owner attempt and base interval.
+    fn recovery_head_delay(&self)->Duration {
+        let rtt=self.rto.srtt();
+        if !self.cfg.middle_recovery_urgent {return rtt.max(CLOCK_TICK)}
+        let divisor=if self.score.sacked_bytes()>=self.mss.saturating_mul(256) as u32 {4}else{2};
+        (rtt/divisor).max(CLOCK_TICK)
     }
 
     fn recovery_budget_allows(&self,len:u32)->bool {
@@ -5823,7 +5843,9 @@ impl Conn {
     fn recovery_region_wave(&mut self, head_len:u32) {
         let age=self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO);
         let room=self.send_mss() as u32;
-        let neighbours=self.score.recovery_neighbours(room,self.snd_wnd,self.now,age,self.native_credit);
+        let wide=self.cfg.middle_recovery_urgent && self.score.sacked_bytes()>=room.saturating_mul(256);
+        let (span,limit)=if wide{(128,15)}else{(32,7)};
+        let neighbours=self.score.recovery_neighbours(room,self.snd_wnd,self.now,age,self.native_credit.min(limit),span);
         self.recovery_region_counts[0]+=1;
         self.recovery_region_counts[2]+=u64::from(head_len);
         for (seq,len,_) in neighbours.into_iter().flatten(){
@@ -7065,6 +7087,24 @@ mod tests {
         c.arm_early_region();
         assert!(c.recovery_probe.is_none(),"same exhausted head must not rearm on ACK");
         assert_eq!(c.recovery_early_armed,1);
+    }
+
+    #[test]
+    fn urgent_recovery_delay_tracks_blocked_tail(){
+        let (mut c,_)=established(40494);
+        let now=c.now;
+        let una=c.send_buf.as_ref().unwrap().una();
+        let mss=c.mss as u32;
+        c.score=Scoreboard::new(una,now);
+        for i in 0..300 {c.score.on_send(una.wrapping_add(i*mss),mss,false,now,0);}
+        c.score.begin_ack();
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(40*mss)}],now,None);
+        let rtt=c.rto.srtt();
+        assert_eq!(c.recovery_head_delay(),rtt.max(CLOCK_TICK));
+        c.cfg.middle_recovery_urgent=true;
+        assert_eq!(c.recovery_head_delay(),(rtt/2).max(CLOCK_TICK));
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(300*mss)}],now,None);
+        assert_eq!(c.recovery_head_delay(),(rtt/4).max(CLOCK_TICK));
     }
 
     #[test]

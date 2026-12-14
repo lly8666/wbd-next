@@ -1,0 +1,352 @@
+{
+  "schema_version": 1,
+  "source_sha": "310115a366bf474dd8f65832a88eefbdff73013a",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run_id": 49286697980,
+  "scope": "Both native builds and all eight four-period jobs success. Independently checked 8 ZIP CRCs, source, exact bytes, SHA256, EOF, no peer errors and observed L4 Stop markers equal/pending0; Mode5 budget check each sender flow. Mixed throughput; not physical/default qualification.",
+  "columns": [
+    "recovery_mode",
+    "mean_steady_mbps",
+    "max_steady_gap_s",
+    "sum_zero_receive_seconds",
+    "mean_endpoint_cpu_s_per_gib",
+    "mean_netem_bytes_per_app_byte",
+    "sum_last_observed_timeouts",
+    "sum_last_observed_tcp_retrans_bytes",
+    "sum_generated_region_bytes",
+    "mode5_progress_array"
+  ],
+  "progress_columns": [
+    "first_admitted",
+    "extra_generated",
+    "deferred",
+    "converted"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16753940703,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "ABBA",
+      "cpu": "Xeon 8573C",
+      "loss": 20,
+      "values": [
+        [
+          4,
+          210.453,
+          1.199,
+          2,
+          66.882,
+          2.04133,
+          36,
+          128511456,
+          510678,
+          null
+        ],
+        [
+          5,
+          214.403,
+          0.962,
+          0,
+          66.394,
+          2.04181,
+          7,
+          134720909,
+          432621,
+          [
+            15723069442,
+            423360,
+            27,
+            10
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16753722760,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "ABBA",
+      "cpu": "Neoverse-N2",
+      "loss": 20,
+      "values": [
+        [
+          4,
+          214.702,
+          1.046,
+          0,
+          72.938,
+          2.04643,
+          26,
+          76212101,
+          357210,
+          null
+        ],
+        [
+          5,
+          209.315,
+          1.444,
+          2,
+          74.016,
+          2.04944,
+          9,
+          74696580,
+          332073,
+          [
+            15588458498,
+            320166,
+            23,
+            7
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16753647966,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "BAAB",
+      "cpu": "EPYC 7763",
+      "loss": 5,
+      "values": [
+        [
+          4,
+          97.596,
+          1.356,
+          1,
+          76.213,
+          1.21823,
+          76,
+          383687746,
+          901138,
+          null
+        ],
+        [
+          5,
+          89.188,
+          2.307,
+          6,
+          75.49,
+          1.21835,
+          11,
+          346947534,
+          763427,
+          [
+            6512443394,
+            748720,
+            84,
+            16
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16752947601,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "ABBA",
+      "cpu": "Neoverse-N2",
+      "loss": 5,
+      "values": [
+        [
+          4,
+          107.181,
+          1.435,
+          2,
+          55.462,
+          1.21425,
+          108,
+          426611345,
+          939911,
+          null
+        ],
+        [
+          5,
+          72.315,
+          1.399,
+          1,
+          55.711,
+          1.21975,
+          11,
+          286140741,
+          730002,
+          [
+            5393088514,
+            715295,
+            69,
+            14
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16752512866,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "BAAB",
+      "cpu": "Neoverse-N2",
+      "loss": 20,
+      "values": [
+        [
+          4,
+          264.315,
+          1.226,
+          0,
+          59.132,
+          2.03735,
+          34,
+          116553428,
+          431678,
+          null
+        ],
+        [
+          5,
+          254.815,
+          1.163,
+          0,
+          59.636,
+          2.03804,
+          6,
+          111082538,
+          378473,
+          [
+            18796511234,
+            370535,
+            34,
+            21
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16751823258,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "BAAB",
+      "cpu": "EPYC 7763",
+      "loss": 20,
+      "values": [
+        [
+          4,
+          144.834,
+          7.71,
+          8,
+          105.417,
+          2.05215,
+          38,
+          68473188,
+          486864,
+          null
+        ],
+        [
+          5,
+          144.567,
+          0.98,
+          0,
+          105.019,
+          2.05338,
+          9,
+          49714371,
+          373086,
+          [
+            10793254914,
+            361179,
+            32,
+            10
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16751748149,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "ABBA",
+      "cpu": "Xeon 8370C",
+      "loss": 5,
+      "values": [
+        [
+          4,
+          118.874,
+          1.901,
+          3,
+          67.657,
+          1.21316,
+          86,
+          474212508,
+          839636,
+          null
+        ],
+        [
+          5,
+          131.904,
+          1.229,
+          2,
+          68.779,
+          1.20971,
+          10,
+          518943975,
+          725991,
+          [
+            9764864002,
+            712621,
+            79,
+            21
+          ]
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16751658473,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "BAAB",
+      "cpu": "Neoverse-N2",
+      "loss": 5,
+      "values": [
+        [
+          4,
+          92.542,
+          1.521,
+          4,
+          71.373,
+          1.21483,
+          72,
+          368792889,
+          806211,
+          null
+        ],
+        [
+          5,
+          76.251,
+          3.132,
+          8,
+          73.195,
+          1.2199,
+          14,
+          300153477,
+          784819,
+          [
+            5648613378,
+            766101,
+            86,
+            23
+          ]
+        ]
+      ]
+    }
+  ],
+  "limitations": [
+    "Cross-group sums descriptive, not causal performance comparison. Native admission is owner attempt, not NIC delivery; generated extra counts do not measure wire overhead.",
+    "ARM Normal down individual steady 69.183/33.342/111.287/145.179 Mbps in ABBA. Median sender BBR pacing 91.5/57.3/177.1/219.6 Mbps; lt_bw zero in all sampled periods. Model association, not proof of root cause."
+  ]
+}
