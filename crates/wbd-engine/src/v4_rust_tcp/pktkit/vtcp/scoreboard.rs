@@ -1242,6 +1242,24 @@ impl Scoreboard {
         out
     }
 
+    /// Earliest genuinely LOST DATA after the separately repaired head.
+    /// The existing loss index skips already SACKed ranges. Bounded by
+    /// native owner grant and receiver window, no full scoreboard walk.
+    pub(crate) fn recovery_sparse_lost(&self,room:u32,wnd:u32,limit:usize)->[Option<SegRef>;15]{
+        let mut out=[None;15];
+        let end=self.una_off+u64::from(wnd);
+        let Some(head)=self.segs.front() else{return out};
+        if head.end>=end{return out}
+        for (&start,slot) in self.lost_set.range(head.end..end).zip(out.iter_mut().take(limit)){
+            let Some(i)=self.idx(start) else{break};
+            let seg=&self.segs[i];
+            if seg.has(SACKED|FIN|NATIVE_PENDING)||!seg.has(LOST){continue}
+            let len=seg.len().min(end-start).min(u64::from(room)) as u32;
+            if len!=0{*slot=Some((self.seq_of(start),len,false));}
+        }
+        out
+    }
+
     /// The first outstanding segment, cut to `max`.
     pub fn head(&self, max: u32) -> Option<SegRef> {
         self.segs.front().map(|s| self.seg_ref(s, max))
@@ -1408,6 +1426,21 @@ mod tests {
             left: seq(from),
             right: seq(to),
         }
+    }
+
+    #[test]
+    fn sparse_recovery_skips_long_sack_run_and_respects_grant_window(){
+        let t=Instant::now();let mut b=board(300,t);
+        b.begin_ack();b.sack(&[blk(1,200),blk(201,203)],t,None);
+        b.mark_head_lost();b.mark_range_lost(seq(200),seq(220));
+        b.reserve_native(seq(300),MSS,t,0);
+        let a=b.recovery_sparse_lost(MSS,300*MSS,3);
+        assert_eq!(a.into_iter().flatten().map(|x|x.0).collect::<Vec<_>>(),vec![seq(200),seq(203),seq(204)]);
+        let a=b.recovery_sparse_lost(MSS,203*MSS+500,15);
+        assert_eq!(a.into_iter().flatten().collect::<Vec<_>>(),vec![(seq(200),MSS,false),(seq(203),500,false)]);
+        b.on_retransmit(seq(200),MSS,t,0);
+        assert_eq!(b.recovery_sparse_lost(MSS,300*MSS,1)[0],Some((seq(203),MSS,false)));
+        b.check();
     }
 
     #[test]

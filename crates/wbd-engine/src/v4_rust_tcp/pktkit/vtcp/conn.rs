@@ -491,6 +491,7 @@ pub struct ConnConfig {
     pub(crate) middle_recovery_progress: bool,
     pub(crate) middle_recovery_urgent: bool,
     pub(crate) middle_recovery_probe_bw: bool,
+    pub(crate) middle_recovery_sparse: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -616,6 +617,7 @@ impl Default for ConnConfig {
             middle_recovery_progress: false,
             middle_recovery_urgent: false,
             middle_recovery_probe_bw: false,
+            middle_recovery_sparse: false,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -740,6 +742,7 @@ pub struct Conn {
     recovery_counts: [u64; 7],
     // Waves, generated neighbouring retries, generated repair bytes.
     recovery_region_counts: [u64; 3],
+    recovery_sparse_counts: [u64; 3],
     recovery_early_head: Option<u32>,
     recovery_early_armed: u64,
     // Mode5: new admitted DATA earns 10% extra-repair credit. Ordinary TCP
@@ -1075,6 +1078,7 @@ impl Conn {
             recovery_probe: None,
             recovery_counts: [0; 7],
             recovery_region_counts: [0; 3],
+            recovery_sparse_counts: [0; 3],
             recovery_early_head: None,
             recovery_early_armed: 0,
             recovery_first_bytes: 0,
@@ -1418,6 +1422,10 @@ impl Conn {
         if self.cfg.middle_recovery_region {
             crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_REGION leg={} id={} waves={} neighbours={} bytes={} early={}",
                 v0=leg,v1=id,v2=self.recovery_region_counts[0],v3=self.recovery_region_counts[1],v4=self.recovery_region_counts[2],v5=self.recovery_early_armed);
+        }
+        if self.cfg.middle_recovery_sparse {
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_SPARSE leg={} id={} waves={} segments={} bytes={}",
+                v0=leg,v1=id,v2=self.recovery_sparse_counts[0],v3=self.recovery_sparse_counts[1],v4=self.recovery_sparse_counts[2]);
         }
         if self.cfg.middle_recovery_progress {
             crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_PROGRESS leg={} id={} first={} extra={} deferred={} converted={}",
@@ -5849,13 +5857,24 @@ impl Conn {
         let room=self.send_mss() as u32;
         let wide=self.cfg.middle_recovery_urgent && self.score.sacked_bytes()>=room.saturating_mul(256);
         let (span,limit)=if wide{(128,15)}else{(32,7)};
-        let neighbours=self.score.recovery_neighbours(room,self.snd_wnd,self.now,age,self.native_credit.min(limit),span);
+        let sparse=self.cfg.middle_recovery_sparse && self.ca==LossState::Loss && self.retries>0 && self.score.sacked_bytes()>0;
+        // True RTO may leave a single head in flight and hundreds of KB
+        // of proven LOST beyond a long SACK run. Use the existing loss
+        // index to fill this wave, rather than repeatedly hitting only
+        // the head. Pre-RTO regional behaviour is unchanged.
+        let neighbours=if sparse {
+            self.score.recovery_sparse_lost(room,self.snd_wnd,self.native_credit.min(15))
+        } else {
+            self.score.recovery_neighbours(room,self.snd_wnd,self.now,age,self.native_credit.min(limit),span)
+        };
+        if sparse{self.recovery_sparse_counts[0]+=1;}
         self.recovery_region_counts[0]+=1;
         self.recovery_region_counts[2]+=u64::from(head_len);
         for (seq,len,_) in neighbours.into_iter().flatten(){
             if !self.recovery_extra_resend(seq,len){break}
             self.recovery_region_counts[1]+=1;
             self.recovery_region_counts[2]+=u64::from(len);
+            if sparse{self.recovery_sparse_counts[1]+=1;self.recovery_sparse_counts[2]+=u64::from(len);}
         }
         // One D-SACK cannot prove every redundant copy unnecessary.
         self.undo.retrans=None;

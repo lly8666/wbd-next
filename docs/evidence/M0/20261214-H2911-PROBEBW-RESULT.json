@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "source_sha": "cdbaa10b6a787473c82323b6ef94dcb667e12249",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run_id": 49301896728,
+  "scope": "Dual native builds and ten four-period jobs succeeded. Original ZIP CRC, exact source and summary/period equality, byte/hash/EOF, zero inactive payload, errors, L4 Stop and incremental budget independently verified. Values rounded from local archive audit; no physical/default qualification.",
+  "columns": [
+    "recovery_mode",
+    "mean_steady_mbps",
+    "max_steady_gap_s",
+    "sum_zero_receive_seconds",
+    "sum_last_observed_timeouts",
+    "mean_endpoint_cpu_s_per_gib",
+    "mean_netem_bytes_per_app_byte",
+    "mean_period_median_pacing_mbps",
+    "mean_period_median_snd_wnd_MB",
+    "mean_period_median_unacked_MB"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16762896426,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "BAAB",
+      "track": "probebw6",
+      "values": [
+        [
+          6,
+          250.42,
+          0.99,
+          0,
+          5,
+          63.74,
+          2.0354,
+          288.98,
+          67.11,
+          36.58
+        ],
+        [
+          7,
+          256.5,
+          0.966,
+          0,
+          3,
+          62.96,
+          2.0344,
+          292.99,
+          67.11,
+          37
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16762796575,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "ABBA",
+      "track": "probebw6",
+      "values": [
+        [
+          6,
+          270.95,
+          0.984,
+          0,
+          2,
+          51.91,
+          2.0382,
+          336.75,
+          67.11,
+          41.29
+        ],
+        [
+          7,
+          268.21,
+          1.436,
+          0,
+          3,
+          52.11,
+          2.0327,
+          344.11,
+          66.13,
+          41.72
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16762426714,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "BAAB",
+      "track": "probebw6",
+      "values": [
+        [
+          6,
+          251.92,
+          1.275,
+          0,
+          8,
+          59.89,
+          2.0336,
+          294.73,
+          67.11,
+          37.15
+        ],
+        [
+          7,
+          240.84,
+          3.475,
+          3,
+          3,
+          59.11,
+          2.036,
+          300.04,
+          63.82,
+          36.9
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16762311905,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "ABBA",
+      "track": "probebw6",
+      "values": [
+        [
+          6,
+          158.72,
+          2.206,
+          1,
+          8,
+          60.74,
+          1.2064,
+          235.97,
+          67.11,
+          44.85
+        ],
+        [
+          7,
+          135.44,
+          1.246,
+          2,
+          6,
+          60.4,
+          1.2031,
+          250.07,
+          67.11,
+          40.82
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16762106894,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "BAAB",
+      "track": "probebw4",
+      "values": [
+        [
+          4,
+          114.82,
+          1.252,
+          2,
+          94,
+          57.81,
+          1.2146,
+          175.37,
+          51.76,
+          32.56
+        ],
+        [
+          7,
+          147.04,
+          1.2,
+          0,
+          6,
+          56,
+          1.203,
+          279.94,
+          67.11,
+          44.09
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16761918207,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "ABBA",
+      "track": "probebw6",
+      "values": [
+        [
+          6,
+          122.98,
+          1.187,
+          0,
+          6,
+          86.8,
+          1.215,
+          166.77,
+          56.93,
+          33.88
+        ],
+        [
+          7,
+          149.8,
+          1.336,
+          1,
+          8,
+          84.94,
+          1.2103,
+          221.35,
+          65.8,
+          45.64
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16761443496,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "ABBA",
+      "track": "probebw4",
+      "values": [
+        [
+          4,
+          96.34,
+          1.986,
+          3,
+          86,
+          71.43,
+          1.2121,
+          144.53,
+          36.74,
+          24.37
+        ],
+        [
+          7,
+          145.47,
+          1.12,
+          0,
+          5,
+          66.67,
+          1.2048,
+          252.33,
+          67.11,
+          44.73
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16761163140,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "BAAB",
+      "track": "probebw6",
+      "values": [
+        [
+          6,
+          90.59,
+          1.541,
+          2,
+          4,
+          60.8,
+          1.217,
+          126.99,
+          32.66,
+          21.47
+        ],
+        [
+          7,
+          160.9,
+          1.533,
+          2,
+          3,
+          60.75,
+          1.2029,
+          285.79,
+          67.11,
+          47.56
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16761128628,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "BAAB",
+      "track": "probebw6",
+      "values": [
+        [
+          6,
+          88.52,
+          1.193,
+          0,
+          6,
+          72.59,
+          1.2201,
+          110.22,
+          42.38,
+          20.43
+        ],
+        [
+          7,
+          153.97,
+          5.261,
+          6,
+          7,
+          65.96,
+          1.2033,
+          285.45,
+          67.11,
+          46.35
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16760762874,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "ABBA",
+      "track": "probebw6",
+      "values": [
+        [
+          6,
+          197.86,
+          0.86,
+          0,
+          1,
+          78.15,
+          2.05,
+          230.55,
+          55.76,
+          28.13
+        ],
+        [
+          7,
+          202.39,
+          1.032,
+          0,
+          2,
+          78.33,
+          2.0467,
+          233.24,
+          65.1,
+          28.62
+        ]
+      ]
+    }
+  ],
+  "totals": {
+    "mode6_vs7": {
+      "rto": [
+        40,
+        35
+      ],
+      "zero": [
+        3,
+        14
+      ],
+      "first": [
+        106365124624,
+        116091584528
+      ],
+      "extra": [
+        17706144,
+        16711708
+      ]
+    },
+    "mode4_vs7": {
+      "rto": [
+        180,
+        11
+      ],
+      "zero": [
+        5,
+        0
+      ],
+      "mode7_first": 21477326852,
+      "mode7_extra": 4862669
+    }
+  },
+  "tail": {
+    "artifact_id": 16761128628,
+    "period": 0,
+    "mode": 7,
+    "receiver_gap_s": 5.261490304,
+    "zero_indices": [
+      278,
+      279,
+      280,
+      281
+    ],
+    "sender_samples": [
+      274,
+      275,
+      276,
+      277,
+      278
+    ],
+    "acked": 5018373543,
+    "sacked": 17447850,
+    "unacked": 18094958,
+    "lost_after_rto": 645771,
+    "cwnd_after_rto": 1349,
+    "flight_after_rto": 1337,
+    "rto_base_ms": 972.968,
+    "backoff": [
+      1,
+      2
+    ],
+    "neighbours_unchanged": 56,
+    "seg_in_unchanged": 1219236
+  },
+  "limitations": [
+    "No causal packet-level proof. SACKed tail and stalled sender ACK do not identify physical drop vs ACK feedback. Medians exclude first20 and last5 samples; no sampled nonzero lt_bw. No cross-runner performance comparison."
+  ]
+}
