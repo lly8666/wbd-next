@@ -28,7 +28,7 @@ def game_outer_repair_off_receipt(windows,linux,lanes):
 root=pathlib.Path.cwd();out=root/"result"/"wl-public";out.mkdir(parents=True,exist_ok=True)
 mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
 unified_shared=os.environ.get("WBD_H2881_UNIFIED_SHARED")=="1"
-if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!=os.environ.get("H2882_WIN_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e") or os.environ.get("LINUX_BINARY_SRC")!="97716f71c9e973c53cbac2bd5834c28668fdb85e"):
+if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!=os.environ.get("H2882_WIN_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e") or os.environ.get("LINUX_BINARY_SRC")!=os.environ.get("H2882_LINUX_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e")):
  raise RuntimeError("H2881/H2882 requires exact declared product pair")
 # The signed 4×5 Game matrix validates its FEC suffix before booting WSL2;
 # derive this from the selected original mode BEFORE parsing the case.

@@ -207,17 +207,19 @@ def mode_smoke(mode):
             assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "WBD_DUAL_TCP_WIRE role=" in log and "WBD_M0_TCP_INFO " in log,role
             assert "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log,role
             middle=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
-            assert middle and all("sack_compress=true" in x and "sack_linux="+str(role=="client").lower() in x and "sack_no_reregister="+str(role=="client").lower() in x and "native_feedback_mode="+("2" if role=="server" else "0") in x for x in middle),role
+            assert middle and all("sack_compress=true" in x and "sack_linux=true" in x and "sack_no_reregister=true" in x and "native_feedback_mode=0" in x for x in middle),role
             assert any("WBD_M0_ACK2 " in x and "leg="+role+"-middle " in x and "enabled=true" in x for x in log.splitlines()),role
-            assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled="+str(role=="server").lower() in x for x in log.splitlines()),role
+            assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true" in x for x in log.splitlines()),role
             clocks={}
             for clock in (x for x in log.splitlines() if "WBD_M0_TCP_M4_CLOCK " in x):
                 for k,v in re.findall(r"(\w+)=(\d+)",clock):clocks[k]=clocks.get(k,0)+int(v)
             if role=="server":assert clocks.get("copied",0)>0,clocks
             row.setdefault("native_m4_clock",{})[role]=clocks
-            if not game:
-                assert any("WBD_M0_TCP_EDT " in x and "mode=8 " in x for x in log.splitlines()),role
-                if role=="client":assert "WBD_M0_LOCAL_READY_GROUP " in log
+            assert any("WBD_M0_ARCH_L4 active=1" in x and "routed=1" in x for x in log.splitlines()),role
+            l4_stops=re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=\d+ kicks=\d+ pending=(\d+)",log)
+            assert l4_stops and all(int(p)>0 and p==c and pending=="0" for p,c,pending in l4_stops),(role,l4_stops)
+            row.setdefault("l4_stop",{})[role]=l4_stops
+            if not game and role=="client":assert "WBD_M0_LOCAL_READY_GROUP " in log
             if game:
                 receipt=next(x for x in log.splitlines() if "WBD_M0_GAME_TCP_OWNER admitted_middle=" in x)
                 counters={k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",receipt)}

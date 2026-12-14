@@ -419,8 +419,16 @@ fn routed_ethernet_header(ifname:&str,source:Ipv4Addr,peer:Ipv4Addr)->Result<[u8
     let hop=word_after(&fields,"via").unwrap_or(&dst);
     let neighbor=ip(&["-4","-o","neigh","show","to",hop,"dev",ifname])?;
     let fields:Vec<_>=neighbor.split_whitespace().collect();
-    let mac=word_after(&fields,"lladdr").ok_or(RawTxError::RouteUnavailable)?;
-    ethernet_header(ifname,mac)
+    // AF_XDP bypasses ordinary kernel IP TX neighbor discovery. Request
+    // resolution from the kernel when the next hop disappears; no static
+    // MAC, extra timer, or alternate DATA carrier. Netlink reports progress.
+    if let Some(mac)=word_after(&fields,"lladdr").filter(|_|!fields.contains(&"FAILED")&&!fields.contains(&"INCOMPLETE")){
+        return ethernet_header(ifname,mac)
+    }
+    if !fields.contains(&"INCOMPLETE"){
+        let _=ip(&["-4","neigh","replace",hop,"dev",ifname,"nud","none","use"]);
+    }
+    Err(RawTxError::RouteUnavailable)
 }
 struct RoutedXskBinding{
     ifname:String,source:Ipv4Addr,events:Arc<crate::linux_route_events::RouteEvents>,
@@ -1393,7 +1401,7 @@ impl ScopedRawIpv4Tx {
         if result.signal.invalidates_path(){
             // A definite copied prefix earns exactly its existing credit.
             // No suffix replay: only a later fresh submission may reobserve.
-            let recover=raw_batch_same_scope_reobserve(game,fec,result.signal);
+            let recover=(self.uses_l4()&&result.signal==KernelSendSignal::RouteUnavailable)||raw_batch_same_scope_reobserve(game,fec,result.signal);
             if game&&!self.game_fault_reported.swap(true,Ordering::Relaxed){
                 eprintln!("WBD_GAME_RAW_FIRST_KERNEL_FAULT generation={} port={} kind=batch signal={:?} submitted={} copied={} uncertain={:?} reobserve={}",generation,tuple.src_port,result.signal,limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,recover);
             }
