@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""H2880 H2876 frozen source Auto same-runner RAW/train8 versus routed L4 TCP300."""
+"""H2884 frozen product: same-runner routed L4 TCP300 recovery comparison."""
 import hashlib,json,os,pathlib,platform,re,socket,subprocess,sys,time
 import m0_dual_rust_tcp_local as h
 from m0_winxdp_pressure_tcp import exchange
@@ -186,6 +186,8 @@ def main():
         # Same fq setup for both arms; L4 deliberately bypasses it.
         os.environ.pop("WBD_M0_NATIVE_EDT",None)
         h.make()
+        for endpoint in (h.C,h.S):
+            h.ns(endpoint,"tc","qdisc","replace","dev","wan0","root","fq")
         (h.O/"route-key.hex").write_text(hashlib.sha256(("linux-recovery-"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
         (h.O/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
         for n in ("route-key.hex","users.json"):(h.O/n).chmod(0o600)
