@@ -1,0 +1,372 @@
+{
+  "schema_version": 1,
+  "source_sha": "0912afa15748a9a9851b2b926dd73d335065d68a",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run_id": 49273385443,
+  "scope": "13/13 jobs success; independent original ZIP audit of 10 crossover artifacts and ARM Normal continuity. Forty exact business periods, CRC, source, exact bytes, SHA256, EOF; no universal performance or default qualification, no physical testing. Region bytes include ordinary head; last observed TCP counters are not physical copies or final exact wire counts.",
+  "columns": [
+    "recovery_mode",
+    "mean_steady_mbps",
+    "max_steady_gap_s",
+    "sum_zero_receive_seconds",
+    "mean_endpoint_cpu_s_per_gib",
+    "mean_netem_bytes_per_app_byte",
+    "sum_last_observed_timeouts",
+    "sum_generated_region_bytes",
+    "sum_early_arms",
+    "sum_last_observed_first_data_proxy_bytes"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16746486680,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "ABBA",
+      "loss": 20,
+      "values": [
+        [
+          3,
+          227.553,
+          1.363,
+          0,
+          66.573,
+          2.0367,
+          15,
+          95256,
+          0,
+          16893804546
+        ],
+        [
+          4,
+          220.01,
+          1.224,
+          1,
+          65.93,
+          2.041,
+          43,
+          551691,
+          9572,
+          16331898882
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16746776394,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "BAAB",
+      "loss": 5,
+      "values": [
+        [
+          3,
+          86.99,
+          3.681,
+          13,
+          70.543,
+          1.2166,
+          37,
+          131026,
+          0,
+          6468599810
+        ],
+        [
+          4,
+          72.905,
+          1.532,
+          2,
+          72.808,
+          1.22,
+          78,
+          855680,
+          3764,
+          5476057090
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16746801448,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "ABBA",
+      "loss": 20,
+      "values": [
+        [
+          3,
+          214.253,
+          1.28,
+          10,
+          71.349,
+          2.0449,
+          12,
+          128331,
+          0,
+          15995614586
+        ],
+        [
+          4,
+          218.668,
+          1.126,
+          0,
+          71.634,
+          2.0469,
+          30,
+          394254,
+          7961,
+          16284123138
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16746831424,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "ABBA",
+      "loss": 5,
+      "values": [
+        [
+          3,
+          93.732,
+          3.728,
+          15,
+          84.263,
+          1.2173,
+          53,
+          176484,
+          0,
+          6976700418
+        ],
+        [
+          4,
+          105.133,
+          1.387,
+          1,
+          83.927,
+          1.2153,
+          83,
+          815570,
+          4180,
+          7757561858
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16746891459,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "ABBA",
+      "loss": 5,
+      "values": [
+        [
+          0,
+          105.218,
+          45.428,
+          70,
+          38.429,
+          1.2108,
+          59,
+          0,
+          0,
+          7751139330
+        ],
+        [
+          4,
+          142.783,
+          1.524,
+          2,
+          38.861,
+          1.2062,
+          81,
+          927878,
+          4047,
+          10525540354
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16747365444,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "BAAB",
+      "loss": 5,
+      "values": [
+        [
+          3,
+          146.228,
+          1.989,
+          10,
+          54.775,
+          1.2088,
+          47,
+          164451,
+          0,
+          10895818754
+        ],
+        [
+          4,
+          125.653,
+          1.266,
+          0,
+          54.755,
+          1.2127,
+          93,
+          854343,
+          4252,
+          9270788098
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16747700653,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "BAAB",
+      "loss": 20,
+      "values": [
+        [
+          3,
+          260.622,
+          1.079,
+          0,
+          61.172,
+          2.0348,
+          21,
+          148176,
+          0,
+          19264110594
+        ],
+        [
+          4,
+          261.23,
+          1.528,
+          0,
+          60.257,
+          2.0354,
+          36,
+          468342,
+          10012,
+          19394592770
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16747800599,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "ABBA",
+      "loss": 5,
+      "values": [
+        [
+          3,
+          122.958,
+          2.631,
+          20,
+          60.848,
+          1.2106,
+          47,
+          136374,
+          0,
+          9103802370
+        ],
+        [
+          4,
+          91.168,
+          1.42,
+          2,
+          61.659,
+          1.2142,
+          78,
+          823592,
+          4302,
+          6851461122
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16748015488,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "BAAB",
+      "loss": 20,
+      "values": [
+        [
+          3,
+          205.612,
+          1.352,
+          1,
+          73.945,
+          2.0411,
+          10,
+          29106,
+          0,
+          15272247298
+        ],
+        [
+          4,
+          206.345,
+          1.116,
+          0,
+          73.87,
+          2.0414,
+          32,
+          452466,
+          9120,
+          15325724674
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16748185482,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "BAAB",
+      "loss": 5,
+      "values": [
+        [
+          0,
+          70.501,
+          7.18,
+          21,
+          62.695,
+          1.2158,
+          48,
+          0,
+          0,
+          5290393602
+        ],
+        [
+          4,
+          66.967,
+          1.362,
+          2,
+          63.942,
+          1.2192,
+          90,
+          861028,
+          3845,
+          4964548610
+        ]
+      ]
+    }
+  ],
+  "continuity": {
+    "artifact_id": 16745025437,
+    "isa": "aarch64",
+    "mode": "normal",
+    "result": "PASS_SCOPED",
+    "udp_received": 600,
+    "udp_sent": 600
+  },
+  "next_source": "310115a366bf474dd8f65832a88eefbdff73013a",
+  "next_run_id": 49286697980
+}
