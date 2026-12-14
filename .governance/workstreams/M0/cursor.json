@@ -4,25 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2858,
-  "checkpoint_sha": "ef53455d3a5a6b628bd858c023143fd6f273c05e",
+  "sequence": 2861,
+  "checkpoint_sha": "6f24ed9267c608dc0d757a8e9e6eff788d508524",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2857 current Windows dual vs W1/W1Q and core placement",
-  "why_now": "H2855 24 exact, two GE0 L4 carrier gains, mixed Recovery GE20 tail, no >=5s gap. Historical W1/W1Q mixed; user wants joint test and TX/RX CPU isolation. Current H2853 frozen Win/L4 peer not yet qualified for these owner comparisons.",
+  "current_task": "H2860 selected W1Q default and GE20 carrier qualification",
+  "why_now": "User requests quick default decisions. H2857 all24 exact, W1Q positive in both scopes, W1 and hard pin mixed. L4 positive GE0 but static peer/MAC process config rejects other destinations; general default RAW/train8 until actual route/neighbor ownership plumbing.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Inspect H2857 run 49185188225: six Windows same-host ABBA/BAAB GE0 forward jitter TCP300 with L4 Linux H2853, dual vs W1/W1Q and dual pinned separate reported core masks. Check actual source/hash, owner TIDs, extra RX, affinity, qdisc, app/Stop, CPU and gap; fix any prebusiness fixture failure, not a product regression. Recovery OFF remains. Then GE20/mixed qualification for supported joint candidates and H2853 Windows source B/C. No duplicate dispatch or main merge/default promotion.",
+  "next_action": "Inspect H2860 run 49188721774: actual unset W1Q candidate default WinXDP Normal/Fixed vs explicit dual same new Windows source, Normal down GE0 and Fixed GE20 up/down, plus two frozen H2853 Linux same-host GE20 RAW/train8 vs L4/EDT0. Verify actual source/hash, default receipt/TID, qdisc, app/Stop, CPU/gap. W1, pin, Recovery, Head Repair, split, L7 OFF; Auto/Game unchanged. L4 generic OFF, explicit single-peer preferred. If weak results adverse reconsider immediately; no duplicate sweep. No main merge, physical deployment or generic L4 enable before route/neighbor ownership.",
   "unverified": true,
   "last_tested_source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
   "evidence_refs": [
+    "docs/evidence/M0/20261214-H2857-WIN-OWNER-RESULT.json",
     "docs/evidence/M0/20261214-H2855-SYSTEM-TAIL-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261214-M0-H2857-WIN-OWNER-PLACEMENT.md",
-    "docs/evidence/M0/20261213-H2826-WIN-FEEDBACK-SERVICE-RESULT.json",
-    "docs/evidence/M0/20261213-H2823-SERVER-OWNER-CPU-RESULT.json",
-    "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json"
+    "docs/devlog/M0/20261214-M0-H2859-DEFAULT-CHOICE.md",
+    "docs/devlog/M0/20261214-M0-H2860-DEFAULT-IMPLEMENT.md",
+    "docs/features/entries/windows-native-transport.json",
+    "docs/features/entries/linux-raw-tun.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2855 accepted 24 exact log-derived, L4 positive scoped, Recovery mixed, independent ZIP audit pending. H2857 fixture pushed; current frozen binaries, no production changes. Windows past separate-core evidence not located; new test of real native worker placement."
+  "partial_summary": "H2857 log-derived 24 exact, W1Q +1.2/+11.5% throughput and -8.6/-10.9% CPU/GiB; W1/pin mixed. W1Q candidate default code now committed in experiment only; new build/runtime pending. L4 generic remains RAW/train8 due actual single-peer boundary; Recovery default OFF. ZIP independent replay pending."
 }
