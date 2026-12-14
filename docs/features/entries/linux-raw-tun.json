@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2883 removes live L2/RAW/EDT selection and unused RAW TX socket from routed L4. H2876 Game and H2880 Auto evidence retained, new source qualification pending.",
+  "summary": "H2890 candidate removes remaining RAW steady worker open/reopen and tuning, requests kernel resolution of missing L4 next hop; all native H2888 Game handoff jobs passed on earlier source. Candidate not qualified.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -17,8 +17,8 @@
     "--tun-txqlen-packets": "2048（只对本进程原始 Go 新建 Linux V4 TUN 生效；显式 500 回退）",
     "Normal/Game 客户端与服务端 M1 inbox": "128；同一满队列五元组公平准入，H2397已合main",
     "Linux Game server RAW TX": "H2776/H2777 historical fixed-source RAW evidence; current H2876 Game uses shared Routed L4.",
-    "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged",
-    "Native experimental carrier": "H2883 routed L4 COPY only for dual Rust TCP; RAW explicit non-product probes retained; no live RAW/EDT override."
+    "Linux Normal FEC server RAW TX": "Historical H2780 frozen source; H2890 removes steady RAW selection, adaptation, and diagnostic sampling.",
+    "Native experimental carrier": "H2890 routed L4 COPY only in all steady Linux owners; explicit non-product RAW probes remain. Kernel neighbor resolution via existing event watcher, no static peer entry."
   },
   "usage": {
     "cli": "Linux --raw-interface --local-ip --tun-ipv4 --tun-name；需要CAP_NET_RAW和/dev/net/tun；Linux --tun-txqlen-packets 2048|500：只修改已绑定的自身 TUN H2206 server --raw-interface eth0 --local-ip 0.0.0.0（或省略本参数）从网卡冷解析唯一IPv4；NAT网关TCP443映射需手动配置。多个IPv4要求显式地址，客户端拒绝零地址。",
@@ -81,7 +81,9 @@
     "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2881-SHARED-FIXTURE-AND-RECOVERY-MATH.md",
     "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json",
-    "docs/devlog/M0/20261214-M0-H2883-L4-RETIREMENT.md"
+    "docs/devlog/M0/20261214-M0-H2883-L4-RETIREMENT.md",
+    "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
+    "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md"
   ],
   "verification": [
     {
@@ -207,7 +209,8 @@
     "H2810 separates L7 XSK credit and M4 quota from L3 direct reader; same-binary L4 Shared-TUN both arms, Fixed P2 only, 256 and diagnostic16 slots. NOT_RUN; existing defaults, wire and physical qualification unchanged.",
     "H2863 new shared physical ring and single/presentation ACK path, route/neighbor binding and Stop require new-source multi-owner and performance verification; physical egress/qdisc/NAT outside current lab scope.",
     "H2876 exact dual ISA builds and Game handoff jobs pending; all-mode real traffic, Auto pacing, physical qdisc/NAT and legacy RAW descriptor retirement not verified.",
-    "H2883 source unverified; dual ISA build and actual Game handoff dispatched; physical and GE20 throughput qualification pending."
+    "H2883 source unverified; dual ISA build and actual Game handoff dispatched; physical and GE20 throughput qualification pending.",
+    "H2890 candidate source 7b7f55270402f9257545bbd91f7c681cd877f588, H2891 native dual-ISA and mixed Windows/Linux qualification run49243562444; frozen six continuity controls run49243562520. Unverified candidate; physical and performance qualification pending. Original feature catalog failure run49243442625 retained; H2892 corrects missing card updates."
   ],
   "promotion": null
 }
