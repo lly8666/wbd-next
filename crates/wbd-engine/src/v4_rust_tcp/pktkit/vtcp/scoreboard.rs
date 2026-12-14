@@ -1213,6 +1213,29 @@ impl Scoreboard {
         Some((seq, len, fin))
     }
 
+    /// Extra repair only in the earliest loss neighbourhood, not the
+    /// whole outstanding window. LOST is actual RACK/RTO evidence; a
+    /// previous retry still missing after a base RTO is eligible again.
+    /// The caller sends the current head separately. Fixed-size snapshot
+    /// avoids walking a multi-megabyte SACK tail or allocating a new queue.
+    pub(crate) fn recovery_neighbours(&self, room:u32, wnd:u32, now:Instant, age:Duration, limit:usize) -> [Option<SegRef>;7] {
+        let mut out=[None;7];
+        let mut n=0;
+        let end=self.una_off+u64::from(wnd.min(room.saturating_mul(32)));
+        let now=self.ns(now);
+        let age=age.as_nanos().min(u128::from(u64::MAX)) as u64;
+        for seg in self.segs.iter().skip(1) {
+            if seg.start>=end || n>=limit.min(out.len()) {break}
+            if seg.has(SACKED|FIN|NATIVE_PENDING) {continue}
+            if !seg.has(LOST) && !(seg.has(RETRANS)&&now.saturating_sub(seg.xmit)>=age) {continue}
+            let len=seg.len().min(end-seg.start).min(u64::from(room)) as u32;
+            if len==0 {continue}
+            out[n]=Some((self.seq_of(seg.start),len,false));
+            n+=1;
+        }
+        out
+    }
+
     /// The first outstanding segment, cut to `max`.
     pub fn head(&self, max: u32) -> Option<SegRef> {
         self.segs.front().map(|s| self.seg_ref(s, max))
@@ -1379,6 +1402,25 @@ mod tests {
             left: seq(from),
             right: seq(to),
         }
+    }
+
+    #[test]
+    fn regional_recovery_skips_sacks_pending_and_unproven_data(){
+        let t=Instant::now();
+        let mut b=board(40,t);
+        let now=t+Duration::from_millis(100);
+        b.begin_ack();
+        b.sack(&[blk(2,4),blk(7,8)],now,None);
+        b.mark_range_lost(seq(1),seq(7));
+        b.mark_range_lost(seq(32),seq(34));
+        b.on_retransmit(seq(5),MSS,now,0);
+        b.reserve_native(seq(40),MSS,now,0);
+        let near=b.recovery_neighbours(MSS,40*MSS,now,Duration::from_millis(100),7);
+        assert_eq!(near.into_iter().flatten().map(|v|v.0).collect::<Vec<_>>(),vec![seq(1),seq(4),seq(6)]);
+        let later=b.recovery_neighbours(MSS,40*MSS,now+Duration::from_millis(100),Duration::from_millis(100),7);
+        assert_eq!(later.into_iter().flatten().map(|v|v.0).collect::<Vec<_>>(),vec![seq(1),seq(4),seq(5),seq(6)]);
+        assert_eq!(b.recovery_neighbours(MSS,1500,now,Duration::ZERO,7)[0],Some((seq(1),500,false)));
+        b.check();
     }
 
     /// Rate samples from SACKs and cumulative ACKs alike, taken from the

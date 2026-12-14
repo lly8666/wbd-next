@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2890 candidate uses routed L4 for every Linux steady worker open/reopen, removes old RAW tuning, and requests kernel dynamic neighbor resolution; Recovery mode2 remains OFF. New candidate qualification pending.",
+  "summary": "H2901 opt-in Middle BBR1 regional Recovery candidate on unified L4/W1Q; H2897 WinXDP seven-mode same-source PASS, Linux13/14 corrected fixture PASS; default recovery unchanged.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,7 +20,7 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset OFF; 1 original one extra first RTO; 2 candidate up to 8 per eligible interval at unbacked RTO; preserve regular RTO."
+    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset OFF; 1 first-RTO single extra; 2 up to 8 head-only at base RTO; 3 experimental 32 MSS neighbourhood / up to 8 old DATA per wave, half base RTO, existing grant and RTO, no new-data cwnd inflation."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -79,7 +79,8 @@
     "docs/devlog/M0/20261213-M0-H2853-SACK-WIRE-DEBT.md",
     "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md",
     "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
-    "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md"
+    "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md",
+    "docs/devlog/M0/20261214-M0-H2901-REGIONAL-RECOVERY.md"
   ],
   "verification": [
     {
@@ -147,7 +148,8 @@
     "H2849 14 exact raw TCP300 app transfers, 10 full guards/4 Linux constant formatting incomplete. Win Fixed down −52% goodput with four retrans/zero RTO; ARM Fixed −24% with 6/7 retrans and zero owner refusals. Receiver SACK flush_new millions; distinguish forward workload vs reverse feedback order before changing core. No long ≥5s reproduction.",
     "H2851 four directional pairs/10 exact raw TCP300; forward jitter dominates throughput cost, SACK preflush millions; H2853 experimental wire-slot/debt scheduling on existing ACK path, no timer or Recovery changes; unverified until B/C actual GE0 and GE20 tails.",
     "H2884 mode 2 exact-byte seeded and same-runner GE20 Auto OFF vs 2, Fixed 1 vs 2 dispatched; not qualified or enabled by default.",
-    "H2890 candidate source 7b7f55270402f9257545bbd91f7c681cd877f588, H2891 native dual-ISA and mixed Windows/Linux qualification run49243562444; frozen six continuity controls run49243562520. Unverified candidate; physical and performance qualification pending. Original feature catalog failure run49243442625 retained; H2892 corrects missing card updates."
+    "H2890 candidate source 7b7f55270402f9257545bbd91f7c681cd877f588, H2891 native dual-ISA and mixed Windows/Linux qualification run49243562444; frozen six continuity controls run49243562520. Unverified candidate; physical and performance qualification pending. Original feature catalog failure run49243442625 retained; H2892 corrects missing card updates.",
+    "H2901 region mode3 not qualified at commit; Normal GE5, Fixed/Auto GE20 paired experiments. No default promotion."
   ],
   "promotion": null
 }

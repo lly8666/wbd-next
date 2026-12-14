@@ -485,6 +485,7 @@ pub struct ConnConfig {
     pub(crate) middle_head_repair: bool,
     pub(crate) middle_recovery_probe: bool,
     pub(crate) middle_recovery_probe_budget: u8,
+    pub(crate) middle_recovery_region: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -605,6 +606,7 @@ impl Default for ConnConfig {
             middle_head_repair: false,
             middle_recovery_probe: false,
             middle_recovery_probe_budget: 1,
+            middle_recovery_region: false,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -727,6 +729,8 @@ pub struct Conn {
     recovery_probe: Option<RecoveryProbe>,
     // First data timeout: Open / Recovery / Loss; armed, attempted, due, sent.
     recovery_counts: [u64; 7],
+    // Waves, generated neighbouring retries, generated repair bytes.
+    recovery_region_counts: [u64; 3],
     /// RFC 4015 step (11) is due on the first RTT sample from data sent
     /// after a spurious timeout: SRTT_prev, RTTVAR_prev, and SND.NXT when
     /// the timeout fired.
@@ -1052,6 +1056,7 @@ impl Conn {
             head_repair_counts: [0; 4],
             recovery_probe: None,
             recovery_counts: [0; 7],
+            recovery_region_counts: [0; 3],
             rto_adapt: None,
             prr_delivered: 0,
             prr_out: 0,
@@ -1384,6 +1389,10 @@ impl Conn {
             crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_PROBE leg={} id={} open={} recovery={} loss={} armed={} attempts={} due={} sent={}",
                 v0=leg,v1=id,v2=self.recovery_counts[0],v3=self.recovery_counts[1],v4=self.recovery_counts[2],
                 v5=self.recovery_counts[3],v6=self.recovery_counts[4],v7=self.recovery_counts[5],v8=self.recovery_counts[6]);
+        }
+        if self.cfg.middle_recovery_region {
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_REGION leg={} id={} waves={} neighbours={} bytes={}",
+                v0=leg,v1=id,v2=self.recovery_region_counts[0],v3=self.recovery_region_counts[1],v4=self.recovery_region_counts[2]);
         }
         if self.cfg.middle_head_repair {
             crate::v4_rust_tcp::probe_record!("WBD_M0_HEAD_REPAIR leg={} id={} attempts={} newer={} marked={} sent={}",
@@ -5138,7 +5147,9 @@ impl Conn {
             if p.due.is_none() && (seq, len) == (p.seq, p.len) && send_at >= p.issued {
                 // This is the old retry, not new-data admission. Refresh
                 // the owner alarm without changing the real RTO or RTT.
-                let interval = if self.cfg.middle_recovery_probe_budget > 1 {
+                let interval = if self.cfg.middle_recovery_region {
+                    ((self.rto.srtt() + (self.rto.rttvar() * 4).max(super::rto::MIN_RTO))/2).max(CLOCK_TICK)
+                } else if self.cfg.middle_recovery_probe_budget > 1 {
                     self.rto.srtt() + (self.rto.rttvar() * 4).max(super::rto::MIN_RTO)
                 } else { self.rto.rto() / 2 };
                 p.due = Some(send_at + interval);
@@ -5700,9 +5711,54 @@ impl Conn {
         self.take_outgoing()
     }
 
+    // A region wave is retransmission-only. The existing native owner
+    // grant is the shared scheduling limit. Charge the ordinary send
+    // accounting/pacing debt, but do not let collapsed cwnd or pacing
+    // veto these few already-lost bytes. No new-data window inflation.
+    fn recovery_region_wave(&mut self, head_len:u32) {
+        let age=self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO);
+        let room=self.send_mss() as u32;
+        let neighbours=self.score.recovery_neighbours(room,self.snd_wnd,self.now,age,self.native_credit);
+        self.recovery_region_counts[0]+=1;
+        self.recovery_region_counts[2]+=u64::from(head_len);
+        for (seq,len,fin) in neighbours.into_iter().flatten(){
+            self.resend(seq,len,fin);
+            self.recovery_region_counts[1]+=1;
+            self.recovery_region_counts[2]+=u64::from(len);
+        }
+        // One D-SACK cannot prove every redundant copy unnecessary.
+        self.undo.retrans=None;
+    }
+
     fn on_recovery_probe(&mut self) {
         let Some(p) = self.recovery_probe.take() else { return };
         self.recovery_counts[5] += 1;
+        if self.cfg.middle_recovery_region {
+            let fallback=self.rto_deadline;
+            if self.ca!=LossState::Loss || self.frto!=Frto::Off || self.retries==0 ||
+                !self.state.is_synchronized() || self.snd_wnd<p.len ||
+                self.score.head(self.send_mss() as u32)!=Some((p.seq,p.len,false)) ||
+                self.score.head_sacked() || self.score.head_native_pending() ||
+                self.score.sacked_bytes()==0 || !fallback.is_some_and(|d|d>self.now) {return}
+            let interval=((self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO))/2).max(CLOCK_TICK);
+            // Another regular repair may have advanced the head's send
+            // time; wait from that actual bookkeeping point. Temporary
+            // owner credit exhaustion delays, rather than cancels, a wave.
+            if let Some(t)=self.score.head_send_at().filter(|&t|t>p.issued){
+                self.recovery_probe=Some(RecoveryProbe{issued:t,due:Some((t+interval).max(self.now+CLOCK_TICK)),..p});return
+            }
+            if self.native_credit==0 {
+                self.recovery_probe=Some(RecoveryProbe{due:Some(self.now+interval.min(Duration::from_millis(20))),..p});return
+            }
+            self.resend(p.seq,p.len,false);
+            self.recovery_region_wave(p.len);
+            self.rto_deadline=fallback;
+            self.recovery_counts[6]+=1;
+            if p.remaining>1 {
+                self.recovery_probe=Some(RecoveryProbe{issued:self.now,due:None,remaining:p.remaining-1,..p});
+            }
+            return
+        }
         let fallback = self.rto_deadline;
         // With a SACKed tail the single head can occupy the entire loss
         // window. Only its own expired transmission may be replaced. Never
@@ -5796,7 +5852,12 @@ impl Conn {
             // F-RTO (RFC 5682): not after other recovery is underway (it
             // would read ACKs for that recovery's retransmissions as
             // progress), but again on a timeout repeated while it runs.
-            frto = !zero_window && (fresh || self.frto != Frto::Off);
+            // A real timeout plus SACKed tail is the regional candidate's
+            // trigger. Recover the known loss cluster without waiting for
+            // F-RTO to classify it as spurious; ordinary modes unchanged.
+            let region=self.cfg.middle_recovery_region && !zero_window && self.sack_ok
+                && self.score.sacked_bytes()>0 && !self.score.head_sacked();
+            frto = !region && !zero_window && (fresh || self.frto != Frto::Off);
             self.frto = Frto::Off;
             let cwnd = self.cc.cwnd();
             self.cc.on_retransmit_timeout(flight, repeated);
@@ -5895,6 +5956,9 @@ impl Conn {
                         if !frto && !black_hole && self.sack_ok && self.score.sacked_bytes() > 0
                             && self.cfg.native_owner_turn && self.cfg.linux_parity && self.cc.as_bbr1().is_some()
                         {
+                            if self.cfg.middle_recovery_region && self.snd_wnd>=len {
+                                self.recovery_region_wave(len);
+                            }
                             self.recovery_probe = Some(RecoveryProbe { seq, len, issued: self.now, due: None, remaining: self.cfg.middle_recovery_probe_budget });
                             self.recovery_counts[3] += 1;
                         }
