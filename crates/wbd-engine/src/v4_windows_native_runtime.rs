@@ -1172,10 +1172,14 @@ fn stage_sources(
      }
  }
  // Select once at native attach; the TX loop receives the same owner choice.
- fn selected_native_owner_arch(requested:Option<String>,auto:bool)->String{
-     requested.unwrap_or_else(||if cfg!(feature="winxdp_native_trial")&&!auto{"w1q".into()}else{String::new()})
+ fn use_w1q_owner(requested:Option<&str>,auto:bool)->bool{
+     cfg!(feature="winxdp_native_trial") && match requested{
+         Some("w1q")=>true,
+         None=>!auto,
+         _=>false,
+     }
  }
- fn tx_loop(arch:String,mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
+ fn tx_loop(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunRx,mut npf:NativeTx,stop:Arc<WakeEvent>,
      notify:Arc<WakeEvent>,mut counters:Arc<Counters>,fixed:bool,auto:bool,
      mut sack_negotiated:bool,mut split:Option<NativeSplitWorker>,
@@ -1185,8 +1189,6 @@ fn stage_sources(
      mut tcp:Option<NormalTcp>,mut cooperative_rx:Option<RxOwner>,
      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
      let root_counters=Arc::clone(&counters);
-     let direct_rx=arch=="w1d";
-     let interleave_rx=arch=="w1q";
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
      let mut extra_rx_used=false;
      let mut ip_id=1u16;
@@ -1223,7 +1225,7 @@ fn stage_sources(
              return OK
          }
          let (rx_progress,rx_wait,rx_full)=if let Some(rx)=cooperative_rx.as_mut(){
-             match rx(RxCommand::Drive(true,if direct_rx{tcp.as_mut()}else{None}),&mut []){
+             match rx(RxCommand::Drive(true,None),&mut []){
                  Ok(RxStep::Stop)=>return OK,
                  Ok(RxStep::Progress{worked,wait_ms,full})=>(worked,wait_ms,full),
                  Ok(_)=>unreachable!(),Err(e)=>return e,
@@ -1404,7 +1406,7 @@ fn stage_sources(
              // W1Q: an actual full RX batch is evidence of remaining
              // receive pressure. Service one more bounded RX turn before
              // the existing parity service; retain every TX/FEC quota.
-             if interleave_rx&&rx_full{
+             if rx_full{
                  if let Some(rx)=cooperative_rx.as_mut(){
                      match rx(RxCommand::Drive(true,None),&mut []){
                          Ok(RxStep::Stop)=>return Ok(true),
@@ -1795,16 +1797,6 @@ fn stage_sources(
      let mut plain=[0u8;MAX_IPV4];
      let mut ack=PresentationAck::new(cfg.initial_rx_seq);
      let mut last_sack_publish=Instant::now();
-     // W3: reuse one bounded ready-only Fixed opening run. No new
-     // queue/worker, no wait, no extra ciphertext copy, no lock held
-     // across business delivery. The original opener still admits
-     // every record individually and in wire order.
-     #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
-     let batch_open=fixed&&!tcp_rx.trace_udp()&&std::env::var_os("WBD_M0_ARCH_WIN").as_deref()==Some(std::ffi::OsStr::new("w3"));
-     #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
-     let mut opened_run=Vec::<(u32,u32,usize,Result<Vec<crate::v4_fec2_live_rx::FirstDelivery>,i32>)>::with_capacity(if batch_open{8}else{0});
-     #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
-     let mut batch_witness=false;
      // At most ONE failed TCP return is held outside the 256-item mailbox.
      // No thread/worker per flow, no second Wintun writer, no unbounded
      // backlog. UDP may still be discarded when the Wintun ring is full.
@@ -1997,42 +1989,6 @@ fn stage_sources(
               let Ok(sealed)=parse_data_packet_fast(packet,trusted)else{
                  counters.rejected.fetch_add(1,Ordering::Relaxed);continue
              };
-             #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
-             if batch_open{
-                 {
-                     let mut e=lock_owner(&lane,&counters,LockDirection::Rx)?;
-                     let result=fec2::open_symbol_frames_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,sealed.seq32,sealed.ciphertext);
-                     let mut fatal=matches!(&result,Err(code) if *code!=INVALID);
-                     opened_run.push((sealed.seq32,sealed.presentation_ack32,sealed.ciphertext.len(),result));
-                     // Only consecutive ready DATA for the authenticated
-                     // active tuple. ACK, cold/retiring tuple and malformed
-                     // packets remain in the original loop in original order.
-                     while !fatal&&opened_run.len()<8&&next_i<ready{
-                         let Some(ip)=io::ethernet_ipv4(batch.frame(next_i))else{break};
-                         let Ok(next)=parse_data_packet_fast(ip,trusted)else{break};
-                         let result=fec2::open_symbol_frames_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,next.seq32,next.ciphertext);
-                         fatal=matches!(&result,Err(code) if *code!=INVALID);
-                         opened_run.push((next.seq32,next.presentation_ack32,next.ciphertext.len(),result));
-                         next_i+=1;
-                     }
-                 }
-                 if !batch_witness&&opened_run.len()>1{
-                     batch_witness=true;
-                     eprintln!("WBD_M0_ARCH_WIN_RX_BATCH mode=w3 actual_group={} lock=1",opened_run.len());
-                 }
-                 // Preserve first-delivery order, per-record authenticated
-                 // ACK progress and the existing bounded wake semantics.
-                 for (seq,presentation,wire_len,frames) in opened_run.drain(..){
-                     if deliver_fixed_opened(&mut tun,&counters,&mut ack,seq,wire_len,frames,tunnel_dns.as_ref(),&mut tcp_rx,None)?{
-                         verified_batch=true;
-                         if !last_outer_ack.as_ref().is_some_and(|x|x.2>0){
-                             last_outer_ack=Some((presentation,[WireSack{start:0,end:0};4],0));
-                         }
-                         if npf_wakes.note_verified(){flush_tx_wake(&tx_notify,&counters);}
-                     }
-                 }
-                 continue
-             }
              let verified=match open_and_deliver(&cfg,&lane,&mut tun,
                  &counters,&mut ack,sealed.seq32,sealed.ciphertext,&mut plain,fixed,
                  tunnel_dns.as_ref(),&mut tcp_rx){
@@ -2323,13 +2279,7 @@ fn stage_sources(
          let Some(m)=e.m2.as_mut()else{return BAD_STAGE};
          m.health.arm_client_cold_ready(m2_clock().0);
      }
-     let arch=selected_native_owner_arch(std::env::var("WBD_M0_ARCH_WIN").ok(),auto_policy.is_some());
-     let cooperative=cfg!(feature="winxdp_native_trial")&&matches!(arch.as_str(),"w1"|"w1d"|"w1q");
-     let mut tcp=tcp;
-     if cooperative&&arch=="w1d"{
-         let Some(t)=tcp.as_mut()else{return BAD_STAGE};
-         t.enable_direct_rx();
-     }
+     let cooperative=use_w1q_owner(std::env::var("WBD_M0_ARCH_WIN").ok().as_deref(),auto_policy.is_some());
      let rx_owner=match make_rx_owner(config,Arc::clone(&lane),wrx,capture,Arc::clone(&stop),
          Arc::clone(&notify),Arc::clone(&rx_notify),Arc::clone(&early),Arc::clone(&counters),
          fixed,sack_negotiated,direct_receiver,tunnel_dns_map,tcp_rx,
@@ -2337,7 +2287,7 @@ fn stage_sources(
          Ok(rx)=>rx,Err(rc)=>return rc,
      };
      let (cooperative_rx,separate_rx)=if cooperative{(Some(rx_owner),None)}else{(None,Some(rx_owner))};
-     if cooperative{eprintln!("WBD_M0_ARCH_WIN_OWNER mode={} single_bidirectional_worker=1",arch);}
+     if cooperative{eprintln!("WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1");}
      let tx_lane=Arc::clone(&lane);let tx_stop=Arc::clone(&stop);
      let tx_notify=Arc::clone(&notify);let tx_counters=Arc::clone(&counters);
      let rx_notify_for_tx=Arc::clone(&rx_notify);
@@ -2346,7 +2296,7 @@ fn stage_sources(
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={}",unsafe{GetCurrentThreadId()});
          if cooperative{eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});}
          if tcp.is_some(){crate::v4_rust_tcp::monitor::begin();}
-         let rc=tx_loop(arch,config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
+         let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
              Arc::clone(&tx_counters),fixed,auto_policy.is_some(),sack_negotiated,
              split,direct_sender,Arc::clone(&rx_notify_for_tx),
              tcp_receiver,tcp,cooperative_rx,
@@ -2557,10 +2507,13 @@ fn stage_sources(
      #[cfg(feature="winxdp_native_trial")]
      #[test]
      fn m0_win_native_owner_default(){
-         assert_eq!(selected_native_owner_arch(None,false),"w1q");
-         assert_eq!(selected_native_owner_arch(None,true),"");
-         assert_eq!(selected_native_owner_arch(Some("dual".into()),false),"dual");
-         assert_eq!(selected_native_owner_arch(Some("w1".into()),false),"w1");
+         assert!(use_w1q_owner(None,false));
+         assert!(!use_w1q_owner(None,true));
+         assert!(!use_w1q_owner(Some("dual"),false));
+         assert!(use_w1q_owner(Some("w1q"),true));
+         assert!(!use_w1q_owner(Some("w1"),false));
+         assert!(!use_w1q_owner(Some("w1d"),false));
+         assert!(!use_w1q_owner(Some("w3"),false));
      }
      #[cfg(feature="fec2_product_record")]
      #[test]
