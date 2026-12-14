@@ -157,15 +157,18 @@ def leg(index,direction,loss,on,variant,carrier):
             assert (counters is not None)==(bool(on) and role==sender), (role,counters)
             row["native"][role]={"recovery_last_observed":counters,"tcp_last_observed":tcp_last(log,role),"copy_stop":[l for l in log.splitlines() if "WBD_M0_ARCH_L4_STOP " in l],"m4":[l for l in log.splitlines() if "WBD_M0_TCP_M4_CLOCK " in l],"tcp_final":[l for l in log.splitlines() if "WBD_M0_TCP_FLOW_FINAL " in l or "WBD_M0_TCP_FLOW_STOP " in l],"pipeline":[l for l in log.splitlines() if "WBD_FEC_MAX_PIPELINE_STOP " in l],"edt":[l for l in log.splitlines() if "WBD_M0_TCP_EDT " in l],"sack_merge":[l for l in log.splitlines() if "WBD_M0_SACK_MERGE " in l][-2:],"ingress":[l for l in log.splitlines() if "WBD_M0_TCP_INGRESS " in l or "V4_PUBLIC_SHARED_TUN_STOP " in l][-8:]}
             region_rows={m[1]:list(map(int,m.groups()[1:])) for m in re.finditer(r"WBD_M0_RECOVERY_REGION leg="+role+r"-middle id=(\d+) waves=(\d+) neighbours=(\d+) bytes=(\d+) early=(\d+)",log)}
-            assert bool(region_rows)==(on in (3,4,5,6,7,8) and role==sender),(role,region_rows)
+            assert bool(region_rows)==(on in (3,4,5,6,7,8,9) and role==sender),(role,region_rows)
             row["native"][role]["region_last_observed"]=dict(zip(("waves","neighbours","bytes","early"),map(sum,zip(*region_rows.values())))) if region_rows else None
             progress_rows={m[1]:list(map(int,m.groups()[1:])) for m in re.finditer(r"WBD_M0_RECOVERY_PROGRESS leg="+role+r"-middle id=(\d+) first=(\d+) extra=(\d+) deferred=(\d+) converted=(\d+)",log)}
-            assert bool(progress_rows)==(on in (5,6,7,8) and role==sender),(role,progress_rows)
+            assert bool(progress_rows)==(on in (5,6,7,8,9) and role==sender),(role,progress_rows)
             assert all(extra<=first//10 for first,extra,_,_ in progress_rows.values()),progress_rows
             row["native"][role]["progress_last_observed"]=dict(zip(("first","extra","deferred","converted"),map(sum,zip(*progress_rows.values())))) if progress_rows else None
             sparse_rows={m[1]:list(map(int,m.groups()[1:])) for m in re.finditer(r"WBD_M0_RECOVERY_SPARSE leg="+role+r"-middle id=(\d+) waves=(\d+) segments=(\d+) bytes=(\d+)",log)}
-            assert bool(sparse_rows)==(on==8 and role==sender),(role,sparse_rows)
+            assert bool(sparse_rows)==(on in (8,9) and role==sender),(role,sparse_rows)
             row["native"][role]["sparse_last_observed"]=dict(zip(("waves","segments","bytes"),map(sum,zip(*sparse_rows.values())))) if sparse_rows else None
+            pressure_rows={m[1]:list(map(int,m.groups()[1:])) for m in re.finditer(r"WBD_M0_RECOVERY_PRESSURE leg="+role+r"-middle id=(\d+) tightened=(\d+) waves=(\d+) head_bytes=(\d+)",log)}
+            assert bool(pressure_rows)==(on==9 and role==sender),(role,pressure_rows)
+            row["native"][role]["pressure_last_observed"]=dict(zip(("tightened","waves","head_bytes"),map(sum,zip(*pressure_rows.values())))) if pressure_rows else None
             # Preserve actual outer repair receipts, not inferred copies.
             if os.environ.get("H2896_HEAD_WITNESS")=="1":
                 head_events=[l for l in log.splitlines() if "WBD_H2872_HEAD " in l]
@@ -191,7 +194,7 @@ def leg(index,direction,loss,on,variant,carrier):
 def main():
     global ROOT,GE0_JITTER,JITTER_SIDE
     order=os.environ["RECOVERY_ORDER"];assert order in ("ABBA","BAAB")
-    track=os.environ["H2855_TRACK"];assert track in ("recovery","recovery1","recovery0","region0","region2","early0","early3","progress4","urgent5","urgent4","probebw6","probebw4","sparse7","sparse4")
+    track=os.environ["H2855_TRACK"];assert track in ("recovery","recovery1","recovery0","region0","region2","early0","early3","progress4","urgent5","urgent4","probebw6","probebw4","sparse7","sparse4","pressure8","pressure0","pressureclean")
     path=os.environ["H2855_PATH"];assert path in ("raw","l4")
     ROOT=pathlib.Path("product-C").resolve()
     m=json.loads((ROOT/"manifest.json").read_text());assert m["source_sha"]==os.environ["SOURCE_C"] and m["architecture"]==platform.machine()
@@ -212,11 +215,11 @@ def main():
         h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-out",str(h.O/"cert.pem"),"-keyout",str(h.O/"key.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
         (h.O/"key.pem").chmod(0o600)
         direction=os.environ["H2831_DIRECTION"];loss=int(os.environ["H2831_LOSS"])
-        assert path=="l4" and (loss==5 if MODE=="normal" else loss==20)
+        assert path=="l4" and ((track=="pressureclean" and MODE=="normal" and loss==0) or (track!="pressureclean" and (loss==5 if MODE=="normal" else loss==20)))
         for arm in order:
             variant="B" if arm=="A" else "C";GE0_JITTER=True;JITTER_SIDE="forward"
             carrier="l4"
-            on=(8 if track.startswith("sparse") else 7 if track.startswith("probebw") else 6 if track.startswith("urgent") else 5 if track=="progress4" else 4 if track.startswith("early") else 3 if track.startswith("region") else 1 if track=="recovery0" else 2) if variant=="C" else (7 if track=="sparse7" else 6 if track=="probebw6" else 5 if track=="urgent5" else 4 if track in ("progress4","urgent4","probebw4","sparse4") else 3 if track=="early3" else 2 if track=="region2" else 1 if track=="recovery1" else 0)
+            on=(9 if track.startswith("pressure") else 8 if track.startswith("sparse") else 7 if track.startswith("probebw") else 6 if track.startswith("urgent") else 5 if track=="progress4" else 4 if track.startswith("early") else 3 if track.startswith("region") else 1 if track=="recovery0" else 2) if variant=="C" else (8 if track=="pressure8" else 7 if track=="sparse7" else 6 if track=="probebw6" else 5 if track=="urgent5" else 4 if track in ("progress4","urgent4","probebw4","sparse4") else 3 if track=="early3" else 2 if track=="region2" else 1 if track=="recovery1" else 0)
             rows.append(leg(len(rows),direction,loss,on,variant,carrier))
             h.save(h.O/"summary.json",{"sources":manifests,"fixture_source":os.environ["GITHUB_SHA"],"order":order,"track":track,"rows":rows})
         assert all(r["status"]=="MEASURED_EXACT" for r in rows),"one or more incomplete periods"

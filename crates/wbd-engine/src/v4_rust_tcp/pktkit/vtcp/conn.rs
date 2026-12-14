@@ -492,6 +492,7 @@ pub struct ConnConfig {
     pub(crate) middle_recovery_urgent: bool,
     pub(crate) middle_recovery_probe_bw: bool,
     pub(crate) middle_recovery_sparse: bool,
+    pub(crate) middle_recovery_pressure: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -618,6 +619,7 @@ impl Default for ConnConfig {
             middle_recovery_urgent: false,
             middle_recovery_probe_bw: false,
             middle_recovery_sparse: false,
+            middle_recovery_pressure: false,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -743,6 +745,7 @@ pub struct Conn {
     // Waves, generated neighbouring retries, generated repair bytes.
     recovery_region_counts: [u64; 3],
     recovery_sparse_counts: [u64; 3],
+    recovery_pressure_counts: [u64; 3],
     recovery_early_head: Option<u32>,
     recovery_early_armed: u64,
     // Mode5: new admitted DATA earns 10% extra-repair credit. Ordinary TCP
@@ -1079,6 +1082,7 @@ impl Conn {
             recovery_counts: [0; 7],
             recovery_region_counts: [0; 3],
             recovery_sparse_counts: [0; 3],
+            recovery_pressure_counts: [0; 3],
             recovery_early_head: None,
             recovery_early_armed: 0,
             recovery_first_bytes: 0,
@@ -1426,6 +1430,10 @@ impl Conn {
         if self.cfg.middle_recovery_sparse {
             crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_SPARSE leg={} id={} waves={} segments={} bytes={}",
                 v0=leg,v1=id,v2=self.recovery_sparse_counts[0],v3=self.recovery_sparse_counts[1],v4=self.recovery_sparse_counts[2]);
+        }
+        if self.cfg.middle_recovery_pressure {
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_PRESSURE leg={} id={} tightened={} waves={} head_bytes={}",
+                v0=leg,v1=id,v2=self.recovery_pressure_counts[0],v3=self.recovery_pressure_counts[1],v4=self.recovery_pressure_counts[2]);
         }
         if self.cfg.middle_recovery_progress {
             crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_PROGRESS leg={} id={} first={} extra={} deferred={} converted={}",
@@ -4098,6 +4106,7 @@ impl Conn {
         if self.cfg.middle_recovery_early && !advanced && d.delivered>0 {
             if self.cfg.middle_recovery_progress { self.recovery_sack_progress=Some(self.now); }
             self.arm_early_region();
+            self.tighten_pressure_probe();
         }
         if advanced {
             // RFC 8985 §7.2: on an ACK of new data, too.
@@ -5196,20 +5205,18 @@ impl Conn {
     }
     pub(crate) fn native_admit_at(&mut self,seq:u32,len:u32,now:Instant,edt:Option<Instant>)->bool{
         let send_at=edt.map_or(now,|t|t.max(now));
-        if let Some(p) = self.recovery_probe.as_mut() {
-            if p.due.is_none() && (seq, len) == (p.seq, p.len) && send_at >= p.issued {
+        if self.recovery_probe.is_some_and(|p|p.due.is_none() && (seq,len)==(p.seq,p.len) && send_at>=p.issued) {
                 // This is the old retry, not new-data admission. Refresh
                 // the owner alarm without changing the real RTO or RTT.
                 let interval = if self.cfg.middle_recovery_region {
-                    ((self.rto.srtt() + (self.rto.rttvar() * 4).max(super::rto::MIN_RTO))/2).max(CLOCK_TICK)
+                    self.recovery_wave_interval()
                 } else if self.cfg.middle_recovery_probe_budget > 1 {
                     self.rto.srtt() + (self.rto.rttvar() * 4).max(super::rto::MIN_RTO)
                 } else { self.rto.rto() / 2 };
-                p.due = Some(send_at + interval);
+                self.recovery_probe.as_mut().unwrap().due = Some(send_at + interval);
                 if self.cfg.middle_recovery_progress { self.recovery_last_attempt=Some((seq,send_at)); }
                 self.recovery_counts[4] += 1;
                 return true;
-            }
         }
         if self.head_repair == HeadRepair::AwaitAttempt {
             // The normal owner callback is an attempt, not proof of
@@ -5796,6 +5803,35 @@ impl Conn {
         (rtt/divisor).max(CLOCK_TICK)
     }
 
+    // When SACKed data alone occupies most of the advertised window,
+    // the missing head is the system-wide throughput bottleneck. Give
+    // its existing timer a shorter retry cadence, not extra new-data
+    // credit. The original RTO and per-head wave count stay unchanged.
+    fn recovery_window_pressure(&self)->bool {
+        self.cfg.middle_recovery_pressure && self.ca==LossState::Recovery
+            && self.frto==Frto::Off && self.snd_wnd!=0
+            && self.score.sacked_bytes()>=self.mss.saturating_mul(256) as u32
+            && u64::from(self.score.sacked_bytes())*4>=u64::from(self.snd_wnd)*3
+    }
+    fn recovery_wave_interval(&self)->Duration {
+        if self.recovery_window_pressure(){(self.rto.srtt()/4).max(CLOCK_TICK)}
+        else{((self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO))/2).max(CLOCK_TICK)}
+    }
+    // Newly delivered SACK data can cross the pressure threshold after
+    // an owner attempt already scheduled a normal wave. Only shorten
+    // that existing alarm, anchored to the matched attempt, never rearm
+    // an exhausted head or slide the deadline on each ACK.
+    fn tighten_pressure_probe(&mut self){
+        if !self.recovery_window_pressure(){return}
+        let Some((seq,at))=self.recovery_last_attempt else{return};
+        let target=(at+self.recovery_wave_interval()).max(self.now);
+        if let Some(p)=self.recovery_probe.as_mut().filter(|p|p.seq==seq&&at>=p.issued){
+            if let Some(due)=p.due.as_mut(){
+                if target<*due{*due=target;self.recovery_pressure_counts[0]+=1;}
+            }
+        }
+    }
+
     fn recovery_budget_allows(&self,len:u32)->bool {
         !self.cfg.middle_recovery_progress || self.recovery_extra_bytes.saturating_add(u64::from(len))<=self.recovery_first_bytes/10
     }
@@ -5892,7 +5928,7 @@ impl Conn {
                 self.score.head(self.send_mss() as u32)!=Some((p.seq,p.len,false)) ||
                 self.score.head_sacked() || self.score.head_native_pending() ||
                 self.score.sacked_bytes()==0 || !fallback.is_some_and(|d|d>self.now) {return}
-            let interval=((self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO))/2).max(CLOCK_TICK);
+            let interval=self.recovery_wave_interval();
             // Another regular repair may have advanced the head's send
             // time; wait from that actual bookkeeping point. Temporary
             // owner credit exhaustion delays, rather than cancels, a wave.
@@ -5902,7 +5938,9 @@ impl Conn {
             if self.native_credit==0 {
                 self.recovery_probe=Some(RecoveryProbe{due:Some(self.now+interval.min(Duration::from_millis(20))),..p});return
             }
+            let pressure=self.recovery_window_pressure();
             if !self.recovery_extra_resend(p.seq,p.len){return}
+            if pressure{self.recovery_pressure_counts[1]+=1;self.recovery_pressure_counts[2]+=u64::from(p.len);}
             self.recovery_region_wave(p.len);
             self.rto_deadline=fallback;
             self.recovery_counts[6]+=1;
@@ -7128,6 +7166,33 @@ mod tests {
         assert_eq!(c.recovery_head_delay(),(rtt/2).max(CLOCK_TICK));
         c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(300*mss)}],now,None);
         assert_eq!(c.recovery_head_delay(),(rtt/4).max(CLOCK_TICK));
+    }
+
+    #[test]
+    fn window_pressure_shortens_only_live_attempt_alarm(){
+        let (mut c,_)=established(40495);
+        let now=c.now;let una=c.send_buf.as_ref().unwrap().una();let mss=c.mss as u32;
+        c.cfg.middle_recovery_pressure=true;c.cfg.middle_recovery_region=true;
+        c.ca=LossState::Recovery;c.snd_wnd=400*mss;
+        c.score=Scoreboard::new(una,now);
+        for i in 0..300{c.score.on_send(una.wrapping_add(i*mss),mss,false,now,0);}
+        c.score.begin_ack();c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(300*mss)}],now,None);
+        assert!(!c.recovery_window_pressure());
+        let normal=c.recovery_wave_interval();
+        c.recovery_probe=Some(RecoveryProbe{seq:una,len:mss,issued:now,due:None,remaining:4});
+        c.rto_deadline=Some(now+normal*3);
+        let fallback=c.rto_deadline;
+        assert!(c.native_admit_at(una,mss,now,None));
+        // Progress mode is what retains the matched owner attempt.
+        c.cfg.middle_recovery_progress=true;c.recovery_last_attempt=Some((una,now));
+        assert_eq!(c.recovery_probe.unwrap().due,Some(now+normal));
+        c.snd_wnd=320*mss;assert!(c.recovery_window_pressure());
+        let fast=(c.rto.srtt()/4).max(CLOCK_TICK);assert_eq!(c.recovery_wave_interval(),fast);
+        c.tighten_pressure_probe();assert_eq!(c.recovery_probe.unwrap().due,Some(now+fast));
+        assert_eq!(c.recovery_probe.unwrap().remaining,4);assert_eq!(c.rto_deadline,fallback);
+        c.tighten_pressure_probe();assert_eq!(c.recovery_pressure_counts[0],1);
+        c.recovery_probe=None;c.tighten_pressure_probe();assert!(c.recovery_probe.is_none());
+        c.ca=LossState::Loss;assert_eq!(c.recovery_wave_interval(),normal);
     }
 
     #[test]
