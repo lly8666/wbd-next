@@ -1,0 +1,60 @@
+{
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "57800e2e65b81a19702ab320665dc3349fa52330",
+  "run_id": 49204865619,
+  "result": "LOG_READBACK_4_MEASURED_EXACT_NO_GE5S_GAP_REPRODUCTION",
+  "scope": "x86 Fixed GE20 down, L4, Recovery OFF, two 300s periods per runner, diagnostic enabled; no A/B",
+  "artifact_ids": [
+    16714966196,
+    16714164348
+  ],
+  "raw_zip_verified": false,
+  "rows": [
+    {
+      "runner": 1,
+      "period": 1,
+      "steady_mbps": 172.921,
+      "max_steady_gap_s": 3.911,
+      "endpoint_cpu_s_per_gib": 92.1,
+      "host_cpu_s_per_gib": 96.91,
+      "client_trace_count": 147388,
+      "server_trace_count": 8212
+    },
+    {
+      "runner": 1,
+      "period": 2,
+      "steady_mbps": 176.026,
+      "max_steady_gap_s": 1.188,
+      "endpoint_cpu_s_per_gib": 92.13,
+      "host_cpu_s_per_gib": 96.68,
+      "client_trace_count": 171936,
+      "server_trace_count": 4998
+    },
+    {
+      "runner": 2,
+      "period": 1,
+      "steady_mbps": 176.507,
+      "max_steady_gap_s": 1.504,
+      "endpoint_cpu_s_per_gib": 89.54,
+      "host_cpu_s_per_gib": 94.3,
+      "client_trace_count": 138000,
+      "server_trace_count": 6686
+    },
+    {
+      "runner": 2,
+      "period": 2,
+      "steady_mbps": 177.546,
+      "max_steady_gap_s": 1.557,
+      "endpoint_cpu_s_per_gib": 89.72,
+      "host_cpu_s_per_gib": 94.05,
+      "client_trace_count": 136711,
+      "server_trace_count": 9569
+    }
+  ],
+  "limitations": [
+    "Job logs only; no independent raw ZIP audit or per-head correlation.",
+    "No >=5s or >=10s gaps in these periods; historical 18.17s L4/9.33s RAW not invalidated.",
+    "RX watch sampled; ACK-only M4 not observed; absence of trace not proof of absence on wire.",
+    "No inference of performance delta or recovery fix."
+  ]
+}
