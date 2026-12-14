@@ -1,0 +1,1753 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+  "fixture_sha": "66f525fefb2ecbb60b863164c878df1d158e8118",
+  "run_id": 49181876632,
+  "result": "SCOPED_24_EXACT_LOG_DERIVED_L4_POSITIVE_RECOVERY_MIXED",
+  "artifact_verified": false,
+  "scope": "Six same-host ABBA/BAAB jobs, 24 exact reported TCP300, actual EDT/L4/Recovery receipts. Original ZIP metadata listed, not independently downloaded/hashed. No >=5s gaps. RAW/train8 vs L4/EDT0 joint contrast. 11 extra Recovery sends. Governance source and H PASS, maintenance FAIL.",
+  "artifacts": [
+    {
+      "id": 16705975141,
+      "name": "h2855-recovery-l4-x86_64-down",
+      "digest": "sha256:3180580f4c819ac6cb396ee70d74caee6599c63cff4b59ef642b34cd382e4e6a",
+      "expired": false
+    },
+    {
+      "id": 16705725734,
+      "name": "h2855-recovery-raw-aarch64-up",
+      "digest": "sha256:fc727e8424ff652db500c3f3bdc508d0cd883400db8683df6a104d50edaafb8e",
+      "expired": false
+    },
+    {
+      "id": 16705157856,
+      "name": "h2855-carrier-raw-aarch64-down",
+      "digest": "sha256:9b6d8489a29a1bfdca570bc8930aad70de7fe44d0374c450ec58a184c505cf5c",
+      "expired": false
+    },
+    {
+      "id": 16705117902,
+      "name": "h2855-recovery-l4-aarch64-up",
+      "digest": "sha256:76aec5731cb2073b507f057a70d784d9de0b9d0d7db88a6aea97974d3b338426",
+      "expired": false
+    },
+    {
+      "id": 16705107962,
+      "name": "h2855-recovery-raw-x86_64-down",
+      "digest": "sha256:d82b79ea7d7ca1d6cae0bf6f7c5031cf04210cf20c377aafc7c8b70c9d7eac57",
+      "expired": false
+    },
+    {
+      "id": 16704788338,
+      "name": "h2855-carrier-raw-x86_64-up",
+      "digest": "sha256:aa2fdc5862fce634ed89ca1b83aa108724fdf4d913d39ec5ba699a846be1afd5",
+      "expired": false
+    }
+  ],
+  "rows": [
+    {
+      "job": 151296460864,
+      "arms": [
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "carrier": "l4",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 259.2567368421053,
+          "cpu_s_per_gib": 51.9921766613195,
+          "host_cpu_s_per_gib": 55.13935410764872,
+          "max_steady_gap_s": 3.4524331849999896,
+          "zero_seconds": 6,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 717,
+                "wall_s": 0.35004014799999794,
+                "cpu_s": 0.349931078,
+                "mib_per_s": 2048.3364668215263
+              },
+              {
+                "mib": 708,
+                "wall_s": 0.35015604100000175,
+                "cpu_s": 0.35013410699999997,
+                "mib_per_s": 2021.9556914626999
+              },
+              {
+                "mib": 709,
+                "wall_s": 0.35025664000000134,
+                "cpu_s": 0.35022281499999997,
+                "mib_per_s": 2024.230004604616
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 274.78,
+            "client": 190.1
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 18889615478,
+              "packets": 12852576,
+              "drops": 3212378,
+              "observed_drop_pct": 19.996185485498433
+            },
+            "rs0": {
+              "bytes": 681598332,
+              "packets": 3945326,
+              "drops": 988342,
+              "observed_drop_pct": 20.032600491155872
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 57725,
+          "rto": 13,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=15725563 completed=15725563 full=0 kicks=620356 pending=0"
+          ]
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "carrier": "l4",
+          "recovery": true,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 262.914768954386,
+          "cpu_s_per_gib": 52.91513204815401,
+          "host_cpu_s_per_gib": 55.911053435933184,
+          "max_steady_gap_s": 1.3133453929999632,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 707,
+                "wall_s": 0.3502679639999542,
+                "cpu_s": 0.350216042,
+                "mib_per_s": 2018.4546480536612
+              },
+              {
+                "mib": 708,
+                "wall_s": 0.35007458799998403,
+                "cpu_s": 0.3500669879999998,
+                "mib_per_s": 2022.4261465103325
+              },
+              {
+                "mib": 704,
+                "wall_s": 0.3500618190000182,
+                "cpu_s": 0.35004962299999987,
+                "mib_per_s": 2011.0733641590414
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 284.77,
+            "client": 197.06
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 19236413595,
+              "packets": 13089140,
+              "drops": 3265224,
+              "observed_drop_pct": 19.96545998364718
+            },
+            "rs0": {
+              "bytes": 694993048,
+              "packets": 4023107,
+              "drops": 1007138,
+              "observed_drop_pct": 20.021649044927234
+            }
+          },
+          "recovery_last_observed": {
+            "open": 0,
+            "recovery": 8,
+            "loss": 0,
+            "armed": 8,
+            "attempts": 8,
+            "due": 1,
+            "sent": 0
+          },
+          "retrans": 54303,
+          "rto": 8,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=16002013 completed=16002013 full=0 kicks=628165 pending=0"
+          ]
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "carrier": "l4",
+          "recovery": true,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 260.46484269473683,
+          "cpu_s_per_gib": 53.535135251963766,
+          "host_cpu_s_per_gib": 56.44438885024011,
+          "max_steady_gap_s": 2.6824482570000328,
+          "zero_seconds": 2,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 686,
+                "wall_s": 0.35015160800003287,
+                "cpu_s": 0.3501243730000003,
+                "mib_per_s": 1959.1513628003547
+              },
+              {
+                "mib": 687,
+                "wall_s": 0.35000496700001804,
+                "cpu_s": 0.3499801090000001,
+                "mib_per_s": 1962.82928750541
+              },
+              {
+                "mib": 689,
+                "wall_s": 0.35058853599991835,
+                "cpu_s": 0.35055067000000006,
+                "mib_per_s": 1965.2667707313751
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 286.04,
+            "client": 197.74
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 19090757663,
+              "packets": 12989712,
+              "drops": 3254646,
+              "observed_drop_pct": 20.035547111187775
+            },
+            "rs0": {
+              "bytes": 689766020,
+              "packets": 3992652,
+              "drops": 993246,
+              "observed_drop_pct": 19.921105485912467
+            }
+          },
+          "recovery_last_observed": {
+            "open": 0,
+            "recovery": 9,
+            "loss": 1,
+            "armed": 10,
+            "attempts": 10,
+            "due": 2,
+            "sent": 2
+          },
+          "retrans": 54004,
+          "rto": 11,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=15894134 completed=15894134 full=0 kicks=621934 pending=0"
+          ]
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "carrier": "l4",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 261.91768519298245,
+          "cpu_s_per_gib": 54.66958116240559,
+          "host_cpu_s_per_gib": 57.55917551866661,
+          "max_steady_gap_s": 0.9973103300000048,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 723,
+                "wall_s": 0.35036111399995207,
+                "cpu_s": 0.35035693000000023,
+                "mib_per_s": 2063.5851728685248
+              },
+              {
+                "mib": 713,
+                "wall_s": 0.3504098560000557,
+                "cpu_s": 0.35037205400000015,
+                "mib_per_s": 2034.760118162563
+              },
+              {
+                "mib": 725,
+                "wall_s": 0.35046316699992985,
+                "cpu_s": 0.35043687000000023,
+                "mib_per_s": 2068.691001699888
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 293.49,
+            "client": 202.2
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 19151214235,
+              "packets": 13031311,
+              "drops": 3259163,
+              "observed_drop_pct": 20.006557206377174
+            },
+            "rs0": {
+              "bytes": 692634039,
+              "packets": 4009469,
+              "drops": 1000300,
+              "observed_drop_pct": 19.966988497872855
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 56124,
+          "rto": 4,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=15933654 completed=15933654 full=0 kicks=624779 pending=0"
+          ]
+        }
+      ]
+    },
+    {
+      "job": 151296461097,
+      "arms": [
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "carrier": "l4",
+          "recovery": true,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 221.06841650526314,
+          "cpu_s_per_gib": 71.64768012529065,
+          "host_cpu_s_per_gib": 75.89328432508451,
+          "max_steady_gap_s": 1.5282931620000113,
+          "zero_seconds": 1,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 720,
+                "wall_s": 0.35026727300000005,
+                "cpu_s": 0.350184104,
+                "mib_per_s": 2055.573145139369
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.3501642049999987,
+                "cpu_s": 0.350129864,
+                "mib_per_s": 2059.03398949645
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.35018235799999786,
+                "cpu_s": 0.350012432,
+                "mib_per_s": 2058.927251840609
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 226.9,
+            "client": 320.38
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 585376338,
+              "packets": 3390189,
+              "drops": 850503,
+              "observed_drop_pct": 20.05575976750964
+            },
+            "rs0": {
+              "bytes": 16203209301,
+              "packets": 11028228,
+              "drops": 2759837,
+              "observed_drop_pct": 20.016129892047942
+            }
+          },
+          "recovery_last_observed": {
+            "open": 0,
+            "recovery": 5,
+            "loss": 0,
+            "armed": 5,
+            "attempts": 5,
+            "due": 2,
+            "sent": 2
+          },
+          "retrans": 30490,
+          "rto": 5,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=13439425 completed=13439425 full=0 kicks=501374 pending=0"
+          ]
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "carrier": "l4",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 219.71981608421052,
+          "cpu_s_per_gib": 72.29530780432383,
+          "host_cpu_s_per_gib": 76.43384679393832,
+          "max_steady_gap_s": 1.1401448740000433,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 720,
+                "wall_s": 0.3500953600000116,
+                "cpu_s": 0.3500649519999999,
+                "mib_per_s": 2056.582526543557
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.3501865379999458,
+                "cpu_s": 0.35013464800000005,
+                "mib_per_s": 2058.9026754652446
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.3504650799999922,
+                "cpu_s": 0.35045926399999994,
+                "mib_per_s": 2060.119655858484
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 228.47,
+            "client": 323.02
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 585009872,
+              "packets": 3388083,
+              "drops": 850598,
+              "observed_drop_pct": 20.067516286316426
+            },
+            "rs0": {
+              "bytes": 16181945258,
+              "packets": 11013763,
+              "drops": 2757999,
+              "observed_drop_pct": 20.026478819485842
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 29722,
+          "rto": 3,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=13421348 completed=13421348 full=0 kicks=500147 pending=0"
+          ]
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "carrier": "l4",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 221.36140974035087,
+          "cpu_s_per_gib": 71.7605331583874,
+          "host_cpu_s_per_gib": 75.99970685889383,
+          "max_steady_gap_s": 1.5763289980000081,
+          "zero_seconds": 1,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 720,
+                "wall_s": 0.3501856249999946,
+                "cpu_s": 0.3500632079999999,
+                "mib_per_s": 2056.052415058474
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.35021045200005574,
+                "cpu_s": 0.35020129599999983,
+                "mib_per_s": 2058.762084005092
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.3504842730000064,
+                "cpu_s": 0.3504814479999996,
+                "mib_per_s": 2060.0068408775273
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 229.03,
+            "client": 318.42
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 586335212,
+              "packets": 3395638,
+              "drops": 849089,
+              "observed_drop_pct": 20.003383020863296
+            },
+            "rs0": {
+              "bytes": 16189364485,
+              "packets": 11018730,
+              "drops": 2754440,
+              "observed_drop_pct": 19.998591464419594
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 30644,
+          "rto": 7,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=13426557 completed=13426557 full=0 kicks=501741 pending=0"
+          ]
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "carrier": "l4",
+          "recovery": true,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 211.6666307368421,
+          "cpu_s_per_gib": 71.5874898926878,
+          "host_cpu_s_per_gib": 75.82625871391731,
+          "max_steady_gap_s": 2.145025098999895,
+          "zero_seconds": 2,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 721,
+                "wall_s": 0.35023210800000015,
+                "cpu_s": 0.3501771439999999,
+                "mib_per_s": 2058.634783993019
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.35033313899998575,
+                "cpu_s": 0.35030633599999916,
+                "mib_per_s": 2060.895529497794
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.35007681299998694,
+                "cpu_s": 0.3500474960000002,
+                "mib_per_s": 2059.547999827189
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 217.27,
+            "client": 307.97
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 564253525,
+              "packets": 3268081,
+              "drops": 814936,
+              "observed_drop_pct": 19.959162550633515
+            },
+            "rs0": {
+              "bytes": 15593353984,
+              "packets": 10613574,
+              "drops": 2650267,
+              "observed_drop_pct": 19.98114271725664
+            }
+          },
+          "recovery_last_observed": {
+            "open": 0,
+            "recovery": 12,
+            "loss": 0,
+            "armed": 12,
+            "attempts": 12,
+            "due": 2,
+            "sent": 2
+          },
+          "retrans": 27564,
+          "rto": 13,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=12921116 completed=12921116 full=0 kicks=485794 pending=0"
+          ]
+        }
+      ]
+    },
+    {
+      "job": 151296461150,
+      "arms": [
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "carrier": "raw",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 211.5731572210526,
+          "cpu_s_per_gib": 72.04907733661776,
+          "host_cpu_s_per_gib": 75.89409452160815,
+          "max_steady_gap_s": 1.056453987999987,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 720,
+                "wall_s": 0.35021214599998984,
+                "cpu_s": 0.350108184,
+                "mib_per_s": 2055.896713530949
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.35013035200000786,
+                "cpu_s": 0.349998256,
+                "mib_per_s": 2059.233071002036
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.35044258499999614,
+                "cpu_s": 0.350371824,
+                "mib_per_s": 2060.2518954710026
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 221.15,
+            "client": 307.27
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 555823836,
+              "packets": 3219439,
+              "drops": 808852,
+              "observed_drop_pct": 20.079284242374744
+            },
+            "rs0": {
+              "bytes": 15977346190,
+              "packets": 10874324,
+              "drops": 2713460,
+              "observed_drop_pct": 19.96984938824462
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 18814,
+          "rto": 6,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2759171 max_delay_ns=838888 mode=8 planned_copied=5952323 group_heads=940573 max_group=8"
+          ],
+          "copy_stop": []
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "carrier": "raw",
+          "recovery": true,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 215.8403042245614,
+          "cpu_s_per_gib": 70.46230273017528,
+          "host_cpu_s_per_gib": 74.22415325470776,
+          "max_steady_gap_s": 1.010410405000016,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 721,
+                "wall_s": 0.35040523700001813,
+                "cpu_s": 0.3503757919999999,
+                "mib_per_s": 2057.617649133374
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.3504332540001087,
+                "cpu_s": 0.35042715199999974,
+                "mib_per_s": 2057.4531434159394
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.35014493400001356,
+                "cpu_s": 0.35011207199999994,
+                "mib_per_s": 2059.147312980893
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 219.5,
+            "client": 308.52
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 568431495,
+              "packets": 3292298,
+              "drops": 816600,
+              "observed_drop_pct": 19.87394186957184
+            },
+            "rs0": {
+              "bytes": 16316615159,
+              "packets": 11104896,
+              "drops": 2774862,
+              "observed_drop_pct": 19.992149719036888
+            }
+          },
+          "recovery_last_observed": {
+            "open": 0,
+            "recovery": 3,
+            "loss": 0,
+            "armed": 3,
+            "attempts": 3,
+            "due": 2,
+            "sent": 1
+          },
+          "retrans": 19044,
+          "rto": 3,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2801404 max_delay_ns=795168 mode=8 planned_copied=6081644 group_heads=959359 max_group=8"
+          ],
+          "copy_stop": []
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "carrier": "raw",
+          "recovery": true,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 219.9849862736842,
+          "cpu_s_per_gib": 70.32109878261709,
+          "host_cpu_s_per_gib": 74.16125326874953,
+          "max_steady_gap_s": 0.9695667949999915,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 721,
+                "wall_s": 0.3500146810000615,
+                "cpu_s": 0.34997692,
+                "mib_per_s": 2059.91359545251
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.3502031820000866,
+                "cpu_s": 0.35017954399999995,
+                "mib_per_s": 2061.66030781474
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.3501545410000517,
+                "cpu_s": 0.3501278320000001,
+                "mib_per_s": 2061.9466991287522
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 221.16,
+            "client": 312.27
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 573447380,
+              "packets": 3321292,
+              "drops": 833050,
+              "observed_drop_pct": 20.052513731416433
+            },
+            "rs0": {
+              "bytes": 16513841940,
+              "packets": 11238911,
+              "drops": 2805674,
+              "observed_drop_pct": 19.976909250077522
+            }
+          },
+          "recovery_last_observed": {
+            "open": 0,
+            "recovery": 3,
+            "loss": 0,
+            "armed": 3,
+            "attempts": 3,
+            "due": 1,
+            "sent": 1
+          },
+          "retrans": 20535,
+          "rto": 3,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2833105 max_delay_ns=994592 mode=8 planned_copied=6156410 group_heads=972418 max_group=8"
+          ],
+          "copy_stop": []
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "carrier": "raw",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 214.3217664,
+          "cpu_s_per_gib": 71.94595426401386,
+          "host_cpu_s_per_gib": 75.73998712127467,
+          "max_steady_gap_s": 1.5550852159999522,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 721,
+                "wall_s": 0.3500611059998846,
+                "cpu_s": 0.3500557520000003,
+                "mib_per_s": 2059.640410323784
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.3502063559999442,
+                "cpu_s": 0.3501762719999997,
+                "mib_per_s": 2061.641622518453
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.3501212609999129,
+                "cpu_s": 0.35005225600000056,
+                "mib_per_s": 2062.1426929002737
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 221.43,
+            "client": 310.48
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 560385138,
+              "packets": 3245847,
+              "drops": 811679,
+              "observed_drop_pct": 20.004283398307244
+            },
+            "rs0": {
+              "bytes": 16093409327,
+              "packets": 10953273,
+              "drops": 2739496,
+              "observed_drop_pct": 20.00688100412707
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 19598,
+          "rto": 8,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2763904 max_delay_ns=844888 mode=8 planned_copied=6000255 group_heads=946358 max_group=8"
+          ],
+          "copy_stop": []
+        }
+      ]
+    },
+    {
+      "job": 151296461153,
+      "arms": [
+        {
+          "arm": "B",
+          "mode": "normal",
+          "direction": "up",
+          "loss": 0,
+          "carrier": "raw",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 221.04305619649125,
+          "cpu_s_per_gib": 73.69895382654077,
+          "host_cpu_s_per_gib": 78.03956177044739,
+          "max_steady_gap_s": 0.42992000600000324,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 530,
+                "wall_s": 0.35052154800001745,
+                "cpu_s": 0.350407173,
+                "mib_per_s": 1512.0325783793858
+              },
+              {
+                "mib": 530,
+                "wall_s": 0.35036797000000774,
+                "cpu_s": 0.350303028,
+                "mib_per_s": 1512.6953528314482
+              },
+              {
+                "mib": 530,
+                "wall_s": 0.35019702200000324,
+                "cpu_s": 0.35018052,
+                "mib_per_s": 1513.4337721466834
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 243.89,
+            "client": 320.66
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 351051773,
+              "packets": 2192867,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 9079804064,
+              "packets": 6186785,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 12,
+          "rto": 0,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=4424469 max_delay_ns=993846 mode=8 planned_copied=6005067 group_heads=763823 max_group=8"
+          ],
+          "copy_stop": []
+        },
+        {
+          "arm": "C",
+          "mode": "normal",
+          "direction": "up",
+          "loss": 0,
+          "carrier": "l4",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 231.6042509473684,
+          "cpu_s_per_gib": 68.47119458823889,
+          "host_cpu_s_per_gib": 72.52672683127949,
+          "max_steady_gap_s": 0.42109459899995727,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 530,
+                "wall_s": 0.35059439700000894,
+                "cpu_s": 0.35056660900000014,
+                "mib_per_s": 1511.7183974847906
+              },
+              {
+                "mib": 530,
+                "wall_s": 0.3501032610000152,
+                "cpu_s": 0.35005968399999987,
+                "mib_per_s": 1513.8390841780163
+              },
+              {
+                "mib": 531,
+                "wall_s": 0.3506250039999941,
+                "cpu_s": 0.350626702,
+                "mib_per_s": 1514.4384853968058
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 220.76,
+            "client": 326.6
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 366318162,
+              "packets": 2287790,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 9595840848,
+              "packets": 6537158,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 2,
+          "rto": 0,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=6420207 completed=6420207 full=0 kicks=276748 pending=0"
+          ]
+        },
+        {
+          "arm": "C",
+          "mode": "normal",
+          "direction": "up",
+          "loss": 0,
+          "carrier": "l4",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 236.1201207859649,
+          "cpu_s_per_gib": 68.67268070327762,
+          "host_cpu_s_per_gib": 72.64963571177293,
+          "max_steady_gap_s": 0.46018012699994415,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 530,
+                "wall_s": 0.3501048879999189,
+                "cpu_s": 0.350068571,
+                "mib_per_s": 1513.8320490975914
+              },
+              {
+                "mib": 530,
+                "wall_s": 0.3501073219999853,
+                "cpu_s": 0.3501081949999998,
+                "mib_per_s": 1513.8215247038515
+              },
+              {
+                "mib": 530,
+                "wall_s": 0.35011714999996,
+                "cpu_s": 0.3500883589999999,
+                "mib_per_s": 1513.7790308188573
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 232.09,
+            "client": 327.9
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 373015165,
+              "packets": 2329362,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 9734763800,
+              "packets": 6631375,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 10,
+          "rto": 0,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=6549049 completed=6549049 full=0 kicks=265556 pending=0"
+          ]
+        },
+        {
+          "arm": "B",
+          "mode": "normal",
+          "direction": "up",
+          "loss": 0,
+          "carrier": "raw",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 221.95054849122806,
+          "cpu_s_per_gib": 74.02819894570878,
+          "host_cpu_s_per_gib": 77.89516841585576,
+          "max_steady_gap_s": 0.43954234599982556,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 531,
+                "wall_s": 0.35053803900018465,
+                "cpu_s": 0.35048862500000055,
+                "mib_per_s": 1514.8142025171776
+              },
+              {
+                "mib": 531,
+                "wall_s": 0.3504981250000583,
+                "cpu_s": 0.3504700490000001,
+                "mib_per_s": 1514.9867064193616
+              },
+              {
+                "mib": 530,
+                "wall_s": 0.3502671719998034,
+                "cpu_s": 0.35026110999999993,
+                "mib_per_s": 1513.1306681526453
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 244.49,
+            "client": 322.93
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 351194001,
+              "packets": 2193755,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 9089531781,
+              "packets": 6193488,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 4,
+          "rto": 0,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=4077212 max_delay_ns=993193 mode=8 planned_copied=5613432 group_heads=722199 max_group=8"
+          ],
+          "copy_stop": []
+        }
+      ]
+    },
+    {
+      "job": 151296461205,
+      "arms": [
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "carrier": "raw",
+          "recovery": true,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 193.92623719298246,
+          "cpu_s_per_gib": 75.44125491620873,
+          "host_cpu_s_per_gib": 80.59329706162859,
+          "max_steady_gap_s": 2.152630742999989,
+          "zero_seconds": 5,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 482,
+                "wall_s": 0.3501591750000017,
+                "cpu_s": 0.350117024,
+                "mib_per_s": 1376.5168369499318
+              },
+              {
+                "mib": 484,
+                "wall_s": 0.3505244720000036,
+                "cpu_s": 0.35046121299999994,
+                "mib_per_s": 1380.7880438088073
+              },
+              {
+                "mib": 484,
+                "wall_s": 0.35036818400000413,
+                "cpu_s": 0.350230284,
+                "mib_per_s": 1381.403969031601
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 291.44,
+            "client": 215.5
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 14455797157,
+              "packets": 9840951,
+              "drops": 2457481,
+              "observed_drop_pct": 19.982067632686835
+            },
+            "rs0": {
+              "bytes": 512883006,
+              "packets": 2971506,
+              "drops": 743172,
+              "observed_drop_pct": 20.0063639432543
+            }
+          },
+          "recovery_last_observed": {
+            "open": 0,
+            "recovery": 9,
+            "loss": 0,
+            "armed": 9,
+            "attempts": 9,
+            "due": 3,
+            "sent": 2
+          },
+          "retrans": 37976,
+          "rto": 10,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2492395 max_delay_ns=978073 mode=8 planned_copied=5451352 group_heads=869251 max_group=8"
+          ],
+          "copy_stop": []
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "carrier": "raw",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 195.4669132631579,
+          "cpu_s_per_gib": 74.90612859989132,
+          "host_cpu_s_per_gib": 79.88275747147256,
+          "max_steady_gap_s": 1.499213849000057,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 487,
+                "wall_s": 0.3500706240000113,
+                "cpu_s": 0.350053913,
+                "mib_per_s": 1391.147861638297
+              },
+              {
+                "mib": 487,
+                "wall_s": 0.350419310999996,
+                "cpu_s": 0.35037849199999993,
+                "mib_per_s": 1389.763590968323
+              },
+              {
+                "mib": 486,
+                "wall_s": 0.35053879999998117,
+                "cpu_s": 0.350535426,
+                "mib_per_s": 1386.4371076754587
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 290.68,
+            "client": 214.15
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 14512763968,
+              "packets": 9879952,
+              "drops": 2462223,
+              "observed_drop_pct": 19.949668514666175
+            },
+            "rs0": {
+              "bytes": 513022117,
+              "packets": 2972512,
+              "drops": 744590,
+              "observed_drop_pct": 20.03146537275544
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 30129,
+          "rto": 11,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2470061 max_delay_ns=972039 mode=8 planned_copied=5466716 group_heads=868821 max_group=8"
+          ],
+          "copy_stop": []
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "carrier": "raw",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 174.1065862736842,
+          "cpu_s_per_gib": 74.85139565320445,
+          "host_cpu_s_per_gib": 80.60387027628636,
+          "max_steady_gap_s": 1.2997595140000158,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 485,
+                "wall_s": 0.35062041300000146,
+                "cpu_s": 0.3506137970000003,
+                "mib_per_s": 1383.2623030992722
+              },
+              {
+                "mib": 484,
+                "wall_s": 0.3500127809999185,
+                "cpu_s": 0.3499896869999999,
+                "mib_per_s": 1382.8066467096032
+              },
+              {
+                "mib": 485,
+                "wall_s": 0.3502168290000327,
+                "cpu_s": 0.3501882839999997,
+                "mib_per_s": 1384.8563513775482
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 252.91,
+            "client": 190.41
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 12791463241,
+              "packets": 8710441,
+              "drops": 2170830,
+              "observed_drop_pct": 19.950151043935954
+            },
+            "rs0": {
+              "bytes": 465391409,
+              "packets": 2697600,
+              "drops": 677728,
+              "observed_drop_pct": 20.07887826012761
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 25016,
+          "rto": 4,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2150486 max_delay_ns=992497 mode=8 planned_copied=4799990 group_heads=777914 max_group=8"
+          ],
+          "copy_stop": []
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "carrier": "raw",
+          "recovery": true,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 200.83395604210526,
+          "cpu_s_per_gib": 72.89955028381425,
+          "host_cpu_s_per_gib": 77.87441706219349,
+          "max_steady_gap_s": 2.1101568929998393,
+          "zero_seconds": 2,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "processor": "x86_64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 483,
+                "wall_s": 0.35004010299996935,
+                "cpu_s": 0.3500111910000001,
+                "mib_per_s": 1379.8418977154806
+              },
+              {
+                "mib": 484,
+                "wall_s": 0.3501605300000392,
+                "cpu_s": 0.3501540639999998,
+                "mib_per_s": 1382.2231763241443
+              },
+              {
+                "mib": 484,
+                "wall_s": 0.350343874000032,
+                "cpu_s": 0.35031811400000024,
+                "mib_per_s": 1381.4998232278376
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 293.89,
+            "client": 213.27
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 14948470212,
+              "packets": 10175803,
+              "drops": 2543497,
+              "observed_drop_pct": 19.997146069359164
+            },
+            "rs0": {
+              "bytes": 530476296,
+              "packets": 3073156,
+              "drops": 769170,
+              "observed_drop_pct": 20.018343055742797
+            }
+          },
+          "recovery_last_observed": {
+            "open": 0,
+            "recovery": 6,
+            "loss": 0,
+            "armed": 6,
+            "attempts": 6,
+            "due": 1,
+            "sent": 1
+          },
+          "retrans": 34287,
+          "rto": 7,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2547598 max_delay_ns=990788 mode=8 planned_copied=5643616 group_heads=897065 max_group=8"
+          ],
+          "copy_stop": []
+        }
+      ]
+    },
+    {
+      "job": 151296461234,
+      "arms": [
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 0,
+          "carrier": "l4",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 269.57765905964914,
+          "cpu_s_per_gib": 61.29698980428155,
+          "host_cpu_s_per_gib": 64.19747828082484,
+          "max_steady_gap_s": 0.40826447199998483,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 719,
+                "wall_s": 0.350162214000008,
+                "cpu_s": 0.350038,
+                "mib_per_s": 2053.3340584829166
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.3503414670000069,
+                "cpu_s": 0.350296992,
+                "mib_per_s": 2057.9921816676806
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.3504629550000118,
+                "cpu_s": 0.35044702399999994,
+                "mib_per_s": 2060.1321472050467
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 311.11,
+            "client": 259.49
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 23872188871,
+              "packets": 16244011,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 1062531154,
+              "packets": 6148256,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 4,
+          "rto": 0,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=16213259 completed=16213259 full=0 kicks=586824 pending=0"
+          ]
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 0,
+          "carrier": "raw",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 236.95398849122807,
+          "cpu_s_per_gib": 67.91966331067918,
+          "host_cpu_s_per_gib": 71.39903692577667,
+          "max_steady_gap_s": 0.40669282499999326,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 721,
+                "wall_s": 0.350127332999989,
+                "cpu_s": 0.35011907200000003,
+                "mib_per_s": 2059.2508268985175
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.3500338350000334,
+                "cpu_s": 0.3500615199999999,
+                "mib_per_s": 2059.8008761065375
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.35026055600002337,
+                "cpu_s": 0.3502661360000001,
+                "mib_per_s": 2061.3226000816144
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 308.39,
+            "client": 249.12
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 21549515804,
+              "packets": 14665068,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 1035771261,
+              "packets": 5994169,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 6,
+          "rto": 0,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2574076 max_delay_ns=985632 mode=8 planned_copied=6661998 group_heads=1033536 max_group=8"
+          ],
+          "copy_stop": []
+        },
+        {
+          "arm": "B",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 0,
+          "carrier": "raw",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 215.45010734035085,
+          "cpu_s_per_gib": 69.64143344081069,
+          "host_cpu_s_per_gib": 73.24329265943636,
+          "max_steady_gap_s": 0.4074753710000323,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 720,
+                "wall_s": 0.35016430799998943,
+                "cpu_s": 0.35016003200000023,
+                "mib_per_s": 2056.1775816398217
+              },
+              {
+                "mib": 721,
+                "wall_s": 0.3502765160000081,
+                "cpu_s": 0.350211888,
+                "mib_per_s": 2058.3737906082843
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.35026787700007844,
+                "cpu_s": 0.3502696720000005,
+                "mib_per_s": 2061.279516076886
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 280.02,
+            "client": 227.52
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 19177286935,
+              "packets": 13053614,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 927685334,
+              "packets": 5370461,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 7,
+          "rto": 0,
+          "edt": [
+            "WBD_M0_TCP_EDT timed_copied=2255347 max_delay_ns=995888 mode=8 planned_copied=5911214 group_heads=938050 max_group=8"
+          ],
+          "copy_stop": []
+        },
+        {
+          "arm": "C",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 0,
+          "carrier": "l4",
+          "recovery": false,
+          "source": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+          "status": "MEASURED_EXACT",
+          "steady_mbps": 269.7227117473684,
+          "cpu_s_per_gib": 60.433673993943714,
+          "host_cpu_s_per_gib": 63.29901752137032,
+          "max_steady_gap_s": 0.4324159480001981,
+          "zero_seconds": 0,
+          "gaps5": 0,
+          "gaps10": 0,
+          "calibration": {
+            "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+            "processor": "aarch64",
+            "logical_cpus": 4,
+            "samples": [
+              {
+                "mib": 721,
+                "wall_s": 0.3500250929999993,
+                "cpu_s": 0.35002410399999917,
+                "mib_per_s": 2059.852320359219
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.35040674000003946,
+                "cpu_s": 0.3504233679999995,
+                "mib_per_s": 2060.4626497764248
+              },
+              {
+                "mib": 722,
+                "wall_s": 0.35045852899997954,
+                "cpu_s": 0.3504412400000003,
+                "mib_per_s": 2060.158164962343
+              }
+            ]
+          },
+          "endpoint_cpu_s": {
+            "server": 307.68,
+            "client": 256.3
+          },
+          "netem_delta": {
+            "rc0": {
+              "bytes": 23917085928,
+              "packets": 16274259,
+              "drops": 0,
+              "observed_drop_pct": 0
+            },
+            "rs0": {
+              "bytes": 1051603868,
+              "packets": 6085032,
+              "drops": 0,
+              "observed_drop_pct": 0
+            }
+          },
+          "recovery_last_observed": null,
+          "retrans": 7,
+          "rto": 0,
+          "edt": [],
+          "copy_stop": [
+            "WBD_M0_ARCH_L4_STOP published=16243318 completed=16243318 full=0 kicks=586946 pending=0"
+          ]
+        }
+      ]
+    }
+  ],
+  "decision": "Retain L4 as joint-test candidate; Recovery remains OFF, true long stall not reproduced and tail mixed. No default promotion."
+}
