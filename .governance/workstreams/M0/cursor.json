@@ -4,24 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2868,
-  "checkpoint_sha": "974ba3d298d90c6a6583f8181981c0365e3f09d1",
+  "sequence": 2870,
+  "checkpoint_sha": "4ed733c0125ad3a38a3a5ccd932caf75bffe24b2",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2867 missing multipeer and Normal down closure + offline tail audit",
-  "why_now": "H2864 all three builds and 12 exact TCP300 arms; routed L4 x86 GE0 +0.7%/-2.9% CPU, ARM GE20 +4.7%/-3.6%; W1Q -3.2%/-9.1% CPU with 9.95s gap. Two multipeer 47 exact each, scheduled retirement 16.583/17.282s exceeds obsolete fixture12s; Normal down twice prebusiness 8s route query timeout. Remove now orphan W1D direct inbox. User continues prior task.",
+  "current_task": "H2869 exact retirement Stop closure; H2867 Windows Normal and verified tail audit",
+  "why_now": "H2867 original 3 ZIPs SHA256 and 12 exact rows verified; two long stalls both sender one-MSS RTO backoff, cumulative ACK stuck despite large SACK tail and open receiver window. Both multipeer runs 65 exact each and actual old generation Stop remaining=3, obsolete reason string caused false red; H2869 exact receipt check. W1D orphan code removed in H2866, new Windows build pending.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "Inspect H2867 run 49198875624. Both ISA frozen H2864 exact multipeer fixtures with actual scheduled retirement plus bounded cold margin, active sibling echo during grace, actual ring counts and Stop. New Windows build and actual unset W1Q vs dual Normal GE0 down using frozen H2864 Linux. Original artifact ZIP digest and exact raw row audit, both-side owner samples near >=5s gap. If insufficient causal evidence, identify missing event receipt and design focused trace, no blind tuning. Do not repeat completed Linux pairs. W1Q/L4 selected experimental default, Recovery OFF, no physical deployment/main merge. Remaining RAW fd/legacy lab selector not yet retired; do not remove necessary diagnostics/Auto/Game. H2864 checkpoint feature gate exit2 and maintenance fail preserved; verify new source governance.",
+  "next_action": "Inspect H2869 run 49199179265 frozen H2864 multipeer exact old grace-expired remaining3 and final Stop/completion; H2867 run49198875624 Windows build and Normal down ABBA with current W1D cleanup. Audit already verified, do not re-run historical throughput. Next focused head retransmission event trace for real copy->arrival->acceptance->ACK in current Fixed GE20, compare existing Recovery only if actual mechanism supports it, no blind RTO/default changes. W1Q/L4 retained experimental defaults, Recovery OFF, no main merge or physical deployment. H2866 structure exit2 and maintenance failure not waived. Remaining RAW fd and legacy options only remove after actual code-scope qualification.",
   "unverified": true,
   "last_tested_source": "630e21be899199f517bd6671fc8d1428e3d8b062",
   "evidence_refs": [
+    "docs/evidence/M0/20261214-H2867-TAIL-ZIP-AUDIT.json",
+    "docs/evidence/M0/20261214-H2867-MULTIPEER-PARTIAL.json",
     "docs/evidence/M0/20261214-H2864-ROUTED-L4-RESULT.json",
     "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261214-M0-H2866-H2864-ACCEPTANCE-CLEANUP.md",
-    "docs/devlog/M0/20261214-M0-H2867-TAIL-AUDIT-AND-CLOSURE.md"
+    "docs/devlog/M0/20261214-M0-H2869-TAIL-AUDIT-RETIREMENT.md",
+    "docs/devlog/M0/20261214-M0-H2866-H2864-ACCEPTANCE-CLEANUP.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2864 12 exact scoped, 2 partial multipeer47 each, Normal down NOT_RUN. H2866 orphan W1D cleanup; H2867 reruns missing scopes only and audits original ZIPs. New Windows source unverified; no L4 runtime change this turn. No independent ZIP claim until audit actual success."
+  "partial_summary": "H2864 12 exact scoped; H2866 removes orphan W1D inbox/params; H2867 audit passed verified original three ZIP and twelve exact raw rows, two historical RTO backoff gaps. Both H2867 multi 65 exact and old Stop actual but obsolete marker false red. H2869 fixture correction only and archived evidence. Final Stop and Win cleanup runtime still pending."
 }
