@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-native-transport",
   "name": "Windows WinXDP/Wintun 原生传输",
-  "summary": "H2876 all-mode W1Q WinXDP source built successfully; actual Windows seven-mode business pending H2879; previous H2871 scoped performance evidence not promoted.",
+  "summary": "H2876 all-mode W1Q source native build PASS; H2879 all seven prebusiness FAIL missing shared lease, corrected H2881 fixture pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -69,7 +69,9 @@
     "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json",
     "docs/devlog/M0/20261214-M0-H2876-UNIFIED-NATIVE-OWNERS.md",
     "docs/devlog/M0/20261214-M0-H2879-H2880-QUALIFY-ALL-MODES.md",
-    "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json"
+    "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json",
+    "docs/devlog/M0/20261214-M0-H2881-SHARED-FIXTURE-AND-RECOVERY-MATH.md",
+    "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json"
   ],
   "verification": [
     {
@@ -127,6 +129,13 @@
       "status": "BUILD_PASS",
       "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
       "evidence": "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP WSL2",
+      "scope": "H2879 all seven prebusiness cold failure due to missing verified server lease; no data-plane verdict.",
+      "status": "FAIL",
+      "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
+      "evidence": "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json"
     }
   ],
   "limitations": [

@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
+  "result": "FUNCTIONAL_PASS_AND_MIXED_PERFORMANCE",
+  "artifact_verified": true,
+  "scope": "Independently SHA256/CRC checked four H2876 Game ZIPs and two H2880 Auto ZIPs; H2879 Windows FAIL before data plane; no Windows real functional promotion.",
+  "game": {
+    "run": 49210760797,
+    "rows": [
+      {
+        "arch": "x86_64",
+        "mode": "game2-off",
+        "artifact": 16716344242,
+        "udp_sent": 4680,
+        "udp_received": 4680,
+        "max_gap_ms": 103.05,
+        "p99_ms": 0.64
+      },
+      {
+        "arch": "aarch64",
+        "mode": "game2-off",
+        "artifact": 16716883331,
+        "udp_sent": 4410,
+        "udp_received": 4410,
+        "max_gap_ms": 104.09,
+        "p99_ms": 0.45
+      },
+      {
+        "arch": "x86_64",
+        "mode": "game4-fixed6",
+        "artifact": 16716856806,
+        "udp_sent": 4523,
+        "udp_received": 4523,
+        "max_gap_ms": 108.57,
+        "p99_ms": 3.69
+      },
+      {
+        "arch": "aarch64",
+        "mode": "game4-fixed6",
+        "artifact": 16717570020,
+        "udp_sent": 4822,
+        "udp_received": 4822,
+        "max_gap_ms": 109.66,
+        "p99_ms": 6.62
+      }
+    ],
+    "scope": "32 port-only swaps, one ring per process observed; not IP change or high load."
+  },
+  "auto": {
+    "run": 49213939814,
+    "fixture_sha": "338274192b02091359058adfd2ace7d7c5a025ae",
+    "rows": [
+      {
+        "arch": "x86_64",
+        "cpu": "Xeon 6975P-C",
+        "direction": "up",
+        "loss": 0,
+        "order": "BAAB",
+        "artifact": 16718149858,
+        "sha256": "8479933aedf4c5cb3127c950ca404d8ca2df85c2fc1469d0449bf868740b95d4",
+        "carrier": [
+          "l4",
+          "raw",
+          "raw",
+          "l4"
+        ],
+        "mbps": [
+          348.538647,
+          308.865853,
+          306.978039,
+          349.671445
+        ],
+        "cpu_gib": [
+          46.869004,
+          49.06219,
+          49.450846,
+          46.789333
+        ],
+        "gap_s": [
+          0.401109,
+          0.424999,
+          0.402727,
+          0.410692
+        ],
+        "zero_s": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "arch": "aarch64",
+        "cpu": "Neoverse-V3",
+        "direction": "down",
+        "loss": 20,
+        "order": "ABBA",
+        "artifact": 16718677138,
+        "sha256": "a540082c7c5200d7ee647b3b2a83acd8f403d28e70fab52e424580c657087e2f",
+        "carrier": [
+          "raw",
+          "l4",
+          "l4",
+          "raw"
+        ],
+        "mbps": [
+          251.247768,
+          257.685653,
+          232.535485,
+          304.966343
+        ],
+        "cpu_gib": [
+          36.138592,
+          34.591424,
+          34.199796,
+          36.131206
+        ],
+        "gap_s": [
+          4.47988,
+          18.706462,
+          4.603615,
+          1.125788
+        ],
+        "zero_s": [
+          9,
+          24,
+          7,
+          0
+        ]
+      }
+    ],
+    "tail": {
+      "artifact": 16718677138,
+      "period": 1,
+      "application_gap": [
+        142.401327195,
+        161.107789028
+      ],
+      "srtt_ms": 383.802,
+      "rttvar_ms": 52,
+      "base_rto_ms": 591.804,
+      "backoff_at_samples": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "cumulative_acked_stuck": 3933764879,
+      "unacked": 35645589,
+      "sacked": 35198415,
+      "snd_wnd": 67108864,
+      "relay_pending": 131072,
+      "cwnd": 1335,
+      "estimated_five_rto_s": 18.345924,
+      "scope": "1s sampled sender state, not packet-level loss attribution"
+    }
+  },
+  "windows": {
+    "run": 49213939857,
+    "result": "FAIL_ALL_SEVEN_BEFORE_BUSINESS",
+    "reason": "server configuration missing verified manual lease required by native TCP, cold client RX zero; preserve failure."
+  }
+}

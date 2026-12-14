@@ -27,6 +27,9 @@ def game_outer_repair_off_receipt(windows,linux,lanes):
 
 root=pathlib.Path.cwd();out=root/"result"/"wl-public";out.mkdir(parents=True,exist_ok=True)
 mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
+unified_shared=os.environ.get("WBD_H2881_UNIFIED_SHARED")=="1"
+if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!="97716f71c9e973c53cbac2bd5834c28668fdb85e" or os.environ.get("LINUX_BINARY_SRC")!="97716f71c9e973c53cbac2bd5834c28668fdb85e"):
+ raise RuntimeError("H2881 requires exact H2876 frozen product pair")
 # The signed 4×5 Game matrix validates its FEC suffix before booting WSL2;
 # derive this from the selected original mode BEFORE parsing the case.
 game_fixed=mode.endswith("-fec")
@@ -778,7 +781,7 @@ try:
   cfg_local.unlink()
   linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
  else:
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_game else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_game else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
  s=subprocess.Popen(server_cmd("sh",unix(linux)),stdout=log,stderr=subprocess.STDOUT)
  if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case:
@@ -1416,7 +1419,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
   print("PLAN029_H1840_REAL_PRODUCT_NONCI_EXPLICIT_CN_SPLIT_OWNED_OS_APPLIED_PRE_BUSINESS",flush=True)
  ready(out/"server.log",("V4_ORIGINAL_GO_GAME_NATIVE_READY" if is_game else
    "V4_PUBLIC_MIXED_NORMAL_READY role=server" if p030_managed else
-   "V4_PUBLIC_MULTI_SESSION_READY role=server" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation) and not is_game else
+   "V4_PUBLIC_MULTI_SESSION_READY role=server" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation) and not is_game else
    "V4_ORIGINAL_GO_SERVER_NATIVE_READY"),s,8)
  if tls_wire:
   end_tls_capture()
@@ -1596,7 +1599,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
   if mode=="normal":
    from m0_wl_public_mss_contract import verified_current_v4_mss,verified_plan028_shared_manual_two_generation_v4_mss
    linux_log=(out/"server.log").read_text(errors="replace")
-   if timed_rotation:
+   if timed_rotation or unified_shared:
     # Manual shared Normal has no singleton decoded-peer-SYN log.
     # Audit initial generation here and all three at joined Stop.
     budget_and_wire=verified_plan028_shared_manual_two_generation_v4_mss(winlog,linux_log,configured_mtu,expected_sessions=(1,))[-1]
@@ -1738,7 +1741,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       "expected_mss":expected,"actual_windows_os_inner":windows_inner,"actual_linux_os_inner":inner}
    if not valid:raise RuntimeError("PLAN028_SHARED_FIXED6_AUTHENTIC_TWO_GENERATION_MSS_RECORD_M4_OS_MISSING")
    print("M0_PLAN028_SHARED_WINDOWS_FIXED6_TWO_REAL_TLS_SYN_SYNACK_MSS_RECORD_AND_M4_OS_PASS",flush=True)
-  if mode=="fixed" and timed_rotation and native_outer in ("default1460","1500"):
+  if mode=="fixed" and (timed_rotation or unified_shared) and native_outer in ("default1460","1500"):
    # Shared manual-lease Linux server: use actual SYNACK and M4 READY,
    # not the unavailable singleton decoded-peer-SYN log.
    from m0_wl_public_mss_contract import verified_plan028_shared_manual_two_generation_v4_mss
@@ -1752,7 +1755,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     raise RuntimeError("FIXED_TIMER_SERVER_AUTHENTIC_FEC6_MISSING")
    report["fixed_timer_initial_shared_mss"]=proof
    print("FIXED_TIMER_INITIAL_SHARED_MSS_OS_PASS",flush=True)
-  if mode=="fixed" and not plan028_owned_switch and not timed_rotation and native_outer in ("default1460","1500"):
+  if mode=="fixed" and not plan028_owned_switch and not timed_rotation and not unified_shared and native_outer in ("default1460","1500"):
    linuxlog=(out/"server.log").read_text(errors="replace")
    winlimit=re.findall(r"WBD_WINDOWS_COLD_MSS_BUDGET_V1[^\n]*physical_outer_mtu=(\d+)[^\n]*effective_outer_mtu=(\d+)",winlog)
    linlimit=re.findall(r"V4_PUBLIC_MTU_PREPARE[^\n]*role=server[^\n]*interface=(\d+)[^\n]*advertised_mss=(\d+)",linuxlog)
@@ -2151,7 +2154,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    report["windows_timed_rotation"]=rotation_report
   finally:
    print(rotation_netem("cleanup"),flush=True)
- elif p029_direct or p029b_b4 or p029b_game_case or native_game_origin_tcp:
+ elif p029_direct or p029b_b4 or p029b_game_case or native_game_origin_tcp or unified_shared:
   # H2159: Game2/4 original kernel Windows->Linux TCP+echo is REQUIRED
   # for all five source-locked business policies. The old Linux-initiated
   # Windows inbound TCP comparator is a separate PLAN028 capability;
@@ -2164,9 +2167,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
   ltlog=(out/"linux-tcp-app.log").open("w");logs.append(ltlog)
   wtlog=(out/"windows-tcp-app.log").open("w");logs.append(wtlog)
   tls_prefix=["tls-startup"] if p029b_game_padding=="tls" else []
-  if native_game_origin_tcp:
-   if linux_app4!="10.66.0.1":raise RuntimeError("native Game origin fixture not on the owned Linux .1 endpoint")
-   arm="w1q" if os.environ.get("WBD_M0_ARCH_WIN_GAME") in ("w1q","w1q-game4") else "dual"
+  if native_game_origin_tcp or unified_shared:
+   if linux_app4!="10.66.0.1":raise RuntimeError("native origin fixture not on the owned Linux .1 endpoint")
+   arm="w1q" if unified_shared or os.environ.get("WBD_M0_ARCH_WIN_GAME") in ("w1q","w1q-game4") else "dual"
    origin_case=arm+"-"+secrets.token_hex(12)
    tls_prefix=["game2-native-origin",origin_case]
   lt=subprocess.Popen(server_cmd("python3","-u",unix(app),"server",linux_app4,"10.66.0.2",*tls_prefix),
@@ -2195,9 +2198,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
           tcp["windows"]["local"]=="10.66.0.2" and
           tcp["windows"]["remote"]==linux_app4 and
           tcp["linux"]["received_bytes"]>0 and
-          tcp["linux"]["client_ip"]==("10.66.0.1" if native_game_origin_tcp else "10.66.0.2")):
+          tcp["linux"]["client_ip"]==("10.66.0.1" if native_game_origin_tcp or unified_shared else "10.66.0.2")):
    raise RuntimeError("real Windows app Tunnel TCP guest receipt mismatched")
-  if native_game_origin_tcp:
+  if native_game_origin_tcp or unified_shared:
    win,guest=tcp["windows"],tcp["linux"]
    request=("WBD-PLAN029-H1762-WINDOWS-TUNNEL-TCP-"+origin_case).encode("ascii")
    reply=request+b"-reply"
@@ -2209,7 +2212,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
            win["rx_eof"] and guest["rx_eof"]):
     raise RuntimeError("exact Game owned origin request/reply/EOF receipt mismatch")
   report["actual_kernel_tcp"]=tcp
-  report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if native_game_origin_tcp else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
+  report["tcp_duplex"]="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" if native_game_origin_tcp or unified_shared else "PASS_REAL_WINDOWS_TO_LINUX_TUNNEL_TCP"
   bulk_dir=(os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","") if game2_native_origin_tcp else
             os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","") if game4_copy else "")
   if iid_active:
@@ -3654,16 +3657,16 @@ print(json.dumps(result),flush=True)
   raise RuntimeError("Windows native owned WAL Stop missing")
  stop_linux();s.wait(timeout=10)
  if p030_managed:wsl("rm","-f",cfg_guest,sock_guest)
- stop_marker=("V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close" if is_game and (plan028_owned_switch or timed_rotation) else
+ stop_marker=("V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close" if is_game and (unified_shared or plan028_owned_switch or timed_rotation) else
   "V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=server" if is_game else
   "V4_PUBLIC_SHARED_TUN_STOP generation=" if p030_managed else
-  "V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server" if (plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation) else
+  "V4_PUBLIC_SHARED_TUN_STOP_DRAINED role=server" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation) else
   "V4_PUBLIC_NATIVE_STOP_DRAINED role=server")
- if native_game_origin_tcp:
+ if native_game_origin_tcp or (unified_shared and is_game):
   stop_marker="V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close remaining_flows=0"
  server_stop_text=(out/"server.log").read_text()
  if s.returncode or stop_marker not in server_stop_text:raise RuntimeError("Linux original Rust Stop missing; exit="+str(s.returncode)+" expected="+stop_marker)
- if native_game_origin_tcp:
+ if native_game_origin_tcp or (unified_shared and is_game):
   owner_start=re.findall(r"\bWBD_DUAL_RUST_TCP_OWNER_START generation=([1-9]\d*) server=true mtu=\d+ carrier=game(?:\s|$)",server_stop_text)
   owner_stop=re.findall(r"\bWBD_DUAL_RUST_TCP_OWNER_STOP generation=([1-9]\d*) flows_and_sockets_dropped=\d+ carrier=game(?:\s|$)",server_stop_text)
   if (len(owner_start)!=1 or owner_stop!=owner_start or
@@ -3671,6 +3674,9 @@ print(json.dumps(result),flush=True)
       not re.search(r"\bV4_PUBLIC_SHARED_TUN_STOP generation=[1-9]\d*[^\r\n]*\breader_joined=1(?:\s|$)",server_stop_text) or
       not re.search(r"\bV4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1(?:\s|$)",server_stop_text)):
    raise RuntimeError("Linux Game owned native generation, shared TUN or masquerade Stop receipt missing")
+ if unified_shared and not is_game:
+  if not ("WBD_DUAL_RUST_TCP_OWNER_STOP" in server_stop_text and "V4_PUBLIC_MULTI_NATIVE_STOP_DRAINED reason=server-close remaining=0" in server_stop_text and re.search(r"V4_PUBLIC_SHARED_TUN_STOP generation=[^\n]*reader_joined=1",server_stop_text) and "V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1" in server_stop_text):
+   raise RuntimeError("H2881 Normal/Fixed/Auto actual shared TCP/TUN/masquerade Stop missing")
  if p030_managed and ("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close remaining_flows=0" not in server_stop_text or not re.search(r"V4_PUBLIC_SHARED_TUN_STOP generation=[^\n]*reader_joined=1",server_stop_text) or "V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1" not in server_stop_text):
   raise RuntimeError("Linux managed native Stop receipts missing")
  if game_download_bbr:
@@ -4376,8 +4382,8 @@ print(json.dumps(result),flush=True)
   # PLAN027 legacy Fixed installation is a true native owner readback,
   # never an extra startup Quality window or retired M2 Receipt.
   linux_log=(out/"server.log").read_text(errors="replace")
-  if plan028_owned_switch or timed_rotation:
-   expected_generations=3 if timed_rotation else 2
+  if plan028_owned_switch or timed_rotation or unified_shared:
+   expected_generations=1 if unified_shared else 3 if timed_rotation else 2
    # The shared server prints protected per-device actual M4 capability,
    # then its native effective owner counters at exact generational Stop.
    installed=(linux_log.count("V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=fixed profile=6")==expected_generations and
@@ -4389,7 +4395,7 @@ print(json.dumps(result),flush=True)
    win_installed="NOT_INSTRUMENTED_THIS_REAL_ABI"
   report["fixed_linux_native_installed"]=installed
   report["fixed_windows_native_installed"]=win_installed
-  if (plan028_owned_switch or timed_rotation) and not win_installed:raise RuntimeError("signed Windows actual Rust Fixed6 applied generation missing")
+  if (plan028_owned_switch or timed_rotation or unified_shared) and not win_installed:raise RuntimeError("signed Windows actual Rust Fixed6 applied generation missing")
   report["fixed_quality_maturity"]="NOT_MEASURED_SHORT_BURST"
   if not installed:raise RuntimeError("genuine Linux native FixedStream profile6 installed readback missing")
  if plan028_owned_switch and mode=="game4":
