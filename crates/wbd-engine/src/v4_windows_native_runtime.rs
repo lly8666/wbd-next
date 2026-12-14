@@ -1171,7 +1171,11 @@ fn stage_sources(
              counters.startup_pad_npf_bytes.load(Ordering::Relaxed));
      }
  }
- fn tx_loop(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
+ // Select once at native attach; the TX loop receives the same owner choice.
+ fn selected_native_owner_arch(requested:Option<String>,auto:bool)->String{
+     requested.unwrap_or_else(||if cfg!(feature="winxdp_native_trial")&&!auto{"w1q".into()}else{String::new()})
+ }
+ fn tx_loop(arch:String,mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunRx,mut npf:NativeTx,stop:Arc<WakeEvent>,
      notify:Arc<WakeEvent>,mut counters:Arc<Counters>,fixed:bool,auto:bool,
      mut sack_negotiated:bool,mut split:Option<NativeSplitWorker>,
@@ -1181,7 +1185,6 @@ fn stage_sources(
      mut tcp:Option<NormalTcp>,mut cooperative_rx:Option<RxOwner>,
      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
      let root_counters=Arc::clone(&counters);
-     let arch=std::env::var("WBD_M0_ARCH_WIN").unwrap_or_default();
      let direct_rx=arch=="w1d";
      let interleave_rx=arch=="w1q";
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
@@ -2320,7 +2323,7 @@ fn stage_sources(
          let Some(m)=e.m2.as_mut()else{return BAD_STAGE};
          m.health.arm_client_cold_ready(m2_clock().0);
      }
-     let arch=std::env::var("WBD_M0_ARCH_WIN").unwrap_or_default();
+     let arch=selected_native_owner_arch(std::env::var("WBD_M0_ARCH_WIN").ok(),auto_policy.is_some());
      let cooperative=cfg!(feature="winxdp_native_trial")&&matches!(arch.as_str(),"w1"|"w1d"|"w1q");
      let mut tcp=tcp;
      if cooperative&&arch=="w1d"{
@@ -2343,7 +2346,7 @@ fn stage_sources(
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={}",unsafe{GetCurrentThreadId()});
          if cooperative{eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});}
          if tcp.is_some(){crate::v4_rust_tcp::monitor::begin();}
-         let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
+         let rc=tx_loop(arch,config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
              Arc::clone(&tx_counters),fixed,auto_policy.is_some(),sack_negotiated,
              split,direct_sender,Arc::clone(&rx_notify_for_tx),
              tcp_receiver,tcp,cooperative_rx,
@@ -2551,6 +2554,14 @@ fn stage_sources(
  #[cfg(test)]
  mod tests {
      use super::*;
+     #[cfg(feature="winxdp_native_trial")]
+     #[test]
+     fn m0_win_native_owner_default(){
+         assert_eq!(selected_native_owner_arch(None,false),"w1q");
+         assert_eq!(selected_native_owner_arch(None,true),"");
+         assert_eq!(selected_native_owner_arch(Some("dual".into()),false),"dual");
+         assert_eq!(selected_native_owner_arch(Some("w1".into()),false),"w1");
+     }
      #[cfg(feature="fec2_product_record")]
      #[test]
      fn m0_win_mixed_fixed_parity_ack_bound_uses_copied_prefix_across_seq_wrap(){

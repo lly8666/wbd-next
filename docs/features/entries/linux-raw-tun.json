@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2808 L7 experimental real XSK CQ/TX credit feeds existing L5 source and M4 budget; normal256 vs constrained16 qualification pending; no default promotion.",
+  "summary": "H2855 L4 COPY GE0 +5.6% x86 Normal up/+19.2% ARM Fixed down, CPU/GiB down; explicit peer path selected for research, general RAW/train8 default remains due static destination/MAC and multi-client route ownership.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -17,7 +17,8 @@
     "--tun-txqlen-packets": "2048（只对本进程原始 Go 新建 Linux V4 TUN 生效；显式 500 回退）",
     "Normal/Game 客户端与服务端 M1 inbox": "128；同一满队列五元组公平准入，H2397已合main",
     "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting",
-    "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged"
+    "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged",
+    "Normal/Fixed carrier": "RAW/train8 generic default; L4 COPY explicit single-peer next-hop/peer configuration only, GE20 comparison pending; no automatic fallback."
   },
   "usage": {
     "cli": "Linux --raw-interface --local-ip --tun-ipv4 --tun-name；需要CAP_NET_RAW和/dev/net/tun；Linux --tun-txqlen-packets 2048|500：只修改已绑定的自身 TUN H2206 server --raw-interface eth0 --local-ip 0.0.0.0（或省略本参数）从网卡冷解析唯一IPv4；NAT网关TCP443映射需手动配置。多个IPv4要求显式地址，客户端拒绝零地址。",
@@ -67,7 +68,9 @@
     "docs/evidence/M0/20261207-H2805-MIXED-AND-PRESSURE-PARTIAL-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2806-READY-SOURCE-QUANTUM-AND-WINDOWS-SCOPE.md",
     "docs/devlog/M0/20261207-M0-H2808-XSK-REAL-CREDIT-OWNER.md",
-    "docs/devlog/M0/20261207-M0-H2810-L4-INDEPENDENT-XSK-CREDIT.md"
+    "docs/devlog/M0/20261207-M0-H2810-L4-INDEPENDENT-XSK-CREDIT.md",
+    "docs/devlog/M0/20261214-M0-H2859-DEFAULT-CHOICE.md",
+    "docs/evidence/M0/20261214-H2855-SYSTEM-TAIL-RESULT.json"
   ],
   "verification": [
     {

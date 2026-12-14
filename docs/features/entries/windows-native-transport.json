@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-native-transport",
   "name": "Windows WinXDP/Wintun 原生传输",
-  "summary": "H2806 W1Q Fixed GE5 saturated down positive, Normal clean client CPU positive but weak duplex negative remains. H2807 W3 ready Fixed RX batch opening under existing owner lock, dual worker retained; qualification pending.",
+  "summary": "H2860 experimental WinXDP Normal/Fixed W1Q candidate default after H2857 same-host positive GE0 pairs; new-source GE20 and actual unset verification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -18,7 +18,8 @@
     "native-entry": "--native-v4-product=true（CLI默认；GUI显式加同一开关）",
     "record-cipher": "chacha20-poly1305（AES128/256均需显式选择）",
     "lease4": "留空=原始TLS按设备身份申请自动 /32；显式 IPv4/32=手动；OS仅使用TLS鉴权后的 /32",
-    "native TX": "就绪批量16帧、直接 UMEM、completion 回收；Game 共用接口级 pool"
+    "native TX": "就绪批量16帧、直接 UMEM、completion 回收；Game 共用接口级 pool",
+    "native Normal/Fixed owner": "W1Q candidate default on WinXDP; explicit historical WBD_M0_ARCH_WIN=dual retained for comparisons. Auto/Game unchanged; no thread affinity default."
   },
   "usage": {
     "cli": "wbd-client.exe --config xxx.json（默认 native-v4-product=true）；可显式 --native-v4-product；--record-cipher 三选一、lease4 留空/显式、lanes 与 FEC；不可用组合拒绝，无旧V3静默回落。",
@@ -84,7 +85,9 @@
     "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2804-COMPOSE-XSK-AND-W1Q-WEAK.md",
     "docs/evidence/M0/20261207-H2806-READY-SOURCE-AND-SCOPE-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2807-WINDOWS-READY-RX-OPEN-RUN.md"
+    "docs/devlog/M0/20261207-M0-H2807-WINDOWS-READY-RX-OPEN-RUN.md",
+    "docs/devlog/M0/20261214-M0-H2859-DEFAULT-CHOICE.md",
+    "docs/evidence/M0/20261214-H2857-WIN-OWNER-RESULT.json"
   ],
   "verification": [
     {
@@ -205,6 +208,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "068970293b66ef15686c367270d42ecd3b5bc01c",
       "evidence": "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux L4 WSL2",
+      "scope": "H2857 24 exact GE0 paired TCP300; W1Q positive both measured scopes, W1/pin mixed; prior binary and no physical/new default qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+      "evidence": "docs/evidence/M0/20261214-H2857-WIN-OWNER-RESULT.json"
     }
   ],
   "limitations": [
