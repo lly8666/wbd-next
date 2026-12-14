@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2908,
-  "checkpoint_sha": "2912ca5e77d47b6193b42ddcbd7311b73dd96f74",
+  "sequence": 2910,
+  "checkpoint_sha": "3ff22d5e8081feaf8beb94e1d528f3a16d6fcd5b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Progress-aware Middle TCP Recovery, 10% incremental budget and weak-network continuity",
-  "why_now": "H2904 exact 13/13 jobs, 40 periods audited; Mode4 cuts zero seconds 69→6 in 8 Mode3/4 crossovers but last-observed RTO 242→473. User authorizes Middle TCP recovery changes and about 10% extra retransmission. H2907 Mode5 actual candidate pushed.",
+  "current_task": "Urgency-scaled regional Middle TCP recovery and weak-network continuity",
+  "why_now": "H2907 both native builds and eight ABBA/BAAB jobs success, 32 periods independently audited; Mode5 RTO476→77, gaps mixed, ARM Normal up/down throughput fell. Mode6 advances early repair according to SACK tail, extends nearby actual loss region, preserves Mode5 RTO/budget.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle exact H2907 source 310115a366bf474dd8f65832a88eefbdff73013a run49286697980, both native core/build and 8 same-runner 4/5 TCP300 crossover jobs Normal GE5 Fixed GE20 up/down both ISA, 32 periods. Audit exact SOURCE/bytes/hash/EOF/Stop, actual first admitted vs extra generated <=10%, consumed fresh SACK witness deferrals/conversions, actual RTO, goodput/gaps/zero/CPU/netem bytes. Determine whether RTO collapse hypothesis holds; if mixed separate ACK progress, head repair attempts and near-head hole placement before another algorithm change. Do not repeat in-flight work or schedule Auto; no default/main/physical promotion.",
+  "next_action": "Settle H2909 exact source 3ff22d5e8081feaf8beb94e1d528f3a16d6fcd5b run49295028070, both native core/build and 10 same-runner crossover jobs (8 Mode5/6 Normal GE5 Fixed GE20 both ISA/directions, 2 Mode4/6 ARM Normal, 40 TCP300 periods). Independently audit exact source bytes/hash/EOF/Stop, extra budget, gaps/zero/goodput/CPU/wire/RTO and BBR model. Inspect actual independent W1 auto run49295027784; do not conflate with H2909. No duplicate dispatch, no Auto testing/default/main/physical promotion.",
   "unverified": true,
-  "last_tested_source": "0912afa15748a9a9851b2b926dd73d335065d68a",
+  "last_tested_source": "310115a366bf474dd8f65832a88eefbdff73013a",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2904-EARLY-REGION-RESULT.json"
+    "docs/evidence/M0/20261214-H2907-PROGRESS-RESULT.json"
   ],
   "context_refs": [
+    "docs/evidence/M0/20261214-H2904-EARLY-REGION-RESULT.json",
+    "docs/devlog/M0/20261214-M0-H2907-PROGRESS-RECOVERY.md",
+    "docs/devlog/M0/20261214-M0-H2909-URGENT-RECOVERY.md",
     "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
-    "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md",
-    "docs/evidence/M0/20261214-H2901-REGION-RESULT.json",
-    "docs/devlog/M0/20261214-M0-H2904-EARLY-REGION.md",
-    "docs/devlog/M0/20261214-M0-H2907-PROGRESS-RECOVERY.md"
+    "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2904 all jobs success, ARM Normal functional exact PASS; prior incomplete logs retained. 10 crossover ZIPs audited; Mode4 53,163 early arms, 5,215,938 generated region bytes (incl normal head) / 96,692,207,632 first DATA proxy, 0.00539%, mixed throughput. H2907 mode5 consumes fresh SACK evidence at RTO, extends only to actual owner attempt+SRTT or converts to credit-funded regional repair before loss collapse, normal RTO if no fresh witness. Extra generated DATA <=10% of first admitted per flow, excludes ordinary TCP retries, no wire/outer/default changes. Run49286697980 observed in_progress. W1Q/L4 all-mode unified implementation and earlier scoped evidence retained; main and physical not promoted."
+  "partial_summary": "Mode5 RTO476→77, zero20→19, longest7.710→3.132s; x86 Fixed up7.710→0.980s with stable goodput, ARM Normal down107.181→72.315M, up92.542→76.251. Extra generated4,417,977/first admitted88,220,303,376 bytes (0.005008%), 434 deferred/122 converted, max sampled arm0.0284%; no wire attribution. ARM Normal down BBR pacing model associated with wide per-leg throughput variation, lt_bw zero, no causal claim. Mode6 half-SRTT/quarter-SRTT initial alarm according to SACK tail, 128MSS/15 neighbours only large tail, existing owner-timed later waves and budget. H2909 queued, no new-source PASS yet. W1Q/L4 prior unified implementation retained; main and physical not promoted."
 }
