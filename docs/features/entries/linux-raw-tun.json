@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2863 L4 COPY candidate per-owner kernel route/neighbor, shared interface queue, Normal/Fixed default in experimental branch; current-source qualification pending; H2860 GE20 throughput/CPU positive but tail mixed.",
+  "summary": "H2871 selected routed L4 experimental default Normal/Fixed, both ISA real four-session three-installation shared ring generation replacement and all Stop passed H2869; H2864 current performance positive; long-tail and physical scope still open.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -72,7 +72,9 @@
     "docs/devlog/M0/20261214-M0-H2859-DEFAULT-CHOICE.md",
     "docs/evidence/M0/20261214-H2855-SYSTEM-TAIL-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2863-L4-PRODUCT-WIRING.md",
-    "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json"
+    "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json",
+    "docs/devlog/M0/20261214-M0-H2871-W1Q-L4-CLOSURE.md",
+    "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json"
   ],
   "verification": [
     {
@@ -158,6 +160,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
       "evidence": "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Linux x86_64/aarch64 netns",
+      "scope": "H2869 exact 70 echo per ISA, four underlay peer addresses, shared physical ring one per process, all published completed and pending0, generation handoff and final Stop",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "630e21be899199f517bd6671fc8d1428e3d8b062",
+      "evidence": "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json"
     }
   ],
   "limitations": [

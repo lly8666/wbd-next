@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-native-transport",
   "name": "Windows WinXDP/Wintun 原生传输",
-  "summary": "H2862 W1Q selected Normal/Fixed WinXDP; actual unset H2860 GE20 both directions positive; W1/W1D/W3 runtime branches retired; Auto/Game unchanged.",
+  "summary": "H2871 W1Q selected experimental WinXDP Normal/Fixed default; H2860 Fixed GE20 both directions positive, H2864 current Fixed up CPU benefit with tail regression, H2867 cleanup Normal down GE0 +8.6%/-10.7% CPU; no physical qualification.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -64,7 +64,9 @@
     "docs/devlog/M0/20261214-M0-H2859-DEFAULT-CHOICE.md",
     "docs/evidence/M0/20261214-H2857-WIN-OWNER-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2862-W1Q-CLEANUP.md",
-    "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json"
+    "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json",
+    "docs/devlog/M0/20261214-M0-H2871-W1Q-L4-CLOSURE.md",
+    "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json"
   ],
   "verification": [
     {
@@ -108,6 +110,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "6f24ed9267c608dc0d757a8e9e6eff788d508524",
       "evidence": "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux routed L4 WSL2",
+      "scope": "H2867 actual unset W1Q vs explicit Dual, Normal GE0 down, 4 exact TCP300, no >=1s gaps, post-W1D inbox removal",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "974ba3d298d90c6a6583f8181981c0365e3f09d1",
+      "evidence": "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json"
     }
   ],
   "limitations": [
