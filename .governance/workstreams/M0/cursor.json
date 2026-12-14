@@ -4,28 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2903,
-  "checkpoint_sha": "a20787f096723dac5d34d74f58f1af91d3c89aaf",
+  "sequence": 2906,
+  "checkpoint_sha": "d1e7c34447d2fc734e57407e7d4213d7f25f4aeb",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Regional Recovery continuity-first crossovers and single-owner final qualification",
-  "why_now": "H2897 exact same-source Windows seven modes 7/7 independently audited, NPF and dual ISA build PASS; Linux13/14 plus ARM Normal exact app/Stop numbers but interleaved log. User explicitly requests regional repair and Normal GE5, FEC GE20. H2901 actual regional mode3 candidate committed.",
+  "current_task": "Early regional Recovery and single-owner final qualification, Normal/Fixed only",
+  "why_now": "H2901 all 64 periods exact Actions; ten Normal/Fixed ZIPs 40 exact periods independently audited; mode3 eliminates long x86 Normal OFF gap but mixed ARM. User asks no Auto tests. ARM Normal candidate real ACK stall without new RTO motivates early alarm. H2904 actual code committed.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Read H2901 run49267889313: both native core tests PASS, build in progress; 16 independent same-runner ABBA/BAAB jobs, 64 TCP300 periods. Normal GE5 only; Fixed/Auto GE20; compare 0/3 all modes/directions/ISAs and 2/3 Fixed up/Auto down. Judge real tail/zero seconds, goodput, CPU/wire, generated vs actual repair attempts. Mode3 32 MSS region, head+up to7 old LOST/aged RETRANS, half base RTO, shared grant, regular RTO unchanged, no default or outer policy change. Settle H2902 run49268303821 frozen H2897 ARM Normal only, exact known interleaved Stop oracle, original H2899 failure retained. H2896 seven jobs complete, 31/32 exact, Normal GE20 incomplete not repeat. No physical or main promotion.",
+  "next_action": "Settle H2904 exact source 0912afa15748a9a9851b2b926dd73d335065d68a run49273385443: ARM core tests PASS, x86 core and both release builds pending at checkpoint; 10 same-runner ABBA/BAAB jobs 40 TCP300 periods, Normal GE5 Fixed GE20 only, 3/4 all 8 contrasts, 0/4 ARM Normal two. Compare gap/zeros/goodput/CPU/wire and early arm/generated vs actual attempts, particularly 2.512s ACK plateau without RTO and 3.499s ARM Normal down. One ARM Normal exact-source functional smoke uses same bundle and producer single-write L4 Stop, strict anchored parser; H2902 frozen original INCOMPLETE retained. Do not schedule Auto, no default promotion, no main/physical promotion. Evaluate targeted early repair before broader parameter sweep; keep protocol/auth and existing outer immutable repair unchanged.",
   "unverified": true,
-  "last_tested_source": "258cc437592968c62365572f79f2b955162be46e",
+  "last_tested_source": "a4a8164f4c6b9c25e7c2b0076288d850f7e0a9f9",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2897-OWNER-QUALIFICATION.json"
+    "docs/evidence/M0/20261214-H2901-REGION-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
     "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
     "docs/devlog/M0/20261214-M0-H2896-RECOVERY-CROSSOVER-WITNESS.md",
-    "docs/devlog/M0/20261214-M0-H2899-LINUX-MANIFEST-FIXTURE.md",
     "docs/devlog/M0/20261214-M0-H2901-REGIONAL-RECOVERY.md",
     "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md",
-    "docs/devlog/M0/20261214-M0-H2884-RECOVERY-BUDGET.md"
+    "docs/devlog/M0/20261214-M0-H2904-EARLY-REGION.md",
+    "docs/devlog/M0/20261214-M0-H2905-REGION-RESULT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2897 seven Windows artifact CRC/source/one-worker/actual UDP/TCP/owned Stop PASS; both Linux builds and NPF unit PASS. H2899 13 Linux PASS, ARM Normal original incomplete because client L4 Stop count interrupted by Go line; exact 360448000 bytes hash/EOF, UDP600/600, client158523=158523 and server292546=292546 pending0. Targeted frozen requalification H2902. H2896 10 ZIPs CRC audited; 31/32 exact plus 8 trace periods; user prohibits Normal GE20 going forward. H2901 actual mode3 candidate core tests PASS both ISA; native release builds/performance still pending, no default promotion. H2900 governance PASS. H2901 governance PASS. Main unchanged."
+  "partial_summary": "H2897 Windows seven PASS, Linux13/14 plus exact business/Stop log corruption; H2902 repeat same source still INCOMPLETE pending=02026 timestamp insertion, H2904 producer single write and exact full-line parser. H2901 dual ISA builds 2/2, 16/16 jobs64/64 exact; 10 Normal/Fixed ZIPs CRC audited. OFF vs3 zero89→63, x86 Normal up14.401→1.757s, ARM Normal up1.767→2.512 down1.894→3.499; 530 waves457 neighbours1.31MB generated includes initial head not physical. H2904 mode4 one pre-RTO alarm per head after genuine LOST/RETRANS and new SACK≥32 MSS, anchor SRTT, retain mode3 wave regular RTO; no new default. User no Auto testing (retain feature). H2904 ARM core PASS, x86 pending. H2903 governance PASS. Main unchanged."
 }
