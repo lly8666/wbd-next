@@ -4,24 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2875,
-  "checkpoint_sha": "6cda1700c8468002905778d19bf4fdc3d683fd50",
+  "sequence": 2878,
+  "checkpoint_sha": "8bc0301913aabf4e7612ac85820665ae15da22af",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "All-mode W1Q/L4 owner convergence; H2872 log readback",
-  "why_now": "User mandates one active architecture. Actual Auto/Game divergent owners and Game fixed-peer L4 blocks live lane replacement. H2872 four exact periods no >=5s gap; raw audit open.",
+  "current_task": "H2876 unified W1Q/L4 native source verification",
+  "why_now": "All-mode W1Q WinXDP and routed L4 Game/Auto source committed; fixed-peer GameCopy deleted. Exact build and actual handoff run in progress.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Complete Windows common owner Auto/Game; Linux routed L4 all sends and Game lane handoff, resolve Auto/EDT pacing. Exact-source all-mode traffic/Stop, same-runner performance; retire obsolete paths. Correlate H2872 raw heads if available; Recovery OFF. No main merge/physical deployment.",
+  "next_action": "Collect run49210760797 once complete. Inspect each exact build and Game2/4 lane handoff, fix actual failures, then Windows Auto/Game business and same-host whole-system tests; retire obsolete owner/RAW selectors and settle pacing. Recovery OFF. No main merge/physical deployment.",
   "unverified": true,
-  "last_tested_source": "57800e2e65b81a19702ab320665dc3349fa52330",
+  "last_tested_source": "630e21be899199f517bd6671fc8d1428e3d8b062",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2874-HEAD-WITNESS-LOG-READBACK.json"
+    "docs/evidence/M0/20261214-H2864-ROUTED-L4-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261214-M0-H2874-ALL-MODE-OWNER-CONVERGENCE.md",
-    "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json",
-    "docs/evidence/M0/20261214-H2867-TAIL-ZIP-AUDIT.json"
+    "docs/devlog/M0/20261214-M0-H2876-UNIFIED-NATIVE-OWNERS.md",
+    "docs/devlog/M0/20261214-M0-H2877-CATALOG-AND-DISPATCH.md",
+    "docs/evidence/M0/20261214-H2874-HEAD-WITNESS-LOG-READBACK.json",
+    "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2874 source audit and H2872 logs recorded; no product changes. All-mode convergence open, raw head correlation open. Preserve historical failures."
+  "partial_summary": "H2876 exact product source unverified; three builds running, Game handoff pending. H2877 corrected cards. Historical RTO cause and old architecture retirement open."
 }
