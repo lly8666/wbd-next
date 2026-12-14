@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "owner": "M0",
+  "task": "M0-DUAL-RUST-TCP",
+  "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
+  "run_id": 49210760797,
+  "result": "FUNCTIONAL_PASS_LOG_READBACK",
+  "artifact_verified": false,
+  "scope": "Three exact native build jobs and four native Linux mixed Game lane-handoff jobs success; actual lane/traffic oracle and routed L4 log checks passed. ZIP audit not yet independently performed; no Windows real business or throughput claim.",
+  "governance": {
+    "source_sha": "ecdc55f2cc75a0d9b935d6d54294623904c897de",
+    "run_id": 49210976707,
+    "result": "PASS"
+  },
+  "jobs": [
+    {
+      "id": 151389684328,
+      "scope": "x86_64 build",
+      "result": "success"
+    },
+    {
+      "id": 151389688739,
+      "scope": "aarch64 build",
+      "result": "success"
+    },
+    {
+      "id": 151389688903,
+      "scope": "Windows build",
+      "result": "success"
+    },
+    {
+      "id": 151391574698,
+      "scope": "x86_64 Game2 OFF",
+      "artifact": 16716344242,
+      "result": "success"
+    },
+    {
+      "id": 151391574748,
+      "scope": "aarch64 Game2 OFF",
+      "artifact": 16716883331,
+      "result": "success"
+    },
+    {
+      "id": 151391574763,
+      "scope": "aarch64 Game4 Fixed6",
+      "artifact": 16717570020,
+      "result": "success"
+    },
+    {
+      "id": 151391574791,
+      "scope": "x86_64 Game4 Fixed6",
+      "artifact": 16716856806,
+      "result": "success"
+    }
+  ],
+  "handoff_each": {
+    "auth_lane_replacements": 8,
+    "three_live_udp_clients": true,
+    "min_delivery_fraction": 0.995,
+    "max_receipt_gap_ms_less_than": 1000,
+    "rtt_p99_ms_less_than": 20,
+    "actual_values": "see original artifacts",
+    "routed_l4_log_check": true
+  },
+  "limits": [
+    "Fixture evidence has hard-coded ARM platform text even for x86; runner architecture and manifest checked by workflow, do not use that text as identity.",
+    "Port-only hot swaps; changed IP branch not covered.",
+    "Logs captured mid-run in hot-runtime files, not independent final shared ring Stop audit."
+  ]
+}

@@ -1,0 +1,42 @@
+name: M0 H2880 Auto same-runner RAW train8 vs routed L4 TCP300
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2880-auto-carrier.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  linux-long:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {track: carrier, path: raw, arch: x86_64, mode: auto, direction: up, loss: '0', order: BAAB}
+          - {track: carrier, path: raw, arch: aarch64, mode: auto, direction: down, loss: '20', order: ABBA}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    env:
+      SOURCE_C: 97716f71c9e973c53cbac2bd5834c28668fdb85e
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: "h2876-bundle-${{ matrix.arch }}", path: frozen-C, run-id: '49210760797', github-token: "${{ github.token }}"}
+      - name: Same binary sequential TCP300
+        run: |
+          set -euo pipefail
+          mkdir -p product-C dual-tcp-out
+          tar -xf frozen-C/bundle.tar -C product-C
+          (cd product-C && sha256sum -c SHA256SUMS)
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 -m py_compile tools/m0_h2880_auto_tcp300.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" SOURCE_C="$SOURCE_C" H2855_TRACK="${{ matrix.track }}" H2855_PATH="${{ matrix.path }}" H2849_MODE="${{ matrix.mode }}" H2831_DIRECTION="${{ matrix.direction }}" H2831_LOSS="${{ matrix.loss }}" RECOVERY_ORDER="${{ matrix.order }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" python3 -u tools/m0_h2880_auto_tcp300.py
+      - if: always()
+        run: |
+          sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+          sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2880-${{ matrix.track }}-${{ matrix.path }}-${{ matrix.arch }}-${{ matrix.direction }}", path: dual-tcp-out/}
+

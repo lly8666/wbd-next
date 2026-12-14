@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2876 unverified experimental all-mode routed L4 source (Normal/Fixed/Auto/Game2/Game4), fixed-peer GameCopy removed; H2871 scoped Normal/Fixed multi-peer and performance prior SOURCE only.",
+  "summary": "H2876 unified routed L4 source built on both Linux ISA; Game2 OFF/Game4 Fixed6 mixed traffic and 8 live lane swaps each passed on both ISA (Actions log readback). Auto default performance and full mode qualification pending.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -76,7 +76,9 @@
     "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2871-W1Q-L4-CLOSURE.md",
     "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json",
-    "docs/devlog/M0/20261214-M0-H2876-UNIFIED-NATIVE-OWNERS.md"
+    "docs/devlog/M0/20261214-M0-H2876-UNIFIED-NATIVE-OWNERS.md",
+    "docs/devlog/M0/20261214-M0-H2879-H2880-QUALIFY-ALL-MODES.md",
+    "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json"
   ],
   "verification": [
     {
@@ -169,6 +171,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "630e21be899199f517bd6671fc8d1428e3d8b062",
       "evidence": "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json"
+    },
+    {
+      "platform": "Linux x86_64/aarch64 netns",
+      "scope": "H2876 build + Game2 OFF/Game4 Fixed6 actual mixed UDP and 8 port-only live lane replacements per scene, routed L4 receipt; log readback only, no independent ZIP/throughput/physical verdict.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
+      "evidence": "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json"
     }
   ],
   "limitations": [
