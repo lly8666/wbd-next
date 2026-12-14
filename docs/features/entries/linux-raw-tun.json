@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2855 L4 COPY GE0 +5.6% x86 Normal up/+19.2% ARM Fixed down, CPU/GiB down; explicit peer path selected for research, general RAW/train8 default remains due static destination/MAC and multi-client route ownership.",
+  "summary": "H2863 L4 COPY candidate per-owner kernel route/neighbor, shared interface queue, Normal/Fixed default in experimental branch; current-source qualification pending; H2860 GE20 throughput/CPU positive but tail mixed.",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -18,7 +18,7 @@
     "Normal/Game 客户端与服务端 M1 inbox": "128；同一满队列五元组公平准入，H2397已合main",
     "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting",
     "Linux Normal FEC server RAW TX": "H2780 verified scoped: cold request1MiB each owned server FEC socket, kernel capped (2MiB actual14/14); server late adaptation removed, client unchanged",
-    "Normal/Fixed carrier": "RAW/train8 generic default; L4 COPY explicit single-peer next-hop/peer configuration only, GE20 comparison pending; no automatic fallback."
+    "Normal/Fixed carrier": "L4 COPY candidate default; actual source/peer route and neighbor; explicit existing EDT train8 selects RAW. Auto/Game unchanged; no fallback."
   },
   "usage": {
     "cli": "Linux --raw-interface --local-ip --tun-ipv4 --tun-name；需要CAP_NET_RAW和/dev/net/tun；Linux --tun-txqlen-packets 2048|500：只修改已绑定的自身 TUN H2206 server --raw-interface eth0 --local-ip 0.0.0.0（或省略本参数）从网卡冷解析唯一IPv4；NAT网关TCP443映射需手动配置。多个IPv4要求显式地址，客户端拒绝零地址。",
@@ -70,7 +70,9 @@
     "docs/devlog/M0/20261207-M0-H2808-XSK-REAL-CREDIT-OWNER.md",
     "docs/devlog/M0/20261207-M0-H2810-L4-INDEPENDENT-XSK-CREDIT.md",
     "docs/devlog/M0/20261214-M0-H2859-DEFAULT-CHOICE.md",
-    "docs/evidence/M0/20261214-H2855-SYSTEM-TAIL-RESULT.json"
+    "docs/evidence/M0/20261214-H2855-SYSTEM-TAIL-RESULT.json",
+    "docs/devlog/M0/20261214-M0-H2863-L4-PRODUCT-WIRING.md",
+    "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json"
   ],
   "verification": [
     {
@@ -172,7 +174,8 @@
     "H2802 isolated veth COPY, no full-ring wait, no physical zero-copy or route generalization; L5 is composition only.",
     "H2805 mixed native fixture timestamp missing after application delivery; raw partial evidence only. L6 opt-in; full XSK credit/wait closure unqualified, no product backpressure layer added.",
     "L7 Fixed P2 client fixture scope only; XSK POLLOUT is a ring hint, no guaranteed CQ event; actual zero-credit bounded owner wait only, no physical NIC or general mode qualification.",
-    "H2810 separates L7 XSK credit and M4 quota from L3 direct reader; same-binary L4 Shared-TUN both arms, Fixed P2 only, 256 and diagnostic16 slots. NOT_RUN; existing defaults, wire and physical qualification unchanged."
+    "H2810 separates L7 XSK credit and M4 quota from L3 direct reader; same-binary L4 Shared-TUN both arms, Fixed P2 only, 256 and diagnostic16 slots. NOT_RUN; existing defaults, wire and physical qualification unchanged.",
+    "H2863 new shared physical ring and single/presentation ACK path, route/neighbor binding and Stop require new-source multi-owner and performance verification; physical egress/qdisc/NAT outside current lab scope."
   ],
   "promotion": null
 }

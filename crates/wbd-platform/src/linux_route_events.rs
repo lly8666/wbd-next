@@ -17,6 +17,7 @@ const SOCK_CLOEXEC:c_int=0x80000;
 const NETLINK_ROUTE:c_int=0;
 const RTMGRP_LINK:u32=1;
 const RTMGRP_IPV4_ROUTE:u32=0x40;
+const RTMGRP_NEIGH:u32=4;
 const POLLIN:i16=1;
 const EINTR:i32=4;
 const EAGAIN:i32=11;
@@ -39,7 +40,7 @@ fn errno()->i32{io::Error::last_os_error().raw_os_error().unwrap_or(5)}
 /// No packet path syscall and no per-lane listener. Weak ownership causes the
 /// sole watcher to release its FD shortly after the last session stops.
 static WATCH:OnceLock<Mutex<Weak<RouteEvents>>>=OnceLock::new();
-pub struct RouteEvents {revision:AtomicU64,healthy:AtomicBool}
+pub struct RouteEvents {revision:AtomicU64,ethernet_revision:AtomicU64,healthy:AtomicBool}
 #[derive(Clone,Copy,Debug)]
 pub struct RouteEventSnapshot {pub revision:u64,pub healthy:bool}
 impl RouteEvents {
@@ -49,7 +50,9 @@ impl RouteEvents {
             healthy:self.healthy.load(Ordering::Acquire),
         }
     }
-    fn changed(&self){self.revision.fetch_add(1,Ordering::AcqRel);}
+    pub fn ethernet_revision(&self)->u64{self.ethernet_revision.load(Ordering::Acquire)}
+    fn neighbor_changed(&self){self.ethernet_revision.fetch_add(1,Ordering::AcqRel);}
+    fn changed(&self){self.revision.fetch_add(1,Ordering::AcqRel);self.neighbor_changed();}
     fn failed(&self){
         self.healthy.store(false,Ordering::Release);
         self.changed();
@@ -60,7 +63,7 @@ fn open_listener()->io::Result<OwnedFd>{
     if fd<0{return Err(io::Error::last_os_error())}
     let owned=unsafe{OwnedFd::from_raw_fd(fd)};
     let addr=SockAddrNl{
-        family:AF_NETLINK as u16,groups:RTMGRP_LINK|RTMGRP_IPV4_ROUTE,
+        family:AF_NETLINK as u16,groups:RTMGRP_LINK|RTMGRP_IPV4_ROUTE|RTMGRP_NEIGH,
         ..SockAddrNl::default()
     };
     let rc=unsafe{bind(owned.as_raw_fd(),&addr as *const _ as *const c_void,
@@ -74,7 +77,7 @@ pub fn subscribe()->Arc<RouteEvents>{
     let mut previous=mutex.lock().expect("route watcher registry poisoned");
     if let Some(existing)=previous.upgrade(){return existing}
     let new=Arc::new(RouteEvents{
-        revision:AtomicU64::new(1),healthy:AtomicBool::new(false)
+        revision:AtomicU64::new(1),ethernet_revision:AtomicU64::new(1),healthy:AtomicBool::new(false)
     });
     match open_listener(){
         Ok(fd)=>{
@@ -95,6 +98,7 @@ pub fn subscribe()->Arc<RouteEvents>{
 fn watch(fd:OwnedFd, weak:Weak<RouteEvents>){
     let mut last_bump:Option<Instant>=None;
     let mut pending=false;
+    let mut neighbor_pending=false;
     let mut buf=[0u8;8192]; // never heap-allocate per netlink event
     loop{
         let Some(state)=weak.upgrade() else {break};
@@ -122,12 +126,21 @@ fn watch(fd:OwnedFd, weak:Weak<RouteEvents>){
                 }
                 if received==0{break}
                 if sender_len as usize==std::mem::size_of::<SockAddrNl>()
-                    && sender.pid==0{pending=true}
+                    && sender.pid==0{
+                    let mut offset=0usize;let bytes=received as usize;
+                    while offset+16<=bytes{
+                        let len=u32::from_ne_bytes(buf[offset..offset+4].try_into().unwrap()) as usize;
+                        if len<16||offset+len>bytes{pending=true;break}
+                        let kind=u16::from_ne_bytes(buf[offset+4..offset+6].try_into().unwrap());
+                        if matches!(kind,28|29){neighbor_pending=true}else{pending=true}
+                        offset+=(len+3)&!3;
+                    }
+                }
             }
         }
-        if pending && last_bump.is_none_or(|t|t.elapsed()>=REFRESH_COALESCE){
-            state.changed();
-            pending=false;
+        if (pending||neighbor_pending) && last_bump.is_none_or(|t|t.elapsed()>=REFRESH_COALESCE){
+            if pending{state.changed()}else{state.neighbor_changed()}
+            pending=false;neighbor_pending=false;
             last_bump=Some(Instant::now());
         }
     }

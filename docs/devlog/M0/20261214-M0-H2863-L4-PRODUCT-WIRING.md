@@ -1,0 +1,9 @@
+# H2863 — L4 native owner product wiring
+
+H2860 evidence already accepted H2862. L4 throughput/CPU positive GE0 and GE20, long gaps not fixed. Replace process-global static MAC/peer with exact authenticated owner source/peer, cold kernel route and neighbor using existing Linux iproute2. Reuse existing netlink listener; neighbor-only changes increment L2 revision, not RAW MTU revision. Rebind only on existing route/link or neighbor event, not a per-packet kernel lookup or new polling thread. Each owner retains scoped destination Ethernet header; one actual shared COPY UMEM/TX/CQ per network namespace/interface queue0, weak lifetime. Same original immutable ciphertext batch, single and presentation ACK all use L4 once selected. No secondary RAW retry on failed L4 sends. Stop drains finite physical prefix under existing physical publisher lock. Game fixed experiment uses same physical ring but default unchanged. Candidate default Normal/Fixed native only, Auto retains RAW/train8; explicit existing EDT selects RAW, historic MAC env only selector not metadata. RAW socket still opened by current ScopedRawIpv4Tx structure for diagnostics/old API; no claim removed until current qualification. Existing opt-in L7 owner-credit prediction not promoted (shared ring means competing publishers); other unrelated lab branches not removed blindly. No new packet queue, timers or congestion controller.
+
+The shared ring and per-owner route resolution are new code, not qualified by old fixed-peer H2855/H2860 tests. Need exact dual ISA build, real multi-peer/same-install Stop and new-source TCP300, Windows W1Q cleanup build/default Normal and Fixed; physical device qdisc/NAT path not yet qualified. User authorized experimental branch only, no main merge or physical deployment.
+
+```feature-impact
+{"kind":"updated","ids":["linux-raw-tun"],"reason":"Per-owner kernel route/neighbor L4 COPY and shared physical ring, candidate Normal/Fixed default."}
+```

@@ -7450,8 +7450,10 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 e.raw_tx_lease_mtu
             );
             if must_reopen{
-                let fresh=ScopedRawIpv4Tx::open(ifname,ifindex,e.generation)
-                    .map_err(|_|INVALID)?;
+                let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
+                let source=Ipv4Addr::from(if e.server_side{flow.server_ip}else{flow.client_ip});
+                let fresh=if old.uses_l4(){ScopedRawIpv4Tx::open_l4(ifname,ifindex,e.generation,source,destination)}
+                    else{ScopedRawIpv4Tx::open(ifname,ifindex,e.generation)}.map_err(|_|INVALID)?;
                 #[cfg(feature="fec2_product_record")]
                 let fresh={
                     let mut fresh=fresh;
@@ -7459,7 +7461,6 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     fresh
                 };
                 if native_edt_owner.is_some(){fresh.configure_txtime().map_err(|_|INVALID)?;}
-                let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
                 // One unique active TX loop: no asynchronous kernel data
                 // loan may remain when the old FD is retired. Failure keeps
                 // the owner fail-closed, never drops a live borrowed slab.
@@ -8480,9 +8481,19 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tun=Arc::clone(tun);
     let raw_fd=raw.readiness_fd();
     let tun_fd=tun.readiness_fd();
+    let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
+    let edt_request=std::env::var("WBD_M0_NATIVE_EDT").ok();
+    // Normal/Fixed selected COPY. Explicit historical EDT modes keep RAW;
+    // the old MAC switch selects L4 for frozen fixture compatibility only.
+    let use_l4=dual_tcp&&std::env::var_os("WBD_M0_ARCH_RING_NEXT_HOP").is_none()
+        &&((!e.auto_low_rate_mode&&edt_request.is_none())
+            ||std::env::var_os("WBD_M0_ARCH_XSK_NEXT_HOP").is_some());
     if e.raw_tx.is_none(){
-        let Ok(mut tx)=ScopedRawIpv4Tx::open(&ifname,ifindex,(handle>>32) as u32)
-        else{return INVALID};
+        let source=Ipv4Addr::from(if e.server_side{e.flow.server_ip}else{e.flow.client_ip});
+        let peer=Ipv4Addr::from(if e.server_side{e.flow.client_ip}else{e.flow.server_ip});
+        let tx=if use_l4{ScopedRawIpv4Tx::open_l4(&ifname,ifindex,(handle>>32) as u32,source,peer)}
+            else{ScopedRawIpv4Tx::open(&ifname,ifindex,(handle>>32) as u32)};
+        let Ok(mut tx)=tx else{return INVALID};
         #[cfg(feature="fec2_product_record")]
         if configure_server_fec_raw_capacity(&mut tx,&e).is_err() ||
             configure_original_raw_tx_ab(&mut tx,e.server_side).is_err(){
@@ -8494,9 +8505,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         e.raw_tx=Some(Arc::new(tx));
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
-    // Explicit paired Normal/fixed FEC research entry, with the existing shared TUN.
-    let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
-    let native_edt_mode=if dual_tcp{match std::env::var_os("WBD_M0_NATIVE_EDT").as_deref().and_then(|s|s.to_str()){
+    let native_edt_mode=if dual_tcp&&!e.raw_tx.as_ref().unwrap().uses_l4(){match edt_request.as_deref(){
         Some("1")=>1,Some("linux")=>2,Some("train8")|None=>8,_=>0,
     }}else{0};
     let native_edt=native_edt_mode!=0;
