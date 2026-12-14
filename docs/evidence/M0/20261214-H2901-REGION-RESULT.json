@@ -1,0 +1,369 @@
+{
+  "schema_version": 1,
+  "source_sha": "a4a8164f4c6b9c25e7c2b0076288d850f7e0a9f9",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "run_id": 49267889313,
+  "scope": "Both native builds and all 16 four-period jobs PASS on Actions. Ten Normal/Fixed artifacts independently CRC and exact source/status audited (40 periods). Other six Auto artifacts not audited by request. Performance mixed; no default promotion.",
+  "columns": [
+    "mean_steady_mbps",
+    "max_steady_gap_s",
+    "sum_zero_receive_seconds",
+    "mean_endpoint_cpu_s_per_gib",
+    "mean_netem_bytes_per_app_byte",
+    "sum_generated_waves",
+    "sum_generated_neighbours",
+    "sum_generated_region_bytes"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16741329844,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "BAAB",
+      "loss": 20,
+      "baseline": 2,
+      "baseline_values": [
+        161.703,
+        1.359,
+        1,
+        94.72,
+        2.0489,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        159.246,
+        1.299,
+        0,
+        94.371,
+        2.0522,
+        31,
+        61,
+        121716
+      ]
+    },
+    {
+      "artifact_id": 16742184430,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "BAAB",
+      "loss": 20,
+      "baseline": 0,
+      "baseline_values": [
+        251.542,
+        1.487,
+        1,
+        63.569,
+        2.0345,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        248.311,
+        1.624,
+        3,
+        63.179,
+        2.034,
+        39,
+        58,
+        128331
+      ]
+    },
+    {
+      "artifact_id": 16742797769,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "down",
+      "order": "ABBA",
+      "loss": 20,
+      "baseline": 0,
+      "baseline_values": [
+        254.561,
+        2.146,
+        1,
+        54.015,
+        2.0401,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        267.216,
+        1.441,
+        3,
+        53.899,
+        2.0359,
+        49,
+        58,
+        141561
+      ]
+    },
+    {
+      "artifact_id": 16743016647,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "BAAB",
+      "loss": 5,
+      "baseline": 0,
+      "baseline_values": [
+        100.32,
+        1.767,
+        13,
+        71.829,
+        1.2138,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        107.315,
+        2.512,
+        16,
+        69.91,
+        1.2111,
+        73,
+        26,
+        132363
+      ]
+    },
+    {
+      "artifact_id": 16743061726,
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "BAAB",
+      "loss": 20,
+      "baseline": 0,
+      "baseline_values": [
+        143.929,
+        1.594,
+        2,
+        106.541,
+        2.0543,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        143.454,
+        1.253,
+        0,
+        107.539,
+        2.056,
+        32,
+        48,
+        105840
+      ]
+    },
+    {
+      "artifact_id": 16743282385,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "BAAB",
+      "loss": 5,
+      "baseline": 0,
+      "baseline_values": [
+        105.009,
+        4.035,
+        15,
+        44.4,
+        1.2114,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        113.115,
+        2.163,
+        12,
+        44.929,
+        1.2129,
+        88,
+        19,
+        143059
+      ]
+    },
+    {
+      "artifact_id": 16743450728,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "ABBA",
+      "loss": 20,
+      "baseline": 0,
+      "baseline_values": [
+        217.561,
+        2.515,
+        2,
+        72.761,
+        2.0475,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        205.904,
+        2.372,
+        3,
+        74.453,
+        2.0523,
+        37,
+        63,
+        132300
+      ]
+    },
+    {
+      "artifact_id": 16743520731,
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "order": "ABBA",
+      "loss": 5,
+      "baseline": 0,
+      "baseline_values": [
+        123.215,
+        14.401,
+        39,
+        51.081,
+        1.2083,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        127.482,
+        1.757,
+        14,
+        50.564,
+        1.21,
+        78,
+        25,
+        137711
+      ]
+    },
+    {
+      "artifact_id": 16743990290,
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "order": "ABBA",
+      "loss": 5,
+      "baseline": 0,
+      "baseline_values": [
+        110.728,
+        1.894,
+        16,
+        58.315,
+        1.2096,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        97.3,
+        3.499,
+        12,
+        59.212,
+        1.2119,
+        81,
+        30,
+        148407
+      ]
+    },
+    {
+      "artifact_id": 16744135028,
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "order": "ABBA",
+      "loss": 20,
+      "baseline": 2,
+      "baseline_values": [
+        209.796,
+        1.012,
+        0,
+        75.166,
+        2.048,
+        0,
+        0,
+        0
+      ],
+      "mode3_values": [
+        209.902,
+        1.248,
+        0,
+        75.232,
+        2.0476,
+        22,
+        69,
+        120393
+      ]
+    }
+  ],
+  "direct_0_3_zero_seconds": [
+    89,
+    63
+  ],
+  "region_generated": {
+    "waves": 530,
+    "neighbours": 457,
+    "bytes": 1311681,
+    "note": "Includes initial normal RTO head as counted by wave; not all extra; generated not actual wire copy."
+  },
+  "stall_witnesses": [
+    {
+      "artifact_id": 16743520731,
+      "period": 3,
+      "mode": 0,
+      "gap_s": 14.400624123999933,
+      "ack": 3618287134,
+      "unacked": 67108864,
+      "sacked": 66758570,
+      "base_rto_ms": 936.034,
+      "backoff": 4,
+      "receiver_flat": true
+    },
+    {
+      "artifact_id": 16743016647,
+      "period": 0,
+      "mode": 3,
+      "gap_s": 2.512049537999985,
+      "ack": 3353782612,
+      "sacked_start": 37796990,
+      "sacked_end": 66572727,
+      "retrans_start": 135434,
+      "retrans_end": 136859,
+      "timeouts": 21,
+      "receiver_flat": true
+    },
+    {
+      "artifact_id": 16743990290,
+      "period": 2,
+      "mode": 3,
+      "gap_s": 3.4990737900000113,
+      "ack": 2960280545,
+      "sacked": 65541900,
+      "base_rto_ms": 730.043,
+      "backoff": 2,
+      "receiver_flat": true
+    }
+  ],
+  "arm_continuity": {
+    "artifact_id": 16741780954,
+    "source_sha": "258cc437592968c62365572f79f2b955162be46e",
+    "run_id": 49268303821,
+    "status": "INCOMPLETE",
+    "observed": "pending=02026/12/14 10:47:01 V4_PUBLIC_NATIVE_STOP_DRAINED role=client",
+    "published": 155926,
+    "completed": 155926,
+    "udp_received": 600,
+    "udp_sent": 600
+  }
+}
