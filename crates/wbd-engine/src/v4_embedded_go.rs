@@ -6024,7 +6024,7 @@ fn loop_now()->MonoNs{
 // Use the existing authenticated FEC selection, not a second controller.
 #[cfg(feature="fec2_product_record")]
 fn configure_server_fec_raw_capacity(tx:&mut ScopedRawIpv4Tx,e:&Entry)->Result<(),i32>{
-    if e.server_side && e.protected_features==7 &&
+    if !tx.uses_l4() && e.server_side && e.protected_features==7 &&
         (e.fixed_pending.is_some()||e.fixed_applied.is_some()){
         let state=tx.configure_cold_tx_sndbuf(1_048_576).map_err(|_|INVALID)?;
         eprintln!("V4_PUBLIC_RAW_TX_SOCKET_OPEN role=server mode=normal-fec requested_bytes=1048576 effective_bytes={}",state.sndbuf_effective_bytes);
@@ -6038,6 +6038,7 @@ fn configure_server_fec_raw_capacity(tx:&mut ScopedRawIpv4Tx,e:&Entry)->Result<(
 fn configure_original_raw_tx_ab(tx:&mut ScopedRawIpv4Tx,server:bool)
     ->Result<(),i32>
 {
+    if tx.uses_l4(){return Ok(())}
     let enabled=std::env::var("WBD_M0_RAW_TX_SOCKET_DIAG")
         .ok().as_deref()==Some("1");
     let mode=std::env::var("WBD_M0_RAW_TX_SNDBUF_AB")
@@ -6678,13 +6679,13 @@ struct TxTurnCompletion{
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 pub(crate) struct NativeM4Clock{
-    pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,edt:Option<Instant>,edt_group_pos:u8,
+    pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 impl NativeM4Clock{
     pub(crate) fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0||20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
-        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,edt:None,edt_group_pos:0})
+        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false})
     }
     // A Game logical source can have multiple independent physical PNs.
     // First successful actual copy wins; an all-failed attempt still starts
@@ -6699,7 +6700,6 @@ impl NativeM4Clock{
         if let Some(pn)=self.pn{
             if let Some(i)=ready.iter().position(|(p,_)|*p==pn){self.at=at;self.copied=i<copied;}
         }
-        if !self.copied{self.edt=None;self.edt_group_pos=0;}
     }
 }
 #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
@@ -6709,10 +6709,8 @@ fn native_m4_clock_only_counts_actual_copied_prefix(){
     let mut a=NativeM4Clock::from_inner(&ip,now).unwrap();let mut b=NativeM4Clock::from_inner(&ip,now).unwrap();
     a.pn=Some(wbd_types::RecordPn(5));b.pn=Some(wbd_types::RecordPn(6));
     let later=now+Duration::from_millis(2);let ready=[(wbd_types::RecordPn(5),99),(wbd_types::RecordPn(6),99)];
-    a.edt=Some(later+Duration::from_micros(100));b.edt=Some(later+Duration::from_micros(200));
     a.settle(&ready,1,later);b.settle(&ready,1,later);
     assert!(a.copied);assert!(!b.copied);assert_eq!(a.at,later);assert_eq!(b.at,later);
-    assert!(a.edt.is_some());assert_eq!(b.edt,None);
     let mut missing=NativeM4Clock::from_inner(&ip,now).unwrap();missing.pn=Some(wbd_types::RecordPn(4));missing.settle(&ready,1,later);assert!(!missing.copied);assert_eq!(missing.at,now);
 }
 #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
@@ -6728,67 +6726,6 @@ fn game_native_m4_clock_first_copied_wins(){
     c.observe_game_attempt(wbd_types::RecordPn(2),copied,true);
     c.observe_game_attempt(wbd_types::RecordPn(3),copied+Duration::from_millis(4),true);
     assert!(c.copied);assert_eq!(c.at,copied);
-}
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-fn native_edt_group_size(mode:u8,rate:u64,len:u32)->u8{
-    match mode{
-        // Linux high-RTT tcp_tso_autosize rate component, clamped to
-        // the existing 32 independent ready records (not a GSO skb).
-        2=>((rate>>10)/u64::from(len)).clamp(2,32) as u8,
-        8=>8,
-        _=>1,
-    }
-}
-#[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-#[test]
-fn native_edt_group_size_high_rtt(){
-    assert_eq!(native_edt_group_size(2,75_000_000,1040),32);
-    assert_eq!(native_edt_group_size(2,8_320_000,1040),7);
-    assert_eq!(native_edt_group_size(2,100_000,1040),2);
-    assert_eq!(native_edt_group_size(8,75_000_000,1040),8);
-    assert_eq!(native_edt_group_size(1,75_000_000,1040),1);
-}
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-fn plan_native_edt(owner:&NativeTcpOwner,receipts:&mut [NativeM4Clock],
-    ready:&[(wbd_types::RecordPn,u64)],base:Instant,mono:u64,mode:u8)->Option<[u64;32]>{
-    // Same earned records, same single-millisecond horizon. Grouped modes
-    // assign one eligibility to several independent frozen records. No
-    // new grant or queue, no delay to fill a group.
-    let horizon=base+Duration::from_millis(1);
-    // flow, initial tail, next byte-clock, exceeds horizon, group start,
-    // group position, group size. Byte clock is unchanged from EDT1.
-    let mut groups=[(0u64,base,base,false,base,0u8,1u8);32];
-    let mut count=0usize;
-    let mut plans=[None;32];
-    for (receipt_index,receipt) in receipts.iter().enumerate(){
-        let Some(pn)=receipt.pn else{continue};
-        let Some(i)=ready.iter().position(|(p,_)|*p==pn)else{continue};
-        let Some((id,len,rate,tail))=owner.edt_info(&receipt.header,receipt.len)else{continue};
-        let g=if let Some(g)=groups[..count].iter().position(|x|x.0==id){g}else{
-            let g=count;count+=1;let at=tail.map_or(base,|t|t.max(base));
-            groups[g]=(id,at,at,false,at,0,native_edt_group_size(mode,rate,len));g
-        };
-        let entry=&mut groups[g];
-        if entry.5==0||entry.5==entry.6{
-            entry.4=entry.2;entry.5=0;
-        }
-        entry.5+=1;
-        let at=entry.4;
-        if at>horizon{entry.3=true;}
-        plans[i]=Some((receipt_index,g,at,entry.5));
-        entry.2+=Duration::from_secs_f64(f64::from(len)/rate as f64);
-    }
-    let mut times=[mono;32];let mut any=false;
-    for (i,plan) in plans.into_iter().enumerate(){
-        let Some((receipt,g,at,pos))=plan else{continue};
-        let due=if groups[g].3{groups[g].1}else{at};
-        if !groups[g].3{receipts[receipt].edt_group_pos=pos;}
-        if due>base{
-            receipts[receipt].edt=Some(due);
-            times[i]=mono+due.duration_since(base).as_nanos() as u64;any=true;
-        }
-    }
-    any.then_some(times)
 }
 // Same-flow, ordinary TCP DATA only. This is grouping eligibility on
 // existing authenticated/locally generated IPv4, not an admission check.
@@ -7188,7 +7125,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     jumbo_read:&mut [u8],jumbo_queue:&mut VecDeque<Vec<u8>>,
     active_jumbo:&mut Option<PendingOriginalJumbo>,
     native_m4_clock:bool,native_clock_receipts:&mut Vec<NativeM4Clock>,
-    native_edt_owner:Option<&NativeTcpOwner>,native_edt_mode:u8,carrier_slots:usize,
+    carrier_slots:usize,
     #[cfg(feature="fec2_product_record")]
     ingress:&LoopCounts,
     #[cfg(feature="fec2_product_record")]
@@ -7460,7 +7397,6 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     configure_server_fec_raw_capacity(&mut fresh,&e)?;
                     fresh
                 };
-                if native_edt_owner.is_some(){fresh.configure_txtime().map_err(|_|INVALID)?;}
                 // One unique active TX loop: no asynchronous kernel data
                 // loan may remain when the old FD is retired. Failure keeps
                 // the owner fail-closed, never drops a live borrowed slab.
@@ -7779,10 +7715,6 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let fec_scope=false;
         (batch,raw,flow,e.server_side,e.generation,ready_records.len(),failed,jumbo_staged,fec_scope)
     };
-    let txtimes=if let Some(owner)=native_edt_owner.filter(|_|!native_clock_receipts.is_empty()&&admitted!=0){
-        let (base,mono)=ScopedRawIpv4Tx::txtime_clock();
-        plan_native_edt(owner,native_clock_receipts,actual_firstsend,base,mono,native_edt_mode)
-    }else{None};
     let m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
     let report=if stop.load(Ordering::Acquire)||admitted==0{None}else{
         let tuple=if server_side{Ipv4Tuple{
@@ -7792,7 +7724,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             src_ip:&flow.client_ip,dst_ip:&flow.server_ip,
             src_port:flow.client_port,dst_port:flow.server_port,
         }};
-        let times=txtimes.as_ref().map(|t|t.as_slice());
+        let times=None;
         Some(if fec_scope{
             raw.send_fec_multimsg_at(generation,ready_records.as_slice(),tuple,presentations.as_slice(),times)
         }else{
@@ -8482,12 +8414,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let raw_fd=raw.readiness_fd();
     let tun_fd=tun.readiness_fd();
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
-    let edt_request=std::env::var("WBD_M0_NATIVE_EDT").ok();
-    // All dual Rust TCP modes select COPY. Explicit historical EDT modes keep RAW;
-    // the old MAC switch selects L4 for frozen fixture compatibility only.
-    let use_l4=dual_tcp&&std::env::var_os("WBD_M0_ARCH_RING_NEXT_HOP").is_none()
-        &&(edt_request.is_none()
-            ||std::env::var_os("WBD_M0_ARCH_XSK_NEXT_HOP").is_some());
+    let use_l4=dual_tcp;
     if e.raw_tx.is_none(){
         let source=Ipv4Addr::from(if e.server_side{e.flow.server_ip}else{e.flow.client_ip});
         let peer=Ipv4Addr::from(if e.server_side{e.flow.client_ip}else{e.flow.server_ip});
@@ -8505,13 +8432,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         e.raw_tx=Some(Arc::new(tx));
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
-    let native_edt_mode=if dual_tcp&&!e.raw_tx.as_ref().unwrap().uses_l4(){match edt_request.as_deref(){
-        Some("1")=>1,Some("linux")=>2,Some("train8")|None=>8,_=>0,
-    }}else{0};
-    let native_edt=native_edt_mode!=0;
-    if native_edt{
-        if e.raw_tx.as_ref().unwrap().configure_txtime().is_err(){return INVALID}
-    }
     let native_tcp_logical=if dual_tcp{
         let destination=Ipv4Addr::from(if e.server_side{e.flow.client_ip}else{e.flow.server_ip});
         use wbd_codec::path_budget::FecReservation;
@@ -8960,11 +8880,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     #[cfg(feature="fec2_product_record")]
     let raw_socket_diag_port=e.flow.client_port;
     #[cfg(feature="fec2_product_record")]
-    let client_fec_sndbuf_adapt=fec_ingress_on&&!e.server_side;
+    let client_fec_sndbuf_adapt=fec_ingress_on&&!e.server_side&&!use_l4;
     #[cfg(feature="fec2_product_record")]
     let raw_socket_diag_generation=e.generation;
     #[cfg(feature="fec2_product_record")]
-    let raw_socket_diag_enabled=std::env::var("WBD_M0_RAW_TX_SOCKET_DIAG")
+    let raw_socket_diag_enabled=!use_l4&&std::env::var("WBD_M0_RAW_TX_SOCKET_DIAG")
         .ok().as_deref()==Some("1");
     #[cfg(feature="fec2_product_record")]
     let raw_socket_diag_role=if e.server_side{"server"}else{"client"};
@@ -9019,8 +8939,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut tx_actual_firstsend=Vec::<(wbd_types::RecordPn,u64)>::with_capacity(32);
             let mut native_clock_receipts=Vec::<NativeM4Clock>::with_capacity(32);
             let mut native_m4_counts=[0u64;3];
-            let mut edt_copied=0u64;let mut edt_max_delay_ns=0u64;
-            let mut edt_planned=0u64;let mut edt_group_heads=0u64;let mut edt_group_max=0u8;
             // One reusable TUN read slot, not 128 enlarged M1 owner slabs.
             let mut jumbo_read=vec![0u8;M0_TUN_IPV4_MAX];
             let mut jumbo_queue=VecDeque::<Vec<u8>>::with_capacity(M0_MAX_PENDING_JUMBO);
@@ -9735,7 +9653,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     &mut tx_records,&mut tx_presentations,
                     &mut tx_actual_firstsend,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,
                     native_m4_clock,&mut native_clock_receipts,
-                    if native_edt{native_tcp_owner.as_ref()}else{None},native_edt_mode,carrier_slots,
+                    carrier_slots,
                     #[cfg(feature="fec2_product_record")]
                     &stats,
                     #[cfg(feature="fec2_product_record")]
@@ -9747,12 +9665,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if let Some(owner)=native_tcp_owner.as_mut(){
                     for receipt in native_clock_receipts.drain(..){
                         native_m4_counts[if receipt.copied{0}else if receipt.pn.is_some(){1}else{2}]+=1;
-                        if receipt.copied&&receipt.edt_group_pos!=0{
-                            edt_planned+=1;edt_group_heads+=u64::from(receipt.edt_group_pos==1);edt_group_max=edt_group_max.max(receipt.edt_group_pos);
-                        }
-                        if let Some(edt)=receipt.edt.filter(|&t|t>receipt.at){
-                            edt_copied+=1;edt_max_delay_ns=edt_max_delay_ns.max(edt.duration_since(receipt.at).as_nanos() as u64);
-                        }
                         #[cfg(feature="m0_v4_probe")]
                         {
                             let seq=u32::from_be_bytes(receipt.header[24..28].try_into().unwrap());
@@ -9760,7 +9672,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 let src=u16::from_be_bytes(receipt.header[20..22].try_into().unwrap());
                                 let dst=u16::from_be_bytes(receipt.header[22..24].try_into().unwrap());
                                 let len=receipt.len-20-usize::from(receipt.header[32]>>4)*4;
-                                eprintln!("WBD_M0_SACK_SAMPLE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,receipt.edt,receipt.pn);
+                                eprintln!("WBD_M0_SACK_SAMPLE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,None::<Instant>,receipt.pn);
                             }
                             #[cfg(target_os="linux")]
                             if crate::v4_rust_tcp::head_trace::tx_data(u16::from_be_bytes(receipt.header[20..22].try_into().unwrap()),seq){
@@ -9770,10 +9682,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 let src=u16::from_be_bytes(receipt.header[20..22].try_into().unwrap());
                                 let dst=u16::from_be_bytes(receipt.header[22..24].try_into().unwrap());
                                 let len=receipt.len-20-usize::from(receipt.header[32]>>4)*4;
-                                eprintln!("WBD_M0_RETRANS_TRACE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,receipt.edt,receipt.pn);
+                                eprintln!("WBD_M0_RETRANS_TRACE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,None::<Instant>,receipt.pn);
                             }
                         }
-                        if owner.admit_header_at(false,&receipt.header,receipt.len,receipt.at,receipt.edt).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                        if owner.admit_header_at(false,&receipt.header,receipt.len,receipt.at,None).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
                     }
                 }
                 match result{
@@ -9874,7 +9786,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if dual_tcp{
                 if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
-                if native_edt{eprintln!("WBD_M0_TCP_EDT timed_copied={} max_delay_ns={} mode={} planned_copied={} group_heads={} max_group={}",edt_copied,edt_max_delay_ns,native_edt_mode,edt_planned,edt_group_heads,edt_group_max);}
                 if native_m4_clock{eprintln!("WBD_M0_TCP_M4_CLOCK copied={} not_proven_copied={} no_normal_pn={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);}
                 if local_gso_groups!=0||std::env::var_os("WBD_M0_LOCAL_TUN_GSO").as_deref()==Some(std::ffi::OsStr::new("1")){eprintln!("WBD_M0_LOCAL_TUN_GSO groups={} segments={}",local_gso_groups,local_gso_segments);}
                 eprintln!("WBD_M0_TCP_INGRESS_SERVICE_STOP generation={} dequeued={} samples={} dwell_total_us={} dwell_max_us={}",
