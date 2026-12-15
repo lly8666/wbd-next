@@ -1,4 +1,4 @@
-name: M0 H2917 converged recovery qualification
+name: M0 H2919 converged recovery qualification retry
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "source_sha": "263939a8c18f3888ca81467753f4ba8cd3ede968",
+  "run_id": 49326961086,
+  "result": "FAIL",
+  "scope": "both native core compile failed before release build",
+  "jobs": [
+    {
+      "id": 151785317925,
+      "arch": "aarch64",
+      "conclusion": "failure",
+      "step": "Exact source and core tests",
+      "errors": [
+        {
+          "code": "E0609",
+          "file": "crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn_seeded_controls.rs",
+          "line": 525,
+          "field": "middle_recovery_probe"
+        },
+        {
+          "code": "E0609",
+          "file": "crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn_seeded_controls.rs",
+          "line": 526,
+          "field": "middle_recovery_probe_budget"
+        }
+      ],
+      "exit_code": 101
+    },
+    {
+      "id": 151785318474,
+      "arch": "x86_64",
+      "conclusion": "failure",
+      "step": "Exact source and core tests",
+      "errors": [
+        {
+          "code": "E0609",
+          "file": "crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn_seeded_controls.rs",
+          "line": 525,
+          "field": "middle_recovery_probe"
+        },
+        {
+          "code": "E0609",
+          "file": "crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn_seeded_controls.rs",
+          "line": 526,
+          "field": "middle_recovery_probe_budget"
+        }
+      ],
+      "exit_code": 101
+    }
+  ],
+  "business_periods_planned": 56,
+  "business_periods_executed": 0,
+  "artifacts": [],
+  "limitations": "No new-source runtime or performance evidence. Failure is retained, not overwritten by retry."
+}

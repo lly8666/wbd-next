@@ -25,7 +25,7 @@ impl Case {
     }
 }
 
-fn middle(local: u16, remote: u16) -> Conn {
+fn middle(local: u16, remote: u16, recovery: bool) -> Conn {
     // The selected parity middle profile in flow::Leg::new, with the
     // synthetic link's 1335-byte TCP MSS (timestamp options still count).
     Conn::new(ConnConfig {
@@ -46,6 +46,7 @@ fn middle(local: u16, remote: u16) -> Conn {
         middle_sack_no_reregister: true,
         middle_paws_disordered_ack: true,
         native_owner_turn: true,
+        middle_recovery: recovery,
         native_bounded_pacing: true,
         native_pace_quantum_mss: 32,
         native_feedback_mode: 0,
@@ -147,19 +148,23 @@ struct Lab {
     held_still_inert: bool,
     ack_evidence: Vec<AckProof>,
     fresh: Fresh,
+    repair_fallback_checks: usize,
 }
 impl Lab {
     fn new(case: Case) -> Self {
+        Self::with_recovery(case,false)
+    }
+    fn with_recovery(case: Case,recovery: bool) -> Self {
         freeze();
         let mut s = Self {
-            c: [middle(TX_PORT, RX_PORT), middle(RX_PORT, TX_PORT)],
+            c: [middle(TX_PORT, RX_PORT,recovery), middle(RX_PORT, TX_PORT,false)],
             q: Vec::new(), case, start: None, head_end: 0, end: 0, offered: test_now(),
             received: Vec::new(), old_ack: None, held_head: None, held_tail: Vec::new(),
             first_rto: None, rto_times: Vec::new(), entries:Vec::new(), head_tx: Vec::new(), rx_head_round: 0,
             head_drop: 0, cover_drop: 0, cover_rounds_dropped: Vec::new(),
             ack_only_witness: false, ooo_behind_head: 0, rx_head_ms: None, una_head_ms: None,
             late_duplicate: 0, retry_receipt: None, advance_before_receipt: None,
-            held_still_inert: false, ack_evidence: Vec::new(), fresh: Fresh::default(),
+            held_still_inert: false, ack_evidence: Vec::new(), fresh: Fresh::default(), repair_fallback_checks:0,
         };
         let syn = s.c[UP].connect();
         s.output(UP, syn);
@@ -343,8 +348,18 @@ impl Lab {
     fn timer(&mut self, at: usize) {
         let old=self.c[at].stats.timeouts;
         let before=(self.c[at].ca,self.c[at].score.sacked_bytes());
+        let c=&self.c[at];let now=test_now();
+        let fallback=c.rto_deadline;
+        let waves=c.recovery_counts[6];
+        let only_probe=c.recovery_probe.and_then(|p|p.due).is_some_and(|t|t<=now)
+            && fallback.is_some_and(|t|t>now)
+            && [c.reo_deadline,c.pto_deadline,c.pace_deadline,c.native_resume].iter().all(|d|d.is_none_or(|t|t>now));
         self.c[at].begin_native_turn();
         let out=self.c[at].tick();
+        if only_probe && self.c[at].recovery_counts[6]>waves {
+            assert_eq!(self.c[at].rto_deadline,fallback,"an extra wave alone must not move ordinary RTO");
+            self.repair_fallback_checks+=1;
+        }
         if at==DOWN && self.start.is_some() && self.c[at].stats.timeouts>old {
             self.rto_times.push(self.ms());
             let c=&self.c[at];
@@ -517,13 +532,8 @@ impl Lab {
         Self::recovery(case,segments,first,false)
     }
     fn recovery(case: Case, segments: usize, first: bool, recovery: bool) -> Self {
-        Self::recovery_budget(case,segments,first,recovery,1)
-    }
-    fn recovery_budget(case: Case, segments: usize, first: bool, recovery: bool, budget:u8) -> Self {
-        let mut s=Self::new(case);
+        let mut s=Self::with_recovery(case,recovery);
         s.c[DOWN].cfg.middle_head_repair=first;
-        s.c[DOWN].cfg.middle_recovery_probe=recovery;
-        s.c[DOWN].cfg.middle_recovery_probe_budget=budget;
         let mss=s.c[DOWN].send_mss();
         let payload: Vec<u8>=(0..segments*mss).map(|i| ((i*17+i/31)%251) as u8).collect();
         let head=s.tx_edge();
@@ -537,6 +547,12 @@ impl Lab {
         assert_eq!(s.tx_edge(),s.end);assert_eq!(s.rx_edge(),s.end);
         assert!(s.c[DOWN].score.is_empty());
         assert!(s.c.iter().all(|c| c.state()==State::Established && !c.abnormal_end()));
+        if recovery {
+            let c=&s.c[DOWN];
+            assert!(c.recovery_first_bytes>=payload.len() as u64);
+            assert!(c.recovery_extra_bytes<=c.recovery_first_bytes/10);
+            assert!(c.recovery_probe.is_none(),"cumulative completion must retire the alarm");
+        }
         eprintln!("M0_CONN_CONTROL case={case:?} elapsed_ms={} receipt_head_ms={:?} rtos_ms={:?} rx_head_ms={:?} una_head_ms={:?} drop_data={} drop_cover={} cover_rounds={:?} ooo_bytes_at_head={} old_duplicate={} progress_before_receipt={:?} stale_receipt_inert={} ack_evidence={:?}",
             s.ms(),s.head_tx,s.rto_times,s.rx_head_ms,s.una_head_ms,s.head_drop,s.cover_drop,s.cover_rounds_dropped,
             s.ooo_behind_head,s.late_duplicate,s.advance_before_receipt,s.held_still_inert,s.ack_evidence);
@@ -770,63 +786,70 @@ fn qualify_recovery_timeout_before_changing_a_deadline() {
     }
 }
 
-fn recovery_pair(case: Case) -> (Lab,Lab) {
-    let b=Lab::recovery(case,8,false,false);
-    let c=Lab::recovery(case,8,false,true);
+fn recovery_pair(case: Case, segments:usize) -> (Lab,Lab) {
+    let b=Lab::recovery(case,segments,false,false);
+    let c=Lab::recovery(case,segments,false,true);
     assert_eq!(b.received,c.received);
     assert_eq!(c.c[DOWN].head_repair_counts,[0;4]);
-    eprintln!("M0_RECOVERY_PAIR case={case:?} rx={:?}->{:?} head={:?}->{:?} rtos={:?}->{:?} counts={:?}",
-        b.rx_head_ms,c.rx_head_ms,b.head_tx,c.head_tx,b.rto_times,c.rto_times,c.c[DOWN].recovery_counts);
+    let cc=&c.c[DOWN];
+    eprintln!("M0_RECOVERY_PAIR case={case:?} segments={segments} rx={:?}->{:?} head={:?}->{:?} rtos={:?}->{:?} counts={:?} first={} extra={} fallback_checks={}",
+        b.rx_head_ms,c.rx_head_ms,b.head_tx,c.head_tx,b.rto_times,c.rto_times,cc.recovery_counts,cc.recovery_first_bytes,cc.recovery_extra_bytes,c.repair_fallback_checks);
     (b,c)
 }
 
+// A small flight cannot fund a full-MSS redundant copy under the
+// integrated 10% budget. Keep exact delivery even through repeated loss.
 #[test]
-fn recovery_probe_replaces_only_the_expired_head() {
+fn recovery_small_flight_respects_budget() {
+    for case in [Case::HeadLoss(3),Case::HeadLoss(5),Case::HeadUntil(5000)] {
+        let (_,c)=recovery_pair(case,8);
+        assert_eq!(c.c[DOWN].recovery_extra_bytes,0);
+        assert_eq!(c.c[DOWN].recovery_counts[6],0);
+        assert!(c.ooo_behind_head>0);
+    }
+}
+
+// A longer stream supplies the actual admission budget. Do not assert
+// Mode1's obsolete exact timer sequence: the unified policy can repair
+// before RTO and may consume actual new SACK delivery at the RTO.
+#[test]
+fn recovery_repeated_head_loss_preserves_exact_stream() {
     for n in [3,5] {
-        let (b,c)=recovery_pair(Case::HeadLoss(n));
-        assert_eq!(c.c[DOWN].recovery_counts,[0,1,0,1,1,1,1]);
-        assert!(c.rx_head_ms.unwrap()+1000<b.rx_head_ms.unwrap());
-        assert!(c.head_tx[3]<b.head_tx[3]);
-        assert_eq!(c.rto_times,&b.rto_times[..b.rto_times.len()-1]);
+        let (b,c)=recovery_pair(Case::HeadLoss(n),128);
+        assert_eq!(c.head_drop,n);
+        assert!(c.ooo_behind_head>0 && c.head_tx.len()>n);
+        assert!(c.rx_head_ms.unwrap()<c.una_head_ms.unwrap());
+        // The loss count is fixed, while the exact timing is recorded.
+        assert_eq!(b.head_drop,c.head_drop);
     }
 }
 
 #[test]
-fn recovery_probe_fixed_time_loss_never_shifts_the_fallback() {
+fn recovery_fixed_time_loss_uses_extra_repair_and_keeps_fallback() {
+    let mut checked=0;
+    let mut generated=0;
+    let mut waves=0;
     for t in [2500,3000,5000] {
-        let (b,c)=recovery_pair(Case::HeadUntil(t));
-        assert_eq!(c.c[DOWN].recovery_counts,[0,1,0,1,1,1,1]);
-        if t==2500 {
-            assert!(c.rx_head_ms<b.rx_head_ms);
-        } else {
-            assert_eq!(c.rto_times,b.rto_times);
-            assert_eq!(c.rx_head_ms,b.rx_head_ms);
-            assert_eq!(&c.head_tx[4..],&b.head_tx[3..]);
-        }
+        let (_,c)=recovery_pair(Case::HeadUntil(t),128);
+        assert!(c.rx_head_ms.unwrap()>=t+ONEWAY.as_millis());
+        assert!(c.ooo_behind_head>0);
+        checked+=c.repair_fallback_checks;
+        generated+=c.c[DOWN].recovery_extra_bytes;
+        waves+=c.c[DOWN].recovery_counts[6];
     }
+    assert!(generated>0 && waves>=2,"the integrated policy must exercise repeated extra repair");
+    assert!(checked>0,"at least one isolated repair alarm must preserve the ordinary RTO");
 }
 
 #[test]
-fn recovery_probe_ignores_ack_only_and_cancels_on_progress() {
-    for case in [Case::Clear,Case::Reorder,Case::CoverAckLoss(5),Case::HeadLoss(2)] {
-        let (b,c)=recovery_pair(case);
+fn recovery_ignores_clean_and_covering_ack_only_loss() {
+    for case in [Case::Clear,Case::Reorder,Case::CoverAckLoss(5)] {
+        let (b,c)=recovery_pair(case,8);
+        assert_eq!(c.c[DOWN].recovery_extra_bytes,0);
         assert_eq!(c.c[DOWN].recovery_counts[6],0);
         assert_eq!(c.head_tx,b.head_tx);
         assert_eq!(c.rto_times,b.rto_times);
         assert_eq!(c.rx_head_ms,b.rx_head_ms);
         assert_eq!(c.una_head_ms,b.una_head_ms);
-        assert!(c.c[DOWN].recovery_probe.is_none());
     }
-}
-
-#[test]
-fn recovery_budget_repeated_intervals_preserves_exact_stream() {
-    let old=Lab::recovery(Case::HeadUntil(5000),8,false,true);
-    let new=Lab::recovery_budget(Case::HeadUntil(5000),8,false,true,8);
-    assert_eq!(old.received,new.received);
-    assert!(new.c[DOWN].recovery_counts[6]>=2, "{:?}",new.c[DOWN].recovery_counts);
-    assert!(new.rx_head_ms<=old.rx_head_ms);
-    assert_eq!(new.rto_times[0],old.rto_times[0]);
-    let clean=Lab::recovery_budget(Case::Clear,8,false,true,8);
-    assert_eq!(clean.c[DOWN].recovery_counts[6],0);
 }
