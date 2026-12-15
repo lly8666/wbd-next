@@ -1,0 +1,112 @@
+name: M0 H2951 elastic refill credit focused crossover
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2951-work-credit.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  linux-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      SOURCE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Exact source and core tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-platform --lib l4_owner_ethernet_route_tokens_and_mac
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_ingress_fair
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features fec2_product_record presentation_ack
+      - name: Build original native product
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          GITHUB_SHA="$SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >h2829-build.log 2>&1 || { tail -n 180 h2829-build.log; exit 2; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]==os.environ["SOURCE"]'
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h2951-bundle-${{ matrix.arch }}
+          path: bundle.tar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2951-buildlog-${{ matrix.arch }}
+          path: h2829-build.log
+          if-no-files-found: ignore
+  mixed-pair:
+    needs: linux-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {track: work-credit, path: l4, arch: aarch64, mode: fixed, direction: up, udp_direction: up, loss: '5', order: BAAB, udp_rate: 400, tcp_rate: 0}
+          - {track: work-credit, path: l4, arch: aarch64, mode: fixed, direction: down, udp_direction: down, loss: '5', order: ABBA, udp_rate: 400, tcp_rate: 0}
+          - {track: work-credit, path: l4, arch: x86_64, mode: fixed, direction: up, udp_direction: down, loss: '5', order: ABBA, udp_rate: 400, tcp_rate: 0}
+          - {track: work-credit, path: l4, arch: x86_64, mode: fixed, direction: down, udp_direction: down, loss: '5', order: BAAB, udp_rate: 400, tcp_rate: 0}
+          - {track: work-credit, path: l4, arch: x86_64, mode: normal, direction: up, udp_direction: up, loss: '5', order: ABBA, udp_rate: 400, tcp_rate: 0}
+          - {track: work-credit, path: l4, arch: x86_64, mode: game2-fec, direction: up, udp_direction: up, loss: '5', order: ABBA, udp_rate: 400, tcp_rate: 0}
+          - {track: work-credit, path: l4, arch: x86_64, mode: game4-fec, direction: up, udp_direction: up, loss: '5', order: ABBA, udp_rate: 400, tcp_rate: 0}
+          - {track: work-credit, path: l4, arch: aarch64, mode: game4-fec, direction: down, udp_direction: down, loss: '5', order: BAAB, udp_rate: 400, tcp_rate: 0}
+          - {track: work-credit, path: l4, arch: x86_64, mode: normal, direction: up, udp_direction: up, loss: '0', order: ABBA, udp_rate: 400, tcp_rate: -1}
+          - {track: work-credit, path: l4, arch: aarch64, mode: fixed, direction: down, udp_direction: down, loss: '0', order: ABBA, udp_rate: 40, tcp_rate: 20}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    env:
+      SOURCE_C: ${{ github.sha }}
+      SOURCE_B: '0bb12c42dcd77a0e70554cf1ba76cdf487407ad8'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: "h2951-bundle-${{ matrix.arch }}"
+          path: frozen-C
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: "h2949-bundle-${{ matrix.arch }}"
+          path: frozen-B
+          github-token: ${{ github.token }}
+          run-id: '49598909023'
+      - name: Frozen H2949 / candidate elastic refill credit
+        run: |
+          set -euo pipefail
+          mkdir -p product-C dual-tcp-out
+          tar -xf frozen-C/bundle.tar -C product-C
+          (cd product-C && sha256sum -c SHA256SUMS)
+          mkdir -p product-B
+          tar -xf frozen-B/bundle.tar -C product-B
+          (cd product-B && sha256sum -c SHA256SUMS)
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 -m py_compile tools/m0_h2951_elastic_refill.py
+          python3 -m py_compile tools/m0_udp_up_capacity.py tools/m0_dual_tcp_symmetric_matrix.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" SOURCE_C="$SOURCE_C" SOURCE_B="$SOURCE_B" H2855_TRACK="${{ matrix.track }}" H2855_PATH="${{ matrix.path }}" H2849_MODE="${{ matrix.mode }}" H2831_DIRECTION="${{ matrix.direction }}" H2831_LOSS="${{ matrix.loss }}" H2945_UDP_DIRECTION="${{ matrix.udp_direction }}" H2947_UDP_MBPS="${{ matrix.udp_rate }}" H2947_TCP_MBPS="${{ matrix.tcp_rate }}" RECOVERY_ORDER="${{ matrix.order }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" python3 -u tools/m0_h2951_elastic_refill.py
+      - if: always()
+        run: |
+          sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+          sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2951-mixed-${{ matrix.arch }}-${{ matrix.mode }}-tcp-${{ matrix.direction }}-udp-${{ matrix.udp_direction }}-${{ matrix.udp_rate }}-tcp-rate${{ matrix.tcp_rate }}", path: dual-tcp-out/}

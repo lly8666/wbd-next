@@ -112,6 +112,7 @@ pub(crate) mod mailbox{
     struct State<T>{
         ready:[VecDeque<Item<T>>;3],count:usize,live:bool,turn:ServiceTurn,
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,
+        elastic_refill_at:Option<usize>,elastic_refill_refused:u64,
     }
     pub(crate) struct Shared<T>{
         capacity:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
@@ -127,7 +128,14 @@ pub(crate) mod mailbox{
             // active class shares the same total existing slot budget.
             let reserve=(self.capacity/16).clamp(1,8);
             let missing=(0..3).filter(|&j|j!=i&&s.ready[j].is_empty()).count();
-            let limit=self.capacity.saturating_sub(reserve*missing).max(1);
+            let normal_limit=self.capacity.saturating_sub(reserve*missing).max(1);
+            // A real protected arrival had to displace a copied UDP packet.
+            // Let the existing shared queue drain by its admission margin
+            // before bulk UDP refills it. Only occupancy grants new credit.
+            // The sparse-flow replacement rule below still applies.
+            if s.elastic_refill_at.is_some_and(|low|s.count<=low){s.elastic_refill_at=None;}
+            let held=meta.class==WorkClass::Elastic&&s.elastic_refill_at.is_some();
+            let limit=if held{normal_limit.min(s.elastic_refill_at.unwrap())}else{normal_limit};
             let mut victim=None;
             if s.count>=limit{
                 // Only discard an unprocessed UDP source. Never evict
@@ -148,7 +156,14 @@ pub(crate) mod mailbox{
                         }
                     }
                 }
-                if victim.is_none(){s.refused[i]+=1;return Err(OfferError::Full)}
+                if victim.is_none(){
+                    if held&&s.count<normal_limit{s.elastic_refill_refused+=1;}
+                    s.refused[i]+=1;return Err(OfferError::Full)
+                }
+                if meta.class!=WorkClass::Elastic{
+                    let low=normal_limit.saturating_sub(reserve);
+                    s.elastic_refill_at=Some(s.elastic_refill_at.map_or(low,|old|old.min(low)));
+                }
                 s.count-=1;s.evicted+=1;
             }
             let empty=s.count==0;
@@ -180,7 +195,7 @@ pub(crate) mod mailbox{
     pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0})});
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,elastic_refill_at:None,elastic_refill_refused:0})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -239,8 +254,8 @@ pub(crate) mod mailbox{
     impl<T> Drop for WorkRx<T>{
         fn drop(&mut self){if let Self::Work(s)=self{
             let mut q=s.state.lock().unwrap();q.live=false;
-            eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
-                s.capacity,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
+            eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?} elastic_refill_refused={}",
+                s.capacity,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work(),q.elastic_refill_refused);
             for list in &mut q.ready{list.clear();}
             q.count=0;s.elastic_ready.store(false,Ordering::Relaxed);
         }}
@@ -287,6 +302,20 @@ pub(crate) mod mailbox{
             assert!(r.elastic_ready());
             assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,2));
             assert!(!r.elastic_ready());
+        }
+        #[test]
+        fn protected_eviction_earns_existing_batch_refill_headroom(){
+            let (t,r)=channel(128,meta);
+            let bulk=WorkMeta::packet(WorkClass::Elastic,1200,Some([1;13]));
+            let sparse=WorkMeta::packet(WorkClass::Elastic,1200,Some([2;13]));
+            for i in 0..112{t.offer(bulk,||(WorkClass::Elastic,i)).unwrap();}
+            for i in 0..9{t.try_send((WorkClass::Middle,i)).unwrap();}
+            assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,0));
+            assert_eq!(t.offer(bulk,||panic!("refill copied before drain")),Err(OfferError::Full));
+            // Same-count replacement for sparse traffic remains possible.
+            assert!(t.offer(sparse,||(WorkClass::Elastic,999)).is_ok());
+            for i in 1..8{assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,i));}
+            assert!(t.offer(bulk,||(WorkClass::Elastic,1000)).is_ok());
         }
         #[test]
         fn sparse_udp_can_replace_bulk_only_under_pressure(){

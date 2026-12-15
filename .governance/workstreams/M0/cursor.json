@@ -4,20 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2949,
-  "checkpoint_sha": "d0e7aaf9bf4342b9c9792866b5d719476d7a648f",
+  "sequence": 2951,
+  "checkpoint_sha": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2949 contention-only batched work-credit qualification, Windows isolation and paired comparison",
-  "why_now": "H2947 88 exact Linux periods, mixed zero511→13, but total delivery regressions and x86 pure TCP down −11.7%; seven Windows failures with off-target flows and large unscoped logs.",
+  "current_task": "H2951 targeted elastic refill credit comparison against qualified H2949",
+  "why_now": "H2949 47/47 actual scoped tests, 88 Linux exact and 7 Windows pairs, no major pure-flow regression; mixed Linux throughput/CPU cost remains and 2.54M UDP evictions after admission. Governance failed missing fenced impact block.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Audit H2949 exact source run: all modes/dual ISA, Linux 22 crossover jobs, Windows seven same-runner baseline/candidate pairs; compare total throughput, CPU/GiB, continuity and failure receipts. No promotion until evidence.",
+  "next_action": "Settle exact H2951 workflow qa-m0-h2951-work-credit.yml; frozen H2949 vs H2951 10 crossovers40 periods. Compare early refusal/eviction, throughput, CPU/GiB, TCP zero/gap and normal controls. If no clear improvement restore only mailbox to H2949; no automatic full-matrix rerun, then exact integration qualification selected version. Preserve H2949 all-mode evidence, no main/physical claim.",
   "unverified": true,
-  "last_tested_source": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
+  "last_tested_source": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
   "evidence_refs": [
-    "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json"
+    "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2951-ELASTIC-REFILL.md",
+    "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2949-CONTENTION-ONLY.md",
     "docs/evidence/M0/20261216-H2947-WORK-CREDIT-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2947-WORK-CREDIT.md",
@@ -36,5 +38,5 @@
     "docs/devlog/M0/20261215-M0-H2935-ACTIONS-GOVERNANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2947 40/47 jobs inferred from 4 builds+14 continuity+22 exact pairs; 7 Windows failed. H2949 source changes limited to common quantum and contention-only extra source service. Windows fixture isolate route, port-limited probe and same-runner pairs. H2931 last selected."
+  "partial_summary": "H2949 scoped functional and paired performance pass, Linux mixed zero620→4, total-5.3%, CPU/GiB+11.7%, Windows pressure zero25→0 total+1.86%. H2951 one occupancy refill optimization, not tested. Governance original failure retained."
 }
