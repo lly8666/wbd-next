@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2923 scoped functional PASS. H2925 four same-binary Windows crossover jobs 16 exact periods: Fixed GE20 OFF/9 RTO62→9 zero26→1 longest9.510→1.522s, both throughput gains; Normal GE0 near parity/slight gain. Normal GE5 two incomplete fixture gates, H2927 retries only those. Default OFF pending qualification.",
+  "summary": "H2927 closes 24 Windows exact paired TCP300 periods on frozen H2923 products. H2929 selects integrated Middle BBR1 recovery by default on branch, retires runtime numbered/head-only selectors; exact-source default qualification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,7 +20,7 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "WBD_M0_MIDDLE_RECOVERY_PROBE": "0/unset: original TCP (qualification control/current default); 9: single integrated Middle BBR1 policy (progress-aware RTO, urgent regional and sparse actual Loss repair, window-pressure owner cadence, recovery ProbeBW, incremental <=10%). Historical 1–8 retired at H2917; use exact historical binaries for reproduction."
+    "middle-recovery": "Integrated progress-aware RTO, urgent regional and sparse actual Loss repair, window-pressure owner cadence and BBR recovery ProbeBW, incremental <=10% of actual first-admitted DATA. Shared Middle BBR1 parity default, no product recovery selector. Historical OFF/1–9/head-only via frozen binaries; generic ConnConfig controls for deterministic tests remain."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -100,7 +100,9 @@
     "docs/evidence/M0/20261215-H2923-OWNER-RESULT.json",
     "docs/devlog/M0/20261215-M0-H2925-WINDOWS-RECOVERY.md",
     "docs/evidence/M0/20261215-H2925-WINDOWS-RECOVERY-RESULT.json",
-    "docs/devlog/M0/20261215-M0-H2927-WINDOWS-NORMAL-RETRY.md"
+    "docs/devlog/M0/20261215-M0-H2927-WINDOWS-NORMAL-RETRY.md",
+    "docs/evidence/M0/20261215-H2927-WINDOWS-NORMAL-RESULT.json",
+    "docs/devlog/M0/20261215-M0-H2929-DEFAULT-RECOVERY.md"
   ],
   "verification": [
     {

@@ -708,7 +708,9 @@ try:
  # per *actual* source port, before tuple/AEAD. No unfiltered RX fallback,
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
- if os.environ.get("WBD_H2921_RECOVERY")=="1":
+ if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
+  server_rx_diag+=" WBD_M0_ACK_PROBE=2"
+ elif os.environ.get("WBD_H2921_RECOVERY")=="1":
   server_rx_diag+=" WBD_M0_MIDDLE_RECOVERY_PROBE=9 WBD_M0_MIDDLE_HEAD_REPAIR=0 WBD_M0_ACK_PROBE=2"
  if udp_down_offer==50:server_rx_diag+=" WBD_SHARED_TUN_ROUTE_DIAG=1"
  game_copy_env=""
@@ -981,7 +983,11 @@ try:
  # Original signed Windows Go passes one cold diagnostic bit to Rust only
  # for this P2 scene; ordinary users never incur socket-byte telemetry.
  client_env=os.environ.copy()
- if os.environ.get("WBD_H2921_RECOVERY")=="1":
+ if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
+  assert not any(k in client_env for k in ("WBD_M0_MIDDLE_RECOVERY_PROBE","WBD_M0_MIDDLE_HEAD_REPAIR","WBD_M0_LINUX_PARITY","WBD_M0_MIDDLE_CC"))
+  client_env["WBD_M0_ACK_PROBE"]="2"
+  report["recovery_selector"]="unset"
+ elif os.environ.get("WBD_H2921_RECOVERY")=="1":
   client_env.update(WBD_M0_MIDDLE_RECOVERY_PROBE="9",WBD_M0_MIDDLE_HEAD_REPAIR="0",WBD_M0_ACK_PROBE="2")
  if p029b_b4:
   client_env["WBD_PLAN029B_B4_GUEST_READY_PATH"]=str(gui_root/"data/plan029b-b4-guest-ready.flag")

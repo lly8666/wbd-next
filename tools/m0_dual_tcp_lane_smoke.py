@@ -85,11 +85,16 @@ def mode_smoke(mode):
             *mode_flags,"--outer-mtu",str(outer)]
     # Ordinary invocations qualify product defaults; H2921 qualifies the single opt-in policy.
     shared=["WBD_M0_ACK_PROBE=2","WBD_M0_RX_PACKET_STATS=1"]
-    recovery=os.environ.get("WBD_H2921_RECOVERY")=="1"
-    if recovery:shared+=["WBD_M0_MIDDLE_RECOVERY_PROBE=9","WBD_M0_MIDDLE_HEAD_REPAIR=0"]
+    default_recovery=os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1"
+    recovery=default_recovery or os.environ.get("WBD_H2921_RECOVERY")=="1"
+    if default_recovery:
+        assert not any(k in os.environ for k in ("WBD_M0_MIDDLE_RECOVERY_PROBE","WBD_M0_MIDDLE_HEAD_REPAIR","WBD_M0_LINUX_PARITY","WBD_M0_MIDDLE_CC"))
+        row_default_recovery="unset"
+    elif recovery:shared+=["WBD_M0_MIDDLE_RECOVERY_PROBE=9","WBD_M0_MIDDLE_HEAD_REPAIR=0"]
     target="198.18.77.2";port=5300
     udp_path=pathlib.Path("tools/m0_dual_tcp_lane_udp.py").resolve()
     row={"mode":mode,"profile":"off" if game_off else 6 if game or mode=="fec-fixed" else "auto" if mode=="fec-auto" else "off","source":os.environ["WBD_PRODUCT_SOURCE"],"harness_source":os.environ["GITHUB_SHA"],"loss_pct_each_direction":LOSS,"loss_waveform":"constant","candidate_fault":fault,"rotation_interval_s":5,"application_offer_mbps":50,"outer_mtu":outer,"expected_business_mtu":expected_mtu,"source_seconds":60,"status":"INCOMPLETE"}
+    if default_recovery:row["recovery_selector"]=row_default_recovery
     try:
         server=spawn(S,d/"server.log","env",*shared,"LD_LIBRARY_PATH="+str(ROOT),ROOT/"wbd-v4-server",
             "--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",O/"users.json",
@@ -221,6 +226,11 @@ def mode_smoke(mode):
             if recovery:
                 samples={m[1]:list(map(int,m.groups()[1:])) for m in re.finditer(r"WBD_M0_RECOVERY_PROGRESS leg="+role+r"-middle id=(\d+) first=(\d+) extra=(\d+) deferred=(\d+) converted=(\d+)",log)}
                 assert samples and all(extra*10<=first for first,extra,_,_ in samples.values()),(role,samples)
+                if default_recovery:
+                    assert sum(v[0] for v in samples.values())>0,(role,samples)
+                    terminal=set(re.findall(r"WBD_M0_TCP_FLOW_(?:FINAL|STOP) wall_ns=\d+ id=(\d+) leg="+role+r"-middle",log))
+                    assert set(samples)<=terminal,(role,samples,terminal)
+                    assert "WBD_M0_HEAD_REPAIR " not in log,role
                 row.setdefault("recovery_readback",{})[role]=samples
             assert any("WBD_M0_ACK2 " in x and "leg="+role+"-middle " in x and "enabled=true" in x for x in log.splitlines()),role
             assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true" in x for x in log.splitlines()),role

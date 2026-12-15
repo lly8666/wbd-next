@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "result": "PASS",
+  "fixture_sha": "bdf8e2d0b78495efddc06587802bed52635a6d32",
+  "product_sha": "a25c5740028085f39902d444fcafe927d251ca20",
+  "run_id": 49481105133,
+  "jobs": [
+    152324542901,
+    152324543315
+  ],
+  "scope": "2/2 jobs PASS 8 exact periods; local ZIP CRC/SHA256, summary=result, identity exact same Windows and Linux manifest, crossed bytes/hash/EOF/errors and inactive direction, Stop/route cleanup, actual one W1Q worker, routed L4 positive completed/pending0, raw progress all samples per-flow <=10%, actual OFF/9 presence and terminal coverage, raw last counters match summary, Windows monitor skipped0. Both CPUs AMD EPYC 7763.",
+  "columns": [
+    "recovery",
+    "steady_mbps",
+    "max_steady_gap_s",
+    "zero_receive_seconds",
+    "rto_both_roles_last",
+    "combined_cpu_s_per_gib",
+    "netem_bytes_per_app_byte",
+    "first",
+    "extra",
+    "received_bytes",
+    "windows_sha_mib_s_median",
+    "eth0_drop_pct",
+    "l4router0_drop_pct"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16853276476,
+      "zip_sha256": "ef3e2a424a1c3ef2f11bfc3104a6a53c3052be9de6ff85f524fd1631b9391dfe",
+      "direction": "up",
+      "order": "ABBA",
+      "periods": [
+        [
+          0,
+          119.25415185964913,
+          2.608588347999998,
+          14,
+          33,
+          86.58536711539593,
+          1.2081349104718202,
+          0,
+          0,
+          4459331584,
+          1502.0524718900413,
+          5.07186188220444,
+          5.008858238482885
+        ],
+        [
+          9,
+          120.9339811368421,
+          1.548362791000045,
+          1,
+          2,
+          88.56342923829615,
+          1.209432930707136,
+          4380229635,
+          1738100,
+          4380229632,
+          1505.0348699731346,
+          5.028223505804971,
+          4.988463329665152
+        ],
+        [
+          9,
+          140.74722930526318,
+          1.2662077040000668,
+          0,
+          4,
+          84.047489766008,
+          1.20667373669565,
+          5187043331,
+          1756818,
+          5187043328,
+          1505.6622328196424,
+          5.006149186515292,
+          4.989873427061006
+        ],
+        [
+          0,
+          121.5038538385965,
+          2.461665459000187,
+          11,
+          27,
+          85.83971386096351,
+          1.2073782234403576,
+          0,
+          0,
+          4452450304,
+          1487.9384170561932,
+          4.9957618351054265,
+          4.946934924301625
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16853016621,
+      "zip_sha256": "779c1a205e96ef8a68c934cd37fd69783297fd0e5000ce27071424395d13029b",
+      "direction": "down",
+      "order": "BAAB",
+      "periods": [
+        [
+          9,
+          116.91671755789474,
+          1.3599999999999568,
+          1,
+          9,
+          97.99934913852097,
+          1.2202170827143344,
+          4309581827,
+          1533539,
+          4309581824,
+          1482.6317828260721,
+          5.048343008691798,
+          5.019645584313699
+        ],
+        [
+          0,
+          42.44708870175438,
+          10.859000000000037,
+          16,
+          16,
+          109.60096155429324,
+          1.2236132519308154,
+          0,
+          0,
+          1592131584,
+          1503.245527060114,
+          4.946628788268474,
+          4.927601624348825
+        ],
+        [
+          0,
+          108.1077676631579,
+          4.0629999999998745,
+          7,
+          20,
+          101.66107282227661,
+          1.221342267825479,
+          0,
+          0,
+          3963355136,
+          1506.297779665933,
+          5.032492928884355,
+          4.943177694366514
+        ],
+        [
+          9,
+          125.84638947368421,
+          1.5,
+          2,
+          4,
+          95.15567277527786,
+          1.218998225692664,
+          4616814595,
+          1520169,
+          4616814592,
+          1503.4513766141524,
+          4.976483285145164,
+          4.997628449990276
+        ]
+      ]
+    }
+  ],
+  "totals": {
+    "normal_rto": [
+      96,
+      19
+    ],
+    "normal_zero": [
+      48,
+      4
+    ],
+    "normal_worst": [
+      10.859,
+      1.548362791
+    ],
+    "candidate_first": 18493669388,
+    "candidate_extra": 6548626,
+    "windows_weak_all_rto": [
+      158,
+      28
+    ],
+    "windows_weak_all_zero": [
+      74,
+      5
+    ],
+    "windows_all24_candidate_first": 85865988132,
+    "windows_all24_candidate_extra": 11579691
+  },
+  "limitations": [
+    "24 qualified Windows periods combine H2925 16 exact with H2927 8 exact, same frozen binary; earlier H2925 two incomplete periods retained, not counted. Small crossover sample, no physical or statistical equivalence claim. RTO based on captured last observations, netem metric not physical wire. Auto excluded."
+  ]
+}
