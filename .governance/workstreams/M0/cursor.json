@@ -4,26 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2920,
-  "checkpoint_sha": "1bb3a44399c7fb14b4cb8b22ed579108421fb5fc",
+  "sequence": 2922,
+  "checkpoint_sha": "187dbe3fe0998e5d1a0c955ef7bced9cacc0f040",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Converged recovery deterministic fixture migration and exact qualification retry",
-  "why_now": "H2917 run49326961086 failed both ISA core compilation E0609 in conn_seeded_controls.rs:525–526 referring to retired config fields; no release build or 56 business periods. H2919 migrates seeded controls to actual integrated policy at construction, verifies actual budget, repeated loss and RTO fallback without changing product.",
+  "current_task": "Converged recovery same-source Windows W1Q and Linux L4 owner qualification",
+  "why_now": "H2919 16/16 jobs success; both core411 tests incl migrated controls, 56 exact TCP300 periods audited. Fixed OFF/current9 RTO82→17, zero34→0, max gap18.028→1.085s, mixed throughput. Frozen9/current9 six pairs within ±2.5%, Normal up x86+24.9% ARM−16.4%, not statistical equivalence. H2921 enables single selected recovery on both endpoints in exact-source native functional qualification; no product change.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2919 exact source 1bb3a44399c7fb14b4cb8b22ed579108421fb5fc run49438775338. Both native core/build gates must pass; specifically inspect migrated deterministic tests (small actual admission budget, repeated head loss, fixed-time loss exercises >=2 extra waves and isolated fallback preservation, clean/covering ACK controls). If failure inspect actual logs, do not weaken test or restore old runtime policy. Unchanged 14-job 56-period matrix frozen H2915 Mode9 vs converged9 both ISA/directions Normal GE5 and Fixed GE20, current OFF/9 Fixed GE20 and GE0 jitter. Audit manifests/source/bytes/hash/EOF/Stop, raw budget/pressure/sparse, goodput/tail/CPU/wire/RTO. H2917 failure retained; H2915 last successful performance evidence. No duplicate dispatch, Auto testing, default/main/physical promotion; Windows and all-mode qualification still open.",
+  "next_action": "Settle H2921 exact source 187dbe3fe0998e5d1a0c955ef7bced9cacc0f040 run49445099412. Both native Linux builds/core, Windows build/core and NPF adapter compile/Stop, 12 Linux and 6 Windows functional jobs Normal Fixed Game2/4 off/fixed6 (no Auto). Audit original exact manifests and bytes/UDP/EOF/Stop, actual recovery per-role Middle receipts and budget, W1Q one owner and routed L4. Preserve any failures; no duplicate dispatch. Then Windows weak-network performance same-runner OFF/9 comparison, including actual sender-side activation, CPU/throughput/tails/wire; no default/main/physical promotion before qualification. H2919 audited evidence recorded, H2917 compile failure retained.",
   "unverified": true,
-  "last_tested_source": "263939a8c18f3888ca81467753f4ba8cd3ede968",
+  "last_tested_source": "1bb3a44399c7fb14b4cb8b22ed579108421fb5fc",
   "evidence_refs": [
+    "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json",
     "docs/evidence/M0/20261215-H2917-BUILD-FAILURE.json"
   ],
   "context_refs": [
     "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2917-CONVERGED-RECOVERY.md",
     "docs/devlog/M0/20261215-M0-H2919-CONVERGED-FIXTURE.md",
-    "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
+    "docs/devlog/M0/20261215-M0-H2921-CONVERGED-OWNER.md",
     "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2917 both native core compile failed with two stale test config fields, E0609, no business data; explicit failure receipt. H2919 test-only migration constructs selected policy before handshake, keeps exact stream/native receipts, checks small 8-segment actual budget, 128-segment repeated head and fixed-time loss with actual extra waves and isolated unchanged fallback, clean and ACK-only controls. Production source identical H2917. H2915 last successful performance evidence 56 periods; direct Normal GE5 OFF/9 goodput +39.6–72.2%, RTO184→23 zero108→2 worst13.469→1.783, GE0 near parity. H2919 no PASS yet. No default/main/physical promotion."
+  "partial_summary": "H2919 16/16 PASS 56 exact audited; both core411 tests, four migrated deterministic controls pass. Fixed OFF/9 x86 up222.308→227.235 down254.004→270.629 ARM up223.960→221.618 down262.980→242.231; RTO82→17 zero34→0 max18.028→1.085. Frozen9/current9 six pairs ±2.5%, Normal up x86+24.9% ARM−16.4%, RTO31→30 zero4→6. GE0 two pairs −0.47%, RTO/zero unchanged0. Candidate extra29979101/first242581849759=0.012358%, generated not wire. H2921 no product change: actual single selected recovery enabled both endpoints, 12 Linux+6 Windows functional modes excluding Auto, exact source build and owner/Stop/receipt gates. New-source result not yet observed. No default/main/physical promotion."
 }
