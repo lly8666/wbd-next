@@ -4,26 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2924,
-  "checkpoint_sha": "a25c5740028085f39902d444fcafe927d251ca20",
+  "sequence": 2926,
+  "checkpoint_sha": "18fba149934e81ba1ce8efcfbb437fc5fbd515c6",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Converged recovery terminal owner receipts and cross-platform qualification retry",
-  "why_now": "H2921 four native build/adapter jobs PASS, all12 Linux functional jobs failed before launch due missing os import. Five Windows TCP/UDP/Stop reports PASS but four missing client short-flow sampling, Game4 W1Q startup marker interleaved; Game4-fec cancelled WSL import. H2923 fixes workflow, adds client terminal snapshots equivalent to server and single-write Game startup marker.",
+  "current_task": "Frozen Windows direct recovery crossover after W1Q/L4 functional closure",
+  "why_now": "H2923 22/22 PASS, independent audit of 18 original ZIPs: 12 Linux and 6 Windows functional jobs all exact source, business/UDP/EOF/Stop and positive both-role terminal recovery receipts, monitor skipped0. Linux 4.324GB and7200/7200 UDP, no Auto. H2925 same frozen qualified Windows/Linux binaries, six OFF/9 same-runner ABBA/BAAB TCP300 crossovers.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2923 exact source a25c5740028085f39902d444fcafe927d251ca20 run49473011732. Both Linux native builds/core, Windows build/core/NPF compile and Stop, 12 Linux +6 Windows actual functional jobs Normal Fixed Game2/4 off/fixed6, no Auto. Check original ZIP manifests, actual business/hash/EOF/UDP/Stop, W1Q single owner/routed L4, client terminal probe, Windows monitor skipped=0, positive both roles first DATA, raw budget. Preserve H2921 failures, no duplicate dispatch. If PASS plan Windows same-runner weak-network OFF/9 performance incl actual sender receipts; no default/main/physical promotion yet.",
+  "next_action": "Settle H2925 fixture source 18fba149934e81ba1ce8efcfbb437fc5fbd515c6 run49476673424, product source a25c5740028085f39902d444fcafe927d251ca20 frozen H2923 run49473011732. Six four-period jobs Normal GE5 up/down, Fixed GE20 up/down, Normal GE0 forward jitter up/down. Verify fixture composition and actual native product identities, both roles OFF/9 readback, sender first admission, budget, terminal samples, monitor skipped0, crossed app bytes/hash/EOF/Stop and route cleanup, CPU inventory/calibration and paired goodput/tails/RTO/CPU/wire. Preserve failed/partial evidence; no repeat of H2923 functional suite absent product change, no Auto/main/default/physical promotion until qualification. If H2925 PASS select default promotion candidate with negative evidence retained, then exact-source default readback.",
   "unverified": true,
-  "last_tested_source": "187dbe3fe0998e5d1a0c955ef7bced9cacc0f040",
+  "last_tested_source": "a25c5740028085f39902d444fcafe927d251ca20",
   "evidence_refs": [
-    "docs/evidence/M0/20261215-H2921-OWNER-PARTIAL.json",
+    "docs/evidence/M0/20261215-H2923-OWNER-RESULT.json",
     "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json"
   ],
   "context_refs": [
     "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json",
-    "docs/devlog/M0/20261215-M0-H2921-CONVERGED-OWNER.md",
+    "docs/evidence/M0/20261215-H2921-OWNER-PARTIAL.json",
     "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md",
-    "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md"
+    "docs/devlog/M0/20261215-M0-H2925-WINDOWS-RECOVERY.md",
+    "docs/devlog/M0/20261214-M0-H2867-TAIL-AUDIT-AND-CLOSURE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2921 builds4 PASS; Linux12 missing os import before business; Windows5 business PASS but four client sample absent (short65B request,71B response, periodic flow count0, monitor skipped0), Game4 client first65/server71 but owner startup marker interleaved; Game4-fec cancelled. H2923 fixes fixture, adds shared ClientOwner terminal probe under existing opt-in and port filter, Windows output through existing monitor after exit; single write Game owner marker. No new timer/queue/thread or recovery algorithm change. H2919 last successful long performance evidence, H2923 not yet qualified. No default/main/physical promotion."
+  "partial_summary": "H2923 22/22 PASS: original18 ZIP CRC, 12 Linux 60s exact business4324458496 bytes, UDP7200/7200, 6 Windows actual TCP/UDP/EOF/owned Stop, W1Q one owner and routed L4; both roles terminal positive recovery receipts and budget, Windows monitor skipped0. Auto excluded. H2925 fixture-only, same H2923 frozen products all arms, 24 TCP300 periods OFF/9 Normal GE5 Fixed GE20 both directions, GE0 forward jitter both directions, no SKU selection or old owner, exact sender receipt and actual netem. New fixture not yet verified. Default OFF, no main/physical promotion."
 }
