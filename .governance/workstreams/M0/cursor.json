@@ -4,27 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2922,
-  "checkpoint_sha": "187dbe3fe0998e5d1a0c955ef7bced9cacc0f040",
+  "sequence": 2924,
+  "checkpoint_sha": "a25c5740028085f39902d444fcafe927d251ca20",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Converged recovery same-source Windows W1Q and Linux L4 owner qualification",
-  "why_now": "H2919 16/16 jobs success; both core411 tests incl migrated controls, 56 exact TCP300 periods audited. Fixed OFF/current9 RTO82→17, zero34→0, max gap18.028→1.085s, mixed throughput. Frozen9/current9 six pairs within ±2.5%, Normal up x86+24.9% ARM−16.4%, not statistical equivalence. H2921 enables single selected recovery on both endpoints in exact-source native functional qualification; no product change.",
+  "current_task": "Converged recovery terminal owner receipts and cross-platform qualification retry",
+  "why_now": "H2921 four native build/adapter jobs PASS, all12 Linux functional jobs failed before launch due missing os import. Five Windows TCP/UDP/Stop reports PASS but four missing client short-flow sampling, Game4 W1Q startup marker interleaved; Game4-fec cancelled WSL import. H2923 fixes workflow, adds client terminal snapshots equivalent to server and single-write Game startup marker.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2921 exact source 187dbe3fe0998e5d1a0c955ef7bced9cacc0f040 run49445099412. Both native Linux builds/core, Windows build/core and NPF adapter compile/Stop, 12 Linux and 6 Windows functional jobs Normal Fixed Game2/4 off/fixed6 (no Auto). Audit original exact manifests and bytes/UDP/EOF/Stop, actual recovery per-role Middle receipts and budget, W1Q one owner and routed L4. Preserve any failures; no duplicate dispatch. Then Windows weak-network performance same-runner OFF/9 comparison, including actual sender-side activation, CPU/throughput/tails/wire; no default/main/physical promotion before qualification. H2919 audited evidence recorded, H2917 compile failure retained.",
+  "next_action": "Settle H2923 exact source a25c5740028085f39902d444fcafe927d251ca20 run49473011732. Both Linux native builds/core, Windows build/core/NPF compile and Stop, 12 Linux +6 Windows actual functional jobs Normal Fixed Game2/4 off/fixed6, no Auto. Check original ZIP manifests, actual business/hash/EOF/UDP/Stop, W1Q single owner/routed L4, client terminal probe, Windows monitor skipped=0, positive both roles first DATA, raw budget. Preserve H2921 failures, no duplicate dispatch. If PASS plan Windows same-runner weak-network OFF/9 performance incl actual sender receipts; no default/main/physical promotion yet.",
   "unverified": true,
-  "last_tested_source": "1bb3a44399c7fb14b4cb8b22ed579108421fb5fc",
+  "last_tested_source": "187dbe3fe0998e5d1a0c955ef7bced9cacc0f040",
   "evidence_refs": [
-    "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json",
-    "docs/evidence/M0/20261215-H2917-BUILD-FAILURE.json"
+    "docs/evidence/M0/20261215-H2921-OWNER-PARTIAL.json",
+    "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json"
   ],
   "context_refs": [
     "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json",
-    "docs/devlog/M0/20261214-M0-H2917-CONVERGED-RECOVERY.md",
-    "docs/devlog/M0/20261215-M0-H2919-CONVERGED-FIXTURE.md",
     "docs/devlog/M0/20261215-M0-H2921-CONVERGED-OWNER.md",
+    "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md",
     "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2919 16/16 PASS 56 exact audited; both core411 tests, four migrated deterministic controls pass. Fixed OFF/9 x86 up222.308→227.235 down254.004→270.629 ARM up223.960→221.618 down262.980→242.231; RTO82→17 zero34→0 max18.028→1.085. Frozen9/current9 six pairs ±2.5%, Normal up x86+24.9% ARM−16.4%, RTO31→30 zero4→6. GE0 two pairs −0.47%, RTO/zero unchanged0. Candidate extra29979101/first242581849759=0.012358%, generated not wire. H2921 no product change: actual single selected recovery enabled both endpoints, 12 Linux+6 Windows functional modes excluding Auto, exact source build and owner/Stop/receipt gates. New-source result not yet observed. No default/main/physical promotion."
+  "partial_summary": "H2921 builds4 PASS; Linux12 missing os import before business; Windows5 business PASS but four client sample absent (short65B request,71B response, periodic flow count0, monitor skipped0), Game4 client first65/server71 but owner startup marker interleaved; Game4-fec cancelled. H2923 fixes fixture, adds shared ClientOwner terminal probe under existing opt-in and port filter, Windows output through existing monitor after exit; single write Game owner marker. No new timer/queue/thread or recovery algorithm change. H2919 last successful long performance evidence, H2923 not yet qualified. No default/main/physical promotion."
 }
