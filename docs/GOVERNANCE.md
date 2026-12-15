@@ -158,7 +158,7 @@ Governance push覆盖 main、work/**、experiment/**。三类分支都执行 Fea
 - `validate`：当前仓库结构、边界、热上下文、请求/证据字段检查。
 - `audit --role M0`：只读刷新 GitHub，核 main 权限、精确分支、checkpoint 逐提交差异与待确认请求。
 - `receipt --result PASS|FAIL ...`：Actions 输出具体 run 身份和文件清单，不能自行证明该 run 结论。
-- `python -m unittest discover -s tests -v`：中断、反例和身份契约演练，仅在 Actions 运行。
+- 治理工具演练：按 `governance-maintenance.yml` 的明确 unittest 模块清单运行；产品专项测试仍归各自 SOURCE/fixture，不以全目录发现代替治理演练。
 
 GitHub API 不可读、权限不足、结果分页超限都明确报出，不回退到猜测旧缓存。
 
@@ -186,4 +186,8 @@ M0 集中处理共享接口、依赖和真实路径集成。普通模块内测�
 
 普通 push 的 Governance 每次仍核角色/来源、权限范围、请求身份、仓库结构、证据引用；连续性交接另报。其 receipt scope 为 `governance_identity_and_structure`，drills/model 明确 NOT_RUN，不冒充全工具测试或产品资格。worker 的历史 scope 检查器兼容与中央精确 SOURCE 审计仍按第 10 节处理，不静默绕过失败。
 
-完整工具回归、工作流语法和模型计算由 `governance-maintenance.yml` 在 tools/tests/workflow/policy/必跑清单/检查点或共同规则变化时运行。仅 project、registry、cursor、请求或证据数据变化不重复启动完整自测，但普通 Governance 的数据验证仍执行。显式手动 `governance-selftest` 保持完整 drills/model，缺失或失败不能生成 PASS。遇规则改动必须验 maintenance 的同源结论，不能只拿轻检查绿灯合入；无关功能/性能测试不为治理文字重跑。
+**2026-12-15 用户授权的 Actions 减重修订。** 普通 push 只做功能目录、变更声明及现有结构/身份/Scope 检查；main/work 的结构验证由身份 job 执行一次，实验分支在 Feature catalog job 执行。普通 H、日志、证据推送不执行历史产品测试、全仓 YAML/Python 扫描或 pip 安装。保持同 SOURCE 的证据引用硬门；较旧 SOURCE 的真实证据放 context_refs，不混进 evidence_refs。
+
+`governance-maintenance.yml` 只监听明确的治理/功能目录/Scope/公共交付检查器、其测试及规则入口（实际 paths 为准），不再监听整个 tools/**、tests/**、workflows/**、普通决策/START_HERE/日志/游标。规则变更执行全仓语法、明确的治理工具测试模块、结构与模型计算；手动 governance-selftest 的 drills 使用同一治理模块范围。历史产品语义断言和 R0 冻结账本（`tools/r0_qualification_audit.py`）不是当前治理自测；按专项精确 SOURCE/明确任务调用，历史 R0 及产品功能入口保持，不删除旧证据、不改写旧FAIL。规则变更必须验同源 maintenance，不以轻检查代替。
+
+实验长测/矩阵只在本次明确的 workflow 路径或既有显式调用入口触发；不能用整个 Rust/fixture 目录监听加大量 commit-message 否定条件让无关提交产生空跑。已冻结的历史实验保留源码/原run、手动或 reusable 入口；仍需 tag 的旧入口只监听自己的 workflow 文件，不监听一般产品提交。没有明确新测试意图不修改历史 workflow 来触发它。首次治理调整不重跑产品大矩阵。基础 native-regression 和正式交付相关路径验证保留。基础设施失败（runner/WSL/下载等，尚未运行产品）保留失败原记录，优先原 run failed-jobs-only 重试一次，不重编已成功产物；重试仍失败先定位，不无限刷runner。

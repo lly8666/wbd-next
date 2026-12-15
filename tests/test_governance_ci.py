@@ -84,8 +84,26 @@ class GovernanceCiTests(unittest.TestCase):
             self.assertTrue(any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns), path)
         for path in (".governance/project.json", ".governance/registry.json",
                      ".governance/workstreams/M0/cursor.json", ".governance/workstreams/M2/requests/r.json",
-                     "docs/evidence/M0/new.json", "docs/devlog/M0/new.md"):
+                     "docs/evidence/M0/new.json", "docs/devlog/M0/new.md",
+                     "tools/m0_h2931_default_tcp300.py", "tests/test_m0_product_timing.py",
+                     ".github/workflows/qa-m0-h2931-retire-head-repair.yml",
+                     "docs/decisions/M0-new-performance-case.md", "START_HERE.md"):
             self.assertFalse(any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns), path)
         scripts = "\n".join(step.get("run", "") for step in workflow["jobs"]["regression"]["steps"])
-        for required in ("unittest discover", "tools/check_workflows.py", "tools/cost_model.py", "tools/design_models.py"):
+        for required in ("tests.test_governance", "tests.test_worker_scope_ci",
+                         "tests.test_feature_catalog", "tools/check_workflows.py",
+                         "tools/cost_model.py", "tools/design_models.py"):
             self.assertIn(required, scripts)
+
+    def test_regular_push_does_not_execute_full_tool_or_historical_product_suite(self):
+        workflow = yaml.load((ROOT / ".github/workflows/governance.yml").read_text(), Loader=yaml.BaseLoader)
+        scripts = "\n".join(step.get("run", "") for step in workflow["jobs"]["feature-catalog"]["steps"])
+        self.assertIn("tools/feature_catalog.py check", scripts)
+        self.assertIn("tools/governance.py validate", scripts)
+        self.assertNotIn("unittest", scripts)
+        self.assertNotIn("tools/check_workflows.py", scripts)
+        self.assertNotIn("pip install", scripts)
+        maintenance = yaml.load((ROOT / ".github/workflows/governance-maintenance.yml").read_text(), Loader=yaml.BaseLoader)
+        scripts = "\n".join(step.get("run", "") for step in maintenance["jobs"]["regression"]["steps"])
+        self.assertNotIn("unittest discover -s tests", scripts)
+        self.assertNotIn("r0_qualification_audit.py", scripts)
