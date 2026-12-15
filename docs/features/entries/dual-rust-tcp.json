@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2946 mixed 24 exact periods confirm Fixed starvation persists with aggressive recovery. H2947 shared work-credit admission/source service candidate across Linux L4 and Windows W1Q, all seven mode families including Auto. Qualification pending; H2931 remains last verified selected runtime.",
+  "summary": "H2947 88 exact Linux periods: mixed zero seconds 511→13, max gap59.8→2.6s; total throughput tradeoffs, x86 pure TCP download -11.7%, seven Windows failures contaminated by background traffic. H2949 contention-only batched candidate and isolated Windows same-runner pair, pending. H2931 last selected verified runtime.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -21,7 +21,7 @@
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
     "middle-recovery": "Integrated Middle BBR1 parity default, restored exact H2931 source; no runtime selector. Actual historical early/pressure nominal 256-MSS u16 saturation preserved as measured baseline (region selector genuine256). H2940 aggressive 8/64, RTT/8 and RTT/16, 15/31 candidate tested but not selected; frozen H2940 available. Original 10% extra budget, 8 waves, normal RTO fallback.",
-    "work-credit": "H2947 candidate: shared bounded admission before FEC/AEAD, per-class FIFO and work-conserving source turns. No fixed UDP rate cap. Windows pressure scan uses actual available source credit. Qualification pending."
+    "work-credit": "H2949 candidate: retain shared bounded admission and class FIFO; 24 work-unit quantum, actual elastic-ready hint gates extra Linux source service. Windows uses same quantum. No rate cap. Qualification pending."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -117,7 +117,9 @@
     "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json",
     "docs/devlog/M0/20261215-M0-H2943-SELECTED-BASELINE-QUALIFICATION.md",
     "docs/devlog/M0/20261216-M0-H2947-WORK-CREDIT.md",
-    "docs/evidence/M0/20261215-H2946-MIXED-RECOVERY-RESULT.json"
+    "docs/evidence/M0/20261215-H2946-MIXED-RECOVERY-RESULT.json",
+    "docs/evidence/M0/20261216-H2947-WORK-CREDIT-RESULT.json",
+    "docs/devlog/M0/20261216-M0-H2949-CONTENTION-ONLY.md"
   ],
   "verification": [
     {

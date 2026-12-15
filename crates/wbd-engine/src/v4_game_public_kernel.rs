@@ -479,6 +479,7 @@ impl GameKernelOwner{
                     publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
                     let mut extra_accepted=0u64;
                     let mut generated_this_turn=0;
+                    let mut elastic_turn=shared_ingress.as_ref().is_some_and(|r|r.elastic_ready());
                     macro_rules! stage_generated{()=>{{
                         let frame=tcp_out.pop_front().expect("selected TCP source");
                         source_turn.charge(WorkMeta::packet(WorkClass::Middle,frame.len(),None));
@@ -499,7 +500,7 @@ impl GameKernelOwner{
                         }
                     }}}
                     for turn in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
-                        if generated_this_turn<GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN&&!tcp_out.is_empty()&&
+                        if elastic_turn&&generated_this_turn<GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN&&!tcp_out.is_empty()&&
                             source_turn.choose([true,false,true])==Some(WorkClass::Middle){
                             stage_generated!();generated_this_turn+=1;
                         }
@@ -533,7 +534,9 @@ impl GameKernelOwner{
                                     observed_offers+=1;
                                     let sampled=(tx_sample_enabled&&observed_offers%128==0).then(Instant::now);
                                     let at=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
-                                    source_turn.charge(WorkMeta::source(bytes));
+                                    let meta=WorkMeta::source(bytes);
+                                    elastic_turn|=meta.class==WorkClass::Elastic;
+                                    source_turn.charge(meta);
                                     let sent=game.offer(bytes,at);
                                     if let Some(t)=sampled{tx_sample_worker.observe(t.elapsed(),true);}
                                     if sent.is_ok(){did_business=true;extra_accepted+=u64::from(turn!=0);}

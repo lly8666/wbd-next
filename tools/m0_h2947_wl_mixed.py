@@ -102,8 +102,10 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         a,b=last_json(wp),last_json(lp)
         tx,rx=(a,b) if direction=="up" else (b,a)
         t,u=tx["tcp"],rx["tcp"]
-        assert t["sent"]==u["received"] and t["tx_sha256"]==u["rx_sha256"]
-        assert t["rx_end"]==u["rx_end"]=="eof" and not t["errors"] and not u["errors"]
+        attempt={"direction":direction,"windows":a,"linux":b,"status":"UNQUALIFIED"}
+        (out/("h2947-"+direction+"-attempt.json")).write_text(json.dumps(attempt,indent=2))
+        assert t["sent"]==u["received"] and t["tx_sha256"]==u["rx_sha256"], ("TCP byte/hash mismatch",direction,t["sent"],u["received"])
+        assert t["rx_end"]==u["rx_end"]=="eof" and not t["errors"] and not u["errors"], ("TCP EOF",direction,t["rx_end"],u["rx_end"],t["errors"],u["errors"])
         assert abs(a["start_epoch"]-b["start_epoch"])<2
         offered,received=tx["udp"],rx["udp"]
         assert received["received"]<=offered["sent"] and not received["bad"] and not received["outside"]

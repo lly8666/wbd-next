@@ -21,20 +21,20 @@ def ps_route(script):
 def route_for(host):
     return json.loads(ps_route("Find-NetRoute -RemoteIPAddress '"+host+"' | Where-Object {$_.DestinationPrefix} | Select-Object -First 1 InterfaceIndex,InterfaceAlias,DestinationPrefix,NextHop,RouteMetric | ConvertTo-Json -Compress"))
 
-def isolate_routes(out,physical,owned):
+def isolate_routes(out,physical,owned,hosts=(TARGET,"10.66.0.1")):
     # Same route isolation as m0_winxdp_pressure_client.py, confined to CI.
     def add(prefix,r):
         idx=int(r["InterfaceIndex"]);hop=r["NextHop"]
         ps_route(f"New-NetRoute -DestinationPrefix '{prefix}' -InterfaceIndex {idx} -NextHop '{hop}' -RouteMetric 1 -PolicyStore ActiveStore | Out-Null")
         owned.append((prefix,idx,hop))
-    for host in (TARGET,"10.66.0.1"):
+    for host in hosts:
         r=route_for(host)
         if r["InterfaceAlias"]!="WBDWLMAIN":raise RuntimeError("test destination not on Wintun: "+str(r))
         if r["DestinationPrefix"]!=host+"/32":add(host+"/32",r)
     for prefix in ("0.0.0.0/2","64.0.0.0/2","128.0.0.0/2","192.0.0.0/2"):add(prefix,physical)
-    check={host:route_for(host) for host in (TARGET,"10.66.0.1","8.8.8.8")}
+    check={host:route_for(host) for host in (*hosts,"8.8.8.8")}
     (out/"game-tcp-windows-route.json").write_text(json.dumps(check,indent=2))
-    if any(check[x]["InterfaceAlias"]!="WBDWLMAIN" for x in (TARGET,"10.66.0.1")) or check["8.8.8.8"]["InterfaceIndex"]!=physical["InterfaceIndex"]:
+    if any(check[x]["InterfaceAlias"]!="WBDWLMAIN" for x in hosts) or check["8.8.8.8"]["InterfaceIndex"]!=physical["InterfaceIndex"]:
         raise RuntimeError("test route isolation failed")
 
 def restore_routes(owned):

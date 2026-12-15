@@ -4,20 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2947,
-  "checkpoint_sha": "2f67962f4c7dde1c371aba5fb78bac4a0f238c3b",
+  "sequence": 2949,
+  "checkpoint_sha": "d0e7aaf9bf4342b9c9792866b5d719476d7a648f",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Unified work-credit candidate all-mode qualification",
-  "why_now": "H2946 24 exact mixed periods confirm Fixed UDP starvation not fixed by aggressive recovery; user requested unified cross-system implementation.",
+  "current_task": "H2949 contention-only batched work-credit qualification, Windows isolation and paired comparison",
+  "why_now": "H2947 88 exact Linux periods, mixed zero511→13, but total delivery regressions and x86 pure TCP down −11.7%; seven Windows failures with off-target flows and large unscoped logs.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Inspect exact H2947 source qualification builds, all-mode continuity and mixed crossover/controls; assess source receipts, total delivery, CPU/GiB and zero seconds. Windows candidate ramps not frozen baseline comparison. No unverified promotion.",
+  "next_action": "Audit H2949 exact source run: all modes/dual ISA, Linux 22 crossover jobs, Windows seven same-runner baseline/candidate pairs; compare total throughput, CPU/GiB, continuity and failure receipts. No promotion until evidence.",
   "unverified": true,
   "last_tested_source": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
   "evidence_refs": [
     "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2949-CONTENTION-ONLY.md",
+    "docs/evidence/M0/20261216-H2947-WORK-CREDIT-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2947-WORK-CREDIT.md",
     "docs/evidence/M0/20261215-H2946-MIXED-RECOVERY-RESULT.json",
     "docs/evidence/M0/20261215-H2945-MIXED-PARTIAL-RESULT.json",
@@ -34,5 +36,5 @@
     "docs/devlog/M0/20261215-M0-H2935-ACTIONS-GOVERNANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2946 6/6 jobs, 24/24 exact. H2947 candidate common work-credit contract, Linux shared admission, Windows W1Q bounded pressure scan and source service, all-mode tests queued on push. H2931 remains last tested selected runtime."
+  "partial_summary": "H2947 40/47 jobs inferred from 4 builds+14 continuity+22 exact pairs; 7 Windows failed. H2949 source changes limited to common quantum and contention-only extra source service. Windows fixture isolate route, port-limited probe and same-runner pairs. H2931 last selected."
 }

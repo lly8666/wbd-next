@@ -97,7 +97,7 @@ impl ServiceTurn{
         if i!=self.next{self.next=i;self.spent=0;}
         self.work[i]+=meta.cost as u64;
         self.spent+=meta.cost;
-        if self.spent>=8{self.next=(i+1)%3;self.spent=0;}
+        if self.spent>=24{self.next=(i+1)%3;self.spent=0;}
     }
     pub(crate) fn work(&self)->[u64;3]{self.work}
 }
@@ -105,7 +105,7 @@ impl ServiceTurn{
 #[cfg(all(target_os="linux",any(feature="m0_v4_embedded_go",test)))]
 pub(crate) mod mailbox{
     use super::*;
-    use std::{collections::VecDeque,sync::{Arc,Mutex,Condvar,atomic::{AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
+    use std::{collections::VecDeque,sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
     #[derive(Clone,Copy,Debug,Eq,PartialEq)]
     pub(crate) enum OfferError{Full,Disconnected}
     struct Item<T>{meta:WorkMeta,packet:T}
@@ -115,6 +115,7 @@ pub(crate) mod mailbox{
     }
     pub(crate) struct Shared<T>{
         capacity:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
+        elastic_ready:AtomicBool,
     }
     impl<T> Shared<T>{
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -151,16 +152,19 @@ pub(crate) mod mailbox{
                 s.count-=1;s.evicted+=1;
             }
             let empty=s.count==0;
+            let first_elastic=meta.class==WorkClass::Elastic&&s.ready[i].is_empty();
             s.ready[i].push_back(Item{meta,packet:make()});
+            if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
             drop(s);drop(victim);
             if empty{self.wake.notify_one();}
             Ok(())
         }
-        fn pop(s:&mut State<T>)->Option<T>{
+        fn pop(&self,s:&mut State<T>)->Option<T>{
             let class=s.turn.choose(std::array::from_fn(|i|!s.ready[i].is_empty()))?;
             let i=class as usize;
             let item=s.ready[i].pop_front().unwrap();
+            if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
             Some(item.packet)
         }
@@ -175,7 +179,7 @@ pub(crate) mod mailbox{
     }
     pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
-        let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),
+        let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),
             state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
@@ -211,11 +215,16 @@ pub(crate) mod mailbox{
         }}
     }
     impl<T> WorkRx<T>{
+        // Scheduling hint only: the queue lock remains the admission and
+        // dequeue authority. No extra lock on the uncontended TCP path.
+        pub(crate) fn elastic_ready(&self)->bool{match self{
+            Self::Fifo(_)=>false,Self::Work(s)=>s.elastic_ready.load(Ordering::Relaxed)
+        }}
         pub(crate) fn try_recv(&self)->Result<T,TryRecvError>{match self{
             Self::Fifo(r)=>r.try_recv(),
             Self::Work(s)=>{
                 let mut q=s.state.lock().unwrap();
-                Shared::pop(&mut q).ok_or_else(||if s.senders.load(Ordering::Acquire)==0{TryRecvError::Disconnected}else{TryRecvError::Empty})
+                s.pop(&mut q).ok_or_else(||if s.senders.load(Ordering::Acquire)==0{TryRecvError::Disconnected}else{TryRecvError::Empty})
             }
         }}
         pub(crate) fn recv_timeout(&self,delay:Duration)->Result<T,RecvTimeoutError>{match self{
@@ -223,7 +232,7 @@ pub(crate) mod mailbox{
             Self::Work(s)=>{
                 let q=s.state.lock().unwrap();
                 let (mut q,_)=s.wake.wait_timeout_while(q,delay,|q|q.count==0&&s.senders.load(Ordering::Acquire)>0).unwrap();
-                Shared::pop(&mut q).ok_or_else(||if s.senders.load(Ordering::Acquire)==0{RecvTimeoutError::Disconnected}else{RecvTimeoutError::Timeout})
+                s.pop(&mut q).ok_or_else(||if s.senders.load(Ordering::Acquire)==0{RecvTimeoutError::Disconnected}else{RecvTimeoutError::Timeout})
             }
         }}
     }
@@ -233,7 +242,7 @@ pub(crate) mod mailbox{
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
                 s.capacity,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
             for list in &mut q.ready{list.clear();}
-            q.count=0;
+            q.count=0;s.elastic_ready.store(false,Ordering::Relaxed);
         }}
     }
 
@@ -249,7 +258,7 @@ pub(crate) mod mailbox{
             for i in 0..16{t.try_send((WorkClass::Middle,i)).unwrap();}
             for i in 0..8{t.try_send((WorkClass::Local,i)).unwrap();}
             let mut last=[None;3];let mut observed=[0;3];
-            for _ in 0..18{
+            for _ in 0..32{
                 let (class,n)=r.try_recv().unwrap();let i=class as usize;
                 assert!(last[i].is_none_or(|p|p<n));last[i]=Some(n);observed[i]+=1;
             }
@@ -265,6 +274,19 @@ pub(crate) mod mailbox{
             assert_eq!(r.try_recv(),Err(TryRecvError::Empty));
             assert!(t.try_send((WorkClass::Elastic,113)).is_ok());
             drop(r);assert!(matches!(t.try_send((WorkClass::Elastic,114)),Err(TrySendError::Disconnected(_))));
+        }
+        #[test]
+        fn elastic_hint_clears_after_last_actual_datagram(){
+            let (t,r)=channel(128,meta);
+            assert!(!r.elastic_ready());
+            t.try_send((WorkClass::Middle,1)).unwrap();
+            assert!(!r.elastic_ready());
+            t.try_send((WorkClass::Elastic,2)).unwrap();
+            assert!(r.elastic_ready());
+            assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,1));
+            assert!(r.elastic_ready());
+            assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,2));
+            assert!(!r.elastic_ready());
         }
         #[test]
         fn sparse_udp_can_replace_bulk_only_under_pressure(){
@@ -286,10 +308,10 @@ mod work_tests{
         let mut t=ServiceTurn::default();
         for _ in 0..100{assert_eq!(t.choose([false,false,true]),Some(WorkClass::Elastic));t.charge(WorkMeta::packet(WorkClass::Elastic,1200,None));}
         let mut count=[0;3];
-        for _ in 0..30{
+        for _ in 0..48{
             let c=t.choose([true,false,true]).unwrap();
             count[c as usize]+=1;t.charge(WorkMeta::packet(c,1200,None));
         }
-        assert_eq!(count[1],0);assert!((count[0] as i32-count[2] as i32).abs()<=3);
+        assert_eq!(count[1],0);assert!((count[0] as i32-count[2] as i32).abs()<=8);
     }
 }

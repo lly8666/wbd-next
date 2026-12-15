@@ -712,6 +712,7 @@ try:
   server_rx_diag+=" WBD_M0_ACK_PROBE=2"
  elif os.environ.get("WBD_H2921_RECOVERY")=="1":
   server_rx_diag+=" WBD_M0_MIDDLE_RECOVERY_PROBE=9 WBD_M0_MIDDLE_HEAD_REPAIR=0 WBD_M0_ACK_PROBE=2"
+ if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":server_rx_diag+=" WBD_M0_ACK_PROBE_PORT=45902"
  if udp_down_offer==50:server_rx_diag+=" WBD_SHARED_TUN_ROUTE_DIAG=1"
  game_copy_env=""
  game4_copy=game4_native_origin_tcp and os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1"
@@ -755,6 +756,10 @@ try:
   h2441_flags=" --tun-fq-maxrate 0"+(" --tcp-proxy-cc bbr --tcp-proxy-port 46180" if h2441_cc else "")
  game_download_bbr=os.environ.get("WBD_XDP_GAME_DOWNLOAD_BBR")=="1"
  game_tcp_physical=None
+ if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
+  from m0_winxdp_game_download import route_for
+  game_tcp_physical=route_for("192.0.2.2")
+  report["work_credit_physical_before_apply"]=game_tcp_physical
  if game_download_bbr:
   assert is_game and not p030_managed
   try:wsl("modprobe","tcp_bbr",timeout=10)
@@ -986,6 +991,7 @@ try:
  if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
   assert not any(k in client_env for k in ("WBD_M0_MIDDLE_RECOVERY_PROBE","WBD_M0_MIDDLE_HEAD_REPAIR","WBD_M0_LINUX_PARITY","WBD_M0_MIDDLE_CC"))
   client_env["WBD_M0_ACK_PROBE"]="2"
+  if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":client_env["WBD_M0_ACK_PROBE_PORT"]="45902"
   report["recovery_selector"]="unset"
  elif os.environ.get("WBD_H2921_RECOVERY")=="1":
   client_env.update(WBD_M0_MIDDLE_RECOVERY_PROBE="9",WBD_M0_MIDDLE_HEAD_REPAIR="0",WBD_M0_ACK_PROBE="2")
@@ -1180,6 +1186,10 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
        ("PLAN029_H2061_NORMAL_GUI_RECONNECT_SECOND_APPLIED"
         if p029_gui_reconnect else "WBD_WINDOWS_CLIENT_READY"),
        w,110 if p029_gui_reconnect else 30)
+ if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
+  from m0_winxdp_game_download import isolate_routes
+  isolate_routes(out,game_tcp_physical,game_tcp_owned_routes,hosts=("10.66.0.1",))
+  report["work_credit_background_isolated_before_warmup"]=True
  if game_download_bbr and os.environ.get("WBD_XDP_GAME_DOWNLOAD_TRANSPORT")=="tcp":
   # Isolate immediately at authentic Ready, before the original UDP and
   # TCP warmups. Previously this happened after the failing duplex check.
@@ -3650,13 +3660,13 @@ print(json.dumps(result),flush=True)
    finally:
     if owned.exists():
      print(netem("cleanup"),flush=True)
- if game_tcp_owned_routes:
-  from m0_winxdp_game_download import restore_routes
-  restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()
  game_due_first_fault()
  if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
   from m0_h2947_wl_mixed import run_mode
   report["work_credit_mixed"]=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+ if game_tcp_owned_routes:
+  from m0_winxdp_game_download import restore_routes
+  restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()
  if iid_active:report["game_iid"]["owner_clock"]["stop"]=time.monotonic()
  stop_windows(w)
  if iid_active:report["game_iid"]["owner_clock"]["join"]=time.monotonic()

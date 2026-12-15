@@ -9100,6 +9100,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let mut input_empty=false;
                     let mut native_service_done=false;
                     let mut staged_tcp=0usize;
+                    let mut elastic_turn=ingress_recv.as_ref().is_some_and(|r|r.elastic_ready());
                     loop {
                         if tx_pending.len()+jumbo_queue.len()>=carrier_slots ||
                             jumbo_queue.len()>=M0_MAX_PENDING_JUMBO{break}
@@ -9120,7 +9121,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             // turn and generated-output watermark. No ACK
                             // filtering, queue enlargement or wait-to-fill.
                             !fair_native_turn||input_empty||input_turns>=32||tcp_out.len()>=64||
-                                (!tcp_out.is_empty()&&source_turn.choose([true,false,true])==Some(WorkClass::Middle))||
+                                (elastic_turn&&!tcp_out.is_empty()&&source_turn.choose([true,false,true])==Some(WorkClass::Middle))||
                                 (trial_ready4&&input_turns==0&&staged_tcp<4)
                         };
                         // L6: one existing ready TUN quantum at the start
@@ -9242,7 +9243,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     }
                                 }
                                 if buf.len()>M0_SMALL_ARENA_PAYLOAD{
-                                    source_turn.charge(WorkMeta::source(buf.as_slice()));
+                                    let meta=WorkMeta::source(buf.as_slice());
+                                    elastic_turn|=meta.class==WorkClass::Elastic;
+                                    source_turn.charge(meta);
                                     jumbo_queue.push_back(buf.into_vec());
                                 }else{
                                     let loan={
@@ -9261,7 +9264,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     match loan{
                                         Ok(mut slab)=>{
                                             let n=buf.len();
-                                            source_turn.charge(WorkMeta::source(buf.as_slice()));
+                                            let meta=WorkMeta::source(buf.as_slice());
+                                    elastic_turn|=meta.class==WorkClass::Elastic;
+                                    source_turn.charge(meta);
                                             slab.writable()[14..14+n].copy_from_slice(buf.as_slice());
                                             tx_pending.push((slab,n));
                                         },
@@ -9394,7 +9399,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     // may end this turn before the input quantum is reached.
                     // Service only real active TCP work, once in this actual
                     // turn; no new timer, wake, queue or sleep.
-                    let cap_service=(native_ingress_first||trial_cap_service)&&input_turns>0&&carrier_slots>0&&
+                    let cap_service=(elastic_turn||trial_cap_service)&&input_turns>0&&carrier_slots>0&&
                         (tx_pending.len()+jumbo_queue.len()>=carrier_slots||jumbo_queue.len()>=M0_MAX_PENDING_JUMBO)&&
                         native_tcp_owner.as_ref().is_some_and(|o|o.has_service_work());
                     // Under split admission, actual input work at a staging exit

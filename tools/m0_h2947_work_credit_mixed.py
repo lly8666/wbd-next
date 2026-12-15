@@ -132,7 +132,7 @@ def tcp_last(log,role):
 def leg(index,direction,loss,on,variant,carrier):
     d=h.O/f"{index:02}-{direction}-ge{loss}-{'on' if on else 'off'}";d.mkdir()
     sender="client" if direction=="up" else "server"
-    row={"index":index,"direction":direction,"loss":loss,"variant":variant,"source_sha":json.loads((ROOT/"manifest.json").read_text())["source_sha"],"recovery":on,"recovery_selector":"unset-both","recovery_policy":"h2931-current" if variant=="B" else "h2947-work-credit","carrier":carrier,"sender":sender,"jitter_ms":20 if loss or GE0_JITTER else 0,"status":"INCOMPLETE"}
+    row={"index":index,"direction":direction,"loss":loss,"variant":variant,"source_sha":json.loads((ROOT/"manifest.json").read_text())["source_sha"],"recovery":on,"recovery_selector":"unset-both","recovery_policy":"h2931-current" if variant=="B" else "h2949-contention-only","carrier":carrier,"sender":sender,"jitter_ms":20 if loss or GE0_JITTER else 0,"status":"INCOMPLETE"}
     udp_direction=os.environ["H2945_UDP_DIRECTION"]
     assert udp_direction in ("up","down")
     row.update(udp_direction=udp_direction,source_seconds=SECONDS,udp_offer_target_mbps=UDP_RATE/1e6,udp_payload_bytes=UDP_SIZE,tcp_offer_target_mbps=TCP_RATE,udp_only=UDP_ONLY)
