@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2929 true unset default qualification 28/28 PASS, 18 functional and 24 exact Linux TCP300; no systematic regression. H2931 removes unreachable retired head-only implementation and its specific tests, preserves integrated recovery/F-RTO/RACK. Final cleanup exact-source qualification pending.",
+  "summary": "H2929 default 28/28 PASS; H2931 retry latest job listing22/22 success, raw qualification review pending. H2938 user-requested aggressive six-parameter recovery candidate on experiment branch only; frozen H2931 remains comparison baseline and no main promotion.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,7 +20,7 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "middle-recovery": "Integrated Middle BBR1 parity default; no product recovery selector. Old numbered, OFF and head-only production experiments available at frozen sources. H2931 removes retired HeadRepair implementation; generic integrated-policy OFF control for deterministic tests remains."
+    "middle-recovery": "Shared Middle BBR1 integrated policy, no runtime selector. Experiment H2938 candidate: early tail 8 MSS, wide/pressure 64 MSS, initial delay RTT/8 or RTT/16, pressure repeat RTT/16, 15/31 neighbours, sparse 15/31 by same threshold. Normal recurring base RTO/2, 10% extra budget, original RTO fallback, 8 waves and 32/128-MSS scan spans unchanged. Candidate NOT_RUN; H2931 current frozen baseline."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -104,7 +104,8 @@
     "docs/evidence/M0/20261215-H2927-WINDOWS-NORMAL-RESULT.json",
     "docs/devlog/M0/20261215-M0-H2929-DEFAULT-RECOVERY.md",
     "docs/evidence/M0/20261215-H2929-DEFAULT-RECOVERY-RESULT.json",
-    "docs/devlog/M0/20261215-M0-H2931-HEAD-REPAIR-RETIREMENT.md"
+    "docs/devlog/M0/20261215-M0-H2931-HEAD-REPAIR-RETIREMENT.md",
+    "docs/devlog/M0/20261215-M0-H2938-AGGRESSIVE-RECOVERY.md"
   ],
   "verification": [
     {
