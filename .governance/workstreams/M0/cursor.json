@@ -4,28 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2941,
-  "checkpoint_sha": "19c18c5f93e2a5e56c688c50763a5ed65e73a706",
+  "sequence": 2944,
+  "checkpoint_sha": "9b5a3546199538bd4a25f282ea356e618a6e8569",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Exact aggressive recovery candidate after fixing historical MSS threshold saturation",
-  "why_now": "H2938 both native ISA core407/408: exact63-MSS pressure boundary failed due to u16 saturating multiplication before widening. Historical nominal256 MSS early delay/pressure threshold saturates at65535B for usual MSS; regional u32 threshold unaffected. H2940 widens before multiply, keeps requested parameters; frozen baseline actual H2931 unchanged.",
+  "current_task": "Selected unified runtime frozen; prepare explicit validated delta integration against main",
+  "why_now": "H2940 requested aggressive package 12/12 and40 exact TCP300: weak -0.64%, ARM Normal up -13.0%, zero6→14 despite max gap1.875→1.642s. H2942 restored exact H2931 runtime, zero crates/r0/Cargo/toolchain delta. H2931 exact original run retry22/22 and18 raw functional artifacts reviewed PASS_SCOPED no Auto.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2940 exact source 19c18c5f93e2a5e56c688c50763a5ed65e73a706 run49556542586. Both core builds, ten same-runner ABBA/BAAB TCP300 crossovers40 periods, B frozen H2931 ecf9baa1d48f0e484bb03bdff14961c7fd32dc74 run49492732046, candidate C H2940. Both roles unset; actual old pressure/head-delay 65535B saturation vs true 64 MSS candidate, do not silently correct comparator. Audit exact raw sources/hash/EOF/L4 Stop, per-flow budget, throughput/tail/RTO/CPU/GiB/qdisc/runner calibration. If system benefit, Windows paired confirmation; else keep actual verified baseline or targeted follow-up. No Auto/main/physical product promotion. H2931 retry22/22 job listing raw audit pending.",
+  "next_action": "Refresh main and draft PR80; last observed main 2b6eed3f19d54faa29a4dfc3fde187e20547ec7e. Prepare explicit validated delta from selected frozen H2931 runtime ecf9baa1d48f0e484bb03bdff14961c7fd32dc74 against main, reconcile governance and architecture/feature cards, avoid whole historic branch merge; no promotion before exact integration qualification. Candidate H2940 not selected, preserve negative/positive evidence; no further long or Windows aggressive matrix without concrete new target. H2931 actual early/pressure saturation is measured behaviour, not nominal256 MSS; any correction alone is a new policy, not silent rollback. Auto/physical untested.",
   "unverified": true,
-  "last_tested_source": "fd170626e5aac0de5d5add6c23796aa90d4d4c90",
+  "last_tested_source": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
   "evidence_refs": [
-    "docs/evidence/M0/20261215-H2929-DEFAULT-RECOVERY-RESULT.json"
+    "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json"
   ],
   "context_refs": [
+    "docs/evidence/M0/20261215-H2940-AGGRESSIVE-RECOVERY-RESULT.json",
+    "docs/devlog/M0/20261215-M0-H2942-AGGRESSIVE-DECISION.md",
+    "docs/devlog/M0/20261215-M0-H2943-SELECTED-BASELINE-QUALIFICATION.md",
     "docs/evidence/M0/20261215-H2938-MSS-THRESHOLD-FAILURE.json",
-    "docs/devlog/M0/20261215-M0-H2940-MSS-THRESHOLD.md",
-    "docs/devlog/M0/20261215-M0-H2938-AGGRESSIVE-RECOVERY.md",
-    "docs/devlog/M0/20261215-M0-H2931-HEAD-REPAIR-RETIREMENT.md",
-    "docs/devlog/M0/20261215-M0-H2935-ACTIONS-GOVERNANCE.md",
+    "docs/evidence/M0/20261215-H2929-DEFAULT-RECOVERY-RESULT.json",
     "docs/evidence/M0/20261215-H2927-WINDOWS-NORMAL-RESULT.json",
-    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json"
+    "docs/devlog/M0/20261215-M0-H2935-ACTIONS-GOVERNANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2938 run49541762268 dual ISA407/408, exact63 MSS boundary FAIL, long skipped no performance data. H2940 arithmetic fix only (u32 before multiply), 63/64 actual bytes assertions, all six params and 10% budget unchanged. Baseline actual old nominal256 MSS early/pressure saturated, region threshold genuine256. H2940 retry same 10 crossovers, 2 native builds; no additional matrix. H2929 audited default remains sole evidence_ref; H2931 retry22/22 raw review pending. No new runtime mode or main/physical/Auto claim."
+  "partial_summary": "H2940 exact40 periods, weak179.53→178.39Mbps, RTO43→41, max gap1.875→1.642, zero6→14, extra0.01335%→0.02930%, CPU/GiB67.91→67.77. ARM Normal up both candidate periods slower at equal calibration; BBR bw/inflight lower correlation only. H2942 exact H2931 runtime restored, Governance PASS; H2943 H2931 22/22 latest retry, independent18 original ZIPs exact source/unset/bytes/hash/EOF/Stop/W1Q/L4 and terminal per-flow budget, Linux4,324,982,784 TCP bytes UDP7200/7200. Scoped selected frozen source, not new HEAD qualification. No main product/Auto/physical claim."
 }
