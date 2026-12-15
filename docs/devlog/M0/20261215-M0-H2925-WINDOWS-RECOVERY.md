@@ -1,0 +1,9 @@
+# H2925 — Windows direct recovery performance after owner closure
+
+H2923 exact a25c5740028085f39902d444fcafe927d251ca20 run49473011732 all22 jobs PASS. Independently audited 18 original ZIP CRC, source reports and Windows native manifests, crossed TCP bytes/hash/EOF, UDP and owned Stop, W1Q one bidirectional owner and routed L4 positive equal completions/pending0, raw per-role recovery budget and terminal markers, Windows monitor skipped0. Linux 12 x 60s actual business4,324,458,496 bytes, UDP7200/7200, max UDP gap0.145s; all six modes x86/ARM, Windows six actual modes, no Auto per user. Generated extra1306 bytes across all receipts, no weak-network conclusion from functional. docs/evidence/M0/20261215-H2923-OWNER-RESULT.json. H2921 failures retained.
+
+Reuse exact H2923 Windows DLL/EXE and x86 Linux release bundle from run49473011732, driver-only fixture unchanged. No rebuild/product change. Existing H2867 routed WSL TCP300 measurement path with four arms, same native W1Q and L4 on all arms; OFF/9 on both endpoints, original head_repair disabled, same product binary/manifest/hash, actual recovery sender admission/budget, terminal receipts and monitor completeness; no old owner override or affinity. Six same-runner crossovers: Normal GE5 up/down, Fixed GE20 up/down, Normal GE0 forward jitter up/down; 24 x300s. Existing exact app bytes/hash/EOF/Stop and route cleanup, per-arm CPU/wire and actual netem shaping/calibration. CPU inventory no SKU selection. GE0 uses existing directional jitter control; weak uses bilateral 200ms delay/20ms correlated jitter and GE loss. No Auto, no default/main/physical change. New fixture NOT_RUN; Windows weak performance still open.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Record exact scoped owner functional closure and qualify frozen Windows recovery via same-runner direct controls."}
+```

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2921 both Linux and Windows builds PASS, 12 Linux fixture failures before launch (missing os import), five Windows actual business PASS but receipt gates incomplete, Game4-fec cancelled. H2923 shared client terminal probe/readback and atomic Game owner marker; no transport strategy or default change.",
+  "summary": "H2923 same-source 22/22 qualification PASS (12 Linux, 6 Windows, 4 native build/adapter; Auto excluded), exact terminal recovery receipts on both roles. H2925 frozen Windows W1Q/L4 OFF/9 TCP300 crossovers; default remains OFF.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -96,7 +96,9 @@
     "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json",
     "docs/devlog/M0/20261215-M0-H2921-CONVERGED-OWNER.md",
     "docs/evidence/M0/20261215-H2921-OWNER-PARTIAL.json",
-    "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md"
+    "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md",
+    "docs/evidence/M0/20261215-H2923-OWNER-RESULT.json",
+    "docs/devlog/M0/20261215-M0-H2925-WINDOWS-RECOVERY.md"
   ],
   "verification": [
     {
