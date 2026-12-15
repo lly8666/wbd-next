@@ -85,7 +85,6 @@ struct AckProof {
 }
 #[derive(Default,Debug,Clone,Copy)]
 struct Trial {
-    enabled: bool,
     lose_extra: bool,
     repeat_sack: bool,
     late_sack: bool,
@@ -526,14 +525,10 @@ impl Lab {
         panic!("deadline made no bounded progress: {:?}",self.case);
     }
     fn run(case: Case, segments: usize) -> Self {
-        Self::profile(case,segments,false)
+        Self::recovery(case,segments,false)
     }
-    fn profile(case: Case, segments: usize, first: bool) -> Self {
-        Self::recovery(case,segments,first,false)
-    }
-    fn recovery(case: Case, segments: usize, first: bool, recovery: bool) -> Self {
+    fn recovery(case: Case, segments: usize, recovery: bool) -> Self {
         let mut s=Self::with_recovery(case,recovery);
-        s.c[DOWN].cfg.middle_head_repair=first;
         let mss=s.c[DOWN].send_mss();
         let payload: Vec<u8>=(0..segments*mss).map(|i| ((i*17+i/31)%251) as u8).collect();
         let head=s.tx_edge();
@@ -623,7 +618,6 @@ fn fresh_tail_after_first_rto(delayed:bool,new_data:bool,feedback:bool) -> Lab {
 fn fresh_trial(delayed:bool,new_data:bool,feedback:bool,trial:Trial) -> Lab {
     let case=Case::FreshHead {delayed,new_data,feedback};
     let mut s=Lab::new(case);
-    s.c[DOWN].cfg.middle_head_repair=trial.enabled;
     s.c[DOWN].cfg.rack_keep_reo_window=trial.keep_reo;
     s.fresh.trial=trial;
     let mss=s.c[DOWN].send_mss();
@@ -679,8 +673,8 @@ fn fresh_trial(delayed:bool,new_data:bool,feedback:bool,trial:Trial) -> Lab {
         if feedback {assert!(s.fresh.n_sack.is_some());}
         else {assert!(s.fresh.n_sack.is_none() && s.fresh.missed_n_acks>0);}
     }
-    eprintln!("M0_HEAD_REPAIR trial={trial:?} counts={:?} undos={} fresh_lost={} head_times={:?}",
-        s.c[DOWN].head_repair_counts,s.c[DOWN].stats.undos,s.fresh.lost_at_n,s.head_tx);
+    eprintln!("M0_FRTO_FRESH trial={trial:?} undos={} fresh_lost={} head_times={:?}",
+        s.c[DOWN].stats.undos,s.fresh.lost_at_n,s.head_tx);
     eprintln!("M0_CONN_FRESH case={case:?} h1_ms={:?} n_admit_ms={:?} n_sack_ms={:?} suppressed_n_acks={} real_head_retry_ms={:?} rto_original_ms={:?} rtos_ms={:?} rx_head_ms={:?} una_head_ms={:?} marks={:?}",
         s.fresh.h1,s.fresh.n_send,s.fresh.n_sack,s.fresh.missed_n_acks,s.fresh.next_head,s.fresh.original_rto,
         s.rto_times,s.rx_head_ms,s.una_head_ms,s.fresh.marks);
@@ -705,92 +699,30 @@ fn post_rto_old_tail_sack_without_new_data_control() {
 }
 
 #[test]
-fn head_repair_real_later_sack_vs_no_proof() {
-    let on=Trial{enabled:true,..Trial::default()};
-    let b=fresh_tail_after_first_rto(false,true,true);
-    let x=fresh_trial(false,true,true,on);
-    assert_eq!(b.fresh.next_head,b.fresh.original_rto);
-    assert!(b.fresh.marks.iter().any(|m|m.ready && m.f_rto=="First"));
-    assert_eq!(x.c[DOWN].head_repair_counts,[1,1,1,1]);
-    assert_eq!(x.fresh.lost_at_n,1323);
-    assert!(x.fresh.next_head.unwrap().abs_diff(x.fresh.n_sack.unwrap())<=1);
-    assert!(b.rx_head_ms.unwrap()>=x.rx_head_ms.unwrap()+1500);
-    assert_eq!(x.rto_times.len(),1);
-    for y in [fresh_trial(false,false,false,on),fresh_trial(false,true,false,on)] {
-        assert_eq!(y.c[DOWN].head_repair_counts,[1,0,0,0]);
-        assert_eq!(y.fresh.next_head,y.fresh.original_rto);
-        assert_eq!(y.rx_head_ms,b.rx_head_ms);
-    }
-}
-
-#[test]
-fn head_repair_delayed_duplicate_or_ack_in_flight_is_bounded() {
-    for cross_ack in [false,true] {
-        let x=fresh_trial(true,true,true,Trial{enabled:true,repeat_sack:true,cross_ack,..Trial::default()});
-        assert_eq!(x.c[DOWN].head_repair_counts,[1,1,1,1]);
-        assert_eq!(x.head_tx.len(),3);
-        assert_eq!(x.c[DOWN].stats.undos,0);
-        assert_eq!(x.rto_times.len(),1);
-        assert!(x.rx_head_ms.unwrap()<=3102);
-    }
-}
-
-#[test]
-fn head_repair_double_loss_and_late_evidence_keep_fallback() {
-    for late_sack in [false,true] {
-        let x=fresh_trial(false,true,true,Trial{enabled:true,lose_extra:!late_sack,late_sack,..Trial::default()});
-        assert_eq!(x.fresh.dropped_extra,!late_sack);
-        assert_eq!(x.c[DOWN].head_repair_counts[3],u64::from(!late_sack));
-        assert_eq!(x.rto_times.len(),2);
-        assert_eq!(x.rto_times[1],x.fresh.original_rto.unwrap());
-        assert_eq!(x.head_tx.last().copied(),x.fresh.original_rto);
-    }
-}
-
-#[test]
-fn head_repair_respects_real_native_grant_and_backlog() {
-    for flags in [Trial{defer_grant:true,..Trial::default()},
-                  Trial{keep_reo:true,..Trial::default()},
-                  Trial{continuous:true,..Trial::default()}] {
-        let x=fresh_trial(false,true,true,Trial{enabled:true,..flags});
-        assert_eq!(x.c[DOWN].head_repair_counts,[1,1,1,1]);
-        assert!(x.fresh.next_head.unwrap()<x.fresh.original_rto.unwrap());
-        if flags.keep_reo {
-            assert_eq!(x.fresh.lost_at_n,0);
-            assert!(x.fresh.next_head.unwrap()>x.fresh.n_sack.unwrap());
-        }
-        assert_eq!(x.rto_times.len(),1);
-    }
-}
-
-#[test]
 fn qualify_recovery_timeout_before_changing_a_deadline() {
     for case in [Case::HeadLoss(3),Case::HeadLoss(5),Case::HeadUntil(2500),
                  Case::HeadUntil(3000),Case::HeadUntil(5000),Case::CoverAckLoss(5)] {
-        let s=Lab::profile(case,8,true);
+        let s=Lab::run(case,8);
         let (ca,frto,sack,free)=s.entries[0];
-        eprintln!("M0_CA_ENTRY case={case:?} ca={ca:?} after={frto:?} sacked={sack} spare_cwnd={free} tx={:?} rx={:?} una={:?} counters={:?}",
-            s.head_tx,s.rx_head_ms,s.una_head_ms,s.c[DOWN].head_repair_counts);
+        eprintln!("M0_CA_ENTRY case={case:?} ca={ca:?} after={frto:?} sacked={sack} spare_cwnd={free} tx={:?} rx={:?} una={:?}",
+            s.head_tx,s.rx_head_ms,s.una_head_ms);
         if matches!(case,Case::CoverAckLoss(_)) {
             assert_eq!(ca,LossState::Open);
             assert!(matches!(frto,Frto::First{..}));
             assert!(s.ack_only_witness && s.rx_head_ms.unwrap()<s.rto_times[0]);
-            assert_eq!(s.c[DOWN].head_repair_counts,[1,0,0,0]);
         } else {
             assert_eq!(ca,LossState::Recovery);
             assert_eq!(frto,Frto::Off);
             assert!(sack>0 && s.head_tx[1]<s.rto_times[0]);
-            assert_eq!(s.c[DOWN].head_repair_counts,[0;4]);
             assert_eq!(s.entries[1].0,LossState::Loss);
         }
     }
 }
 
 fn recovery_pair(case: Case, segments:usize) -> (Lab,Lab) {
-    let b=Lab::recovery(case,segments,false,false);
-    let c=Lab::recovery(case,segments,false,true);
+    let b=Lab::recovery(case,segments,false);
+    let c=Lab::recovery(case,segments,true);
     assert_eq!(b.received,c.received);
-    assert_eq!(c.c[DOWN].head_repair_counts,[0;4]);
     let cc=&c.c[DOWN];
     eprintln!("M0_RECOVERY_PAIR case={case:?} segments={segments} rx={:?}->{:?} head={:?}->{:?} rtos={:?}->{:?} counts={:?} first={} extra={} fallback_checks={}",
         b.rx_head_ms,c.rx_head_ms,b.head_tx,c.head_tx,b.rto_times,c.rto_times,cc.recovery_counts,cc.recovery_first_bytes,cc.recovery_extra_bytes,c.repair_fallback_checks);

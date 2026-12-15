@@ -1,0 +1,504 @@
+{
+  "schema_version": 1,
+  "result": "PASS_DEFAULT_SCOPED_NO_AUTO",
+  "source_sha": "fd170626e5aac0de5d5add6c23796aa90d4d4c90",
+  "frozen_source": "a25c5740028085f39902d444fcafe927d251ca20",
+  "run_id": 49485718395,
+  "jobs_passed": 28,
+  "jobs_total": 28,
+  "build_jobs": [
+    152339811517,
+    152339811865,
+    152339811952,
+    152339812066
+  ],
+  "scope": "Independent local audit 24 original ZIP CRC/SHA256; 6 long summaries equal raw 24 exact result files; sources B/C, explicit9-both vs unset-both, crossed app hashes, bytes, EOF, inactive direction and no errors; raw per-flow last progress exactly matches summary, terminal id coverage, positive actual sender admission, budget <=10%, both L4 positive published=completed pending0. 18 functional reports exact source/default selector unset, raw both-role last progress equals reported and terminal coverage, owned L4/Windows W1Q, Win monitor no skips, Windows three binary manifests and TCP hashes/EOF; Linux exact 60s bytes and UDP600/600 each.",
+  "performance_columns": [
+    "variant",
+    "mean_steady_mbps",
+    "mean_endpoint_cpu_s_per_gib",
+    "mean_netem_bytes_per_app_byte",
+    "max_steady_gap_s",
+    "zero_seconds",
+    "rto_both_roles_last",
+    "first_admitted_both_roles",
+    "extra_generated_both_roles",
+    "received_bytes"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16854826881,
+      "zip_sha256": "d700251089119b0ec2ba5cb6b0d68c8228b588c6ead667e6ce574027dd81826b",
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "loss": 0,
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          339.8987,
+          48.61722,
+          1.14542,
+          0.438502,
+          0,
+          0,
+          25230704644,
+          0,
+          25230704640
+        ],
+        [
+          "C",
+          332.89648,
+          49.72092,
+          1.14546,
+          0.487239,
+          0,
+          0,
+          24709627908,
+          1337,
+          24709627904
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16854539049,
+      "zip_sha256": "16eede4743f8bfd7590162f9629baa2b3e506a727de9002f72411cd89859bd16",
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "down",
+      "loss": 0,
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          360.75621,
+          39.58008,
+          1.14528,
+          0.455418,
+          0,
+          0,
+          26745176068,
+          0,
+          26745176064
+        ],
+        [
+          "C",
+          357.9759,
+          39.74013,
+          1.14531,
+          0.468682,
+          0,
+          0,
+          26486636548,
+          0,
+          26486636544
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16854153801,
+      "zip_sha256": "eed9c93193a9336c55f59e2d7772b9807d814200d0baa724a35f4add296d6705",
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "down",
+      "loss": 20,
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          267.61851,
+          52.6467,
+          2.03149,
+          1.354626,
+          0,
+          4,
+          19752222724,
+          2261007,
+          19752222720
+        ],
+        [
+          "C",
+          272.89865,
+          52.44938,
+          2.03166,
+          0.991174,
+          0,
+          3,
+          20211826692,
+          2165751,
+          20211826688
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16854104935,
+      "zip_sha256": "efb0bd3a3ce5acce5a0ca827b4e305f7949e449074546cf69f423400d7689ead",
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "loss": 20,
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          209.87519,
+          75.3577,
+          2.04708,
+          0.962288,
+          0,
+          1,
+          15527378948,
+          1795311,
+          15527378944
+        ],
+        [
+          "C",
+          207.89085,
+          75.68412,
+          2.04671,
+          1.151565,
+          0,
+          6,
+          15435169796,
+          1950102,
+          15435169792
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16853869557,
+      "zip_sha256": "9da0db647b3d387a48cf9563435bebee347279253328b9429e80706670567382",
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "loss": 5,
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          120.77385,
+          87.0158,
+          1.2124,
+          1.060746,
+          0,
+          4,
+          8939634692,
+          3262280,
+          8939634688
+        ],
+        [
+          "C",
+          146.35998,
+          85.98073,
+          1.2114,
+          1.312134,
+          2,
+          7,
+          10774708228,
+          3262280,
+          10774708224
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16853799741,
+      "zip_sha256": "576ed87b8f232c26196f85fd1e0855d37c092dcb738906bb3967cf6a5ce1f908",
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "loss": 5,
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          162.98761,
+          57.22312,
+          1.20014,
+          1.930153,
+          2,
+          7,
+          11952783364,
+          3458819,
+          11952783360
+        ],
+        [
+          "C",
+          175.17898,
+          56.57361,
+          1.19967,
+          1.511907,
+          0,
+          5,
+          12836667396,
+          3577812,
+          12836667392
+        ]
+      ]
+    }
+  ],
+  "functional_columns": [
+    "artifact_id",
+    "zip_sha256",
+    "platform",
+    "matrix_mode",
+    "app_bytes",
+    "client_first",
+    "server_first",
+    "extra",
+    "server_l4_completed"
+  ],
+  "functional": [
+    [
+      16854390715,
+      "4cef0018e7d71e766c78e87d17ff7108e5e630581bed6d80ec5c3f860458b161",
+      "windows",
+      "game4-fec",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      0,
+      591
+    ],
+    [
+      16853708017,
+      "e6b50986ca43cd072468d040d1fb5ad43ae9a988dab11d27e9199426a4055c26",
+      "windows",
+      "normal",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      0,
+      96
+    ],
+    [
+      16853263626,
+      "3a393c807bfb01ee00d4e322cd5040c558a6cc549e6a2448339578c08f25b41a",
+      "windows",
+      "game4",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      0,
+      216
+    ],
+    [
+      16853103314,
+      "04c7d5641213267545188b7d04d535046a9b4d6c61239d999c15fbaad4f35437",
+      "windows",
+      "game2-fec",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      0,
+      348
+    ],
+    [
+      16853023485,
+      "7113071b1fbcc6914d485b5e8bc23f5d44ad2de9ccaedd98037e2729c4877189",
+      "windows",
+      "fixed",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      0,
+      220
+    ],
+    [
+      16852924002,
+      "84f63c4f7526f2e3751486340f156bb8b18e0fe92d014184e91567960a1761cd",
+      "windows",
+      "game2",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      0,
+      148
+    ],
+    [
+      16854220733,
+      "5d422f6ff27e72a3bb731d7fe39922e91a267639f034e442de76812a70175e57",
+      "aarch64",
+      "game2-fec",
+      360316928,
+      14,
+      360316928,
+      0,
+      1333945
+    ],
+    [
+      16854061401,
+      "dcf7c7a29097f8c14f1d6d45c5d8a1bab5e38c0a198e37c01c4526383f550c18",
+      "aarch64",
+      "game4-fec",
+      360316928,
+      14,
+      360316928,
+      2612,
+      2653954
+    ],
+    [
+      16853797076,
+      "4b0f29d6b5d1a1c1f265cff7ed5b498e1a1dd22dc4cb3899e0efe8be328d80c2",
+      "x86_64",
+      "fec-fixed",
+      360382464,
+      14,
+      360382464,
+      0,
+      648908
+    ],
+    [
+      16853732165,
+      "0a1f32201f5886e760e4e7f3d38b1e71a6ae2c93b21b3be1fced758e759c27f5",
+      "x86_64",
+      "normal",
+      360382464,
+      14,
+      360382464,
+      0,
+      285561
+    ],
+    [
+      16853637968,
+      "2c61b22723a75628547ec6616663492cd2041481b58bd3b90396152814b6df11",
+      "aarch64",
+      "fec-fixed",
+      360382464,
+      14,
+      360382464,
+      0,
+      655758
+    ],
+    [
+      16853373341,
+      "87e737da7b4728a958d9c7c3f1b08f6025c44fbad4a20f06d766303dcba60125",
+      "x86_64",
+      "game2-fec",
+      360316928,
+      14,
+      360316928,
+      0,
+      1330174
+    ],
+    [
+      16853318560,
+      "f0764cf2567523d9d86adcd505e9edf13ac504b26f31a75aeac4725b81793f90",
+      "x86_64",
+      "game4",
+      360382464,
+      14,
+      360382464,
+      0,
+      1162841
+    ],
+    [
+      16853223599,
+      "088f0580e971f797c814d1d979dabd8e84df63ef4d391343a9628233297f0803",
+      "aarch64",
+      "game2",
+      360316928,
+      14,
+      360316928,
+      0,
+      591715
+    ],
+    [
+      16853023107,
+      "66b48302dddb988f581e8e68f57efd328bb0752526c7cf706de7c72689b97bef",
+      "x86_64",
+      "game4-fec",
+      360382464,
+      14,
+      360382464,
+      0,
+      2663080
+    ],
+    [
+      16852818274,
+      "5b750f6c4c56bd9afe941ba2088de8cf22d7e1116d03ce767f85cb4183dd70d6",
+      "x86_64",
+      "game2",
+      360316928,
+      14,
+      360316928,
+      0,
+      578471
+    ],
+    [
+      16852458678,
+      "39c646ef5b202c34582423dc3922f7ef19a934bc72a95c543afe28de01768b33",
+      "aarch64",
+      "game4",
+      360382464,
+      14,
+      360382464,
+      0,
+      1178557
+    ],
+    [
+      16852348848,
+      "456685ca0105440be830cab2a69d386167130b5ae528cb23bec5ea730a09062b",
+      "aarch64",
+      "normal",
+      360382464,
+      14,
+      360382464,
+      0,
+      286897
+    ]
+  ],
+  "totals": {
+    "linux_functional_bytes": 4324261888,
+    "linux_udp": [
+      7200,
+      7200
+    ],
+    "linux_max_udp_gap_s": 0.1090264999999988,
+    "long_rto": [
+      16,
+      21
+    ],
+    "long_zero": [
+      2,
+      2
+    ],
+    "long_worst_gap": [
+      1.9301527999999735,
+      1.511906837999959
+    ],
+    "first": [
+      108147900440,
+      110454636568
+    ],
+    "extra": [
+      10777417,
+      10957282
+    ],
+    "runner_calibration_mib_s": [
+      1510.9331709775456,
+      2060.1331406411896
+    ]
+  },
+  "limitations": [
+    "Same-runner contrasts not statistical equivalence. RTO +5 and x86 Normal up zero+2; clean ARM up −2.06%, x86 down −0.77%, no system-wide regression found. Windows long evidence is frozen explicit selected versus OFF, current default functional only. Auto excluded, physical/main not qualified. Local ZIP hashes not independently compared API digests."
+  ]
+}
