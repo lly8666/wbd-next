@@ -1,0 +1,341 @@
+{
+  "schema_version": 1,
+  "result": "PARTIAL",
+  "fixture_sha": "18fba149934e81ba1ce8efcfbb437fc5fbd515c6",
+  "product_sha": "a25c5740028085f39902d444fcafe927d251ca20",
+  "run_id": 49476673424,
+  "scope": "6 original ZIP CRC and SHA256 locally verified. Four jobs 16 MEASURED_EXACT, two jobs each one completed business period but INCOMPLETE qualification. All 18 crossed payload bytes/hash/EOF/errors, stop and cleanup, exact identity source, raw progress per-flow budget and Windows monitor no skipped independently checked; 16 raw last progress matches summary. RTO last-observed both Middle roles. No physical claim.",
+  "columns": [
+    "recovery",
+    "steady_mbps",
+    "max_steady_gap_s",
+    "zero_receive_seconds_full_window",
+    "rto_both_roles_last",
+    "combined_product_cpu_s_per_gib",
+    "netem_bytes_per_app_byte",
+    "first_admitted_both_roles",
+    "extra_generated_both_roles",
+    "received_bytes"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16851681589,
+      "zip_sha256": "3e87860f923b054f9a4ed40647a4785c9e50bbc078595be6c5ee1e01b9de8211",
+      "mode": "normal",
+      "direction": "up",
+      "loss": 0,
+      "order": "BAAB",
+      "windows_first_period_sha_mib_s_median": 1492.386,
+      "status": "MEASURED_EXACT",
+      "periods": [
+        [
+          9,
+          262.075165,
+          1.181696,
+          1,
+          0,
+          58.944176,
+          1.156306,
+          9769385987,
+          192528,
+          9769385984
+        ],
+        [
+          0,
+          239.498394,
+          1.273088,
+          3,
+          5,
+          62.531864,
+          1.1683398,
+          0,
+          0,
+          8948350976
+        ],
+        [
+          0,
+          276.537747,
+          0.973641,
+          0,
+          0,
+          57.41684,
+          1.1522913,
+          0,
+          0,
+          10283778048
+        ],
+        [
+          9,
+          266.776135,
+          1.062538,
+          0,
+          0,
+          58.543783,
+          1.1531072,
+          9916121091,
+          145733,
+          9916121088
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16851451626,
+      "zip_sha256": "8be4d4c182a0a589a8c97d9ea7c64ee3c153ba17877570930bf20d08cf51ae09",
+      "mode": "normal",
+      "direction": "down",
+      "loss": 0,
+      "order": "ABBA",
+      "windows_first_period_sha_mib_s_median": 1971.544,
+      "status": "MEASURED_EXACT",
+      "periods": [
+        [
+          0,
+          276.106156,
+          0.593,
+          0,
+          0,
+          47.691529,
+          1.1466936,
+          0,
+          0,
+          10246881280
+        ],
+        [
+          9,
+          265.374249,
+          0.594,
+          0,
+          0,
+          48.751547,
+          1.1469804,
+          9869590531,
+          1337,
+          9869590528
+        ],
+        [
+          9,
+          273.903653,
+          0.5,
+          0,
+          0,
+          47.842725,
+          1.1470216,
+          10135666691,
+          1337,
+          10135666688
+        ],
+        [
+          0,
+          248.859023,
+          0.437,
+          0,
+          0,
+          46.432237,
+          1.1480448,
+          0,
+          0,
+          9071689728
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16850951985,
+      "zip_sha256": "8991c123d77823fc9b72ba8281dcc07e2b9c2d1f53dd751ec01d4484953bdc32",
+      "mode": "fixed",
+      "direction": "up",
+      "loss": 20,
+      "order": "BAAB",
+      "windows_first_period_sha_mib_s_median": 1617.657,
+      "status": "MEASURED_EXACT",
+      "periods": [
+        [
+          9,
+          256.581006,
+          1.522488,
+          0,
+          3,
+          64.68951,
+          2.1365022,
+          9438167043,
+          1383858,
+          9438167040
+        ],
+        [
+          0,
+          235.434593,
+          2.358832,
+          6,
+          18,
+          67.816775,
+          2.1343048,
+          0,
+          0,
+          8697413632
+        ],
+        [
+          0,
+          207.2381,
+          9.50955,
+          9,
+          15,
+          66.89476,
+          2.1311649,
+          0,
+          0,
+          7739080704
+        ],
+        [
+          9,
+          258.041413,
+          1.305787,
+          1,
+          1,
+          65.002074,
+          2.120417,
+          9411624963,
+          1221129,
+          9411624960
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16850496959,
+      "zip_sha256": "601e77cc60af622081f896a2083e58f8de57ec0bd652910fda72e83e6aae8ada",
+      "mode": "fixed",
+      "direction": "down",
+      "loss": 20,
+      "order": "ABBA",
+      "windows_first_period_sha_mib_s_median": 1384.412,
+      "status": "MEASURED_EXACT",
+      "periods": [
+        [
+          0,
+          114.293409,
+          1.906,
+          2,
+          11,
+          108.465804,
+          2.068897,
+          0,
+          0,
+          4261871616
+        ],
+        [
+          9,
+          110.731259,
+          0.828,
+          0,
+          3,
+          113.289796,
+          2.0631318,
+          4106289155,
+          1076922,
+          4106289152
+        ],
+        [
+          9,
+          127.509642,
+          1.172,
+          0,
+          2,
+          103.09062,
+          2.0493545,
+          4725473283,
+          1008221,
+          4725473280
+        ],
+        [
+          0,
+          112.91766,
+          7.578,
+          9,
+          18,
+          106.40179,
+          2.0649282,
+          0,
+          0,
+          4224122880
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16849808868,
+      "zip_sha256": "123c053ba7e536a0880bd1d6d2e1a0c2d7cdb3c7e9d7fa18181050bfd4ea0ad0",
+      "mode": "normal",
+      "direction": "down",
+      "loss": 5,
+      "order": "BAAB",
+      "windows_first_period_sha_mib_s_median": 1499.051,
+      "status": "INCOMPLETE",
+      "periods": [
+        [
+          9,
+          122.368459,
+          1.079,
+          0,
+          6,
+          94.937178,
+          1.2194581,
+          4476698627,
+          1319619,
+          4476698624
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16849674157,
+      "zip_sha256": "a975a46390a39bb46a46ace3eba293379dbec43dd1bd9456ca177707b5d4dd73",
+      "mode": "normal",
+      "direction": "up",
+      "loss": 5,
+      "order": "ABBA",
+      "windows_first_period_sha_mib_s_median": 1991.814,
+      "status": "INCOMPLETE",
+      "periods": [
+        [
+          0,
+          152.766866,
+          2.551532,
+          5,
+          24,
+          57.04328,
+          1.2017887,
+          0,
+          0,
+          5658902528
+        ]
+      ]
+    }
+  ],
+  "totals": {
+    "fixed": {
+      "rto": [
+        62,
+        9
+      ],
+      "zero": [
+        26,
+        1
+      ],
+      "max_gap_s": [
+        9.50955,
+        1.522488
+      ]
+    },
+    "candidate_16_qualified": {
+      "first": 67372318744,
+      "extra": 5031065,
+      "extra_pct": 0.0074675550638489095
+    }
+  },
+  "failure": {
+    "jobs": [
+      152309829810,
+      152309830092
+    ],
+    "reason": "verify_l4_transfer effective_fec linux empty: authenticated Normal OFF receipt exists (V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=off profile=0 cipher=1 authenticated_TLS=1 original_Rust_M4=1); old predicate uses strict routed_off_fec_receipts only for GE0. Both business exact but gates failed, remaining six periods not run."
+  },
+  "limitations": [
+    "GE5 incomplete periods not paired; do not infer comparative benefit from different directions/runners. GE0 not zero inner loss/reordering: one baseline up RTO5, candidate extra bytes nonzero. No statistical equivalence proof or default promotion. CPU calibration first period only in table, all samples in originals."
+  ]
+}

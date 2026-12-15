@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2923 same-source 22/22 qualification PASS (12 Linux, 6 Windows, 4 native build/adapter; Auto excluded), exact terminal recovery receipts on both roles. H2925 frozen Windows W1Q/L4 OFF/9 TCP300 crossovers; default remains OFF.",
+  "summary": "H2923 scoped functional PASS. H2925 four same-binary Windows crossover jobs 16 exact periods: Fixed GE20 OFF/9 RTO62→9 zero26→1 longest9.510→1.522s, both throughput gains; Normal GE0 near parity/slight gain. Normal GE5 two incomplete fixture gates, H2927 retries only those. Default OFF pending qualification.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -98,7 +98,9 @@
     "docs/evidence/M0/20261215-H2921-OWNER-PARTIAL.json",
     "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md",
     "docs/evidence/M0/20261215-H2923-OWNER-RESULT.json",
-    "docs/devlog/M0/20261215-M0-H2925-WINDOWS-RECOVERY.md"
+    "docs/devlog/M0/20261215-M0-H2925-WINDOWS-RECOVERY.md",
+    "docs/evidence/M0/20261215-H2925-WINDOWS-RECOVERY-RESULT.json",
+    "docs/devlog/M0/20261215-M0-H2927-WINDOWS-NORMAL-RETRY.md"
   ],
   "verification": [
     {

@@ -1,0 +1,9 @@
+# H2927 — Normal weak Windows direct retry, retain H2925 positive and failed evidence
+
+H2925 fixture 18fba149934e81ba1ce8efcfbb437fc5fbd515c6 run49476673424, frozen H2923 product a25c5740028085f39902d444fcafe927d251ca20. Six original ZIP CRC/SHA256 locally verified, 16 MEASURED_EXACT plus two INCOMPLETE periods with exact bytes/hash/EOF/Stop/route cleanup and raw budget; see docs/evidence/M0/20261215-H2925-WINDOWS-RECOVERY-RESULT.json. Fixed GE20 OFF/9 up221.336→257.311 (+16.2%), down113.606→119.120 (+4.9%); RTO62→9, zero26→1, longest9.510→1.522s. CPU/GiB up67.356→64.846 (-3.7%), down107.434→108.190 (+0.7%); netem bytes/app unchanged to slightly reduced. GE0 up258.018→264.426, down262.483→269.639; baseline uplink5 RTO candidate0; no configured loss does not exclude inner reordering. Qualified candidate extra5031065/67372318744=0.007468% generated not physical. CPU variation recorded, same-runner comparison only.
+
+Normal GE5 jobs 152309829810/152309830092 each stopped after first exact business period: existing effective_fec predicate incorrectly requires Fixed-style server record for Normal GE5. Raw server logs prove authenticated Normal OFF/profile0 and no FEC installation. Up baseline152.767, down candidate122.368 are unpaired; not comparative results. Correct predicate to use existing routed_off_fec_receipts for Normal TCP300 independent of loss, retain its positive TLS READY and negative active-FEC checks. No product or other fixture changes. Only rerun two missing Normal GE5 ABBA/BAAB jobs (8 periods), same frozen native products, exact prior H2925 measurement gates, no CPU selection. Preserve H2925 qualified16 periods and failed raw evidence. No Auto/default/main/physical change. New fixture NOT_RUN.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Record Windows Fixed/GE0 crossover results and correct Normal OFF fixture readback for weak link."}
+```
