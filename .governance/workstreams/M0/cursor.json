@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2918,
-  "checkpoint_sha": "263939a8c18f3888ca81467753f4ba8cd3ede968",
+  "sequence": 2920,
+  "checkpoint_sha": "1bb3a44399c7fb14b4cb8b22ed579108421fb5fc",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Converged single Middle BBR1 recovery policy and frozen Mode9 equivalence",
-  "why_now": "H2915 16/16 jobs, 56 exact periods audited. Direct Normal GE5 OFF/9 all four pairs throughput +39.6–72.2%, RTO184→23 zero108→2 worst13.469→1.783s; GE0 near parity. Mode8/9 mixed, Mode9 selected candidate for direct evidence, not uniquely optimal. H2917 retires numbered runtime variants 1–8 into one bool retaining 9 lab selection and original OFF.",
+  "current_task": "Converged recovery deterministic fixture migration and exact qualification retry",
+  "why_now": "H2917 run49326961086 failed both ISA core compilation E0609 in conn_seeded_controls.rs:525–526 referring to retired config fields; no release build or 56 business periods. H2919 migrates seeded controls to actual integrated policy at construction, verifies actual budget, repeated loss and RTO fallback without changing product.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2917 exact source 263939a8c18f3888ca81467753f4ba8cd3ede968 run49326961086, both native core/build, 14 same-runner four-period jobs: eight frozen H2915 Mode9 vs converged9 Normal GE5 Fixed GE20 both ISAs/directions; four current OFF/9 Fixed GE20 both ISAs/directions; two current OFF/9 Normal GE0 jitter (56 periods). Audit each variant exact manifest/source/bytes/hash/EOF/Stop, raw per-flow budget/pressure/sparse, goodput/tail/CPU/wire/RTO, retain mixed evidence. After equivalence/direct Fixed determine default qualification; Windows and native continuity still need exact-source business coverage, no Auto testing, no duplicate dispatch/main/physical/default promotion. Historical fixtures retained for frozen reproduction only.",
+  "next_action": "Settle H2919 exact source 1bb3a44399c7fb14b4cb8b22ed579108421fb5fc run49438775338. Both native core/build gates must pass; specifically inspect migrated deterministic tests (small actual admission budget, repeated head loss, fixed-time loss exercises >=2 extra waves and isolated fallback preservation, clean/covering ACK controls). If failure inspect actual logs, do not weaken test or restore old runtime policy. Unchanged 14-job 56-period matrix frozen H2915 Mode9 vs converged9 both ISA/directions Normal GE5 and Fixed GE20, current OFF/9 Fixed GE20 and GE0 jitter. Audit manifests/source/bytes/hash/EOF/Stop, raw budget/pressure/sparse, goodput/tail/CPU/wire/RTO. H2917 failure retained; H2915 last successful performance evidence. No duplicate dispatch, Auto testing, default/main/physical promotion; Windows and all-mode qualification still open.",
   "unverified": true,
-  "last_tested_source": "15420c075c2d0c2039792d281f188df5e575fa2b",
+  "last_tested_source": "263939a8c18f3888ca81467753f4ba8cd3ede968",
   "evidence_refs": [
-    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json"
+    "docs/evidence/M0/20261215-H2917-BUILD-FAILURE.json"
   ],
   "context_refs": [
-    "docs/evidence/M0/20261214-H2913-SPARSE-RESULT.json",
-    "docs/devlog/M0/20261214-M0-H2915-WINDOW-PRESSURE.md",
+    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2917-CONVERGED-RECOVERY.md",
+    "docs/devlog/M0/20261215-M0-H2919-CONVERGED-FIXTURE.md",
     "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
     "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2915 56 exact: OFF/9 Normal throughput x86 up103.461→146.698 down102.233→142.740, ARM up85.597→145.070 down93.184→160.476; RTO184→23, zero108→2, worst13.469→1.783. GE0 two pairs <0.5% throughput change, no RTO/zero. Mode8/9 RTO41→35, zero5→8, worst1.706→1.507; ARM Normal down−13.4%, x86 Normal up−9.3%, mixed. Mode9 35884571/203861125019=0.017602% generated extra, max period0.05724%, sparse1175 segments pressure8656 waves. H2917 selected single bool, legacy head-only branch removed, only selector 9 and OFF; new fixture frozen old9/current9 plus Fixed OFF/9 and clean, 56 periods. No current-source PASS yet; default OFF, Windows/all-mode and physical not qualified."
+  "partial_summary": "H2917 both native core compile failed with two stale test config fields, E0609, no business data; explicit failure receipt. H2919 test-only migration constructs selected policy before handshake, keeps exact stream/native receipts, checks small 8-segment actual budget, 128-segment repeated head and fixed-time loss with actual extra waves and isolated unchanged fallback, clean and ACK-only controls. Production source identical H2917. H2915 last successful performance evidence 56 periods; direct Normal GE5 OFF/9 goodput +39.6–72.2%, RTO184→23 zero108→2 worst13.469→1.783, GE0 near parity. H2919 no PASS yet. No default/main/physical promotion."
 }
