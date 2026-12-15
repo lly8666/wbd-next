@@ -83,8 +83,10 @@ def mode_smoke(mode):
     expected_mtu=outer-40-(47 if game_off else 62 if game else 45 if mode.startswith("fec-") else 31)
     common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",O/"route-key.hex",
             *mode_flags,"--outer-mtu",str(outer)]
-    # No algorithm setting or --dual-rust-tcp flag: qualify actual product defaults.
+    # Ordinary invocations qualify product defaults; H2921 qualifies the single opt-in policy.
     shared=["WBD_M0_ACK_PROBE=2","WBD_M0_RX_PACKET_STATS=1"]
+    recovery=os.environ.get("WBD_H2921_RECOVERY")=="1"
+    if recovery:shared+=["WBD_M0_MIDDLE_RECOVERY_PROBE=9","WBD_M0_MIDDLE_HEAD_REPAIR=0"]
     target="198.18.77.2";port=5300
     udp_path=pathlib.Path("tools/m0_dual_tcp_lane_udp.py").resolve()
     row={"mode":mode,"profile":"off" if game_off else 6 if game or mode=="fec-fixed" else "auto" if mode=="fec-auto" else "off","source":os.environ["WBD_PRODUCT_SOURCE"],"harness_source":os.environ["GITHUB_SHA"],"loss_pct_each_direction":LOSS,"loss_waveform":"constant","candidate_fault":fault,"rotation_interval_s":5,"application_offer_mbps":50,"outer_mtu":outer,"expected_business_mtu":expected_mtu,"source_seconds":60,"status":"INCOMPLETE"}
@@ -216,6 +218,10 @@ def mode_smoke(mode):
             assert middle and middle_ids(middle)==middle_ids(middle_lines),(role,len(middle),len(middle_lines))
             assert all("sack_compress=true" in x and "sack_linux=true" in x and "sack_no_reregister=true" in x and "native_feedback_mode=0" in x for x in middle),role
             row.setdefault("middle_readback",{})[role]={"complete":len(middle),"interleaved":len(middle_lines)-len(middle),"flow_ids":sorted(middle_ids(middle))}
+            if recovery:
+                samples={m[1]:list(map(int,m.groups()[1:])) for m in re.finditer(r"WBD_M0_RECOVERY_PROGRESS leg="+role+r"-middle id=(\d+) first=(\d+) extra=(\d+) deferred=(\d+) converted=(\d+)",log)}
+                assert samples and all(extra*10<=first for first,extra,_,_ in samples.values()),(role,samples)
+                row.setdefault("recovery_readback",{})[role]=samples
             assert any("WBD_M0_ACK2 " in x and "leg="+role+"-middle " in x and "enabled=true" in x for x in log.splitlines()),role
             assert any("WBD_M0_PAWS " in x and "leg="+role+"-middle " in x and "exception_enabled=true" in x for x in log.splitlines()),role
             clocks={}

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2917 converged Middle BBR1 recovery: Mode9 selected for qualification, Mode1–8 runtime variants retired; H2915 direct Normal GE5 improvement and GE0 parity. Product default remains OFF pending Fixed/Windows/native coverage.",
+  "summary": "H2919 converged recovery core/build and 56 TCP300 periods PASS. Direct Fixed GE20 OFF/9 RTO82→17, zero34→0, worst18.028→1.085s; frozen Mode9 vs converged mixed Normal upload, remaining six within ±2.5%. H2921 exact-source W1Q/L4 qualification with selected policy enabled; default remains OFF.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -92,7 +92,9 @@
     "docs/devlog/M0/20261214-M0-H2915-WINDOW-PRESSURE.md",
     "docs/evidence/M0/20261214-H2913-SPARSE-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2917-CONVERGED-RECOVERY.md",
-    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json"
+    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json",
+    "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json",
+    "docs/devlog/M0/20261215-M0-H2921-CONVERGED-OWNER.md"
   ],
   "verification": [
     {

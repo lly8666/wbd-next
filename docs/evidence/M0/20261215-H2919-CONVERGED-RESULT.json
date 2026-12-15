@@ -1,0 +1,610 @@
+{
+  "schema_version": 1,
+  "result": "PARTIAL",
+  "source_sha": "1bb3a44399c7fb14b4cb8b22ed579108421fb5fc",
+  "run_id": 49438775338,
+  "frozen_source": "15420c075c2d0c2039792d281f188df5e575fa2b",
+  "core": {
+    "x86": {
+      "job": 152182542808,
+      "passed": 411
+    },
+    "arm": {
+      "job": 152182543167,
+      "passed": 411
+    },
+    "migrated_tests": "all four PASS on both"
+  },
+  "scope": "16/16 jobs successful; local CRC and SHA256 of all 14 ZIPs, exact manifest source and summary/raw equality 56 periods, crossed business bytes/hash/EOF/errors, both role L4 positive published=completed pending=0, raw per-flow last progress/sparse/pressure receipts equal summary and budget <=10%. No physical/default qualification. B/C source varies by track.",
+  "columns": [
+    "variant",
+    "mean_steady_mbps",
+    "max_gap_s",
+    "sum_zero_seconds",
+    "sum_last_observed_rto",
+    "mean_endpoint_cpu_s_per_gib",
+    "mean_netem_bytes_per_app_byte",
+    "first_admitted",
+    "extra_generated",
+    "pressure_waves",
+    "sparse_segments"
+  ],
+  "groups": [
+    {
+      "artifact_id": 16832969806,
+      "local_zip_sha256": "872ac16686dfd72e302212d2584c2fe46ec96a6a66a97489b5354ffa6d7dfe6b",
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "track": "converged0",
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          223.96004,
+          2.107062,
+          2,
+          16,
+          69.5871,
+          2.0465243,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          221.61837,
+          0.864214,
+          0,
+          4,
+          70.47141,
+          2.0469722,
+          16469000194,
+          1821771,
+          12,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16833482198,
+      "local_zip_sha256": "8d5aed1ae43ca0bd8c1fbfed1529cc4bc9ec89f6e9411b303f4227babfa36e7c",
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "down",
+      "track": "converged9",
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          337.35565,
+          1.045168,
+          0,
+          0,
+          38.40435,
+          2.0362556,
+          24991432706,
+          2472687,
+          582,
+          0
+        ],
+        [
+          "C",
+          329.08879,
+          0.837369,
+          0,
+          1,
+          38.71549,
+          2.0371745,
+          24485298178,
+          2483366,
+          595,
+          30
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16833492298,
+      "local_zip_sha256": "064d333b8ee6a4f3c4d1f87a244ceac0c68ebbc237a7625fce97f99d83d356fb",
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "down",
+      "track": "converged0",
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          254.00409,
+          18.027811,
+          28,
+          30,
+          52.14129,
+          2.0351241,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          270.62901,
+          0.933444,
+          0,
+          1,
+          52.179,
+          2.0352405,
+          19996672002,
+          2169815,
+          313,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16833567136,
+      "local_zip_sha256": "85bbf61128aa14e09f3d74bc274998bb3ad7d170d7c1bf7f8c18dad9101ecb20",
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "track": "converged9",
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          148.37101,
+          1.589134,
+          2,
+          5,
+          57.96935,
+          1.203534,
+          10924720130,
+          3373251,
+          1032,
+          90
+        ],
+        [
+          "C",
+          147.05632,
+          1.383076,
+          2,
+          3,
+          58.2978,
+          1.2029463,
+          10864427010,
+          3464167,
+          1039,
+          73
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16833676971,
+      "local_zip_sha256": "3cdd78f227c2b3cda13da9a594fcd598c68578d3189252af98f520edaf643f9a",
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "down",
+      "track": "converged9",
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          149.15746,
+          1.211067,
+          0,
+          4,
+          55.14219,
+          1.2030553,
+          10908925954,
+          3409567,
+          1004,
+          90
+        ],
+        [
+          "C",
+          149.2362,
+          1.275776,
+          2,
+          5,
+          55.54955,
+          1.2035765,
+          10924130306,
+          3268965,
+          888,
+          90
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16834156370,
+      "local_zip_sha256": "6d6f58111d4f125b73774ee7bc244e2bdcf0164cb9b939282c07c7e40f0a26c5",
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "track": "convergedclean",
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          285.74332,
+          0.422969,
+          0,
+          0,
+          52.40575,
+          1.1594858,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          284.39925,
+          0.452254,
+          0,
+          0,
+          52.42372,
+          1.1592939,
+          21148288645,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16834416460,
+      "local_zip_sha256": "0be4fae23d24907f80a44e81f2ef03b7899b0c5e18f8443e9243ecad684ad30b",
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "down",
+      "track": "converged9",
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          273.34272,
+          1.03972,
+          0,
+          3,
+          51.54043,
+          2.0322131,
+          20187906050,
+          2046871,
+          328,
+          60
+        ],
+        [
+          "C",
+          274.47699,
+          0.992873,
+          0,
+          3,
+          50.78458,
+          2.0329445,
+          20294664194,
+          2241162,
+          310,
+          75
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16834576289,
+      "local_zip_sha256": "cbc74552b6abe53ea732814c5651901e301e83341581143009a661a63c78ccee",
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "down",
+      "track": "converged0",
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          262.98022,
+          2.136403,
+          2,
+          21,
+          59.69576,
+          2.0340571,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          242.23087,
+          1.084851,
+          0,
+          2,
+          60.25997,
+          2.0403003,
+          17813471234,
+          1673690,
+          123,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16834576321,
+      "local_zip_sha256": "c0f16a075711e40381afe8d97880d75e50ed12407ced5252aa96f365674c8c15",
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "up",
+      "track": "converged9",
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          143.60262,
+          1.472865,
+          1,
+          10,
+          64.78691,
+          1.2033245,
+          10529013762,
+          3707501,
+          1021,
+          273
+        ],
+        [
+          "C",
+          120.01754,
+          1.711341,
+          2,
+          7,
+          67.24364,
+          1.2064885,
+          8830255106,
+          3551072,
+          985,
+          210
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16834801577,
+      "local_zip_sha256": "7bfa9a5e6d6b92021de8b54c2cfce0dced5cf762ae6cb38514ce4b3affe63dbf",
+      "isa": "x86_64",
+      "mode": "normal",
+      "direction": "up",
+      "track": "converged9",
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          133.91186,
+          1.039529,
+          0,
+          1,
+          64.62611,
+          1.2052505,
+          9943908354,
+          3432079,
+          1073,
+          30
+        ],
+        [
+          "C",
+          167.25092,
+          1.192667,
+          0,
+          5,
+          65.17659,
+          1.2047582,
+          12185108482,
+          3579149,
+          1024,
+          150
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16835025819,
+      "local_zip_sha256": "826a496efc74c77e60530b92eda1053266ee373ce52b197e9af7fdf1862a03de",
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "up",
+      "track": "converged0",
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          222.30775,
+          1.476393,
+          2,
+          15,
+          65.59634,
+          2.0417779,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          227.23483,
+          0.959242,
+          0,
+          10,
+          64.73837,
+          2.0401503,
+          16851992578,
+          2112831,
+          9,
+          165
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16835030767,
+      "local_zip_sha256": "b4f8aaac54d8d6580ed0dc31d0006c7851832cbf7910018c1a3fa4c8cd54032c",
+      "isa": "aarch64",
+      "mode": "fixed",
+      "direction": "up",
+      "track": "converged9",
+      "order": "ABBA",
+      "values": [
+        [
+          "B",
+          218.32527,
+          1.0372,
+          0,
+          5,
+          71.70687,
+          2.0472155,
+          16148791298,
+          1946133,
+          10,
+          60
+        ],
+        [
+          "C",
+          220.25796,
+          0.929292,
+          0,
+          4,
+          71.97978,
+          2.0477031,
+          16281501698,
+          1889244,
+          4,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16835125469,
+      "local_zip_sha256": "b87e5b7de9df15c121537919d847751fe6ad36290950445bb19d6212285ba1fb",
+      "isa": "aarch64",
+      "mode": "normal",
+      "direction": "down",
+      "track": "convergedclean",
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          476.44367,
+          0.462021,
+          0,
+          0,
+          29.86304,
+          1.144836,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "C",
+          474.19194,
+          0.467297,
+          0,
+          0,
+          29.82059,
+          1.1448682,
+          35120349186,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "artifact_id": 16835155000,
+      "local_zip_sha256": "1d227bb6fa295ceabba2c2b358358ddcb9a92ad52b763a7aab4dec92ef57aced",
+      "isa": "x86_64",
+      "mode": "fixed",
+      "direction": "up",
+      "track": "converged9",
+      "order": "BAAB",
+      "values": [
+        [
+          "B",
+          152.02999,
+          1.169813,
+          1,
+          3,
+          102.09339,
+          2.0473893,
+          11310661634,
+          1799280,
+          22,
+          60
+        ],
+        [
+          "C",
+          152.78349,
+          0.892905,
+          0,
+          2,
+          102.7592,
+          2.0485622,
+          11316690946,
+          1723869,
+          1,
+          0
+        ]
+      ]
+    }
+  ],
+  "totals": {
+    "frozen_vs_converged": {
+      "rto": [
+        31,
+        30
+      ],
+      "zero": [
+        4,
+        6
+      ],
+      "max_gap": [
+        1.589134,
+        1.711341
+      ]
+    },
+    "fixed_off_vs_converged": {
+      "rto": [
+        82,
+        17
+      ],
+      "zero": [
+        34,
+        0
+      ],
+      "max_gap": [
+        18.027811,
+        1.084851
+      ]
+    },
+    "clean": {
+      "rto": [
+        0,
+        0
+      ],
+      "zero": [
+        0,
+        0
+      ],
+      "max_gap": [
+        0.462021,
+        0.467297
+      ]
+    },
+    "candidate": {
+      "first": 242581849759,
+      "extra": 29979101,
+      "max_period_extra_pct": 0.05003336253760278,
+      "pressure_waves": 5303,
+      "sparse_segments": 793
+    },
+    "runner_calibration_mib_s": [
+      1511.6619307846245,
+      2060.910599368835
+    ]
+  },
+  "limitations": [
+    "No statistical equivalence proof; two Normal upload pairs +24.9% and -16.4%, other six within 2.5%. Direct Fixed ARM down throughput -7.9%, tails improved. ZIP SHA locally computed, not independently compared API digest. Netem metric not physical wire; stochastic loss and runner variation. Windows and Auto not qualified on current source."
+  ]
+}
