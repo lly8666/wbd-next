@@ -1,4 +1,4 @@
-name: M0 H2921 converged recovery W1Q L4 owner qualification
+name: M0 H2923 converged recovery W1Q L4 owner receipt qualification
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -74,7 +74,7 @@ jobs:
           mkdir -p linux-plan029-public-bundle dual-tcp-out
           tar -xf current/bundle.tar -C linux-plan029-public-bundle
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
-          python3 -c 'import json; assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]==os.environ["GITHUB_SHA"]'
+          python3 -c 'import json,os; assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]==os.environ["GITHUB_SHA"]'
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod tcpdump
           mode="${{ matrix.mode }}"
@@ -397,10 +397,12 @@ jobs:
               if($log -notmatch 'WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1'){throw 'actual Normal/Fixed/Auto W1Q absent'}
             }
             if($server -notmatch 'WBD_M0_ARCH_L4 active=1.*routed=1'){throw 'actual routed L4 absent'}
+            if($log -notmatch 'WBD_M0_TCP_MONITOR_STOP captured=[1-9]\d* skipped=0 capacity=32768 after_owner_exit=true'){throw 'client monitor completeness absent'}
             foreach($role in @('client','server')){
               $raw=if($role -eq 'client'){$log}else{$server}
               $rec=[regex]::Matches($raw,('WBD_M0_RECOVERY_PROGRESS leg='+$role+'-middle id=(\d+) first=(\d+) extra=(\d+) deferred=(\d+) converted=(\d+)'))
               if($rec.Count -eq 0){throw "selected recovery readback absent: $role"}
+              if($raw -notmatch ('WBD_M0_TCP_FLOW_(FINAL|STOP) wall_ns=\d+ id=\d+ leg='+$role+'-middle')){throw "terminal recovery receipt absent: $role"}
               $last=@{}
               foreach($m in $rec){$last[$m.Groups[1].Value]=$m}
               $first=0L;$extra=0L
@@ -409,7 +411,8 @@ jobs:
                 if($e*10 -gt $f){throw "incremental recovery budget exceeded: $role"}
                 $first+=$f;$extra+=$e
               }
-              Write-Output "H2921_RECOVERY_READBACK role=$role first=$first extra=$extra flows=$($last.Count)"
+              if($first -le 0){throw "selected sender DATA admission absent: $role"}
+              Write-Output "H2923_RECOVERY_READBACK role=$role first=$first extra=$extra flows=$($last.Count)"
               [ordered]@{role=$role;first=$first;extra=$extra;flows=$last.Count}|ConvertTo-Json|Set-Content "result/h2921-recovery-$role.json"
             }
             $stops=[regex]::Matches($server,'WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=\d+ kicks=\d+ pending=(\d+)')

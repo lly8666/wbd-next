@@ -51,6 +51,13 @@ impl ClientOwner{
     fn refresh(&mut self,id:u64)->io::Result<()>{
         let e=self.flows.get_mut(&id).unwrap();
         if e.flow.finished(){
+            // Match server retirement readback: a short flow may never
+            // survive until the next periodic sample. No new wake or timer.
+            if self.probe_next.is_some() && self.probe_port.is_none_or(|p|e.tuple.dst.port()==p){
+                let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+                crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_FLOW_FINAL wall_ns={} id={} leg=client-middle",v0=wall_ns,v1=id);
+                e.flow.probe(id,wall_ns);
+            }
             if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}
             self.keys.remove(&e.tuple);self.flows.remove(&id);return Ok(())
         }
@@ -208,6 +215,14 @@ impl ClientOwner{
 }
 impl Drop for ClientOwner{
     fn drop(&mut self){
+        if self.probe_next.is_some(){
+            let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+            for (&id,entry) in &self.flows{
+                if self.probe_port.is_some_and(|p|entry.tuple.dst.port()!=p){continue}
+                crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_FLOW_STOP wall_ns={} id={} leg=client-middle",v0=wall_ns,v1=id);
+                entry.flow.probe(id,wall_ns);
+            }
+        }
         eprintln!("WBD_DUAL_TCP_WIRE role=client local_in={:?} local_out={:?} middle_in={:?} middle_out={:?}",self.local_in,self.local_out,self.middle_in,self.middle_out);
     }
 }

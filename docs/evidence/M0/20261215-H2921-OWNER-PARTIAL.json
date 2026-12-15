@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "source_sha": "187dbe3fe0998e5d1a0c955ef7bced9cacc0f040",
+  "run_id": 49445099412,
+  "result": "PARTIAL",
+  "builds": [
+    {
+      "id": 152204107189,
+      "conclusion": "success"
+    },
+    {
+      "id": 152204107463,
+      "conclusion": "success"
+    },
+    {
+      "id": 152204107630,
+      "conclusion": "success"
+    },
+    {
+      "id": 152204107716,
+      "conclusion": "success"
+    }
+  ],
+  "linux": {
+    "result": "FAIL_BEFORE_BUSINESS",
+    "jobs": [
+      152205894518,
+      152205894523,
+      152205894537,
+      152205894547,
+      152205894555,
+      152205894556,
+      152205894594,
+      152205894601,
+      152205894608,
+      152205894637,
+      152205894680,
+      152205894767
+    ],
+    "error": "NameError: name 'os' is not defined",
+    "business_executed": 0
+  },
+  "windows": [
+    {
+      "mode": "normal",
+      "job_id": 152206663757,
+      "artifact_id": 16835263817,
+      "local_zip_sha256": "66b89043352513c7e50b4b3785767a679174c93cba2fa161da02d14abf436a01",
+      "business_report": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_normal",
+      "stop": "PASS_BOTH_OWNED",
+      "client_first_observed": null,
+      "server_first_observed": 71,
+      "l4_completed": 87,
+      "monitor_captured": 21,
+      "monitor_skipped": 0,
+      "gate_failure": "client_terminal_snapshot_absent",
+      "conclusion": "failure"
+    },
+    {
+      "mode": "fixed",
+      "job_id": 152206663643,
+      "artifact_id": 16836045884,
+      "local_zip_sha256": "39ac7e48984192f8e6d9c3258440f8a5b4f309f27f774bcc1fc0de13efc052f5",
+      "business_report": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_fixed",
+      "stop": "PASS_BOTH_OWNED",
+      "client_first_observed": null,
+      "server_first_observed": 71,
+      "l4_completed": 216,
+      "monitor_captured": 21,
+      "monitor_skipped": 0,
+      "gate_failure": "client_terminal_snapshot_absent",
+      "conclusion": "failure"
+    },
+    {
+      "mode": "game2",
+      "job_id": 152206663675,
+      "artifact_id": 16835971060,
+      "local_zip_sha256": "82709a173ed182946673df732bc50c8d7f4c3f76db72108ce120e5e1a8453231",
+      "business_report": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game2",
+      "stop": "PASS_BOTH_OWNED",
+      "client_first_observed": null,
+      "server_first_observed": 71,
+      "l4_completed": 126,
+      "monitor_captured": 24,
+      "monitor_skipped": 0,
+      "gate_failure": "client_terminal_snapshot_absent",
+      "conclusion": "failure"
+    },
+    {
+      "mode": "game2-fec",
+      "job_id": 152206663707,
+      "artifact_id": 16836670479,
+      "local_zip_sha256": "895f9ca44cae724c6b2b70d6a5ddef5ca9c735c8cef4868e7bd8968d2eabe90e",
+      "business_report": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game2-fec",
+      "stop": "PASS_BOTH_OWNED",
+      "client_first_observed": null,
+      "server_first_observed": 71,
+      "l4_completed": 332,
+      "monitor_captured": 24,
+      "monitor_skipped": 0,
+      "gate_failure": "client_terminal_snapshot_absent",
+      "conclusion": "failure"
+    },
+    {
+      "mode": "game4",
+      "job_id": 152206663847,
+      "artifact_id": 16835791295,
+      "local_zip_sha256": "fd8c7392bbe4f8cba274b77a27a5e36024d239dc5727b292375c3607df47eb95",
+      "business_report": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game4",
+      "stop": "PASS_BOTH_OWNED",
+      "client_first_observed": 65,
+      "server_first_observed": 71,
+      "l4_completed": 234,
+      "monitor_captured": 43,
+      "monitor_skipped": 0,
+      "gate_failure": "startup_tid_marker_interleaved",
+      "conclusion": "failure"
+    }
+  ],
+  "cancelled": {
+    "mode": "game4-fec",
+    "job_id": 152206663749,
+    "stage": "WSL stage 3",
+    "conclusion": "cancelled",
+    "artifact": null
+  },
+  "limitations": [
+    "All five ZIP CRC and exact report/native manifest sources checked; report business/Stop pass and observed client/server log counters. Four client flows not sampled, absent counters not zero; Game4 rx_tid=8320 tx_tid=Go text followed by 8320 on later line, not a valid atomic receipt. No proof of new Windows weak-network performance, no default promotion. Cancelled job logs unavailable (404)."
+  ]
+}

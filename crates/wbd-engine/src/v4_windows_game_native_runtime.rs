@@ -1840,7 +1840,9 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
         let rc=(||{
             let mut rx=match make_rx(){Ok(v)=>v,Err(rc)=>return rc};
             let tid=unsafe{GetCurrentThreadId()};
-            eprintln!("WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes={} single_bidirectional_worker=1 rx_tid={tid} tx_tid={tid}",cfg.lanes);
+            // One write to the shared Go/Rust stderr, as for L4 Stop.
+            let line=format!("WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes={} single_bidirectional_worker=1 rx_tid={tid} tx_tid={tid}\n",cfg.lanes);
+            let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
             let rc=tx_loop(cfg,tx_lanes,tx_group,tx_outer,tun_rx,senders,
                 Arc::clone(&tx_stop),tx_notify,Arc::clone(&tx_counters),
                 split,direct_sender,direct_wake,tcp_receiver,tx_clock,tcp,&mut rx,
