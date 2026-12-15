@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "source_sha": "2200c88bfd9257c041e406a129a2f7bd514e540e",
+  "run_id": 49541762268,
+  "result": "FAIL_CORE_THRESHOLD_NO_LONG_MEASUREMENT",
+  "jobs": [
+    {
+      "id": 152532530522,
+      "arch": "aarch64",
+      "passed": 407,
+      "failed": 1
+    },
+    {
+      "id": 152532531145,
+      "arch": "x86_64",
+      "passed": 407,
+      "failed": 1
+    }
+  ],
+  "failed_test": "v4_rust_tcp::pktkit::vtcp::conn::tests::urgent_recovery_delay_tracks_blocked_tail",
+  "failure": "63 MSS below wide threshold despite window occupancy",
+  "file": "crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs:7020",
+  "root_cause": "Conn.mss: u16; self.mss.saturating_mul(64) as u32 saturates before widening. Historical 256 multiplication also saturates for ordinary MSS; regional selector room is already u32 and unaffected. At 1400 MSS, 64 and 256 both saturate to 65535; 63 MSS = 88200. New exact boundary test detected this.",
+  "long_jobs": "skipped because native core tests failed",
+  "artifacts": [],
+  "baseline_source": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
+  "limitations": [
+    "No candidate goodput/RTO/CPU/traffic data.",
+    "H2931 frozen actual baseline unchanged; nominal old 256-MSS threshold for early delay/pressure is not its actual effective threshold. Compare against actual shipped experiment baseline, not a silently corrected comparator."
+  ]
+}

@@ -5669,7 +5669,7 @@ impl Conn {
         if !self.cfg.middle_recovery || self.recovery_probe.is_some()
             || self.ca==LossState::Open || self.frto!=Frto::Off
             || !self.state.is_synchronized() || !self.score.recovery_head_evidence()
-            || self.score.sacked_bytes()<self.mss.saturating_mul(8) as u32 {return}
+            || self.score.sacked_bytes()<u32::from(self.mss)*8 {return}
         let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return};
         if self.recovery_early_head==Some(seq) || self.snd_wnd<len || !self.recovery_budget_allows(len) {return}
         let delay=self.recovery_head_delay();
@@ -5687,7 +5687,7 @@ impl Conn {
     // the existing native owner attempt and base interval.
     fn recovery_head_delay(&self)->Duration {
         let rtt=self.rto.srtt();
-        let divisor=if self.score.sacked_bytes()>=self.mss.saturating_mul(64) as u32 {16}else{8};
+        let divisor=if self.score.sacked_bytes()>=u32::from(self.mss)*64 {16}else{8};
         (rtt/divisor).max(CLOCK_TICK)
     }
 
@@ -5698,7 +5698,7 @@ impl Conn {
     fn recovery_window_pressure(&self)->bool {
         self.cfg.middle_recovery && self.ca==LossState::Recovery
             && self.frto==Frto::Off && self.snd_wnd!=0
-            && self.score.sacked_bytes()>=self.mss.saturating_mul(64) as u32
+            && self.score.sacked_bytes()>=u32::from(self.mss)*64
             && u64::from(self.score.sacked_bytes())*4>=u64::from(self.snd_wnd)*3
     }
     fn recovery_wave_interval(&self)->Duration {
@@ -7017,9 +7017,11 @@ mod tests {
         assert_eq!(c.recovery_head_delay(),(rtt/8).max(CLOCK_TICK));
         c.ca=LossState::Recovery;
         c.snd_wnd=80*mss;
+        assert_eq!(c.score.sacked_bytes(),63*mss);
         assert!(!c.recovery_window_pressure(),"63 MSS below wide threshold despite window occupancy");
         c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(65*mss)}],now,None);
         assert_eq!(c.recovery_head_delay(),(rtt/16).max(CLOCK_TICK));
+        assert_eq!(c.score.sacked_bytes(),64*mss);
         assert!(c.recovery_window_pressure(),"64 MSS and 80% window occupancy");
         c.rto_deadline=Some(now+Duration::from_secs(10));
         c.recovery_first_bytes=100*u64::from(mss);

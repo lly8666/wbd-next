@@ -1,4 +1,4 @@
-name: M0 H2938 aggressive recovery Linux TCP300 crossover
+name: M0 H2940 aggressive recovery exact MSS threshold crossover
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -44,13 +44,13 @@ jobs:
           tar -C linux-plan029-public-bundle -cf bundle.tar .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: h2938-bundle-${{ matrix.arch }}
+          name: h2940-bundle-${{ matrix.arch }}
           path: bundle.tar
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h2938-buildlog-${{ matrix.arch }}
+          name: h2940-buildlog-${{ matrix.arch }}
           path: h2829-build.log
           if-no-files-found: ignore
   linux-long:
@@ -79,7 +79,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: "h2938-bundle-${{ matrix.arch }}"
+          name: "h2940-bundle-${{ matrix.arch }}"
           path: frozen-C
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -107,4 +107,4 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: "h2938-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.direction }}-ge${{ matrix.loss }}-${{ matrix.track }}", path: dual-tcp-out/}
+        with: {name: "h2940-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.direction }}-ge${{ matrix.loss }}-${{ matrix.track }}", path: dual-tcp-out/}
