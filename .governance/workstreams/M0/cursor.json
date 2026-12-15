@@ -4,28 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2936,
-  "checkpoint_sha": "f10f4d4d383862742c0258f064adb5078cb08bea",
+  "sequence": 2939,
+  "checkpoint_sha": "2200c88bfd9257c041e406a129a2f7bd514e540e",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Final product qualification and explicit-delta integration after governance trigger cleanup",
-  "why_now": "User-authorized governance repair: main fad5e9a governance/maintenance PASS, experimental sync 95217b3 both PASS; H2933 fixed mixed-source refs. H2935 narrows five legacy workflow triggers, no product change.",
+  "current_task": "Evaluate user-requested aggressive recovery six-parameter candidate against frozen current unified policy",
+  "why_now": "User 2026-12-15 requests 32→8 MSS, 256→64 MSS, RTT/2→RTT/8, RTT/4→RTT/16, 7→15 and 15→31 neighbours. H2938 changes shared Middle BBR1 and actual scoreboard snapshot, no selector. H2931 retry latest22/22 CI success; raw functional qualification review pending.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Check H2935 ordinary Governance run49527884082 and two exact-path legacy skip runs. H2931 original source ecf9baa1d48f0e484bb03bdff14961c7fd32dc74 run49492732046 first attempt20/22 success, two Windows WSL preparation failures before business; failed-jobs-only retry accepted once, settle latest attempt and audit original/new artifact identities, no new build/long matrix. If scoped qualification PASS, freeze exact product and prepare explicit validated delta for main, no historic ancestry merge, no Auto/physical claim.",
+  "next_action": "Settle H2938 source 2200c88bfd9257c041e406a129a2f7bd514e540e run49541762268. Frozen H2931 product ecf9baa1d48f0e484bb03bdff14961c7fd32dc74 artifacts run49492732046 versus H2938, both roles actual default unset. Two native Linux builds/core tests, 10 same-runner ABBA/BAAB 4x300s crossover jobs (8 GE5 Normal/GE20 Fixed both ISA and directions, 2 GE0 jitter). Review exact raw sources/manifests/payload/hash/EOF/L4 Stop/budget, throughput, tail, RTO, CPU/GiB, netem and calibration; preserve negative/failure evidence. If aggregate benefit, Windows paired confirmation before selection; otherwise retain previous frozen default. No Auto, no main/physical product promotion. Separately audit H2931 functional artifacts, first attempt infra failures preserved.",
   "unverified": true,
   "last_tested_source": "fd170626e5aac0de5d5add6c23796aa90d4d4c90",
   "evidence_refs": [
     "docs/evidence/M0/20261215-H2929-DEFAULT-RECOVERY-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261215-M0-H2938-AGGRESSIVE-RECOVERY.md",
     "docs/devlog/M0/20261215-M0-H2935-ACTIONS-GOVERNANCE.md",
     "docs/devlog/M0/20261215-M0-H2931-HEAD-REPAIR-RETIREMENT.md",
-    "docs/devlog/M0/20261215-M0-H2929-DEFAULT-RECOVERY.md",
     "docs/evidence/M0/20261215-H2927-WINDOWS-NORMAL-RESULT.json",
     "docs/evidence/M0/20261215-H2925-WINDOWS-RECOVERY-RESULT.json",
     "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json",
     "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2929 verified default 28/28 scoped PASS remains sole exact evidence_ref; older results context. H2931 first attempt 20/22 CI success, two WSL setup failures, original failed-jobs-only retry accepted. Main governance fad5e9a runs49527720429/49527721039 PASS; branch sync95217b3 runs49527805298/49527805533 PASS; H2933 cursor repair run49527234434 PASS. H2935 old broad auto trigger cleanup exact source f10f4d4: five workflows narrowed, job bodies unchanged; ordinary Governance pending verification. Main product/physical unchanged; no Auto."
+  "partial_summary": "H2931 retry latest CI22/22 success; first attempt20/22 with two WSL setup failures retained, raw review pending. H2938 aggressive candidate all six parameters, pressure repeat RTT/16, sparse 15/31, snapshot31; normal recurring base-RTO/2, original fallback, budget10%, 8 waves, spans32/128 unchanged. Frozen current H2931 B vs candidate C, Linux10 jobs40 TCP300 periods; candidate NOT_RUN until verified. Exact workflow-only trigger; no other modes or product deployment. H2929 audited same-source default PASS remains evidence_ref."
 }
