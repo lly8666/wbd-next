@@ -28,7 +28,9 @@ Governance 手动验证 input `declared_source` 必须等于实际 checkout SHA�
 
 每轮输出小的 receipt.json + manifest.json + 检查日志，失败也尽量上传。receipt.result 只是步骤观察，仍须核 GitHub 最终 conclusion；CANCELLED 或硬终止可能没有产物。
 
-普通 push Governance 使用 `scenario=governance-push-checks` / `scope=governance_identity_and_structure`，每次执行角色/来源/权限/结构校验，完整工具 drills/model 标 NOT_RUN；receipt 内 checks 明列各步骤观察。手动请求仍使用 `governance-selftest`，必须实际完成完整 drills/model。相关工具/规则变更的自动全回归归 maintenance，不因进度 H 再跑一遍。轻检查通过不能替代规则改动的 maintenance 通过。
+普通 push Governance 使用 `scenario=governance-push-checks` / `scope=governance_identity_and_structure`，每次执行角色/来源/权限/结构校验，完整工具 drills/model 标 NOT_RUN；receipt 内 checks 明列各步骤观察。普通 Feature catalog 不运行工具或历史产品测试。手动治理 selftest 与自动 maintenance 的 drills 只包含明确治理工具测试模块，模型保留；维护触发仅限现行检查器/规则的具体 paths，产品专项夹具与工作流不自动发起治理全回归。旧 R0 账本和历史产品测试按各自冻结 SOURCE 显式执行，原证据保留。轻检查通过不能替代规则改动的 maintenance 通过。
+
+重型实验以明确批次、精确 workflow 文件路径或显式调用触发，不用一般源码 glob 叠 commit-message 排除列表。保留常规 Native functional regression 与真实交付验证；历史 reusable workflow 仍可被既有明确 caller 调用。原 run 因环境准备失败可只重试失败 jobs（同 SOURCE、记录 attempt，保留初次失败），不因 cursor/文档推送重建或重复测量。
 
 manifest 包含实际 SOURCE、workflow ref、run ID/attempt、平台与产物各文件 hash。**hash 证明一致性，不证明业务正确性。** artifact 过期时保留摘要和可用性状态，不声称凭 hash 能复验。
 

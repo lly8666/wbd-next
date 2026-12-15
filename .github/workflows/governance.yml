@@ -43,12 +43,9 @@ jobs:
           mkdir -p out
           python tools/feature_catalog.py check > out/feature-check.json
           python tools/feature_catalog.py list --output out/FEATURES.md
-      - name: Exercise feature gate and existing governance contracts
-        run: |
-          python -m pip install PyYAML==6.0.2
-          python tools/check_workflows.py
-          python -m unittest tests.test_feature_catalog tests.test_governance_ci tests.test_delivery_ci tests.test_m0_plan029_native_receipt_audit tests.test_m0_plan029_rust_thread_cpu_attribution tests.test_m0_plan029_h1933_abba_math tests.test_m0_plan029_h1934_policy_wiring tests.test_m0_plan029_h1938_first_relay_ready tests.test_m0_plan029_h1940_tcp_event_fair_wait tests.test_m0_plan029_h1942_echo_before_fin tests.test_m0_plan029_h1943_reply_ticket_diag tests.test_m0_plan029_h1945_reply_qpc tests.test_m0_plan029_h1948_reply_path_qpc tests.test_m0_plan029_h1953_prewrite_qpc tests.test_m0_plan029_h1955_preconnect_qpc tests.test_m0_plan029_h1956_preconnect_bulk_abba -v
-          python tools/governance.py validate > out/structure.json
+      - name: Validate experiment or non-worker structure (main/work have their own gate)
+        if: github.ref_name != 'main' && !startsWith(github.ref_name, 'work/')
+        run: python tools/governance.py validate > out/structure.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -140,7 +137,7 @@ jobs:
           set -o pipefail
           python -m pip install PyYAML==6.0.2
           python tools/check_workflows.py
-          python -m unittest discover -s tests -v 2>&1 | tee out/drills.log
+          python -m unittest tests.test_governance tests.test_governance_ci tests.test_feature_catalog tests.test_scope_audit tests.test_worker_scope_ci tests.test_delivery_ci tests.test_native_regression_m3_scope tests.test_m0_plan029_h2180_linux_source_and_hot_budget -v 2>&1 | tee out/drills.log
       - name: Observe live continuity (separate from test qualification)
         continue-on-error: true
         run: python tools/governance.py audit --role "$WBD_ROLE_ID" > out/continuity.json

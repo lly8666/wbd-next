@@ -4,20 +4,38 @@ on:
   push:
     branches: [main, "work/**", "experiment/**"]
     paths:
-      - "tools/**"
-      - "tests/**"
-      - ".github/workflows/**"
+      - "tools/governance.py"
+      - "tools/feature_catalog.py"
+      - "tools/check_workflows.py"
+      - "tools/worker_scope_ci.py"
+      - "tools/scope_audit.py"
+      - "tools/native_regression.py"
+      - "tools/native_results.py"
+      - "tools/cost_model.py"
+      - "tools/design_models.py"
+      - "tools/fec_v2_model.py"
+      - "tools/prepare_windows_wiring.py"
+      - "tests/test_governance*.py"
+      - "tests/test_feature_catalog.py"
+      - "tests/test_scope_audit.py"
+      - "tests/test_worker_scope_ci.py"
+      - "tests/test_delivery_ci.py"
+      - "tests/test_native_regression_m3_scope.py"
+      - "tests/test_m0_plan029_h2180_linux_source_and_hot_budget.py"
+      - ".github/workflows/governance*.yml"
+      - ".github/workflows/scope-audit.yml"
+      - ".github/workflows/worker-component-validation.yml"
+      - ".github/workflows/native-regression.yml"
       - ".governance/policy.json"
       - ".governance/native-suites.json"
       - ".governance/scope-checkpoints.json"
       - "AGENTS.md"
-      - "START_HERE.md"
       - "PROJECT_CHARTER.md"
       - "docs/GOVERNANCE.md"
       - "docs/ACTIONS_CONTRACT.md"
       - "docs/prompts/**"
-      - "docs/decisions/**"
-      - "docs/devlog/M0/PLAN-*.md"
+      - "docs/features/README.md"
+      - "docs/architecture/TEST_PLAN.md"
       - "docs/architecture/model-inputs.json"
 permissions:
   contents: read
@@ -31,13 +49,12 @@ jobs:
       - run: python -m pip install PyYAML==6.0.2
       - name: Validate all workflow YAML and embedded Python before expensive builds
         run: python tools/check_workflows.py
-      - name: Exercise old compatibility and new scope/selection/provenance negative cases
+      - name: Exercise governance, scope, feature and delivery contract tests
         run: |
           mkdir -p out
           set -o pipefail
-          python -m unittest discover -s tests -v 2>&1 | tee out/governance-tests.log
+          python -m unittest tests.test_governance tests.test_governance_ci tests.test_feature_catalog tests.test_scope_audit tests.test_worker_scope_ci tests.test_delivery_ci tests.test_native_regression_m3_scope tests.test_m0_plan029_h2180_linux_source_and_hot_budget -v 2>&1 | tee out/governance-tests.log
           python tools/governance.py validate > out/structure.json
-          python tools/r0_qualification_audit.py > out/r0-ledger.log
           python tools/cost_model.py > out/cost-model.json
           python tools/design_models.py > out/design-model.json
           python tools/fec_v2_model.py > out/fec-v2-model.json
