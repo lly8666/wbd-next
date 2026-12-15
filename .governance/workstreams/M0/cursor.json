@@ -4,22 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2586,
-  "checkpoint_sha": "3e7df9a7c3382a82363242f96311ec4e187c423f",
+  "sequence": 2937,
+  "checkpoint_sha": "fad5e9a4907d9a5c08674a140471724d2fe8e205",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "用户2026-11-26授权：docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md；M0唯一工作分支 experiment/m0-dual-rust-tcp，精确起点 experiment/m0-linux-tcp-splice@26b11e2da236e909b73f461964c52d5a86d42dca。先Linux x86_64/ARM64双端原生pktkit TCP与既有Rust数据面无缝集成，性能与旧内核TCP splice相当后退役旧业务代理；再Windows共用TCP、删除FakeIP、真实IP CN直连/非CN隧道、解决下载反向ACK成本。不改TLS建链、TCP-like/TLS-like/FEC外层契约。",
-  "why_now": "用户授权新工作包：双端Rust TCP、Linux双ISA性能确认后旧代理退役、Windows真实IP分流删除FakeIP及ACK问题；原splice HEAD H2480作为明确基线。",
+  "current_task": "M0-DUAL-RUST-TCP: main control pointer to the active experiment; governance automation repair completed",
+  "why_now": "User 2026-12-15 requested governance and automatic Actions cleanup. Main governance commit fad5e9a4907d9a5c08674a140471724d2fe8e205 passed Governance and maintenance. Active experiment remains experiment/m0-dual-rust-tcp; PR80 draft.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。",
-  "next_action": "验收H2586 native46244312898双ISA及linux_ack2两条常规回归，batch46244312925仅GE1/3%普通15/10ms抖动240s同机A/N；核实际ACK2/quick/ATO/PSH/ACK比例、ready GSO joins、EDT train8实际planned/timed、CPU/GiB、分段吞吐、RACK/PAWS/BBR/rate、完整业务和自然退休。禁止ACK4/8。H2585高丢包4失败仍OPEN，不因新组合假定修复。",
+  "next_action": "Refresh experiment/m0-dual-rust-tcp HEAD and its .governance/workstreams/M0/cursor.json (current checkpoint H2936), then settle H2931 frozen run49492732046 failed-jobs-only retry. Main is control/integration only; do not infer current product state from old main evidence, do not merge historical ancestry wholesale. No new performance experiment without evidence.",
   "unverified": true,
   "last_tested_source": "b6331f83d7a6949d15b280d6c40eeb242858f71a",
   "evidence_refs": [],
   "context_refs": [
-    "docs/evidence/M0/20261129-L2-N-WEAK-240-H2585-RESULT.json",
-    "docs/devlog/M0/20261129-M0-L2-ACK2-GSO-EDT-H2586.md",
-    "docs/evidence/M0/20261129-L2-ACK2-GSO-EDT-H2586-DISPATCH.json"
+    "docs/GOVERNANCE.md",
+    "docs/ACTIONS_CONTRACT.md",
+    "docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2585 18组结束14通过4失败，10% fixed A/N17.61/11.49、普通4.91/5.81、强2.65/6.83、极强N超时、IID2.68/3.23、反序双方未完整；证据归档。H2586 N基础+Linux ACK2适配+已有ready GSO与train8 EDT，未改BBR/外层/背压。两组240s已dispatch，prepare进行中；新source未验。"
+  "partial_summary": "Main governance-only changes: runs49527720429 and49527721039 PASS; experimental sync also PASS, H2935 broad historic trigger cleanup Governance PASS. Actual product baseline/evidence lives in experiment branch, not main. H2931 first attempt20/22 CI success, two WSL setup failures, failed-jobs-only retry accepted. Main product source unchanged; last_tested_source is historical main cursor value, no new main product qualification. Auto and physical not tested."
 }
