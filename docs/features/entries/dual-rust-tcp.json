@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2940 12/12 and 40 exact Linux TCP300 periods; aggressive six-parameter package not selected (weak -0.64%, ARM Normal upload -13%, zero seconds6→14). H2942 restores exact H2931 runtime source; H2931 latest CI22/22 success, raw functional audit pending. H2929 audited default remains historical reference.",
+  "summary": "H2931 exact retired HeadRepair source latest CI22/22, independently reviewed18 functional artifacts, all six modes on Linux dual ISA and Windows PASS_SCOPED no Auto. H2940 40 exact Linux TCP300, aggressive package not selected; H2942 exact runtime restored to H2931. No main or physical product qualification.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -109,7 +109,9 @@
     "docs/evidence/M0/20261215-H2938-MSS-THRESHOLD-FAILURE.json",
     "docs/devlog/M0/20261215-M0-H2940-MSS-THRESHOLD.md",
     "docs/evidence/M0/20261215-H2940-AGGRESSIVE-RECOVERY-RESULT.json",
-    "docs/devlog/M0/20261215-M0-H2942-AGGRESSIVE-DECISION.md"
+    "docs/devlog/M0/20261215-M0-H2942-AGGRESSIVE-DECISION.md",
+    "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json",
+    "docs/devlog/M0/20261215-M0-H2943-SELECTED-BASELINE-QUALIFICATION.md"
   ],
   "verification": [
     {

@@ -1,0 +1,362 @@
+{
+  "schema_version": 1,
+  "result": "PASS_SCOPED_NO_AUTO",
+  "artifact_verified": true,
+  "source_sha": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
+  "run_id": 49492732046,
+  "first_attempt": {
+    "jobs_passed": 20,
+    "jobs_total": 22,
+    "failed": [
+      {
+        "job_id": 152365991571,
+        "mode": "game2-fec",
+        "step": "Prepare real WSL kernel tools"
+      },
+      {
+        "job_id": 152365991640,
+        "mode": "game2",
+        "step": "Prepare real WSL kernel tools"
+      }
+    ],
+    "failure_artifacts": [
+      16856896934,
+      16857680875
+    ],
+    "note": "Infrastructure before business; initial failure preserved. Failed-jobs-only request accepted, latest listing has 22/22 success, actual new business artifacts for failed modes."
+  },
+  "latest_jobs": [
+    {
+      "id": 152484335566,
+      "name": "windows-functional (game2-fec)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484335933,
+      "name": "windows-functional (game2)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484337063,
+      "name": "windows-functional (normal)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484338062,
+      "name": "linux-continuity (x86_64, game2)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484338099,
+      "name": "linux-continuity (x86_64, game4)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484338133,
+      "name": "linux-continuity (aarch64, normal)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484338168,
+      "name": "linux-continuity (aarch64, fec-fixed)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484338242,
+      "name": "linux-continuity (x86_64, game4-fec)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484338358,
+      "name": "linux-continuity (aarch64, game2)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484338452,
+      "name": "linux-continuity (x86_64, game2-fec)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484338508,
+      "name": "linux-continuity (aarch64, game2-fec)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484339315,
+      "name": "linux-continuity (aarch64, game4-fec)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484391454,
+      "name": "windows-npf-adapter-compile",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484391795,
+      "name": "windows-functional (game4-fec)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484391868,
+      "name": "linux-build (x86_64)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484394786,
+      "name": "linux-build (aarch64)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484400144,
+      "name": "linux-continuity (x86_64, fec-fixed)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484403059,
+      "name": "windows-functional (fixed)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484413800,
+      "name": "linux-continuity (aarch64, game4)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484419149,
+      "name": "windows-build",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484427297,
+      "name": "linux-continuity (x86_64, normal)",
+      "conclusion": "success"
+    },
+    {
+      "id": 152484434730,
+      "name": "windows-functional (game4)",
+      "conclusion": "success"
+    }
+  ],
+  "scope": "18 original functional ZIPs CRC/SHA256; exact source and unset selector, Linux report matches client/origin payload bytes/hash and EOF, UDP600/600; Windows crossed TCP hash/EOF, positive UDP both endpoints, actual two owned Stop, exact current DLL/Go and Linux binary manifest source, historical driver package separate. Raw per-flow recovery progress every sample within10%, last readback matches report, terminal flow ID coverage, positive first both roles, Windows W1Q single owner with matching Game TIDs and monitor captured>0 skipped0, Linux both endpoints and Windows Linux endpoint positive L4 completed==published and pending0. No extra generated in these short/60s functional sessions.",
+  "columns": [
+    "artifact_id",
+    "zip_sha256",
+    "platform",
+    "mode",
+    "tcp_bytes",
+    "client_first",
+    "server_first",
+    "server_l4_completed"
+  ],
+  "rows": [
+    [
+      16872656214,
+      "a1796633c4098f3813b8679fdb5da152785dce82223f74b04f0390dd2d119a56",
+      "windows",
+      "game2",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      139
+    ],
+    [
+      16872331726,
+      "5f6f2f8e19bf0397e1594847689ac3bfb96763ec80f1d5b12f39b0cc5ce46b58",
+      "windows",
+      "game2-fec",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      325
+    ],
+    [
+      16857880153,
+      "9ae5bbccee89ede359fe339ba2b539695b8c1c149d899c9370d36a9884a50d97",
+      "windows",
+      "normal",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      94
+    ],
+    [
+      16857710165,
+      "e7e679cd26d44d8aa5e7fe7e0809042ff73d2eca130da95a20ba63312420cd56",
+      "aarch64",
+      "game4",
+      360382464,
+      14,
+      360382464,
+      1175995
+    ],
+    [
+      16857700264,
+      "31b7c456cebb613d66061fa31856ae47de1bcc8bcde82ee138ece6ff5a284f4d",
+      "x86_64",
+      "fec-fixed",
+      360316928,
+      14,
+      360316928,
+      650234
+    ],
+    [
+      16857300843,
+      "0c02cf8782c2c08babb7d4dce39e55d27e86133141912252bf35bb51a0934866",
+      "aarch64",
+      "game2",
+      360382464,
+      14,
+      360382464,
+      591379
+    ],
+    [
+      16857216096,
+      "23ce54ff7a2c6e837a28fb5c1c1883b493a26015fc2aba69a6628b5694283218",
+      "windows",
+      "game4",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      212
+    ],
+    [
+      16857095931,
+      "a793c9431ba9a23b54d809f3cf085353dcee479f3dbea5f94af317c1be6098e6",
+      "x86_64",
+      "normal",
+      360316928,
+      14,
+      360316928,
+      288391
+    ],
+    [
+      16857030805,
+      "4a6cf47ff690fc5ee3a223862cbbdc8510eb39a63204fc80c0c30596e9cd1beb",
+      "aarch64",
+      "game4-fec",
+      360316928,
+      14,
+      360316928,
+      2652260
+    ],
+    [
+      16856951304,
+      "8cc47df50079d99ef278fec8d8bcff6e9f65e0bbaebbeaf4c417a99f3d915b49",
+      "x86_64",
+      "game4",
+      360382464,
+      14,
+      360382464,
+      1156877
+    ],
+    [
+      16856951249,
+      "67debe17e5e0cd713050a6a96f9b5de862a7a66b31897794cb52aa9927226902",
+      "aarch64",
+      "normal",
+      361168896,
+      14,
+      361168896,
+      291214
+    ],
+    [
+      16856816551,
+      "7333ffbbf54b56b56dbfbcedf3cc6b394cca06ed3df3276824552a5607bf7542",
+      "x86_64",
+      "game4-fec",
+      360316928,
+      14,
+      360316928,
+      2643517
+    ],
+    [
+      16856761602,
+      "7a836d9846cc3ddc1174d6f8bf38ce1b794c7e8f809195d79023625b2bb57cb8",
+      "x86_64",
+      "game2-fec",
+      360316928,
+      14,
+      360316928,
+      1322263
+    ],
+    [
+      16856567510,
+      "9a9850a14578b917e52922f2528241f4b6ea57fd5a8eae2718c79f12e66396c0",
+      "windows",
+      "game4-fec",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      631
+    ],
+    [
+      16856427911,
+      "dd242cff8e45fdcc3a958fca913816a51a0898fb372b14f1847871e3f7be5110",
+      "aarch64",
+      "fec-fixed",
+      360382464,
+      14,
+      360382464,
+      654518
+    ],
+    [
+      16856342920,
+      "a0cac5b594ff4c263baf75451ae93f992b88a38137bc7558b4be69e172bd60a3",
+      "x86_64",
+      "game2",
+      360316928,
+      14,
+      360316928,
+      585898
+    ],
+    [
+      16855614140,
+      "7ba2d8872f8a68b59508394dfbe5d26dd7c18f57e2991a797a7b9483ae4df074",
+      "windows",
+      "fixed",
+      [
+        65,
+        71
+      ],
+      65,
+      71,
+      181
+    ],
+    [
+      16855589261,
+      "7a797941c91f44577389ea09d88ea0e89f694337eee09f11f0bb9795a7d868f2",
+      "aarch64",
+      "game2-fec",
+      360382464,
+      14,
+      360382464,
+      1336787
+    ]
+  ],
+  "totals": {
+    "linux_tcp_bytes": 4324982784,
+    "linux_udp_sent": 7200,
+    "linux_udp_received": 7200,
+    "max_linux_udp_gap_s": 0.11940928300001019,
+    "extra": 0
+  },
+  "frozen_driver_source": "f6f84a873ec97eb70c9122acb99f6b379c030879",
+  "limitations": [
+    "Original run first attempt was not all green. Retry preserved original product source, no new policy. Artifact SHA256 locally computed not API digest comparison. Restored H2942 source has no crates/r0/Cargo/rust-toolchain delta from H2931, but not a newly qualified exact commit. H2931 Windows long same-policy evidence from earlier H2923 explicit9 tests; current H2931 functional only. Auto and physical not qualified."
+  ]
+}
