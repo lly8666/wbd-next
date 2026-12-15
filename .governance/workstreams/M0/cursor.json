@@ -4,28 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2933,
-  "checkpoint_sha": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
+  "sequence": 2936,
+  "checkpoint_sha": "f10f4d4d383862742c0258f064adb5078cb08bea",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Final retired HeadRepair cleanup qualification after verified default baseline",
-  "why_now": "H2929 28/28 PASS; 18 actual functional and 24 exact TCP300 on true unset default. Independent raw audit; frozen explicit9 vs unset throughput +21.2/+7.5/+2.0/-0.9/-0.8/-2.1%, RTO16→21 zero2→2 max1.930→1.512s, no systemic regression. H2931 removes unreachable old HeadRepair only, no new algorithm.",
+  "current_task": "Final product qualification and explicit-delta integration after governance trigger cleanup",
+  "why_now": "User-authorized governance repair: main fad5e9a governance/maintenance PASS, experimental sync 95217b3 both PASS; H2933 fixed mixed-source refs. H2935 narrows five legacy workflow triggers, no product change.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "User requested governance and automatic Actions cleanup. Repair evidence scope and redundant trigger rules without product changes. H2931 run49492732046 exact ecf9baa1d48f0e484bb03bdff14961c7fd32dc74: 20/22 CI jobs success, two Windows Game2/Game2-fec failed preparing WSL prerequisites before business (jobs152365991571/152365991640). Authorize one failed-jobs-only retry of original run if available, no new source/build matrix; preserve first attempt. Review originals before product qualification; no Auto or physical/main product promotion.",
+  "next_action": "Check H2935 ordinary Governance run49527884082 and two exact-path legacy skip runs. H2931 original source ecf9baa1d48f0e484bb03bdff14961c7fd32dc74 run49492732046 first attempt20/22 success, two Windows WSL preparation failures before business; failed-jobs-only retry accepted once, settle latest attempt and audit original/new artifact identities, no new build/long matrix. If scoped qualification PASS, freeze exact product and prepare explicit validated delta for main, no historic ancestry merge, no Auto/physical claim.",
   "unverified": true,
   "last_tested_source": "fd170626e5aac0de5d5add6c23796aa90d4d4c90",
   "evidence_refs": [
     "docs/evidence/M0/20261215-H2929-DEFAULT-RECOVERY-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261215-M0-H2935-ACTIONS-GOVERNANCE.md",
     "docs/devlog/M0/20261215-M0-H2931-HEAD-REPAIR-RETIREMENT.md",
     "docs/devlog/M0/20261215-M0-H2929-DEFAULT-RECOVERY.md",
-    "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md",
-    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json",
     "docs/evidence/M0/20261215-H2927-WINDOWS-NORMAL-RESULT.json",
     "docs/evidence/M0/20261215-H2925-WINDOWS-RECOVERY-RESULT.json",
-    "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json"
+    "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json",
+    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2929 true default 28/28 PASS, exact same-source evidence retained; older H2927/H2925/H2919 results now context only. H2931 20/22 CI jobs success, two WSL setup failures, no business verdict for these two. Governance ordinary feature-catalog and maintenance fail due mixed-source cursor evidence, plus maintenance old product-specific tests. Current checkpoint unchanged; user requests governance-only cleanup. No new product qualification claimed."
+  "partial_summary": "H2929 verified default 28/28 scoped PASS remains sole exact evidence_ref; older results context. H2931 first attempt 20/22 CI success, two WSL setup failures, original failed-jobs-only retry accepted. Main governance fad5e9a runs49527720429/49527721039 PASS; branch sync95217b3 runs49527805298/49527805533 PASS; H2933 cursor repair run49527234434 PASS. H2935 old broad auto trigger cleanup exact source f10f4d4: five workflows narrowed, job bodies unchanged; ordinary Governance pending verification. Main product/physical unchanged; no Auto."
 }
