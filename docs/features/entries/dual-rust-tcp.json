@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2938 dual ISA core 407/408 each; new exact 63/64-MSS pressure assertion exposed historical u16 saturation, no TCP300 started. H2940 widens operands before multiplication, all six requested candidate parameters retained. Frozen actual H2931 baseline unchanged; retry pending.",
+  "summary": "H2940 12/12 and 40 exact Linux TCP300 periods; aggressive six-parameter package not selected (weak -0.64%, ARM Normal upload -13%, zero seconds6→14). H2942 restores exact H2931 runtime source; H2931 latest CI22/22 success, raw functional audit pending. H2929 audited default remains historical reference.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,7 +20,7 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "middle-recovery": "Shared Middle BBR1 integrated policy, no runtime selector. Experiment H2938 candidate: early tail 8 MSS, wide/pressure 64 MSS, initial delay RTT/8 or RTT/16, pressure repeat RTT/16, 15/31 neighbours, sparse 15/31 by same threshold. Normal recurring base RTO/2, 10% extra budget, original RTO fallback, 8 waves and 32/128-MSS scan spans unchanged. H2940 computes early/pressure thresholds in u32 before multiplication; candidate retry NOT_RUN. H2931 frozen actual baseline has u16 saturation for nominal 256-MSS early/pressure thresholds (not region selection)."
+    "middle-recovery": "Integrated Middle BBR1 parity default, restored exact H2931 source; no runtime selector. Actual historical early/pressure nominal 256-MSS u16 saturation preserved as measured baseline (region selector genuine256). H2940 aggressive 8/64, RTT/8 and RTT/16, 15/31 candidate tested but not selected; frozen H2940 available. Original 10% extra budget, 8 waves, normal RTO fallback."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -107,7 +107,9 @@
     "docs/devlog/M0/20261215-M0-H2931-HEAD-REPAIR-RETIREMENT.md",
     "docs/devlog/M0/20261215-M0-H2938-AGGRESSIVE-RECOVERY.md",
     "docs/evidence/M0/20261215-H2938-MSS-THRESHOLD-FAILURE.json",
-    "docs/devlog/M0/20261215-M0-H2940-MSS-THRESHOLD.md"
+    "docs/devlog/M0/20261215-M0-H2940-MSS-THRESHOLD.md",
+    "docs/evidence/M0/20261215-H2940-AGGRESSIVE-RECOVERY-RESULT.json",
+    "docs/devlog/M0/20261215-M0-H2942-AGGRESSIVE-DECISION.md"
   ],
   "verification": [
     {

@@ -1224,8 +1224,8 @@ impl Scoreboard {
     /// previous retry still missing after a base RTO is eligible again.
     /// The caller sends the current head separately. Fixed-size snapshot
     /// avoids walking a multi-megabyte SACK tail or allocating a new queue.
-    pub(crate) fn recovery_neighbours(&self, room:u32, wnd:u32, now:Instant, age:Duration, limit:usize, span:u32) -> [Option<SegRef>;31] {
-        let mut out=[None;31];
+    pub(crate) fn recovery_neighbours(&self, room:u32, wnd:u32, now:Instant, age:Duration, limit:usize, span:u32) -> [Option<SegRef>;15] {
+        let mut out=[None;15];
         let mut n=0;
         let end=self.una_off+u64::from(wnd.min(room.saturating_mul(span)));
         let now=self.ns(now);
@@ -1245,8 +1245,8 @@ impl Scoreboard {
     /// Earliest genuinely LOST DATA after the separately repaired head.
     /// The existing loss index skips already SACKed ranges. Bounded by
     /// native owner grant and receiver window, no full scoreboard walk.
-    pub(crate) fn recovery_sparse_lost(&self,room:u32,wnd:u32,limit:usize)->[Option<SegRef>;31]{
-        let mut out=[None;31];
+    pub(crate) fn recovery_sparse_lost(&self,room:u32,wnd:u32,limit:usize)->[Option<SegRef>;15]{
+        let mut out=[None;15];
         let end=self.una_off+u64::from(wnd);
         let Some(head)=self.segs.front() else{return out};
         if head.end>=end{return out}
@@ -1461,23 +1461,6 @@ mod tests {
         assert_eq!(b.recovery_neighbours(MSS,1500,now,Duration::ZERO,7,32)[0],Some((seq(1),500,false)));
         let wide=b.recovery_neighbours(MSS,40*MSS,now,Duration::from_millis(100),15,128);
         assert_eq!(wide.into_iter().flatten().map(|v|v.0).collect::<Vec<_>>(),vec![seq(1),seq(4),seq(6),seq(32),seq(33)]);
-        b.check();
-    }
-
-    #[test]
-    fn recovery_neighbour_snapshot_can_use_fifteen_and_thirty_one_slots(){
-        let t=Instant::now();
-        let mut b=board(100,t);
-        b.mark_range_lost(seq(1),seq(90));
-        let near=b.recovery_neighbours(MSS,100*MSS,t,Duration::ZERO,15,32);
-        assert_eq!(near.into_iter().flatten().map(|v|v.0).collect::<Vec<_>>(),
-                   (1..=15).map(seq).collect::<Vec<_>>());
-        let wide=b.recovery_neighbours(MSS,100*MSS,t,Duration::ZERO,31,128);
-        assert_eq!(wide.into_iter().flatten().map(|v|v.0).collect::<Vec<_>>(),
-                   (1..=31).map(seq).collect::<Vec<_>>());
-        let sparse=b.recovery_sparse_lost(MSS,100*MSS,31);
-        assert_eq!(sparse.into_iter().flatten().map(|v|v.0).collect::<Vec<_>>(),
-                   (1..=31).map(seq).collect::<Vec<_>>());
         b.check();
     }
 
