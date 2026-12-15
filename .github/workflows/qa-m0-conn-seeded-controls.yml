@@ -2,10 +2,7 @@ name: M0 Conn deterministic controls
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
-    paths:
-      - '.github/workflows/qa-m0-conn-seeded-controls.yml'
-      - 'crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs'
-      - 'crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn_seeded_controls.rs'
+    paths: ['.github/workflows/qa-m0-conn-seeded-controls.yml']
 permissions: {contents: read}
 jobs:
   conn:

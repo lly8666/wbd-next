@@ -1,19 +1,6 @@
 name: M0 W1 Windows Normal native TCP parallel 180s A/B
 run-name: "M0 W1 Normal native TCP A/B | ${{ github.sha }}"
 on:
-  push:
-    branches: ['experiment/m0-dual-rust-tcp']
-    # Run after the next product development commit, not this fixture-only revision.
-    paths:
-      - '.github/workflows/qa-m0-windows-rust-tcp-normal.yml'
-      - 'crates/wbd-engine/src/v4_rust_tcp/**'
-      - 'crates/wbd-engine/src/v4_embedded_go.rs'
-      - 'crates/wbd-engine/src/v4_game_public_kernel.rs'
-      - 'crates/wbd-engine/src/v4_windows_*.rs'
-      - 'crates/wbd-platform/src/windows_*.rs'
-      - 'r0/go_overlay/cmd/wbd-client/**'
-      - 'r0/go_overlay/assembly/manifest-plan020-m0.json'
-      - 'r0/go_overlay/internal/realityfront/**'
   workflow_dispatch:
 permissions: {contents: read, actions: read}
 jobs:
