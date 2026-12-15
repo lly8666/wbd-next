@@ -4,20 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2944,
-  "checkpoint_sha": "9b5a3546199538bd4a25f282ea356e618a6e8569",
+  "sequence": 2945,
+  "checkpoint_sha": "6cabc881a988cd3c60a6ba970a05f596c55ae565",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Selected unified runtime frozen; prepare explicit validated delta integration against main",
-  "why_now": "H2940 requested aggressive package 12/12 and40 exact TCP300: weak -0.64%, ARM Normal up -13.0%, zero6→14 despite max gap1.875→1.642s. H2942 restored exact H2931 runtime, zero crates/r0/Cargo/toolchain delta. H2931 exact original run retry22/22 and18 raw functional artifacts reviewed PASS_SCOPED no Auto.",
+  "current_task": "Frozen aggressive recovery comparison on historical mixed saturation",
+  "why_now": "User asks whether aggressive recovery helps UDP400M + uncapped TCP starvation. H2836 Fixed TCP near zero with Recovery OFF, split restored TCP at mixed capacity/CPU tradeoff; current unified owner may differ. H2940 pure TCP rejection does not settle mixed.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Refresh main and draft PR80; last observed main 2b6eed3f19d54faa29a4dfc3fde187e20547ec7e. Prepare explicit validated delta from selected frozen H2931 runtime ecf9baa1d48f0e484bb03bdff14961c7fd32dc74 against main, reconcile governance and architecture/feature cards, avoid whole historic branch merge; no promotion before exact integration qualification. Candidate H2940 not selected, preserve negative/positive evidence; no further long or Windows aggressive matrix without concrete new target. H2931 actual early/pressure saturation is measured behaviour, not nominal256 MSS; any correction alone is a new policy, not silent rollback. Auto/physical untested.",
+  "next_action": "Settle H2945 workflow qa-m0-h2945-mixed-recovery.yml exact fixture source, frozen H2931 vs H2940 (both roles unset), 6 jobs x4 periods60s, historical Fixed/Normal GE5 UDP400M co/counter. Inspect actual UDP offer/overlap, TCP window/steady/zero/full-gap and total same-window delivery, tail-inclusive CPU/GiB and wire, raw recovery first/extra/RTO/D-SACK, BBR, Shared-TUN/owner/thread CPU, exact business/hash/EOF and Stop. Preserve incomplete and socket drops. Do not assume historical starvation persists, or promote aggressive if TCP gains simply shift capacity without system benefit. No product change/Auto/Windows/main/physical promotion.",
   "unverified": true,
   "last_tested_source": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
   "evidence_refs": [
     "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261215-M0-H2945-MIXED-RECOVERY.md",
+    "docs/evidence/M0/20261213-H2836-SPLIT-RESULT.json",
+    "docs/evidence/M0/20261213-H2835-SYSTEM-DIRECTION-RESULT.json",
     "docs/evidence/M0/20261215-H2940-AGGRESSIVE-RECOVERY-RESULT.json",
     "docs/devlog/M0/20261215-M0-H2942-AGGRESSIVE-DECISION.md",
     "docs/devlog/M0/20261215-M0-H2943-SELECTED-BASELINE-QUALIFICATION.md",
@@ -27,5 +30,5 @@
     "docs/devlog/M0/20261215-M0-H2935-ACTIONS-GOVERNANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2940 exact40 periods, weak179.53→178.39Mbps, RTO43→41, max gap1.875→1.642, zero6→14, extra0.01335%→0.02930%, CPU/GiB67.91→67.77. ARM Normal up both candidate periods slower at equal calibration; BBR bw/inflight lower correlation only. H2942 exact H2931 runtime restored, Governance PASS; H2943 H2931 22/22 latest retry, independent18 original ZIPs exact source/unset/bytes/hash/EOF/Stop/W1Q/L4 and terminal per-flow budget, Linux4,324,982,784 TCP bytes UDP7200/7200. Scoped selected frozen source, not new HEAD qualification. No main product/Auto/physical claim."
+  "partial_summary": "Selected H2931 remains exact runtime and sole evidence_ref. H2945 fixture-only mixed saturation experiment requested: frozen H2931/H2940 existing bundles, six GE5 historical mixed cases, 24x60s periods, true UDP400M and uncapped TCP common gate, both current L4 defaults. No old split/staging, no rebuild, no main change. Candidate mixed NOT_RUN."
 }

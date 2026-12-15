@@ -1,0 +1,60 @@
+name: M0 H2945 mixed UDP TCP saturation recovery crossover
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2945-mixed-recovery.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  mixed-pair:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {track: mixed-recovery, path: l4, arch: aarch64, mode: fixed, direction: up, udp_direction: up, loss: '5', order: BAAB}
+          - {track: mixed-recovery, path: l4, arch: aarch64, mode: fixed, direction: down, udp_direction: down, loss: '5', order: ABBA}
+          - {track: mixed-recovery, path: l4, arch: x86_64, mode: fixed, direction: up, udp_direction: down, loss: '5', order: ABBA}
+          - {track: mixed-recovery, path: l4, arch: x86_64, mode: fixed, direction: down, udp_direction: down, loss: '5', order: BAAB}
+          - {track: mixed-recovery, path: l4, arch: aarch64, mode: normal, direction: down, udp_direction: up, loss: '5', order: BAAB}
+          - {track: mixed-recovery, path: l4, arch: x86_64, mode: normal, direction: up, udp_direction: up, loss: '5', order: ABBA}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    env:
+      SOURCE_C: '19c18c5f93e2a5e56c688c50763a5ed65e73a706'
+      SOURCE_B: 'ecf9baa1d48f0e484bb03bdff14961c7fd32dc74'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: "h2940-bundle-${{ matrix.arch }}"
+          path: frozen-C
+          github-token: ${{ github.token }}
+          run-id: '49556542586'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: "h2931-bundle-${{ matrix.arch }}"
+          path: frozen-B
+          github-token: ${{ github.token }}
+          run-id: '49492732046'
+      - name: Frozen current policy / aggressive mixed saturation
+        run: |
+          set -euo pipefail
+          mkdir -p product-C dual-tcp-out
+          tar -xf frozen-C/bundle.tar -C product-C
+          (cd product-C && sha256sum -c SHA256SUMS)
+          mkdir -p product-B
+          tar -xf frozen-B/bundle.tar -C product-B
+          (cd product-B && sha256sum -c SHA256SUMS)
+          lscpu > dual-tcp-out/lscpu.txt
+          python3 -m py_compile tools/m0_h2945_mixed_recovery.py
+          python3 -m py_compile tools/m0_udp_up_capacity.py tools/m0_dual_tcp_symmetric_matrix.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl kmod
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" SOURCE_C="$SOURCE_C" SOURCE_B="$SOURCE_B" H2855_TRACK="${{ matrix.track }}" H2855_PATH="${{ matrix.path }}" H2849_MODE="${{ matrix.mode }}" H2831_DIRECTION="${{ matrix.direction }}" H2831_LOSS="${{ matrix.loss }}" H2945_UDP_DIRECTION="${{ matrix.udp_direction }}" RECOVERY_ORDER="${{ matrix.order }}" DUAL_TCP_OUT="$PWD/dual-tcp-out" python3 -u tools/m0_h2945_mixed_recovery.py
+      - if: always()
+        run: |
+          sudo find dual-tcp-out -type f \( -name install -o -name route-key.hex -o -name users.json -o -name key.pem -o -name cert.pem \) -delete
+          sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: "h2945-${{ matrix.arch }}-${{ matrix.mode }}-tcp-${{ matrix.direction }}-udp-${{ matrix.udp_direction }}", path: dual-tcp-out/}
