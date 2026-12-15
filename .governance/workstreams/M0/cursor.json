@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2926,
-  "checkpoint_sha": "18fba149934e81ba1ce8efcfbb437fc5fbd515c6",
+  "sequence": 2928,
+  "checkpoint_sha": "bdf8e2d0b78495efddc06587802bed52635a6d32",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Frozen Windows direct recovery crossover after W1Q/L4 functional closure",
-  "why_now": "H2923 22/22 PASS, independent audit of 18 original ZIPs: 12 Linux and 6 Windows functional jobs all exact source, business/UDP/EOF/Stop and positive both-role terminal recovery receipts, monitor skipped0. Linux 4.324GB and7200/7200 UDP, no Auto. H2925 same frozen qualified Windows/Linux binaries, six OFF/9 same-runner ABBA/BAAB TCP300 crossovers.",
+  "current_task": "Complete Windows Normal GE5 paired recovery after Fixed/GE0 closure",
+  "why_now": "H2925 four jobs 16 exact TCP300 PASS: Fixed up+16.2% down+4.9%, RTO62→9 zero26→1 longest9.510→1.522s; GE0 +2.5/+2.7%. Two Normal GE5 jobs each exact business but obsolete FEC OFF readback gate failed; H2927 fixes predicate only and retries two jobs.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2925 fixture source 18fba149934e81ba1ce8efcfbb437fc5fbd515c6 run49476673424, product source a25c5740028085f39902d444fcafe927d251ca20 frozen H2923 run49473011732. Six four-period jobs Normal GE5 up/down, Fixed GE20 up/down, Normal GE0 forward jitter up/down. Verify fixture composition and actual native product identities, both roles OFF/9 readback, sender first admission, budget, terminal samples, monitor skipped0, crossed app bytes/hash/EOF/Stop and route cleanup, CPU inventory/calibration and paired goodput/tails/RTO/CPU/wire. Preserve failed/partial evidence; no repeat of H2923 functional suite absent product change, no Auto/main/default/physical promotion until qualification. If H2925 PASS select default promotion candidate with negative evidence retained, then exact-source default readback.",
+  "next_action": "Settle H2927 fixture bdf8e2d0b78495efddc06587802bed52635a6d32 run49481105133, frozen H2923 product a25c5740028085f39902d444fcafe927d251ca20. Two four-period Normal GE5 up/down ABBA/BAAB jobs. Audit source identities and raw bytes/hash/EOF/Stop/route, actual OFF/9 both roles and sender admissions, monitor no skips, per-flow budget, paired goodput/tails/RTO/CPU/netem. Retain H2925 qualified16 periods, partial2 periods and failed gates. If paired results support global benefit, select default promotion with negative evidence retained and exact-source default readback; no Auto tests, no main/physical promotion or repeat qualified jobs absent product change.",
   "unverified": true,
   "last_tested_source": "a25c5740028085f39902d444fcafe927d251ca20",
   "evidence_refs": [
+    "docs/evidence/M0/20261215-H2925-WINDOWS-RECOVERY-RESULT.json",
     "docs/evidence/M0/20261215-H2923-OWNER-RESULT.json",
     "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json"
   ],
   "context_refs": [
     "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json",
-    "docs/evidence/M0/20261215-H2921-OWNER-PARTIAL.json",
-    "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md",
+    "docs/devlog/M0/20261215-M0-H2927-WINDOWS-NORMAL-RETRY.md",
     "docs/devlog/M0/20261215-M0-H2925-WINDOWS-RECOVERY.md",
-    "docs/devlog/M0/20261214-M0-H2867-TAIL-AUDIT-AND-CLOSURE.md"
+    "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2923 22/22 PASS: original18 ZIP CRC, 12 Linux 60s exact business4324458496 bytes, UDP7200/7200, 6 Windows actual TCP/UDP/EOF/owned Stop, W1Q one owner and routed L4; both roles terminal positive recovery receipts and budget, Windows monitor skipped0. Auto excluded. H2925 fixture-only, same H2923 frozen products all arms, 24 TCP300 periods OFF/9 Normal GE5 Fixed GE20 both directions, GE0 forward jitter both directions, no SKU selection or old owner, exact sender receipt and actual netem. New fixture not yet verified. Default OFF, no main/physical promotion."
+  "partial_summary": "H2925 frozen product 4/6 jobs PASS, 16 exact, 2 incomplete exact business periods. Fixed GE20 up221.336→257.311 down113.606→119.120, RTO62→9 zero26→1 max9.510→1.522. GE0 up258.018→264.426 down262.483→269.639; candidate extra5031065/67372318744=0.007468%. Normal GE5 old gate uses wrong FEC readback, raw authenticated OFF/profile0 exists; unpaired first periods not comparative. H2927 fixture-only correction invokes strict existing OFF receipt independent of link loss; only2 jobs8 periods retry. Default OFF/main/physical unchanged, no Auto."
 }
