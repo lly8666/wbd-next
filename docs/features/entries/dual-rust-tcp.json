@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2931 exact retired HeadRepair source latest CI22/22, independently reviewed18 functional artifacts, all six modes on Linux dual ISA and Windows PASS_SCOPED no Auto. H2940 40 exact Linux TCP300, aggressive package not selected; H2942 exact runtime restored to H2931. No main or physical product qualification.",
+  "summary": "H2946 mixed 24 exact periods confirm Fixed starvation persists with aggressive recovery. H2947 shared work-credit admission/source service candidate across Linux L4 and Windows W1Q, all seven mode families including Auto. Qualification pending; H2931 remains last verified selected runtime.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,7 +20,8 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "middle-recovery": "Integrated Middle BBR1 parity default, restored exact H2931 source; no runtime selector. Actual historical early/pressure nominal 256-MSS u16 saturation preserved as measured baseline (region selector genuine256). H2940 aggressive 8/64, RTT/8 and RTT/16, 15/31 candidate tested but not selected; frozen H2940 available. Original 10% extra budget, 8 waves, normal RTO fallback."
+    "middle-recovery": "Integrated Middle BBR1 parity default, restored exact H2931 source; no runtime selector. Actual historical early/pressure nominal 256-MSS u16 saturation preserved as measured baseline (region selector genuine256). H2940 aggressive 8/64, RTT/8 and RTT/16, 15/31 candidate tested but not selected; frozen H2940 available. Original 10% extra budget, 8 waves, normal RTO fallback.",
+    "work-credit": "H2947 candidate: shared bounded admission before FEC/AEAD, per-class FIFO and work-conserving source turns. No fixed UDP rate cap. Windows pressure scan uses actual available source credit. Qualification pending."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -41,7 +42,10 @@
     "crates/wbd-engine/src/v4_game_public_kernel.rs",
     "crates/wbd-engine/src/v4_rust_tcp/client_owner.rs",
     "crates/wbd-engine/src/v4_windows_rust_tcp.rs",
-    "crates/wbd-engine/src/v4_rust_tcp/windows_direct_owner.rs"
+    "crates/wbd-engine/src/v4_rust_tcp/windows_direct_owner.rs",
+    "crates/wbd-engine/src/v4_ingress_fair.rs",
+    "crates/wbd-engine/src/v4_windows_native_runtime.rs",
+    "crates/wbd-engine/src/v4_windows_game_native_runtime.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261213-H2831-FEATURE-CARD-ARCHIVE.md",
@@ -111,7 +115,9 @@
     "docs/evidence/M0/20261215-H2940-AGGRESSIVE-RECOVERY-RESULT.json",
     "docs/devlog/M0/20261215-M0-H2942-AGGRESSIVE-DECISION.md",
     "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json",
-    "docs/devlog/M0/20261215-M0-H2943-SELECTED-BASELINE-QUALIFICATION.md"
+    "docs/devlog/M0/20261215-M0-H2943-SELECTED-BASELINE-QUALIFICATION.md",
+    "docs/devlog/M0/20261216-M0-H2947-WORK-CREDIT.md",
+    "docs/evidence/M0/20261215-H2946-MIXED-RECOVERY-RESULT.json"
   ],
   "verification": [
     {

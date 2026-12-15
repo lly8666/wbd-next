@@ -4,20 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2946,
-  "checkpoint_sha": "9c4eec35bd6151300d86738ae7dc6cbb13731207",
+  "sequence": 2947,
+  "checkpoint_sha": "2f67962f4c7dde1c371aba5fb78bac4a0f238c3b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Correct mixed saturation fixture; design work-conserving UDP admission and TCP progress service",
-  "why_now": "H2945 nine exact/15 incomplete, all jobs red due locator/UDP receiver failure. ARM Fixed co-up both policies0 steady TCP and extra0. User requests adaptive local overload architecture, not more arbitrary recovery parameter sweeps.",
+  "current_task": "Unified work-credit candidate all-mode qualification",
+  "why_now": "H2946 24 exact mixed periods confirm Fixed UDP starvation not fixed by aggressive recovery; user requested unified cross-system implementation.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle corrected H2946 exact source same six mixed crossover jobs with unique UDP source ports and clean nonce actual translated tuple, same frozen H2931/H2940; audit all exact/partial results. Then implement only after boundary analysis a shared work-conserving service-credit admission contract as described in H2946 design note; preserve normal batching, logical owner and existing BBR/FEC. No fixed split or rate cap. No runtime promotion/main/Auto/physical.",
+  "next_action": "Inspect exact H2947 source qualification builds, all-mode continuity and mixed crossover/controls; assess source receipts, total delivery, CPU/GiB and zero seconds. Windows candidate ramps not frozen baseline comparison. No unverified promotion.",
   "unverified": true,
   "last_tested_source": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
   "evidence_refs": [
     "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2947-WORK-CREDIT.md",
+    "docs/evidence/M0/20261215-H2946-MIXED-RECOVERY-RESULT.json",
     "docs/evidence/M0/20261215-H2945-MIXED-PARTIAL-RESULT.json",
     "docs/devlog/M0/20261215-M0-H2946-WORK-CREDIT-ADMISSION.md",
     "docs/devlog/M0/20261215-M0-H2945-MIXED-RECOVERY.md",
@@ -32,5 +34,5 @@
     "docs/devlog/M0/20261215-M0-H2935-ACTIONS-GOVERNANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2945 partial9 exact/15 incomplete, no complete paired crossover; fixed ARM co-up both TCP0 extra0, Normal ARM counter partial33.71→162.38 Mbps, x86 Normal co-up22.80→15.35. Locator repair only, H2946 NOT_RUN. Design direction: shared bounded pool, class-aware admission before costly FEC/AEAD/M4, real service credits, work-conserving bounded service, preserve TCP progress and sparse UDP, excess UDP early drop. No product change."
+  "partial_summary": "H2946 6/6 jobs, 24/24 exact. H2947 candidate common work-credit contract, Linux shared admission, Windows W1Q bounded pressure scan and source service, all-mode tests queued on push. H2931 remains last tested selected runtime."
 }

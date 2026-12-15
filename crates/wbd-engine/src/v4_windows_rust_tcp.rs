@@ -4,6 +4,7 @@
 //! existing worker boundary, with actual Wintun and XDP attempt receipts.
 use super::*;
 use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput,windows_direct_owner::DirectOwner};
+use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta};
 
 const INGRESS_CAP:usize=1024;
 const LOCAL_SOFT:usize=256;
@@ -132,6 +133,7 @@ impl Drop for DeadlineTimer{fn drop(&mut self){unsafe{CloseHandle(self.0)};}}
 pub(crate) struct NormalTcp{
     owner:ClientOwner,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
+    source_turn:ServiceTurn,pressure_deferred:Option<Vec<u8>>,pressure_udp_drops:u64,pressure_scans:u64,
     timer:DeadlineTimer,generation:u64,carrier:&'static str,
     local_attempts:u64,middle_attempts:u64,middle_copied:u64,parse_errors:u64,
     local_peak:usize,tunnel_peak:usize,
@@ -148,7 +150,7 @@ impl NormalTcp{
         let timer=DeadlineTimer::new()?;
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier={}",generation,mtu,carrier);
         Ok((Self{owner:ClientOwner::new(mtu,mtu),direct:None,mtu,inbox:Arc::clone(&inbox),
-            middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
+            middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now())},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
@@ -162,7 +164,36 @@ impl NormalTcp{
         self.tunnel_ready.len()<BATCH&&self.local_ready.len()<LOCAL_SOFT
     }
     pub(crate) fn local_blocked(&self)->bool{self.local_ready.len()>=LOCAL_SOFT}
-    pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{self.tunnel_ready.pop_front()}
+    pub(crate) fn source_local_first(&self,staged:usize)->bool{
+        self.can_accept()&&!self.settle_before_local(staged)&&
+            self.source_turn.choose([!self.tunnel_ready.is_empty(),false,true])==Some(WorkClass::Elastic)
+    }
+    pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{
+        let p=self.tunnel_ready.pop_front()?;
+        self.source_turn.charge(WorkMeta::packet(WorkClass::Middle,p.len(),None));Some(p)
+    }
+    pub(crate) fn note_elastic_source(&mut self,ip:&[u8]){
+        self.source_turn.charge(WorkMeta::packet(WorkClass::Elastic,ip.len(),None));
+    }
+    // Only when a real source batch is full AND TCP work was observed.
+    // Inspect unused seats of the existing bounded input quantum before
+    // expensive sealing. Never consume an unclassified packet at zero
+    // physical credit. One rare non-bulk source may carry to the next turn.
+    pub(crate) fn pressure_scan_allowed(&self,staged:usize)->bool{
+        self.pressure_deferred.is_none()&&self.can_accept()&&!self.settle_before_local(staged)
+    }
+    pub(crate) fn take_pressure_deferred(&mut self)->Option<Vec<u8>>{self.pressure_deferred.take()}
+    pub(crate) fn has_pressure_deferred(&self)->bool{self.pressure_deferred.is_some()}
+    pub(crate) fn pressure_source<const N:usize>(&mut self,ip:&[u8],keys:&[Option<[u8;13]>;N],keep:bool)->bool{
+        self.pressure_scans+=1;
+        let bulk=!keep&&crate::v4_ingress_fair::source_class(ip)==WorkClass::Elastic&&
+            crate::v4_ingress_fair::flow_key(ip).is_some_and(|key|keys.iter().filter(|k|**k==Some(key)).count()>=2);
+        if bulk{self.pressure_udp_drops+=1;true}
+        else{
+            debug_assert!(self.pressure_deferred.is_none());
+            self.pressure_deferred=Some(ip.to_vec());false
+        }
+    }
     // After draining already-generated output into a real carrier batch,
     // let that batch settle before reading more application data if the
     // owner still holds authenticated Middle inputs from its previous turn.
@@ -288,6 +319,7 @@ impl Drop for NormalTcp{
         eprintln!("WBD_WIN_RUST_TCP_STOP generation={} local_attempts={} middle_attempts={} middle_copied={} ingress_full={} parse_errors={} local_peak={} tunnel_peak={} pending_local={} pending_tunnel={} pending_middle={}",
             self.generation,self.local_attempts,self.middle_attempts,self.middle_copied,q.dropped,self.parse_errors,
             self.local_peak,self.tunnel_peak,self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len()+q.middle.len());
+        eprintln!("WBD_M0_WORK_SOURCE_STOP carrier={} work={:?} pressure_scans={} udp_drops={} deferred={}",self.carrier,self.source_turn.work(),self.pressure_scans,self.pressure_udp_drops,u8::from(self.pressure_deferred.is_some()));
         eprintln!("WBD_WIN_TCP_SERVICE_STOP ack_attempts={} ack_copied={} batches={} packets={} batch_max={}",
             self.middle_ack_attempts,self.middle_ack_copied,self.middle_batch_count,self.middle_batch_packets,self.middle_batch_max);
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.generation,self.carrier);

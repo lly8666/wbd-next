@@ -212,6 +212,8 @@ def mode_smoke(mode):
         for role in ("client","server"):
             log=(d/(role+".log")).read_text()
             assert "WBD_DUAL_RUST_TCP_OWNER_STOP" in log and "WBD_DUAL_TCP_WIRE role=" in log and "WBD_M0_TCP_INFO " in log,role
+            if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
+                assert "WBD_M0_WORK_CREDIT_STOP " in log and "WBD_M0_WORK_SOURCE_STOP " in log,role
             assert "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log,role
             middle_lines=[x for x in log.splitlines() if "WBD_M0_TCP_INFO " in x and "leg="+role+"-middle " in x]
             # Go and Rust share the same stdout file; H2891 x86 Auto had

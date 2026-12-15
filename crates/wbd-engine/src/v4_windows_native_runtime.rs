@@ -536,37 +536,56 @@ fn stage_sources(
      // even a single ready credit; never wait to assemble a full batch.
      // Physical source slots and Wintun input are independent budgets.
      // Consuming a local TCP ACK does not consume an XDP descriptor.
-     while count<admitted {
+     let mut pressure_scratch=[0u8;MAX_IPV4];
+     loop {
+         let room=count<admitted;
+         if !room&&(admitted==0||captured==BATCH||
+             !(tcp_consumed>0||generated[..count].iter().any(Option::is_some))||
+             !tcp.as_ref().is_some_and(|t|t.pressure_scan_allowed(count))){break}
          if counters.stopping.load(Ordering::Acquire){break}
          if let Some(t)=tcp.as_mut(){
-             if let Some(p)=t.pop_tunnel(){
-                 source_len[count]=p.len();generated[count]=Some(p);count+=1;
-                 if count==BATCH{break}
-                 continue
+             if room&&(captured==BATCH||!t.source_local_first(count)){
+                 if let Some(p)=t.pop_tunnel(){
+                     source_len[count]=p.len();generated[count]=Some(p);count+=1;
+                     if count==BATCH{break}
+                     continue
+                 }
              }
              if !t.can_accept()||t.settle_before_local(count){break}
+             if room{if let Some(p)=t.take_pressure_deferred(){
+                 let len=p.len();sources[count][..len].copy_from_slice(&p);
+                 t.note_elastic_source(&p);
+                 if trace_source{source_sample[count]=sampled_udp_source(&p).map(|id|(id,trace_wall_ns()));}
+                 source_len[count]=len;count+=1;continue
+             }}
          }
          if captured==BATCH{break}
-         match tun.read(&mut sources[count]){
+         let pressure_keys:[Option<[u8;13]>;BATCH]=if room{[None;BATCH]}else{
+             std::array::from_fn(|i|if i<count&&generated[i].is_none(){crate::v4_ingress_fair::flow_key(&sources[i][..source_len[i]])}else{None})
+         };
+         let bytes=if room{&mut sources[count]}else{&mut pressure_scratch};
+         match tun.read(bytes){
              Ok(ReadResult::Frame(n))=>{
                  captured+=1;
+                 let mut keep=false;
                  if let Some(s)=split.as_mut(){
                      if let Some(t)=tcp.as_mut(){
-                         if s.real_direct_tcp(&sources[count][..n]){
+                         if s.real_direct_tcp(&bytes[..n]){
                              let (source,ifindex,hard)=s.direct_underlay();
-                             t.local_direct(&sources[count][..n],source,ifindex,hard)?;
+                             t.local_direct(&bytes[..n],source,ifindex,hard)?;
                              direct+=1;continue
                          }
                      }
-                     match s.on_packet(&sources[count][..n],now_ms){
+                     match s.on_packet(&bytes[..n],now_ms){
                          NativeDecision::Tunnel=>{},
                          NativeDecision::TunnelDns=>{
-                             if !s.rewrite_tunnel_dns(&mut sources[count][..n],now_ms){
+                             keep=true;
+                             if !s.rewrite_tunnel_dns(&mut bytes[..n],now_ms){
                                  // Only this bounded Tunnel DNS request
                                  // failed admission, e.g. 256 tickets full.
                                  // Queue an exact app SERVFAIL (if mailbox
                                  // has room) without stopping Tunnel DATA.
-                                 let _=s.reject_tunnel_dns(&sources[count][..n]);
+                                 let _=s.reject_tunnel_dns(&bytes[..n]);
                                  counters.rejected.fetch_add(1,Ordering::Relaxed);
                                  continue
                              }
@@ -578,17 +597,28 @@ fn stage_sources(
                          },
                      }
                  }
-                 if tcp.as_mut().is_some_and(|t|t.local(&sources[count][..n])){
+                 if tcp.as_mut().is_some_and(|t|t.local(&bytes[..n])){
                      tcp_consumed+=1;continue
                  }
+                 if !room{
+                     if tcp.as_mut().expect("pressure scan owner").pressure_source(&bytes[..n],&pressure_keys,keep){
+                         counters.rejected.fetch_add(1,Ordering::Relaxed);continue
+                     }
+                     break
+                 }
+                 if let Some(t)=tcp.as_mut(){t.note_elastic_source(&bytes[..n]);}
                  if trace_source{
-                     source_sample[count]=sampled_udp_source(&sources[count][..n]).map(|id|(id,trace_wall_ns()));
+                     source_sample[count]=sampled_udp_source(&bytes[..n]).map(|id|(id,trace_wall_ns()));
                  }
                  source_len[count]=n;
                  count+=1;
-                 if count==BATCH{break}
              },
-             Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>break,
+             Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>{
+                 if room{if let Some(p)=tcp.as_mut().and_then(|t|t.pop_tunnel()){
+                     source_len[count]=p.len();generated[count]=Some(p);count+=1;continue
+                 }}
+                 break
+             },
              Ok(ReadResult::Skipped)=>{
                  // Even invalid Wintun loans were consumed/released; fair quantum.
                  captured+=1;
@@ -1384,7 +1414,7 @@ fn stage_sources(
                  work+=staged.tunnel;
                  direct_progress|=staged.direct>0||staged.tcp>0;
                  // Exact exhaustion is a conservative next-turn hint.
-                 still_ready|=staged.quantum_full();
+                 still_ready|=staged.quantum_full()||tcp.as_ref().is_some_and(|t|t.has_pressure_deferred());
                  let pipeline_full=pipeline&&staged.tunnel==source_cap;
                  still_ready|=pipeline_full;
                  if !staged.quantum_full()&&!pipeline_full{break}

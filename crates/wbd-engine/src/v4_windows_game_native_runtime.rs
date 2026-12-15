@@ -707,16 +707,32 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let mut count=0usize;
         let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
         let mut captured=0usize;
-        while count<source_limit{
+        let mut tcp_consumed=0usize;
+        let mut pressure_scratch=[0u8;MAX_IPV4];
+        loop{
+            let room=count<source_limit;
+            if !room&&(source_limit==0||captured==BATCH||
+                !(tcp_consumed>0||generated[..count].iter().any(Option::is_some))||
+                !tcp.pressure_scan_allowed(count)){break}
             if c.stop.load(Ordering::Acquire){return OK}
-            if let Some(p)=tcp.pop_tunnel(){
-                lengths[count]=p.len();generated[count]=Some(p);count+=1;continue
+            if room&&(captured==BATCH||!tcp.source_local_first(count)){
+                if let Some(p)=tcp.pop_tunnel(){
+                    lengths[count]=p.len();generated[count]=Some(p);count+=1;continue
+                }
             }
             if captured==BATCH||!tcp.can_accept()||tcp.settle_before_local(count){break}
-            let bytes=&mut sources[count];
+            if room{if let Some(p)=tcp.take_pressure_deferred(){
+                let len=p.len();sources[count][..len].copy_from_slice(&p);
+                tcp.note_elastic_source(&p);lengths[count]=len;count+=1;continue
+            }}
+            let pressure_keys:[Option<[u8;13]>;BATCH]=if room{[None;BATCH]}else{
+                std::array::from_fn(|i|if i<count&&generated[i].is_none(){crate::v4_ingress_fair::flow_key(&sources[i][..lengths[i]])}else{None})
+            };
+            let bytes=if room{&mut sources[count]}else{&mut pressure_scratch};
             match tun.read(bytes){
                 Ok(ReadResult::Frame(n))=>{
                     captured+=1;
+                    let mut keep=false;
                     if let Some(actor)=split.as_mut(){
                         if actor.real_direct_tcp(&bytes[..n]){
                             let (source,ifindex,hard)=actor.direct_underlay();
@@ -726,6 +742,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                         match actor.on_packet(&bytes[..n],now_ms){
                             NativeDecision::Tunnel=>{},
                             NativeDecision::TunnelDns=>{
+                                keep=true;
                                 if !actor.rewrite_tunnel_dns(&mut bytes[..n],now_ms){
                                     let _=actor.reject_tunnel_dns(&bytes[..n]);
                                     c.rejected.fetch_add(1,Ordering::Relaxed);
@@ -738,11 +755,20 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                             },
                         }
                     }
-                    if tcp.local(&bytes[..n]){did_work=true;continue}
+                    if tcp.local(&bytes[..n]){tcp_consumed+=1;did_work=true;continue}
+                    if !room{
+                        if tcp.pressure_source(&bytes[..n],&pressure_keys,keep){c.rejected.fetch_add(1,Ordering::Relaxed);did_work=true;continue}
+                        break
+                    }
+                    tcp.note_elastic_source(&bytes[..n]);
                     lengths[count]=n;count+=1;
-                    if count==BATCH{break}
                 },
-                Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>break,
+                Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>{
+                    if room{if let Some(p)=tcp.pop_tunnel(){
+                        lengths[count]=p.len();generated[count]=Some(p);count+=1;continue
+                    }}
+                    break
+                },
                 Ok(ReadResult::Skipped|ReadResult::SkippedIpv6)=>{
                     captured+=1;c.rejected.fetch_add(1,Ordering::Relaxed);
                 },

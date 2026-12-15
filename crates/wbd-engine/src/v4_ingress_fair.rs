@@ -57,3 +57,239 @@ mod tests{
         b[6]=0x20;assert_eq!(flow_key(&b),None);
     }
 }
+
+
+// Shared work-credit policy for the existing logical owner. Work includes a
+// per-packet cost as well as payload bytes, not an application Mbps cap.
+// Both TCP directions keep FIFO within their own sequence-space ingress.
+// The Middle class is authenticated inner TCP (not a claim of ACK-only).
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub(crate) enum WorkClass{Middle=0,Local=1,Elastic=2}
+impl WorkClass{
+    fn from_index(i:usize)->Self{[Self::Middle,Self::Local,Self::Elastic][i]}
+}
+#[inline]
+pub(crate) fn source_class(ip:&[u8])->WorkClass{
+    if ip.len()>=20&&ip[0]>>4==4&&ip[0]&15>=5&&ip[9]==17{WorkClass::Elastic}else{WorkClass::Local}
+}
+#[derive(Clone,Copy,Debug)]
+pub(crate) struct WorkMeta{pub(crate) class:WorkClass,pub(crate) cost:usize,key:Option<[u8;13]>}
+impl WorkMeta{
+    pub(crate) fn packet(class:WorkClass,len:usize,key:Option<[u8;13]>)->Self{
+        Self{class,cost:1+len.div_ceil(1024),key}
+    }
+    pub(crate) fn source(ip:&[u8])->Self{Self::packet(source_class(ip),ip.len(),flow_key(ip))}
+}
+// A class consumes a bounded quantum of actual service work, then rotates.
+// Empty classes lend their entire unused service immediately. One jumbo
+// source may exceed a quantum; it is still one existing indivisible source.
+// No wall clock, timer, rate estimator or new congestion controller.
+#[derive(Default)]
+pub(crate) struct ServiceTurn{next:usize,spent:usize,work:[u64;3]}
+impl ServiceTurn{
+    #[inline]
+    pub(crate) fn choose(&self,ready:[bool;3])->Option<WorkClass>{
+        (0..3).map(|i|(self.next+i)%3).find(|&i|ready[i]).map(WorkClass::from_index)
+    }
+    #[inline]
+    pub(crate) fn charge(&mut self,meta:WorkMeta){
+        let i=meta.class as usize;
+        if i!=self.next{self.next=i;self.spent=0;}
+        self.work[i]+=meta.cost as u64;
+        self.spent+=meta.cost;
+        if self.spent>=8{self.next=(i+1)%3;self.spent=0;}
+    }
+    pub(crate) fn work(&self)->[u64;3]{self.work}
+}
+
+#[cfg(all(target_os="linux",any(feature="m0_v4_embedded_go",test)))]
+pub(crate) mod mailbox{
+    use super::*;
+    use std::{collections::VecDeque,sync::{Arc,Mutex,Condvar,atomic::{AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
+    #[derive(Clone,Copy,Debug,Eq,PartialEq)]
+    pub(crate) enum OfferError{Full,Disconnected}
+    struct Item<T>{meta:WorkMeta,packet:T}
+    struct State<T>{
+        ready:[VecDeque<Item<T>>;3],count:usize,live:bool,turn:ServiceTurn,
+        peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,
+    }
+    pub(crate) struct Shared<T>{
+        capacity:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
+    }
+    impl<T> Shared<T>{
+        fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
+            let mut s=self.state.lock().unwrap();
+            if !s.live{return Err(OfferError::Disconnected)}
+            let i=meta.class as usize;
+            // A small *dynamic* admission margin for a class which has
+            // not arrived yet. Not a permanent half-pool split. Every
+            // active class shares the same total existing slot budget.
+            let reserve=(self.capacity/16).clamp(1,8);
+            let missing=(0..3).filter(|&j|j!=i&&s.ready[j].is_empty()).count();
+            let limit=self.capacity.saturating_sub(reserve*missing).max(1);
+            let mut victim=None;
+            if s.count>=limit{
+                // Only discard an unprocessed UDP source. Never evict
+                // authenticated TCP or an already sealed/committed record.
+                let udp=&mut s.ready[WorkClass::Elastic as usize];
+                if meta.class!=WorkClass::Elastic&&udp.len()>reserve{
+                    victim=udp.pop_back();
+                }else if meta.class==WorkClass::Elastic{
+                    // The existing flow identity protects a sparse datagram
+                    // against a repeatedly represented bulk flow, only on
+                    // pressure. Bounded tail sample; no new flow table.
+                    if let (Some(incoming),Some(last))=(meta.key,udp.back().and_then(|p|p.meta.key)){
+                        if incoming!=last{
+                            let sample=udp.iter().rev().take(8);
+                            let repeated=sample.clone().filter(|p|p.meta.key==Some(last)).count();
+                            let own=sample.filter(|p|p.meta.key==Some(incoming)).count();
+                            if repeated>own+1{victim=udp.pop_back();}
+                        }
+                    }
+                }
+                if victim.is_none(){s.refused[i]+=1;return Err(OfferError::Full)}
+                s.count-=1;s.evicted+=1;
+            }
+            let empty=s.count==0;
+            s.ready[i].push_back(Item{meta,packet:make()});
+            s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
+            drop(s);drop(victim);
+            if empty{self.wake.notify_one();}
+            Ok(())
+        }
+        fn pop(s:&mut State<T>)->Option<T>{
+            let class=s.turn.choose(std::array::from_fn(|i|!s.ready[i].is_empty()))?;
+            let i=class as usize;
+            let item=s.ready[i].pop_front().unwrap();
+            s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
+            Some(item.packet)
+        }
+    }
+    // Historical FIFO tests and the non-product legacy raw worker keep
+    // their original channel contract. Both product shared-TUN binds use
+    // the same work mailbox, with no additional queue or second owner.
+    pub(crate) enum WorkTx<T>{Fifo(mpsc::SyncSender<T>),Work(Arc<Shared<T>>)}
+    pub(crate) enum WorkRx<T>{Fifo(mpsc::Receiver<T>),Work(Arc<Shared<T>>)}
+    pub(crate) fn fifo<T>(cap:usize)->(WorkTx<T>,WorkRx<T>){
+        let (t,r)=mpsc::sync_channel(cap);(WorkTx::Fifo(t),WorkRx::Fifo(r))
+    }
+    pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){
+        assert!(cap>=8);
+        let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0})});
+        (WorkTx::Work(s.clone()),WorkRx::Work(s))
+    }
+    impl<T> Clone for WorkTx<T>{
+        fn clone(&self)->Self{match self{
+            Self::Fifo(t)=>Self::Fifo(t.clone()),
+            Self::Work(s)=>{s.senders.fetch_add(1,Ordering::Relaxed);Self::Work(s.clone())}
+        }}
+    }
+    impl<T> Drop for WorkTx<T>{
+        fn drop(&mut self){if let Self::Work(s)=self{
+            if s.senders.fetch_sub(1,Ordering::AcqRel)==1{
+                let _state=s.state.lock().unwrap();s.wake.notify_one();
+            }
+        }}
+    }
+    impl<T> WorkTx<T>{
+        pub(crate) fn is_work(&self)->bool{matches!(self,Self::Work(_))}
+        pub(crate) fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
+            match self{Self::Work(s)=>s.offer(meta,make),Self::Fifo(_)=>unreachable!("work admission on legacy FIFO")}
+        }
+        pub(crate) fn try_send(&self,p:T)->Result<(),TrySendError<T>>{match self{
+            Self::Fifo(t)=>t.try_send(p),
+            Self::Work(s)=>{
+                let meta=(s.meta)(&p);
+                let mut p=Some(p);
+                match s.offer(meta,||p.take().unwrap()){
+                    Ok(())=>Ok(()),
+                    Err(OfferError::Full)=>Err(TrySendError::Full(p.take().unwrap())),
+                    Err(OfferError::Disconnected)=>Err(TrySendError::Disconnected(p.take().unwrap())),
+                }
+            }
+        }}
+    }
+    impl<T> WorkRx<T>{
+        pub(crate) fn try_recv(&self)->Result<T,TryRecvError>{match self{
+            Self::Fifo(r)=>r.try_recv(),
+            Self::Work(s)=>{
+                let mut q=s.state.lock().unwrap();
+                Shared::pop(&mut q).ok_or_else(||if s.senders.load(Ordering::Acquire)==0{TryRecvError::Disconnected}else{TryRecvError::Empty})
+            }
+        }}
+        pub(crate) fn recv_timeout(&self,delay:Duration)->Result<T,RecvTimeoutError>{match self{
+            Self::Fifo(r)=>r.recv_timeout(delay),
+            Self::Work(s)=>{
+                let q=s.state.lock().unwrap();
+                let (mut q,_)=s.wake.wait_timeout_while(q,delay,|q|q.count==0&&s.senders.load(Ordering::Acquire)>0).unwrap();
+                Shared::pop(&mut q).ok_or_else(||if s.senders.load(Ordering::Acquire)==0{RecvTimeoutError::Disconnected}else{RecvTimeoutError::Timeout})
+            }
+        }}
+    }
+    impl<T> Drop for WorkRx<T>{
+        fn drop(&mut self){if let Self::Work(s)=self{
+            let mut q=s.state.lock().unwrap();q.live=false;
+            eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
+                s.capacity,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
+            for list in &mut q.ready{list.clear();}
+            q.count=0;
+        }}
+    }
+
+    #[cfg(test)]
+    mod tests{
+        use super::*;
+        fn meta(v:&(WorkClass,u32))->WorkMeta{WorkMeta::packet(v.0,1200,None)}
+        #[test]
+        fn mixed_credit_preserves_fifo_and_all_classes_progress(){
+            let (t,r)=channel(128,meta);
+            for i in 0..112{t.try_send((WorkClass::Elastic,i)).unwrap();}
+            // A full UDP pool cannot exclude either protected producer.
+            for i in 0..16{t.try_send((WorkClass::Middle,i)).unwrap();}
+            for i in 0..8{t.try_send((WorkClass::Local,i)).unwrap();}
+            let mut last=[None;3];let mut observed=[0;3];
+            for _ in 0..18{
+                let (class,n)=r.try_recv().unwrap();let i=class as usize;
+                assert!(last[i].is_none_or(|p|p<n));last[i]=Some(n);observed[i]+=1;
+            }
+            assert!(observed.into_iter().all(|n|n>0));
+        }
+        #[test]
+        fn excess_udp_rejects_before_factory_and_reuses_credit(){
+            let (t,r)=channel(128,meta);
+            let u=WorkMeta::packet(WorkClass::Elastic,1200,None);
+            for i in 0..112{t.offer(u,||(WorkClass::Elastic,i)).unwrap();}
+            assert_eq!(t.offer(u,||panic!("excess UDP copied")),Err(OfferError::Full));
+            for i in 0..112{assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,i));}
+            assert_eq!(r.try_recv(),Err(TryRecvError::Empty));
+            assert!(t.try_send((WorkClass::Elastic,113)).is_ok());
+            drop(r);assert!(matches!(t.try_send((WorkClass::Elastic,114)),Err(TrySendError::Disconnected(_))));
+        }
+        #[test]
+        fn sparse_udp_can_replace_bulk_only_under_pressure(){
+            let (t,r)=channel(128,meta);
+            let bulk=WorkMeta::packet(WorkClass::Elastic,1200,Some([1;13]));
+            let sparse=WorkMeta::packet(WorkClass::Elastic,1200,Some([2;13]));
+            for i in 0..112{t.offer(bulk,||(WorkClass::Elastic,i)).unwrap();}
+            assert!(t.offer(sparse,||(WorkClass::Elastic,999)).is_ok());
+            let n=(0..112).map(|_|r.try_recv().unwrap().1).collect::<Vec<_>>();
+            assert_eq!(n[111],999);assert_eq!(&n[..111],&(0..111).collect::<Vec<_>>());
+        }
+    }
+}
+#[cfg(test)]
+mod work_tests{
+    use super::*;
+    #[test]
+    fn ready_source_credit_is_work_conserving_and_bounded(){
+        let mut t=ServiceTurn::default();
+        for _ in 0..100{assert_eq!(t.choose([false,false,true]),Some(WorkClass::Elastic));t.charge(WorkMeta::packet(WorkClass::Elastic,1200,None));}
+        let mut count=[0;3];
+        for _ in 0..30{
+            let c=t.choose([true,false,true]).unwrap();
+            count[c as usize]+=1;t.charge(WorkMeta::packet(c,1200,None));
+        }
+        assert_eq!(count[1],0);assert!((count[0] as i32-count[2] as i32).abs()<=3);
+    }
+}

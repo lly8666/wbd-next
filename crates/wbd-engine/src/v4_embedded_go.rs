@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake},ClientOutput as NativeTcpOutput};
 #[cfg(target_os="linux")]
 use std::sync::mpsc::{self,Receiver,SyncSender,TrySendError};
+use crate::v4_ingress_fair::{self as fair,WorkClass,WorkMeta,ServiceTurn,mailbox::{self as work_mailbox,WorkTx,WorkRx,OfferError}};
 use std::sync::{Mutex,OnceLock,Arc,atomic::{AtomicBool,AtomicU32,AtomicU64,Ordering}};
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 use std::thread::{self,JoinHandle};
@@ -3444,7 +3445,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     let generation=(group>>32) as u32;
     let inbox_slots=shared_tun_product_inbox_slots();
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",if g.server{"server"}else{"client"},generation,inbox_slots);
-    let (sender,receiver)=mpsc::sync_channel::<OriginalTunIngress>(inbox_slots);
+    let (sender,receiver)=work_mailbox::channel(inbox_slots,ingress_work_meta);
     g.shared_tun=Some(SharedTunSession{
         router:router_handle,generation,ip,
         alive:Arc::new(AtomicBool::new(true)),sender,
@@ -4523,6 +4524,15 @@ pub(crate) enum OriginalTunIngress{
     // Already authenticated and lease-admitted middle TCP, to the sole TX owner.
     MiddleTcp(Vec<u8>,Option<Instant>),
 }
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+fn ingress_work_meta(p:&OriginalTunIngress)->WorkMeta{
+    match p{
+        OriginalTunIngress::MiddleTcp(bytes,_)=>WorkMeta::packet(WorkClass::Middle,bytes.len(),None),
+        OriginalTunIngress::Shared(p)=>WorkMeta::source(p.as_slice()),
+        OriginalTunIngress::Jumbo(bytes)=>WorkMeta::source(bytes),
+        OriginalTunIngress::Small(_,n)=>WorkMeta::packet(WorkClass::Local,*n,None),
+    }
+}
 // PLAN028 real Linux process TUN ingress: exactly ONE kernel reader in this
 // process, independent of every session's duplicated Rust TUN *writer*.
 // Only original-Go verified AUTO /32 owners may bind: on server route
@@ -4531,7 +4541,7 @@ pub(crate) enum OriginalTunIngress{
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 #[derive(Clone)]
 struct SharedTunRoute{
-    generation:u32,alive:Arc<AtomicBool>,send:SyncSender<OriginalTunIngress>,
+    generation:u32,alive:Arc<AtomicBool>,send:WorkTx<OriginalTunIngress>,
     flow_fair:bool,
     native_tcp:Option<Arc<NativeTcpLogical>>,
 }
@@ -4558,8 +4568,8 @@ struct SharedTunReader{
 pub(crate) struct SharedTunSession{
     router:u64,generation:u32,ip:[u8;4],
     alive:Arc<AtomicBool>,
-    sender:SyncSender<OriginalTunIngress>,
-    receiver:Option<Receiver<OriginalTunIngress>>,
+    sender:WorkTx<OriginalTunIngress>,
+    receiver:Option<WorkRx<OriginalTunIngress>>,
     native_tcp:Option<Arc<NativeTcpLogical>>,
     // Replacement B on EITHER side keeps authenticated A's per-IP route
     // until B's genuine remote M4 readiness proof. Initial generations
@@ -4574,8 +4584,8 @@ pub(crate) struct SharedTunSession{
 // already-existing ingress during the original retirement grace.
 pub(crate) struct NativeTcpRun{
     pub(crate) owner:NativeTcpOwner,
-    pub(crate) ingress:Receiver<OriginalTunIngress>,
-    pub(crate) middle_ingress:Option<Receiver<OriginalTunIngress>>,
+    pub(crate) ingress:WorkRx<OriginalTunIngress>,
+    pub(crate) middle_ingress:Option<WorkRx<OriginalTunIngress>>,
     pub(crate) output:VecDeque<Vec<u8>>,
     pub(crate) ready:NativeTcpOutput,
     pub(crate) wakeup:Option<OriginalTunIngress>,
@@ -4586,8 +4596,8 @@ pub(crate) struct NativeTcpLogical{
     epoch:[u8;16],first_generation:u32,carrier:&'static str,
     active:AtomicU32,
     pub(crate) wake:Arc<NativeTcpWake>,
-    pub(crate) sender:SyncSender<OriginalTunIngress>,
-    pub(crate) middle_sender:Option<SyncSender<OriginalTunIngress>>,
+    pub(crate) sender:WorkTx<OriginalTunIngress>,
+    pub(crate) middle_sender:Option<WorkTx<OriginalTunIngress>>,
     state:Mutex<Option<NativeTcpRun>>,
 }
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
@@ -4650,7 +4660,7 @@ impl SharedTunSession{
             let ingress=self.receiver.take().ok_or(BAD_STAGE)?;
             // Same total admission capacity, two existing producers. Lab only.
             let (middle_sender,middle_ingress)=if carrier=="normal"&&h2836_split_ingress(){
-                let (tx,rx)=mpsc::sync_channel(h2836_native_inbox_slots()/2);
+                let (tx,rx)=work_mailbox::fifo(h2836_native_inbox_slots()/2);
                 (Some(tx),Some(rx))
             }else{(None,None)};
             if carrier=="normal"&&cfg!(feature="m0_v4_probe"){
@@ -4804,6 +4814,20 @@ fn enqueue_shared_tun_flow<F:FnOnce()->OriginalTunIngress>(
     if !route.alive.load(Ordering::Acquire){d.retired+=1;return d}
     if pending.get(&key).is_some_and(|old|!same_shared_tun_route(&old.route,&route)){
         if let Some(old)=pending.remove(&key){d.retired+=old.packets.len() as u64}
+    }
+    // The live shared work mailbox owns admission and the same slot
+    // budget. Do not also enqueue rejected UDP in the old pending FIFO.
+    // Classify before the closure copies or transfers a TUN buffer.
+    if route.send.is_work(){
+        if let Some(old)=pending.remove(&key){d.retired+=old.packets.len() as u64;}
+        let meta=fair_ip.map(|ip|WorkMeta::packet(fair::source_class(ip),bytes,fair::flow_key(ip)))
+            .unwrap_or_else(||WorkMeta::packet(WorkClass::Local,bytes,None));
+        match route.send.offer(meta,make){
+            Ok(())=>{d.delivered+=1;if let Some(w)=&route.native_tcp{w.wake.signal()}},
+            Err(OfferError::Full)=>{d.backpressure+=1;d.overflow+=1;},
+            Err(OfferError::Disconnected)=>{d.retired+=1;route.alive.store(false,Ordering::Release);}
+        }
+        return d
     }
     if let Some(q)=pending.get_mut(&key){
         if q.route.generation!=route.generation{q.route=route.clone();}
@@ -4975,8 +4999,8 @@ impl SharedTunReader{
     any(target_env="gnu",target_env="musl")))]
 #[test]
 fn m0_plan028_game_server_b_preserves_a_until_authenticated_client_cold_m4(){
-    let (atx,_arx)=mpsc::sync_channel::<OriginalTunIngress>(2);
-    let (btx,_brx)=mpsc::sync_channel::<OriginalTunIngress>(2);
+    let (atx,_arx)=work_mailbox::fifo::<OriginalTunIngress>(2);
+    let (btx,_brx)=work_mailbox::fifo::<OriginalTunIngress>(2);
     let alive_a=Arc::new(AtomicBool::new(true));
     let alive_b=Arc::new(AtomicBool::new(true));
     let ip=[10,66,0,194];
@@ -5014,8 +5038,8 @@ fn m0_plan028_game_server_b_preserves_a_until_authenticated_client_cold_m4(){
     any(target_env="gnu",target_env="musl")))]
 #[test]
 fn m0_plan028_normal_client_no_revocation_until_authenticated_reverse_m4(){
-    let (old_tx,_old_rx)=mpsc::sync_channel::<OriginalTunIngress>(2);
-    let (new_tx,_new_rx)=mpsc::sync_channel::<OriginalTunIngress>(2);
+    let (old_tx,_old_rx)=work_mailbox::fifo::<OriginalTunIngress>(2);
+    let (new_tx,_new_rx)=work_mailbox::fifo::<OriginalTunIngress>(2);
     let old_live=Arc::new(AtomicBool::new(true));
     let next_live=Arc::new(AtomicBool::new(true));
     let ip=[0u8;4];
@@ -5062,8 +5086,8 @@ fn m0_plan028_normal_client_no_revocation_until_authenticated_reverse_m4(){
 #[test]
 fn m0_plan028_server_b_waits_real_client_cold_health_before_replacing_a(){
     let ip=[10,66,0,224];
-    let (old_tx,_old_rx)=mpsc::sync_channel::<OriginalTunIngress>(2);
-    let (new_tx,_new_rx)=mpsc::sync_channel::<OriginalTunIngress>(2);
+    let (old_tx,_old_rx)=work_mailbox::fifo::<OriginalTunIngress>(2);
+    let (new_tx,_new_rx)=work_mailbox::fifo::<OriginalTunIngress>(2);
     let old_live=Arc::new(AtomicBool::new(true));
     let new_live=Arc::new(AtomicBool::new(true));
     let mut routes=HashMap::new();
@@ -5103,8 +5127,8 @@ fn m0_plan028_old_exact_m4_stop_after_route_promotion_preserves_one_tun_owner(){
         bytes:vec![n],recycle:recycle.clone(),
     });
     let ip=[10,66,0,249];
-    let (old_tx,old_rx)=mpsc::sync_channel::<OriginalTunIngress>(2);
-    let (new_tx,new_rx)=mpsc::sync_channel::<OriginalTunIngress>(2);
+    let (old_tx,old_rx)=work_mailbox::fifo::<OriginalTunIngress>(2);
+    let (new_tx,new_rx)=work_mailbox::fifo::<OriginalTunIngress>(2);
     let old_live=Arc::new(AtomicBool::new(true));
     let new_live=Arc::new(AtomicBool::new(true));
     let mut routes=HashMap::new();
@@ -5136,7 +5160,7 @@ fn m0_plan028_old_exact_m4_stop_after_route_promotion_preserves_one_tun_owner(){
     assert!(!old_live.load(Ordering::Acquire));
     assert_eq!(routes[&ip].generation,42);
     assert!(new_live.load(Ordering::Acquire));
-    let (late,_late_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
+    let (late,_late_rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
     let stale=Arc::new(AtomicBool::new(true));
     assert!(!shared_route_publish(&mut routes,ip,SharedTunRoute{native_tcp:None,flow_fair:false,
         generation:41,alive:Arc::clone(&stale),send:late,
@@ -5154,8 +5178,8 @@ fn m0_plan028_shared_tun_full_a_keeps_b_and_bounded_drop(){
     let packet=|n:u8|OriginalTunIngress::Shared(SharedTunPacket{
         bytes:vec![n],recycle:recycle.clone(),
     });
-    let (a_tx,a_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
-    let (b_tx,b_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
+    let (a_tx,a_rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
+    let (b_tx,b_rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
     assert!(a_tx.try_send(packet(0)).is_ok());
     let a=Arc::new(AtomicBool::new(true));
     let b=Arc::new(AtomicBool::new(true));
@@ -5184,7 +5208,7 @@ fn m0_plan028_shared_tun_full_a_keeps_b_and_bounded_drop(){
     a.store(false,Ordering::Release);
     assert_eq!(flush_shared_tun(&mut pending).retired,(SHARED_TUN_PENDING_PER_ROUTE-1) as u64);
     assert!(pending.is_empty());
-    let (new_tx,new_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
+    let (new_tx,new_rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
     let newer=SharedTunRoute{native_tcp:None,flow_fair:false,
         generation:11,alive:Arc::new(AtomicBool::new(true)),send:new_tx,
     };
@@ -5201,7 +5225,7 @@ fn m0_plan028_shared_tun_partial_backlog_eager_oldest_fifo_before_full(){
     let packet=|n:u8|OriginalTunIngress::Shared(SharedTunPacket{
         bytes:vec![n],recycle:recycle.clone(),
     });
-    let (tx,rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
+    let (tx,rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
     tx.try_send(packet(0)).unwrap();
     let route=SharedTunRoute{native_tcp:None,flow_fair:false,generation:101,
         alive:Arc::new(AtomicBool::new(true)),send:tx};
@@ -5245,7 +5269,7 @@ fn m0_plan028_full_lease_opportunistic_oldest_drain_before_drop(){
     let packet=|n:u8|OriginalTunIngress::Shared(SharedTunPacket{
         bytes:vec![n],recycle:recycle.clone(),
     });
-    let (tx,rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
+    let (tx,rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
     tx.try_send(packet(0)).unwrap();
     let route=SharedTunRoute{native_tcp:None,flow_fair:false,
         generation:20,alive:Arc::new(AtomicBool::new(true)),send:tx,
@@ -5291,8 +5315,8 @@ fn m0_plan028_shared_tun_a_recovers_b_continuous_backlog_drain(){
     let packet=|n:u8|OriginalTunIngress::Shared(SharedTunPacket{
         bytes:vec![n],recycle:recycle.clone(),
     });
-    let (a_tx,a_rx)=mpsc::sync_channel::<OriginalTunIngress>(8);
-    let (b_tx,b_rx)=mpsc::sync_channel::<OriginalTunIngress>(8);
+    let (a_tx,a_rx)=work_mailbox::fifo::<OriginalTunIngress>(8);
+    let (b_tx,b_rx)=work_mailbox::fifo::<OriginalTunIngress>(8);
     for n in 0..8{a_tx.try_send(packet(n)).unwrap();}
     let ka=[10,66,0,1];let kb=[10,66,0,2];
     let ra=SharedTunRoute{native_tcp:None,flow_fair:false,
@@ -5369,8 +5393,8 @@ fn m0_plan028_h1461_peak75_urgent_fifo_drain_without_larger_queue(){
     let packet=|n:u8|OriginalTunIngress::Shared(SharedTunPacket{
         bytes:vec![n],recycle:recycle.clone(),
     });
-    let (a_tx,a_rx)=mpsc::sync_channel::<OriginalTunIngress>(8);
-    let (b_tx,b_rx)=mpsc::sync_channel::<OriginalTunIngress>(8);
+    let (a_tx,a_rx)=work_mailbox::fifo::<OriginalTunIngress>(8);
+    let (b_tx,b_rx)=work_mailbox::fifo::<OriginalTunIngress>(8);
     let (a_live,b_live)=(Arc::new(AtomicBool::new(true)),
                           Arc::new(AtomicBool::new(true)));
     for i in 0..8{a_tx.try_send(packet(i)).unwrap();}
@@ -5431,8 +5455,8 @@ fn m0_plan028_shared_tun_precopy_4096_a_b_fair_age_bytes(){
     let packet=|n:u8,size:usize|OriginalTunIngress::Shared(SharedTunPacket{
         bytes:vec![n;size],recycle:recycle.clone(),
     });
-    let (a_send,_a_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
-    let (b_send,b_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
+    let (a_send,_a_rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
+    let (b_send,b_rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
     assert!(a_send.try_send(packet(0,1)).is_ok());
     let ra=SharedTunRoute{native_tcp:None,flow_fair:false,generation:10,alive:Arc::new(AtomicBool::new(true)),send:a_send};
     let rb=SharedTunRoute{native_tcp:None,flow_fair:false,generation:20,alive:Arc::new(AtomicBool::new(true)),send:b_send};
@@ -5469,7 +5493,7 @@ fn m0_plan028_shared_tun_precopy_4096_a_b_fair_age_bytes(){
     assert_eq!(enqueue_shared_tun(&mut pending,ka,ra.clone(),1,
         ||packet(88,1)).backpressure,1);
     assert_eq!(pending[&ka].queued_bytes,1);
-    let (large_send,_large_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
+    let (large_send,_large_rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
     assert!(large_send.try_send(packet(0,1)).is_ok());
     let large=[10,66,0,3];
     let largeroute=SharedTunRoute{native_tcp:None,flow_fair:false,
@@ -5487,9 +5511,9 @@ fn m0_plan028_shared_tun_precopy_4096_a_b_fair_age_bytes(){
 #[cfg(all(test,target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 #[test]
 fn m0_plan028_shared_tun_real_generation_scope_and_sibling_fence(){
-    let (a_send,_a_recv)=mpsc::sync_channel(2);
-    let (b_send,_b_recv)=mpsc::sync_channel(2);
-    let (new_send,_new_recv)=mpsc::sync_channel(2);
+    let (a_send,_a_recv)=work_mailbox::fifo(2);
+    let (b_send,_b_recv)=work_mailbox::fifo(2);
+    let (new_send,_new_recv)=work_mailbox::fifo(2);
     let a=Arc::new(AtomicBool::new(true));
     let b=Arc::new(AtomicBool::new(true));
     let new=Arc::new(AtomicBool::new(true));
@@ -5526,8 +5550,8 @@ fn m0_plan028_shared_tun_real_generation_scope_and_sibling_fence(){
 #[test]
 fn m0_plan028_client_shared_tun_default_generation_fence(){
     let mut routes=HashMap::<[u8;4],SharedTunRoute>::new();
-    let (a_send,_a_rx)=mpsc::sync_channel(1);
-    let (b_send,_b_rx)=mpsc::sync_channel(1);
+    let (a_send,_a_rx)=work_mailbox::fifo(1);
+    let (b_send,_b_rx)=work_mailbox::fifo(1);
     let a=Arc::new(AtomicBool::new(true));
     let b=Arc::new(AtomicBool::new(true));
     let default=[0u8;4];
@@ -5558,9 +5582,9 @@ fn m0_plan028_game_groups_share_one_tun_lease_routes_and_exact_stop(){
     // Two different protected /32 Game installations share ONE TUN reader;
     // old generation A may not steal sibling B or remove new generation A2.
     let a=[10,70,0,2];let b=[10,70,0,3];
-    let (a1tx,a1rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
-    let (btx,brx)=mpsc::sync_channel::<OriginalTunIngress>(1);
-    let (a2tx,a2rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
+    let (a1tx,a1rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
+    let (btx,brx)=work_mailbox::fifo::<OriginalTunIngress>(1);
+    let (a2tx,a2rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
     let mut routes=HashMap::<[u8;4],SharedTunRoute>::new();
     let a1=Arc::new(AtomicBool::new(true));
     let b1=Arc::new(AtomicBool::new(true));
@@ -5583,7 +5607,7 @@ fn m0_plan028_game_groups_share_one_tun_lease_routes_and_exact_stop(){
     assert_eq!(routes[&a].generation,30);
     assert_eq!(routes[&b].generation,20);
     // A late old group cannot overtake the protected newer lease owner.
-    let (late_tx,_late_rx)=mpsc::sync_channel::<OriginalTunIngress>(1);
+    let (late_tx,_late_rx)=work_mailbox::fifo::<OriginalTunIngress>(1);
     let late=Arc::new(AtomicBool::new(true));
     assert!(!shared_route_publish(&mut routes,a,SharedTunRoute{native_tcp:None,flow_fair:false,
         generation:10,alive:Arc::clone(&late),send:late_tx,
@@ -5628,7 +5652,7 @@ fn h2372_shared_tun_flow_fair_full_only_preserves_fifo_and_equal_share(){
         ip[20..22].copy_from_slice(&port.to_be_bytes());ip[22..24].copy_from_slice(&443u16.to_be_bytes());
         ip[39]=seq;ip
     }
-    let (send,_recv)=mpsc::sync_channel::<OriginalTunIngress>(0);
+    let (send,_recv)=work_mailbox::fifo::<OriginalTunIngress>(0);
     let (recycle,_buffers)=mpsc::sync_channel::<Vec<u8>>(16);
     let route=SharedTunRoute{native_tcp:None,flow_fair:false,generation:1,alive:Arc::new(AtomicBool::new(true)),send};
     let key=[10,0,0,2];let mut pending=HashMap::new();
@@ -5725,14 +5749,14 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
                 let mut header=[0u8;64];
                 let hlen=len.min(header.len());
                 header[..hlen].copy_from_slice(&scratch[i][..hlen]);
-                let fair_ip=route.flow_fair.then_some(&header[..hlen]);
+                let fair_ip=(route.flow_fair||route.send.is_work()).then_some(&header[..hlen]);
                 enqueue_shared_tun_flow(&mut pending,key,route,len,fair_ip,||{
                     OriginalTunIngress::Shared(SharedTunPacket{
                         bytes:std::mem::take(&mut scratch[i]),recycle:router.recycle_send.clone(),
                     })
                 })
             }else{
-                let fair_ip=route.flow_fair.then_some(&scratch[i][..len]);
+                let fair_ip=(route.flow_fair||route.send.is_work()).then_some(&scratch[i][..len]);
                 enqueue_shared_tun_flow(&mut pending,key,route,len,fair_ip,||{
                     let mut bytes=recycle_recv.try_recv()
                         .unwrap_or_else(|_|Vec::with_capacity(2048));
@@ -5901,7 +5925,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     }else{h2836_native_inbox_slots()};
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",
         if e.server_side{"server"}else{"client"},e.generation,inbox_slots);
-    let (sender,receiver)=mpsc::sync_channel::<OriginalTunIngress>(inbox_slots);
+    let (sender,receiver)=work_mailbox::channel(inbox_slots,ingress_work_meta);
     e.shared_tun=Some(SharedTunSession{
         router:router_handle,generation:e.generation,ip,
         alive:Arc::new(AtomicBool::new(true)),
@@ -5917,7 +5941,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 fn original_tun_ingress_worker(
     cell:Arc<Mutex<Entry>>,tun:Arc<ScopedTunSink>,stop:Arc<AtomicBool>,
-    generation:u32,send:std::sync::mpsc::SyncSender<OriginalTunIngress>,
+    generation:u32,send:WorkTx<OriginalTunIngress>,
     tun_fd:i32
 ){
     use std::sync::mpsc::TrySendError;
@@ -8823,7 +8847,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         e.fixed_applied.is_none());
     #[cfg(not(feature="fec2_product_record"))]
     let split_ingress=shared_mode;
-    let (ingress_send,normal_ingress_recv)=std::sync::mpsc::sync_channel::<OriginalTunIngress>(1024);
+    let (ingress_send,normal_ingress_recv)=work_mailbox::fifo::<OriginalTunIngress>(1024);
     #[cfg(target_os="linux")]
     let mut ingress_recv=if dual_tcp{None}else if shared_mode{
         let Some(rx)=e.shared_tun.as_mut().and_then(|sh|sh.receiver.take())
@@ -8878,7 +8902,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut deferred_shared=None::<SharedTunPacket>;
             let mut wakeup_shared=None::<OriginalTunIngress>;
             let mut tcp_out=VecDeque::<Vec<u8>>::new();
-            let mut middle_ingress:Option<Receiver<OriginalTunIngress>>=None;
+            let mut source_turn=ServiceTurn::default();
+            let mut middle_ingress:Option<WorkRx<OriginalTunIngress>>=None;
             let mut prefer_middle=true;
             let mut prefer_generated=false;
             let (mut split_middle_dequeued,mut split_local_dequeued,mut split_generated_staged)=(0u64,0u64,0u64);
@@ -9095,6 +9120,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             // turn and generated-output watermark. No ACK
                             // filtering, queue enlargement or wait-to-fill.
                             !fair_native_turn||input_empty||input_turns>=32||tcp_out.len()>=64||
+                                (!tcp_out.is_empty()&&source_turn.choose([true,false,true])==Some(WorkClass::Middle))||
                                 (trial_ready4&&input_turns==0&&staged_tcp<4)
                         };
                         // L6: one existing ready TUN quantum at the start
@@ -9117,6 +9143,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 first};
                             let Ok(mut slab)=loan else{break};
                             let n=frame.len();
+                            source_turn.charge(WorkMeta::packet(WorkClass::Middle,n,None));
                             if n>M0_SMALL_ARENA_PAYLOAD{
                                 if native_round_robin&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
                                 jumbo_queue.push_back(tcp_out.pop_front().unwrap());staged_tcp+=1;
@@ -9215,6 +9242,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     }
                                 }
                                 if buf.len()>M0_SMALL_ARENA_PAYLOAD{
+                                    source_turn.charge(WorkMeta::source(buf.as_slice()));
                                     jumbo_queue.push_back(buf.into_vec());
                                 }else{
                                     let loan={
@@ -9233,6 +9261,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     match loan{
                                         Ok(mut slab)=>{
                                             let n=buf.len();
+                                            source_turn.charge(WorkMeta::source(buf.as_slice()));
                                             slab.writable()[14..14+n].copy_from_slice(buf.as_slice());
                                             tx_pending.push((slab,n));
                                         },
@@ -9365,7 +9394,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     // may end this turn before the input quantum is reached.
                     // Service only real active TCP work, once in this actual
                     // turn; no new timer, wake, queue or sleep.
-                    let cap_service=trial_cap_service&&input_turns>0&&carrier_slots>0&&
+                    let cap_service=(native_ingress_first||trial_cap_service)&&input_turns>0&&carrier_slots>0&&
                         (tx_pending.len()+jumbo_queue.len()>=carrier_slots||jumbo_queue.len()>=M0_MAX_PENDING_JUMBO)&&
                         native_tcp_owner.as_ref().is_some_and(|o|o.has_service_work());
                     // Under split admission, actual input work at a staging exit
@@ -9662,7 +9691,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
             if dual_tcp{
-                if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
+                eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
+            if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_m4_clock{eprintln!("WBD_M0_TCP_M4_CLOCK copied={} not_proven_copied={} no_normal_pn={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);}
                 if local_gso_groups!=0||std::env::var_os("WBD_M0_LOCAL_TUN_GSO").as_deref()==Some(std::ffi::OsStr::new("1")){eprintln!("WBD_M0_LOCAL_TUN_GSO groups={} segments={}",local_gso_groups,local_gso_segments);}

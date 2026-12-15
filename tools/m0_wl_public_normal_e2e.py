@@ -3654,6 +3654,9 @@ print(json.dumps(result),flush=True)
   from m0_winxdp_game_download import restore_routes
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()
  game_due_first_fault()
+ if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
+  from m0_h2947_wl_mixed import run_mode
+  report["work_credit_mixed"]=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
  if iid_active:report["game_iid"]["owner_clock"]["stop"]=time.monotonic()
  stop_windows(w)
  if iid_active:report["game_iid"]["owner_clock"]["join"]=time.monotonic()
