@@ -1,4 +1,4 @@
-name: M0 H2945 mixed UDP TCP saturation recovery crossover
+name: M0 H2946 mixed saturation recovery isolated UDP locator
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]
@@ -57,4 +57,4 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" dual-tcp-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: "h2945-${{ matrix.arch }}-${{ matrix.mode }}-tcp-${{ matrix.direction }}-udp-${{ matrix.udp_direction }}", path: dual-tcp-out/}
+        with: {name: "h2946-${{ matrix.arch }}-${{ matrix.mode }}-tcp-${{ matrix.direction }}-udp-${{ matrix.udp_direction }}", path: dual-tcp-out/}

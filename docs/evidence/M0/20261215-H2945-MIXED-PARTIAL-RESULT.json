@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "source_sha": "9c4eec35bd6151300d86738ae7dc6cbb13731207",
+  "run_id": 49575978962,
+  "result": "PARTIAL_9_EXACT_15_INCOMPLETE_NO_COMPLETE_CROSSOVER",
+  "artifact_verified": true,
+  "baseline_source": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
+  "candidate_source": "19c18c5f93e2a5e56c688c50763a5ed65e73a706",
+  "scope": "Six original ZIP CRC and SHA256, exact frozen manifests, each summary row equals result.json. Nine MEASURED_EXACT actual TCP bytes/hash/EOF, offered UDP ~400M and no receiver socket drops, per-flow raw extra<=first/10 and L4 Stop receipt. 15 incomplete, no complete four-period pair. Source port 5404 reused, NAT mapping persisted; down actual translated port differs, up connected receiver misses translated peer (in one inspected sender log ConnectionRefused after15104 packets and .363s); root cause inferred from mapping and logs, correction must be tested.",
+  "columns": [
+    "artifact",
+    "zip_sha256",
+    "arch",
+    "mode",
+    "tcp_direction",
+    "udp_direction",
+    "exact_rows",
+    "incomplete_count",
+    "failure"
+  ],
+  "row_columns": [
+    "period",
+    "variant",
+    "tcp_steady_mbps",
+    "udp_steady_mbps",
+    "tcp_zero_seconds",
+    "max_full_gap_s",
+    "endpoint_cpu_s_per_gib",
+    "extra_generated_bytes"
+  ],
+  "rows": [
+    [
+      16897897118,
+      "aee725bcb3685e0a60b5a0576301dfd3731d8f975afb58fda9a54072ba42a36d",
+      "aarch64",
+      "fixed",
+      "up",
+      "up",
+      [
+        [
+          0,
+          "C",
+          0,
+          318.260267,
+          59,
+          59.804803,
+          48.274689,
+          0
+        ],
+        [
+          2,
+          "B",
+          0,
+          338.230187,
+          59,
+          59.805949,
+          46.023857,
+          0
+        ]
+      ],
+      2,
+      "up sender ConnectionRefused observed; receiver timeout"
+    ],
+    [
+      16897532100,
+      "d379fbe68804199486c772000cd63a6d4d1af2a5edf925016358bce8c8d9dea3",
+      "x86_64",
+      "fixed",
+      "up",
+      "down",
+      [
+        [
+          0,
+          "B",
+          15.990344,
+          357.52512,
+          5,
+          3.571811,
+          41.485953,
+          279153
+        ]
+      ],
+      3,
+      "NAT translated source port differs from assumed 5404"
+    ],
+    [
+      16897437308,
+      "a4c208bdd3cab3c1143f97de611e625a92f5aaa3e39d9493d57f58ee9e86838e",
+      "aarch64",
+      "normal",
+      "down",
+      "up",
+      [
+        [
+          0,
+          "C",
+          162.379944,
+          376.18176,
+          0,
+          0.774493,
+          34.369072,
+          795515
+        ],
+        [
+          2,
+          "B",
+          33.712603,
+          380.477013,
+          0,
+          0.922716,
+          30.152991,
+          294140
+        ]
+      ],
+      2,
+      "UDP receiver timeout"
+    ],
+    [
+      16896879839,
+      "3ffab3baa24a2f5c616a24a0293984dbb6a4fde0bd4a875acb04dd976b67fb50",
+      "x86_64",
+      "normal",
+      "up",
+      "up",
+      [
+        [
+          0,
+          "B",
+          22.798342,
+          371.56288,
+          0,
+          0.822639,
+          42.66062,
+          270074
+        ],
+        [
+          2,
+          "C",
+          15.350662,
+          379.2544,
+          0,
+          0.81148,
+          42.059694,
+          851669
+        ]
+      ],
+      2,
+      "UDP receiver timeout"
+    ],
+    [
+      16896764668,
+      "390b445e4aa8c37a7bb112a7e3a03e8d57ec2dc68f0461a04eddea01ece5b981",
+      "x86_64",
+      "fixed",
+      "down",
+      "down",
+      [
+        [
+          0,
+          "C",
+          0.979843,
+          389.0912,
+          0,
+          1.187132,
+          37.422388,
+          11907
+        ]
+      ],
+      3,
+      "NAT translated source port differs from assumed 5404"
+    ],
+    [
+      16896699247,
+      "1397e899508931279aee11cbf11da00045d3d34f2bc694991706da40c81f0647",
+      "aarch64",
+      "fixed",
+      "down",
+      "down",
+      [
+        [
+          0,
+          "B",
+          121.924476,
+          399.588693,
+          0,
+          0.963435,
+          32.203011,
+          149499
+        ]
+      ],
+      3,
+      "NAT translated source port differs from assumed 5404"
+    ]
+  ],
+  "decision": "ARM Fixed co-up both exact rows TCP0 steady,59 zero seconds and extra0: recovery cannot address absent admission/service opportunity in those periods. Normal ARM counter partial positive, x86 co-up partial mixed. No package promotion. Retry same six contrasts with distinct per-arm ports and clean bidirectional nonce locator learning actual NAT peer, preserve original evidence."
+}

@@ -45,6 +45,38 @@ def peer(role,direction):
             print("SOURCE_READY",flush=True)
             work(listener.accept()[0])
 
+def udp_peer(role,direction,lease,gate,port,token):
+    # New local port per arm; learn the actual translated peer from the
+    # clean nonce round trip. Do not assume MASQUERADE preserves a port.
+    from m0_udp_up_capacity import PORT,await_load_gate,send_connected,receive_bound,ROUTED_TAIL_S
+    client=role=="client"
+    sender=(direction=="up")==client
+    marker=("H2946-UDP-"+token).encode("ascii")
+    ack=marker+b"-ACK"
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF if sender else socket.SO_RCVBUF,1024*1024 if sender else 4*1024*1024)
+        s.settimeout(10)
+        s.bind((lease,int(port)) if client else (HOST,PORT))
+        if client:
+            s.connect((HOST,PORT))
+            assert s.send(marker)==len(marker)
+            assert s.recv(96)==ack
+        else:
+            print("UDP_READY",flush=True)
+            got,peer=s.recvfrom(96)
+            assert got==marker and peer[0]=="198.18.77.1" and 0<peer[1]<=65535,(got,peer)
+            s.connect(peer)
+            assert s.send(ack)==len(ack)
+        locator={"token":token,"local":s.getsockname(),"peer":s.getpeername()}
+        await_load_gate()
+        gate_ns=int(pathlib.Path(gate).read_text())
+        pause=(gate_ns-time.monotonic_ns())/1e9
+        if pause>0:time.sleep(pause)
+        s.settimeout(2 if sender else .5)
+        report=send_connected(s,HOST,seconds=SECONDS,rate_bps=UDP_RATE,second_bins=True) if sender else receive_bound(
+            s,HOST,count_limit=UDP_RATE*SECONDS//(8*UDP_SIZE),routed_window=(gate_ns/1e9,SECONDS,UDP_RATE,ROUTED_TAIL_S))
+        print(json.dumps({**report,"native_gate_ns":gate_ns,"fixture_local":s.getsockname(),"fixture_peer":s.getpeername(),"locator":locator}),flush=True)
+
 def shape(loss):
     for dev in ("rc0","rs0"):
         args=["tc","qdisc","replace","dev",dev,"root","netem","delay","200ms"]
@@ -132,9 +164,12 @@ def leg(index,direction,loss,on,variant,carrier):
         load_env=["env","WBD_M0_FIXTURE_LOAD_GO="+str(gate),"WBD_UDP_RATE_MBPS=400"]
         lease=json.loads(h.ns(h.C,"ip","-j","route","get",HOST))[0]["prefsrc"]
         row["udp_client_lease"]=lease
-        udp_origin=spawn(h.T,"udp-origin.log",*load_env,sys.executable,path,"udp","origin",udp_direction,lease,gate)
+        udp_port=15404+index
+        token=f"{os.environ['GITHUB_RUN_ID']}-{index}"
+        row["udp_port"]=udp_port
+        udp_origin=spawn(h.T,"udp-origin.log",*load_env,sys.executable,path,"udp","origin",udp_direction,lease,gate,udp_port,token)
         h.until(udp_origin,lambda:"UDP_READY" in udp_origin.fixture_log.read_text())
-        udp_app=spawn(h.C,"udp-app.log",*load_env,sys.executable,path,"udp","client",udp_direction,lease,gate)
+        udp_app=spawn(h.C,"udp-app.log",*load_env,sys.executable,path,"udp","client",udp_direction,lease,gate,udp_port,token)
         for p in (udp_origin,udp_app):h.until(p,lambda p=p:"LOAD_READY" in p.fixture_log.read_text())
         shape(loss)
         origin=spawn(h.T,"origin.log",*load_env,sys.executable,path,"peer","origin",direction)
@@ -150,12 +185,20 @@ def leg(index,direction,loss,on,variant,carrier):
         tmp=gate.with_suffix(".pending");tmp.write_text(str(gate_ns));tmp.replace(gate)
         # Capture UDP before testing TCP exactness, so an actual stalled
         # TCP close does not erase the simultaneous offered-load evidence.
-        udp_app.wait(SECONDS+30);udp_origin.wait(20)
+        udp_sender,udp_receiver=(udp_app,udp_origin) if udp_direction=="up" else (udp_origin,udp_app)
+        udp_sender.wait(SECONDS+20)
+        row["udp_tx"]=read(udp_sender.fixture_log)
+        assert udp_sender.returncode==0 and row["udp_tx"]["offer_qualified"] and not row["udp_tx"]["error"],row["udp_tx"]
+        udp_receiver.wait(30)
         a,b=(read(udp_app.fixture_log),read(udp_origin.fixture_log)) if udp_direction=="up" else (read(udp_origin.fixture_log),read(udp_app.fixture_log))
         row.update(udp_tx=a,udp_rx=b)
         from m0_udp_up_capacity import account
         assert udp_app.returncode==udp_origin.returncode==0
         row["udp_accounted"]=account(a,b)
+        uc,uo=(a,b) if udp_direction=="up" else (b,a)
+        assert uc["locator"]["token"]==uo["locator"]["token"]==token
+        assert tuple(uc["fixture_local"])==(lease,udp_port) and tuple(uc["fixture_peer"])==(HOST,5403)
+        assert tuple(uo["fixture_local"])==(HOST,5403) and uo["fixture_peer"][0]=="198.18.77.1"
         assert a["native_gate_ns"]==b["native_gate_ns"]==gate_ns
         assert a["target_mbps"]==400 and a["seconds"]==SECONDS and a["size"]==UDP_SIZE
         assert sum(b["rx_unique_by_local_s"])==b["rx_within_local_window"] and b["rx_within_local_window"]+b["tail_received"]==b["received"]
@@ -320,7 +363,6 @@ def main():
         for n in reversed(h.N):subprocess.run(["ip","netns","del",n],check=False)
 if __name__=="__main__":
     if len(sys.argv)>1 and sys.argv[1]=="udp":
-        from m0_dual_tcp_symmetric_matrix import udp_primary_peer
-        udp_primary_peer(*sys.argv[2:])
+        udp_peer(*sys.argv[2:])
     elif len(sys.argv)>1:peer(sys.argv[2],sys.argv[3])
     else:main()
