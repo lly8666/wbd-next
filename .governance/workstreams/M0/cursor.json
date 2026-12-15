@@ -4,28 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2930,
-  "checkpoint_sha": "fd170626e5aac0de5d5add6c23796aa90d4d4c90",
+  "sequence": 2932,
+  "checkpoint_sha": "ecf9baa1d48f0e484bb03bdff14961c7fd32dc74",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Qualify selected default integrated Middle recovery without runtime selectors",
-  "why_now": "H2927 2/2 PASS 8 exact Windows Normal GE5 periods: up+8.7%, down+61.2%, RTO96→19 zero48→4. Combined H2925 24 exact Windows periods, all weak pairs positive, RTO158→28 zero74→5. Linux direct evidence supports continuity with ARM Fixed down −7.9% retained. H2929 sets default in shared Endpoint::new and removes product recovery/head-only selectors.",
+  "current_task": "Final retired HeadRepair cleanup qualification after verified default baseline",
+  "why_now": "H2929 28/28 PASS; 18 actual functional and 24 exact TCP300 on true unset default. Independent raw audit; frozen explicit9 vs unset throughput +21.2/+7.5/+2.0/-0.9/-0.8/-2.1%, RTO16→21 zero2→2 max1.930→1.512s, no systemic regression. H2931 removes unreachable old HeadRepair only, no new algorithm.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2929 source fd170626e5aac0de5d5add6c23796aa90d4d4c90 run49485718395. 22 native builds/adapter and six-mode Linux/Windows functional jobs, actual recovery unset on both roles, plus six Linux native long crossovers24 TCP300 periods frozen H2923 explicit9 both endpoints vs current unset both. Audit exact manifests/raw payload/EOF/UDP/Stop, actual first/budget/terminal/owner receipts, and paired goodput/tails/RTO/CPU/wire. No Auto tests. Preserve mixed/failed evidence. If PASS, evaluate retiring remaining unreachable historical HeadRepair implementation (generic deterministic controls need migration) and Windows default long proof if needed; default candidate on branch only, no main/physical promotion. Do not merge historical ancestry wholesale.",
+  "next_action": "Settle H2931 exact source ecf9baa1d48f0e484bb03bdff14961c7fd32dc74 run49492732046: four native build/core/adapter tasks and 12 Linux +6 Windows actual default functional jobs, no Auto. Audit raw exact source, terminal recovery readback and budget, TCP/UDP/EOF/Stop, W1Q/L4 owner. H2929 verified default baseline performance is version-specific; H2931 removes only unreachable flag-false path and four retired algorithm-specific tests, independent F-RTO and integrated recovery tests retained. No additional long experiments without specific regression evidence. If all pass, close experimental branch scoped qualification, prepare explicit validated delta for integration against main (do not merge historic ancestry wholesale), separately identify physical/Auto not qualified; no further new modes. Windows latest default functional only, prior frozen explicit same policy weak long evidence.",
   "unverified": true,
-  "last_tested_source": "a25c5740028085f39902d444fcafe927d251ca20",
+  "last_tested_source": "fd170626e5aac0de5d5add6c23796aa90d4d4c90",
   "evidence_refs": [
+    "docs/evidence/M0/20261215-H2929-DEFAULT-RECOVERY-RESULT.json",
     "docs/evidence/M0/20261215-H2927-WINDOWS-NORMAL-RESULT.json",
     "docs/evidence/M0/20261215-H2925-WINDOWS-RECOVERY-RESULT.json",
-    "docs/evidence/M0/20261215-H2923-OWNER-RESULT.json",
     "docs/evidence/M0/20261215-H2919-CONVERGED-RESULT.json"
   ],
   "context_refs": [
-    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json",
+    "docs/devlog/M0/20261215-M0-H2931-HEAD-REPAIR-RETIREMENT.md",
     "docs/devlog/M0/20261215-M0-H2929-DEFAULT-RECOVERY.md",
-    "docs/devlog/M0/20261215-M0-H2927-WINDOWS-NORMAL-RETRY.md",
-    "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md"
+    "docs/devlog/M0/20261215-M0-H2923-OWNER-RECEIPT.md",
+    "docs/evidence/M0/20261214-H2915-PRESSURE-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2927 2/2 PASS, 8 exact Windows Normal GE5: up120.379→130.841, down75.277→121.382, RTO96→19 zero48→4 max10.859→1.548. Combined H2925 24 exact Windows periods, weak4 pairs positive throughput, RTO158→28 zero74→5; GE0 +2.5/+2.7%; selected extra11579691/85865988132=0.01349% generated. H2929 source default shared Middle BBR1 parity, no runtime recovery/head-only env selector; generic ConnConfig and historical head-only deterministic tests remain. 28 jobs default exact qualification (22 functional/build +6 long crossovers24 periods), no Auto. New default source not tested yet, main/physical unchanged."
+  "partial_summary": "H2929 28/28 PASS, 24 original ZIPs audited, 18 functional and 24 TCP300 exact. Linux actual 4324261888 B UDP7200/7200; 6 Windows W1Q/L4, actual unset default. Linux explicit9→default: GE5 x86 up+21.2%, ARM down+7.5%, Fixed x86 down+2%, ARM up−0.9%, GE0 x86 down−0.8% ARM up−2.1%; RTO16→21 zero2→2 max1.930→1.512; extra10957282/110454636568=0.009920%. H2931 deletes 101 lines old HeadRepair production code (2 additions) and 77 lines of old test-specific code (9 additions); generic F-RTO/RACK and integrated recovery retained. New cleanup source not yet qualified. Final 22 tasks, no new long matrix, no Auto/main/physical claim."
 }
