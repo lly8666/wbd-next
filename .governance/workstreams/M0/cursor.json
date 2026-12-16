@@ -4,18 +4,19 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2976,
-  "checkpoint_sha": "430c983e9547701b49a23016965f27c2d359a841",
+  "sequence": 2977,
+  "checkpoint_sha": "4a562bab7759c36bcc6ce33fa72bcc7e21f8641b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Weak-network FEC receive conservation: corrected H2975 Windows diagnostic fixture",
+  "current_task": "Weak-network FEC receive conservation: H2977 capture startup correction with frozen H2976 Windows build",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Collect exact H2976 Windows diagnostic build and eight routed clean/GE30 arm results before any new dispatch; inspect positive NIC, RAW/PARSED/AEAD/decoder/Wintun/app receipts. Keep H2974 Auto tail timeout and Game4 source admission pressure separate. Decide age/PN default only on actual evidence.",
+  "next_action": "Collect exact H2977 run; distinguish capture setup/qualification and real RAW/PARSED/AEAD/decoder/Wintun/app evidence, retaining original H2975/H2976 failures. No new dispatch until actual receipt. Do not promote 400ms/4096 defaults before Windows evidence.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2977-WINDOWS-CAPTURE-FIXTURE.md",
     "docs/devlog/M0/20261216-M0-H2976-WINDOWS-FEC-AUDIT-FIXTURE.md",
     "docs/devlog/M0/20261216-M0-H2975-WINDOWS-RX-AND-PRESSURE-RESULT.md",
     "docs/devlog/M0/20261216-M0-H2974-AGE-PN-LIVE-AND-PRESSURE.md",
@@ -23,5 +24,5 @@
     "docs/devlog/M0/20261216-M0-H2965-FEC-END-TO-END-RECEIVE-AUDIT-DESIGN.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2975 run49768332354 build job153320368725 failed before Rust build: generic open_and_deliver anchor matched early Go handoff and live parser. H2976 exact parser anchor statically unique; Windows NIC absent observations no longer labeled network loss. No production change. Explicit existing workflow path push; Linux frozen H2973 artifact reused. H2976 runtime NOT_RUN at freeze; observed runs 49770309715 in_progress, 49770305508 completed. Prior H2974 clean/GE5 and anomalies preserved in context."
+  "partial_summary": "H2976 run49770309715 native Windows build PASS, artifact16984332788, 436 filtered-test successes across four invocations. All 8 arms failed WSL sh -c capture startup before real business. H2977 replaces capture invocation with existing LF script pattern, reuses exact Windows 430c983 and Linux 6ddd8ae artifacts, no production change. Runtime NOT_RUN at freeze. Observed 49772704365 queued, 49772704302 in_progress."
 }
