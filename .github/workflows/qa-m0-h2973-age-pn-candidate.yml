@@ -1,0 +1,80 @@
+name: M0 H2973 diagnostic age and PN candidate
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2973-age-pn-candidate.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  linux-diagnostic-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Prepare diagnostic candidate (two constants only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m py_compile tools/m0_h2968_prepare.py tools/m0_h2968_linux_path.py tools/m0_h2968_reconcile.py
+          python3 tools/m0_h2968_reconcile.py --selftest
+          python3 tools/m0_h2973_age_pn_candidate.py
+          python3 tools/m0_h2968_prepare.py
+          rustup toolchain install 1.85.1 --profile minimal
+      - name: Build diagnostic native product
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq
+          sudo apt-get -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          bash tools/m0_plan029_linux_dual_native_build.sh >h2968-build.log 2>&1 || { tail -n 150 h2968-build.log; exit 2; }
+          cp h2968-audit-build.json h2973-candidate.json linux-plan029-public-bundle/
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          tar -C linux-plan029-public-bundle -cf diagnostic.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: 'h2973-diagnostic-${{ matrix.arch }}', path: diagnostic.tar, if-no-files-found: error}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2973-build-${{ matrix.arch }}
+          path: |
+            h2968-build.log
+            h2968-audit-build.json
+          if-no-files-found: warn
+  compare:
+    needs: linux-diagnostic-build
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        mode: [fixed, auto, game2-fec, game4-fec]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h2968-diagnostic-${{ matrix.arch }}', path: baseline, run-id: 49752699687, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h2973-diagnostic-${{ matrix.arch }}', path: candidate}
+      - name: Real A and B on one runner, reverse order on ARM
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq
+          sudo apt-get -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install -y -qq iproute2 iptables ethtool openssl kmod tcpdump
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" H2973_ARCH="${{ matrix.arch }}" H2968_MODE="${{ matrix.mode }}" python3 -u tools/m0_h2973_age_pn_compare.py
+      - if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" h2973-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h2973-compare-${{ matrix.arch }}-${{ matrix.mode }}', path: h2973-out/, retention-days: 14}
