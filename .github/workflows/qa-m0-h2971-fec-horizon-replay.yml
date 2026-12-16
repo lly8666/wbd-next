@@ -1,0 +1,24 @@
+name: M0 H2971 frozen FEC horizon replay
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2971-fec-horizon-replay.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  horizon:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        mode: [fixed, auto, game2-fec, game4-fec]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h2969-path-${{ matrix.arch }}-${{ matrix.mode }}', path: original, run-id: 49754563902, github-token: '${{ github.token }}'}
+      - name: Compare age only on exact observed decoder chronology
+        run: python3 -u tools/m0_h2971_fec_horizon_replay.py original
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: 'h2971-horizon-${{ matrix.arch }}-${{ matrix.mode }}', path: h2971-review.json}
