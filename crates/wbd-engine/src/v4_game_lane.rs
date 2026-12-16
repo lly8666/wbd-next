@@ -426,7 +426,7 @@ impl GameAdapter{
             let tx=LaneTxCrypto::new_for_suite(m.tx,m.lane.mss,suite)
                 .map_err(|_|Error::Crypto)?;
             let rx=ReplayProtectedLaneRx::new_for_suite(m.rx,m.lane.mss,
-                suite,ReplayWindowConfig{pn_per_second:2000,
+                suite,ReplayWindowConfig{pn_per_second:8000,
                     cache_horizon_ms:200,fec_horizon_ms:200,rtt_ms:100,
                     metadata_budget_bytes:131072}).map_err(|_|Error::Crypto)?;
             infos.push(m.lane);
@@ -583,7 +583,7 @@ impl GameAdapter{
             .map_err(|_|Error::Crypto)?;
         let receiver=ReplayProtectedLaneRx::new_for_suite(
             rx,mss,self.original_suite,
-            ReplayWindowConfig{pn_per_second:2000,cache_horizon_ms:200,
+            ReplayWindowConfig{pn_per_second:8000,cache_horizon_ms:200,
                 fec_horizon_ms:200,rtt_ms:100,metadata_budget_bytes:131072},
         ).map_err(|_|Error::Crypto)?;
         let owner=self.rx_owner.lock().map_err(|_|Error::Stopped)?;

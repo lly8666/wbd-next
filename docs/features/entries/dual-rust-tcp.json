@@ -23,7 +23,8 @@
     "middle-recovery": "Integrated Middle BBR1 parity default, exact H2940 six-parameter policy (user-selected): 8/64 MSS, initial RTT/8 or RTT/16 and pressure repeat RTT/16, 15/31 neighbors, u32 threshold multiplication, ordinary base-RTO/2 repeat, 10% extra generated budget and 8 waves unchanged. No mode selector. H2953 Linux exact weak TCP300 three groups: cumulative >=500ms gaps292.44→146.37s; mean-throughput tradeoffs retained, user-selected default.",
     "work-credit": "H2949 common 24-unit work-conserving admission retained, H2951 not selected. H2953 Windows single-owner repeated bulk shedding only after 3 actual constrained overflow turns, current constrained too; existing one-slot defer. H2958 representative frozen Windows pairs passed; no active drops, sustained-shedding branch not exercised. Game4-FEC residual loss and saturation tradeoffs recorded.",
     "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
-    "middle-nodelay": "H2989 selected branch default: NODELAY both Middle endpoints only; local Linux-parity Nagle unchanged. H2988 A/B and H2989 committed-source B/A scoped HTTP passed; no main/physical promotion."
+    "middle-nodelay": "H2989 selected branch default: NODELAY both Middle endpoints only; local Linux-parity Nagle unchanged. H2988 A/B and H2989 committed-source B/A scoped HTTP passed; no main/physical promotion.",
+    "game-pn-window": "4096 for Game initial and rekey (shared Windows/Linux Rust); age150ms unchanged; H2992 20/20 actual crossover qualified, exact candidate source; committed default new source runtime not yet qualified."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -64,7 +65,9 @@
     "docs/evidence/M0/20261217-H2988-HTTP-UPLOAD-RESULT.json",
     "docs/devlog/M0/20261217-M0-H2989-MIDDLE-NODELAY.md",
     "docs/evidence/M0/20261217-H2989-HTTP-NODELAY-BA-RESULT.json",
-    "docs/devlog/M0/20261217-M0-H2991-HTTP-NODELAY-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H2991-HTTP-NODELAY-ACCEPTANCE.md",
+    "docs/evidence/M0/20261217-H2992-GAME-PN-CROSSOVER-FINAL-RESULT.json",
+    "docs/devlog/M0/20261217-M0-H2995-GAME-PN4096-DEFAULT.md"
   ],
   "verification": [
     {
@@ -108,6 +111,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "9a36230d33ca0175e7d879ac1a8a39bfee43ef0c",
       "evidence": "docs/evidence/M0/20261217-H2989-HTTP-NODELAY-BA-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP/Wintun + Linux WSL2 x86_64",
+      "scope": "H2992 actual PN-only candidate 20/20, Game2 down +3% steady average, Game4 down/up +6.26/+6.17%, Game2 up +3.97%; UDP mixed stochastic outcomes, no major observed TCP/CPU regression. Six ZIP raw reviewed. No physical qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "f04661d1aef3c1a5de6728b15712faad0a435707",
+      "evidence": "docs/evidence/M0/20261217-H2992-GAME-PN-CROSSOVER-FINAL-RESULT.json"
     }
   ],
   "limitations": [

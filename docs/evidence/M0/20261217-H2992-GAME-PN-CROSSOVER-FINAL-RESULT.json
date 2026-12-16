@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "source_sha": "f04661d1aef3c1a5de6728b15712faad0a435707",
+  "baseline_source_sha": "9a36230d33ca0175e7d879ac1a8a39bfee43ef0c",
+  "result": "PASS",
+  "artifact_verified": true,
+  "run_id": 49858102750,
+  "attempt": 2,
+  "original_evidence": "docs/evidence/M0/20261217-H2992-GAME-PN-CROSSOVER-PARTIAL-RESULT.json",
+  "retry_job_id": 153649257965,
+  "retry_artifact_id": 17027719540,
+  "retry_artifact_sha256": "8ca0d6b4e5bb8b4803968800a240c95ff77fb4f0b76510283ddc26cd86a12d8c",
+  "rows": [
+    {
+      "arm": "B",
+      "scenario": "h2982-download",
+      "direction": "up",
+      "udp_size": 1200,
+      "tcp_offer_mbps": 0,
+      "phases": [
+        {
+          "burst": 1,
+          "sample_oneway_p99_estimate_ms": 257.619469,
+          "latency_samples": 31,
+          "phase": "download",
+          "tcp_mbps": 85.16808493333333,
+          "udp_mbps": 4.95936,
+          "total_mbps": 90.12744493333334,
+          "udp_offered_mbps": 5,
+          "udp_target_mbps": 5,
+          "tcp_zero_seconds": 0,
+          "offer_qualified": true
+        }
+      ],
+      "missing": 157,
+      "max_missing_run": 15,
+      "status": "MEASURED",
+      "loss_profile": 20,
+      "server_cpu_s": 80.31,
+      "windows_cpu_s": 31.4375,
+      "endpoint_cpu_s_per_gib": 167.8261696971094,
+      "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+      "tcp_sent": 677642240,
+      "tcp_received": 677642240,
+      "tcp_exact": true,
+      "tcp_steady_mbps": 96.64918915555556,
+      "tcp_max_no_rx_s": 0.9237666149999768,
+      "tcp_receive_eof_s": 62.30130552,
+      "tcp_after_window_bytes": 38881603,
+      "udp_sent": 31250,
+      "udp_received": 31093,
+      "qdisc_delta": {
+        "l4router0": {
+          "bytes": 3272704144,
+          "packets": 2240301,
+          "drops": 558960
+        },
+        "eth0": {
+          "bytes": 123539324,
+          "packets": 654651,
+          "drops": 164412
+        }
+      }
+    },
+    {
+      "arm": "A",
+      "scenario": "h2982-download",
+      "direction": "up",
+      "udp_size": 1200,
+      "tcp_offer_mbps": 0,
+      "phases": [
+        {
+          "burst": 1,
+          "sample_oneway_p99_estimate_ms": 204.350491,
+          "latency_samples": 31,
+          "phase": "download",
+          "tcp_mbps": 80.08560453333334,
+          "udp_mbps": 4.964,
+          "total_mbps": 85.04960453333334,
+          "udp_offered_mbps": 4.99872,
+          "udp_target_mbps": 5,
+          "tcp_zero_seconds": 0,
+          "offer_qualified": true
+        }
+      ],
+      "missing": 130,
+      "max_missing_run": 10,
+      "status": "MEASURED",
+      "loss_profile": 20,
+      "server_cpu_s": 73.67,
+      "windows_cpu_s": 29.84375,
+      "endpoint_cpu_s_per_gib": 163.12607963143276,
+      "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+      "tcp_sent": 644022272,
+      "tcp_received": 644022272,
+      "tcp_exact": true,
+      "tcp_steady_mbps": 92.95940977777778,
+      "tcp_max_no_rx_s": 0.7610964810000098,
+      "tcp_receive_eof_s": 62.72113919399999,
+      "tcp_after_window_bytes": 43380238,
+      "udp_sent": 31242,
+      "udp_received": 31112,
+      "qdisc_delta": {
+        "l4router0": {
+          "bytes": 3108434312,
+          "packets": 2126472,
+          "drops": 534620
+        },
+        "eth0": {
+          "bytes": 118834840,
+          "packets": 630109,
+          "drops": 157795
+        }
+      }
+    }
+  ],
+  "all_20": "Independent six ZIP CRC/digest and raw mixed TCP hashes/EOF, owned Stop, qualified offer, both candidate manifests checked. Scope Windows/Linux WSL2 RTT400 GE20, actual stochastic draws. Game2 upload B/A steady96.649/92.959, full85.168/80.086, CPU167.826/163.126, UDP157/130, max streak15/10. No universal UDP improvement or physical qualification.",
+  "decision": "User authorizes default if no major issue. Promote exact tested Game initial and rekey PN config, 1024→4096; Middle NODELAY already selected, age150 unchanged. Source commit native qualification pending."
+}
