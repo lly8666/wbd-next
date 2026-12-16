@@ -1,0 +1,25 @@
+name: M0 H2967 independent FEC receive oracle
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2967-rx-oracle.yml']
+permissions: {contents: read}
+jobs:
+  native-oracle:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Test exact production decoder with independent generated rows
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -c 'from pathlib import Path; p=Path("crates/wbd-engine/src/v4_fec2_live_rx.rs"); p.write_text(p.read_text()+Path("tools/m0_h2967_rx_oracle.rs").read_text())'
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features fec2_product_record h2967_independent -- --nocapture

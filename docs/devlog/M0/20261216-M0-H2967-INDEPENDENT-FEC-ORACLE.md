@@ -1,0 +1,3 @@
+# H2967 — independent FEC receive oracle, parallel native jobs
+
+Exact prior product unchanged. H2966 governance failed because H2958 evidence_refs had a different SOURCE from newly tested H2963. Move old evidence to context_refs, retain validator and history. Test-only append independent GF(256) Cauchy encoding (0x11d), actual original AEAD and common decoder, k1..16, two interleaved blocks, three cipher suites, noncontiguous rows, rank insufficiency and retired unseen source. Linux x86/ARM and Windows native jobs parallel; no production modification or full-path claim. Native ISA-L path separate from this default-feature oracle. Live trace is independent next test. NOT_RUN.
