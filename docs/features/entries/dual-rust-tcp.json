@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2949 exact 47/47 scoped CI, Linux88 exact periods and Windows seven paired modes audited; mixed starvation sharply reduced, pure TCP/UDP and low load retained, Linux mixed total -5.3% and CPU/GiB +11.7%. H2951 isolated elastic refill candidate against H2949; no main promotion.",
+  "summary": "H2949 selected scoped work-credit runtime after H2951 40 exact periods: fewer UDP evictions and lower CPU/GiB but no material aggregate goodput gain and TCP lower. Restore H2949 exact runtime; no main integration or physical claim.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -21,7 +21,7 @@
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
     "middle-recovery": "Integrated Middle BBR1 parity default, restored exact H2931 source; no runtime selector. Actual historical early/pressure nominal 256-MSS u16 saturation preserved as measured baseline (region selector genuine256). H2940 aggressive 8/64, RTT/8 and RTT/16, 15/31 candidate tested but not selected; frozen H2940 available. Original 10% extra budget, 8 waves, normal RTO fallback.",
-    "work-credit": "H2949 common 24-unit contention-only work credit qualified scoped. H2951 candidate adds occupancy-based elastic refill after protected eviction, existing margin only; no new mode or rate cap; pending selection."
+    "work-credit": "Selected experimental H2949 common 24-unit contention-only work credit, shared bounded admission and class FIFO; all seven mode families scoped qualified. H2951 elastic refill not selected, retained in history. No fixed rate cap."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -121,7 +121,9 @@
     "docs/evidence/M0/20261216-H2947-WORK-CREDIT-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2949-CONTENTION-ONLY.md",
     "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2951-ELASTIC-REFILL.md"
+    "docs/devlog/M0/20261216-M0-H2951-ELASTIC-REFILL.md",
+    "docs/evidence/M0/20261216-H2951-ELASTIC-REFILL-RESULT.json",
+    "docs/devlog/M0/20261216-M0-H2952-WORK-CREDIT-SELECTION.md"
   ],
   "verification": [
     {
@@ -172,6 +174,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
       "evidence": "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json"
+    },
+    {
+      "platform": "Native Linux x86_64/aarch64 and Windows WinXDP + Linux WSL2",
+      "scope": "H2949 47/47, Linux88 exact crossover periods, 14 continuity jobs, seven paired Windows modes; mixed Linux zero620→4, total-5.3%, Windows pressure zero25→0 total+1.86%. Exact frozen source, no physical or main qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
+      "evidence": "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json"
     }
   ],
   "limitations": [

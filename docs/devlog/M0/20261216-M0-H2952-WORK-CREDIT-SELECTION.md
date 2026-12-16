@@ -1,0 +1,11 @@
+# H2952 — select H2949, retain H2951 result
+
+H2951 6e05b76fe90e9dc552821a0c34ac2131bbb919b2 run49676017964 12/12,40 exact periods, 10 original ZIPs independently audited. docs/evidence/M0/20261216-H2951-ELASTIC-REFILL-RESULT.json preserves per-period source, CRC/SHA, receipt and metrics. Mixed total245.099→245.358Mbps (+0.1%), TCP90.792→78.448 (-13.6%), UDP154.307→166.910, CPU/GiB97.253→90.693, zero5→1, max gap1.499→1.536s. UDP evictions1876623→1313186 (-30.0%), protected refusals87676→67600, new refill refusals2567334. Pure UDP400.001→399.586, low mixed59.900→59.994. ARM Game4 FEC total+15.0%; x86 Normal TCP115.246→55.903 and total-5.5%. Its first candidate period had no refill activation, so not proof of causal harm. CPU/GiB mixes different protocol composition; no decisive overall gain from the added state. Retain H2951 as measured experiment, restore exactly H2949 v4_ingress_fair.rs, not H2931. No Windows or full matrix repeat for exact restoration.
+
+H2949 0bb12c42dcd77a0e70554cf1ba76cdf487407ad8 original all-mode run49598909023 47/47 scoped; Linux mixed zero620→4, max gap59.803→1.474s, total-5.3%; pure-flow and underload retained; Windows pressure zero25→0, total+1.86%; release zero2→0. See docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json. Qualified scoped runtime selected for integration preparation, not main or physical promotion.
+
+H2951 governance49676017924 feature-check PASS DECLARED_UPDATED; structure BLOCKED unbounded context_refs, artifact16944006432. Existing validator max_refs=8. Limit cursor to8 essential refs; complete prior refs still in Git, feature card and devlogs. Do not weaken validation. Main observed 2b6eed3f19d54faa29a4dfc3fde187e20547ec7e; H2949 compare diverged1270 ahead/320 behind, first300 files capped, merge base93b249e6a332fbd971c32a5db4dcd2ef1010eec2. Cannot treat compare as complete delta; reconcile current main product dependencies and other work without wholesale historic branch merge. No main write here. No additional heavy workflow triggered by this selection.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Select exact previously qualified H2949 work-credit runtime and retain measured H2951 tradeoffs without an added refill state."}
+```
