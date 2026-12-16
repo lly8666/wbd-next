@@ -1,0 +1,228 @@
+name: M0 H2990 RTT400 GE5 Windows single-flow FEC grade sweep x3
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2990-fec-grade-ge5-download.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  windows-fec-grade-sweep:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
+      max-parallel: 3
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      WBD_H2975_WIN_AUDIT: '1'
+      H2990_GROUP: ${{ matrix.group }}
+      WBD_W3_WEAK_MATRIX: '1'
+      WBD_WL_PUBLIC_MODE: fixed
+      WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
+      WBD_WL_TUN_MTU: '1460'
+      WBD_PLAN029_NATIVE_V3_TRIAL: '0'
+      LINUX_BINARY_SRC: '9a36230d33ca0175e7d879ac1a8a39bfee43ef0c'
+      WIN_PRODUCT_SOURCE: '9a36230d33ca0175e7d879ac1a8a39bfee43ef0c'
+      WBD_WL_BINARY_SOURCE: '9a36230d33ca0175e7d879ac1a8a39bfee43ef0c'
+      WBD_H2881_UNIFIED_SHARED: '1'
+      WBD_H2929_DEFAULT_RECOVERY: '1'
+      H2882_WIN_SOURCE: '9a36230d33ca0175e7d879ac1a8a39bfee43ef0c'
+      H2882_LINUX_SOURCE: '9a36230d33ca0175e7d879ac1a8a39bfee43ef0c'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2841-driver-fixture, path: xdp-build, run-id: '49112378640', github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2989-windows-build, path: current-win, run-id: '49854498136', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2989-bundle-x86_64, path: frozen-linux, run-id: '49854498136', github-token: '${{ github.token }}'}
+      - name: Verify frozen Linux product and prepare grade fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p linux-product
+          tar -xf frozen-linux/bundle.tar -C linux-product
+          (cd linux-product && sha256sum -c SHA256SUMS)
+          python -c 'import json,os; a=json.load(open("linux-product/manifest.json")); assert a["source_sha"]==os.environ["LINUX_BINARY_SRC"] and a["architecture"]=="x86_64"'
+          python tools/m0_h2990_grade_fixture.py
+      - name: WSL stage 1 - bounded distro inventory
+        id: wsl_inventory
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force result,h2442-out | Out-Null
+          Write-Output 'H2476_WSL_INVENTORY_START'
+          $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
+          $rc=$LASTEXITCODE
+          $known | Set-Content result/h2476-distro-list.txt
+          if($rc -ne 0){throw 'real WSL2 distro query unavailable'}
+          $need=($known -notmatch '(?im)^\s*Ubuntu\s*$')
+          "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
+      - name: WSL stage 2 - official pinned image download
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          $img=Join-Path $env:RUNNER_TEMP 'ubuntu-24.04.5-wsl-amd64.tar'
+          Write-Output 'H2476_WSL_DOWNLOAD_START'
+          & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $img 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+          if($LASTEXITCODE -ne 0){throw 'Ubuntu pinned download failed'}
+          if((Get-FileHash $img -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'Ubuntu real image checksum mismatch'}
+          Write-Output 'H2476_WSL_DOWNLOAD_HASH_PASS'
+      - name: WSL stage 3 - file-backed import with one owned retry
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference='Stop'
+          python -u tools/m0_h2476_import_wsl.py
+          if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
+      - name: WSL stage 4 - bounded guest network startup
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          Write-Output 'H2476_WSL_BOOT_START'
+          $lines=(& python tools/m0_wl_windows_bounded_cmd.py 35 wsl.exe -d Ubuntu -u root --exec ip -4 -o addr show dev eth0 2>&1 | Out-String)
+          $rc=$LASTEXITCODE
+          $lines | Set-Content result/h2476-guest-network.txt
+          if($rc -ne 0){throw 'real independent Linux eth0 unavailable'}
+          $m=[regex]::Match($lines,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/')
+          if(-not $m.Success){throw 'real Linux guest does not have its own IPv4'}
+          $ip=$m.Groups[1].Value
+          if($ip -match '^(127\.|0\.)'){throw 'guest source is not a networked Linux kernel'}
+          $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
+          Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
+      - name: Prepare real WSL kernel tools
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & python tools/m0_wl_windows_bounded_cmd.py 210 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v iptables && command -v openssl && command -v python3 && command -v tc && command -v modprobe && command -v sudo || (apt-get update -qq && apt-get install -y -qq iproute2 iptables openssl python3 kmod sudo)'
+          if($LASTEXITCODE -ne 0){throw 'WSL prerequisites unavailable'}
+          & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool)'
+          if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
+      - name: Extract final portable package and run the real bundled installer
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'runner already has Npcap; no clean XDP-only proof'}
+          $dir=Join-Path $PWD 'result/wl-public'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Expand-Archive xdp-build/WBD-Windows-amd64-WinXDP.zip $dir -Force
+          $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -ne 'f6f84a873ec97eb70c9122acb99f6b379c030879'){throw 'driver fixture source mismatch'}
+          foreach($key in $m.files.Keys){
+            if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw "package bytes mismatch: $key"}
+          }
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled GUI driver setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-first-install.txt
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled driver repeat setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-repeat-install.txt
+          # The frozen package installs drivers only; replace executable and DLL with exact current pair.
+          $c=Get-Content current-win/current-dll-manifest.json -Raw | ConvertFrom-Json
+          $cg=Get-Content current-win/timer-go-manifest.json -Raw | ConvertFrom-Json
+          if($c.source_sha -ne $env:WIN_PRODUCT_SOURCE -or $cg.source_sha -ne $env:WIN_PRODUCT_SOURCE -or $c.lab -ne $false){throw 'current source mismatch'}
+          if((Get-FileHash current-win/wbd_engine.dll).Hash.ToLowerInvariant() -ne $c.dll -or (Get-FileHash current-win/wbd-client-embedded.exe).Hash.ToLowerInvariant() -ne $cg.exe){throw 'current binary mismatch'}
+          Copy-Item current-win/wbd_engine.dll "$dir/wbd_engine.dll" -Force
+          Copy-Item current-win/wbd-client-embedded.exe "$dir/wbd-client-embedded.exe" -Force
+          Copy-Item current-win/wbd-client-embedded.exe "$dir/wbd-client.exe" -Force
+          Copy-Item current-win/current-dll-manifest.json "$dir/current-dll-manifest.json"
+          Copy-Item current-win/timer-go-manifest.json "$dir/timer-go-manifest.json"
+          # Install original package drivers once; arm-specific binaries verified below.
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
+      - name: Same-runner RTT400 GE5 single TCP download 60s per grade
+        shell: pwsh
+        timeout-minutes: 60
+        run: |
+          $ErrorActionPreference='Stop'
+          $guestText=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)
+          $guestIP=[regex]::Match($guestText,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/').Groups[1].Value
+          if(-not $guestIP){throw 'WSL guest address absent'}
+          $nic=@(Get-NetAdapter -IncludeHidden | Where-Object {$_.Name -match '^vEthernet \(WSL' -and $_.Status -eq 'Up'})
+          if($nic.Count -ne 1){throw 'WSL adapter ambiguous'}
+          $hostIP=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex | Where-Object {$_.IPAddress -notmatch '^169\.254\.'})
+          $creator=@(Get-NetFirewallHyperVVMCreator | Where-Object {$_.FriendlyName -eq 'WSL'})
+          if($hostIP.Count -ne 1 -or $creator.Count -ne 1){throw 'WSL test endpoints ambiguous'}
+          $name='WBD-H2476-'+$env:GITHUB_RUN_ID
+          $routedOwned=$false
+          $bootstrapPrefix='10.248.82.0/30'
+          $serverIP='10.248.82.2'
+          try{
+            $ports=@(41031..41158 | ForEach-Object {[string]$_})
+            New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $serverIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('443') -RemotePorts $ports | Out-Null
+            New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress @('10.66.0.1','203.0.113.77') -LocalPort @('45901','45902') | Out-Null
+            New-NetFirewallRule -Name ($name+'-udp') -DisplayName ($name+'-udp') -Direction Inbound -Action Allow -Protocol UDP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45901','45902') | Out-Null
+            $env:WBD_PLAN024_NATIVE_VERIFIED_GUEST_IP4=$guestIP
+            $env:WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4=[string]$hostIP[0].IPAddress
+            $env:WBD_PLAN024_NATIVE_VERIFIED_IFINDEX=[string]$nic[0].InterfaceIndex
+            New-NetRoute -DestinationPrefix $bootstrapPrefix -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore | Out-Null
+            $routedOwned=$true
+            $env:WBD_W3_ROUTED_PEER=$serverIP
+            $env:WBD_W3_ROUTED_GATEWAY=$guestIP
+            $env:WBD_WL_PUBLIC_MODES=$env:WBD_WL_PUBLIC_MODE
+            $env:WBD_WL_BINARY_SOURCE=$env:WIN_PRODUCT_SOURCE
+            # No old W1Q or fixed-peer L4 selector: actual source defaults.
+            Remove-Item Env:WBD_FEC_MAX_PIPELINE -ErrorAction SilentlyContinue
+            $dir=Join-Path $PWD 'result/wl-public'
+            $template=Join-Path $PWD 'h2990-pristine'
+            Copy-Item $dir $template -Recurse
+            New-Item -ItemType Directory -Force result/h2990-grades | Out-Null
+            Copy-Item linux-product/manifest.json result/h2990-linux-manifest.json
+            Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed | ConvertTo-Json | Set-Content result/h2990-runner-cpu.json
+            $order=switch($env:H2990_GROUP){
+              '1' { @('off','0','1','2','3','4','5','6') }
+              '2' { @('6','5','4','3','2','1','0','off') }
+              '3' { @('3','4','5','6','off','0','1','2') }
+              default {throw 'unknown group'}
+            }
+            $order | ConvertTo-Json | Set-Content result/h2990-order.json
+            foreach($grade in $order){
+              $armout=Join-Path $PWD "result/h2990-grades/$grade"
+              New-Item -ItemType Directory -Force $armout | Out-Null
+              Remove-Item $dir -Recurse -Force
+              Copy-Item $template $dir -Recurse
+              $env:H2990_GRADE=$grade
+              $env:WBD_WL_PUBLIC_MODE=if($grade -eq 'off'){'normal'}else{'fixed'}
+              $env:WBD_WL_PUBLIC_MODES=$env:WBD_WL_PUBLIC_MODE
+              Write-Output "H2990_GRADE_START group=$env:H2990_GROUP grade=$grade source=$env:WIN_PRODUCT_SOURCE"
+              try{
+                & python -u tools/m0_wl_public_modes_e2e.py
+                if($LASTEXITCODE -ne 0){throw "native mode failed grade=$grade"}
+                $r=Get-Content ("result/wl-public/"+$env:WBD_WL_PUBLIC_MODE+"-report.json") -Raw | ConvertFrom-Json
+                if($r.mode_public -ne ("PASS_ACTUAL_WINDOWS_LINUX_NATIVE_"+$env:WBD_WL_PUBLIC_MODE) -or $r.stop -ne 'PASS_BOTH_OWNED'){throw "owned Stop/functional receipt missing grade=$grade"}
+                Write-Output "H2990_GRADE_PASS group=$env:H2990_GROUP grade=$grade"
+              }finally{
+                foreach($pattern in @('*-report.json','report.json','h2990-download.json','h2990-*app.log','h2975-router.log','client.log','server.log','*app.log','current-dll-manifest.json','timer-go-manifest.json')){
+                  Get-ChildItem $dir -Filter $pattern -File -ErrorAction SilentlyContinue | Copy-Item -Destination $armout -Force
+                }
+              }
+            }
+          } finally {
+            if($routedOwned){Remove-NetRoute -DestinationPrefix $bootstrapPrefix -InterfaceIndex $nic[0].InterfaceIndex -NextHop $guestIP -PolicyStore ActiveStore -Confirm:$false}
+            Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
+            Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2990-fec-grade-group-${{ matrix.group }}
+          path: |
+            result/h2990-grades/
+            result/h2990-order.json
+            result/h2990-runner-cpu.json
+            result/h2990-linux-manifest.json
+            result/driver-first-install.txt
+            result/driver-repeat-install.txt
+          if-no-files-found: warn
+          retention-days: 14
