@@ -1,0 +1,74 @@
+name: M0 H2960 full Windows GUI and Linux ARM64 delivery qualification
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2960-delivery.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  windows-package:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {repository: lly8666/wobuzhidao, ref: 'a7a82db31fe736ffedee330795a3234d358f1984', path: legacy, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2841-driver-fixture, path: xdp-build, run-id: '49112378640', github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2953-windows-build, path: current-win, run-id: '49693525112', github-token: "${{ github.token }}"}
+      - name: Assemble exact complete portable and actual GUI selftest
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          & ./tools/m0_h2960_windows_package.ps1
+          if($LASTEXITCODE -ne 0){throw 'package assembly or GUI selftest failed'}
+      - name: Actual bundled driver first and repeat install
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir=Join-Path $PWD 'package-test'
+          foreach($n in @('first','repeat')){
+            $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+            if($p.ExitCode -ne 0){throw "driver $n install failed"}
+            Copy-Item "$dir/driver-install-result.txt" "delivery/receipts/driver-$n-install.txt"
+          }
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with: {name: WBD-Windows-amd64-H2960-complete, path: delivery/WBD-Windows-amd64-H2960.zip, if-no-files-found: error, retention-days: 30}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h2960-win-package-receipts, path: delivery/receipts/, if-no-files-found: warn, retention-days: 30}
+  arm64-server:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    env: {WBD_PLAN030_ALL_CLI: '1'}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2953-bundle-aarch64, path: native-arm, run-id: '49693525112', github-token: "${{ github.token }}"}
+      - name: Assemble exact ARM64 package and installed systemd lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          git diff --exit-code '498fdc2a450ed7560bae60b7fd7e6237c97535a2' "$GITHUB_SHA" -- crates r0 Cargo.toml Cargo.lock openwrt deploy
+          mkdir linux-plan029-public-bundle delivery
+          tar -xf native-arm/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          GITHUB_SHA='498fdc2a450ed7560bae60b7fd7e6237c97535a2' python3 tools/plan030_package.py
+          tar -xzf wbd-next-plan030-server.tar.gz
+          (cd wbd-next && sha256sum -c SHA256SUMS)
+          bash tools/plan030_systemd_smoke.sh "$PWD/wbd-next" 2>&1 | tee arm64-systemd.log
+          grep -F PLAN030_NATIVE_SYSTEMD_INSTALL_READY_CONFIG_STOP_REINSTALL_UNINSTALL_PASS arm64-systemd.log
+          cp wbd-next-plan030-server.tar.gz delivery/WBD-Linux-arm64-H2960-server.tar.gz
+          (cd delivery && sha256sum WBD-Linux-arm64-H2960-server.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with: {name: WBD-Linux-arm64-H2960-server-full, path: delivery/, if-no-files-found: error, retention-days: 30}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h2960-arm64-install-receipts, path: arm64-systemd.log, if-no-files-found: warn, retention-days: 30}

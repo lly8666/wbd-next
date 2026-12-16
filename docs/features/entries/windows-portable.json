@@ -2,16 +2,17 @@
   "schema_version": 1,
   "id": "windows-portable",
   "name": "Windows x64 WinXDP 便携发行与驱动安装",
-  "summary": "同源 Go/Rust ISA-L/WinForms 便携包，微软 WinXDP 1.4 + Wintun 0.14.1 随包，真实安装和原生API读回，无 Npcap 安装要求。",
+  "summary": "H2960 exact H2953 native bytes plus freshly source-derived GUI, pinned signed WinXDP1.4/Wintun0.14.1, no Npcap; new full ZIP and driver lifecycle qualification pending.",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
   "available_on": [
     "integration/w168-freeze-windows-adapter-20261026",
-    "experiment/m0-winxdp"
+    "experiment/m0-winxdp",
+    "experiment/m0-dual-rust-tcp"
   ],
   "defaults": {
-    "build": "锁定原Go与Rust源码、ISA-L与官方驱动版本、WinForms",
+    "build": "Separate exact native and GUI SHA; signed original driver bytes from verified H2841 artifact.",
     "installation": "完整解压；管理员 GUI 驱动页或 WBD.exe --install-drivers"
   },
   "usage": {
@@ -28,8 +29,10 @@
     ".github/workflows/qa-m0-winxdp-all-modes.yml"
   ],
   "doc_refs": [
+    "docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json",
     "docs/evidence/M0/PLAN020-source-locked-native-WinForms-V4-Go-Rust-M3-signed-Wintun-portable-S636-20261021.json",
-    "docs/handoff/CURRENT_INTEGRATION.md"
+    "docs/handoff/CURRENT_INTEGRATION.md",
+    "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md"
   ],
   "verification": [
     {
@@ -64,7 +67,8 @@
   "limitations": [
     "Build PASS只能证实产物生成，不能当Windows产品功能PASS。",
     "本卡审阅产品SOURCE为 fcf33b14489b46d37aa29d5d9304d1e5a3fe010b；verification已注明的旧Action/旧SHA不代表本次HEAD重测，未列PASS的平台和模式保持未验证。",
-    "b3c74eb 安装发行版真实测试9/9通过，实体NIC Native、已有系统驱动升级/卸载、历史 NPF 源码裁剪及治理验收不在本次通过范围。"
+    "b3c74eb 安装发行版真实测试9/9通过，实体NIC Native、已有系统驱动升级/卸载、历史 NPF 源码裁剪及治理验收不在本次通过范围。",
+    "完整旧卡与历史验证见 docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json；当前完整 GUI 资格须单独验收。"
   ],
   "promotion": null,
   "legacy_branch_reason": "对2026-10-27之前已存在/集成的历史能力首次登记，保留研发/集成分支来源；此历史例外不是新增代码实验的授权。"

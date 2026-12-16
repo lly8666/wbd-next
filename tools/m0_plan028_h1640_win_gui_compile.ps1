@@ -30,7 +30,7 @@ foreach($f in $source){if(-not(Test-Path $f)){throw "GUI source missing $f"}}
 # the exact donor MainForm and source-locked updated Chinese CN semantics.
 $originalMain=[IO.File]::ReadAllText($source[1],[Text.Encoding]::UTF8)
 $oldChoice='new Choice("bypass-lan-cn", "局域网与中国 IPv4 直连")'
-$newChoice='new Choice("bypass-lan-cn", "局域网、中国 IP 与域名并集直连")'
+$newChoice='new Choice("bypass-lan-cn", "局域网与中国 IPv4 直连")'
 if(([regex]::Matches($originalMain,[regex]::Escape($oldChoice))).Count -ne 1){
   throw 'PLAN029 original GUI route-mode CN choice donor drift, no arbitrary patch'
 }
@@ -59,6 +59,20 @@ $portableText=[regex]::Replace($portableText,'(?s)            string dll = Path.
 '@)
 $portableText=[regex]::Replace($portableText,'(?m)^\s*public static void OpenDownload\(\) \{.*?\}\s*$','')
 $portableText=[regex]::Replace($portableText,'(?m)^\s*\[DllImport\("kernel32.dll"[^\r\n]*\)\] static extern (?:IntPtr LoadLibraryEx|bool FreeLibrary|IntPtr GetProcAddress)\([^\r\n]*\);\r?\n','')
+# H2960 exact current native Normal/Game owned Stop receipts.
+$stopAnchor='if (e.Data == "WBD_WINDOWS_NATIVE_DISCONNECTED_V1 wal_restored=1 rust_stopped=1") nativeStopped = true;'
+if(([regex]::Matches($portableText,[regex]::Escape($stopAnchor))).Count -ne 1){throw 'current GUI native Stop receipt anchor drift'}
+$portableText=$portableText.Replace($stopAnchor,'if (IsOwnedNativeStop(e.Data)) nativeStopped = true;')
+$stopHelperAnchor='        public static bool HasNetworkResidue(PortableStore store) {'
+if(([regex]::Matches($portableText,[regex]::Escape($stopHelperAnchor))).Count -ne 1){throw 'current GUI WAL helper anchor drift'}
+$stopHelper=@'
+        public static bool IsOwnedNativeStop(string line) {
+            return line=="WBD_WINDOWS_NATIVE_DISCONNECTED_V1 wal_restored=1 rust_stopped=1" ||
+                   line=="WBD_WINDOWS_GAME_NATIVE_DISCONNECTED lanes=2 wal_restored=1 rust_stopped=1" ||
+                   line=="WBD_WINDOWS_GAME_NATIVE_DISCONNECTED lanes=4 wal_restored=1 rust_stopped=1";
+        }
+'@
+$portableText=$portableText.Replace($stopHelperAnchor,$stopHelper+[Environment]::NewLine+$stopHelperAnchor)
 $portableDerived=Join-Path $out 'Portable-winxdp.cs'
 [IO.File]::WriteAllText($portableDerived,$portableText,[Text.UTF8Encoding]::new($false))
 $source[0]=$portableDerived
@@ -295,6 +309,12 @@ $tests=$tests.Replace($oldExpect,'Convert.ToString(p.Values["startup-padding"])=
 $testStart='                var store = new PortableStore(root);'
 if(([regex]::Matches($tests,[regex]::Escape($testStart))).Count -ne 1){throw 'H2204 driver test setup drift'}
 $driverNegatives=@'
+                Assert(ClientSession.IsOwnedNativeStop("WBD_WINDOWS_NATIVE_DISCONNECTED_V1 wal_restored=1 rust_stopped=1"),"H2960 Normal owned Stop receipt");
+                foreach(int lanes in new[]{2,4}) {
+                    Assert(ClientSession.IsOwnedNativeStop("WBD_WINDOWS_GAME_NATIVE_DISCONNECTED lanes="+lanes+" wal_restored=1 rust_stopped=1"),"H2960 Game owned Stop receipt "+lanes);
+                    Assert(!ClientSession.IsOwnedNativeStop("WBD_WINDOWS_GAME_NATIVE_DISCONNECTED lanes="+lanes+" wal_restored=0 rust_stopped=1"),"H2960 incomplete Game WAL not Stop "+lanes);
+                }
+                Assert(!ClientSession.IsOwnedNativeStop("WBD_WINDOWS_GAME_NATIVE_DISCONNECTED lanes=3 wal_restored=1 rust_stopped=1"),"H2960 unsupported lanes not Stop");
                 Assert(DriverSetup.XdpVersion=="1.4.0","WinXDP release driver version");
                 foreach (var state in new[] {
                     new [] {false,false,false}, new [] {true,true,false}, new [] {true,false,true}
@@ -362,9 +382,9 @@ $derivedTests=Join-Path $out 'GuiTests-h2204-control-v2.cs'
 $source[2]=$derivedTests
 $originalFields=[IO.File]::ReadAllText((Join-Path $root 'windows/gui/fields.json'),[Text.Encoding]::UTF8)
 $labelOld='"IPv4 分流"'
-$labelNew='"中国 IP＋域名分流"'
+$labelNew='"中国 IP 分流"'
 $hintOld='"默认局域网与中国 IPv4 直连；DNS 劫持优先于分流"'
-$hintNew='"中国域名、中国 IP、LAN、direct4 并集直连；普通 DNS 按 QNAME 选直连或隧道单上游；更改仅下次连接生效"'
+$hintNew='"按真实目的 IPv4 分流；开启中国域名分流时自动启用中国 IP 分流；中国域名使用直连 DNS 返回真实 IP；更改仅下次连接生效"'
 foreach($old in @($labelOld,$hintOld)){
  if(([regex]::Matches($originalFields,[regex]::Escape($old))).Count -ne 1){
   throw 'PLAN029 original GUI route-mode field donor drift'
@@ -385,8 +405,8 @@ $add=[ordered]@{
  'dns.direct'=@('网络','物理网卡 DNS','一个 IPv4；仅物理侧冷启动解析','String','"223.5.5.5"')
  'dns.tunnel'=@('网络','隧道 DNS','一个 IPv4；DNS4 旧主备字段已退役','String','"1.1.1.1"')
  'direct-flow-hard'=@('网络','直连流数上限','直连独立保护阈值；默认 16384','Int','16384')
- 'split-enable'=@('网络','高级分流开关','关闭时没有业务 Direct/FakeIP，基础 DNS/启动填充仍保留','Bool','false')
- 'cn-domain-direct'=@('网络','CN 域名高级分流','仅与高级分流开启同时使用；需要可信域名规则','Bool','false')
+ 'split-enable'=@('网络','真实 IP 分流开关','关闭时业务走隧道；DNS 与启动填充仍按原配置；不使用 FakeIP','Bool','false')
+ 'cn-domain-direct'=@('网络','中国域名分流','开启自动启用中国 IPv4 分流；中国域名用直连 DNS 返回真实地址，境外 IP 经隧道','Bool','false')
  'cn-rules-file'=@('网络','CN 域名规则路径','留空使用内置；可导入或手动更新，重连生效','String','""')
  'health.keepalive_seconds'=@('生命周期','原生 Health 心跳秒','默认 15，受保护的原生 Rust 计时','Uint','15')
  'health.dead_after_seconds'=@('生命周期','原生 Health 失活秒','默认 90；不得小于三倍心跳','Uint','90')

@@ -4,29 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2959,
-  "checkpoint_sha": "3d6a2c8a0a9617f10402c583c084982c1091f779",
+  "sequence": 2960,
+  "checkpoint_sha": "b8a81734f3c5728efae2df08aea0ba9d0c7b15e1",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Freeze scoped H2953 product and reconcile full integration delta against current main",
-  "why_now": "H2958 3/3 clean pairs 48 exact segments, six Stops and cleanups, candidate active UDP drops0 and daily missing halved. No more representative performance repeats. PR historical changes exceed compare API limit.",
+  "current_task": "User-requested complete Windows portable and ARM64 server packages, GUI/card audit",
+  "why_now": "H2959 inventory success12 nonproduct conflicts and zero hypothetical runtime delta, catalog failed oversized card. User requested package delivery and GUI review before main integration.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Audit H2959 complete read-only inventory on exact pinned main and frozen candidate/fixture, identify product dependency overlap and merge-tree conflicts, select minimal explicit paths/build support and document omitted historical workflows. Prepare one scoped integration on clean main ancestry under M0 governance; exact new-source qualification before any main write. No new scheduler/recovery experiments. Preserve unqualified Game4-FEC losses, clock and physical scope.",
+  "next_action": "Settle H2960 exact complete portable selftest and real driver installs, ARM systemd install and full CLI lifecycle. Review remaining feature cards and run actual packaged GUI live buttons in original native fixture. Deliver actual verified packages; no main promotion.",
   "unverified": true,
   "last_tested_source": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
   "evidence_refs": [
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md",
+    "docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json",
     "docs/devlog/M0/20261216-M0-H2959-INTEGRATION-INVENTORY.md",
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
     "docs/evidence/M0/20261216-H2953-COMBINED-PARTIAL-RESULT.json",
     "docs/evidence/M0/20261216-H2953-COMBINED-RETRY-RESULT.json",
     "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2953-AGGRESSIVE-AND-UDP-PRESSURE.md",
-    "docs/devlog/M0/20261216-M0-H2958-FIREWALL-STORE.md",
-    "docs/evidence/M0/20261216-H2957-ISOLATED-PARTIAL-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2952-WORK-CREDIT-SELECTION.md"
+    "docs/devlog/M0/20261216-M0-H2953-AGGRESSIVE-AND-UDP-PRESSURE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2958 3/3 clean same-runner pairs 48/48 business,6/6 Stops and cleanup,0 off-target, active drops165505→0, daily UDP missing16791→8362, pressure total427.30→417.12Mbps, zero TCP0→0; clock46/48. H2953 exact product selected scoped, main unverified. H2959 only inventory; no runtime change."
+  "partial_summary": "H2953 frozen runtime selected, H2958 clean 48/48. H2959 inventory 126 product paths, no product conflicts, 12 doc/cursor conflicts. H2960 core cards compact, current WinGUI Game owned Stop and real-IP hint corrections, full package CI pending. Local ARM candidate assembled exact binaries, install not yet checked."
 }
