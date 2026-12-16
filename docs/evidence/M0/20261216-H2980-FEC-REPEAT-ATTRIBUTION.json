@@ -1,0 +1,851 @@
+{
+  "original_live_run": 49774156207,
+  "offline_run": 49776711707,
+  "harness_sha": "e2f710b519ebec116db1afa0ecf48ae972e873c9",
+  "windows_binary_source": "430c983e9547701b49a23016965f27c2d359a841",
+  "linux_binary_source": "6ddd8ae11b857b8365685b2ffb42c52f6cf0fcdd",
+  "result": "OFFLINE_ATTRIBUTION_COMPLETE_NOT_INDEPENDENT_WIRE_QUALIFICATION",
+  "aggregate": {
+    "clean": {
+      "directions": 8,
+      "sealed": 451883,
+      "extra_same_tag_publications": 211,
+      "source_extras": 70,
+      "repair_extras": 141,
+      "max_publications_per_tag": 2,
+      "repeated_seal_tags": 0,
+      "recovered": 3,
+      "recovered_without_same_tag_repeat_block": 3,
+      "recovered_with_same_tag_repeat_block": 0,
+      "app_sent": 99963,
+      "app_received": 99963,
+      "replay_duplicate": 3
+    },
+    "weak": {
+      "directions": 8,
+      "sealed": 450428,
+      "extra_same_tag_publications": 35321,
+      "source_extras": 16864,
+      "repair_extras": 18457,
+      "max_publications_per_tag": 2,
+      "repeated_seal_tags": 0,
+      "recovered": 48391,
+      "recovered_without_same_tag_repeat_block": 30224,
+      "recovered_with_same_tag_repeat_block": 18167,
+      "app_sent": 99964,
+      "app_received": 96699,
+      "replay_duplicate": 16580
+    }
+  },
+  "jobs": [
+    {
+      "job_id": 153349096230,
+      "conclusion": "success",
+      "report": {
+        "original_run": 49774156207,
+        "mode": "auto",
+        "weak": true,
+        "directions": [
+          {
+            "direction": "up",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 12552,
+                "logical_rows": 12552,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 13657,
+                "distinct_tags_republished": 1105,
+                "extra_same_tag_publications": 1105,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 997,
+                "raw_observed_tags_more_than_once": 476,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 9164,
+                "logical_rows": 9164,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 9164,
+                "distinct_tags_republished": 0,
+                "extra_same_tag_publications": 0,
+                "max_publications_per_tag": 1,
+                "republished_tags_with_raw_witness": 0,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 7070,
+              "systematic_block_with_same_tag_repeat": 1507,
+              "systematic_block_without_same_tag_repeat": 5563,
+              "systematic_source_tag_republished": 689,
+              "fec_recovered": 4054,
+              "fec_recovered_block_without_same_tag_repeat": 3287,
+              "fec_recovered_block_with_same_tag_repeat": 767,
+              "fec_recovered_source_tag_republished": 366
+            },
+            "replay_dispositions": {
+              "Duplicate": 476
+            },
+            "app_sent": 12491,
+            "app_received": 11124,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          },
+          {
+            "direction": "down",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 12586,
+                "logical_rows": 12586,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 13634,
+                "distinct_tags_republished": 1048,
+                "extra_same_tag_publications": 1048,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 960,
+                "raw_observed_tags_more_than_once": 501,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 12584,
+                "logical_rows": 12584,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 13518,
+                "distinct_tags_republished": 934,
+                "extra_same_tag_publications": 934,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 833,
+                "raw_observed_tags_more_than_once": 439,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 6362,
+              "systematic_block_with_same_tag_repeat": 1568,
+              "systematic_block_without_same_tag_repeat": 4794,
+              "systematic_source_tag_republished": 533,
+              "fec_recovered": 5547,
+              "fec_recovered_block_with_same_tag_repeat": 1312,
+              "fec_recovered_source_tag_republished": 489,
+              "fec_recovered_block_without_same_tag_repeat": 4235
+            },
+            "replay_dispositions": {
+              "Duplicate": 940
+            },
+            "app_sent": 12500,
+            "app_received": 11909,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          }
+        ]
+      }
+    },
+    {
+      "job_id": 153349096582,
+      "conclusion": "success",
+      "report": {
+        "original_run": 49774156207,
+        "mode": "auto",
+        "weak": false,
+        "directions": [
+          {
+            "direction": "up",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 12547,
+                "logical_rows": 12547,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 12547,
+                "distinct_tags_republished": 0,
+                "extra_same_tag_publications": 0,
+                "max_publications_per_tag": 1,
+                "republished_tags_with_raw_witness": 0,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 9955,
+                "logical_rows": 9955,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 9955,
+                "distinct_tags_republished": 0,
+                "extra_same_tag_publications": 0,
+                "max_publications_per_tag": 1,
+                "republished_tags_with_raw_witness": 0,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 12491,
+              "systematic_block_without_same_tag_repeat": 12491
+            },
+            "replay_dispositions": {},
+            "app_sent": 12491,
+            "app_received": 12491,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          },
+          {
+            "direction": "down",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 12586,
+                "logical_rows": 12586,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 12597,
+                "distinct_tags_republished": 11,
+                "extra_same_tag_publications": 11,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 11,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 12582,
+                "logical_rows": 12582,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 12593,
+                "distinct_tags_republished": 11,
+                "extra_same_tag_publications": 11,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 11,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 12500,
+              "systematic_block_without_same_tag_repeat": 12500
+            },
+            "replay_dispositions": {},
+            "app_sent": 12500,
+            "app_received": 12500,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          }
+        ]
+      }
+    },
+    {
+      "job_id": 153349096771,
+      "conclusion": "success",
+      "report": {
+        "original_run": 49774156207,
+        "mode": "game4-fec",
+        "weak": true,
+        "directions": [
+          {
+            "direction": "up",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 48814,
+                "logical_rows": 12545,
+                "logical_rows_with_multiple_distinct_tags": 12541,
+                "successful_m4_publications": 52823,
+                "distinct_tags_republished": 4009,
+                "extra_same_tag_publications": 4009,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 3616,
+                "raw_observed_tags_more_than_once": 1957,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 65161,
+                "logical_rows": 16792,
+                "logical_rows_with_multiple_distinct_tags": 16758,
+                "successful_m4_publications": 70180,
+                "distinct_tags_republished": 5019,
+                "extra_same_tag_publications": 5019,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 4513,
+                "raw_observed_tags_more_than_once": 2430,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 5936,
+              "systematic_block_with_same_tag_repeat": 3639,
+              "systematic_source_tag_republished": 1626,
+              "fec_recovered": 6555,
+              "fec_recovered_block_with_same_tag_repeat": 3902,
+              "fec_recovered_source_tag_republished": 1834,
+              "systematic_block_without_same_tag_repeat": 2297,
+              "fec_recovered_block_without_same_tag_repeat": 2653
+            },
+            "replay_dispositions": {
+              "Duplicate": 4387
+            },
+            "app_sent": 12491,
+            "app_received": 12491,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          },
+          {
+            "direction": "down",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 49655,
+                "logical_rows": 12585,
+                "logical_rows_with_multiple_distinct_tags": 12585,
+                "successful_m4_publications": 53966,
+                "distinct_tags_republished": 4311,
+                "extra_same_tag_publications": 4311,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 3901,
+                "raw_observed_tags_more_than_once": 1991,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 66545,
+                "logical_rows": 16867,
+                "logical_rows_with_multiple_distinct_tags": 16867,
+                "successful_m4_publications": 72171,
+                "distinct_tags_republished": 5626,
+                "extra_same_tag_publications": 5626,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 5099,
+                "raw_observed_tags_more_than_once": 2608,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 5647,
+              "systematic_block_with_same_tag_repeat": 3648,
+              "fec_recovered": 6853,
+              "fec_recovered_block_with_same_tag_repeat": 4427,
+              "fec_recovered_source_tag_republished": 2338,
+              "systematic_block_without_same_tag_repeat": 1999,
+              "systematic_source_tag_republished": 1628,
+              "fec_recovered_block_without_same_tag_repeat": 2426
+            },
+            "replay_dispositions": {
+              "Duplicate": 4599
+            },
+            "app_sent": 12500,
+            "app_received": 12500,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          }
+        ]
+      }
+    },
+    {
+      "job_id": 153349096966,
+      "conclusion": "success",
+      "report": {
+        "original_run": 49774156207,
+        "mode": "fixed",
+        "weak": true,
+        "directions": [
+          {
+            "direction": "up",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 12549,
+                "logical_rows": 12549,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 13653,
+                "distinct_tags_republished": 1104,
+                "extra_same_tag_publications": 1104,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 996,
+                "raw_observed_tags_more_than_once": 527,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 12651,
+                "logical_rows": 12651,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 12651,
+                "distinct_tags_republished": 0,
+                "extra_same_tag_publications": 0,
+                "max_publications_per_tag": 1,
+                "republished_tags_with_raw_witness": 0,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 6465,
+              "systematic_block_with_same_tag_repeat": 1359,
+              "systematic_source_tag_republished": 602,
+              "fec_recovered": 5120,
+              "fec_recovered_block_without_same_tag_repeat": 4195,
+              "systematic_block_without_same_tag_repeat": 5106,
+              "fec_recovered_block_with_same_tag_repeat": 925,
+              "fec_recovered_source_tag_republished": 469
+            },
+            "replay_dispositions": {
+              "Duplicate": 527
+            },
+            "app_sent": 12491,
+            "app_received": 11585,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          },
+          {
+            "direction": "down",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 12588,
+                "logical_rows": 12588,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 13623,
+                "distinct_tags_republished": 1035,
+                "extra_same_tag_publications": 1035,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 941,
+                "raw_observed_tags_more_than_once": 472,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 17139,
+                "logical_rows": 17139,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 18503,
+                "distinct_tags_republished": 1364,
+                "extra_same_tag_publications": 1364,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 1215,
+                "raw_observed_tags_more_than_once": 626,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 5629,
+              "systematic_block_with_same_tag_repeat": 1402,
+              "systematic_block_without_same_tag_repeat": 4227,
+              "fec_recovered": 6598,
+              "fec_recovered_block_without_same_tag_repeat": 5029,
+              "systematic_source_tag_republished": 463,
+              "fec_recovered_block_with_same_tag_repeat": 1569,
+              "fec_recovered_source_tag_republished": 551
+            },
+            "replay_dispositions": {
+              "Duplicate": 1098
+            },
+            "app_sent": 12500,
+            "app_received": 12227,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          }
+        ]
+      }
+    },
+    {
+      "job_id": 153349097004,
+      "conclusion": "success",
+      "report": {
+        "original_run": 49774156207,
+        "mode": "game2-fec",
+        "weak": true,
+        "directions": [
+          {
+            "direction": "up",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 25098,
+                "logical_rows": 12549,
+                "logical_rows_with_multiple_distinct_tags": 12549,
+                "successful_m4_publications": 27116,
+                "distinct_tags_republished": 2018,
+                "extra_same_tag_publications": 2018,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 1810,
+                "raw_observed_tags_more_than_once": 924,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 34392,
+                "logical_rows": 17196,
+                "logical_rows_with_multiple_distinct_tags": 17196,
+                "successful_m4_publications": 36997,
+                "distinct_tags_republished": 2605,
+                "extra_same_tag_publications": 2605,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 2338,
+                "raw_observed_tags_more_than_once": 1238,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 5624,
+              "systematic_block_with_same_tag_repeat": 2200,
+              "systematic_source_tag_republished": 811,
+              "systematic_block_without_same_tag_repeat": 3424,
+              "fec_recovered": 6853,
+              "fec_recovered_block_with_same_tag_repeat": 2736,
+              "fec_recovered_source_tag_republished": 1092,
+              "fec_recovered_block_without_same_tag_repeat": 4117
+            },
+            "replay_dispositions": {
+              "Duplicate": 2162
+            },
+            "app_sent": 12491,
+            "app_received": 12477,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          },
+          {
+            "direction": "down",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 25170,
+                "logical_rows": 12585,
+                "logical_rows_with_multiple_distinct_tags": 12585,
+                "successful_m4_publications": 27404,
+                "distinct_tags_republished": 2234,
+                "extra_same_tag_publications": 2234,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 2029,
+                "raw_observed_tags_more_than_once": 1039,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 33780,
+                "logical_rows": 16890,
+                "logical_rows_with_multiple_distinct_tags": 16890,
+                "successful_m4_publications": 36689,
+                "distinct_tags_republished": 2909,
+                "extra_same_tag_publications": 2909,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 2613,
+                "raw_observed_tags_more_than_once": 1352,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "fec_recovered": 6811,
+              "fec_recovered_block_without_same_tag_repeat": 4282,
+              "systematic": 5575,
+              "systematic_block_with_same_tag_repeat": 2143,
+              "systematic_source_tag_republished": 895,
+              "fec_recovered_block_with_same_tag_repeat": 2529,
+              "fec_recovered_source_tag_republished": 1234,
+              "systematic_block_without_same_tag_repeat": 3432
+            },
+            "replay_dispositions": {
+              "Duplicate": 2391
+            },
+            "app_sent": 12500,
+            "app_received": 12386,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          }
+        ]
+      }
+    },
+    {
+      "job_id": 153349097103,
+      "conclusion": "success",
+      "report": {
+        "original_run": 49774156207,
+        "mode": "game4-fec",
+        "weak": false,
+        "directions": [
+          {
+            "direction": "up",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 48800,
+                "logical_rows": 12548,
+                "logical_rows_with_multiple_distinct_tags": 12518,
+                "successful_m4_publications": 48801,
+                "distinct_tags_republished": 1,
+                "extra_same_tag_publications": 1,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 1,
+                "raw_observed_tags_more_than_once": 1,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 65330,
+                "logical_rows": 16778,
+                "logical_rows_with_multiple_distinct_tags": 16772,
+                "successful_m4_publications": 65331,
+                "distinct_tags_republished": 1,
+                "extra_same_tag_publications": 1,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 1,
+                "raw_observed_tags_more_than_once": 1,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 12487,
+              "systematic_block_without_same_tag_repeat": 12477,
+              "systematic_block_with_same_tag_repeat": 10,
+              "systematic_source_tag_republished": 1,
+              "fec_recovered": 3,
+              "fec_recovered_block_without_same_tag_repeat": 3
+            },
+            "replay_dispositions": {
+              "Duplicate": 2
+            },
+            "app_sent": 12490,
+            "app_received": 12490,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          },
+          {
+            "direction": "down",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 50123,
+                "logical_rows": 12590,
+                "logical_rows_with_multiple_distinct_tags": 12590,
+                "successful_m4_publications": 50155,
+                "distinct_tags_republished": 32,
+                "extra_same_tag_publications": 32,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 31,
+                "raw_observed_tags_more_than_once": 1,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 67207,
+                "logical_rows": 16885,
+                "logical_rows_with_multiple_distinct_tags": 16885,
+                "successful_m4_publications": 67277,
+                "distinct_tags_republished": 70,
+                "extra_same_tag_publications": 70,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 70,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 12500,
+              "systematic_block_without_same_tag_repeat": 12497,
+              "systematic_block_with_same_tag_repeat": 3,
+              "systematic_source_tag_republished": 1
+            },
+            "replay_dispositions": {
+              "Duplicate": 1
+            },
+            "app_sent": 12500,
+            "app_received": 12500,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          }
+        ]
+      }
+    },
+    {
+      "job_id": 153349097106,
+      "conclusion": "success",
+      "report": {
+        "original_run": 49774156207,
+        "mode": "fixed",
+        "weak": false,
+        "directions": [
+          {
+            "direction": "up",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 12545,
+                "logical_rows": 12545,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 12545,
+                "distinct_tags_republished": 0,
+                "extra_same_tag_publications": 0,
+                "max_publications_per_tag": 1,
+                "republished_tags_with_raw_witness": 0,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 11737,
+                "logical_rows": 11737,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 11737,
+                "distinct_tags_republished": 0,
+                "extra_same_tag_publications": 0,
+                "max_publications_per_tag": 1,
+                "republished_tags_with_raw_witness": 0,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 12491,
+              "systematic_block_without_same_tag_repeat": 12491
+            },
+            "replay_dispositions": {},
+            "app_sent": 12491,
+            "app_received": 12491,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          },
+          {
+            "direction": "down",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 12589,
+                "logical_rows": 12589,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 12601,
+                "distinct_tags_republished": 12,
+                "extra_same_tag_publications": 12,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 12,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 17094,
+                "logical_rows": 17094,
+                "logical_rows_with_multiple_distinct_tags": 0,
+                "successful_m4_publications": 17115,
+                "distinct_tags_republished": 21,
+                "extra_same_tag_publications": 21,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 20,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 12500,
+              "systematic_block_without_same_tag_repeat": 12500
+            },
+            "replay_dispositions": {},
+            "app_sent": 12500,
+            "app_received": 12500,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          }
+        ]
+      }
+    },
+    {
+      "job_id": 153349097113,
+      "conclusion": "success",
+      "report": {
+        "original_run": 49774156207,
+        "mode": "game2-fec",
+        "weak": false,
+        "directions": [
+          {
+            "direction": "up",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 25100,
+                "logical_rows": 12550,
+                "logical_rows_with_multiple_distinct_tags": 12550,
+                "successful_m4_publications": 25100,
+                "distinct_tags_republished": 0,
+                "extra_same_tag_publications": 0,
+                "max_publications_per_tag": 1,
+                "republished_tags_with_raw_witness": 0,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 34780,
+                "logical_rows": 17390,
+                "logical_rows_with_multiple_distinct_tags": 17390,
+                "successful_m4_publications": 34780,
+                "distinct_tags_republished": 0,
+                "extra_same_tag_publications": 0,
+                "max_publications_per_tag": 1,
+                "republished_tags_with_raw_witness": 0,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 12491,
+              "systematic_block_without_same_tag_repeat": 12491
+            },
+            "replay_dispositions": {},
+            "app_sent": 12491,
+            "app_received": 12491,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          },
+          {
+            "direction": "down",
+            "unclosed_traces": [],
+            "physical_and_logical": {
+              "source": {
+                "distinct_sealed_tags": 25174,
+                "logical_rows": 12587,
+                "logical_rows_with_multiple_distinct_tags": 12587,
+                "successful_m4_publications": 25188,
+                "distinct_tags_republished": 14,
+                "extra_same_tag_publications": 14,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 13,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              },
+              "repair": {
+                "distinct_sealed_tags": 33734,
+                "logical_rows": 16867,
+                "logical_rows_with_multiple_distinct_tags": 16867,
+                "successful_m4_publications": 33772,
+                "distinct_tags_republished": 38,
+                "extra_same_tag_publications": 38,
+                "max_publications_per_tag": 2,
+                "republished_tags_with_raw_witness": 38,
+                "raw_observed_tags_more_than_once": 0,
+                "repeated_seal_tags": 0,
+                "raw_without_m4": 0
+              }
+            },
+            "delivered_application_outputs": {
+              "systematic": 12500,
+              "systematic_block_without_same_tag_repeat": 12500
+            },
+            "replay_dispositions": {},
+            "app_sent": 12500,
+            "app_received": 12500,
+            "scope": "same ciphertext tag M4 multiplicity is successful publication evidence, not wire completion. RAW multiplicity may include repeated descriptor access. Different Game lane tags do not add logical rank. Block exposure is not marginal causal attribution; timestamps/attempt identity not captured for M4/RAW. No counterfactual no-repair claim."
+          }
+        ]
+      }
+    }
+  ],
+  "limits": [
+    "M4 successful publication multiplicity is not actual wire completion",
+    "no per-attempt timestamps or first/retry identity in existing M4/RAW events",
+    "block exposure is not a causal no-repair counterfactual",
+    "GE30 combines delay, jitter and burst loss; no RTT-only effect identified",
+    "Windows NIC/relay capture and socket-drop qualification unchanged"
+  ]
+}
