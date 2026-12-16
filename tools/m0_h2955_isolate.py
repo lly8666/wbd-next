@@ -1,6 +1,31 @@
 """Owned CI-only traffic isolation; do not alter product routes or firewall policy."""
-import ipaddress,json,os,uuid
+import ipaddress,json,os,subprocess,uuid
 from m0_winxdp_game_download import ps_route,route_for
+
+def cleanup_ps(script):
+    # Explicit exit status and captured exception, independent of the
+    # last PowerShell pipeline's success flag.
+    command="$ErrorActionPreference='Stop';try {"+script+";exit 0} catch {[Console]::Error.WriteLine(($_|Out-String));exit 1}"
+    p=subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",command],capture_output=True,text=True,timeout=30)
+    if p.returncode:
+        raise RuntimeError(f"cleanup exit={p.returncode} stderr={p.stderr[-1200:]!r} stdout={p.stdout[-1200:]!r}")
+    result=json.loads(p.stdout.strip())
+    if result["after"]!=0:raise RuntimeError("owned object remains: "+repr(result))
+    return result
+
+def remove_owned_route(prefix,idx,hop):
+    # An exact-key Get-NetRoute query for a missing route can report a
+    # CIM not-found error. Enumerate, filter exact owned identity, then
+    # verify absence from a fresh enumeration; never delete by prefix alone.
+    predicate=f"$_.DestinationPrefix -eq '{prefix}' -and $_.InterfaceIndex -eq {int(idx)} -and $_.NextHop -eq '{hop}'"
+    return cleanup_ps("function Exact { Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore -ErrorAction Stop | Where-Object {"+predicate+"} };"+
+        "$before=@(Exact);foreach($entry in $before){$entry|Remove-NetRoute -Confirm:$false -ErrorAction Stop};"+
+        "$after=@(Exact);[pscustomobject]@{before=$before.Count;after=$after.Count}|ConvertTo-Json -Compress")
+
+def remove_owned_rule(name):
+    return cleanup_ps("function Exact { Get-NetFirewallRule -PolicyStore ActiveStore -ErrorAction Stop | Where-Object {$_.Name -eq '"+name+"'} };"+
+        "$before=@(Exact);foreach($entry in $before){$entry|Remove-NetFirewallRule -ErrorAction Stop};"+
+        "$after=@(Exact);[pscustomobject]@{before=$before.Count;after=$after.Count}|ConvertTo-Json -Compress")
 
 class Isolation:
     def __init__(self,out,physical):
@@ -50,14 +75,20 @@ class Isolation:
         assert all(check[h]["InterfaceIndex"]==self.physical["InterfaceIndex"] for h in check if h!="10.66.0.1"),check
         self.receipt["active_routes"]=check;self.receipt["after_apply"]=True;self.save()
     def close(self):
-        # After owned Stop: the Wintun /32 may already have disappeared.
-        # Remove only exact routes created by this fixture, and its two names.
-        errors=[]
-        for p,idx,hop in reversed(self.routes):
-            try:ps_route(f"$r=Get-NetRoute -DestinationPrefix '{p}' -InterfaceIndex {idx} -NextHop '{hop}' -PolicyStore ActiveStore -ErrorAction SilentlyContinue;if($r){{$r|Remove-NetRoute -Confirm:$false}}")
-            except Exception as exc:errors.append(str(exc))
+        # The exact Wintun /32 may already have vanished with the adapter.
+        # A successful enumeration proving absence counts as cleanup, not
+        # a suppressed removal failure. Keep each attempt and full identity.
+        if self.receipt.get("cleanup_ok"):return
+        errors=[];checks=[]
+        for prefix,idx,hop in reversed(self.routes):
+            identity=[prefix,idx,hop]
+            try:checks.append({"route":identity,**remove_owned_route(*identity)})
+            except Exception as exc:errors.append({"route":identity,"error":repr(exc)})
         for name in reversed(self.rules):
-            try:ps_route(f"$r=Get-NetFirewallRule -Name '{name}' -ErrorAction SilentlyContinue;if($r){{$r|Remove-NetFirewallRule}};if(Get-NetFirewallRule -Name '{name}' -ErrorAction SilentlyContinue){{throw 'owned rule remains'}}")
-            except Exception as exc:errors.append(str(exc))
-        self.receipt["cleanup_errors"]=errors;self.receipt["cleanup_ok"]=not errors;self.save()
-        if errors:raise RuntimeError("H2955 owned isolation cleanup: "+str(errors))
+            try:checks.append({"rule":name,**remove_owned_rule(name)})
+            except Exception as exc:errors.append({"rule":name,"error":repr(exc)})
+        self.receipt.setdefault("cleanup_attempts",[]).append({"checks":checks,"errors":errors})
+        self.receipt["cleanup_errors"]=errors
+        self.receipt["cleanup_ok"]=not errors and len(checks)==len(self.routes)+len(self.rules)
+        self.save()
+        if not self.receipt["cleanup_ok"]:raise RuntimeError("H2957 owned isolation cleanup: "+repr(errors))

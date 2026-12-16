@@ -3699,8 +3699,6 @@ print(json.dumps(result),flush=True)
     print("WL_GAME_ORIGINAL_STOP_FAILURE_"+role.upper()+"_TAIL "+content,flush=True)
   raise RuntimeError("Windows native owned WAL Stop missing")
  stop_linux();s.wait(timeout=10)
- if h2955_isolation is not None:
-  h2955_isolation.close();report["h2955_isolation"]=h2955_isolation.receipt;h2955_isolation=None
  if p030_managed:wsl("rm","-f",cfg_guest,sock_guest)
  stop_marker=("V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close" if is_game and (unified_shared or plan028_owned_switch or timed_rotation) else
   "V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=server" if is_game else
@@ -3731,6 +3729,8 @@ print(json.dumps(result),flush=True)
   if not report["game_download_bbr"]["ready"] or not report["game_download_bbr"]["stop"]:
    raise RuntimeError("GAME_DOWNLOAD_BBR_OWNER_RECEIPT_MISSING")
  report["stop"]="PASS_BOTH_OWNED"
+ if h2955_isolation is not None:
+  h2955_isolation.close();report["h2955_isolation"]=h2955_isolation.receipt;h2955_isolation=None
  if timed_rotation:
   from m0_winxdp_windows_rotation import audit_stop
   report["windows_timed_rotation"].update(audit_stop(out))

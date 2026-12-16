@@ -25,4 +25,27 @@ class RouteOrder(unittest.TestCase):
                 i.after_apply()
                 self.assertEqual(events,["10.66.0.1/32","0.0.0.0/2","64.0.0.0/2","128.0.0.0/2","192.0.0.0/2"])
                 self.assertTrue(i.receipt["after_apply"])
+    def test_cleanup_already_absent_is_idempotent_and_exact(self):
+        physical={"InterfaceIndex":14,"InterfaceAlias":"Ethernet","DestinationPrefix":"0.0.0.0/0","NextHop":"10.1.0.1"}
+        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"GITHUB_ACTIONS":"true"}):
+            i=mod.Isolation(pathlib.Path(d),physical)
+            i.routes=[("10.66.0.1/32",99,"0.0.0.0"),("0.0.0.0/2",14,"10.1.0.1")]
+            i.rules=[i.token+"-lease"]
+            with patch.object(mod,"cleanup_ps",side_effect=[{"before":1,"after":0},{"before":0,"after":0},{"before":1,"after":0}]) as ps:
+                i.close();i.close()
+                self.assertEqual(ps.call_count,3)
+                commands=[x.args[0] for x in ps.call_args_list]
+                self.assertIn("$_.DestinationPrefix -eq '0.0.0.0/2' -and $_.InterfaceIndex -eq 14 -and $_.NextHop -eq '10.1.0.1'",commands[0])
+                self.assertIn("$after=@(Exact)",commands[1])
+                self.assertIn(i.rules[0],commands[2])
+                self.assertTrue(i.receipt["cleanup_ok"])
+                self.assertEqual(len(i.receipt["cleanup_attempts"]),1)
+    def test_cleanup_failure_stays_failure(self):
+        physical={"InterfaceIndex":14,"InterfaceAlias":"Ethernet","DestinationPrefix":"0.0.0.0/0","NextHop":"10.1.0.1"}
+        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"GITHUB_ACTIONS":"true"}):
+            i=mod.Isolation(pathlib.Path(d),physical);i.routes=[("10.66.0.1/32",99,"0.0.0.0")]
+            with patch.object(mod,"cleanup_ps",side_effect=RuntimeError("real enumeration failure")):
+                with self.assertRaises(RuntimeError):i.close()
+                self.assertFalse(i.receipt["cleanup_ok"])
+                self.assertIn("real enumeration failure",i.receipt["cleanup_errors"][0]["error"])
 if __name__=="__main__":unittest.main()
