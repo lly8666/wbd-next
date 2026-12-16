@@ -81,7 +81,7 @@ def receive(host):
         print("UDP_READY",flush=True)
         return receive_bound(s,host)
 
-def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window=None,sample_stride=0,clock_offset_ns=0):
+def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window=None,sample_stride=0,clock_offset_ns=0,sample_clock_ns=None):
         mixed=windows_tcp_start is not None
         routed=routed_window is not None
         timed=mixed or routed
@@ -130,7 +130,7 @@ def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window
                 bad+=1
                 continue
             if sampled:
-                sample=(time.monotonic_ns()-struct.unpack_from("!Q",buf,8)[0]-clock_offset_ns)/1e6
+                sample=((sample_clock_ns or time.monotonic_ns)()-struct.unpack_from("!Q",buf,8)[0]-clock_offset_ns)/1e6
                 latency.append(sample)
                 if latency_bins is not None and gate_start<=now<end:latency_bins[int(now-gate_start)].append(sample)
             if seq<0 or seq>=len(seen):outside+=1;continue

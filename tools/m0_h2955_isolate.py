@@ -1,0 +1,57 @@
+"""Owned CI-only traffic isolation; do not alter product routes or firewall policy."""
+import ipaddress,json,os,uuid
+from m0_winxdp_game_download import ps_route,route_for
+
+class Isolation:
+    def __init__(self,out,physical):
+        assert os.environ.get("GITHUB_ACTIONS")=="true"
+        self.out=out;self.physical=physical;self.routes=[];self.rules=[]
+        self.token="WBD-H2955-"+uuid.uuid4().hex
+        self.receipt={"physical":physical,"routes":[],"rules":[]}
+        nets=[ipaddress.ip_network("0.0.0.0/0")]
+        # Preserve actual app destination and original tunneled DNS target.
+        for addr in ("10.66.0.1/32","1.1.1.1/32"):
+            target=ipaddress.ip_network(addr)
+            nets=[p for n in nets for p in (list(n.address_exclude(target)) if target.subnet_of(n) else [n])]
+        self.remote=",".join("'"+str(n)+"'" for n in nets)
+    def save(self):
+        (self.out/"h2955-isolation.json").write_text(json.dumps(self.receipt,indent=2))
+    def route(self,prefix,r):
+        idx=int(r["InterfaceIndex"]);hop=r["NextHop"]
+        ps_route(f"New-NetRoute -DestinationPrefix '{prefix}' -InterfaceIndex {idx} -NextHop '{hop}' -RouteMetric 1 -PolicyStore ActiveStore | Out-Null")
+        self.routes.append((prefix,idx,hop));self.receipt["routes"].append([prefix,idx,hop]);self.save()
+    def rule(self,suffix,scope):
+        name=self.token+"-"+suffix
+        ps_route(f"New-NetFirewallRule -Name '{name}' -DisplayName '{name}' -Direction Outbound -Action Block -Enabled True -Profile Any {scope} -RemoteAddress @({self.remote}) | Out-Null")
+        self.rules.append(name)
+        actual=json.loads(ps_route(f"Get-NetFirewallRule -PolicyStore ActiveStore -Name '{name}' | Select-Object Name,Enabled,Direction,Action,PrimaryStatus | ConvertTo-Json -Compress"))
+        # Read back the actual installed scope and action. No host-wide
+        # policy change, no blanket disable of the runner firewall.
+        check=ps_route(f"$r=Get-NetFirewallRule -PolicyStore ActiveStore -Name '{name}';if($r.Enabled -ne 'True' -or $r.Action -ne 'Block' -or $r.Direction -ne 'Outbound'){{throw 'scope rule inactive'}}; $r|Get-NetFirewallAddressFilter|Select-Object LocalAddress,RemoteAddress|ConvertTo-Json -Compress")
+        self.receipt["rules"].append({"rule":actual,"address_filter":json.loads(check),"scope":scope});self.save()
+    def before_apply(self):
+        # Avoid the open interval between global tunnel Apply and Ready.
+        self.rule("lease","-LocalAddress '10.66.0.2'")
+        for p in ("0.0.0.0/2","64.0.0.0/2","128.0.0.0/2","192.0.0.0/2"):self.route(p,self.physical)
+        self.receipt["before_apply"]=True;self.save()
+    def after_apply(self):
+        r=route_for("10.66.0.1")
+        assert r["InterfaceAlias"]=="WBDWLMAIN",r
+        if r["DestinationPrefix"]!="10.66.0.1/32":self.route("10.66.0.1/32",r)
+        self.rule("interface","-InterfaceAlias 'WBDWLMAIN'")
+        check={h:route_for(h) for h in ("10.66.0.1","8.8.8.8","140.82.114.24","72.145.35.102")}
+        assert check["10.66.0.1"]["InterfaceAlias"]=="WBDWLMAIN"
+        assert all(check[h]["InterfaceIndex"]==self.physical["InterfaceIndex"] for h in check if h!="10.66.0.1"),check
+        self.receipt["active_routes"]=check;self.receipt["after_apply"]=True;self.save()
+    def close(self):
+        # After owned Stop: the Wintun /32 may already have disappeared.
+        # Remove only exact routes created by this fixture, and its two names.
+        errors=[]
+        for p,idx,hop in reversed(self.routes):
+            try:ps_route(f"$r=Get-NetRoute -DestinationPrefix '{p}' -InterfaceIndex {idx} -NextHop '{hop}' -PolicyStore ActiveStore -ErrorAction SilentlyContinue;if($r){{$r|Remove-NetRoute -Confirm:$false}}")
+            except Exception as exc:errors.append(str(exc))
+        for name in reversed(self.rules):
+            try:ps_route(f"$r=Get-NetFirewallRule -Name '{name}' -ErrorAction SilentlyContinue;if($r){{$r|Remove-NetFirewallRule}};if(Get-NetFirewallRule -Name '{name}' -ErrorAction SilentlyContinue){{throw 'owned rule remains'}}")
+            except Exception as exc:errors.append(str(exc))
+        self.receipt["cleanup_errors"]=errors;self.receipt["cleanup_ok"]=not errors;self.save()
+        if errors:raise RuntimeError("H2955 owned isolation cleanup: "+str(errors))

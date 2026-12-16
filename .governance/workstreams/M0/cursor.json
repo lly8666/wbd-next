@@ -4,29 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2954,
-  "checkpoint_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
+  "sequence": 2955,
+  "checkpoint_sha": "14a1a41e608482cc583978200e24450cefdc5274",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Finish H2953 exact-source qualification after one failed-job-only infra retry",
-  "why_now": "40 Linux periods audited, all 14 continuity pass; original Windows NASM HTTP503 and x86 TCP300 apt HTTP403 before business. One failed-only retry accepted. No product change.",
+  "current_task": "H2955 targeted frozen Windows isolation and latency qualification before integration",
+  "why_now": "H2953 retry builds and 44 Linux periods complete; 64 Windows business segments exact and active drops470027→0, but Normal off-target flows137→1423 and 2.71GB trace; overall run failure and clock estimates invalid.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Inspect H2953 run49693525112 attempt2 Windows build and all dependent Windows pairs plus x86 Normal GE5 TCP300; audit actual successful and failed raw results. Compare Windows active drops, low-load UDP, TCP continuity, latency clock uncertainty and recovery. Do not retry successful tasks; no second blind infra retry. After combined qualification prepare scoped main integration with exact-source tests. No further recovery parameter sweeps.",
+  "next_action": "Settle H2955 frozen H2949/H2953 Normal/Fixed/Game4-FEC pairs; require exact source/owned Stop, no off-target tuples, bounded calibrated latency or explicit unqualified, daily mixed and ramp results. Preserve all negative outcomes; no more broad sweep. Then reconcile scoped main delta and exact integration qualification, no main/physical promotion before validation.",
   "unverified": true,
   "last_tested_source": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
   "evidence_refs": [
     "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2955-ISOLATED-PRACTICAL.md",
+    "docs/evidence/M0/20261216-H2953-COMBINED-RETRY-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2954-COMBINED-PARTIAL.md",
     "docs/evidence/M0/20261216-H2953-COMBINED-PARTIAL-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2953-AGGRESSIVE-AND-UDP-PRESSURE.md",
     "docs/devlog/M0/20261216-M0-H2952-WORK-CREDIT-SELECTION.md",
     "docs/evidence/M0/20261216-H2951-ELASTIC-REFILL-RESULT.json",
-    "docs/evidence/M0/20261215-H2940-AGGRESSIVE-RECOVERY-RESULT.json",
-    "docs/evidence/M0/20261215-H2946-MIXED-RECOVERY-RESULT.json",
-    "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json"
+    "docs/evidence/M0/20261215-H2940-AGGRESSIVE-RECOVERY-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2953 partial Linux 40 exact periods, 8 mixed+2 long pairs. Normal ARM GE5 >=500ms total111.29→47.81s TCP155.11→141.15; Fixed ARM GE20 TCP252.12→264.23, long pauses98.74→62.86s. Four daily mixed pairs zero UDP loss both arms, sampled latency. Weak mixed total283.86→282.05, zero4→1; x86 Normal TCP117.61→53.29 negative retained. Windows no actual H2953 result. Failed-only retry in progress. H2949 exact selected evidence remains last tested qualification anchor."
+  "partial_summary": "H2953 Linux44 exact periods and 14 continuity, 3 weak TCP >=500ms cumulative292.44→146.37s. Windows64 exact segments, active drop470027→0, sustained pressure gate not exercised; Normal asymmetric off-target contamination and negative latency, overall run failure. H2955 fixture-only targeted3 frozen pairs, exact source H2953 unchanged. H2949 remains last complete qualification anchor."
 }

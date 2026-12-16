@@ -46,6 +46,7 @@ game4_native_origin_tcp=not timed_rotation and (game4_off_w1q or (mode=="game4-f
 native_game_origin_tcp=game2_native_origin_tcp or game4_native_origin_tcp
 rotation_report=None
 game_tcp_owned_routes=[]
+h2955_isolation=None
 plan028_owned_mtu_only=os.environ.get('WBD_PLAN028_WSL_OWNED_MTU_ONLY','0')=='1'
 # One new SOURCE-locked real signed Wintun NativeOwner scene. H1743
 # pure Tunnel remains a separate immutable qualification record.
@@ -1026,6 +1027,10 @@ try:
   # A read-only route probe must NOT add an IPv6 route or WFP rule.
   from m0_plan029_d4_ipv6_route_probe import snapshot as ipv6_route_snapshot
   ipv6_probe_before=ipv6_route_snapshot("pre_original_os_apply")
+ if os.environ.get("WBD_H2955_ISOLATED_CLOCK")=="1":
+  from m0_h2955_isolate import Isolation
+  h2955_isolation=Isolation(out,game_tcp_physical)
+  h2955_isolation.before_apply()
  if iid_active:report["game_iid"]["owner_clock"]["launch"]=time.monotonic()
  w=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,
                     text=True,env=client_env)
@@ -1187,8 +1192,11 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
         if p029_gui_reconnect else "WBD_WINDOWS_CLIENT_READY"),
        w,110 if p029_gui_reconnect else 30)
  if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
-  from m0_winxdp_game_download import isolate_routes
-  isolate_routes(out,game_tcp_physical,game_tcp_owned_routes,hosts=("10.66.0.1",))
+  if h2955_isolation is not None:
+   h2955_isolation.after_apply()
+  else:
+   from m0_winxdp_game_download import isolate_routes
+   isolate_routes(out,game_tcp_physical,game_tcp_owned_routes,hosts=("10.66.0.1",))
   report["work_credit_background_isolated_before_warmup"]=True
  if game_download_bbr and os.environ.get("WBD_XDP_GAME_DOWNLOAD_TRANSPORT")=="tcp":
   # Isolate immediately at authentic Ready, before the original UDP and
@@ -3663,7 +3671,10 @@ print(json.dumps(result),flush=True)
  game_due_first_fault()
  if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
   if os.environ.get("WBD_H2953_REAL_MIXED")=="1":
-   from m0_h2953_wl_mixed import run_mode
+   if os.environ.get("WBD_H2955_ISOLATED_CLOCK")=="1":
+    from m0_h2955_wl_mixed import run_mode
+   else:
+    from m0_h2953_wl_mixed import run_mode
    measured=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
    report["work_credit_mixed"]=measured["ramp"]
    report["work_credit_practical"]=measured["practical"]
@@ -3688,6 +3699,8 @@ print(json.dumps(result),flush=True)
     print("WL_GAME_ORIGINAL_STOP_FAILURE_"+role.upper()+"_TAIL "+content,flush=True)
   raise RuntimeError("Windows native owned WAL Stop missing")
  stop_linux();s.wait(timeout=10)
+ if h2955_isolation is not None:
+  h2955_isolation.close();report["h2955_isolation"]=h2955_isolation.receipt;h2955_isolation=None
  if p030_managed:wsl("rm","-f",cfg_guest,sock_guest)
  stop_marker=("V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close" if is_game and (unified_shared or plan028_owned_switch or timed_rotation) else
   "V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=server" if is_game else
@@ -4600,6 +4613,9 @@ finally:
    else:report[game_mode+"_router_cleanup"]="INCOMPLETE"
   except subprocess.TimeoutExpired:
    report[game_mode+"_router_cleanup"]="INCOMPLETE";routed_owner.terminate()
+ if h2955_isolation is not None:
+  try:h2955_isolation.close();report["h2955_isolation"]=h2955_isolation.receipt
+  except Exception as exc:report["h2955_isolation_cleanup_error"]=str(exc)
  for log in logs:log.close()
  if mode=="normal" and report.get("lifecycle_blackhole_failure"):
   client=(out/"client.log").read_text(errors="replace") if (out/"client.log").exists() else ""

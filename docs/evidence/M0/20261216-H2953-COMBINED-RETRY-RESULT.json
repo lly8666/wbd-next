@@ -1,0 +1,550 @@
+{
+  "schema_version": 1,
+  "source_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
+  "baseline_source": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
+  "run_id": 49693525112,
+  "result": "MEASURED_WITH_WINDOWS_NORMAL_CONTAMINATION_AND_CLOCK_LIMITATIONS",
+  "workflow_conclusion": "failure",
+  "latest_job_list_limit": 30,
+  "initial_partial": "docs/evidence/M0/20261216-H2953-COMBINED-PARTIAL-RESULT.json",
+  "retry": {
+    "windows_build": "success",
+    "windows_build_job": 153092655885,
+    "x86_tcp300": "success",
+    "x86_tcp300_job": 153092656530,
+    "windows_game4_fec_job": 153095965990,
+    "windows_artifacts_all_seven": true,
+    "remaining_job_conclusions": "connector lists only first page; overall workflow failure, not claim 36/36"
+  },
+  "audit": "Seven ZIP SHA256 locally computed; consumed each paired report, source manifests, mixed result and per-direction attempt JSON, client/server raw logs to EOF (CRC on consumed members). 64 business segments, exact TCP bytes/hash/EOF, both owned Stop, UDP sent/received/sequence/missing and per-phase bin reconstruction, all measured offer gates, clock receipts, raw per-flow 10% cap and terminal coverage, W1Q single owner/monitor and L4 completed=published pending0. Other ZIP members not exhaustively CRC-tested. Normal off-target tuple audit separately.",
+  "windows_columns": [
+    "artifact_id",
+    "sha256",
+    "mode",
+    "order",
+    "B",
+    "C"
+  ],
+  "arm_columns": [
+    "client_udp_drops",
+    "pressure_scans",
+    "server_progress_flows",
+    "server_log_lines",
+    "windows_process_cpu_s",
+    "both_role_first_admitted",
+    "both_role_extra_generated",
+    "ramp_missing_up_down",
+    "daily_missing_50up_50down_100up_100down_smallup_smalldown",
+    "pressure_tcp_udp_up_down"
+  ],
+  "rows": [
+    [
+      16956241862,
+      "d0d4be107d753517f5909574f49459b9f7af4a2b5a8f3c8647638e3c163dc890",
+      "fixed",
+      "CB",
+      [
+        84305,
+        84329,
+        201,
+        156852,
+        152.0156,
+        9124780936,
+        813645,
+        [
+          190423,
+          266663
+        ],
+        [
+          61,
+          0,
+          131,
+          0,
+          1936,
+          49
+        ],
+        [
+          61.7804,
+          310.2624,
+          210.1412,
+          270.253
+        ]
+      ],
+      [
+        0,
+        5287,
+        201,
+        239816,
+        146.7969,
+        8686410632,
+        3222828,
+        [
+          24820,
+          247998
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          10.0086,
+          386.9534,
+          213.5772,
+          277.0694
+        ]
+      ]
+    ],
+    [
+      16955876566,
+      "d98de49ee7bab48228f3d699ab4767430fa6d37263378682c257e3c2bdb62749",
+      "game4-fec",
+      "CB",
+      [
+        21020,
+        21310,
+        201,
+        148382,
+        169.6406,
+        4413463432,
+        6588792,
+        [
+          442962,
+          631920
+        ],
+        [
+          362,
+          0,
+          5705,
+          316,
+          6228,
+          570
+        ],
+        [
+          3.9859,
+          196.9502,
+          104.0681,
+          97.5077
+        ]
+      ],
+      [
+        0,
+        10715,
+        206,
+        292414,
+        174.1562,
+        4613413948,
+        28204356,
+        [
+          457149,
+          629500
+        ],
+        [
+          56,
+          0,
+          5788,
+          962,
+          4403,
+          985
+        ],
+        [
+          40.5147,
+          190.4155,
+          96.2296,
+          98.7874
+        ]
+      ]
+    ],
+    [
+      16955083915,
+      "10348dd19da94eaf46e41572aba4900694b52cf5d5413864aad6761632f70b89",
+      "auto",
+      "BC",
+      [
+        58064,
+        58076,
+        67,
+        38598,
+        84.8594,
+        5369301384,
+        231525,
+        [
+          91121,
+          199508
+        ],
+        [],
+        [
+          114.119,
+          360.0682,
+          229.8803,
+          303.7382
+        ]
+      ],
+      [
+        0,
+        12074,
+        67,
+        39091,
+        83.2031,
+        5019470216,
+        2323188,
+        [
+          3809,
+          236034
+        ],
+        [],
+        [
+          119.4539,
+          397.6373,
+          172.1308,
+          286.1501
+        ]
+      ]
+    ],
+    [
+      16955043983,
+      "e5b5c485987fd04499399fd136ca56e6d0b65c7beae21695eb4c952f5c0f5d30",
+      "game4",
+      "BC",
+      [
+        78754,
+        85555,
+        67,
+        33374,
+        81.5,
+        5531306376,
+        3115504,
+        [
+          78754,
+          221050
+        ],
+        [],
+        [
+          170.2083,
+          370.9915,
+          286.7672,
+          293.6448
+        ]
+      ],
+      [
+        0,
+        18563,
+        67,
+        31357,
+        83.0469,
+        5675878792,
+        9575109,
+        [
+          75,
+          192020
+        ],
+        [],
+        [
+          173.8329,
+          399.6466,
+          303.3223,
+          307.5576
+        ]
+      ]
+    ],
+    [
+      16955029019,
+      "4d68a27444d4c12da7ed2bccbca2f6cbe6b3b44192828e92686e59800b650007",
+      "game2",
+      "CB",
+      [
+        115022,
+        116189,
+        67,
+        32855,
+        69.3281,
+        6623332744,
+        1299864,
+        [
+          115022,
+          237490
+        ],
+        [],
+        [
+          363.5459,
+          349.0978,
+          329.8185,
+          285.995
+        ]
+      ],
+      [
+        0,
+        19249,
+        67,
+        34592,
+        72.2031,
+        6708267400,
+        4751637,
+        [
+          0,
+          154702
+        ],
+        [],
+        [
+          321.5326,
+          399.5736,
+          384.755,
+          325.5595
+        ]
+      ]
+    ],
+    [
+      16953934986,
+      "81a804fe323992ea7683af5221bc9a89060eac5809a3053a77f66a8c939fbdaa",
+      "game2-fec",
+      "BC",
+      [
+        17520,
+        17731,
+        67,
+        38855,
+        83.75,
+        2129070472,
+        4062478,
+        [
+          396900,
+          632399
+        ],
+        [],
+        [
+          5.7386,
+          220.8878,
+          105.3363,
+          96.4387
+        ]
+      ],
+      [
+        0,
+        5910,
+        67,
+        38897,
+        84,
+        2172651912,
+        13527752,
+        [
+          399693,
+          638493
+        ],
+        [],
+        [
+          10.774,
+          218.1571,
+          101.0729,
+          93.0744
+        ]
+      ]
+    ],
+    [
+      16955298444,
+      "a49b7a1d570d65952f1d5b580c1979b80986fe981e2101a29d932896e0d79886",
+      "normal",
+      "BC",
+      [
+        95342,
+        95405,
+        338,
+        160479,
+        110.6875,
+        11568946056,
+        322217,
+        [
+          92338,
+          93211
+        ],
+        [
+          187,
+          0,
+          421,
+          0,
+          2396,
+          0
+        ],
+        [
+          433.4519,
+          359.9093,
+          300.4103,
+          354.9984
+        ]
+      ],
+      [
+        0,
+        1228,
+        1636,
+        8940531,
+        46.3906,
+        3797818680,
+        486668,
+        [
+          0,
+          711822
+        ],
+        [
+          0,
+          1556,
+          0,
+          1598,
+          0,
+          862
+        ],
+        [
+          13.661,
+          399.3374,
+          60.7458,
+          77.8675
+        ]
+      ]
+    ]
+  ],
+  "windows_aggregate": {
+    "active_drops": [
+      470027,
+      0
+    ],
+    "candidate_qualified_pressure_turns": 0,
+    "all_ramp_missing": [
+      3689761,
+      3696115
+    ],
+    "all_ramp_offered_packets": [
+      12825160,
+      12820053
+    ],
+    "all_daily_missing": [
+      18362,
+      16213
+    ],
+    "all_daily_offered_packets": [
+      571121,
+      571115
+    ],
+    "all_mean_pressure_tcp": [
+      194.232,
+      144.401
+    ],
+    "all_mean_pressure_total": [
+      470.714,
+      419.957
+    ],
+    "all_pressure_zero": [
+      0,
+      2
+    ],
+    "all_recovery_zero": [
+      0,
+      0
+    ],
+    "excluding_normal_mean_pressure_tcp": [
+      165.449,
+      162.267
+    ],
+    "excluding_normal_mean_pressure_total": [
+      428.435,
+      443.982
+    ],
+    "excluding_normal_pressure_zero": [
+      0,
+      0
+    ],
+    "excluding_normal_ramp_missing": [
+      3504212,
+      2984293
+    ],
+    "excluding_normal_daily_missing": [
+      15358,
+      12197
+    ],
+    "latency_samples": [
+      17384,
+      17356
+    ],
+    "max_reported_clock_uncertainty_ms": [
+      7.912551,
+      296.99
+    ]
+  },
+  "normal_contamination": {
+    "server_unique_tuple_ids": [
+      337,
+      1635
+    ],
+    "expected_dns_and_business": [
+      200,
+      212
+    ],
+    "off_target": [
+      137,
+      1423
+    ],
+    "destination_port": 443,
+    "baseline_server_log_bytes": 48850683,
+    "candidate_server_log_bytes": 2709688322,
+    "decision": "Both arms contaminated (asymmetric extent); preserve raw results, cannot infer normal clean performance. Whole-file PowerShell receipt path risks >2GB; exact failed step unavailable from first-page job wrapper. Do not claim sole cause."
+  },
+  "x86_long": {
+    "artifact_id": 16955572059,
+    "sha256": "d2fb49d23329cc30335d662de5c59931fc34560baa4dec5ae31e84025b610f34",
+    "mode": "normal",
+    "direction": "down",
+    "loss": 5,
+    "order": "ABBA",
+    "audit": "CRC all, exact manifest and per-period JSON equality, exact TCP hashes/EOF, raw terminal and recovery budget, L4 completion",
+    "mean_mbps": [
+      143.549057698,
+      151.561480182
+    ],
+    "cpu_s_per_gib": [
+      46.330118238,
+      46.774548389
+    ],
+    "zero": [
+      1,
+      0
+    ],
+    "max_steady_gap_s": [
+      1.450648416,
+      1.181971195
+    ],
+    "gap_ge500ms_count": [
+      128,
+      49
+    ],
+    "gap_ge500ms_total_s": [
+      82.410759744,
+      35.703841387
+    ],
+    "gap_ge1s_count": [
+      8,
+      5
+    ],
+    "rto": [
+      7,
+      6
+    ],
+    "first": [
+      10652745732,
+      11034624004
+    ],
+    "extra": [
+      3644662,
+      8302770
+    ]
+  },
+  "all_linux": {
+    "exact_periods": 44,
+    "weak_tcp_three_pairs_gap_ge500ms_total_s": [
+      292.435566668,
+      146.374914226
+    ]
+  },
+  "limitations": [
+    "Windows no impairment; combined change cannot isolate recovery versus pressure gate. No sustained-pressure active-drop positive case observed. Windows receiver socket-drop count unknown; Linux socket drops present in some Game tests. Windows clock calibration invalid as general latency evidence (negative p99, coarse clock, uncertainty up to296.99ms); preserve estimates in original artifact, no latency claim. Normal pair contamination must be addressed. Some Game FEC daily UDP loss remains. All-mode run conclusion red. No main/physical promotion."
+  ]
+}
