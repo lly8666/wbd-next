@@ -4,29 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2952,
-  "checkpoint_sha": "6e05b76fe90e9dc552821a0c34ac2131bbb919b2",
+  "sequence": 2953,
+  "checkpoint_sha": "bb0c73eadd6aca57853f2d268d094d469475f7cc",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Freeze H2949 selected unified work-credit runtime and reconcile explicit integration delta",
-  "why_now": "H2951 12/12 and40 exact periods, fewer UDP evictions and lower CPU/GiB but total+0.1%, TCP-13.6%; not selected. Governance feature check PASS but structure blocked context_refs>8; bounded cursor corrected.",
+  "current_task": "Qualify user-selected aggressive default and sustained-overload UDP admission; practical mixed load before integration",
+  "why_now": "User explicitly selects H2940 default despite average throughput tradeoffs. Independent reviewer identified Windows active UDP drops under transient batch pressure and missing latency samples; H2952 governance passed.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Verify governance on H2952 and exact H2949 runtime restoration. Prepare explicit validated product/dependency delta against current main 2b6eed3f19d54faa29a4dfc3fde187e20547ec7e; compare is diverged 1270 ahead/320 behind and capped300 files, not safe to merge ancestry wholesale. Reconcile main changes and test exact integration source before promotion; no further marginal scheduling experiments or duplicate long matrices without concrete target. Preserve historical evidence and no physical qualification.",
+  "next_action": "Audit exact H2953 4 builds, 14 Linux continuity, seven Windows paired modes including practical Normal/Fixed/Game4-FEC, 8 Linux focused mixed pairs and 3 weak TCP300 pairs. Check sample loopback, actual latency sample/clock uncertainty, generator qualification, missing runs, active drops, fairness and exact receipt/budget. Preserve negative results. No new broad sweep; prepare scoped main integration when qualified.",
   "unverified": true,
   "last_tested_source": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
   "evidence_refs": [
     "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2953-AGGRESSIVE-AND-UDP-PRESSURE.md",
     "docs/devlog/M0/20261216-M0-H2952-WORK-CREDIT-SELECTION.md",
     "docs/evidence/M0/20261216-H2951-ELASTIC-REFILL-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2949-CONTENTION-ONLY.md",
-    "docs/evidence/M0/20261216-H2947-WORK-CREDIT-RESULT.json",
+    "docs/evidence/M0/20261215-H2940-AGGRESSIVE-RECOVERY-RESULT.json",
     "docs/evidence/M0/20261215-H2946-MIXED-RECOVERY-RESULT.json",
-    "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json",
-    "docs/evidence/M0/20261215-H2929-DEFAULT-RECOVERY-RESULT.json",
-    "docs/devlog/M0/20261215-M0-H2935-ACTIONS-GOVERNANCE.md"
+    "docs/evidence/M0/20261215-H2931-RETIREMENT-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2951 exact40 periods: mean total245.10→245.36, TCP90.79→78.45, CPU/GiB97.25→90.69, zero5→1, eviction1876623→1313186. Normal one slow candidate period no refill; no causal attribution. H2952 restores H2949 exact runtime, selected source47/47 scoped. Cursor bounded to8, governance needs new receipt. Main integration unverified."
+  "partial_summary": "H2953 restores exact H2940 TCP core policy as default, retains H2949 fairness, Windows three consecutive real constrained overflow turns required for repeat bulk shedding. Practical samples and focused tests pending; H2949 remains last verified exact source. H2952 governance success. No main/physical qualification."
 }

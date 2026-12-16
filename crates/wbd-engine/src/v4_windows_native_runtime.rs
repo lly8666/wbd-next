@@ -532,6 +532,8 @@ fn stage_sources(
      #[cfg(not(feature="winxdp_tx_trial"))]
      let credit=BATCH;
      let admitted=credit.min(source_cap);
+     let credit_limited=credit<source_cap.min(BATCH);
+     let mut pressure_overflow=false;
      // No Wintun loan is consumed without a physical descriptor. Use
      // even a single ready credit; never wait to assemble a full batch.
      // Physical source slots and Wintun input are independent budgets.
@@ -601,7 +603,8 @@ fn stage_sources(
                      tcp_consumed+=1;continue
                  }
                  if !room{
-                     if tcp.as_mut().expect("pressure scan owner").pressure_source(&bytes[..n],&pressure_keys,keep){
+                     pressure_overflow=true;
+                     if tcp.as_mut().expect("pressure scan owner").pressure_source(&bytes[..n],&pressure_keys,keep,credit_limited){
                          counters.rejected.fetch_add(1,Ordering::Relaxed);continue
                      }
                      break
@@ -614,6 +617,7 @@ fn stage_sources(
                  count+=1;
              },
              Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>{
+                 pressure_overflow=false; // drained capture queue, no sustained overflow
                  if room{if let Some(p)=tcp.as_mut().and_then(|t|t.pop_tunnel()){
                      source_len[count]=p.len();generated[count]=Some(p);count+=1;continue
                  }}
@@ -634,6 +638,7 @@ fn stage_sources(
              Err(_)=>return Err(BAD_STAGE),
          }
      }
+     if let Some(t)=tcp.as_mut(){t.finish_pressure_turn(pressure_overflow,credit_limited);}
      if count==0{return Ok(StageWork{tunnel:0,captured,direct,tcp:tcp_consumed})}
      let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..source_len[i]]);
      #[cfg(not(feature="winxdp_tx_trial"))]

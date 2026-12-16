@@ -28,7 +28,7 @@ def send(host,local):
         s.connect((host,PORT))
         return send_connected(s,host)
 
-def send_connected(s,host,*,seconds=None,rate_bps=None,second_bins=False):
+def send_connected(s,host,*,seconds=None,rate_bps=None,second_bins=False,sample_stride=0):
         mixed=seconds is not None
         if not mixed:await_load_gate()
         seconds=SECONDS if seconds is None else seconds
@@ -45,9 +45,10 @@ def send_connected(s,host,*,seconds=None,rate_bps=None,second_bins=False):
             if second_bins:before=count
             for _ in range(min(BURST,count_limit-count)):
                 struct.pack_into("!Q",packet,0,count)
-                if SAMPLE_LATENCY and not mixed:
-                    if count%1024==0:struct.pack_into("!Q",packet,8,time.monotonic_ns())
-                    elif count%1024==1:packet[8:16]=PADDING[:8]
+                stride=sample_stride or (1024 if SAMPLE_LATENCY and not mixed else 0)
+                if stride:
+                    if count%stride==0:struct.pack_into("!Q",packet,8,time.monotonic_ns())
+                    elif count%stride==1:packet[8:16]=PADDING[:8]
                 try:
                     if s.send(packet)!=SIZE:raise RuntimeError("short datagram send")
                 except (OSError,RuntimeError) as e:
@@ -80,7 +81,7 @@ def receive(host):
         print("UDP_READY",flush=True)
         return receive_bound(s,host)
 
-def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window=None):
+def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window=None,sample_stride=0,clock_offset_ns=0):
         mixed=windows_tcp_start is not None
         routed=routed_window is not None
         timed=mixed or routed
@@ -106,6 +107,7 @@ def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window
         first=last=None
         peer=s.getpeername() if timed else None
         latency=[]
+        latency_bins=[[] for _ in range(routed_seconds)] if routed and sample_stride else None
         start=time.monotonic()
         cpu=time.process_time()
         while not timed or time.monotonic()<deadline:
@@ -122,11 +124,15 @@ def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window
             last=now
             if peer is None:peer=src
             seq=struct.unpack_from("!Q",buf)[0] if n>=8 else -1
-            sampled=SAMPLE_LATENCY and not timed and seq>=0 and seq%1024==0
+            stride=sample_stride or (1024 if SAMPLE_LATENCY and not timed else 0)
+            sampled=bool(stride and seq>=0 and seq%stride==0)
             if src!=peer or n!=SIZE or (buf[16:SIZE]!=PADDING[8:] if sampled else buf[8:SIZE]!=PADDING):
                 bad+=1
                 continue
-            if sampled:latency.append((time.monotonic_ns()-struct.unpack_from("!Q",buf,8)[0])/1e6)
+            if sampled:
+                sample=(time.monotonic_ns()-struct.unpack_from("!Q",buf,8)[0]-clock_offset_ns)/1e6
+                latency.append(sample)
+                if latency_bins is not None and gate_start<=now<end:latency_bins[int(now-gate_start)].append(sample)
             if seq<0 or seq>=len(seen):outside+=1;continue
             maximum=max(maximum,seq)
             if seen[seq]:duplicates+=1
@@ -134,11 +140,12 @@ def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window
                 seen[seq]=1;unique+=1
                 if routed:
                     reordered+=seq<maximum
-                    if now<end:
+                    if now<end and (not sample_stride or now>=gate_start):
                         rx_bins[int(now-gate_start)]+=1
                         if previous_arrival is not None:gaps.append((now-previous_arrival)*1000)
                         previous_arrival=now
-                    else:tail+=1
+                    elif now>=end:tail+=1
+                    else:rx_bins[0]+=1 # receiver clock/gate skew: preserve accounting
                 if mixed:
                     if now<end:
                         offset=now-windows_tcp_start
@@ -168,6 +175,12 @@ def receive_bound(s,host,*,windows_tcp_start=None,count_limit=None,routed_window
                 "rx_only_interarrival_max_ms":ordered[-1] if ordered else None,
                 "first_rx_local_offset_s":None if first is None else first-gate_start,
                 "last_rx_local_offset_s":None if last is None else last-gate_start}
+        if sample_stride:
+            import re
+            first_seq=seen.find(b"\x01")
+            max_internal=max((m.end()-m.start() for m in re.compile(b"\x00+").finditer(seen,max(0,first_seq),maximum+1)),default=0) if first_seq>=0 else 0
+            routed_receipt.update(first_seq=first_seq,max_internal_missing_run=max_internal,
+                latency_sample_stride=sample_stride,sample_oneway_by_local_s=latency_bins)
         return {"kind":"udp-up-receiver","host":host,"peer":peer,
                 "latency_sample_count":len(latency),"sample_oneway_p99_ms":latency[min(len(latency)-1,(99*len(latency)+99)//100-1)] if latency else None,
                 "received":unique,"max_seq":maximum,"duplicates":duplicates,

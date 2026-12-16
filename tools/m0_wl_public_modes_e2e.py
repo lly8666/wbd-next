@@ -68,6 +68,7 @@ for mode in modes:
   350 if game_stages else 240 if (slow and mode.startswith("game"))
   else 690 if slow else 165)
  if env.get("WBD_H2947_WORK_CREDIT")=="1":mode_seconds=600
+ if env.get("WBD_H2953_REAL_MIXED")=="1":mode_seconds=1000
  if env.get("WBD_XDP_WINDOWS_ROTATION")=="1":mode_seconds=330 if mode.startswith("game") else 225
  if env.get("WBD_XDP_CANDIDATE_FAILURE")=="1":mode_seconds=420
  if game_tcp300:

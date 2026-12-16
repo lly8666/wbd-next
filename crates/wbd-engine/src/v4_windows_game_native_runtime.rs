@@ -702,6 +702,8 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         #[cfg(not(feature="winxdp_native_trial"))]
         let source_credit=32;
         let source_limit=game_source_limit(source_credit,lanes.len(),cfg.fec==1);
+        let credit_limited=source_limit<game_source_limit(32,lanes.len(),cfg.fec==1);
+        let mut pressure_overflow=false;
         let mut sources=[[0u8;MAX_IPV4];BATCH];
         let mut lengths=[0usize;BATCH];
         let mut count=0usize;
@@ -757,13 +759,15 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     }
                     if tcp.local(&bytes[..n]){tcp_consumed+=1;did_work=true;continue}
                     if !room{
-                        if tcp.pressure_source(&bytes[..n],&pressure_keys,keep){c.rejected.fetch_add(1,Ordering::Relaxed);did_work=true;continue}
+                        pressure_overflow=true;
+                        if tcp.pressure_source(&bytes[..n],&pressure_keys,keep,credit_limited){c.rejected.fetch_add(1,Ordering::Relaxed);did_work=true;continue}
                         break
                     }
                     tcp.note_elastic_source(&bytes[..n]);
                     lengths[count]=n;count+=1;
                 },
                 Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>{
+                    pressure_overflow=false; // drained capture queue
                     if room{if let Some(p)=tcp.pop_tunnel(){
                         lengths[count]=p.len();generated[count]=Some(p);count+=1;continue
                     }}
@@ -778,6 +782,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 },
             }
         }
+        tcp.finish_pressure_turn(pressure_overflow,credit_limited);
         if count>0{
             let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..lengths[i]]);
             let order:[usize;BATCH]=if count==BATCH{

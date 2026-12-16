@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Real Wintun/L4 mixed load, fixture only. TCP stays active during UDP ramp."""
+import concurrent.futures, json, os, pathlib, socket, struct, subprocess, sys, time
+from m0_winxdp_pressure_tcp import exchange
+import m0_udp_up_capacity as udp_fixture
+from m0_udp_up_capacity import receive_bound
+
+SCENARIOS={
+    "ramp":(60,0,1200,[("tcp-only",0,10,0,1),("mixed-paced",10,20,40,1),("mixed-burst",20,30,40,32),("mixed-pressure",30,50,400,32),("recovery",50,60,0,1)]),
+    "daily50":(30,50,128,[("daily50-paced",0,15,1,1),("daily50-burst",15,30,1,32)]),
+    "daily100":(30,100,512,[("daily100-paced",0,15,5,1),("daily100-burst",15,30,5,32)]),
+    "game-small":(30,0,128,[("small-paced",0,15,1,1),("small-burst",15,30,1,32)]),
+}
+def setup(scenario):
+    global SECONDS,TCP_RATE,SIZE,PHASES,RATE,PADDING,STRIDE
+    SECONDS,TCP_RATE,SIZE,PHASES=SCENARIOS[scenario]
+    RATE=max(p[3] for p in PHASES)*1_000_000
+    PADDING=b"U"*(SIZE-8)
+    STRIDE=64 if SIZE<=512 else 1024
+    udp_fixture.SIZE=SIZE
+    udp_fixture.PADDING=PADDING
+
+def udp_send(sock,start):
+    seq=0
+    bins=[0]*SECONDS
+    cpu=time.process_time()
+    for _,lo,hi,mbps,burst in PHASES:
+        if not mbps:
+            time.sleep(max(0,start+hi-time.monotonic()))
+            continue
+        rate=mbps*1_000_000
+        initial=seq
+        limit=initial+rate*(hi-lo)//(8*SIZE)
+        while seq<limit and time.monotonic()<start+hi:
+            deadline=start+lo+(seq-initial)*8*SIZE/rate
+            delay=deadline-time.monotonic()
+            if delay>0:
+                time.sleep(min(delay,.002))
+                continue
+            for _ in range(min(burst,limit-seq)):
+                if time.monotonic()>=start+hi:break
+                second=int(time.monotonic()-start)
+                packet=struct.pack("!Q",seq)+(struct.pack("!Q",time.monotonic_ns())+PADDING[8:] if seq%STRIDE==0 else PADDING)
+                assert sock.send(packet)==SIZE
+                bins[second]+=1;seq+=1
+    return {"sent":seq,"tx_bins":bins,"app_cpu_s":time.process_time()-cpu}
+
+def child(role,direction,local,remote,gate,token,scenario):
+    setup(scenario)
+    windows=role=="windows"
+    sending=(direction=="up")==windows
+    listener=None
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as u:
+        u.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
+        u.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
+        u.bind((local,45901))
+        u.settimeout(25)
+        if windows:
+            t=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+            t.settimeout(30);t.bind((local,0));t.connect((remote,45902))
+            u.connect((remote,45901))
+            # Estimate relative monotonic clock offset from a clean nonce
+            # exchange, not wall clock equality between Windows and WSL.
+            marker=token.encode()
+            t1=time.monotonic_ns();u.send(marker+struct.pack("!Q",t1))
+            reply=u.recv(128);t4=time.monotonic_ns()
+            assert reply[:-16]==marker
+            t2,t3=struct.unpack("!QQ",reply[-16:])
+            offset=((t2-t1)+(t3-t4))//2
+            uncertainty=max(0,(t4-t1)-(t3-t2))//2
+            u.send(struct.pack("!qQ",offset,uncertainty));assert u.recv(128)==marker
+        else:
+            listener=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+            listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+            listener.bind((local,45902));listener.listen(1);listener.settimeout(30)
+            print("H2947_SERVER_LISTEN",flush=True)
+            t,_=listener.accept();listener.close()
+            data,peer=u.recvfrom(128);t2=time.monotonic_ns()
+            marker=token.encode();assert data[:-8]==marker
+            u.connect(peer)
+            t3=time.monotonic_ns();u.send(marker+struct.pack("!QQ",t2,t3))
+            offset,uncertainty=struct.unpack("!qQ",u.recv(16));u.send(marker)
+        with t:
+            t.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16*1024*1024)
+            t.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,64*1024*1024)
+            print("H2947_LOAD_READY",flush=True)
+            until=time.monotonic()+40
+            while not pathlib.Path(gate).exists():
+                assert time.monotonic()<until,"gate timeout"
+                time.sleep(.01)
+            start=time.monotonic()+.25;epoch=time.time()+.25
+            time.sleep(max(0,start-time.monotonic()))
+            u.settimeout(2 if sending else .5)
+            os.environ["WBD_W3_WEAK_MATRIX"]="1"
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                fut=pool.submit(udp_send,u,start) if sending else pool.submit(receive_bound,u,local,count_limit=RATE*SECONDS//(8*SIZE),routed_window=(start,SECONDS,RATE,12),sample_stride=STRIDE,clock_offset_ns=(-offset if windows else offset))
+                tcp=exchange(t,SECONDS,TCP_RATE,sending,not sending,windows,app_pacing=TCP_RATE>0,on_window_start=lambda _:None)
+                udp=fut.result(timeout=30)
+            print(json.dumps({"role":role,"direction":direction,"scenario":scenario,"start_epoch":epoch,"tcp":tcp,"udp":udp,"clock_offset_server_minus_windows_ns":offset,"clock_uncertainty_ns":uncertainty}),flush=True)
+
+def last_json(path):
+    for line in reversed(path.read_text(errors="replace").splitlines()):
+        if line.startswith("{"):return json.loads(line)
+    raise AssertionError("missing measurement "+str(path))
+
+def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
+    script=root/"tools"/"m0_h2953_wl_mixed.py"
+    rows=[]
+    mode=os.environ.get("WBD_WL_PUBLIC_MODE","")
+    scenarios=["ramp"]+(["daily50","daily100","game-small"] if mode in ("normal","fixed","game4-fec") else [])
+    for scenario,direction in ((a,b) for a in scenarios for b in ("up","down")):
+        setup(scenario)
+        tag=direction if scenario=="ramp" else scenario+"-"+direction
+        gate=out/("h2953-"+tag+".gate")
+        gate.unlink(missing_ok=True)
+        token="H2953-"+tag+"-"+str(time.time_ns())
+        lp=out/("h2953-"+tag+"-linux-app.log");wp=out/("h2953-"+tag+"-windows-app.log")
+        with lp.open("w") as lf,wp.open("w") as wf:
+            processes=[]
+            try:
+                linux=subprocess.Popen(server_cmd("python3","-u",unix(script),"linux",direction,linux_app4,"10.66.0.2",unix(gate),token,scenario),stdout=lf,stderr=subprocess.STDOUT)
+                processes.append(linux);ready(lp,"H2947_SERVER_LISTEN",linux,30)
+                win=subprocess.Popen([sys.executable,"-u",str(script),"windows",direction,"10.66.0.2",linux_app4,str(gate),token,scenario],stdout=wf,stderr=subprocess.STDOUT)
+                processes.append(win)
+                ready(lp,"H2947_LOAD_READY",linux,35);ready(wp,"H2947_LOAD_READY",win,35)
+                gate.write_text(token)
+                assert win.wait(timeout=190)==0 and linux.wait(timeout=30)==0
+                assert w.poll() is None and s.poll() is None
+            finally:
+                for p in processes:
+                    if p.poll() is None:p.kill();p.wait()
+                gate.unlink(missing_ok=True)
+        a,b=last_json(wp),last_json(lp)
+        tx,rx=(a,b) if direction=="up" else (b,a)
+        t,u=tx["tcp"],rx["tcp"]
+        attempt={"direction":direction,"windows":a,"linux":b,"status":"UNQUALIFIED"}
+        (out/("h2953-"+tag+"-attempt.json")).write_text(json.dumps(attempt,indent=2))
+        assert t["sent"]==u["received"] and t["tx_sha256"]==u["rx_sha256"], ("TCP byte/hash mismatch",direction,t["sent"],u["received"])
+        assert t["rx_end"]==u["rx_end"]=="eof" and not t["errors"] and not u["errors"], ("TCP EOF",direction,t["rx_end"],u["rx_end"],t["errors"],u["errors"])
+        assert abs(a["start_epoch"]-b["start_epoch"])<2
+        offered,received=tx["udp"],rx["udp"]
+        assert received["received"]<=offered["sent"] and not received["bad"] and not received["outside"]
+        assert len(u["rx_bytes_per_second"])==len(received["rx_unique_by_local_s"])==SECONDS
+        phases=[]
+        assert received["latency_sample_count"]>0
+        assert a["clock_offset_server_minus_windows_ns"]==b["clock_offset_server_minus_windows_ns"]
+        missing=offered["sent"]-received["received"]
+        max_missing=max(received["first_seq"],received["max_internal_missing_run"],offered["sent"]-1-received["max_seq"])
+        for name,lo,hi,target,burst in PHASES:
+            span=hi-lo
+            tcp=sum(u["rx_bytes_per_second"][lo:hi])*8/span/1e6
+            udp=sum(received["rx_unique_by_local_s"][lo:hi])*SIZE*8/span/1e6
+            offer=sum(offered["tx_bins"][lo:hi])*SIZE*8/span/1e6
+            samples=sorted(v for group in received["sample_oneway_by_local_s"][lo:hi] for v in group)
+            p99=samples[(99*len(samples)+99)//100-1] if samples else None
+            phases.append({"burst":burst,"sample_oneway_p99_estimate_ms":p99,"latency_samples":len(samples),"phase":name,"tcp_mbps":tcp,"udp_mbps":udp,"total_mbps":tcp+udp,"udp_offered_mbps":offer,"udp_target_mbps":target,"tcp_zero_seconds":sum(v==0 for v in u["rx_bytes_per_second"][lo:hi]),"offer_qualified":not target or offer>=.95*target})
+        rows.append({"scenario":scenario,"direction":direction,"udp_size":SIZE,"tcp_offer_mbps":TCP_RATE,"phases":phases,"windows":a,"linux":b,"missing":missing,"max_missing_run":max_missing,"status":"MEASURED" if all(p["offer_qualified"] for p in phases) else "MEASURED_GENERATOR_LIMITED"})
+        (out/"h2953-mixed-result.json").write_text(json.dumps(rows,indent=2))
+    return {"ramp":[r for r in rows if r["scenario"]=="ramp"],"practical":[r for r in rows if r["scenario"]!="ramp"]}
+
+if __name__=="__main__":
+    child(*sys.argv[1:])

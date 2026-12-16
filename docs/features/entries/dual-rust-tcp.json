@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2949 selected scoped work-credit runtime after H2951 40 exact periods: fewer UDP evictions and lower CPU/GiB but no material aggregate goodput gain and TCP lower. Restore H2949 exact runtime; no main integration or physical claim.",
+  "summary": "H2953 adopts exact H2940 aggressive recovery by explicit user decision while retaining H2949 fairness, fixes Windows transient batch shedding using consecutive actual constrained overflow turns; combined source qualification pending.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,8 +20,8 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "middle-recovery": "Integrated Middle BBR1 parity default, restored exact H2931 source; no runtime selector. Actual historical early/pressure nominal 256-MSS u16 saturation preserved as measured baseline (region selector genuine256). H2940 aggressive 8/64, RTT/8 and RTT/16, 15/31 candidate tested but not selected; frozen H2940 available. Original 10% extra budget, 8 waves, normal RTO fallback.",
-    "work-credit": "Selected experimental H2949 common 24-unit contention-only work credit, shared bounded admission and class FIFO; all seven mode families scoped qualified. H2951 elastic refill not selected, retained in history. No fixed rate cap."
+    "middle-recovery": "Integrated Middle BBR1 parity default, exact H2940 six-parameter policy (user-selected): 8/64 MSS, initial RTT/8 or RTT/16 and pressure repeat RTT/16, 15/31 neighbors, u32 threshold multiplication, ordinary base-RTO/2 repeat, 10% extra generated budget and 8 waves unchanged. No mode selector. Combined H2953 qualification pending.",
+    "work-credit": "H2949 common 24-unit work-conserving admission retained, H2951 not selected. H2953 Windows single-owner repeated bulk shedding only after 3 actual constrained overflow turns, current constrained too; existing one-slot defer. Qualification pending."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -123,7 +123,8 @@
     "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2951-ELASTIC-REFILL.md",
     "docs/evidence/M0/20261216-H2951-ELASTIC-REFILL-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2952-WORK-CREDIT-SELECTION.md"
+    "docs/devlog/M0/20261216-M0-H2952-WORK-CREDIT-SELECTION.md",
+    "docs/devlog/M0/20261216-M0-H2953-AGGRESSIVE-AND-UDP-PRESSURE.md"
   ],
   "verification": [
     {

@@ -3662,8 +3662,14 @@ print(json.dumps(result),flush=True)
      print(netem("cleanup"),flush=True)
  game_due_first_fault()
  if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
-  from m0_h2947_wl_mixed import run_mode
-  report["work_credit_mixed"]=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+  if os.environ.get("WBD_H2953_REAL_MIXED")=="1":
+   from m0_h2953_wl_mixed import run_mode
+   measured=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+   report["work_credit_mixed"]=measured["ramp"]
+   report["work_credit_practical"]=measured["practical"]
+  else:
+   from m0_h2947_wl_mixed import run_mode
+   report["work_credit_mixed"]=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
  if game_tcp_owned_routes:
   from m0_winxdp_game_download import restore_routes
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()

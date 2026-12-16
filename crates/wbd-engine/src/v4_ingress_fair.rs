@@ -315,3 +315,33 @@ mod work_tests{
         assert_eq!(count[1],0);assert!((count[0] as i32-count[2] as i32).abs()<=8);
     }
 }
+
+
+// Windows carrier admission: a full batch is not overload. Only repeated
+// actual overflow while native credit is constrained qualifies shedding.
+#[cfg(any(target_os="windows",test))]
+#[derive(Default)]
+pub(crate) struct PressureRounds{streak:u8}
+#[cfg(any(target_os="windows",test))]
+impl PressureRounds{
+    pub(crate) fn shedding(&self,credit_limited:bool)->bool{
+        credit_limited&&self.streak>=3
+    }
+    pub(crate) fn finish(&mut self,overflow:bool,credit_limited:bool){
+        self.streak=if overflow&&credit_limited{self.streak.saturating_add(1)}else{0};
+    }
+}
+#[cfg(test)]
+#[test]
+fn pressure_requires_three_completed_constrained_overflow_turns(){
+    let mut p=PressureRounds::default();
+    for _ in 0..32{
+        assert!(!p.shedding(false));p.finish(true,false);
+    }
+    for _ in 0..3{
+        assert!(!p.shedding(true));p.finish(true,true);
+    }
+    assert!(p.shedding(true));assert!(!p.shedding(false));
+    p.finish(false,true);assert!(!p.shedding(true));
+    p.finish(true,true);p.finish(true,false);assert!(!p.shedding(true));
+}

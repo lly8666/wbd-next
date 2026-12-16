@@ -5669,7 +5669,7 @@ impl Conn {
         if !self.cfg.middle_recovery || self.recovery_probe.is_some()
             || self.ca==LossState::Open || self.frto!=Frto::Off
             || !self.state.is_synchronized() || !self.score.recovery_head_evidence()
-            || self.score.sacked_bytes()<self.mss.saturating_mul(32) as u32 {return}
+            || self.score.sacked_bytes()<u32::from(self.mss)*8 {return}
         let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return};
         if self.recovery_early_head==Some(seq) || self.snd_wnd<len || !self.recovery_budget_allows(len) {return}
         let delay=self.recovery_head_delay();
@@ -5687,7 +5687,7 @@ impl Conn {
     // the existing native owner attempt and base interval.
     fn recovery_head_delay(&self)->Duration {
         let rtt=self.rto.srtt();
-        let divisor=if self.score.sacked_bytes()>=self.mss.saturating_mul(256) as u32 {4}else{2};
+        let divisor=if self.score.sacked_bytes()>=u32::from(self.mss)*64 {16}else{8};
         (rtt/divisor).max(CLOCK_TICK)
     }
 
@@ -5698,11 +5698,11 @@ impl Conn {
     fn recovery_window_pressure(&self)->bool {
         self.cfg.middle_recovery && self.ca==LossState::Recovery
             && self.frto==Frto::Off && self.snd_wnd!=0
-            && self.score.sacked_bytes()>=self.mss.saturating_mul(256) as u32
+            && self.score.sacked_bytes()>=u32::from(self.mss)*64
             && u64::from(self.score.sacked_bytes())*4>=u64::from(self.snd_wnd)*3
     }
     fn recovery_wave_interval(&self)->Duration {
-        if self.recovery_window_pressure(){(self.rto.srtt()/4).max(CLOCK_TICK)}
+        if self.recovery_window_pressure(){(self.rto.srtt()/16).max(CLOCK_TICK)}
         else{((self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO))/2).max(CLOCK_TICK)}
     }
     // Newly delivered SACK data can cross the pressure threshold after
@@ -5778,15 +5778,15 @@ impl Conn {
     fn recovery_region_wave(&mut self, head_len:u32) {
         let age=self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO);
         let room=self.send_mss() as u32;
-        let wide=self.score.sacked_bytes()>=room.saturating_mul(256);
-        let (span,limit)=if wide{(128,15)}else{(32,7)};
+        let wide=self.score.sacked_bytes()>=room.saturating_mul(64);
+        let (span,limit)=if wide{(128,31)}else{(32,15)};
         let sparse=self.ca==LossState::Loss && self.retries>0 && self.score.sacked_bytes()>0;
         // True RTO may leave a single head in flight and hundreds of KB
         // of proven LOST beyond a long SACK run. Use the existing loss
         // index to fill this wave, rather than repeatedly hitting only
         // the head. Pre-RTO regional behaviour is unchanged.
         let neighbours=if sparse {
-            self.score.recovery_sparse_lost(room,self.snd_wnd,self.native_credit.min(15))
+            self.score.recovery_sparse_lost(room,self.snd_wnd,self.native_credit.min(limit))
         } else {
             self.score.recovery_neighbours(room,self.snd_wnd,self.now,age,self.native_credit.min(limit),span)
         };
@@ -6983,11 +6983,12 @@ mod tests {
         c.score=Scoreboard::new(una,now);
         for i in 0..40 {c.score.on_send(una.wrapping_add(i*mss),mss,false,now,0);}
         c.score.begin_ack();
-        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(40*mss)}],now,None);
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(8*mss)}],now,None);
         c.rto_deadline=Some(now+Duration::from_secs(10));
-        c.arm_early_region();
-        assert!(c.recovery_probe.is_none(),"SACK alone is not loss evidence");
         assert!(c.score.mark_head_lost());
+        c.arm_early_region();
+        assert!(c.recovery_probe.is_none(),"seven MSS of delivered tail is below threshold");
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(9*mss)}],now,None);
         c.arm_early_region();
         let first=c.recovery_probe.unwrap();
         assert_eq!(first.seq,una);
@@ -7010,12 +7011,22 @@ mod tests {
         c.score=Scoreboard::new(una,now);
         for i in 0..300 {c.score.on_send(una.wrapping_add(i*mss),mss,false,now,0);}
         c.score.begin_ack();
-        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(40*mss)}],now,None);
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(64*mss)}],now,None);
         let rtt=c.rto.srtt();
         c.cfg.middle_recovery=true;
-        assert_eq!(c.recovery_head_delay(),(rtt/2).max(CLOCK_TICK));
-        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(300*mss)}],now,None);
-        assert_eq!(c.recovery_head_delay(),(rtt/4).max(CLOCK_TICK));
+        assert_eq!(c.recovery_head_delay(),(rtt/8).max(CLOCK_TICK));
+        c.ca=LossState::Recovery;
+        c.snd_wnd=80*mss;
+        assert_eq!(c.score.sacked_bytes(),63*mss);
+        assert!(!c.recovery_window_pressure(),"63 MSS below wide threshold despite window occupancy");
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(65*mss)}],now,None);
+        assert_eq!(c.recovery_head_delay(),(rtt/16).max(CLOCK_TICK));
+        assert_eq!(c.score.sacked_bytes(),64*mss);
+        assert!(c.recovery_window_pressure(),"64 MSS and 80% window occupancy");
+        c.rto_deadline=Some(now+Duration::from_secs(10));
+        c.recovery_first_bytes=100*u64::from(mss);
+        c.arm_early_region();
+        assert!(c.recovery_probe.is_none(),"SACK alone is not loss evidence");
     }
 
     #[test]
@@ -7036,7 +7047,7 @@ mod tests {
         assert_eq!(c.recovery_last_attempt,Some((una,now)));
         assert_eq!(c.recovery_probe.unwrap().due,Some(now+normal));
         c.snd_wnd=320*mss;assert!(c.recovery_window_pressure());
-        let fast=(c.rto.srtt()/4).max(CLOCK_TICK);assert_eq!(c.recovery_wave_interval(),fast);
+        let fast=(c.rto.srtt()/16).max(CLOCK_TICK);assert_eq!(c.recovery_wave_interval(),fast);
         c.tighten_pressure_probe();assert_eq!(c.recovery_probe.unwrap().due,Some(now+fast));
         assert_eq!(c.recovery_probe.unwrap().remaining,4);assert_eq!(c.rto_deadline,fallback);
         c.tighten_pressure_probe();assert_eq!(c.recovery_pressure_counts[0],1);
