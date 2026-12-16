@@ -1,0 +1,1220 @@
+{
+  "run_id": 49821930857,
+  "source": "0a731ab6cb4a63c1823cb2a820482b3797170134",
+  "result": "FUNCTIONAL_16_PASS_PERFORMANCE_CANDIDATE_NOT_SELECTED",
+  "scope": "Actual job log receipts; original artifact metadata verified, ZIP contents not independently extracted. Same-runner single pairs counterbalanced, independent netem draws. Windows/WSL hosted, no physical NIC or Linux native dual ISA claim. No instrumented decoder or pressure/cache causal attribution. Latency estimates not independently calibrated.",
+  "aggregate": {
+    "A": {
+      "steady_mean": 121.18406191111112,
+      "full_mean": 111.49401523333334,
+      "cpu_mean": 198.7816806893294,
+      "cpu_weighted": 129.23600136793422,
+      "udp_sent": 249968,
+      "udp_missing": 2125,
+      "zero_seconds": 1,
+      "max_gap": 1.2313937520000025,
+      "mean_gap": 0.9165264560000015,
+      "largest_udp_gap": 40,
+      "qdisc_drop_rate_min": 0.1990960544855032,
+      "qdisc_drop_rate_max": 0.20220257532571018,
+      "up": 152.1025514222222,
+      "down": 90.2655724
+    },
+    "B": {
+      "steady_mean": 107.59607266666666,
+      "full_mean": 96.91395205,
+      "cpu_mean": 201.5981917016942,
+      "cpu_weighted": 139.95145074247785,
+      "udp_sent": 249970,
+      "udp_missing": 2112,
+      "zero_seconds": 0,
+      "max_gap": 1.1005167470000004,
+      "mean_gap": 0.8853930256250013,
+      "largest_udp_gap": 26,
+      "qdisc_drop_rate_min": 0.19822459494692407,
+      "qdisc_drop_rate_max": 0.20097810350357231,
+      "up": 129.94059217777777,
+      "down": 85.25155315555554
+    }
+  },
+  "per_case": [
+    {
+      "mode": "game2-fec",
+      "direction": "down",
+      "steady_pct": -14.021653745213115,
+      "full_pct": -11.618924116241736,
+      "cpu_pct": 6.036846636837012,
+      "missing": [
+        315,
+        203
+      ],
+      "gap": [
+        0.75,
+        0.9059999999999491
+      ],
+      "max_udp_missing_run": [
+        20,
+        12
+      ]
+    },
+    {
+      "mode": "auto",
+      "direction": "up",
+      "steady_pct": -14.357733208515345,
+      "full_pct": -20.049689093249125,
+      "cpu_pct": 11.279544516991935,
+      "missing": [
+        493,
+        609
+      ],
+      "gap": [
+        0.9842792270000018,
+        0.9027823779999977
+      ],
+      "max_udp_missing_run": [
+        18,
+        18
+      ]
+    },
+    {
+      "mode": "fixed",
+      "direction": "down",
+      "steady_pct": 2.5724398008717397,
+      "full_pct": 1.6394969963723138,
+      "cpu_pct": -0.4007684362778319,
+      "missing": [
+        279,
+        311
+      ],
+      "gap": [
+        0.9840000000000373,
+        0.8280000000000314
+      ],
+      "max_udp_missing_run": [
+        4,
+        2
+      ]
+    },
+    {
+      "mode": "game4-fec",
+      "direction": "up",
+      "steady_pct": -2.964400430785097,
+      "full_pct": 0.2234405352108393,
+      "cpu_pct": -1.001368631974875,
+      "missing": [
+        11,
+        14
+      ],
+      "gap": [
+        0.8470626699999855,
+        0.8481518960000187
+      ],
+      "max_udp_missing_run": [
+        8,
+        8
+      ]
+    },
+    {
+      "mode": "fixed",
+      "direction": "up",
+      "steady_pct": -17.83904289062439,
+      "full_pct": -19.147044712695326,
+      "cpu_pct": 9.908325373361059,
+      "missing": [
+        482,
+        544
+      ],
+      "gap": [
+        1.2313937520000025,
+        1.0126931839999997
+      ],
+      "max_udp_missing_run": [
+        16,
+        16
+      ]
+    },
+    {
+      "mode": "game4-fec",
+      "direction": "down",
+      "steady_pct": 5.5386076688891395,
+      "full_pct": 4.084789957755608,
+      "cpu_pct": -2.9251687820508354,
+      "missing": [
+        123,
+        116
+      ],
+      "gap": [
+        0.7189999999999941,
+        0.625
+      ],
+      "max_udp_missing_run": [
+        40,
+        26
+      ]
+    },
+    {
+      "mode": "auto",
+      "direction": "down",
+      "steady_pct": -11.593567396771975,
+      "full_pct": -14.698394704819705,
+      "cpu_pct": 9.440455696611384,
+      "missing": [
+        368,
+        268
+      ],
+      "gap": [
+        0.8119999999999834,
+        0.8600000000000136
+      ],
+      "max_udp_missing_run": [
+        5,
+        6
+      ]
+    },
+    {
+      "mode": "game2-fec",
+      "direction": "up",
+      "steady_pct": -11.958223631801257,
+      "full_pct": -9.264251825895576,
+      "cpu_pct": -0.1763333490683694,
+      "missing": [
+        54,
+        47
+      ],
+      "gap": [
+        1.0044759990000074,
+        1.1005167470000004
+      ],
+      "max_udp_missing_run": [
+        9,
+        10
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "job_id": 153506365810,
+      "mode": "game2-fec",
+      "direction": "down",
+      "order": [
+        "B",
+        "A"
+      ],
+      "artifact": 17013085266,
+      "arms": {
+        "B": {
+          "linux": "629804ab494bbc2646db180b147f5393c3e89545",
+          "windows": "629804ab494bbc2646db180b147f5393c3e89545",
+          "mode": "game2-fec",
+          "direction": "down",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "down",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 236.090397,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 44.111270133333335,
+                "udp_mbps": 4.95008,
+                "total_mbps": 49.061350133333335,
+                "udp_offered_mbps": 5,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 203,
+            "max_missing_run": 12,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 69.13,
+            "windows_cpu_s": 24.578125,
+            "endpoint_cpu_s_per_gib": 267.8268215887986,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 338427904,
+            "tcp_received": 338427904,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 44.136165688888894,
+            "tcp_max_no_rx_s": 0.9059999999999491,
+            "tcp_receive_eof_s": 60.90599999999995,
+            "tcp_after_window_bytes": 7593378,
+            "udp_sent": 31250,
+            "udp_received": 31047,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 94907638,
+                "packets": 505275,
+                "drops": 125767
+              },
+              "eth0": {
+                "bytes": 1527413131,
+                "packets": 1051233,
+                "drops": 263774
+              }
+            }
+          },
+          "functional_pass": true
+        },
+        "A": {
+          "linux": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "windows": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "mode": "game2-fec",
+          "direction": "down",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "down",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 200.109978,
+                "latency_samples": 30,
+                "phase": "download",
+                "tcp_mbps": 49.91031133333333,
+                "udp_mbps": 4.93264,
+                "total_mbps": 54.84295133333333,
+                "udp_offered_mbps": 5,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 315,
+            "max_missing_run": 20,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 70.22,
+            "windows_cpu_s": 28.25,
+            "endpoint_cpu_s_per_gib": 252.57901388379847,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 381485056,
+            "tcp_received": 381485056,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 51.334048177777774,
+            "tcp_max_no_rx_s": 0.75,
+            "tcp_receive_eof_s": 61.10900000000004,
+            "tcp_after_window_bytes": 7157721,
+            "udp_sent": 31250,
+            "udp_received": 30935,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 105367051,
+                "packets": 560278,
+                "drops": 139732
+              },
+              "eth0": {
+                "bytes": 1706120008,
+                "packets": 1172348,
+                "drops": 292895
+              }
+            }
+          },
+          "functional_pass": true
+        }
+      }
+    },
+    {
+      "job_id": 153506365902,
+      "mode": "auto",
+      "direction": "up",
+      "order": [
+        "B",
+        "A"
+      ],
+      "artifact": 17011881820,
+      "arms": {
+        "B": {
+          "linux": "629804ab494bbc2646db180b147f5393c3e89545",
+          "windows": "629804ab494bbc2646db180b147f5393c3e89545",
+          "mode": "auto",
+          "direction": "up",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "up",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 366.627173,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 194.87310413333333,
+                "udp_mbps": 4.88336,
+                "total_mbps": 199.75646413333334,
+                "udp_offered_mbps": 4.99872,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 609,
+            "max_missing_run": 18,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 63.13,
+            "windows_cpu_s": 36.71875,
+            "endpoint_cpu_s_per_gib": 69.4425833848767,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 1507131392,
+            "tcp_received": 1507131392,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 227.50400604444445,
+            "tcp_max_no_rx_s": 0.9027823779999977,
+            "tcp_receive_eof_s": 60.86979280499999,
+            "tcp_after_window_bytes": 45583111,
+            "udp_sent": 31242,
+            "udp_received": 30633,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 3174814424,
+                "packets": 2163971,
+                "drops": 539528
+              },
+              "eth0": {
+                "bytes": 107907766,
+                "packets": 625438,
+                "drops": 157129
+              }
+            }
+          },
+          "functional_pass": true
+        },
+        "A": {
+          "linux": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "windows": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "mode": "auto",
+          "direction": "up",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "up",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 339.282666,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 243.74277213333332,
+                "udp_mbps": 4.89952,
+                "total_mbps": 248.6422921333333,
+                "udp_offered_mbps": 4.99872,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 493,
+            "max_missing_run": 18,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 68.45,
+            "windows_cpu_s": 42.390625,
+            "endpoint_cpu_s_per_gib": 62.40372719558813,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 1870266368,
+            "tcp_received": 1870266368,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 265.64454044444443,
+            "tcp_max_no_rx_s": 0.9842792270000018,
+            "tcp_receive_eof_s": 62.362469445000016,
+            "tcp_after_window_bytes": 42195577,
+            "udp_sent": 31242,
+            "udp_received": 30749,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 3500171251,
+                "packets": 2385098,
+                "drops": 594987
+              },
+              "eth0": {
+                "bytes": 132657243,
+                "packets": 768273,
+                "drops": 191244
+              }
+            }
+          },
+          "functional_pass": true
+        }
+      }
+    },
+    {
+      "job_id": 153506366003,
+      "mode": "fixed",
+      "direction": "down",
+      "order": [
+        "B",
+        "A"
+      ],
+      "artifact": 17010619844,
+      "arms": {
+        "B": {
+          "linux": "629804ab494bbc2646db180b147f5393c3e89545",
+          "windows": "629804ab494bbc2646db180b147f5393c3e89545",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "down",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 218.046517,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 115.430534,
+                "udp_mbps": 4.9336,
+                "total_mbps": 120.36413399999999,
+                "udp_offered_mbps": 5,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 311,
+            "max_missing_run": 2,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 62.46,
+            "windows_cpu_s": 26.4375,
+            "endpoint_cpu_s_per_gib": 103.41123965193853,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 885915648,
+            "tcp_received": 885915648,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 120.7171056,
+            "tcp_max_no_rx_s": 0.8280000000000314,
+            "tcp_receive_eof_s": 61.73399999999998,
+            "tcp_after_window_bytes": 20186643,
+            "udp_sent": 31250,
+            "udp_received": 30939,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 62630788,
+                "packets": 364172,
+                "drops": 91437
+              },
+              "eth0": {
+                "bytes": 1836684373,
+                "packets": 1255054,
+                "drops": 315438
+              }
+            }
+          },
+          "functional_pass": true
+        },
+        "A": {
+          "linux": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "windows": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "mode": "fixed",
+          "direction": "down",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "down",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 218.569285,
+                "latency_samples": 30,
+                "phase": "download",
+                "tcp_mbps": 113.56858053333333,
+                "udp_mbps": 4.9392,
+                "total_mbps": 118.50778053333333,
+                "udp_offered_mbps": 5,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 279,
+            "max_missing_run": 4,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 60.85,
+            "windows_cpu_s": 27.078125,
+            "endpoint_cpu_s_per_gib": 103.82734688648425,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 872153088,
+            "tcp_received": 872153088,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 117.6896112,
+            "tcp_max_no_rx_s": 0.9840000000000373,
+            "tcp_receive_eof_s": 62.14100000000002,
+            "tcp_after_window_bytes": 20388734,
+            "udp_sent": 31250,
+            "udp_received": 30971,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 61462169,
+                "packets": 357430,
+                "drops": 90591
+              },
+              "eth0": {
+                "bytes": 1807409976,
+                "packets": 1235161,
+                "drops": 309796
+              }
+            }
+          },
+          "functional_pass": true
+        }
+      }
+    },
+    {
+      "job_id": 153506366071,
+      "mode": "game4-fec",
+      "direction": "up",
+      "order": [
+        "B",
+        "A"
+      ],
+      "artifact": 17012181762,
+      "arms": {
+        "B": {
+          "linux": "629804ab494bbc2646db180b147f5393c3e89545",
+          "windows": "629804ab494bbc2646db180b147f5393c3e89545",
+          "mode": "game4-fec",
+          "direction": "up",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "up",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 226.418952,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 38.330739200000004,
+                "udp_mbps": 4.98112,
+                "total_mbps": 43.3118592,
+                "udp_offered_mbps": 4.99888,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 14,
+            "max_missing_run": 8,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 106.36,
+            "windows_cpu_s": 38.75,
+            "endpoint_cpu_s_per_gib": 447.5833536158006,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 310640640,
+            "tcp_received": 310640640,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 40.31790968888889,
+            "tcp_max_no_rx_s": 0.8481518960000187,
+            "tcp_receive_eof_s": 64.53824437399999,
+            "tcp_after_window_bytes": 23160096,
+            "udp_sent": 31243,
+            "udp_received": 31229,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 3258105231,
+                "packets": 2243554,
+                "drops": 559279
+              },
+              "eth0": {
+                "bytes": 108099171,
+                "packets": 578175,
+                "drops": 145045
+              }
+            }
+          },
+          "functional_pass": true
+        },
+        "A": {
+          "linux": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "windows": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "mode": "game4-fec",
+          "direction": "up",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "up",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 257.447745,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 38.24528373333334,
+                "udp_mbps": 4.98192,
+                "total_mbps": 43.22720373333334,
+                "udp_offered_mbps": 4.99872,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 11,
+            "max_missing_run": 8,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 110.7,
+            "windows_cpu_s": 39.328125,
+            "endpoint_cpu_s_per_gib": 452.1106478249379,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 318832640,
+            "tcp_received": 318832640,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 41.5496064,
+            "tcp_max_no_rx_s": 0.8470626699999855,
+            "tcp_receive_eof_s": 63.61172888799999,
+            "tcp_after_window_bytes": 31993012,
+            "udp_sent": 31242,
+            "udp_received": 31231,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 3340463661,
+                "packets": 2298991,
+                "drops": 573750
+              },
+              "eth0": {
+                "bytes": 109607698,
+                "packets": 585523,
+                "drops": 147253
+              }
+            }
+          },
+          "functional_pass": true
+        }
+      }
+    },
+    {
+      "job_id": 153506366123,
+      "mode": "fixed",
+      "direction": "up",
+      "order": [
+        "A",
+        "B"
+      ],
+      "artifact": 17012571036,
+      "arms": {
+        "A": {
+          "linux": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "windows": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "up",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 402.637403,
+                "latency_samples": 30,
+                "phase": "download",
+                "tcp_mbps": 198.70255786666667,
+                "udp_mbps": 4.89872,
+                "total_mbps": 203.60127786666666,
+                "udp_offered_mbps": 4.99872,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 1,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 482,
+            "max_missing_run": 16,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 70.65,
+            "windows_cpu_s": 44.90625,
+            "endpoint_cpu_s_per_gib": 78.29840371125724,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 1547763712,
+            "tcp_received": 1547763712,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 225.40253919999998,
+            "tcp_max_no_rx_s": 1.2313937520000025,
+            "tcp_receive_eof_s": 62.770835973000004,
+            "tcp_after_window_bytes": 57494528,
+            "udp_sent": 31242,
+            "udp_received": 30760,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 3231328469,
+                "packets": 2202087,
+                "drops": 547415
+              },
+              "eth0": {
+                "bytes": 112427759,
+                "packets": 651434,
+                "drops": 163749
+              }
+            }
+          },
+          "functional_pass": true
+        },
+        "B": {
+          "linux": "629804ab494bbc2646db180b147f5393c3e89545",
+          "windows": "629804ab494bbc2646db180b147f5393c3e89545",
+          "mode": "fixed",
+          "direction": "up",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "up",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 351.107711,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 160.6568902666667,
+                "udp_mbps": 4.8872,
+                "total_mbps": 165.5440902666667,
+                "udp_offered_mbps": 4.99872,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 544,
+            "max_missing_run": 16,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 63.78,
+            "windows_cpu_s": 38.28125,
+            "endpoint_cpu_s_per_gib": 86.05646431311641,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 1236598784,
+            "tcp_received": 1236598784,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 185.19288355555554,
+            "tcp_max_no_rx_s": 1.0126931839999997,
+            "tcp_receive_eof_s": 63.596660149,
+            "tcp_after_window_bytes": 31672107,
+            "udp_sent": 31242,
+            "udp_received": 30698,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 2607054712,
+                "packets": 1778184,
+                "drops": 446321
+              },
+              "eth0": {
+                "bytes": 97240310,
+                "packets": 563850,
+                "drops": 141134
+              }
+            }
+          },
+          "functional_pass": true
+        }
+      }
+    },
+    {
+      "job_id": 153506366254,
+      "mode": "game4-fec",
+      "direction": "down",
+      "order": [
+        "A",
+        "B"
+      ],
+      "artifact": 17009989751,
+      "arms": {
+        "A": {
+          "linux": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "windows": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "mode": "game4-fec",
+          "direction": "down",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "down",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 205.291524,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 36.13760026666667,
+                "udp_mbps": 4.96416,
+                "total_mbps": 41.101760266666666,
+                "udp_offered_mbps": 5,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 123,
+            "max_missing_run": 40,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 75.86,
+            "windows_cpu_s": 24.75,
+            "endpoint_cpu_s_per_gib": 342.7761610915595,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 277807104,
+            "tcp_received": 277807104,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 37.23076088888889,
+            "tcp_max_no_rx_s": 0.7189999999999941,
+            "tcp_receive_eof_s": 61.264999999999986,
+            "tcp_after_window_bytes": 6775102,
+            "udp_sent": 31250,
+            "udp_received": 31127,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 179135290,
+                "packets": 954615,
+                "drops": 239829
+              },
+              "eth0": {
+                "bytes": 2269482786,
+                "packets": 1568395,
+                "drops": 390697
+              }
+            }
+          },
+          "functional_pass": true
+        },
+        "B": {
+          "linux": "629804ab494bbc2646db180b147f5393c3e89545",
+          "windows": "629804ab494bbc2646db180b147f5393c3e89545",
+          "mode": "game4-fec",
+          "direction": "down",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "down",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 211.758133,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 37.613745333333334,
+                "udp_mbps": 4.96496,
+                "total_mbps": 42.57870533333333,
+                "udp_offered_mbps": 5,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 116,
+            "max_missing_run": 26,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 74.08,
+            "windows_cpu_s": 27.0625,
+            "endpoint_cpu_s_per_gib": 332.74937983499694,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 289013760,
+            "tcp_received": 289013760,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 39.29282666666666,
+            "tcp_max_no_rx_s": 0.625,
+            "tcp_receive_eof_s": 61.17199999999997,
+            "tcp_after_window_bytes": 6910670,
+            "udp_sent": 31250,
+            "udp_received": 31134,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 191498963,
+                "packets": 1019589,
+                "drops": 255922
+              },
+              "eth0": {
+                "bytes": 2349496057,
+                "packets": 1622511,
+                "drops": 403140
+              }
+            }
+          },
+          "functional_pass": true
+        }
+      }
+    },
+    {
+      "job_id": 153506366534,
+      "mode": "auto",
+      "direction": "down",
+      "order": [
+        "A",
+        "B"
+      ],
+      "artifact": 17012585940,
+      "arms": {
+        "A": {
+          "linux": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "windows": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "mode": "auto",
+          "direction": "down",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "down",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 223.654526,
+                "latency_samples": 29,
+                "phase": "download",
+                "tcp_mbps": 142.4761104,
+                "udp_mbps": 4.92368,
+                "total_mbps": 147.3997904,
+                "udp_offered_mbps": 5,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 368,
+            "max_missing_run": 5,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 59.13,
+            "windows_cpu_s": 29.21875,
+            "endpoint_cpu_s_per_gib": 83.01601335854278,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 1105657856,
+            "tcp_received": 1105657856,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 154.80786933333334,
+            "tcp_max_no_rx_s": 0.8119999999999834,
+            "tcp_receive_eof_s": 62.265000000000015,
+            "tcp_after_window_bytes": 37087028,
+            "udp_sent": 31250,
+            "udp_received": 30882,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 78502643,
+                "packets": 455904,
+                "drops": 113968
+              },
+              "eth0": {
+                "bytes": 2038347674,
+                "packets": 1392147,
+                "drops": 349854
+              }
+            }
+          },
+          "functional_pass": true
+        },
+        "B": {
+          "linux": "629804ab494bbc2646db180b147f5393c3e89545",
+          "windows": "629804ab494bbc2646db180b147f5393c3e89545",
+          "mode": "auto",
+          "direction": "down",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "down",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 215.630397,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 121.53440933333333,
+                "udp_mbps": 4.93952,
+                "total_mbps": 126.47392933333333,
+                "udp_offered_mbps": 5,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 268,
+            "max_missing_run": 6,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 54.24,
+            "windows_cpu_s": 28.125,
+            "endpoint_cpu_s_per_gib": 90.853103320749,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 936247296,
+            "tcp_received": 936247296,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 136.86011466666665,
+            "tcp_max_no_rx_s": 0.8600000000000136,
+            "tcp_receive_eof_s": 61.26599999999996,
+            "tcp_after_window_bytes": 24739226,
+            "udp_sent": 31250,
+            "udp_received": 30982,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 66653436,
+                "packets": 387474,
+                "drops": 95796
+              },
+              "eth0": {
+                "bytes": 1936349919,
+                "packets": 1322903,
+                "drops": 332750
+              }
+            }
+          },
+          "functional_pass": true
+        }
+      }
+    },
+    {
+      "job_id": 153506379760,
+      "mode": "game2-fec",
+      "direction": "up",
+      "order": [
+        "A",
+        "B"
+      ],
+      "artifact": 17011842082,
+      "arms": {
+        "A": {
+          "linux": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "windows": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+          "mode": "game2-fec",
+          "direction": "up",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "up",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 196.358435,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 69.16890559999999,
+                "udp_mbps": 4.97568,
+                "total_mbps": 74.14458559999998,
+                "udp_offered_mbps": 4.99872,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 54,
+            "max_missing_run": 9,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 84.55,
+            "windows_cpu_s": 32.28125,
+            "endpoint_cpu_s_per_gib": 215.24213156246694,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 545390592,
+            "tcp_received": 545390592,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 75.81351964444445,
+            "tcp_max_no_rx_s": 1.0044759990000074,
+            "tcp_receive_eof_s": 62.661819916,
+            "tcp_after_window_bytes": 26623800,
+            "udp_sent": 31242,
+            "udp_received": 31188,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 2627607065,
+                "packets": 1799692,
+                "drops": 448784
+              },
+              "eth0": {
+                "bytes": 100824475,
+                "packets": 535199,
+                "drops": 133137
+              }
+            }
+          },
+          "functional_pass": true
+        },
+        "B": {
+          "linux": "629804ab494bbc2646db180b147f5393c3e89545",
+          "windows": "629804ab494bbc2646db180b147f5393c3e89545",
+          "mode": "game2-fec",
+          "direction": "up",
+          "loss": 20,
+          "measurement": {
+            "scenario": "h2982-download",
+            "direction": "up",
+            "udp_size": 1200,
+            "tcp_offer_mbps": 0,
+            "phases": [
+              {
+                "burst": 1,
+                "sample_oneway_p99_estimate_ms": 206.664743,
+                "latency_samples": 31,
+                "phase": "download",
+                "tcp_mbps": 62.760924,
+                "udp_mbps": 4.97696,
+                "total_mbps": 67.73788400000001,
+                "udp_offered_mbps": 4.99888,
+                "udp_target_mbps": 5,
+                "tcp_zero_seconds": 0,
+                "offer_qualified": true
+              }
+            ],
+            "missing": 47,
+            "max_missing_run": 10,
+            "status": "MEASURED",
+            "loss_profile": 20,
+            "server_cpu_s": 78.37,
+            "windows_cpu_s": 31.03125,
+            "endpoint_cpu_s_per_gib": 214.8625879032767,
+            "scope": "60s uncapped TCP plus 5Mbps numbered UDP; CPU envelope includes tail",
+            "tcp_sent": 509280256,
+            "tcp_received": 509280256,
+            "tcp_exact": true,
+            "tcp_steady_mbps": 66.74756942222221,
+            "tcp_max_no_rx_s": 1.1005167470000004,
+            "tcp_receive_eof_s": 64.86897591600001,
+            "tcp_after_window_bytes": 38573326,
+            "udp_sent": 31243,
+            "udp_received": 31196,
+            "qdisc_delta": {
+              "l4router0": {
+                "bytes": 2493737617,
+                "packets": 1709303,
+                "drops": 428741
+              },
+              "eth0": {
+                "bytes": 93220980,
+                "packets": 495522,
+                "drops": 124546
+              }
+            }
+          },
+          "functional_pass": true
+        }
+      }
+    }
+  ]
+}
