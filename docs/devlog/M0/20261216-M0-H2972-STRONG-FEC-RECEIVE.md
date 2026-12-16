@@ -1,0 +1,5 @@
+# H2972 — frozen stronger weaknet, no rebuild
+
+H2971 run49758081960 8/8 offline and governance PASS. 150ms model exact 16/16 directional output sets. New vs150 for200/250/300/400ms 55/70/80/148, no lost baseline; maximum active103/132/155/169/189; cached body upper bound308140/369200/450140/501260/624800 B, zero pressure evictions. 400ms potential mainly Fixed28 Auto113, Game2 7 Game4 0. Game PN actual FEC-only gap observed lower bound up to2058, one attempt above2048; 4096 candidate not yet validated. No claim CPU/latency or true changed PN admissions.
+
+User requests strong compound weaknet and parallel tests, and short Actions result tracking. Run each of 8 mode/ISA combinations at nominal RTT800, one-way400ms and 150ms Pareto-Normal jitter 50% correlation, GE30, 20s UDP5M each direction. Same H2968 diagnostic artifacts (run49752699687), no new product compile, no duplicate clean arm. Preserve pcap/metadata, actual qdisc, reconcile and replay baseline/age. Stop markers recorded instead of unrelated hard assertion; evidence validity retained. No production defaults changed. Windows real driver path and pressure not yet covered. H2972 NOT_RUN at freeze.

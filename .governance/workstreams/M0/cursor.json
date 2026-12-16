@@ -4,22 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2971,
-  "checkpoint_sha": "555d535674d1e00d2406cfc84ce97b4550bc491d",
+  "sequence": 2972,
+  "checkpoint_sha": "4fbbe68c1499b3c89dbb8f0e12c5164589eafbab",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "Weak-network FEC repair end-to-end receive conservation audit, following H2963 scoped functional qualification",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Read H2971 frozen age replay, check exact 150ms baseline before selecting age candidate; assess PN span separately. Run live matched candidate only if meaningful, then Windows actual driver RX audit; no production defense or blind cache inflation.",
+  "next_action": "Read H2972 strong GE30 per-direction audit and exact baseline age replay. Select age and Game PN candidates separately. Windows full receive diagnostic still needed; compare live candidates and pressure before default change.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2972-STRONG-FEC-RECEIVE.md",
     "docs/devlog/M0/20261216-M0-H2971-FEC-AGE-AND-PN-ATTRIBUTION.md",
     "docs/devlog/M0/20261216-M0-H2970-FEC-RECEIVE-FIRST-RESULT.md",
     "docs/devlog/M0/20261216-M0-H2965-FEC-END-TO-END-RECEIVE-AUDIT-DESIGN.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2970 8/8 offline PASS. 748 retired repair events: 514 already complete by TX k,42 eventual complete,192 incomplete end. 50 Game2 all-copy PN Retired (45 complete end,5 incomplete ideal sufficient). 248 ideal sufficient missing outputs on 123 blocks,247 age-retired, zero timely accepted-rank witness. H2971 counterfactual 150/200/250/300/400ms with baseline exactness and peak active/row bound, Game PN gap lower bound. No product change; Windows real RX pending."
+  "partial_summary": "H2971 run49758081960 8/8 success, exact 150ms baseline all 16 directions. 200/250/300/400ms extra 55/70/80/148, no lost baseline; maximum active103/132/155/169/189; conservative cached body308140/369200/450140/501260/624800 bytes, zero pressure evictions. Game PN mapped lower-bound gap max2058; no new admission proof. H2972 same frozen H2968 binaries stronger GE30 RTT800 jitter150, 8 independent jobs no rebuild, age replay included. No production change."
 }

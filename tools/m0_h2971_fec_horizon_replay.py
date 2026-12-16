@@ -110,11 +110,11 @@ def direction(txpath,rxpath):
     return {"actual_output_count":len(actual),"unmatched_decoder_inputs":unmatched,"baseline_delta":delta,
             "baseline_exact":not unmatched and not any(delta.values()),"ages":arms,
             "pn_retirement_observed":replay_window(rxpath)}
-def main(root):
-    p=root/"ge20";old=json.loads((p/"audit.json").read_text())
+def main(root,label="ge20"):
+    p=root/label;old=json.loads((p/"audit.json").read_text())
     assert all(a["qualified"] for a in old["directions"])
     report={"mode":old["mode"],"directions":[direction(p/"client",p/"server"),direction(p/"server",p/"client")],
             "limit":"counterfactual from authenticated decoder inputs, not live CPU/latency or PN-change proof; body-size upper bound, not RSS; baseline must match observed output"}
     print("H2971_HORIZON",json.dumps(report),flush=True)
     pathlib.Path("h2971-review.json").write_text(json.dumps(report,indent=2)+"\n")
-if __name__=="__main__":main(pathlib.Path(sys.argv[1]))
+if __name__=="__main__":main(pathlib.Path(sys.argv[1]),sys.argv[2] if len(sys.argv)>2 else "ge20")
