@@ -4,28 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2989,
-  "checkpoint_sha": "9a36230d33ca0175e7d879ac1a8a39bfee43ef0c",
+  "sequence": 2991,
+  "checkpoint_sha": "e604e6b6545882362473ec5a52a56cc6749de15c",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2989 committed Middle-only NODELAY; reverse actual HTTP upload B/A",
-  "why_now": "H2988 actual Windows→Linux Fixed maximum RTT100 GE0 reproduced 62/62 ~99ms tail reads, CI-only Middle NODELAY eliminates all 62 and raises HTTP goodput 3.280→9.294Mbps. User asks acceptance and continue; supplied CSV 62 rows independently summarized.",
+  "current_task": "H2990 three parallel RTT400 GE5 single TCP download grade sweeps; H2989 HTTP accepted",
+  "why_now": "User requests three same-runner full Fixed grade sweeps, each 60s single unpaced download on Windows. Exact H2989 Middle NODELAY product builds and reverse HTTP PASS.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Read H2989 run49854498136 actual dual ISA + Windows builds and same-runner reverse B/A job/artifact. Verify exact committed source, origin wait, bytes/hash, mode and owned Stop; compare H2988. Retain failure/unverified and do not redispatch existing run. No physical deployment/main integration. Scope further sustained/weak-network and physical validation according to observed results.",
+  "next_action": "Read H2990 run49856456868 actual three job logs/artifacts. Per grade verify actual installation, 60s Windows business bytes/throughput, steady 10..55s, loss/qdisc, full bytes/hash/EOF and owned Stop; keep failed and missing arms, no duplicate dispatch. Compare within runner and summarize three repeats. No physical deployment or main integration.",
   "unverified": true,
-  "last_tested_source": "1db9fd382adb7d62623842b35751a0e43c5eaa43",
+  "last_tested_source": "9a36230d33ca0175e7d879ac1a8a39bfee43ef0c",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H2988-HTTP-UPLOAD-RESULT.json"
+    "docs/evidence/M0/20261217-H2989-HTTP-NODELAY-BA-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H2990-FEC-GRADE-GE5-DOWNLOAD.md",
+    "docs/devlog/M0/20261217-M0-H2991-HTTP-NODELAY-ACCEPTANCE.md",
+    "docs/evidence/M0/20261217-H2988-HTTP-UPLOAD-RESULT.json",
     "docs/devlog/M0/20261217-M0-H2989-MIDDLE-NODELAY.md",
     "docs/devlog/M0/20261217-M0-H2988-HTTP-UPLOAD-NODELAY.md",
     "docs/devlog/M0/20261216-M0-H2987-PN-ACCEPTANCE-DELIVERY.md",
-    "docs/evidence/M0/20261216-H2986-GAME-PN-ONLY-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2986-GAME-PN-ONLY-GE20.md",
-    "docs/devlog/M0/20261216-M0-H2985-AGE-PN-GE20-RESULT.md",
-    "docs/evidence/M0/20261216-H2984-AGE-PN-GE20-SATURATION-RESULT.json"
+    "docs/evidence/M0/20261216-H2986-GAME-PN-ONLY-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2988 run49851940228 success 3/3, original A H2963 vs CI-only B Middle NODELAY: HTTP3.280→9.294Mbps, median request344→109ms, origin first-to-last100.874→2.790ms, tail99.171→0.073ms, >=80ms62→0, continuous93.466→107.374Mbps, both exact body/hash and mode/Stop PASS. CSV median107.5515ms, 56 tails119B, 61/62 matches. H2989 exact source commits only flow.rs nodelay: middle || !parity; card/evidence/BA workflow. Run49854498136 in progress. No outer/TLS/FEC/CC/pacing change, no physical claim."
+  "partial_summary": "H2989 actual committed source reverse BA run49854498136 all4 jobs success. HTTP3.162→9.443Mbps, tail99.333→0.051ms, >=80ms34→1, bytes/hash and Stop PASS; H2988 opposite order same effect. H2990 run49856456868 uses frozen H2989 Windows artifact17027066869/Linux x86 bundle17027321014; 3 runners x OFF+7 fixed grades, 60s each, no concurrent UDP, RTT400 GE5, results pending. Prior cursor source-key mismatch corrected by keeping H2988 receipt in context, new evidence exact source_sha. No new production change."
 }
