@@ -1,0 +1,458 @@
+{
+  "schema_version": 1,
+  "source_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
+  "baseline_source": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
+  "run_id": 49693525112,
+  "result": "PARTIAL_40_EXACT_INFRA_RETRY",
+  "initial": {
+    "success_jobs": 27,
+    "failed_jobs": [
+      {
+        "job": 153072956406,
+        "reason": "Chocolatey NASM prerequisite HTTP503 before Rust build"
+      },
+      {
+        "job": 153075524280,
+        "reason": "APT Microsoft package feed HTTP403 before TCP300",
+        "artifact": 16951811919
+      }
+    ],
+    "windows_functional": "dependency skipped",
+    "governance": {
+      "run": 49693524947,
+      "feature_catalog": "success",
+      "governance_job": "skipped"
+    }
+  },
+  "retry": {
+    "scope": "failed jobs only, accepted once",
+    "windows_build_job": 153092655885,
+    "x86_long_job": 153092656530,
+    "status_at_capture": "in_progress"
+  },
+  "linux": {
+    "builds": 2,
+    "continuity_jobs": 14,
+    "mixed_pairs": 8,
+    "long_pairs": 2,
+    "exact_periods": 40,
+    "artifact_audit": "10 successful business ZIPs CRC/SHA256, exact manifests/source/order, summary equals individual JSON, TCP crossed bytes and SHA/EOF/no errors, raw per-flow recovery<=10% and terminal flow coverage, positive L4 completions pending0, credit/source receipts; mixed UDP offer qualified, no socket drops, no invalid/duplicate/outside, common gate and overlap>=57s; positive sampled one-way latency. One incomplete ZIP contains only lscpu."
+  },
+  "mixed_columns": [
+    "artifact_id",
+    "zip_sha256",
+    "arch",
+    "mode",
+    "direction",
+    "loss",
+    "tcp_offer",
+    "udp_offer",
+    "order",
+    "B",
+    "C"
+  ],
+  "mixed_arm_columns": [
+    "mean_tcp_mbps",
+    "mean_udp_mbps",
+    "mean_total_mbps",
+    "mean_cpu_s_per_gib",
+    "mean_per_period_udp_sample_p99_ms",
+    "latency_samples_sum",
+    "udp_missing_sum",
+    "tcp_zero_seconds_sum",
+    "max_gap_s"
+  ],
+  "mixed": [
+    [
+      16951258755,
+      "ebff8486f71da6282e75e43be82b105c1559204072d11cc65b1feb37a5a776e3",
+      "aarch64",
+      "fixed",
+      "down",
+      0,
+      100,
+      5,
+      "BAAB",
+      [
+        99.9993,
+        4.9989,
+        104.9982,
+        76.0016,
+        203.2997,
+        2290,
+        0,
+        0,
+        0.411949
+      ],
+      [
+        99.9985,
+        4.9995,
+        104.998,
+        76.0834,
+        203.3764,
+        2290,
+        0,
+        0,
+        0.405133
+      ]
+    ],
+    [
+      16952091967,
+      "d9d88150947f82fead7d45f65d6bab8141398e1717b0eed66aef4b6a549cdcb6",
+      "aarch64",
+      "fixed",
+      "down",
+      5,
+      0,
+      400,
+      "ABBA",
+      [
+        135.7912,
+        161.4299,
+        297.2211,
+        60.4749,
+        284.3639,
+        3461,
+        2784912,
+        0,
+        0.74379
+      ],
+      [
+        133.6044,
+        165.3577,
+        298.9621,
+        59.8087,
+        281.3977,
+        3556,
+        2707422,
+        0,
+        0.92609
+      ]
+    ],
+    [
+      16952399171,
+      "0ed7f67b17d0c33fa8f2f5cb9cc106f79f27814b82318f413c94215dc9233ae5",
+      "aarch64",
+      "fixed",
+      "down",
+      0,
+      50,
+      1,
+      "ABBA",
+      [
+        50.0034,
+        1.0001,
+        51.0034,
+        101.8695,
+        213.0983,
+        1832,
+        0,
+        0,
+        0.4043
+      ],
+      [
+        50.0038,
+        1,
+        51.0038,
+        100.9995,
+        210.8699,
+        1832,
+        0,
+        0,
+        0.40098
+      ]
+    ],
+    [
+      16952409309,
+      "92f61539f39cd1b4634a88a19d335ff8b86e7d8de9a843e33f6747ebc6e1b1fd",
+      "x86_64",
+      "game4-fec",
+      "up",
+      5,
+      0,
+      400,
+      "BAAB",
+      [
+        1.5191,
+        115.0866,
+        116.6058,
+        115.1522,
+        299.3516,
+        1887,
+        3558520,
+        4,
+        1.4943015
+      ],
+      [
+        36.5107,
+        91.1323,
+        127.643,
+        116.9898,
+        304.6837,
+        2137,
+        3830052,
+        1,
+        1.12554177
+      ]
+    ],
+    [
+      16952478945,
+      "1979dc2f26912ca07b91ac72b1da3bc7cfce318336a65ee157bd81415af930bb",
+      "aarch64",
+      "fixed",
+      "up",
+      0,
+      0,
+      1,
+      "ABBA",
+      [
+        207.5833,
+        1,
+        208.5833,
+        76.6941,
+        206.6949,
+        1832,
+        0,
+        0,
+        0.39866
+      ],
+      [
+        209.6168,
+        1,
+        210.6168,
+        76.6351,
+        207.452,
+        1832,
+        0,
+        0,
+        0.3904
+      ]
+    ],
+    [
+      16952651216,
+      "fae8e0e43d4066887266f6690cb957e00383f09152a3cd3ed007c59f95ad10a0",
+      "x86_64",
+      "normal",
+      "up",
+      5,
+      0,
+      400,
+      "ABBA",
+      [
+        117.6121,
+        337.157,
+        454.7692,
+        27.3085,
+        279.9207,
+        4421,
+        720134,
+        0,
+        1.19197
+      ],
+      [
+        53.2916,
+        380.5765,
+        433.8681,
+        22.9048,
+        272.7079,
+        4647,
+        242981,
+        0,
+        0.8116
+      ]
+    ],
+    [
+      16952856356,
+      "938c76a366600aefa5e21a0be02a0fb19281bc6748f3422206cecbf0b600b06a",
+      "aarch64",
+      "fixed",
+      "up",
+      5,
+      0,
+      400,
+      "BAAB",
+      [
+        124.4771,
+        142.361,
+        266.8381,
+        63.5306,
+        290.6528,
+        3976,
+        3011774,
+        0,
+        0.75549
+      ],
+      [
+        125.7645,
+        141.9787,
+        267.7432,
+        63.9971,
+        290.439,
+        3999,
+        3091377,
+        0,
+        0.75408
+      ]
+    ],
+    [
+      16952861377,
+      "5f999813d5c07b636762c7cf53aaecbf414742e3b53220c1abb4c19a3813176d",
+      "aarch64",
+      "fixed",
+      "down",
+      0,
+      0,
+      40,
+      "BAAB",
+      [
+        394.2915,
+        40.0002,
+        434.2917,
+        38.2251,
+        208.8657,
+        490,
+        0,
+        0,
+        0.40664
+      ],
+      [
+        396.6098,
+        40.0003,
+        436.6101,
+        38.0973,
+        205.77,
+        490,
+        0,
+        0,
+        0.39176
+      ]
+    ]
+  ],
+  "long_columns": [
+    "artifact_id",
+    "zip_sha256",
+    "arch",
+    "mode",
+    "direction",
+    "loss",
+    "order",
+    "B",
+    "C"
+  ],
+  "long_arm_columns": [
+    "mean_tcp_mbps",
+    "mean_cpu_s_per_gib",
+    "zero_seconds_sum",
+    "max_steady_gap_s",
+    "full_gap_episodes_ge500ms_count",
+    "full_gap_episodes_ge500ms_total_s",
+    "full_gap_episodes_ge1s_count"
+  ],
+  "long": [
+    [
+      16952684244,
+      "0feaa75c79c9d2bf91bc8a06710197e95e29bca46a5823b8bdd65eeae97306ec",
+      "aarch64",
+      "normal",
+      "up",
+      5,
+      "BAAB",
+      [
+        155.1137,
+        64.7438,
+        2,
+        1.541621818,
+        176,
+        111.28581789,
+        7
+      ],
+      [
+        141.1494,
+        67.5575,
+        1,
+        1.16128,
+        63,
+        47.808962386,
+        5
+      ]
+    ],
+    [
+      16953457446,
+      "af1998bf1393dba21db872e86e2f6290da6b5d1c612ef83801accd544a72fb19",
+      "aarch64",
+      "fixed",
+      "down",
+      20,
+      "ABBA",
+      [
+        252.1217,
+        61.7619,
+        0,
+        0.98618,
+        143,
+        98.738989034,
+        0
+      ],
+      [
+        264.2285,
+        60.4308,
+        1,
+        1.172138447,
+        92,
+        62.862110452,
+        1
+      ]
+    ]
+  ],
+  "aggregate": {
+    "weak_mixed": {
+      "mean_tcp": [
+        94.84990069,
+        87.29281747
+      ],
+      "mean_total": [
+        283.85851402,
+        282.05409747
+      ],
+      "zero": [
+        4,
+        1
+      ],
+      "max_gap_s": [
+        1.4943015,
+        1.125541773
+      ],
+      "extra_generated_pct_first": [
+        0.040318263,
+        0.072333473
+      ]
+    },
+    "daily": {
+      "mean_total": [
+        199.71916138,
+        200.80719564
+      ],
+      "zero": [
+        0,
+        0
+      ],
+      "udp_missing": [
+        0,
+        0
+      ],
+      "samples": [
+        6444,
+        6444
+      ]
+    },
+    "all_completed": {
+      "extra_generated_pct_first": [
+        0.015799593,
+        0.031386243
+      ]
+    }
+  },
+  "limitations": [
+    "Rounded per-group values, not pooled rates; gap episodes use full-window duration as recorded. Sample p99 averaged across two periods, not pooled p99. UDP sample counts include received sample observations (not a promise of sampling every offered packet). Windows new admission has not been tested yet. Two infrastructure failures not product failures. No main or physical qualification."
+  ]
+}
