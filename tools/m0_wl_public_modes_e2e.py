@@ -67,6 +67,7 @@ for mode in modes:
  mode_seconds=(270 if hard8 else 185 if minimal_game_fec else
   350 if game_stages else 240 if (slow and mode.startswith("game"))
   else 690 if slow else 165)
+ if env.get("WBD_H2962_PACKAGED_GUI")=="1":mode_seconds=300
  if env.get("WBD_H2947_WORK_CREDIT")=="1":mode_seconds=600
  if env.get("WBD_H2953_REAL_MIXED")=="1":mode_seconds=1000
  if env.get("WBD_XDP_WINDOWS_ROTATION")=="1":mode_seconds=330 if mode.startswith("game") else 225

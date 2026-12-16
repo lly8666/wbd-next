@@ -72,6 +72,7 @@ p029b_b3=os.environ.get("WBD_PLAN029B_B3_IPV6_SCENE")=="1"
 p029b_b4=os.environ.get("WBD_PLAN029B_B4_GUI_THREE_GEN_SCENE")=="1"
 p029b_b5=os.environ.get("WBD_PLAN029B_B5_SAMEVM_SCENE")=="1"
 p029_gui=os.environ.get("WBD_PLAN029_GUI_REAL_SCENE")=="1"
+h2962_gui=os.environ.get("WBD_H2962_PACKAGED_GUI")=="1"
 p029_gui_padding=os.environ.get("WBD_PLAN029_GUI_PADDING_EFFECTIVE_SCENE")=="1"
 p029_gui_reconnect=os.environ.get("WBD_PLAN029_GUI_NORMAL_RECONNECT_SCENE")=="1"
 p029_boot_tc=os.environ.get("WBD_PLAN029_BOOTSTRAP_TC_SCENE")=="1"
@@ -545,7 +546,7 @@ def stop_linux():
    print("WL_REAL_LINUX_OWNED_STOP_REQUEST_TIMEOUT seconds=8",file=sys.stderr,flush=True)
 def stop_windows(p):
  if p and p.poll() is None:
-  try:p.stdin.write("stop\n");p.stdin.flush();p.wait(timeout=40 if p029_gui else 15)
+  try:p.stdin.write("stop\n");p.stdin.flush();p.wait(timeout=70 if h2962_gui else 40 if p029_gui else 15)
   except Exception:
    p.terminate()
    try:p.wait(timeout=4)
@@ -757,7 +758,7 @@ try:
   h2441_flags=" --tun-fq-maxrate 0"+(" --tcp-proxy-cc bbr --tcp-proxy-port 46180" if h2441_cc else "")
  game_download_bbr=os.environ.get("WBD_XDP_GAME_DOWNLOAD_BBR")=="1"
  game_tcp_physical=None
- if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
+ if h2962_gui or os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
   if os.environ.get("WBD_H2955_ISOLATED_CLOCK")=="1":
    from m0_h2955_isolate import physical_route
    game_tcp_physical=physical_route()
@@ -985,7 +986,11 @@ try:
  # WinForms process argv. H1845 must check the frozen user config,
  # never mistake GUI parent process flags for the Go child flags.
  product_user_args=tuple(args)
- if p029_gui:
+ if h2962_gui:
+  from m0_h2962_gui_live_bridge import prepare
+  args,gui_root=prepare(root,out,cli,lib,args)
+  report["original_client_entry"]="H2962_PACKAGED_GUI_REAL_BUTTON"
+ elif p029_gui:
   from m0_plan029_gui_real_bridge import prepare
   args,gui_root=prepare(root,out,cli,lib,args,rules)
   report["original_client_entry"]="WINFORMS_REAL_BUTTON_GO_RUST"
@@ -1039,7 +1044,7 @@ try:
  w=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,
                     text=True,env=client_env)
  game_cold_stage("COLD_CLIENT_SPAWNED")
- if not p029_gui:
+ if not (p029_gui or h2962_gui):
   resource_worker=threading.Thread(
    target=sample_windows_original_process,
    args=(w,out/"windows-original-go-rust-process-1hz.jsonl",resource_stop),
@@ -1193,9 +1198,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  else:
   ready(out/"client.log",
        ("PLAN029_H2061_NORMAL_GUI_RECONNECT_SECOND_APPLIED"
-        if p029_gui_reconnect else "WBD_WINDOWS_CLIENT_READY"),
-       w,110 if p029_gui_reconnect else 30)
- if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
+        if p029_gui_reconnect else "H2962_REAL_GUI_APPLIED_PASS" if h2962_gui else "WBD_WINDOWS_CLIENT_READY"),
+       w,110 if (p029_gui_reconnect or h2962_gui) else 30)
+ if h2962_gui or os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
   if h2955_isolation is not None:
    h2955_isolation.after_apply()
   else:
@@ -3733,6 +3738,11 @@ print(json.dumps(result),flush=True)
   if not report["game_download_bbr"]["ready"] or not report["game_download_bbr"]["stop"]:
    raise RuntimeError("GAME_DOWNLOAD_BBR_OWNER_RECEIPT_MISSING")
  report["stop"]="PASS_BOTH_OWNED"
+ if h2962_gui:
+  live=json.loads((gui_root/"data/h2962-gui-live.json").read_text())
+  assert live["result"]=="PASS" and live["original_buttons"] and live["owned_stop"]
+  report["h2962_packaged_gui"]=live
+  (out/"h2962-gui-live.json").write_text(json.dumps(live,indent=2))
  if h2955_isolation is not None:
   h2955_isolation.close();report["h2955_isolation"]=h2955_isolation.receipt;h2955_isolation=None
  if timed_rotation:
@@ -4602,8 +4612,8 @@ finally:
   try:wsl("rm","-f",route_guest,timeout=10)
   except Exception:pass
  if route_local and route_local.exists():route_local.unlink()
- if p029_gui and gui_root is not None:
-  for name in ("route-key.hex","gui-seed.json","profiles.json","active.json","pending.json"):
+ if (p029_gui or h2962_gui) and gui_root is not None:
+  for name in ("route-key.hex","gui-seed.json","profiles.json","active.json","pending.json","h2962-effective.json","server-ca.pem"):
    (gui_root/"data"/name).unlink(missing_ok=True)
  (out/"tls-firstflight.pcap").unlink(missing_ok=True)
  if s and s.poll() is None:
