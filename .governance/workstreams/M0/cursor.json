@@ -4,29 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2960,
-  "checkpoint_sha": "b8a81734f3c5728efae2df08aea0ba9d0c7b15e1",
+  "sequence": 2964,
+  "checkpoint_sha": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "User-requested complete Windows portable and ARM64 server packages, GUI/card audit",
-  "why_now": "H2959 inventory success12 nonproduct conflicts and zero hypothetical runtime delta, catalog failed oversized card. User requested package delivery and GUI review before main integration.",
+  "current_task": "User-selected P2 default for all FEC modes and kernel-selected Linux AF_XDP zero-copy/COPY; audit historical TUN GSO/GRO",
+  "why_now": "User explicitly grants read/write, selects P2 across applicable platforms and modes, zero-copy if supported. H2962 cancelled on Fixed WSL import after six mode PASS; previous exact H2960 package evidence retained.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2960 exact complete portable selftest and real driver installs, ARM systemd install and full CLI lifecycle. Review remaining feature cards and run actual packaged GUI live buttons in original native fixture. Deliver actual verified packages; no main promotion.",
+  "next_action": "Read run49745702143 exact H2963 source jobs and artifacts, verify default (no env override) actual copied FEC source/repair for Fixed/Auto and Game Fixed on both endpoints, no pipeline for Off, actual XDP_OPTIONS plus Stop. Resolve actual failures on same branch; real NIC zero-copy needs physical qualification separately; TUN receive GSO was deliberately disabled and is not changed. Do not repeat old fixture or claim new package.",
   "unverified": true,
   "last_tested_source": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
   "evidence_refs": [
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md",
-    "docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json",
-    "docs/devlog/M0/20261216-M0-H2959-INTEGRATION-INVENTORY.md",
+    "docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
+    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
+    "docs/devlog/M0/20261216-M0-H2961-DELIVERY-CARD-AUDIT.md",
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
-    "docs/evidence/M0/20261216-H2953-COMBINED-PARTIAL-RESULT.json",
-    "docs/evidence/M0/20261216-H2953-COMBINED-RETRY-RESULT.json",
-    "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2953-AGGRESSIVE-AND-UDP-PRESSURE.md"
+    "docs/devlog/M0/20261129-M0-NATIVE-TCP-DEFAULTS-H2590.md",
+    "docs/devlog/M0/20261207-M0-H2800-LINUX-AF-XDP-TX-CAPABILITY.md",
+    "docs/devlog/M0/20261205-M0-H2736-WINDOWS-P2-COMMON-PIPELINE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2953 frozen runtime selected, H2958 clean 48/48. H2959 inventory 126 product paths, no product conflicts, 12 doc/cursor conflicts. H2960 core cards compact, current WinGUI Game owned Stop and real-IP hint corrections, full package CI pending. Local ARM candidate assembled exact binaries, install not yet checked."
+  "partial_summary": "H2963 product source 59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d pushed on PR80; governance run49745702003 success; exact default verification run49745702143 in_progress (no final result). FEC OFF unchanged; Game two independently credited parity flights, single-lane shared P2, AF_XDP kernel automatic mode with actual readback. No main or package promotion. TUN reverse offload explicitly disabled historically, not forgotten."
 }
