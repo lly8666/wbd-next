@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "source_sha": "9a36230d33ca0175e7d879ac1a8a39bfee43ef0c",
+  "baseline_source_sha": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+  "run_id": 49854498136,
+  "job_id": 153627639978,
+  "artifact_id": 17026493879,
+  "result": "PASS_SCOPED_HTTP_REPRODUCTION",
+  "artifact_verified": false,
+  "order": [
+    "B",
+    "A"
+  ],
+  "arms": {
+    "B": {
+      "status": "MEASURED_HTTP_BODY_HASH",
+      "blocks": 62,
+      "block_bytes": 130000,
+      "request_waiting_for_complete_origin_response": true,
+      "total_elapsed_ms": 6828,
+      "aggregate_upload_mbps": 9.443468072642062,
+      "median_request_ms": 109,
+      "median_origin_first_to_last_ms": 1.9461385,
+      "median_last_read_gap_ms": 0.051051,
+      "median_last_read_bytes": 1852,
+      "blocks_last_read_gap_ge_80ms": 1,
+      "continuous": {
+        "bytes": 8388608,
+        "sha256": "7d212b9c884f5c77896de960ae17cc341cda43b14d6a971f34ca29ebd4badf7f",
+        "body_wait_ms": 420.68357,
+        "first_to_last_ms": 419.072539,
+        "last_read_gap_ms": 0.911518,
+        "max_read_gap_ms": 92.328591,
+        "last_read_bytes": 2719,
+        "read_calls": 939,
+        "block": 62,
+        "request_ms": 532,
+        "mbps": 126.14448120300752
+      },
+      "scope": "real WinXDP/Wintun to Linux origin, Fixed maximum, added RTT100 GE0; application read timing not inner packet capture"
+    },
+    "A": {
+      "status": "MEASURED_HTTP_BODY_HASH",
+      "blocks": 62,
+      "block_bytes": 130000,
+      "request_waiting_for_complete_origin_response": true,
+      "total_elapsed_ms": 20391,
+      "aggregate_upload_mbps": 3.1621793928694033,
+      "median_request_ms": 344,
+      "median_origin_first_to_last_ms": 100.50634,
+      "median_last_read_gap_ms": 99.33282700000001,
+      "median_last_read_bytes": 346,
+      "blocks_last_read_gap_ge_80ms": 34,
+      "continuous": {
+        "bytes": 8388608,
+        "sha256": "7d212b9c884f5c77896de960ae17cc341cda43b14d6a971f34ca29ebd4badf7f",
+        "body_wait_ms": 517.800549,
+        "first_to_last_ms": 516.746335,
+        "last_read_gap_ms": 0.076301,
+        "max_read_gap_ms": 2.19633,
+        "last_read_bytes": 7403,
+        "read_calls": 1143,
+        "block": 62,
+        "request_ms": 765,
+        "mbps": 87.72400522875816
+      },
+      "scope": "real WinXDP/Wintun to Linux origin, Fixed maximum, added RTT100 GE0; application read timing not inner packet capture"
+    }
+  },
+  "scope": "Both Linux ISA and Windows native builds success, exact committed source reverse real HTTP pair both mode and Stop PASS; original ZIP not independently extracted; no physical/weak saturation acceptance."
+}

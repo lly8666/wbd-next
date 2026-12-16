@@ -23,7 +23,7 @@
     "middle-recovery": "Integrated Middle BBR1 parity default, exact H2940 six-parameter policy (user-selected): 8/64 MSS, initial RTT/8 or RTT/16 and pressure repeat RTT/16, 15/31 neighbors, u32 threshold multiplication, ordinary base-RTO/2 repeat, 10% extra generated budget and 8 waves unchanged. No mode selector. H2953 Linux exact weak TCP300 three groups: cumulative >=500ms gaps292.44→146.37s; mean-throughput tradeoffs retained, user-selected default.",
     "work-credit": "H2949 common 24-unit work-conserving admission retained, H2951 not selected. H2953 Windows single-owner repeated bulk shedding only after 3 actual constrained overflow turns, current constrained too; existing one-slot defer. H2958 representative frozen Windows pairs passed; no active drops, sustained-shedding branch not exercised. Game4-FEC residual loss and saturation tradeoffs recorded.",
     "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
-    "middle-nodelay": "H2989 candidate: NODELAY on both Middle endpoints only; local Linux-parity Nagle, SWS/window, CC, pacing and retransmission unchanged. H2988 scoped A/B causal evidence, exact committed source pending reverse qualification."
+    "middle-nodelay": "H2989 selected branch default: NODELAY both Middle endpoints only; local Linux-parity Nagle unchanged. H2988 A/B and H2989 committed-source B/A scoped HTTP passed; no main/physical promotion."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -62,7 +62,9 @@
     "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md",
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
     "docs/evidence/M0/20261217-H2988-HTTP-UPLOAD-RESULT.json",
-    "docs/devlog/M0/20261217-M0-H2989-MIDDLE-NODELAY.md"
+    "docs/devlog/M0/20261217-M0-H2989-MIDDLE-NODELAY.md",
+    "docs/evidence/M0/20261217-H2989-HTTP-NODELAY-BA-RESULT.json",
+    "docs/devlog/M0/20261217-M0-H2991-HTTP-NODELAY-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -99,6 +101,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "1db9fd382adb7d62623842b35751a0e43c5eaa43",
       "evidence": "docs/evidence/M0/20261217-H2988-HTTP-UPLOAD-RESULT.json"
+    },
+    {
+      "platform": "Linux native dual ISA and Windows WinXDP + Linux WSL2",
+      "scope": "H2989 exact committed source reverse HTTP B/A Fixed maximum RTT100 GE0: old/new 3.162→9.443 Mbps, tail99.333→0.051ms, >=80ms34→1, both bytes/hash and Stop PASS; 4/4 jobs. No physical qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "9a36230d33ca0175e7d879ac1a8a39bfee43ef0c",
+      "evidence": "docs/evidence/M0/20261217-H2989-HTTP-NODELAY-BA-RESULT.json"
     }
   ],
   "limitations": [
