@@ -4,22 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2974,
-  "checkpoint_sha": "6ddd8ae11b857b8365685b2ffb42c52f6cf0fcdd",
+  "sequence": 2975,
+  "checkpoint_sha": "629804ab494bbc2646db180b147f5393c3e89545",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "Weak-network FEC repair end-to-end receive conservation audit, following H2963 scoped functional qualification",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Read H2974 actual uninstrumented same-runner mixed pressure pairs, RSS and capacity reports, qualify exact TCP and UDP offer independently; select default after evidence. Windows full per-record independent ingress witness still outstanding.",
+  "next_action": "Read H2975 Windows diagnostic build and 8 clean/GE30 routed mode receipts; distinguish positive NIC arrival versus incomplete pktmon visibility and real driver/parser/AEAD/decoder/TUN boundaries. Keep H2974 Auto tail timeout and Game4 ingress pressure separate from FEC receive. Default promotion decision after actual Windows evidence; do not tune unrelated outer/inner recovery.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2975-WINDOWS-RX-AND-PRESSURE-RESULT.md",
     "docs/devlog/M0/20261216-M0-H2974-AGE-PN-LIVE-AND-PRESSURE.md",
     "docs/devlog/M0/20261216-M0-H2973-STRONG-FEC-RESULT-AND-CANDIDATE.md",
     "docs/devlog/M0/20261216-M0-H2965-FEC-END-TO-END-RECEIVE-AUDIT-DESIGN.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2973 build2 and compare8 PASS, 32/32 qualified directions and exact model. Actual GE30 A→B app193940→195994/200000, ideal missing2611→718, retired logical2797→835, Game no decoder1181→0 and replay-only14782→0, no stage gaps or recovered app loss. User accepts modest memory increase. H2974 uninstrumented H2963 baseline vs CI age400/Game4096 candidate, Linux 16 independent mode/ISA/direction pairs clean+GE5, Windows 4 paired actual practical ramp jobs. No product default promotion yet."
+  "partial_summary": "H2974 all23 job success; clean 16/16 A/B TCP exact, mixed299.087→299.344 CPU/GiB84.624→84.577 HWM43.579→47.093MiB. GE5 TCP exact A15/16 B14/16, three Auto tail timeouts (A ARM down, B ARM up/x86 down) not evidence of content corruption; Game4 x86 up B1056 missing matches client 702 refused+354 evicted, receiver socket drops0. Windows all8 actual Stop/pass,40 mixed rows total, receipt analyzer stale scope failed6/8, underlying artifacts preserved. H2975 reuses exact H2973 Linux diagnostic candidate, new Windows diagnostic build; 8 independent routed clean/GE30 tasks with pktmon NIC positive witnesses and WSL pre/post capture, exact WinXDP RAW/PARSED/M4/Wintun markers. No product change."
 }

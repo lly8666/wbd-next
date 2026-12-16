@@ -414,6 +414,8 @@ if mixed_routed and (routed_off or paired_ge20 or udp_routed_ge20 or mixed_game4
                           (routed_game2_up and not mixed_game2_ge20)):
  raise RuntimeError("mixed requires the exclusive routed Fixed6 GE10 downlink arm" if (routed_game2_ge10_mixed_down or routed_game4_ge10_mixed_down) else "mixed requires the exclusive routed Game2 Fixed6 GE5 downlink arm" if routed_game2_ge5_mixed_down else "mixed requires the exclusive routed Game4 Fixed6 GE5 downlink arm" if routed_game4_ge5_mixed_down else "mixed requires one routed Fixed6 GE20 Game2 or Game4 up/down arm")
 routed_owner=routed_topology=None
+h2975_capture=None
+h2975_audit=os.environ.get('WBD_H2975_WIN_AUDIT')=='1'
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
  prefix=["ip","netns","exec",routed_topology["namespace"]] if routed_topology else []
@@ -603,7 +605,20 @@ try:
   raise RuntimeError("exclusive routed Game4 Fixed6 GE20 TCP uplink required")
  if paired_ge20 and (routed_off or routed_game2==routed_game4):
   raise RuntimeError("one member of the routed Fixed6 Game2/Game4 pair required")
- if routed_game:
+ if h2975_audit:
+  router_log=out/"h2975-router.log"
+  routelog=router_log.open("w");logs.append(routelog)
+  routed_owner=subprocess.Popen([*wsl_base,"python3","-u",unix(root/"tools"/"m0_w3_wsl_l4_path.py"),
+     "hold",os.environ["WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4"]],stdin=subprocess.PIPE,
+     stdout=routelog,stderr=subprocess.STDOUT)
+  ready(router_log,"WBD_ROUTED_GAME2_TOPOLOGY ",routed_owner,15)
+  topology_line,=[v.split(" ",1)[1] for v in router_log.read_text().splitlines() if v.startswith("WBD_ROUTED_GAME2_TOPOLOGY ")]
+  routed_topology=json.loads(topology_line);peer=routed_topology["endpoint"]
+  report["h2975_topology"]=routed_topology
+  from m0_h2975_wl_audit import Capture
+  h2975_capture=Capture(out,unix,routed_topology)
+  h2975_capture.start(ready)
+ elif routed_game:
   expected_win=("7294a749d090bf31ef9207d3ff59b10c25adc5e5" if routed_game4_off else
                 "d1bd7c4d747e269799c928a08ec558b6290a25fa" if routed_game2_off else "3a015f9133b80641c13d46c15152012f4b2cfc4c")
   if routed_game4:
@@ -710,6 +725,7 @@ try:
  # per *actual* source port, before tuple/AEAD. No unfiltered RX fallback,
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
+ if h2975_capture is not None:server_rx_diag+=" WBD_H2968_TRACE_DIR=\'"+unix(h2975_capture.out/"server")+"\'"
  if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
   server_rx_diag+=" WBD_M0_ACK_PROBE=2"
  elif os.environ.get("WBD_H2921_RECOVERY")=="1":
@@ -796,7 +812,7 @@ try:
   cfg_local.unlink()
   linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
  else:
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_game else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
  s=subprocess.Popen(server_cmd("sh",unix(linux)),stdout=log,stderr=subprocess.STDOUT)
  if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case:
@@ -998,6 +1014,7 @@ try:
  # Original signed Windows Go passes one cold diagnostic bit to Rust only
  # for this P2 scene; ordinary users never incur socket-byte telemetry.
  client_env=os.environ.copy()
+ if h2975_capture is not None:client_env['WBD_H2968_TRACE_DIR']=str(h2975_capture.out/'client')
  if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
   assert not any(k in client_env for k in ("WBD_M0_MIDDLE_RECOVERY_PROBE","WBD_M0_MIDDLE_HEAD_REPAIR","WBD_M0_LINUX_PARITY","WBD_M0_MIDDLE_CC"))
   client_env["WBD_M0_ACK_PROBE"]="2"
@@ -1874,6 +1891,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  report["actual_kernel_udp"]=real
  report["app_duplex"]="PASS_ACTUAL_TWO_OS_KERNEL_UDP"
  report["initial_smoke"]="PASS_REAL_TWO_OS_UDP_BEFORE_MEASUREMENT"
+ if h2975_capture is not None:report["h2975_numbered_udp"]=h2975_capture.run(root,server_cmd,ready,linux_app4)
  if routed_off or routed_game4 or paired_ge20 or routed_game2_up or mixed_game2 or udp_game2_ge20 or udp_game2_down_ge20:report[game_mode+"_routed_udp_scope"]="FUNCTIONAL_PRE_SHAPE_ONLY"
 
  if p029b_game_policy=="lan":
@@ -4619,6 +4637,9 @@ finally:
  if s and s.poll() is None:
   try:s.wait(timeout=4)
   except subprocess.TimeoutExpired:s.terminate()
+ if h2975_capture is not None:
+  try:h2975_capture.close()
+  except Exception as exc:report['h2975_capture_close_error']=repr(exc)
  if routed_owner is not None:
   routed_owner.stdin.close()
   try:
