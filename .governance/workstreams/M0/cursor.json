@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2984,
-  "checkpoint_sha": "0a731ab6cb4a63c1823cb2a820482b3797170134",
+  "sequence": 2985,
+  "checkpoint_sha": "31683b5a1022a0cab96013fde7e923eab3da82c9",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "User-requested RTT400 GE20 saturated throughput A/B of age400/PN4096 candidate",
+  "current_task": "H2984 actual RTT400 GE20 age/PN saturation results collected; candidate not promoted",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Collect H2984 eight exact frozen Windows/Linux paired mode/direction results, compare within runner steady/full throughput, actual delivery/CPU/gaps/UDP and observed qdisc; preserve any incomplete business/Stop. Decide candidate on evidence, no parity promotion or outer changes.",
+  "next_action": "Assess existing FEC Stop and pressure receipts, CPU and block lifecycle in Fixed/Auto uplink (age-only). Evaluate completed-block body release only if measured bottleneck supports it; preserve immediate late-source delivery and original outer policy. Await user scope if changing priority; no new run dispatched in H2985.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2985-AGE-PN-GE20-RESULT.md",
+    "docs/evidence/M0/20261216-H2984-AGE-PN-GE20-SATURATION-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2984-AGE-PN-GE20-SATURATION.md",
     "docs/evidence/M0/20261216-H2983-PARITY-SHADOW-REPEAT-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2983-PARITY-SHADOW-RESULT.md",
     "docs/evidence/M0/20261216-H2982-PARITY-SHADOW-DOWNLOAD-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2982-PARITY-SHADOW-DOWNLOAD.md",
-    "docs/devlog/M0/20261216-M0-H2981-FEC-REPEAT-RESULT.md",
-    "docs/evidence/M0/20261216-H2980-FEC-REPEAT-ATTRIBUTION.json",
-    "docs/devlog/M0/20261216-M0-H2980-FEC-REPEAT-ATTRIBUTION.md"
+    "docs/devlog/M0/20261216-M0-H2981-FEC-REPEAT-RESULT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2983 Fixed GE20 reverse pair123.19/129.46 Mbps (+5.09%), CPU100.03/95.54, UDP missing309/205, both Stop PASS; Auto B actual clean pre-shape UDP fail, A NOT_RUN, no causal verdict, no parity promotion. H2984 frozen H2963 A vs H2974 uninstrumented B age400/PN4096, both endpoints exact sources, 433 product blobs identical before patch, 8 same-runner mode/direction pairs RTT400 GE20 60s uncapped TCP+5M UDP, no rebuild or parity exclusion. 49821930857 queued, 49821930639 in_progress"
+  "partial_summary": "H2984 run49821930857 all8 jobs/16 real business+Stop PASS. Stable TCP arithmetic mean121.18→107.60 Mbps (-11.21%), up152.10→129.94, down90.27→85.25; six of eight decline. Weighted CPU129.24→139.95s/GiB (+8.29%), UDP missing2125/249968→2112/249970, max consecutive missing40→26, TCP zero seconds1→0. Actual drop range19.82–20.22%, independent draws. Keep H2963 default, candidate not promoted. Strong low-rate recovery benefit separate; cache/CPU mechanism unproven. No new product change or run."
 }
