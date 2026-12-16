@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2986,
-  "checkpoint_sha": "389cd6a926e83405d9e4a6c94fcf8f8256d0d766",
+  "sequence": 2987,
+  "checkpoint_sha": "4eb48a5cff4afecd0730920b73f87e3c23ddc2c2",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "User-requested Game PN-only 1024 to 4096 independent RTT400 GE20 saturation comparison",
+  "current_task": "H2986 Game PN acceptance; H2987 targeted reverse repeat and full current-default Windows/ARM64 delivery",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Collect H2986 native candidate build receipts and four paired Game2/4 up/down real business results; verify PN-only source hashes, age150 unchanged, compare steady/full TCP throughput, CPU/GiB, UDP and gaps, actual Stop. Keep candidate unpromoted until evidence; no outer changes or parity experiment.",
+  "next_action": "Receive H2987 Game2 download reverse pair and both exact package qualification results. If material PN regression remains, retain1024; if repeat inconclusive, do not promote yet. Verify actual GUI/driver and ARM systemd receipts, manifests and package artifact IDs; provide user links explicitly current-default, not PN4096. No deployment.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2987-PN-ACCEPTANCE-DELIVERY.md",
+    "docs/evidence/M0/20261216-H2986-GAME-PN-ONLY-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2986-GAME-PN-ONLY-GE20.md",
     "docs/devlog/M0/20261216-M0-H2985-AGE-PN-GE20-RESULT.md",
     "docs/evidence/M0/20261216-H2984-AGE-PN-GE20-SATURATION-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2984-AGE-PN-GE20-SATURATION.md",
     "docs/evidence/M0/20261216-H2983-PARITY-SHADOW-REPEAT-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2983-PARITY-SHADOW-RESULT.md",
-    "docs/evidence/M0/20261216-H2982-PARITY-SHADOW-DOWNLOAD-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2982-PARITY-SHADOW-DOWNLOAD.md"
+    "docs/devlog/M0/20261216-M0-H2983-PARITY-SHADOW-RESULT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2986 CI-only Game initial/rekey pn_per_second2000→8000, effective1024→4096, FEC age150 unchanged. 433 product blobs match H2963 before patch. A frozen H2963; B native Windows/x86 Linux build, four same-runner Game2/4 up/down GE20 RTT400 60s TCP+5M UDP, order opposite H2984, no per-packet trace or product knob. 49830511801 queued. NOT_RUN at freeze."
+  "partial_summary": "H2986 run49830512238 all6 jobs,8 real business/Stop PASS; Game2 up79.95→85.64,down43.63→34.00(-22.06%,CPU+14.48%,UDP longest7→43), Game4 up58.18→57.23,down23.65→22.38. Material acceptance concern, no default change. H2987 targeted Game2 down B/A frozen repeat plus current-default H2963 Windows complete GUI/driver and ARM64 PLAN030 package using exact native binaries, verified439 unchanged blobs, GUI compile/install tests pending. 49834653002 queued, 49834652441 in_progress"
 }
