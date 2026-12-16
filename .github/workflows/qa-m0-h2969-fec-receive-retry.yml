@@ -1,0 +1,41 @@
+name: M0 H2969 exact frozen FEC receive audit fixture retry
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2969-fec-receive-retry.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  linux-path:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        mode: [fixed, auto, game2-fec, game4-fec]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h2968-diagnostic-${{ matrix.arch }}', path: current, run-id: 49752699687, github-token: '${{ github.token }}'}
+      - name: Actual clean and GE20 routed UDP, full record tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p linux-plan029-public-bundle h2968-out
+          tar -xf current/diagnostic.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 -c 'import json,os; m=json.load(open("linux-plan029-public-bundle/h2968-audit-build.json")); assert m["source_sha"]=="a32303d585748bb6a1c51384906c0673c2526063" and m["diagnostic_only"]'
+          cp linux-plan029-public-bundle/h2968-audit-build.json h2968-out/
+          cp linux-plan029-public-bundle/manifest.json h2968-out/
+          sudo apt-get -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq
+          sudo apt-get -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install -y -qq iproute2 iptables ethtool openssl kmod tcpdump
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="a32303d585748bb6a1c51384906c0673c2526063" DUAL_TCP_OUT=h2968-out H2968_MODE="${{ matrix.mode }}" python3 -u tools/m0_h2968_linux_path.py
+      - name: Offline independent conservation and rank
+        if: always()
+        run: sudo python3 -u tools/m0_h2968_reconcile.py h2968-out
+      - if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" h2968-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h2969-path-${{ matrix.arch }}-${{ matrix.mode }}', path: h2968-out/, retention-days: 14}

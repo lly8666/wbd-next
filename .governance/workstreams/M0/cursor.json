@@ -4,23 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2968,
-  "checkpoint_sha": "30c6e793d31d2a2bbde3a4e4b7b154fdf781c9b0",
+  "sequence": 2969,
+  "checkpoint_sha": "a32303d585748bb6a1c51384906c0673c2526063",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "Weak-network FEC repair end-to-end receive conservation audit, following H2963 scoped functional qualification",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Read H2967 independent native oracle and H2968 live Linux dual ISA identity jobs. Confirm trace completeness, exact first gap and rank witness. Implement Windows driver path and mixed-pressure test after trace calibration; no production modifications absent measured defect.",
+  "next_action": "Read H2969 frozen H2968 live diagnostic retry; validate trace completeness and first boundary. Windows full receive path pending. No product changes without measured defect.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2969-FEC-AUDIT-FIXTURE-RETRY.md",
     "docs/devlog/M0/20261216-M0-H2968-FEC-IDENTITY-AUDIT-FIRST-STAGE.md",
     "docs/devlog/M0/20261216-M0-H2967-INDEPENDENT-FEC-ORACLE.md",
-    "docs/devlog/M0/20261216-M0-H2965-FEC-END-TO-END-RECEIVE-AUDIT-DESIGN.md",
-    "docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
+    "docs/devlog/M0/20261216-M0-H2965-FEC-END-TO-END-RECEIVE-AUDIT-DESIGN.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2963 all-mode PASS. H2967 3 native oracle jobs started. H2968 diagnostic-only Linux live trace/independent rank fixture prepared, 8 jobs clean/GE20 after dual ISA builds; Windows real RX and pressure untested. No product promotion."
+  "partial_summary": "H2967 three native jobs PASS 48 cases and 306 recovered per platform. H2968 builds both PASS; all 8 live jobs INVALID before business: route-key owner-only permission. H2969 fixes synthetic fixture permissions, downloads exact previous bundles, reruns only the 8 path jobs. NOT_RUN at commit."
 }

@@ -118,6 +118,7 @@ def main():
         (d/"route-key.hex").write_text(hashlib.sha256(("H2968"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
         (d/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
         h.run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-out",d/"cert.pem","-keyout",d/"key.pem","-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
+        for name in ("route-key.hex","users.json","key.pem"):(d/name).chmod(0o600)
         failures=[]
         for weak in (False,True):
             label="ge20" if weak else "clean"
