@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2980,
-  "checkpoint_sha": "e2f710b519ebec116db1afa0ecf48ae972e873c9",
+  "sequence": 2981,
+  "checkpoint_sha": "03670541674e5c2b81359ac1ae8685534d3bd79a",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Weak-network FEC receive conservation: H2980 frozen repeated-publication attribution",
+  "current_task": "Weak-network FEC receive conservation: repeated publication attribution completed, remaining Game4 independent capture qualification",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Collect H2980 repeat-attribution receipts, separate physical same-tag publications from logical redundancy and recovered outputs; decide remaining Game4 independent capture scope and age defaults on exact evidence. No repeated dispatch without new facts.",
+  "next_action": "Complete only Game4 clean/GE30 independent capture using frozen H2976 Windows/H2973 Linux artifacts and Linux-local capture output (copy after closure), preserving existing qualification. No repeated tests of six analyzed arms, no product or outer policy changes. Decide age/PN promotion from combined evidence.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2981-FEC-REPEAT-RESULT.md",
+    "docs/evidence/M0/20261216-H2980-FEC-REPEAT-ATTRIBUTION.json",
     "docs/devlog/M0/20261216-M0-H2980-FEC-REPEAT-ATTRIBUTION.md",
     "docs/devlog/M0/20261216-M0-H2979-WINDOWS-ENDPOINT-ATTRIBUTION.md",
     "docs/devlog/M0/20261216-M0-H2978-WINDOWS-CAPTURE-PID.md",
     "docs/devlog/M0/20261216-M0-H2977-WINDOWS-CAPTURE-FIXTURE.md",
     "docs/devlog/M0/20261216-M0-H2976-WINDOWS-FEC-AUDIT-FIXTURE.md",
-    "docs/devlog/M0/20261216-M0-H2975-WINDOWS-RX-AND-PRESSURE-RESULT.md",
-    "docs/devlog/M0/20261216-M0-H2974-AGE-PN-LIVE-AND-PRESSURE.md",
-    "docs/devlog/M0/20261216-M0-H2973-STRONG-FEC-RESULT-AND-CANDIDATE.md"
+    "docs/devlog/M0/20261216-M0-H2975-WINDOWS-RX-AND-PRESSURE-RESULT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2979 run49775441764 8/8 offline success,16/16 exact400ms model, all8 weak dirs 48391 recovered app candidates all delivered; Game4 exact both ways. Frozen 150 loses728,600 gains199,800 gains223 vs400; no Game4 further age benefit. H2980 reuses frozen H2978 traces to count repeated same-tag M4 vs logical lane copies and block exposure; not causal no-repair counterfactual. No production changes. Observed 49776711707 queued, 49776711656 in_progress."
+  "partial_summary": "H2980 run49776711707 completed all8 offline jobs; weak 450428 sealed physical tags,35321 extra same-tag M4 publications (16864 source/18457 parity), clean211/451883; max2/tag no reseal. 48391 recovered app weak,30224 in blocks without same-tag repeat,18167 exposed, not marginal attribution. Windows Fixed/Auto parity untracked by existing policy. H2979 all16 exact400 model,600 extra199/800 extra223, Game4 exact app. Game4 independent capture incomplete; next fixture-only targeted closure. Candidate not default; no product changes."
 }
