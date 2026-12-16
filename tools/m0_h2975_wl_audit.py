@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Real two-OS numbered UDP and independent relay/NIC capture.
 Windows capture proves positive NIC appearances, not absence if ETW loses events."""
-import collections as c,json,os,pathlib,select,socket,struct,subprocess,sys,time
+import collections as c,json,os,pathlib,select,shlex,socket,struct,subprocess,sys,time
 import m0_h2968_reconcile as h
 SIZE=1000;RATE=5_000_000;SECONDS=20;TARGET=SECONDS*RATE//(SIZE*8)
 WSL=["wsl.exe","-d","Ubuntu","-u","root","--"]
@@ -59,9 +59,15 @@ class Capture:
         self.pkt=True
         for name,dev,prefix in (("pre-c","eth0",[]),("pre-s","l4router0",[]),("post-s","wan0",["ip","netns","exec",ns])):
             pid=self.out/(name+".pid");log=self.out/(name+".capture.log");pcap=self.out/(name+".pcap")
-            # positional args keep paths out of shell parsing
+            # WSL's Windows command-line bridge lost sh -c positional
+            # arguments in H2976. Use the existing LF guest-script pattern.
+            script=self.out/(name+".capture.sh")
+            args=["tcpdump","-n","-p","-Q","in","-i",dev,"-s","1600","-B","8192","-w",self.unix(pcap),
+                  "tcp port 443 and host "+server+" and host "+host]
+            script.write_bytes(("#!/bin/sh\nset -eu\necho $ > "+shlex.quote(self.unix(pid))+
+                                "\nexec "+shlex.join(args)+"\n").encode("utf-8"))
             f=log.open("w")
-            p=subprocess.Popen([*WSL,*prefix,"sh","-c",'echo $$ > "$1"; shift; exec tcpdump -n -p -Q in -i "$1" -s 1600 -B 8192 -w "$2" "tcp port 443 and host $3 and host $4"',"h2975",self.unix(pid),dev,self.unix(pcap),server,host],stdout=f,stderr=subprocess.STDOUT)
+            p=subprocess.Popen([*WSL,*prefix,"sh",self.unix(script)],stdout=f,stderr=subprocess.STDOUT)
             self.caps.append((p,f,pid))
             ready(log,"listening on",p,20)
     def run(self,root,server_cmd,ready,linux_ip):
