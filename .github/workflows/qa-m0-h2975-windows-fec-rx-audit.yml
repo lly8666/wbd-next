@@ -1,4 +1,4 @@
-name: M0 H2977 Windows FEC receive audit (frozen H2976 binaries)
+name: M0 H2978 Windows FEC receive audit (owned capture PID correction)
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]

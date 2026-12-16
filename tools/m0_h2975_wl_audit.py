@@ -64,7 +64,7 @@ class Capture:
             script=self.out/(name+".capture.sh")
             args=["tcpdump","-n","-p","-Q","in","-i",dev,"-s","1600","-B","8192","-w",self.unix(pcap),
                   "tcp port 443 and host "+server+" and host "+host]
-            script.write_bytes(("#!/bin/sh\nset -eu\necho $ > "+shlex.quote(self.unix(pid))+
+            script.write_bytes(("#!/bin/sh\nset -eu\necho "+chr(36)*2+" > "+shlex.quote(self.unix(pid))+
                                 "\nexec "+shlex.join(args)+"\n").encode("utf-8"))
             f=log.open("w")
             p=subprocess.Popen([*WSL,*prefix,"sh",self.unix(script)],stdout=f,stderr=subprocess.STDOUT)
