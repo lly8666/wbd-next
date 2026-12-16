@@ -150,6 +150,14 @@ def reconcile(root):
     sent={a[0] for a in rx[0]["T"]};raw=h.tags(tx[0],"RAW")&sent
     cap["win_raw_without_nic_witness"]=len(raw-set(post_c))
     cap["nic_witness_without_relay_pre"]=len((set(post_c)&sent)-set(pre_s))
+    # Pktmon is a positive NIC witness, not a complete physical loss oracle.
+    # Keep the exact witnessed-stage analysis but do not label missing ETW
+    # observations or repeated component appearances as network loss.
+    down["repair_without_nic_witness"]=down.pop("repair_network_missing")
+    down["repair_missing_appearance_estimate_not_network_loss"]=down.pop("repair_network_missing_appearances")
+    down["repair_network_missing"]=None
+    down["repair_network_missing_appearances"]=None
+    down["limit"]+="; Windows NIC witness subset, socket drops unknown"
     summary={"mode":r["mode"],"weak":r["weak"],"directions":[up,down],"windows_capture":cap,
              "windows_socket_drop_count":"UNKNOWN_NOT_INFERRED",
              "limit":"NIC positive observations only; component duplicates collapsed by tag; absence not proof of loss without capture completeness; WSL/WinXDP VM not physical NIC"}

@@ -1,4 +1,4 @@
-name: M0 H2975 Windows actual FEC receive audit
+name: M0 H2976 Windows actual FEC receive audit (H2975 fixture correction)
 on:
   push:
     branches: [experiment/m0-dual-rust-tcp]

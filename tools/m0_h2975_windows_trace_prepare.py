@@ -37,10 +37,16 @@ one(platform+"windows_xdp_tx.rs",
         }).collect();
         let ok=unsafe{wbd_xdp_tx_publish(self.tx.owner.as_ptr(),lengths.as_ptr(),count)}!=0;
         if ok{for tag in tags.into_iter().flatten(){wbd_types::h2968_audit::event(format_args!("M4 {:032x}",tag));}}""")
+# Only the live parsed packet. The other open_and_deliver call drains
+# Go's early handoff queue and has no local sealed packet to observe.
 one(engine+"v4_windows_native_runtime.rs",
-    "             let verified=match open_and_deliver(&cfg,&lane,&mut tun,",
-    """             wbd_types::h2968_audit::tag_event("PARSED",sealed.ciphertext);
-             let verified=match open_and_deliver(&cfg,&lane,&mut tun,""")
+    """              let Ok(sealed)=parse_data_packet_fast(packet,trusted)else{
+                 counters.rejected.fetch_add(1,Ordering::Relaxed);continue
+             };""",
+    """              let Ok(sealed)=parse_data_packet_fast(packet,trusted)else{
+                 counters.rejected.fetch_add(1,Ordering::Relaxed);continue
+             };
+             wbd_types::h2968_audit::tag_event("PARSED",sealed.ciphertext);""")
 one(engine+"v4_windows_game_native_runtime.rs",
     "                let Ok(p)=parse_data_packet_fast(ipv4,trusted)else{return Ok(false)};",
     """                let Ok(p)=parse_data_packet_fast(ipv4,trusted)else{return Ok(false)};
