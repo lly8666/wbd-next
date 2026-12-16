@@ -20,7 +20,8 @@
     "record-cipher": "chacha20-poly1305（AES128/256均需显式选择）",
     "lease4": "留空=原始TLS按设备身份申请自动 /32；显式 IPv4/32=手动；OS仅使用TLS鉴权后的 /32",
     "native TX": "就绪批量16帧、直接 UMEM、completion 回收；Game 共用接口级 pool",
-    "native WinXDP owner": "Single bidirectional W1Q owner; no Npcap production fallback; shared bounded fair work credit."
+    "native WinXDP owner": "Single bidirectional W1Q owner; no Npcap production fallback; shared bounded fair work credit.",
+    "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight)."
   },
   "usage": {
     "cli": "wbd-client.exe --config xxx.json（默认 native-v4-product=true）；可显式 --native-v4-product；--record-cipher 三选一、lease4 留空/显式、lanes 与 FEC；不可用组合拒绝，无旧V3静默回落。",
@@ -94,7 +95,8 @@
   ],
   "limitations": [
     "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
-    "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。"
+    "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
+    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
   ],
   "promotion": null,
   "legacy_branch_reason": "旧M4/集成分支为冻结历史；M0现只在main接线和验收，旧SOURCE原始证据均保留。",

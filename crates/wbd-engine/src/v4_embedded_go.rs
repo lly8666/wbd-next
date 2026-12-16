@@ -6967,12 +6967,10 @@ fn original_fixed_stage_source(e:&mut Entry,
         }
         None=>{
             let mut stream=FixedStream::new(profile,rev,budget.record_payload_mtu).ok_or(INVALID)?;
-            if rev==1{
-                let depth=FixedStream::configured_pipeline_depth().ok_or(INVALID)?;
-                if depth!=0{
-                    stream.enable_max_pipeline(depth).ok_or(INVALID)?;
-                    eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
-                }
+            let depth=FixedStream::configured_pipeline_depth().ok_or(INVALID)?;
+            if depth!=0{
+                stream.enable_max_pipeline(depth).ok_or(INVALID)?;
+                eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
             }
             stream
         },

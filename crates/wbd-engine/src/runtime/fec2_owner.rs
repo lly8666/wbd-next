@@ -208,7 +208,7 @@ impl Fec2Owner {
         ((22_500_000_000u128 * self.interleave_depth as u128 * 65_536u128 / lambda as u128)
             .min(u64::MAX as u128) as u64).clamp(min, cap)
     }
-    // Fixed Maximum experiment only; call before opening a new revision.
+    // Shared FEC TX block interleave; call before opening a new revision.
     pub(crate) fn set_interleave_depth(&mut self,depth:usize){
         debug_assert!(matches!(depth,1|2)&&self.open.iter().all(Option::is_none));
         self.interleave_depth=depth;

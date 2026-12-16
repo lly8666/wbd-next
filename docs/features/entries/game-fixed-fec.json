@@ -15,7 +15,8 @@
     "--game-fec": "off（默认）",
     "alternatives": "fixed0..fixed6，Game Auto不支持",
     "--outer-repair": "on default; off skips only outer cosmetic DATA, not inner FEC",
-    "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner"
+    "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner",
+    "P2": "H2963 default two interleaved blocks and two independently credited logical parity flights; all fixed grades, both Game2/4; OFF unchanged."
   },
   "usage": {
     "cli": "Windows native --lanes 2|4 --fec.mode off|fixed；Fixed按原7档选择；Linux Game2/4；--outer-repair仅控制外层。",
@@ -86,7 +87,8 @@
   ],
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
-    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。"
+    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
+    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
   ],
   "promotion": null
 }

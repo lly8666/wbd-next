@@ -706,6 +706,13 @@ impl GameAdapter{
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn enable_game_fec(&mut self,profile:u8,server:bool)
         ->Result<(),Error>{
+        let depth=crate::v4_fixed_stream::FixedStream::configured_pipeline_depth()
+            .ok_or(Error::Invalid)?.max(1);
+        self.enable_game_fec_depth(profile,server,depth)
+    }
+    #[cfg(feature="fec2_product_record")]
+    fn enable_game_fec_depth(&mut self,profile:u8,server:bool,depth:usize)
+        ->Result<(),Error>{
         if self.stopped||self.fec.is_some()||self.tx.in_use().0!=0{
             return Err(Error::Invalid)
         }
@@ -720,7 +727,7 @@ impl GameAdapter{
         };
         let receiver=GameFecRx::new(profile,scope,self.inner_mtu)
             .ok_or(Error::Invalid)?;
-        let sender=GameFecTx::new(profile,scope,self.inner_mtu,self.lanes.len())
+        let sender=GameFecTx::new(profile,scope,self.inner_mtu,self.lanes.len(),depth)
             .ok_or(Error::Invalid)?;
         rx.fec=Some(receiver);
         self.fec=Some(sender);
@@ -1101,7 +1108,7 @@ mod tests{
         let udp=game_padding_udp();
         let mut game=build(4);
         game.configure_game4_stagger().unwrap();
-        game.enable_game_fec(3,false).unwrap();
+        game.enable_game_fec_depth(3,false,1).unwrap();
         game.set_native_startup_padding(StartupMode::Flows,[8;16],1460);
         let base=31+16+1+10+udp.len();
         let mut padded_source=false;
@@ -1263,7 +1270,7 @@ mod tests{
     #[test]
     fn game4_stagger_fixed6_parity_credit_ignores_unrelated_source_ids(){
         let mut tx=build(4);
-        tx.enable_game_fec(6,false).unwrap();
+        tx.enable_game_fec_depth(6,false,1).unwrap();
         tx.configure_game4_stagger().unwrap();
         for i in 0..16u8{
             let t=MonoNs(1_000+u64::from(i));
@@ -1294,7 +1301,7 @@ mod tests{
     #[test]
     fn w137_sparse_fixed6_fec_close_preempts_game4_20ms_copy(){
         let mut game=build(4);
-        game.enable_game_fec(6,false).unwrap();
+        game.enable_game_fec_depth(6,false,1).unwrap();
         game.configure_game4_stagger().unwrap();
         let start=1_000_000_000u64;
         let original=game.offer(&[0x31;128],MonoNs(start)).unwrap();
@@ -1336,7 +1343,7 @@ mod tests{
         let mut game=build(4);
         // Original public config order: authenticated fixed6 first, then
         // apply default 0/4/20/60ms copies before the M4 kernel starts.
-        game.enable_game_fec(6,false).unwrap();
+        game.enable_game_fec_depth(6,false,1).unwrap();
         game.configure_game4_stagger().unwrap();
         for i in 0..16u8{
             let now=MonoNs(100+u64::from(i));
@@ -1376,8 +1383,8 @@ mod tests{
         for n in [2,4]{
             let mut tx=build(n);
             let mut rx=build(n);
-            tx.enable_game_fec(6,false).unwrap();
-            rx.enable_game_fec(6,true).unwrap();
+            tx.enable_game_fec_depth(6,false,1).unwrap();
+            rx.enable_game_fec_depth(6,true,1).unwrap();
             let mut delivered=Vec::new();
             for i in 0..16u8{
                 let msg=vec![i;128];
@@ -1423,8 +1430,8 @@ mod tests{
         for n in [2,4]{
             let mut tx=build(n);
             let mut rx=build(n);
-            tx.enable_game_fec(6,false).unwrap();
-            rx.enable_game_fec(6,true).unwrap();
+            tx.enable_game_fec_depth(6,false,1).unwrap();
+            rx.enable_game_fec_depth(6,true,1).unwrap();
             let mut delivered=Vec::new();
             for i in 0..16u8{
                 let msg=vec![i;128];
@@ -1465,13 +1472,56 @@ mod tests{
     #[test]
     fn w98_fec_pending_source_keeps_first_delivery_before_parity(){
         let mut tx=build(2);
-        tx.enable_game_fec(6,false).unwrap();
+        tx.enable_game_fec_depth(6,false,1).unwrap();
         let frame=vec![1u8;128];
         assert_eq!(tx.offer(&frame,MonoNs(10)).unwrap().0,0);
         assert_eq!(tx.drain(MonoNs(11),|_,_,_,_|true),2);
         assert_eq!(tx.poll_game_fec(MonoNs(15)).unwrap(),0);
         tx.stop();
         assert!(matches!(tx.poll_game_fec(MonoNs(16)),Err(Error::Stopped)));
+    }
+    #[cfg(feature="fec2_product_record")]
+    #[test]
+    fn game_p2_independent_flights_recover_both_blocks(){
+        for n in [2,4]{
+            let mut tx=build(n);
+            let mut rx=build(n);
+            tx.enable_game_fec_depth(6,false,2).unwrap();
+            rx.enable_game_fec_depth(6,true,2).unwrap();
+            let mut delivered=Vec::new();
+            for i in 0..32u8{
+                let now=MonoNs(100+u64::from(i));
+                tx.offer(&[i;128],now).unwrap();
+                tx.drain(now,|lane,id,_,wire|{
+                    if id.0>=2&&lane.slot==1{
+                        let mut packet=wire.to_vec();
+                        delivered.extend(rx.receiver_handle().lock().unwrap()
+                            .receive_fec_at(lane,&mut packet,now).unwrap());
+                    }
+                    true
+                });
+            }
+            assert_eq!(delivered.len(),30);
+            assert_eq!(tx.poll_game_fec(MonoNs(140)).unwrap(),4);
+            // The first flight has not been copied. The second may still
+            // emit independently without waiting for the first.
+            assert_eq!(tx.poll_game_fec(MonoNs(141)).unwrap(),4);
+            assert!(tx.game_fec_next_due_ns(MonoNs(142)).unwrap()>142);
+            tx.drain(MonoNs(143),|lane,_,_,wire|{
+                if lane.slot==1{
+                    let mut packet=wire.to_vec();
+                    delivered.extend(rx.receiver_handle().lock().unwrap()
+                        .receive_fec_at(lane,&mut packet,MonoNs(143)).unwrap());
+                }
+                true
+            });
+            assert_eq!(delivered.len(),32);
+            for i in 0..32u8{assert_eq!(delivered.iter().filter(|v|**v==vec![i;128]).count(),1);}
+            assert_eq!(rx.game_fec_rx_counters().unwrap().recovered_candidate,2);
+            assert!(tx.game_fec_counters().unwrap().0.parity_kernel_copied>=8);
+            tx.stop();rx.stop();
+            assert_eq!(tx.game_fec_counters().unwrap().1.charged_bytes,0);
+        }
     }
     #[test]
     fn game_tun_write_failure_does_not_commit_logical_delivery(){
@@ -1567,8 +1617,8 @@ mod tests{
     fn w143_lane_opener_fixed6_shared_decoder_partial_tun_failure_recovery(){
         let mut tx=build(4);
         let mut rx=build(4);
-        tx.enable_game_fec(6,false).unwrap();
-        rx.enable_game_fec(6,true).unwrap();
+        tx.enable_game_fec_depth(6,false,1).unwrap();
+        rx.enable_game_fec_depth(6,true,1).unwrap();
         tx.offer(&[0x65;128],MonoNs(10)).unwrap();
         let mut copies=Vec::new();
         tx.drain(MonoNs(11),|lane,_,_,wire|{
@@ -1641,8 +1691,8 @@ mod tests{
     fn game_pending_delivery_fec_survives_sibling_window_retirement(){
         let mut tx=build(2);
         let mut rx=build(2);
-        tx.enable_game_fec(6,false).unwrap();
-        rx.enable_game_fec(6,true).unwrap();
+        tx.enable_game_fec_depth(6,false,1).unwrap();
+        rx.enable_game_fec_depth(6,true,1).unwrap();
         tx.offer(&[0x65;128],MonoNs(10)).unwrap();
         let mut copies=Vec::new();
         tx.drain(MonoNs(11),|lane,_,_,wire|{

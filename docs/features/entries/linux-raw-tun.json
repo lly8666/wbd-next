@@ -16,7 +16,8 @@
     "--tun-fq-maxrate-mbps": "0 (H2586/H2587 frozen selected profile; 600 explicit comparison)",
     "IPv6": "在owned Linux V4 TUN禁用",
     "--tun-txqlen-packets": "2048（只对本进程原始 Go 新建 Linux V4 TUN 生效；显式 500 回退）",
-    "native carrier": "H2953 all steady routed L4; explicit RAW probes not production fallback; bounded shared scheduling"
+    "native carrier": "H2963 routed L4 AF_XDP TX; kernel automatic zero-copy when supported, COPY otherwise; actual XDP_OPTIONS readback. No RAW fallback.",
+    "local TUN offload": "Linux client ready-only GSO to kernel default ON; kernel-to-Rust GSO explicitly disabled (existing ABI); no change."
   },
   "usage": {
     "cli": "Linux --raw-interface --local-ip --tun-ipv4 --tun-name；需要CAP_NET_RAW和/dev/net/tun；Linux --tun-txqlen-packets 2048|500：只修改已绑定的自身 TUN H2206 server --raw-interface eth0 --local-ip 0.0.0.0（或省略本参数）从网卡冷解析唯一IPv4；NAT网关TCP443映射需手动配置。多个IPv4要求显式地址，客户端拒绝零地址。",
@@ -71,7 +72,8 @@
   ],
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
-    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。"
+    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
+    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
   ],
   "promotion": null
 }

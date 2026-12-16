@@ -140,10 +140,10 @@ impl FixedStream {
     }
     pub fn revision(&self)->ConfigRevision{self.revision}
     pub fn report(&self)->OwnerReport{self.owner.report()}
-    // Shared process-local P0/P1/P2 experiment selection, read only at attach.
+    // Product P2 by default; explicit P0/P1 remain historical lab comparisons, read only at attach.
     pub(crate) fn configured_pipeline_depth()->Option<usize>{
         match std::env::var("WBD_FEC_MAX_PIPELINE"){
-            Err(std::env::VarError::NotPresent)=>Some(0),
+            Err(std::env::VarError::NotPresent)=>Some(2),
             Ok(v) if v=="0"=>Some(0),
             Ok(v) if v=="1"=>Some(1),
             Ok(v) if v=="2"=>Some(2),

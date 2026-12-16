@@ -16,7 +16,8 @@
     "mode": "fec-fixed",
     "--fec-profile": "1（可选0..6）",
     "production": "FEC OFF",
-    "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner"
+    "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner",
+    "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight)."
   },
   "usage": {
     "cli": "Windows isolated candidate --native-v4-product --lanes 1 --fec-mode fixed --fec-parity 4 --fec.mode fixed --fec.profile light|mild|medium|balanced|high|strong|maximum; original carrier fixed4 separate from Rust FEC2 selection. Fixed profile6 native two-OS functional PASS at precise source4977f; other profiles and real WinForms remain unverified.",
@@ -79,7 +80,8 @@
   ],
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
-    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。"
+    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
+    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
   ],
   "promotion": null
 }

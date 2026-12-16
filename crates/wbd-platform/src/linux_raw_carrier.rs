@@ -187,10 +187,10 @@ unsafe extern "C"{
     fn mmap(addr:*mut c_void,len:usize,prot:c_int,flags:c_int,fd:c_int,offset:i64)->*mut c_void;
     fn munmap(addr:*mut c_void,len:usize)->c_int;
 }
-// H2802 L4: explicit COPY AF_XDP TX-only, using the same Linux UAPI as
+// L4: kernel-selected zero-copy/COPY AF_XDP TX-only, using the same Linux UAPI as
 // the independently qualified libxdp probe. No RX XDP program, no extra
 // runtime dependency or thread. The existing native M4 owner submits only
-// ready frozen records. One physical COPY ring per interface/namespace;
+// ready frozen records. One physical XSK ring per interface/namespace;
 // each authenticated owner supplies its own Ethernet egress binding.
 const XSK_SOL:c_int=283;
 const XSK_COUNT:usize=256;
@@ -224,7 +224,7 @@ struct XskTx{
     // Close the socket before unmapping registered UMEM.
     fd:OwnedFd, tx:XskMapping,cq:XskMapping,umem:XskMapping,
     to:XskOffset,co:XskOffset,producer:u32,cq_consumer:u32,count:usize,
-    free:Vec<u64>,
+    free:Vec<u64>,zerocopy:bool,
     published:u64,completed:u64,full:u64,kicks:u64,
 }
 unsafe impl Send for XskTx{}
@@ -256,16 +256,18 @@ impl XskTx{
         if len!=std::mem::size_of::<XskOffsets>() as u32{return Err(RawTxError::UnsupportedOptions)}
         let tx=XskMapping::map(raw,offsets.tx.desc as usize+count*std::mem::size_of::<XskDesc>(),1,0x80000000)?;
         let cq=XskMapping::map(raw,offsets.cq.desc as usize+count*8,1,0x180000000)?;
-        let addr=XskAddr{family:44,flags:2|8,ifindex,queue:0,shared:0};
+        // XDP_USE_NEED_WAKEUP only: the kernel tries zero-copy, then COPY
+        // on unsupported NIC/queue/UMEM combinations. No second owner or retry.
+        let addr=XskAddr{family:44,flags:8,ifindex,queue:0,shared:0};
         if unsafe{bind(raw,(&addr as *const XskAddr).cast(),std::mem::size_of::<XskAddr>() as u32)}!=0{
             return Err(RawTxError::Kernel(errno()))
         }
         let mut actual=0u32;let mut size=4u32;
         if unsafe{getsockopt(raw,XSK_SOL,8,(&mut actual as *mut u32).cast(),&mut size)}!=0{return Err(RawTxError::Kernel(errno()))}
-        if actual&1!=0{return Err(RawTxError::UnsupportedOptions)}
-        eprintln!("WBD_M0_L4_RING_OPEN slots={} ifindex={}",count,ifindex);
+        let zerocopy=actual&1!=0; // XDP_OPTIONS_ZEROCOPY, actual kernel result
+        eprintln!("WBD_M0_L4_RING_OPEN slots={} ifindex={} actual_zerocopy={}",count,ifindex,u8::from(zerocopy));
         Ok(Self{fd,tx,cq,umem,to:offsets.tx,co:offsets.cq,producer:0,cq_consumer:0,count,
-            free:(0..count).rev().map(|i|(i*XSK_FRAME) as u64).collect(),published:0,completed:0,full:0,kicks:0})
+            free:(0..count).rev().map(|i|(i*XSK_FRAME) as u64).collect(),zerocopy,published:0,completed:0,full:0,kicks:0})
     }
     fn reap(&mut self){
         let p=self.cq.atomic(self.co.producer).load(Ordering::Acquire);
@@ -446,8 +448,8 @@ impl XskEndpoint{
         let revision=events.ethernet_revision();
         let eth=routed_ethernet_header(ifname,source,peer)?;
         let ring=shared_xsk_ring(ifindex)?;
-        let count=ring.lock().unwrap().count;
-        eprintln!("WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots={} ifindex={} peer={} routed=1",count,ifindex,peer);
+        let (count,zerocopy)={let r=ring.lock().unwrap();(r.count,r.zerocopy)};
+        eprintln!("WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy={} slots={} ifindex={} peer={} routed=1",u8::from(zerocopy),count,ifindex,peer);
         Ok(Self{ring,eth,peer,routed:RoutedXskBinding{ifname:ifname.into(),source,events,revision,valid:true}})
     }
     fn refresh(&mut self,dest:Ipv4Addr)->Result<(),RawTxError>{

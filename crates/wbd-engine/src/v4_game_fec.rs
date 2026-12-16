@@ -40,14 +40,14 @@ struct Flight{
 }
 pub(crate) struct GameFecTx{
     owner:Fec2Owner,
-    rs:Rs16,profile:CodecProfile,math_scratch:Vec<u8>,
+    rs:Rs16,profile:CodecProfile,math_scratch:[Vec<u8>;2],
     repair_scratch:[Vec<u8>;MAX_BATCH_ROWS],
-    source_arena:Arena,in_flight:Option<Flight>,
+    source_arena:Arena,flights:[Option<Flight>;2],depth:usize,cursor:usize,peak_flights:usize,
     budget:usize,lanes:usize,backend:BackendChoice,counters:GameFecCounters,
 }
 impl GameFecTx{
     pub(crate) fn new(profile:u8,scope:VerifiedReceiveEpoch,
-        game_inner_mtu:usize,lanes:usize)->Option<Self>{
+        game_inner_mtu:usize,lanes:usize,depth:usize)->Option<Self>{
         if !matches!(lanes,2|4)||game_inner_mtu<=32 {return None}
         let (owner_profile,codec_profile)=match profile{
             0=>(OwnerProfile::Light,CodecProfile::Light),
@@ -62,17 +62,19 @@ impl GameFecTx{
         // Game logical payload budget after a one-byte typed FEC symbol.
         // FEC M3 reserves its full 14 bytes for either source or parity.
         let budget=game_inner_mtu-1;
-        let owner=Fec2Owner::new(FecMode::Game,owner_profile,
+        let mut owner=Fec2Owner::new(FecMode::Game,owner_profile,
             ConfigRevision(1),Limits{
                 pending_bytes:2*1024*1024,pending_jobs:64,
                 max_frame:budget.checked_sub(14)?
             })?;
         let source_arena=Arena::new(
             scope.generation^0x4700_0000,128,2048,128,512*1024).ok()?;
+        owner.set_interleave_depth(depth);
+        eprintln!("WBD_GAME_FEC_PIPELINE_START depth={} lanes={}",depth,lanes);
         Some(Self{owner,rs:Rs16::new(),profile:codec_profile,
-            math_scratch:Vec::new(),
+            math_scratch:std::array::from_fn(|_|Vec::new()),
             repair_scratch:std::array::from_fn(|_|Vec::new()),
-            source_arena,in_flight:None,budget,lanes,
+            source_arena,flights:std::array::from_fn(|_|None),depth,cursor:0,peak_flights:0,budget,lanes,
             backend:selected_game_fec_backend(),
             counters:GameFecCounters::default()})
     }
@@ -87,19 +89,26 @@ impl GameFecTx{
     /// must not sleep; an uncredited in-flight row waits only until expiry.
     /// No per-packet timer or new source-group ownership is created.
     pub(crate) fn next_due_ns(&self,now:MonoNs)->Option<u64>{
-        if let Some(f)=self.in_flight.as_ref(){
-            if f.prepared.remaining_rows()>0 &&
-                (f.rows.is_empty() || f.rows.iter().all(|(_,ok)|*ok)){
-                return Some(now.0)
-            }
-            // A staged parity quantum cannot advance until an actual M4
-            // kernel copy (or expiry). Older source-group deadlines cannot
-            // change that. Including them here creates a 1ms busy poll
-            // under loss, starving Game4 stagger and the real NPF writer.
-            return Some(f.job.expire_at.0.saturating_add(1))
+        let mut due=None;
+        let mut free=false;
+        for slot in &self.flights[..self.depth]{
+            if let Some(f)=slot{
+                if f.prepared.remaining_rows()>0&&f.rows.iter().all(|(_,ok)|*ok){
+                    return Some(now.0)
+                }
+                let expiry=f.job.expire_at.0.saturating_add(1);
+                due=Some(due.map_or(expiry,|v:u64|v.min(expiry)));
+            }else{free=true}
         }
-        if self.owner.has_ready_parity(){return Some(now.0)}
-        self.owner.next_deadline().map(|at|at.0)
+        // A free P2 flight can progress independently. With all flights
+        // awaiting native copy, do not busy-poll an unrelated open deadline.
+        if free{
+            if self.owner.has_ready_parity(){return Some(now.0)}
+            if let Some(t)=self.owner.next_deadline(){
+                due=Some(due.map_or(t.0,|v|v.min(t.0)));
+            }
+        }
+        due
     }
 
     /// The callback submits a logical Game symbol to the existing GameTx.
@@ -144,44 +153,33 @@ impl GameFecTx{
         _game_tx_empty:bool,mut submit:F)->Result<usize,GameError>
     where F:FnMut(&[u8])->Result<LogicalPacketId,GameError>{
         self.owner.on_due(now).map_err(|_|GameError::Invalid)?;
-        // GameTx owns its immutable encrypted-symbol input after submit()
-        // (unique slab, never borrowing the FEC encoding workspace). Waiting
-        // for the entire 60ms stagger queue to go empty would starve parity
-        // production under constant business load. Only the actual native
-        // acknowledgement of THIS parity quantum matters for advancing it.
-        // Uncredited rows have a strict owner expiry; never wait forever.
-        if let Some(f)=self.in_flight.as_ref(){
-            if !f.rows.is_empty(){
-                if f.rows.iter().all(|(_,credited)|*credited){
-                    self.in_flight.as_mut().unwrap().rows.clear();
-                }else if now.0<=f.job.expire_at.0{
-                    return Ok(0)
-                }
+        // Each flight has its own actual logical-row copy receipts. An
+        // uncredited row in one block cannot stall the other ready block.
+        self.settle_when_quiet(false);
+        for idx in 0..self.depth{
+            if self.flights[idx].as_ref().is_some_and(|f|now.0>f.job.expire_at.0){
+                let done=self.flights[idx].take().unwrap();
+                self.math_scratch[idx]=done.prepared.into_workspace();
+                self.owner.finish_parity(done.job,done.copied,false);
+                self.counters.expired+=1;
             }
         }
-        if self.in_flight.is_none(){
-            let Some(mut job)=self.owner.take_parity(now)
-                .map_err(|_|GameError::Invalid)? else{return Ok(0)};
-            let prepared=match StagedParity::from_owner_job_with_workspace(
-                &mut job,self.profile,self.budget,
-                std::mem::take(&mut self.math_scratch)){
-                Ok(p)=>p,
-                Err(_)=>{self.counters.failed+=1;
-                    self.owner.finish_parity(job,0,false);
-                    return Err(GameError::Invalid)}
-            };
-            self.in_flight=Some(Flight{
-                job,prepared,copied:0,rows:Vec::with_capacity(20),
-            });
+        if let Some(idx)=self.flights[..self.depth].iter().position(Option::is_none){
+            if let Some(mut job)=self.owner.take_parity(now).map_err(|_|GameError::Invalid)?{
+                let prepared=match StagedParity::from_owner_job_with_workspace(
+                    &mut job,self.profile,self.budget,std::mem::take(&mut self.math_scratch[idx])){
+                    Ok(p)=>p,
+                    Err(_)=>{self.counters.failed+=1;self.owner.finish_parity(job,0,false);return Err(GameError::Invalid)}
+                };
+                self.flights[idx]=Some(Flight{job,prepared,copied:0,rows:Vec::with_capacity(20)});
+                self.peak_flights=self.peak_flights.max(self.flights[..self.depth].iter().filter(|f|f.is_some()).count());
+            }
         }
-        let flight=self.in_flight.as_mut().unwrap();
-        if now.0>flight.job.expire_at.0{
-            let done=self.in_flight.take().unwrap();
-            self.math_scratch=done.prepared.into_workspace();
-            self.owner.finish_parity(done.job,done.copied,false);
-            self.counters.expired+=1;
-            return Ok(0)
-        }
+        let Some(idx)=(0..self.depth).map(|n|(self.cursor+n)%self.depth).find(|&idx|
+            self.flights[idx].as_ref().is_some_and(|f|f.rows.is_empty()&&f.prepared.remaining_rows()>0))
+            else{return Ok(0)};
+        self.cursor=(idx+1)%self.depth;
+        let flight=self.flights[idx].as_mut().unwrap();
         let Some((count,used))=flight.prepared.next_quantum_reuse(
             &self.rs,self.budget,self.backend,
             &mut self.repair_scratch
@@ -204,49 +202,46 @@ impl GameFecTx{
         Ok(count)
     }
     pub(crate) fn copied(&mut self,id:LogicalPacketId){
-        let Some(flight)=self.in_flight.as_mut()else{return};
-        // Every source/future-copy calls copied() after a genuine M4
-        // send. Parity rows are assigned monotonically increasing logical
-        // IDs; most source packets belong OUTSIDE the tiny in-flight parity
-        // interval. Reject them in O(1), rather than scanning up to 20 rows
-        // on each of four physical Game4 lane copies.
-        let Some((low,_))=flight.rows.first()else{return};
-        let Some((high,_))=flight.rows.last()else{return};
-        if id.0<low.0||id.0>high.0{return}
-        if let Some((_,credited))=flight.rows.iter_mut()
-            .find(|(row,_)|*row==id){
-            if !*credited{
-                *credited=true;flight.copied=flight.copied.saturating_add(1);
-                self.counters.parity_kernel_copied+=1;
+        for flight in self.flights[..self.depth].iter_mut().filter_map(Option::as_mut){
+            // Range rejection is O(1) for each existing flight. Credit a
+            // logical parity row once, not once for each physical lane.
+            let Some((low,_))=flight.rows.first()else{continue};
+            let Some((high,_))=flight.rows.last()else{continue};
+            if id.0<low.0||id.0>high.0{continue}
+            if let Some((_,credited))=flight.rows.iter_mut().find(|(row,_)|*row==id){
+                if !*credited{
+                    *credited=true;flight.copied=flight.copied.saturating_add(1);
+                    self.counters.parity_kernel_copied+=1;
+                }
+                return
             }
         }
     }
     pub(crate) fn settle_when_quiet(&mut self,game_tx_empty:bool){
-        if let Some(f)=self.in_flight.as_mut(){
-            // Delayed GameTx copies own independent slabs: the FEC encoder
-            // can complete when each parity row was credited by >=1 lane.
-            // If the whole TX is empty with uncredited rows, those copies
-            // have been locally dropped and the owner must still retire.
-            if f.rows.iter().all(|(_,credited)|*credited)||game_tx_empty{
-                f.rows.clear();
+        for idx in 0..self.depth{
+            if let Some(f)=self.flights[idx].as_mut(){
+                if f.rows.iter().all(|(_,credited)|*credited)||game_tx_empty{f.rows.clear();}
             }
-        }
-        if self.in_flight.as_ref().is_some_and(|f|
-            f.rows.is_empty()&&f.prepared.remaining_rows()==0){
-            let f=self.in_flight.take().unwrap();
-            self.math_scratch=f.prepared.into_workspace();
-            self.owner.finish_parity(f.job,f.copied,true);
+            if self.flights[idx].as_ref().is_some_and(|f|f.rows.is_empty()&&f.prepared.remaining_rows()==0){
+                let f=self.flights[idx].take().unwrap();
+                self.math_scratch[idx]=f.prepared.into_workspace();
+                self.owner.finish_parity(f.job,f.copied,true);
+            }
         }
     }
     pub(crate) fn stop(&mut self){
-        if let Some(f)=self.in_flight.take(){
-            self.math_scratch=f.prepared.into_workspace();
-            self.owner.finish_parity(f.job,f.copied,false);
+        for idx in 0..self.depth{
+            if let Some(f)=self.flights[idx].take(){
+                self.math_scratch[idx]=f.prepared.into_workspace();
+                self.owner.finish_parity(f.job,f.copied,false);
+            }
+            self.math_scratch[idx].fill(0);self.math_scratch[idx].clear();
         }
         for row in &mut self.repair_scratch{row.fill(0);row.clear();}
-        self.math_scratch.fill(0);self.math_scratch.clear();
         self.owner.stop();self.source_arena.stop();
         self.source_arena.drain_returns();
+        eprintln!("WBD_GAME_FEC_PIPELINE_STOP depth={} lanes={} peak_flights={} source_offered={} repair_copied={}",
+            self.depth,self.lanes,self.peak_flights,self.counters.source_offered,self.counters.parity_kernel_copied);
     }
 }
 
