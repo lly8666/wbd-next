@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2983,
-  "checkpoint_sha": "26102062a119b9c40d634b01f171203f38494e4f",
+  "sequence": 2984,
+  "checkpoint_sha": "0a731ab6cb4a63c1823cb2a820482b3797170134",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2982 Linux Fixed/Auto parity shadow exclusion measured; H2983 weak downlink reverse-order repeat",
+  "current_task": "User-requested RTT400 GE20 saturated throughput A/B of age400/PN4096 candidate",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Collect H2983 exact frozen Fixed/Auto GE20 reversed-order pairs; compare within-runner throughput, CPU, UDP and Stop against H2982. No rebuild, no Clean repeat or promotion until repeat evidence; preserve original wire and source repair. If no stable material gain, close scoped parity hypothesis and return to actual RX/Middle limits and outstanding FEC candidate qualification.",
+  "next_action": "Collect H2984 eight exact frozen Windows/Linux paired mode/direction results, compare within runner steady/full throughput, actual delivery/CPU/gaps/UDP and observed qdisc; preserve any incomplete business/Stop. Decide candidate on evidence, no parity promotion or outer changes.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2984-AGE-PN-GE20-SATURATION.md",
+    "docs/evidence/M0/20261216-H2983-PARITY-SHADOW-REPEAT-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2983-PARITY-SHADOW-RESULT.md",
     "docs/evidence/M0/20261216-H2982-PARITY-SHADOW-DOWNLOAD-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2982-PARITY-SHADOW-DOWNLOAD.md",
     "docs/devlog/M0/20261216-M0-H2981-FEC-REPEAT-RESULT.md",
     "docs/evidence/M0/20261216-H2980-FEC-REPEAT-ATTRIBUTION.json",
-    "docs/devlog/M0/20261216-M0-H2980-FEC-REPEAT-ATTRIBUTION.md",
-    "docs/devlog/M0/20261216-M0-H2979-WINDOWS-ENDPOINT-ATTRIBUTION.md",
-    "docs/devlog/M0/20261216-M0-H2978-WINDOWS-CAPTURE-PID.md"
+    "docs/devlog/M0/20261216-M0-H2980-FEC-REPEAT-ATTRIBUTION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2982 run49781740757 all5 jobs success, all8 real business/Stop exact, offer-qualified zero TCP receive-zero seconds. TCP Mbps A/B Fixed clean324.94/323.25, Auto clean293.77/282.83, Fixed GE20 98.96/99.38, Auto GE20 86.98/102.36; CPU s/GiB46.83/45.34,52.09/52.59,122.70/123.50,129.29/125.12; weak UDP missing267/230,240/271. Source exclusion before sampler/index/snapshot, no per-packet trace; no stable general gain, not promoted. H2983 exact frozen weak repeat only with reverse order. 49784424282 in_progress"
+  "partial_summary": "H2983 Fixed GE20 reverse pair123.19/129.46 Mbps (+5.09%), CPU100.03/95.54, UDP missing309/205, both Stop PASS; Auto B actual clean pre-shape UDP fail, A NOT_RUN, no causal verdict, no parity promotion. H2984 frozen H2963 A vs H2974 uninstrumented B age400/PN4096, both endpoints exact sources, 433 product blobs identical before patch, 8 same-runner mode/direction pairs RTT400 GE20 60s uncapped TCP+5M UDP, no rebuild or parity exclusion. 49821930857 queued, 49821930639 in_progress"
 }
