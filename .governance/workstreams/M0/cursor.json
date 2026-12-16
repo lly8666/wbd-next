@@ -4,29 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2957,
-  "checkpoint_sha": "2846f1c58564d9d40065b0deffdcae01e73c993f",
+  "sequence": 2958,
+  "checkpoint_sha": "6706286bcb649d1799899c9b5d2c80c5267c1778",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2957 frozen Windows pair qualification with exact idempotent cleanup",
-  "why_now": "H2956 24 first-arm business segments exact, 0 off-target tuples, 12/24 clock qualified; 3 jobs fail fixture cleanup with empty diagnostics before second arm. Raw product Stop receipts present.",
+  "current_task": "H2958 real firewall lifecycle preflight then frozen Windows representative pairs",
+  "why_now": "H2957 Normal candidate/Game4-FEC baseline 16 exact and product Stops pass; all routes absent; firewall deletion from ActiveStore CIM failed System Error2. Fixed physical read timed out before Apply. No pair complete.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Settle H2957 frozen Normal/Fixed/Game4-FEC pairs. Verify exact per-owned-object absence, actual product Stop, off-target=0, throughput/loss and clock qualification separately; no new runtime changes or blind repeated matrix. Then prepare scoped integration delta against main with unqualified risks explicit.",
+  "next_action": "Settle H2958 same-runner preflight before business, verify both stores absent, original product/route/clock and loss receipts; retain all negative evidence. If still blocked, report narrow qualification blocker and avoid more blind matrix retries. Prepare scoped main integration delta only after review; no product parameter sweep or main promotion.",
   "unverified": true,
   "last_tested_source": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
   "evidence_refs": [
     "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2958-FIREWALL-STORE.md",
+    "docs/evidence/M0/20261216-H2957-ISOLATED-PARTIAL-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2957-EXACT-CLEANUP.md",
     "docs/evidence/M0/20261216-H2956-ISOLATED-PARTIAL-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2956-ROUTE-ORDER.md",
     "docs/evidence/M0/20261216-H2955-ROUTE-FAILURE.json",
     "docs/devlog/M0/20261216-M0-H2955-ISOLATED-PRACTICAL.md",
-    "docs/evidence/M0/20261216-H2953-COMBINED-RETRY-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2954-COMBINED-PARTIAL.md",
-    "docs/evidence/M0/20261216-H2953-COMBINED-PARTIAL-RESULT.json"
+    "docs/evidence/M0/20261216-H2953-COMBINED-RETRY-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2956 first arms 24 exact, route isolation success, Normal candidate ramp up & daily UDP zero loss; ramp down45271 missing. Raw owner/L4 Stops, formal Stop gate interrupted by fixture cleanup. H2957 exact enumerated absence receipts with idempotent cleanup and explicit diagnostics. No runtime change; H2949 last complete qualification anchor."
+  "partial_summary": "H2957 16 exact first-arm segments, 16 clock-qualified, product Stops PASS, no off-target or TCP zero seconds. Normal candidate daily and ramp up zero UDP loss, down78635 missing, active drops0. Both firewall deletions fail; fixed read-only query timed out. H2958 explicit PersistentStore lifecycle and actual same-runner preflight, frozen runtime unchanged. H2949 last complete anchor."
 }

@@ -758,8 +758,12 @@ try:
  game_download_bbr=os.environ.get("WBD_XDP_GAME_DOWNLOAD_BBR")=="1"
  game_tcp_physical=None
  if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
-  from m0_winxdp_game_download import route_for
-  game_tcp_physical=route_for("192.0.2.2")
+  if os.environ.get("WBD_H2955_ISOLATED_CLOCK")=="1":
+   from m0_h2955_isolate import physical_route
+   game_tcp_physical=physical_route()
+  else:
+   from m0_winxdp_game_download import route_for
+   game_tcp_physical=route_for("192.0.2.2")
   report["work_credit_physical_before_apply"]=game_tcp_physical
  if game_download_bbr:
   assert is_game and not p030_managed

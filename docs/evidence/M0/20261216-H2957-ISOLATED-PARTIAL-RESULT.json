@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "source_sha": "6706286bcb649d1799899c9b5d2c80c5267c1778",
+  "baseline_source": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
+  "candidate_source": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
+  "run_id": 49725667059,
+  "result": "PARTIAL_16_BUSINESS_SEGMENTS_PRODUCT_STOP_PASS_NO_PAIR",
+  "jobs": {
+    "total": 3,
+    "success": 0,
+    "failure": 3
+  },
+  "audit": "All three artifact ZIP CRC and SHA256 checked. Two full first-arm reports, exact fixture/product source, every measured TCP crossed byte count/hash/EOF/no errors, measured UDP offer status and sent-minus-received, all zero seconds, all emitted clock estimates qualified, raw per-flow recovery cap and terminal coverage, W1Q markers and L4 completion. Product report stop PASS_BOTH_OWNED for both full arms. 5 exact routes per arm verified absent; both firewall rule removals fail. No completed pair. Fixed only preliminary report.",
+  "columns": [
+    "mode",
+    "arm",
+    "artifact_id",
+    "zip_sha256",
+    "job_id",
+    "business_segments",
+    "clock_qualified",
+    "tcp_zero_seconds",
+    "observed_server_tuple_ids",
+    "server_log_lines",
+    "client_udp_active_drops",
+    "pressure_scans",
+    "client_first",
+    "client_extra",
+    "server_first",
+    "server_extra",
+    "l4_completed",
+    "ramp_up_missing",
+    "ramp_down_missing",
+    "daily_missing"
+  ],
+  "arms": [
+    [
+      "normal",
+      "candidate",
+      16966102333,
+      "6b4241539d411added49f5808dc264f41b76cc52c2c6b6e945439bfffb19ceca",
+      153179452299,
+      8,
+      8,
+      0,
+      200,
+      163743,
+      0,
+      18765,
+      6025707585,
+      0,
+      5672540999,
+      1363740,
+      5442922,
+      0,
+      78635,
+      0
+    ],
+    [
+      "game4-fec",
+      "baseline",
+      16966795504,
+      "b6a6da26319f0df7fef091b58c3be06b0b5b11de418814b523822086b5521db7",
+      153179451885,
+      8,
+      8,
+      0,
+      221,
+      278523,
+      66278,
+      66947,
+      2801139777,
+      8123046,
+      2717326907,
+      1582384,
+      21852411,
+      529325,
+      565940,
+      11684
+    ]
+  ],
+  "ramp_columns": [
+    "mode",
+    "arm",
+    "direction",
+    "tcp_mbps_by_phase_rounded",
+    "udp_mbps_by_phase_rounded",
+    "missing",
+    "max_missing_run",
+    "clock_bound_ms_rounded",
+    "pressure_sample_p99_estimate_ms"
+  ],
+  "ramp_phases": [
+    "tcp_only",
+    "paced40",
+    "burst40",
+    "pressure400",
+    "recovery"
+  ],
+  "ramps": [
+    [
+      "normal",
+      "candidate",
+      "up",
+      [
+        498.09,
+        489.82,
+        489.62,
+        455.9,
+        499.27
+      ],
+      [
+        0,
+        39.97,
+        39.97,
+        399.67,
+        0
+      ],
+      0,
+      0,
+      1.711,
+      25.105086
+    ],
+    [
+      "normal",
+      "candidate",
+      "down",
+      [
+        499.65,
+        485.91,
+        498.17,
+        339.44,
+        478.19
+      ],
+      [
+        0,
+        39.94,
+        40.03,
+        361.92,
+        0.7
+      ],
+      78635,
+      1170,
+      1.525,
+      42.541685
+    ],
+    [
+      "game4-fec",
+      "baseline",
+      "up",
+      [
+        241.26,
+        214.76,
+        214.05,
+        105.3,
+        240.59
+      ],
+      [
+        0,
+        28.7,
+        28.58,
+        156.92,
+        0
+      ],
+      529325,
+      164,
+      1.196,
+      34.771217
+    ],
+    [
+      "game4-fec",
+      "baseline",
+      "down",
+      [
+        219.02,
+        184.51,
+        186.44,
+        126.88,
+        234.43
+      ],
+      [
+        0,
+        39.55,
+        37.64,
+        129.64,
+        0.22
+      ],
+      565940,
+      2586,
+      0.307,
+      23.069254
+    ]
+  ],
+  "daily_normal_candidate": {
+    "all_six_missing": 0,
+    "clock_status": "ESTIMATED_WITH_BOUND all six",
+    "sample_p99_estimates_ms_by_paced_burst": [
+      [
+        "daily50-up",
+        2.070594,
+        2.359403
+      ],
+      [
+        "daily50-down",
+        0.750024,
+        1.327013
+      ],
+      [
+        "daily100-up",
+        10.046937,
+        2.818483
+      ],
+      [
+        "daily100-down",
+        25.496973,
+        32.501886
+      ],
+      [
+        "game-small-up",
+        28.23365,
+        5.623536
+      ],
+      [
+        "game-small-down",
+        17.391773,
+        23.451783
+      ]
+    ]
+  },
+  "fixed": {
+    "artifact_id": 16966401457,
+    "zip_sha256": "d2a7feb055aac1c30dbfdd2177d9eeda116e77aa7aa09a82e60537d0154f3980",
+    "job_id": 153179452477,
+    "arm": "baseline",
+    "business_segments": 0,
+    "stop": "NOT_RUN",
+    "error": "Find-NetRoute -RemoteIPAddress 192.0.2.2 read-only CIM query timed out after20s before Apply"
+  },
+  "cleanup": {
+    "actual_error": "Remove-NetFirewallRule Windows System Error 2, ObjectNotFound, when deleting CIM objects enumerated from ActiveStore. Routes all absent. Both rules not verified removed; finally repeat same error.",
+    "hypothesis": "Creation default PersistentStore versus deletion of aggregate ActiveStore object. Use explicit named PersistentStore creation/deletion and verify effective and stored absence; preflight actual OS lifecycle."
+  },
+  "governance": {
+    "run_id": 49725666895,
+    "feature_catalog": "success",
+    "governance": "skipped"
+  },
+  "limitations": [
+    "No new full paired performance comparison or full mode PASS. All qualified clock estimates are bounded cross-system estimates, not physical validation. No sustained-pressure shedding positive case in Normal. Main integration remains unverified. No runtime change."
+  ]
+}

@@ -11,6 +11,8 @@ assert not cleanup["errors"] and len(cleanup["checks"])==len(iso["routes"])+len(
 assert all(x["after"]==0 for x in cleanup["checks"])
 assert sorted(tuple(x["route"]) for x in cleanup["checks"] if "route" in x)==sorted(map(tuple,iso["routes"]))
 assert sorted(x["rule"] for x in cleanup["checks"] if "rule" in x)==sorted(x["rule"]["Name"] for x in iso["rules"])
+assert all(x["persistent_rule"]["Name"]==x["rule"]["Name"] for x in iso["rules"])
+assert all(x["persistent_after"]==x["active_after"]==0 for x in cleanup["checks"] if "rule" in x)
 assert len(r["work_credit_mixed"])==2 and len(r["work_credit_practical"])==6
 result={"source":source,"fixture":fixture,"arm":arm,"mode":r["mode"],"roles":{},"clock_unqualified":[]}
 for item in r["work_credit_mixed"]+r["work_credit_practical"]:
