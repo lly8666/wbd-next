@@ -1,0 +1,57 @@
+{
+  "run_id": 49784424313,
+  "result": "PARTIAL_FIXED_MEASURED_AUTO_COLD_UDP_FAILURE_NOT_RUN",
+  "source": "26102062a119b9c40d634b01f171203f38494e4f",
+  "fixed": {
+    "job_id": 153375676191,
+    "order": [
+      "A",
+      "B"
+    ],
+    "tcp_mbps": [
+      123.192004,
+      129.46055933333332
+    ],
+    "udp_mbps": [
+      4.93408,
+      4.95088
+    ],
+    "udp_missing": [
+      309,
+      205
+    ],
+    "cpu_s_per_gib": [
+      100.03372186069295,
+      95.53961780619484
+    ],
+    "tcp_zero_seconds": [
+      0,
+      0
+    ],
+    "functional_stop": [
+      "PASS",
+      "PASS"
+    ]
+  },
+  "auto": {
+    "job_id": 153375675478,
+    "order": [
+      "B",
+      "A"
+    ],
+    "B": {
+      "status": "REAL_UDP_DUPLEX_FAIL_PRE_SHAPE",
+      "windows_exit": 8,
+      "linux_exit": 0,
+      "windows_sent": 388,
+      "windows_received": 11,
+      "linux_sent": 77,
+      "linux_received": 26
+    },
+    "A": {
+      "status": "NOT_RUN"
+    },
+    "limitation": "actual functional failure, not established fixture cause or causal parity regression; no throughput for either arm"
+  },
+  "scope": "Actual job logs, original ZIP not independently extracted."
+}
