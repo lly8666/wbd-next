@@ -4,18 +4,19 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2977,
-  "checkpoint_sha": "4a562bab7759c36bcc6ce33fa72bcc7e21f8641b",
+  "sequence": 2978,
+  "checkpoint_sha": "3f3e8bfa430df4f575002c44098ad1e4bc0a5738",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Weak-network FEC receive conservation: H2977 capture startup correction with frozen H2976 Windows build",
+  "current_task": "Weak-network FEC receive conservation: H2978 capture PID correction after H2977 8/8 real functional pass",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Collect exact H2977 run; distinguish capture setup/qualification and real RAW/PARSED/AEAD/decoder/Wintun/app evidence, retaining original H2975/H2976 failures. No new dispatch until actual receipt. Do not promote 400ms/4096 defaults before Windows evidence.",
+  "next_action": "Collect H2978 exact receipts for capture closure, qualified identity/rank and app evidence. Preserve H2977 functional pass and incomplete capture qualification. No repeated dispatch without new evidence.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2978-WINDOWS-CAPTURE-PID.md",
     "docs/devlog/M0/20261216-M0-H2977-WINDOWS-CAPTURE-FIXTURE.md",
     "docs/devlog/M0/20261216-M0-H2976-WINDOWS-FEC-AUDIT-FIXTURE.md",
     "docs/devlog/M0/20261216-M0-H2975-WINDOWS-RX-AND-PRESSURE-RESULT.md",
@@ -24,5 +25,5 @@
     "docs/devlog/M0/20261216-M0-H2965-FEC-END-TO-END-RECEIVE-AUDIT-DESIGN.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2976 run49770309715 native Windows build PASS, artifact16984332788, 436 filtered-test successes across four invocations. All 8 arms failed WSL sh -c capture startup before real business. H2977 replaces capture invocation with existing LF script pattern, reuses exact Windows 430c983 and Linux 6ddd8ae artifacts, no production change. Runtime NOT_RUN at freeze. Observed 49772704365 queued, 49772704302 in_progress."
+  "partial_summary": "H2977 run49772704365 all8 original Windows/Linux product mode rc0 PASS; all8 reconciliation red because tcpdump final captured/drop statistics missing. Actual script echo $ instead of $$ due replacement-string expansion; H2978 fixes owned PID using existing chr(36)*2, readback confirmed. Same frozen Windows 430c983/Linux 6ddd8ae binaries; no production change. Full identity/rank qualification remains unverified. Observed 49774156207 queued, 49774156240 in_progress."
 }
