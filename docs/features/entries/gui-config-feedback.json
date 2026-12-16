@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "gui-config-feedback",
   "name": "配置/CLI/WinForms状态回执",
-  "summary": "Current WinForms real-IP split, mode/FEC/MTU/AEAD/outer repair/TLS and bundled drivers. H2960 exact Normal/Game owned Stop recognition and real-IP hints; actual new GUI self-test pending.",
+  "summary": "H2960 real WinForms build, 442/442 selfchecks and 65 GUI/parameter catalog keys, original Go check-config; corrected Game Stop and CN real-IP hints.",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -21,8 +21,8 @@
   },
   "usage": {
     "cli": "Windows wbd-client 默认原生V4，GUI同一正式 CLI 可带 --check-config（仅本地配置校验，非OS Applied）",
-    "config": "H2105旧CN缺键true、新false、显式false和off/all冷校验PASS；H2135 GUI三代网络/Stop独立PASS。",
-    "gui": "原 WinForms 七模式、FEC/AEAD、真实IP/DNS、1460默认/内MTU、生命周期、TLS和驱动页。H2960自检待验；激进重传和公平调度内部默认无单独开关。"
+    "config": "65 GUI/Windows参数清单键匹配；CN真实IP分流，不以域名直连外国IP；原Go check-config通过。",
+    "gui": "H2960 442/442自检及原Go校验；七模式/三AEAD/21档位组合、真实IP/DNS、MTU、驱动、TLS和生命周期；实际按钮网络单独验证。激进恢复和公平调度为内部默认。"
   },
   "code_refs": [
     "r0/go_overlay/assembly/manifest.json",
@@ -51,7 +51,9 @@
     "docs/evidence/M0/20261124-H2395-GUI-HISTORICAL-LIMITATIONS.json",
     "docs/devlog/M0/20261130-M0-H2617-REAL-IP-SETTINGS-AND-RESET.md",
     "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md",
-    "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md"
+    "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md",
+    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
+    "docs/devlog/M0/20261216-M0-H2961-DELIVERY-CARD-AUDIT.md"
   ],
   "verification": [
     {
@@ -81,6 +83,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "b3c74ebcfb407a5c25706f7ad78e416261ffb14a",
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/45823541088"
+    },
+    {
+      "platform": "Windows2025",
+      "scope": "442 actual GUI selfchecks; seven mode configs, 21 FEC grade/lane configs, three AEAD; current package native real GUI button session separate",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "a4188e070ec0d61dc3a6fc178c73bd868d390b6a",
+      "evidence": "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json"
     }
   ],
   "limitations": [

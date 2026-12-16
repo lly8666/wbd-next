@@ -2,14 +2,15 @@
   "schema_version": 1,
   "id": "outer-opportunistic-repair",
   "name": "外层机会式重传",
-  "summary": "H2832 Linux Normal retained; H2847 supports H2843 Windows Normal receive correction at 200M, two exact pairs and one incomplete; Game no broad gain. Outer policy unchanged.",
+  "summary": "外层机会修复保持原默认on，独立于H2953内层TCP激进恢复；不是M2可靠性，不重新加密或修改原始外层密文。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
   "available_on": [
     "integration/w168-freeze-windows-adapter-20261026",
     "main",
-    "experiment/m0-029-throughput-arm-fair"
+    "experiment/m0-029-throughput-arm-fair",
+    "experiment/m0-dual-rust-tcp"
   ],
   "defaults": {
     "--outer-repair": "on（默认）",
@@ -19,7 +20,7 @@
   "usage": {
     "cli": "Linux --outer-repair on|off；Windows native策略和只读状态按实际owner",
     "config": "公开V4 CLI有开关，不能宣称旧Go配置全部映射",
-    "gui": "无完整Windows GUI逐方向修复策略操作的同源证据"
+    "gui": "原外层重传开关保留；关闭不关闭内层TCP激进恢复。H2960原Go配置自检通过。"
   },
   "code_refs": [
     "r0/go_overlay/internal/v4productcli/linux.go",
@@ -40,50 +41,16 @@
     "crates/wbd-platform/src/linux_raw_carrier.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261213-H2831-FEATURE-CARD-ARCHIVE.md",
-    "docs/devlog/M0/20261102-PLAN027-H921-FEATURE-BOUND-AND-SOURCE-FIX.md",
-    "docs/devlog/M0/20261106-PLAN028-H1274-ARM64-30MIN-FIVE-CLIENT-ROTATION-STRESS.md",
-    "docs/devlog/M0/20261123-GAME-NORMAL-OUTER-REWRITE-WIP.md",
-    "docs/evidence/M0/20261124-M0-OUTER-OPPORTUNISTIC-V3-SCOPED-CLOSEOUT.json",
-    "docs/evidence/M0/20261124-OUTER-REPAIR-FEATURE-VERIFICATION-ARCHIVE.json",
-    "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2830-OUTER-REORDER-RECOVERY.md",
-    "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md",
-    "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2832-OUTER-POSITIVE-RANGES.md",
-    "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2833-SYSTEM-AND-RANGE-REPRESENTATION.md",
-    "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json",
+    "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json",
     "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md",
     "docs/devlog/M0/20261213-M0-H2843-OUTER-PARITY.md",
     "docs/evidence/M0/20261213-H2843-OUTER-PARITY-RESULT.json",
     "docs/devlog/M0/20261213-M0-H2845-OUTER-PARITY-ACCEPTANCE.md",
     "docs/evidence/M0/20261213-H2847-OUTER-LOAD-RESULT.json",
-    "docs/devlog/M0/20261213-M0-H2849-INNER-GE0-LONG-SYSTEM.md"
+    "docs/devlog/M0/20261213-M0-H2849-INNER-GE0-LONG-SYSTEM.md",
+    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json"
   ],
   "verification": [
-    {
-      "platform": "Linux original GoTLS/Rust Game2/4",
-      "scope": "SOURCE91170 real dual netem: Game2 5% R/F 2.415/2.356%; 30% 8.918/8.914%; Game4 OFF30% 8.909/8.908%; Windows/CPU open.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "91170a8ff92de8c47f46bbaae1543eaddce2a360",
-      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/45170955001"
-    },
-    {
-      "platform": "Linux Ubuntu24.04 x86_64 original Go TLS/Rust native dual netns",
-      "scope": "最终未插桩 SOURCE9d2a323：Game2 OFF0/5/30、Game4 OFF0/5/30、Game4 fixed FEC30 共七场，双端真实 netem F/R、首次业务、Stop/清理通过；本项不覆盖 Windows 最终 SOURCE。",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "9d2a3230a84b1581e1f7abbf7f3d0d4fccfea347",
-      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/45209632283"
-    },
-    {
-      "platform": "Windows2025 signed NPF/Wintun ↔ Linux WSL2 original GoTLS/Rust",
-      "scope": "历史两个冻结 SOURCE 下的 Game2 OFF5/30、Game4 fixed FEC30 与 Game4 OFF0/5/30、Game2 fixedFEC30 七场真实原生业务/Stop PASS；不能移植为最终 9d2a323 Windows 原生 CPU 或全模式完整资格。",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "8dbda7d425ec3e5322f79729b5c5a285d323416d",
-      "evidence": "docs/evidence/M0/20261124-M0-OUTER-OPPORTUNISTIC-V3-SCOPED-CLOSEOUT.json"
-    },
     {
       "platform": "Original source Linux Game4 fixed FEC high loss CPU",
       "scope": "最终基线下 v3 空 wake 剪枝相对旧版两组相反顺序源锁 ABBA 双端约1.7–2.35% CPU 改善；功能 R/F≈8.9%/首次交付≈10Mbps/Stop保持；绝非跨 runner CPU 数因果比较。",
@@ -107,18 +74,8 @@
     }
   ],
   "limitations": [
-    "Earlier complete card, all references, limitations and verification retained at docs/devlog/M0/20261213-H2831-FEATURE-CARD-ARCHIVE.md.",
-    "H1274 ARM64三组30min与Game复制record字节计数SOURCE限定测试中；R/(F+R)不含控制C。",
-    "2026-11-24 M0 用户授权范围限定集成收口：最新 Linux 双端原生已验，Windows 最终共享 ReceiptState 源未做原生 CPU ABBA，物理 WAN /完整弱网档位仍独立开放；历史 Windows 签名 native PASS 均绑定较早 SOURCE。",
-    "Win v5 MTU: native unit and wire controls pass (48111825378). Fixed/Auto parity tail ACK bound is copy-only; separate Win unit gate.",
-    "H2829 same historical H2813 product GE0 jitter ON/OFF diagnostic only; default ON, sampling and 9% pace/10% line-byte cap unchanged by explicit user instruction. No product outer policy change. Actual arrival vs re-send attribution pending H2830.",
-    "H2830 50562 eligible repeats all had earlier observed receiver ingress, 6 GE0 Normal UDP trace arms, no pcap reported drops or app missing. Not proof of authenticated acceptance; no defaults, ratios or quotas modified.",
-    "H2831 49397 observed eligible repeats; 47682 SACK gaps >50ms after ingress, not auth proof. H2832 Linux-only candidate 256→2048 disjoint positive range cap; unchanged outer ON, sampling, quota, wire and nomination. Pending native.",
-    "H2833 BTreeMap exact same cap/merge/SACK/abandon candidate pending; separate frozen 256→2048 system cases. Windows original cap256 unchanged.",
-    "H2833 48 logged business rows, four ZIP audits. Vec2048 retains GE0 Fixed UDP improvement; BTreeMap rejected. H2834 restores Vec and probes TCP staging only, no outer policy change.",
-    "H2843 only remaining two ledgers 256→2048; initial allocation256, merge, newest four, 250ms abandonment, ON/sample/pace/byte cap/sequence unchanged. Actual native and Windows GE0 paired business pending; no inner TCP change.",
-    "H2843 actual 13 pairs, 7 valid/6 incomplete; Game modest/mixed, no general perf promotion. Win Normal up unchanged Linux receiver, Win Normal/Fixed down offer unqualified and sender counter absent; Game down RX census unknown; Game up actual netem drops. Next targeted Win Normal down only; no new algorithm/default change.",
-    "H2847 12/13, 51/52 exact. Win Normal down200M repeats -85% across Intel8573C/6973P-C and -84% AMD7763 (one C missing2215). Fixed80/Game low load no broad gain. Egress observation, not authenticated proof. No main merge."
+    "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
+    "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。"
   ],
   "promotion": null
 }

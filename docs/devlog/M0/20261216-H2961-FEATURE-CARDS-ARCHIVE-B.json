@@ -1,0 +1,1013 @@
+{
+  "dns-split-ipv6": {
+    "schema_version": 1,
+    "id": "dns-split-ipv6",
+    "name": "中国IP＋域名分流、单DNS和IPv6接线",
+    "summary": "H2768 module retirement native PASS; H2770 ABI cleanup Go compile failed on two stale callers; H2772 removes them and explicitly tests cold layout. H2767 Game4 38 missing after TUN; exact substage unresolved.",
+    "owner": "M0 takeover/历史M4",
+    "stage": "experimental",
+    "development_branch": "main",
+    "available_on": [
+      "integration/w168-freeze-windows-adapter-20261026"
+    ],
+    "defaults": {
+      "linux": "IPv4-only",
+      "windows": "局部DNS/MTU WAL，分流待验",
+      "plan029_design": "Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch."
+    },
+    "usage": {
+      "cli": "无独立DNS/IPv6设置",
+      "config": "H2378 CN内置/手动更新候选待验。",
+      "gui": "网络页分流、DNS；H2763真实IP业务已分范围验收，H2768新源码待验。"
+    },
+    "code_refs": [
+      "r0/go_overlay/internal/v4productcli/linux.go",
+      "r0/go_overlay/internal/windowsclient/native_unified_network_transaction.go",
+      "r0/go_overlay/internal/windowsclient/native_orphan_ghost_dns_windows.go",
+      "crates/wbd-platform/src/windows_direct_udp.rs",
+      "crates/wbd-engine/src/v4_client_dns_answer.rs",
+      "crates/wbd-engine/src/v4_client_dns_pending.rs",
+      "crates/wbd-engine/src/v4_client_dns_wire.rs",
+      "crates/wbd-engine/src/v4_windows_native_split.rs",
+      "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows.go",
+      "crates/wbd-engine/src/v4_windows_native_dns_direct.rs",
+      "crates/wbd-engine/src/v4_windows_native_dns_tunnel.rs",
+      "crates/wbd-engine/src/v4_windows_native_dns_tcp.rs",
+      "crates/wbd-engine/src/v4_windows_native_tcp_direct.rs",
+      "r0/go_overlay/internal/windowsclient/native_plan029_defender_com_windows.go",
+      "r0/go_overlay/internal/windowsclient/native_plan029_defender_lease_windows.go",
+      "crates/wbd-engine/src/v4_client_dns_tcp_ingress.rs",
+      "crates/wbd-engine/src/v4_windows_native_runtime.rs"
+    ],
+    "doc_refs": [
+      "docs/architecture/CLIENT_SPLIT_DNS_CONTRACT.md",
+      "docs/decisions/M0-PLAN029B-OPTIONAL-SPLIT-FAKEIP-IPV6-20261116.md",
+      "docs/devlog/M0/20261130-H2617-dns-split-ipv6-catalog-archive.json",
+      "docs/devlog/M0/20261130-M0-H2617-REAL-IP-SETTINGS-AND-RESET.md",
+      "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md",
+      "docs/evidence/M0/20261130-H2619-NORMAL-FINAL-REVIEW.json",
+      "docs/devlog/M0/20261130-M0-H2619-W3-WINDOWS-ALL-MODES.md",
+      "docs/devlog/M0/20261206-M0-H2758-REAL-IP-DNS-RETIREMENT.md",
+      "docs/evidence/M0/20261206-H2758-REAL-IP-DNS-BUILD-RESULT.json",
+      "docs/devlog/M0/20261206-M0-H2759-REAL-IP-ASSEMBLY.md",
+      "docs/evidence/M0/20261206-H2759-REAL-IP-BUILD-RESULT.json",
+      "docs/devlog/M0/20261206-M0-H2760-DNS-TCP-ONLY-ACTOR.md",
+      "docs/evidence/M0/20261206-H2760-DNS-TCP-ONLY-BUILD-RESULT.json",
+      "docs/devlog/M0/20261206-M0-H2762-ROTATION-RETIRED-COUNTER.md",
+      "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json",
+      "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json",
+      "docs/devlog/M0/20261206-M0-H2764-WINDOWS-RETIREMENT-RESULT.md",
+      "docs/devlog/M0/20261206-M0-H2768-FAKEIP-MODULE-RETIREMENT.md",
+      "docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json",
+      "docs/evidence/M0/20261206-H2767-GAME4-FROZEN-RETURN-RESULT.json",
+      "docs/devlog/M0/20261206-M0-H2770-REAL-IP-COLD-ABI.md",
+      "docs/evidence/M0/20261206-H2770-COLD-ABI-BUILD-RESULT.json",
+      "docs/devlog/M0/20261206-M0-H2772-COLD-ABI-GAME-CALLERS.md"
+    ],
+    "verification": [
+      {
+        "platform": "Win Go/Rust + Linux Rust CI",
+        "scope": "H1979 QPC 8/8、编译治理PASS；native NOT_RUN",
+        "status": "BUILD_PASS",
+        "source_sha": "b7a3339f9b31074486310ce5f794022f152afb13",
+        "evidence": "docs/evidence/M0/PLAN029-H1980-H1979-SOURCE-RECOVERY-PREFLIGHT-20261116.json"
+      },
+      {
+        "platform": "Win Go/Rust e0a3f444",
+        "scope": "H2042–44 TC/FakeIP writer 编译PASS，实网未验",
+        "status": "BUILD_PASS",
+        "source_sha": "c7c3054579f9db9bac07bdbeccef44ca3ac01fe5",
+        "evidence": "https://github.com/lly8666/wbd-next/actions/runs/43992993306"
+      },
+      {
+        "platform": "Win25/WSL2",
+        "scope": "H2056 物理UDP TC→同端点TCP53",
+        "status": "PHYSICAL_PASS",
+        "source_sha": "17ebe7e91830595d6083dd8314716f99e8c99918",
+        "evidence": "docs/evidence/M0/PLAN029-H2058-GUI-DNS-TC-REAL-FAKEABORT-20261117.json"
+      },
+      {
+        "platform": "Win25 Wintun/WSL2",
+        "scope": "H2101高级CN CNAME→2FakeIP Direct UDP/TCP32K/Stop PASS，GUI未验",
+        "status": "PHYSICAL_PASS",
+        "source_sha": "b7bbec854c0926c6003dd369f3195b8b73374d31",
+        "evidence": "docs/evidence/M0/PLAN029B-H2103-B2-ADVANCED-20261117.json"
+      },
+      {
+        "platform": "Win25 Wintun+Npcap/WSL2 Ubuntu real TUN",
+        "scope": "H2112 AF_INET6发16、IPv4回12、Rust跳52(含背景)、Wintun /128清理及双Stop PASS；非全宿主",
+        "status": "PHYSICAL_PASS",
+        "source_sha": "417e0e069659ff392d53ce0343c383fee7ae2915",
+        "evidence": "docs/evidence/M0/PLAN029B-H2113-H2112-B3-REAL-SIGNED-IPV6-MIX-PASS-20261117.json"
+      },
+      {
+        "platform": "Windows native",
+        "scope": "H2758 original Go assembly failed before compile: changed cold bridge blob not updated in manifest. Rust tests and real business NOT_RUN.",
+        "status": "FAIL",
+        "source_sha": "b5f058d62b7ab94e780d05c037493b61fb705428",
+        "evidence": "docs/evidence/M0/20261206-H2758-REAL-IP-DNS-BUILD-RESULT.json"
+      },
+      {
+        "platform": "Windows native",
+        "scope": "H2759 Go assembly/tests/client build PASS; Rust test compile FAIL E0433 stale DnsAnswerStatus import; business NOT_RUN.",
+        "status": "FAIL",
+        "source_sha": "eacb8eb8aebee568bd23bf59276b0a6b9b9c0852",
+        "evidence": "docs/evidence/M0/20261206-H2759-REAL-IP-BUILD-RESULT.json"
+      },
+      {
+        "platform": "Windows native",
+        "scope": "H2760 Go assembly/test/client build PASS; Rust compile FAIL E0609: rotation still aggregates removed post_ingress_direct_to_rx. No business qualification.",
+        "status": "FAIL",
+        "source_sha": "73d7d88674d1b7dd24baa861a2f5e977f727964e",
+        "evidence": "docs/evidence/M0/20261206-H2760-DNS-TCP-ONLY-BUILD-RESULT.json"
+      },
+      {
+        "platform": "Windows native",
+        "scope": "H2762 433 accumulated Rust test executions, Go build, release DLL, independently verified binary manifest and governance PASS.",
+        "status": "BUILD_PASS",
+        "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
+        "evidence": "docs/evidence/M0/20261206-H2762-WINDOWS-RETIREMENT-BUILD-RESULT.json"
+      },
+      {
+        "platform": "WinXDP + WSL2 Linux",
+        "scope": "H2763 DNS 10/10 real A/CNAME/TTL, 14/14 real sockets, lifecycle RST/75 same socket, Normal mixed exact TCP/UDP/DNS and Stop PASS; independent original artifacts. Original CI red due wrong postcheck path.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
+        "evidence": "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"
+      },
+      {
+        "platform": "WinXDP Game4 Fixed + WSL2 Linux",
+        "scope": "H2763 Game4 Fixed TCP/DNS/Direct UDP/Stop complete, actual Tunnel UDP 438/112490 missing; whole mixed exact gate FAIL; no causal regression claim.",
+        "status": "FAIL",
+        "source_sha": "e29e65cd9f982a5daf61b5e0c0f367f24363e5d7",
+        "evidence": "docs/evidence/M0/20261206-H2763-WINDOWS-REAL-IP-RETIREMENT-RESULT.json"
+      },
+      {
+        "platform": "Windows native",
+        "scope": "H2768 native build and 456 accumulated test executions PASS, exact original binary hashes independently checked; real business NOT_RUN.",
+        "status": "BUILD_PASS",
+        "source_sha": "7d50d1b89b615993debc15ca0f6931443aa145b5",
+        "evidence": "docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json"
+      },
+      {
+        "platform": "Windows native",
+        "scope": "H2770 exact overlay assembled; Go compile FAIL on remaining Game cold/embedded CN test references, no Rust/business qualification.",
+        "status": "FAIL",
+        "source_sha": "d098554920a1df91c599d4bc0b67294ccc8b219d",
+        "evidence": "docs/evidence/M0/20261206-H2770-COLD-ABI-BUILD-RESULT.json"
+      },
+      {
+        "platform": "Windows native",
+        "scope": "H2772 removes remaining Game and CN test references, explicit Rust/Go cold layout test, new native qualification pending.",
+        "status": "NOT_RUN",
+        "source_sha": null,
+        "evidence": null
+      }
+    ],
+    "limitations": [
+      "Linux主动入站TCP未测；Game填充未接线；全宿主IPv6、P-B2和小TCP p99未验。",
+      "H2618 restores optional built-in/manual CN-domain direct DNS only, implies real-IP China split, FakeIP never activated; actual Windows DNS/lifecycle/GUI verification pending.",
+      "H2619 Normal DNS/GUI/RST business accepted on bb42f59; W3 Fixed/Auto/Game shared TCP and Direct wiring awaiting exact new build/business; physical NIC and formal qualification pending."
+    ],
+    "promotion": null,
+    "legacy_branch_reason": "历史分支登记"
+  },
+  "game4-copy-stagger": {
+    "schema_version": 1,
+    "id": "game4-copy-stagger",
+    "name": "Game4 四副本错峰",
+    "summary": "可选即时/短/宽错峰，默认Game4宽错峰 stagger-4-50-140；H2186 Linux x86_64与ARM64真实Game4即时模式0和默认宽模式2各双端网络+Stop限域PASS。Game2不使用。 H2689 Windows native cold attach uses existing default mode2; H2689 OFF static GE20 upstream loss improved; Maximum mixed, rotation not qualified.",
+    "owner": "M0/M1 + FEC实验",
+    "stage": "experimental",
+    "development_branch": "experiment/fec-network-tuning",
+    "available_on": [
+      "integration/w168-freeze-windows-adapter-20261026"
+    ],
+    "defaults": {
+      "game4": "stagger-4-50-140（默认）",
+      "rollback": "immediate",
+      "legacy": "stagger-4-20-60"
+    },
+    "usage": {
+      "cli": "Linux --mode game4 --game4-copy-schedule immediate|stagger-4-20-60|stagger-4-50-140",
+      "config": "V4命令行参数；原Go保存的配置对应关系未证实",
+      "gui": "无已验证的GUI同步错峰控制"
+    },
+    "code_refs": [
+      "r0/go_overlay/internal/v4productcli/linux.go",
+      "crates/wbd-engine/src/v4_game_lane.rs",
+      "r0/go_overlay/internal/v4productcli/game4_copy_default_linux_test.go"
+    ],
+    "doc_refs": [
+      "docs/evidence/fec-network-work/20261026-W114-W120-Game4-FECOFF-stagger-single-candidate-AB.json",
+      "docs/devlog/M0/20261202-M0-H2689-WINDOWS-GAME4-DEFAULT-STAGGER.md",
+      "docs/evidence/M0/20261202-H2688-STATIC-UDP-RESULT.json",
+      "docs/evidence/M0/20261202-H2689-STATIC-UDP-RESULT.json",
+      "docs/devlog/M0/20261202-M0-H2690-GAME-FEC-RX-SYMBOL-COPY.md"
+    ],
+    "verification": [
+      {
+        "platform": "linux/arm64",
+        "scope": "旧F分支Game4单候选错峰定时/A-B限定样本",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "88ecda8b348eb319a0eb4cb282da2a6a01649a90",
+        "evidence": "docs/evidence/fec-network-work/20261026-W114-W120-Game4-FECOFF-stagger-single-candidate-AB.json"
+      },
+      {
+        "platform": "windows/x64",
+        "scope": "Game4默认错峰产品连接",
+        "status": "NOT_RUN",
+        "source_sha": null,
+        "evidence": null
+      },
+      {
+        "platform": "physical",
+        "scope": "延迟与黑洞全场景",
+        "status": "NOT_RUN",
+        "source_sha": null,
+        "evidence": null
+      },
+      {
+        "platform": "native Linux x86_64 and aarch64, original TLS/Rust Game4 with original kernel AF_PACKET",
+        "scope": "H2186 Game4 FEC off original immediate copy mode=0 readback and actual M4 first lane copies with startup flows/outer repair off; separate Game4 fixed6 default wide stagger mode=2 actual schedule readback/copy, true bidirectional TCP/UDP and double Stop. Does not qualify physical route diversity or latency wins.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "e174235872d32cca69bf921fb59904f9bcaee889",
+        "evidence": "docs/evidence/M0/PLAN029-H2186-LINUX-X86-ARM64-EIGHT-CROSSPLATFORM-NATIVE-PASS-20261118.json"
+      }
+    ],
+    "limitations": [
+      "曾发生部分实际netem轨迹差异与严格损失失败，不能宣称普遍增益。",
+      "W85已撤销的双ready parity交错不是本功能。",
+      "本卡审阅产品SOURCE为 fcf33b14489b46d37aa29d5d9304d1e5a3fe010b；verification已注明的旧Action/旧SHA不代表本次HEAD重测，未列PASS的平台和模式保持未验证。",
+      "H2689 four hosted static pairs exact TCP/UDP sequence accounting/Stop. OFF upstream 4.31→0.20–0.25%; Maximum down loss/CPU worse. No rotation/physical performance promotion."
+    ],
+    "promotion": null
+  },
+  "original-lane-rotation-jitter": {
+    "schema_version": 1,
+    "id": "original-lane-rotation-jitter",
+    "name": "原始 TLS/Rust 客户端有界浮动定时轮换",
+    "summary": "Linux 原始 Go 路径 supervisor 定时轮换：Normal单lane、Game2整组、Game4同路径独立热换；真实物理变更整组换代。H2405允许认证热换的公网 NAT 客户端源IP/端口改变，复用原timer短重试。 H2592实验分支Normal/FEC沿用原认证切换与grace，Game2/4共用同组单lane，逻辑Rust TCP owner保持，验收待运行。",
+    "owner": "M0",
+    "stage": "experimental",
+    "development_branch": "main",
+    "available_on": [
+      "linux/amd64",
+      "linux/arm64"
+    ],
+    "defaults": {
+      "rotation_interval": "0 (disabled)",
+      "rotation_jitter": "0 (exact interval)",
+      "test_interval": "18s ±3s",
+      "outer_ipv4_mtu": "1460B IPv4 complete, not L2"
+    },
+    "usage": {
+      "cli": "Linux client --rotation-interval 18s --rotation-jitter 3s; jitter must be <= interval/3, min armed delay >=5s; server rejects positive interval",
+      "config": "Original Go CLI client cold supervisor only; no on-wire field",
+      "gui": "NOT_RUN"
+    },
+    "code_refs": [
+      "r0/go_overlay/internal/v4productcli/path_supervisor_linux.go",
+      "r0/go_overlay/internal/v4productcli/linux.go",
+      "r0/go_overlay/internal/v4productcli/game_linux.go",
+      "crates/wbd-engine/src/v4_game_public_kernel.rs",
+      "crates/wbd-engine/src/v4_embedded_go.rs"
+    ],
+    "doc_refs": [
+      "docs/devlog/M0/20261105-H1226-SEVEN-MODE-JITTERED-GROUP-ROTATION-CANDIDATE.md",
+      "docs/evidence/M0/PLAN028-H1230-SOURCE0CDA-X86-7MODE-JITTERED-GAME4-FOUR-LANE-GROUPED-PASS-20261105.json",
+      "docs/devlog/M0/20261105-H1231-GAME4-INDEPENDENT-SINGLE-LANE-CANDIDATE.md",
+      "docs/devlog/M0/20261105-H1234-GAME4-INDEPENDENT-LANE-NETEM5-X86-CANDIDATE.md",
+      "docs/evidence/M0/PLAN028-H1234-SOURCED982-X86-GAME4-NETEM5-HOT-LANE-LIVENESS-FAIL-20261105.json",
+      "docs/devlog/M0/20261105-H1235-GAME4-COLD-TLS-RETRY-PRESERVE-M4-CANDIDATE.md",
+      "docs/devlog/M0/20261105-H1236-GAME4-LOSS-AWARE-ORACLE-CANDIDATE.md",
+      "docs/evidence/M0/PLAN028-H1235-SOURCEE408-X86-NETEM5-GAME4-8TRUE-LANE-HOT-REAL-UDP-ORACLE-FAIL-20261105.json",
+      "docs/evidence/M0/PLAN028-H1236-SOURCEEFB-NETEM5-ORACLE-PYTHON-HEREDOC-INDENT-FAIL-20261105.json",
+      "docs/devlog/M0/20261105-H1237-NESTED-ORACLE-NETEM5-PREFLIGHT-CANDIDATE.md",
+      "docs/evidence/M0/PLAN028-H1237-SOURCEAC8-NATIVE-X86-GAME4-TWOWAY-NETEM5-HOTLANE-PASS-20261105.json",
+      "docs/evidence/M0/PLAN028-H1238-SOURCEF3C-NATIVE-WINDOWS-ORIGINAL-COLD-RACES-OWNED-IPV4-PASS-20261105.json",
+      "docs/evidence/M0/PLAN028-H1239-REQUIREMENT-LEVEL-COVERAGE-AUDIT-20261105.json",
+      "docs/evidence/M0/PLAN028-H1242-SOURCEFD767-ARM64-PHYSICAL-HOTLANE-RAW-FALSE-PASS-20261105.json",
+      "docs/devlog/M0/20261105-H1243-GAME4-SAME-EPOCH-PHYSICAL-COHORT-COLLISION.md",
+      "docs/evidence/M0/PLAN028-H1244-SOURCEE8D4-ARM64-STRICT-COLLISION-ARTIFACT-PATH-FAIL-20261105.json",
+      "docs/devlog/M0/20261105-H1245-GAME4-STRICT-PHYSICAL-ARTIFACT-PATH-REPAIR.md",
+      "docs/evidence/M0/PLAN028-H1245-SOURCE2954-ARM64-GAME4-PHYSICAL-COLLISION-STRICT-PASS-20261105.json",
+      "docs/evidence/M0/PLAN028-H1246-PRIOR-SOURCEE8D4-GAME2-PHYSICAL-GEN2-NO-UDP-FAIL-20261105.json",
+      "docs/devlog/M0/20261105-H1246-GAME2-FULL-COHORT-REAUTH-REGRESSION-FIX.md",
+      "docs/evidence/M0/PLAN028-H1355-SOURCE6C5-X86-GAME2-FIXED6-REAL-ROTATION-SCOPED-PASS-20261108.json",
+      "docs/evidence/M0/PLAN028-H1356-H1355-SOURCE6C5-ORIGINAL-FEC6-OUTER-COUNTERS-OFFLINE-PASS-20261108.json",
+      "docs/evidence/M0/PLAN028-H1358-SOURCE6C5-X86-GAME2-OFF-TWO-REAL-ROTATIONS-20261108.json",
+      "docs/evidence/M0/PLAN028-H1359-H1357-SOURCE24E1-ARM64-GAME4OFF-OFFLINE-ORIGINAL-PASS-20261108.json",
+      "docs/devlog/M0/20261124-H2405-GAME-NAT-HOT-LANE.md",
+      "docs/devlog/M0/20261129-M0-LOGICAL-TCP-LANE-CONTINUITY-H2592.md",
+      "docs/evidence/M0/20261129-H2592-MERGED-LOGICAL-TCP-LANE-CORRECTED-RESULT.json",
+      "docs/evidence/M0/20261129-H2593-NORMAL-LANE-200MS-ACCEPTANCE-RESULT.json",
+      "docs/devlog/M0/20261129-M0-H2593-NORMAL-LANE-200MS-ACCEPTANCE.md"
+    ],
+    "verification": [
+      {
+        "platform": "native Linux x86_64 original Go TLS client + x86_64 original Go TLS server",
+        "scope": "H1230 7/7 original Go TLS/Rust M4 native seven-mode 18s±3s four real grouped rotations per scene, 16219/16220 no-retry UDP, Game4 each of 4 TLS/port lanes ×5 generations independently matched within WHOLE group; independent lane-only hot-swap NOT_IMPLEMENTED/NOT_RUN.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "0cda91575d171c1f8141e937aac91c39d6b303fc",
+        "evidence": "docs/evidence/M0/PLAN028-H1230-SOURCE0CDA-X86-7MODE-JITTERED-GAME4-FOUR-LANE-GROUPED-PASS-20261105.json"
+      },
+      {
+        "platform": "Linux ARM64/ARM64 native original Go TLS/Rust M4",
+        "scope": "H1233 ARM64 original TLS/Rust true independent Game4 lane1→2→3→4 twice Off/Fixed6, 16 swaps, same FEC/GameAdapter, no sibling reauth, 9436/9436 UDP.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "814dec69f5200fa62dc63b76cb9ded1e9680a9b5",
+        "evidence": "docs/evidence/M0/PLAN028-H1233-SOURCE814-NATIVE-ARM64-GAME4-INDEPENDENT-LANE-HOT-REAL-UDP-PASS-20261105.json"
+      },
+      {
+        "platform": "native Linux x86_64 client/server under Bob double-sided 5% netem",
+        "scope": "H1234 two real native Game4 Off/Fixed6 single-lane liveness scenes FAIL: Bob UDP stopped, Health90, incomplete 8 turns; Alice+Carol always good; final tc counts not captured.",
+        "status": "FAIL",
+        "source_sha": "d9828692c53d046d585e6458aabffa88adb1d816",
+        "evidence": "docs/evidence/M0/PLAN028-H1234-SOURCED982-X86-GAME4-NETEM5-HOT-LANE-LIVENESS-FAIL-20261105.json"
+      },
+      {
+        "platform": "native Linux x86_64 Go TLS/Rust under Bob veth two-way netem5",
+        "scope": "H1235 raw native x86 netem5 each Game4 Off/Fixed6 eight actual TLS/M4 single-lane hot swaps and three pre-M4 TLS retries, no group restarts, Off Bob2389/2626 noFEC, Fixed6 Bob2516/2516; workflow FAIL inherited cold attempt cycle1..8 oracle.",
+        "status": "FAIL",
+        "source_sha": "e408f68004bf6ec3c456318e7816605717424c47",
+        "evidence": "docs/evidence/M0/PLAN028-H1235-SOURCEE408-X86-NETEM5-GAME4-8TRUE-LANE-HOT-REAL-UDP-ORACLE-FAIL-20261105.json"
+      },
+      {
+        "platform": "native Linux x86_64 original TLS/Rust M4",
+        "scope": "H1236 authentic x86 netem5 8/9 single Game4 hot swaps and all three UDP controls 100%; workflow FAILED only after native traffic due generated Python nested heredoc IndentationError, not product FAIL.",
+        "status": "FAIL",
+        "source_sha": "efb96707704da8cb00ad177f3059da615c16925d",
+        "evidence": "docs/evidence/M0/PLAN028-H1236-SOURCEEFB-NETEM5-ORACLE-PYTHON-HEREDOC-INDENT-FAIL-20261105.json"
+      },
+      {
+        "platform": "Linux x86_64 client/server original Go TLS + Rust M4, Bob physical two-way 5pct netem",
+        "scope": "H1237 Game4 Off/Fixed6 each 8 genuine single-slot TLS hot swaps; 3 safe preM4 failed TLS retries each; 16078/16078 no-retry 3-client TUN UDP, real tc two-way drops, 0 group Health90.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "ac8b869aa7353d08249db8374930990470434acd",
+        "evidence": "docs/evidence/M0/PLAN028-H1237-SOURCEAC8-NATIVE-X86-GAME4-TWOWAY-NETEM5-HOTLANE-PASS-20261105.json"
+      },
+      {
+        "platform": "native Linux ARM64 client+server actual physical source IPv4+MTU vs Game4 selected-lane overlap",
+        "scope": "H1242 original native Action green but raw Bob54/75 and last echo4.762s BEFORE gen2 Ready, server early one-lane-native-rekey-failed Stop. Evidence artifact verified; unsafe false CI PASS.",
+        "status": "FAIL",
+        "source_sha": "fd767e62c976fdf6e2e2e01f3d7bc3cdd1a00402",
+        "evidence": "docs/evidence/M0/PLAN028-H1242-SOURCEFD767-ARM64-PHYSICAL-HOTLANE-RAW-FALSE-PASS-20261105.json"
+      },
+      {
+        "platform": "native Linux ARM64 Go TLS/Rust M4 true physical source IPv4/MTU overlap",
+        "scope": "H1244 sourcee8d4 full native build PASS, generated strict H1243 semantic marker printed, but Scene Action FAIL due h1241 vs h1243 JSON artifact filename and missing original raw runtime; reviewed source verification NOT COMPLETE.",
+        "status": "FAIL",
+        "source_sha": "e8d4d306ab0d38ab5155680e8e76c4687bd10e6d",
+        "evidence": "docs/evidence/M0/PLAN028-H1244-SOURCEE8D4-ARM64-STRICT-COLLISION-ARTIFACT-PATH-FAIL-20261105.json"
+      },
+      {
+        "platform": "native Linux ARM64 client+server original Go TLS/Rust M4",
+        "scope": "H1245 Game4 Fixed6 selected lane TLS in-flight vs Bob true source4 .3→.9, MTU1500→1280; authenticated new four-lane Rust M4 before exact old Stop, Bob99/104 last echo gen2+17.669s, Carol382/382, max Bob gap5.097s, ZIP21 SHA/CRC PASS.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "295476d55e7aa94956af527f43092e6cf3544694",
+        "evidence": "docs/evidence/M0/PLAN028-H1245-SOURCE2954-ARM64-GAME4-PHYSICAL-COLLISION-STRICT-PASS-20261105.json"
+      },
+      {
+        "platform": "native Linux x86_64 & ARM64 Go TLS/Rust M4",
+        "scope": "H1246 narrow Game4-only active selected slot branch to let Game2 Off/Fixed6 complete physical same-epoch 2-lane cohort A→B→A; two original source-locked native scenarios pending.",
+        "status": "NOT_RUN",
+        "source_sha": null,
+        "evidence": null
+      },
+      {
+        "platform": "native Linux x86_64 Go TLS443/Rust M4 source6c5",
+        "scope": "H1355 five-client 180s genuine Game2 Fixed6 current original source, 4 Normal/Game2 owners each two distinct authenticated generation handovers + exact old Stop and two independently server-confirmed Game4 Fixed6 lane hot swaps; all duplex UDP .99983+ and framed TCP, 5 lease queues0/Stop; H1356 offline corrects original generic false Game2 Off marker without rerun.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "6c5fd909b9f42d1af89c698cdaabc79bbb72e589",
+        "evidence": "docs/evidence/M0/PLAN028-H1355-SOURCE6C5-X86-GAME2-FIXED6-REAL-ROTATION-SCOPED-PASS-20261108.json"
+      },
+      {
+        "platform": "native Linux x86_64 Go TLS443/Rust M4",
+        "scope": "H1358 source6c5 Game2 Off 5client 180s duplex UDP TCP; 4 whole owner gen1→3 and oldStop1→2, two confirmed Game4 sibling hot lanes, exact final Stop.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "6c5fd909b9f42d1af89c698cdaabc79bbb72e589",
+        "evidence": "docs/evidence/M0/PLAN028-H1358-SOURCE6C5-X86-GAME2-OFF-TWO-REAL-ROTATIONS-20261108.json"
+      },
+      {
+        "platform": "native Linux ARM64 Go TLS443/Rust M4",
+        "scope": "H1357 source24e1 Game4 Off 2 server-confirmed hot lanes, 5 true UDP/TCP and Stop; native Action CI FAIL inherited Off/FEC marker, H1359 scoped original raw OFFLINE replay PASS.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "24e1fe6c4eab2a1abb7fb8a6d2093abaf57c0f73",
+        "evidence": "docs/evidence/M0/PLAN028-H1359-H1357-SOURCE24E1-ARM64-GAME4OFF-OFFLINE-ORIGINAL-PASS-20261108.json"
+      },
+      {
+        "platform": "Linux x86_64 original-Go TLS/FakeTCP + Rust native ISA-L (H1600 product binary)",
+        "scope": "H1617 source8a product, H1616 timed Normal Off same-physical B2 failed but old A genuine UDP continued; B3 auth M4, gen1 exact Stop, 5 more real UDP and final Stop; explicit test rotation30s, default0.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "8a31375e36bb6a93860c5579e64b4a39d0b6e346",
+        "evidence": "docs/evidence/M0/PLAN028-H1617-SOURCECF03-PREBUILT-NORMAL-FAILED-B-A-LIVE-GAME2-OFF-20261112.json"
+      },
+      {
+        "platform": "Linux native x86_64/aarch64",
+        "scope": "H2593 Normal/Fixed6/Auto 120s 200ms each way 0 actual netem drops, 9 candidate cases including failed SYN and three same-host A/B; UDP zero, no 10ms empty bin, TCP hash/EOF, owned Stop",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "f3cbdccc9b66d3df109d0374fa2be85946b873ea",
+        "evidence": "docs/evidence/M0/20261129-H2593-NORMAL-LANE-200MS-ACCEPTANCE-RESULT.json"
+      }
+    ],
+    "limitations": [
+      "H1230 prior SOURCE group-only; H1233 SOURCE814 true single Game4 lane hot swaps scoped ARM64 Off/Fixed6 qualified. Windows/Android and WAN impairment unqualified.",
+      "H1237 real original x86 5% two-way Bob veth 8 Game4 Off/Fixed6 one-lane swaps per scene PASS; no WAN/physical WiFi/Windows/Android hot lane grant.",
+      "H998 hot same-socket MTU FAIL and historical ARM Game4 FAIL retained. H1225 ARM p99 prior source does not certify H1226 source.",
+      "H1230 one actual real Game2 Off UDP missing reply in 16220 total packets across seven scenes; injected physical netem loss 0%. 99.9938% application receipts is not 100% packet reliability.",
+      "Current-source H1355 proves Game2 Fixed6 with Game4 Fixed6 and other three modes concurrently, not separate Game4 Off or full seven-mode two-handovers at exact current frozen product source. Historical H1230 full seven old SOURCE0cda retained but no unconditional promotion.",
+      "H1357 original ARM64 Action CI FAIL and H1359 first offline FAIL retained; H1359 corrected offline only. x86 source6c5 and ARM source24e1 separate.",
+      "H1617 timed A preserved under same healthy physical path only; old source9a physical .2→.3 with blocked candidate B caused old A UDP timeout, original FAIL retained. Windows current-source rotation failover not qualified.",
+      "H2405 main：Linux Game2/4 冷SYN并行、每lane最终ACK修复、候选冷读故障不停止旧组；Game4同认证尝试热换允许NAT源IP/端口改变，真实MTU预算变更仍需整组。新源码原生NAT热换资格待验。",
+      "H2592 f3cbdcc 9/9 local lane continuity, 5400/5400 UDP. H2593 exact same frozen source Normal/Fixed6/Auto dual ISA 200ms each way, nine candidate cases pass, 539969/539969 UDP, 44 authenticated promotions, no full 10ms empty bin, 3 matched A/B pass; no physical/Windows/L2 or high-load qualification."
+    ],
+    "main_development_reason": "2026-11-05 用户明确在已授权PLAN028 M0 main单写者上要求增加浮动定时换代与多原生工况验证；只复用原始Go监督者和共享Rust M4，不另开传输/协议分支。"
+  },
+  "outer-opportunistic-repair": {
+    "schema_version": 1,
+    "id": "outer-opportunistic-repair",
+    "name": "外层机会式重传",
+    "summary": "H2832 Linux Normal retained; H2847 supports H2843 Windows Normal receive correction at 200M, two exact pairs and one incomplete; Game no broad gain. Outer policy unchanged.",
+    "owner": "M0",
+    "stage": "experimental",
+    "development_branch": "experiment/fec-network-tuning",
+    "available_on": [
+      "integration/w168-freeze-windows-adapter-20261026",
+      "main",
+      "experiment/m0-029-throughput-arm-fair"
+    ],
+    "defaults": {
+      "--outer-repair": "on（默认）",
+      "rollback": "off",
+      "windows-v3": "outer-opportunistic-v3"
+    },
+    "usage": {
+      "cli": "Linux --outer-repair on|off；Windows native策略和只读状态按实际owner",
+      "config": "公开V4 CLI有开关，不能宣称旧Go配置全部映射",
+      "gui": "无完整Windows GUI逐方向修复策略操作的同源证据"
+    },
+    "code_refs": [
+      "r0/go_overlay/internal/v4productcli/linux.go",
+      "crates/wbd-recovery/src/budget.rs",
+      "crates/wbd-recovery/src/global_sparse.rs",
+      "crates/wbd-recovery/src/outer_ack.rs",
+      "crates/wbd-recovery/src/receipt.rs",
+      "crates/wbd-engine/src/v4_windows_owner.rs",
+      "crates/wbd-engine/src/v4_windows_native_runtime.rs",
+      "tools/m0_wl_outer_repair_verify.py",
+      "crates/wbd-platform/src/ipv4_tcp.rs",
+      "crates/wbd-platform/src/rx_ipv4_tcp.rs",
+      "crates/wbd-engine/src/v4_embedded_go.rs",
+      "crates/wbd-engine/src/v4_game_cosmetic_outer.rs",
+      "crates/wbd-engine/src/v4_game_public_kernel.rs",
+      "crates/wbd-engine/src/v4_windows_game_outer.rs",
+      "crates/wbd-engine/src/v4_windows_game_native_runtime.rs",
+      "crates/wbd-platform/src/linux_raw_carrier.rs"
+    ],
+    "doc_refs": [
+      "docs/devlog/M0/20261213-H2831-FEATURE-CARD-ARCHIVE.md",
+      "docs/devlog/M0/20261102-PLAN027-H921-FEATURE-BOUND-AND-SOURCE-FIX.md",
+      "docs/devlog/M0/20261106-PLAN028-H1274-ARM64-30MIN-FIVE-CLIENT-ROTATION-STRESS.md",
+      "docs/devlog/M0/20261123-GAME-NORMAL-OUTER-REWRITE-WIP.md",
+      "docs/evidence/M0/20261124-M0-OUTER-OPPORTUNISTIC-V3-SCOPED-CLOSEOUT.json",
+      "docs/evidence/M0/20261124-OUTER-REPAIR-FEATURE-VERIFICATION-ARCHIVE.json",
+      "docs/evidence/M0/20261213-H2829-ISOLATED-RESULT.json",
+      "docs/devlog/M0/20261213-M0-H2830-OUTER-REORDER-RECOVERY.md",
+      "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json",
+      "docs/devlog/M0/20261213-M0-H2831-ACK-AND-LONG-RECOVERY.md",
+      "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json",
+      "docs/devlog/M0/20261213-M0-H2832-OUTER-POSITIVE-RANGES.md",
+      "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json",
+      "docs/devlog/M0/20261213-M0-H2833-SYSTEM-AND-RANGE-REPRESENTATION.md",
+      "docs/evidence/M0/20261213-H2833-SYSTEM-RESULT.json",
+      "docs/devlog/M0/20261213-M0-H2834-STAGING-SERVICE.md",
+      "docs/devlog/M0/20261213-M0-H2843-OUTER-PARITY.md",
+      "docs/evidence/M0/20261213-H2843-OUTER-PARITY-RESULT.json",
+      "docs/devlog/M0/20261213-M0-H2845-OUTER-PARITY-ACCEPTANCE.md",
+      "docs/evidence/M0/20261213-H2847-OUTER-LOAD-RESULT.json",
+      "docs/devlog/M0/20261213-M0-H2849-INNER-GE0-LONG-SYSTEM.md"
+    ],
+    "verification": [
+      {
+        "platform": "Linux original GoTLS/Rust Game2/4",
+        "scope": "SOURCE91170 real dual netem: Game2 5% R/F 2.415/2.356%; 30% 8.918/8.914%; Game4 OFF30% 8.909/8.908%; Windows/CPU open.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "91170a8ff92de8c47f46bbaae1543eaddce2a360",
+        "evidence": "https://github.com/lly8666/wbd-next/actions/runs/45170955001"
+      },
+      {
+        "platform": "Linux Ubuntu24.04 x86_64 original Go TLS/Rust native dual netns",
+        "scope": "最终未插桩 SOURCE9d2a323：Game2 OFF0/5/30、Game4 OFF0/5/30、Game4 fixed FEC30 共七场，双端真实 netem F/R、首次业务、Stop/清理通过；本项不覆盖 Windows 最终 SOURCE。",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "9d2a3230a84b1581e1f7abbf7f3d0d4fccfea347",
+        "evidence": "https://github.com/lly8666/wbd-next/actions/runs/45209632283"
+      },
+      {
+        "platform": "Windows2025 signed NPF/Wintun ↔ Linux WSL2 original GoTLS/Rust",
+        "scope": "历史两个冻结 SOURCE 下的 Game2 OFF5/30、Game4 fixed FEC30 与 Game4 OFF0/5/30、Game2 fixedFEC30 七场真实原生业务/Stop PASS；不能移植为最终 9d2a323 Windows 原生 CPU 或全模式完整资格。",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "8dbda7d425ec3e5322f79729b5c5a285d323416d",
+        "evidence": "docs/evidence/M0/20261124-M0-OUTER-OPPORTUNISTIC-V3-SCOPED-CLOSEOUT.json"
+      },
+      {
+        "platform": "Original source Linux Game4 fixed FEC high loss CPU",
+        "scope": "最终基线下 v3 空 wake 剪枝相对旧版两组相反顺序源锁 ABBA 双端约1.7–2.35% CPU 改善；功能 R/F≈8.9%/首次交付≈10Mbps/Stop保持；绝非跨 runner CPU 数因果比较。",
+        "status": "PERFORMANCE_PASS",
+        "source_sha": "9d2a3230a84b1581e1f7abbf7f3d0d4fccfea347",
+        "evidence": "https://github.com/lly8666/wbd-next/actions/runs/45207945974"
+      },
+      {
+        "platform": "Windows2025 signed native final-source plus physical WAN",
+        "scope": "最终 9d2a323 Windows 原生 CPU/完整档位，以及真实物理 WAN 容量和对端逐 PN 丢包关联尚未重新证明；本次收口不等于全部平台与性能正式资格。",
+        "status": "NOT_RUN",
+        "source_sha": "9d2a3230a84b1581e1f7abbf7f3d0d4fccfea347",
+        "evidence": "docs/evidence/M0/20261124-M0-OUTER-OPPORTUNISTIC-V3-SCOPED-CLOSEOUT.json"
+      },
+      {
+        "platform": "Linux native x86_64/aarch64",
+        "scope": "H2832 scoped 2048 cap actual GE0 Normal UDP 400Mbps 8 jitter/clean arms, zero business missing; jitter outer retrans -97.7%/-96.3%; real GE5/20 mixed and policy unchanged.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "478d933df735457e1c59dc514b9b7134081c9eac",
+        "evidence": "docs/evidence/M0/20261213-H2832-PARALLEL-RESULT.json"
+      }
+    ],
+    "limitations": [
+      "Earlier complete card, all references, limitations and verification retained at docs/devlog/M0/20261213-H2831-FEATURE-CARD-ARCHIVE.md.",
+      "H1274 ARM64三组30min与Game复制record字节计数SOURCE限定测试中；R/(F+R)不含控制C。",
+      "2026-11-24 M0 用户授权范围限定集成收口：最新 Linux 双端原生已验，Windows 最终共享 ReceiptState 源未做原生 CPU ABBA，物理 WAN /完整弱网档位仍独立开放；历史 Windows 签名 native PASS 均绑定较早 SOURCE。",
+      "Win v5 MTU: native unit and wire controls pass (48111825378). Fixed/Auto parity tail ACK bound is copy-only; separate Win unit gate.",
+      "H2829 same historical H2813 product GE0 jitter ON/OFF diagnostic only; default ON, sampling and 9% pace/10% line-byte cap unchanged by explicit user instruction. No product outer policy change. Actual arrival vs re-send attribution pending H2830.",
+      "H2830 50562 eligible repeats all had earlier observed receiver ingress, 6 GE0 Normal UDP trace arms, no pcap reported drops or app missing. Not proof of authenticated acceptance; no defaults, ratios or quotas modified.",
+      "H2831 49397 observed eligible repeats; 47682 SACK gaps >50ms after ingress, not auth proof. H2832 Linux-only candidate 256→2048 disjoint positive range cap; unchanged outer ON, sampling, quota, wire and nomination. Pending native.",
+      "H2833 BTreeMap exact same cap/merge/SACK/abandon candidate pending; separate frozen 256→2048 system cases. Windows original cap256 unchanged.",
+      "H2833 48 logged business rows, four ZIP audits. Vec2048 retains GE0 Fixed UDP improvement; BTreeMap rejected. H2834 restores Vec and probes TCP staging only, no outer policy change.",
+      "H2843 only remaining two ledgers 256→2048; initial allocation256, merge, newest four, 250ms abandonment, ON/sample/pace/byte cap/sequence unchanged. Actual native and Windows GE0 paired business pending; no inner TCP change.",
+      "H2843 actual 13 pairs, 7 valid/6 incomplete; Game modest/mixed, no general perf promotion. Win Normal up unchanged Linux receiver, Win Normal/Fixed down offer unqualified and sender counter absent; Game down RX census unknown; Game up actual netem drops. Next targeted Win Normal down only; no new algorithm/default change.",
+      "H2847 12/13, 51/52 exact. Win Normal down200M repeats -85% across Intel8573C/6973P-C and -84% AMD7763 (one C missing2215). Fixed80/Game low load no broad gain. Egress observation, not authenticated proof. No main merge."
+    ],
+    "promotion": null
+  },
+  "path-mtu-budget": {
+    "schema_version": 1,
+    "id": "path-mtu-budget",
+    "name": "MTU/MSS/record预算",
+    "summary": "统一计算外层IPv4、MSS、record及Game/FEC开销，派生内层TUN MTU与安全失败。",
+    "owner": "M3/M4 + FEC实验",
+    "stage": "experimental",
+    "development_branch": "experiment/fec-network-tuning",
+    "available_on": [
+      "integration/w168-freeze-windows-adapter-20261026",
+      "experiment/windows-wiring-arm64-native-parallel-20261028",
+      "main"
+    ],
+    "defaults": {
+      "--outer-mtu": "1460（默认完整外层IPv4 IP MTU；不含L2；最大显式1500）",
+      "allowed": "576..1500（IPv4 公开配置；jumbo 需独立实验验证）",
+      "tun-mtu": "由 Rust V4 冷预算自动计算并经 owned OS 接口真实读回；只读",
+      "windows_record_offer": "Rust原TLS冷record接收预算v1，移除旧硬编码1400；不改变auth对端MSS和OS读回。",
+      "outer-ip-mtu": "完整外层IPv4 MTU默认1460B不含L2，最大显式1500B。",
+      "default-1460-inner-golden": "物理不更小时外1460内层Normal1389/FEC Auto1375/Game1373/GameFEC1358 (IPv4/TCP20+20)。",
+      "local_syn_mss": "Rust cold MSS=min(外MTU,物理外MTU)-40；1400→1360、1460→1420、1500→1460；不另扣record31，无旧FakeTCP1360回退。",
+      "windows_selected_physical_mtu_event": "H1347 Windows同网卡IPv4物理MTU1500→1280，重认证后Wintun内1389→1209，真UDP/TCP/Stop PASS；原hot同socket FAIL保留。"
+    },
+    "usage": {
+      "cli": "Linux V4 --outer-mtu default1460, source-locked original-Go Linux client/server and Windows client --mtu default1460; all values are full outer IPv4 IP ceilings; inner always derived/read-only",
+      "config": "只保存外层MTU configured intent(默认1460/显式最大1500)，内层和SYN MSS均由同一Rust cold预算自动派生；无legacy/modern MSS开关",
+      "gui": "GUI外层MTU默认1460/最大显式1500；本地MSS、peer MSS、record和真实Wintun MTU仅只读，完整GUI数值展示原生仍待验收"
+    },
+    "code_refs": [
+      "r0/go_overlay/internal/v4productcli/linux.go",
+      "crates/wbd-codec/src/path_budget.rs",
+      "crates/wbd-platform/src/linux_mtu_scope.rs",
+      "crates/wbd-engine/src/v4_mtu_budget_ffi.rs",
+      "r0/go_overlay/internal/realityfront/bridge_v4_embedded_linux.go",
+      "r0/go_overlay/cmd/wbd-client/m0_native_v4_budget_windows.go",
+      "r0/go_overlay/internal/realityfront/bridge_v4_windows_wintun_lease.go",
+      "r0/go_overlay/internal/windowsownerlease/original_tls_native_product_windows.go",
+      "crates/wbd-platform/src/ipv4_fragment.rs",
+      "crates/wbd-engine/src/v4_game_public_kernel.rs",
+      "r0/go_overlay/internal/windowsclient/native_udp_kernel_driver_windows.go",
+      "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_peer_windows.go",
+      "r0/go_overlay/cmd/wbd-client/m0_native_v4_peer_windows.go",
+      "openwrt/package/files/wbd-next-v4.config",
+      "openwrt/package/files/wbd-next-v4.init",
+      "r0/go_overlay/internal/faketcp/packet.go",
+      "r0/go_overlay/internal/faketcp/public_v4_mss.go",
+      "r0/go_overlay/internal/datapath/handoff.go",
+      "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
+      "crates/wbd-engine/src/v4_game_lane.rs"
+    ],
+    "doc_refs": [
+      "docs/architecture/MIGRATION.md",
+      "docs/testing/NETWORK_CAPACITY_ENVELOPE.md",
+      "docs/devlog/M0/20261101-PLAN027-H708-H709-LOG-RECOVERY-AND-GAME-FEC-MTU.md",
+      "docs/architecture/MTU_CONTRACT.md",
+      "docs/decisions/M0-PLAN027A-MTU-UNIFICATION-20261102.md",
+      "docs/testing/PLAN028_M0_ACCEPTANCE_COVERAGE.md",
+      "docs/devlog/M0/20261111-PLAN028-H1580-WINDOWS-AUTO-CIPHER-RECOVERY.md",
+      "docs/devlog/M0/20261129-M0-NATIVE-TCP-DEFAULTS-H2590.md"
+    ],
+    "verification": [
+      {
+        "platform": "windows/x64",
+        "scope": "W168大UDP、中途PMTU与复杂MSS适配",
+        "status": "NOT_RUN",
+        "source_sha": null,
+        "evidence": null
+      },
+      {
+        "platform": "linux/arm64",
+        "scope": "9000上限真实Jumbo与中途路径变化",
+        "status": "NOT_RUN",
+        "source_sha": null,
+        "evidence": null
+      },
+      {
+        "platform": "physical",
+        "scope": "真实宽带MTU黑洞恢复",
+        "status": "NOT_RUN",
+        "source_sha": null,
+        "evidence": null
+      },
+      {
+        "platform": "linux/aarch64 native GitHub-hosted two-netns ra…",
+        "scope": "ARM64 original TLS/Rust real Linux netns: 9 native 1280/1500/asymmetric outer MTU mode boundaries, both directions.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "f7ee097e116ab813f9ba23514df01a3f0f9d342a",
+        "evidence": "docs/evidence/M0/PLAN025-ARM64-native-and-9-mtu-f7ee097e-20261028.json"
+      },
+      {
+        "platform": "windows/x64 orig native Wintun+linux/amd64 WSL2",
+        "scope": "H668 source5fb4 Windows TUN1280 vs actual Linux TUN1329, mismatch before native traffic; FAIL.",
+        "status": "FAIL",
+        "source_sha": "5fb4c9d79d481334631a4f894e82d2f8c7b078ca",
+        "evidence": "docs/evidence/M0/PLAN027-H669-SOURCE5FB4-MTU1280-PEER-CAP-FAIL-20261101.json"
+      },
+      {
+        "platform": "windows/x64 NPF Wintun+linux/amd64 WSL2 orig TL…",
+        "scope": "H669 source6ece Windows TUN1280/Linux1209, but 10Mbps first-delivery Windows 99.8172% < 99.9%; overall native FAIL.",
+        "status": "FAIL",
+        "source_sha": "6ece9eab653f46a716e8d3a0927fb74bec4819e8",
+        "evidence": "docs/evidence/M0/PLAN027-H673-RECOVERED-H669-H671-MTU-AND-AUTH-DEAD-20261101.json"
+      },
+      {
+        "platform": "windows/x64 NPF Wintun+linux/amd64 WSL2 orig Go…",
+        "scope": "H673 source6ece native MTU1280 5Mbps mixed packet sizes; first delivery 100% both, Stop PASS.",
+        "status": "PERFORMANCE_PASS",
+        "source_sha": "6ece9eab653f46a716e8d3a0927fb74bec4819e8",
+        "evidence": "docs/evidence/M0/PLAN027-H676-SOURCE6ECE-MTU1280-START-PREFIX-5M-20261101.json"
+      },
+      {
+        "platform": "windows/x64 NPF/Wintun↔WSL2 Linux amd64 true or…",
+        "scope": "H677 source6ece original native 10Mbps MTU1280; first delivery 100%, UDP/TCP and owned Stop PASS.",
+        "status": "PERFORMANCE_PASS",
+        "source_sha": "6ece9eab653f46a716e8d3a0927fb74bec4819e8",
+        "evidence": "docs/evidence/M0/PLAN027-H678-SOURCE6ECE-PREPARED-RECEIVER-10M-MTU-20261101.json"
+      },
+      {
+        "platform": "windows-2025/msvc isolated Rust Game2-FEC6 owne…",
+        "scope": "H707 original Game2FEC oversized 1431 >1400 FAIL; H709 repaired codec boundary in scoped native results.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "79ca1b7d9bede83360934e7ea51de98de5216046",
+        "evidence": "docs/devlog/M0/20261101-PLAN027-H708-H709-LOG-RECOVERY-AND-GAME-FEC-MTU.md"
+      },
+      {
+        "platform": "Win orig-Go/Rust owner+source-locked native WSL2",
+        "scope": "H946 Windows generation-owned Wintun numeric OS MTU readback code; new source native initially NOT_RUN.",
+        "status": "NOT_RUN",
+        "source_sha": null,
+        "evidence": null
+      },
+      {
+        "platform": "linux/amd64 Win GNU cross+linux/arm64 cross Act…",
+        "scope": "PLAN027A H922 Rust GameFEC1398/MSS options pure unit model, versioned cold ABI and cross builds only; Win…（完整量化/否定条件见原evidence；原项11）",
+        "status": "BUILD_PASS",
+        "source_sha": "ecf77e78cd0b12b82e51a9d9f614aa96b59137d6",
+        "evidence": "docs/evidence/M0/PLAN027A-H922-SOURCEECF77-ACTIONS-20261102.json"
+      },
+      {
+        "platform": "Win amd64+Linux amd64/arm64 actions",
+        "scope": "PLAN027A H924-H925 new receive-budget ABI and Windows product outer-vs-inner cold geometry, source-scoped compile/native not yet qualified",
+        "status": "NOT_RUN",
+        "source_sha": "7d853983208b72443234f46aba013fc9a947b603",
+        "evidence": "docs/evidence/M0/PLAN027A-H925-SOURCE7D85-CODING-20261102.json"
+      },
+      {
+        "platform": "Linux client/server orig-Go, Win orig-Go and GU…",
+        "scope": "H932 default1460 source-locked original Go assembly + Windows WAL/Linux Go + Rust native/cross ABI compil…（完整量化/否定条件见原evidence；原项13）",
+        "status": "BUILD_PASS",
+        "source_sha": "f2a6644908ecf567bed17987e51099e5cbd0d7da",
+        "evidence": "docs/evidence/M0/PLAN027A-H932-DEFAULT1460-20261102.json"
+      },
+      {
+        "platform": "Win Npcap/Wintun orig-Go TLS+WSL2 Linux native TUN",
+        "scope": "H943 source ae3e native outer default1460 and explicit1500 all 7 modes; exact old source only.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "ae3e7e9f52c415b60d596b7e923ade07f463d4ed",
+        "evidence": "docs/evidence/M0/PLAN027A-H943-ONE-SHOT-1460-1500-20261102.json"
+      },
+      {
+        "platform": "Win orig-Go/Rust WSL2 Linux native app mixed UD…",
+        "scope": "H943 Normal/Game4FEC default1460 10Mbps no-loss real native, first delivery 1.0 and Stop PASS; Game p99 high.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "ae3e7e9f52c415b60d596b7e923ade07f463d4ed",
+        "evidence": "docs/evidence/M0/PLAN027A-H943-ONE-SHOT-1460-1500-20261102.json"
+      },
+      {
+        "platform": "Win orig-Go/Rust↔WSL2 Linux native kernel tc lo…",
+        "scope": "H943 fixed/Game4FEC 10Mbps 250ms/30% loss native TCP/UDP and owned Stop scoped PASS.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "ae3e7e9f52c415b60d596b7e923ade07f463d4ed",
+        "evidence": "docs/evidence/M0/PLAN027A-H943-ONE-SHOT-1460-1500-20261102.json"
+      },
+      {
+        "platform": "Win Npcap/Wintun Game4FEC orig-Go TLS/Rust↔WSL2…",
+        "scope": "H950 old Game4FEC3Mbps real native READY lacked numeric Windows MTU receipt, FAIL before performance.",
+        "status": "FAIL",
+        "source_sha": "524c2d0f49eb7f14df0104dd6db62e291359f576",
+        "evidence": "docs/evidence/M0/PLAN027A-H952-GAME-NUMERIC-READBACK-20261102.json"
+      },
+      {
+        "platform": "Win Wintun/Npcap orig-Go/Rust↔actual WSL2 Linux…",
+        "scope": "H955 current H952 binary source54160 Game2/Game4 off/FEC at outer1460/1500, real duplex/Stop 8 modes PASS.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "54160ac88b9b41d10f4c3f885879dd68646466a0",
+        "evidence": "docs/evidence/M0/PLAN027A-H955-GAME-10OF10-SOURCE-REUSE-20261102.json"
+      },
+      {
+        "platform": "Win Npcap/Wintun Game4FEC 3Mbps↔WSL2 Linux kernel",
+        "scope": "H954 H952 Game4FEC3Mbps 25ms/0% and 250ms/30% real native both PASS, latency evidence separate.",
+        "status": "PERFORMANCE_PASS",
+        "source_sha": "54160ac88b9b41d10f4c3f885879dd68646466a0",
+        "evidence": "docs/evidence/M0/PLAN027A-H955-GAME-10OF10-SOURCE-REUSE-20261102.json"
+      },
+      {
+        "platform": "current V4 Win orig Go TLS/Rust Npcap/Wintun an…",
+        "scope": "H959–H962 unified FakeTCP source, Rust physical MSS, frozen SYN/SYNACK and golden byte tests; current native NOT_RUN.",
+        "status": "IMPLEMENTED_NOT_TESTED",
+        "source_sha": "8d17deed6a4a4fdcefe2e2b2b893174a46e7bcd6",
+        "evidence": "docs/evidence/M0/PLAN027A-H962-MSS-SOURCE-FREEZE-20261102.json"
+      },
+      {
+        "platform": "Win orig Go/Rust Wintun↔WSL2 Linux TUN",
+        "scope": "H978 wrong Fixed1460 OS1333 old FEC1 56B preserved. H981 native Fixed1460 OS1375/1375, explicit1500 OS141…（完整量化/否定条件见原evidence；原项21）",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "b9966eecb3e30820d298ff8b2fc5d069f10b9aad",
+        "evidence": "docs/evidence/M0/PLAN027A-H985-MSS-FEC-COLLECT-20261103.json"
+      },
+      {
+        "platform": "ARM64 native orig Go two Linux client/server AF…",
+        "scope": "H982 action41496813152 true five-case PASS: actual MSS options0204058c/020405b4, Normal1460 OS1389, Fixed…（完整量化/否定条件见原evidence；原项22）",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "d83159adf97256d4ce4983d8a95e8198cb0bdc72",
+        "evidence": "docs/evidence/M0/PLAN027A-H985-MSS-FEC-COLLECT-20261103.json"
+      },
+      {
+        "platform": "Win Npcap/Wintun+Linux/WSL2 orig-Go/Rust",
+        "scope": "H986/H987 one original binary build, Normal outer default1460 1728B DF0 real Windows/Linux reassembly BOT…（完整量化/否定条件见原evidence；原项23）",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "1e8325f16e2975a9da3497ab97ac570771a97238",
+        "evidence": "docs/evidence/M0/PLAN027A-H988-H987-THREE-NATIVE-RECEIPTS-20261103.json"
+      },
+      {
+        "platform": "Win Wintun/Npcap↔WSL2 Linux orig Go TLS/Rust Au…",
+        "scope": "H987 Action41548233145 5Mbps 250ms kernel tc loss5/30/5, W99.9216% L99.8910%, Stop PASS; Auto mature quality/fragment-loss gate NOT_PROVEN.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "1e8325f16e2975a9da3497ab97ac570771a97238",
+        "evidence": "docs/evidence/M0/PLAN027A-H988-H987-THREE-NATIVE-RECEIPTS-20261103.json"
+      },
+      {
+        "platform": "Win Wintun/Npcap↔WSL2 Linux orig Go TLS/Rust Ga…",
+        "scope": "H987 Action41548243272 3Mbps 250ms tc loss5/30/5, W99.9884% L99.9896%, Stop PASS; UDP RTT p99 601.113ms; unsupported LINK not claimed.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "1e8325f16e2975a9da3497ab97ac570771a97238",
+        "evidence": "docs/evidence/M0/PLAN027A-H988-H987-THREE-NATIVE-RECEIPTS-20261103.json"
+      },
+      {
+        "platform": "Win Npcap/Wintun↔Linux WSL2 TUN orig Go TLS/Rust",
+        "scope": "H995 11 Windows/WSL2 native PASS: DF0 1728/4096/65507 UDP exact both OS; DF1 EMSGSIZE10040/90, 64KiB TCP …（完整量化/否定条件见原evidence；原项26）",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "1e8325f16e2975a9da3497ab97ac570771a97238",
+        "evidence": "docs/evidence/M0/PLAN027A-H995-H994-11-OF-11-REAL-NATIVE-CLOSE-20261103.json"
+      },
+      {
+        "platform": "H998 PLAN027A user scope closeout/exact orig Wi…",
+        "scope": "PLAN027A scoped PASS: 11 Win tests, H996 Normal OFF->ON/Game4FEC, ARM Normal/asymmetry. H997 ARM Game4FEC…（完整量化/否定条件见原evidence；原项27）",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "26ca847019d8ffddaa163d40f77c61b6cc2401f9",
+        "evidence": "docs/evidence/M0/PLAN027A-H998-USER-ACCEPTED-SCOPED-CLOSEOUT-20261103.json"
+      },
+      {
+        "platform": "Win2025/x64 Npcap/Wintun+Ubuntu WSL2/x86_64 rea…",
+        "scope": "H1364 source04db signed Win/WSL2 same-IP/interface OS MTU1500->1280, TLS/Rust two original generations, S…（完整量化/否定条件见原evidence；原项28）",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "04dbda77d0bcb85ea4e01b3c3a7ba9aae42f073a",
+        "evidence": "docs/evidence/M0/PLAN028-H1364-SOURCE04DB-WINDOWS-NATIVE-SAME-IP-MTU1280-REAUTH-UDP-TCP-STOP-PASS-20261108.json"
+      },
+      {
+        "platform": "Linux x86_64",
+        "scope": "H1609: prebuilt Normal Off + Game4 FEC6, real OS path/MTU, TLS/M4, 5+5 kernel UDP, exact Stop.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "8a31375e36bb6a93860c5579e64b4a39d0b6e346",
+        "evidence": "docs/evidence/M0/PLAN028-H1609-SOURCE196D-PARALLEL-PREBUILT-NORMAL-GAME4-PATH-20261111.json"
+      },
+      {
+        "platform": "native Linux x86_64 and aarch64 orig TLS Normal…",
+        "scope": "H2186 native Linux x86+ARM Normal AES256外MTU1280、物理1500、MSS1240、原Rust/OS内层1209，双向真实TCP/UDP+DF合法边界及+1拒绝、双Stop；IPv6 per-if sysctl在低于1280时可缺但零IPv6地址/路由，运行中物理MTU变化未测。",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "e174235872d32cca69bf921fb59904f9bcaee889",
+        "evidence": "docs/evidence/M0/PLAN029-H2186-LINUX-X86-ARM64-EIGHT-CROSSPLATFORM-NATIVE-PASS-20261118.json"
+      }
+    ],
+    "limitations": [
+      "公开CLI 9000只是旧实验合法输入范围，绝非已验证9k互通；当前普通公开外层最大1500。",
+      "历史卡审阅SOURCE fcf33b14489b46d37aa29d5d9304d1e5a3fe010b；各 verification 的精确旧SOURCE只对其场景有效，勿以新HEAD代替。",
+      "H882/H025 ARM64源f7ee097e仅Linux原生MTU/ICMP/Stop，非Windows/物理/动态Auto资格；详见PLAN025证据。",
+      "H922 Rust/Go ABI首次编译范围；后续 H981/H987实测已单列，首批未测状态不追认。",
+      "H925 Windows outer/inner v5 cold bind仅planned；实际OS Applied须看H955/H981，非首批编译。",
+      "H927旧Go重复MTU预算退役；冷Rust ABI权威；未以编译冒充Win32真实OS回执。",
+      "H928共享RFC791 DF0/RFC1191 ICMP纯编码器与Linux Game小慢路径；当前真实ICMP3/4仍未测。",
+      "H930 Linux Game本地ICMP3/4有真实TUN和20/s信用控制；Normal Windows实发ICMP仍NOT_MEASURED。",
+      "H931 Windows Wintun超限环缓冲为非致命单包拒绝；不是全模式用户态DF0兜底或LINK。",
+      "H932用户外层默认1460、仅显式上限1500，1500 GameFEC1398是历史黄金边界。",
+      "H935 Windows旧Fixed v5 owner过大的TX cap已以Rust接收方向约束收紧，原H935编译FAIL保留；H981验证新源。",
+      "H936 Windows Rust原生单测涵盖Fixed outer1400 inner1273 wire1318和Stop；非双端业务通过。",
+      "H938 OpenWrt停用UCI default1460入口，Android setMtu(1200)仍是未接线INNER占位；非平台原生资格。",
+      "H943旧ae3e7e9f六场景原生PASS但Game4FEC10M首到RTT p99>1s；H987仅3Mbps分阶段，不追认高负载全性能。",
+      "历史H669/H673/H676/H678真实首到失败、H928/H935编译失败和H978 Fixed1333异常完整保留各自证据；新H981/H987 PASS不得抹消旧SOURCE失败。",
+      "H988用户验收：DF0应有≥1个完整大datagram真实分片后逐字节重组成功，不按丢片率/完成比例硬门。Normal真实双端1728B PASS；ICMP3/4仍NOT_MEASURED。",
+      "H987 Auto/Game4FEC阶段性真实5/30/5只覆盖指定SOURCE、负载、Windows/WSL2；不代表动态PMTU、ARM64 Game、4096/65507或物理网络资格。",
+      "H995: 11 Windows/WSL2 original product scoped native PASS includes true UDP DF0 65507 and TCP 65536; does…（未覆盖条件与原指标见旧devlog/evidence）",
+      "H998 PLAN027A user-accepted SCOPED CLOSEOUT; real live physical MTU decrease remains FAIL (H995); ARM64 G…（未覆盖条件与原指标见旧devlog/evidence）",
+      "Windows SOURCE813 auto/AES near-MTU1280 NOT_RUN; H1609 Linux is not Windows or near-MTU UDP proof."
+    ],
+    "promotion": null
+  },
+  "windows-native-transport": {
+    "schema_version": 1,
+    "id": "windows-native-transport",
+    "name": "Windows WinXDP/Wintun 原生传输",
+    "summary": "H2897 exact same-source WinXDP/Wintun single W1Q owner: seven modes actual native Windows↔Linux UDP, origin TCP and owned Stop PASS, NPF compile/Stop unit PASS. Independent physical and performance qualification remain separate.",
+    "owner": "M0",
+    "stage": "experimental",
+    "development_branch": "experiment/m0-winxdp",
+    "available_on": [
+      "integration/w168-freeze-windows-adapter-20261026",
+      "main",
+      "experiment/m0-winxdp"
+    ],
+    "defaults": {
+      "mode-mask": "Normal/FEC Off 默认；Fixed/Auto/Game2/4及固定FEC显式选择；afa6461 七模式+冷DNS真实PASS",
+      "driver": "WinXDP 1.4 + Wintun 0.14.1；Native 优先、Generic 能力选择；无 Npcap 回落",
+      "plan028_physical_mtu_only": "Original Windows Go cold selected IPv4 MTU changes by NotifyIpInterfaceChange + 1Hz OS liveness/coalescer, exact old Stop and new TLS/Rust. H1347 same source OS1500→1280 native functional PASS; original same-socket hot PMTU unverified.",
+      "native-entry": "--native-v4-product=true（CLI默认；GUI显式加同一开关）",
+      "record-cipher": "chacha20-poly1305（AES128/256均需显式选择）",
+      "lease4": "留空=原始TLS按设备身份申请自动 /32；显式 IPv4/32=手动；OS仅使用TLS鉴权后的 /32",
+      "native TX": "就绪批量16帧、直接 UMEM、completion 回收；Game 共用接口级 pool",
+      "native WinXDP owner": "H2895 single bidirectional owner for Normal/Fixed/Auto/Game, same ready-turn contract for carrier adapters; independent RX worker retired. Non-WinXDP compile/probe adapter is not product fallback."
+    },
+    "usage": {
+      "cli": "wbd-client.exe --config xxx.json（默认 native-v4-product=true）；可显式 --native-v4-product；--record-cipher 三选一、lease4 留空/显式、lanes 与 FEC；不可用组合拒绝，无旧V3静默回落。",
+      "config": "原Go扁平JSON由 configfile.ApplyFile→requested admission policy/auto-lease→TLS→Rust冷会话核Cipher、受保护租约→Wintun OS CAS/MTU读回；缺真实原生业务证据的组合不得宣称已验。",
+      "gui": "GUI通过 Portable.cs 启动同一原生 exe --native-v4-product --control-stdin --config，字段 lease4/record-cipher/lanes/FEC；b3c74eb 真实GUI功能通过。"
+    },
+    "code_refs": [
+      "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
+      "r0/go_overlay/cmd/wbd-client/m0_windows_v4_mode_selection.go",
+      "r0/go_overlay/internal/windowsclient/native_udp_kernel_driver_windows.go",
+      "crates/wbd-engine/src/v4_windows_owner.rs",
+      "crates/wbd-engine/src/v4_windows_native_runtime.rs",
+      "crates/wbd-platform/src/windows_native_io.rs",
+      "r0/go_overlay/cmd/wbd-client/m0_native_v4_rust_peer_windows.go",
+      "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_io.go",
+      "tools/m0_wl_lock_profile.py",
+      "crates/wbd-engine/src/v4_native_health.rs",
+      "crates/wbd-engine/src/v4_windows_game_native_runtime.rs",
+      "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_rust_peer_windows.go",
+      "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
+      "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
+      "r0/go_overlay/internal/realityfront/bridge_v4_windows_game_group.go",
+      "r0/go_overlay/assembly/manifest-plan020-m0.json",
+      "crates/wbd-platform/src/windows_direct_udp.rs",
+      "crates/wbd-engine/src/v4_client_direct_udp_actor.rs",
+      "crates/wbd-platform/native/winxdp_tx.cpp",
+      "crates/wbd-platform/src/windows_xdp_tx.rs",
+      "crates/wbd-platform/src/windows_xdp_rx.rs",
+      "r0/go_overlay/internal/faketcp/xdp_native_windows.go",
+      ".github/workflows/qa-m0-winxdp-all-modes.yml"
+    ],
+    "doc_refs": [
+      "docs/evidence/M0/20261214-H2862-WINDOWS-NATIVE-CARD-ARCHIVE.json",
+      "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json",
+      "docs/devlog/M0/20261207-M0-H2796-W1-SAME-BINARY-QUALIFICATION.md",
+      "docs/evidence/M0/20261207-H2795-WINDOWS-OWNER-RESULT.json",
+      "docs/devlog/M0/20261207-M0-H2798-WINDOWS-DIRECT-READY-AND-RX-INTERLEAVE.md",
+      "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json",
+      "docs/devlog/M0/20261207-M0-H2804-COMPOSE-XSK-AND-W1Q-WEAK.md",
+      "docs/evidence/M0/20261207-H2806-READY-SOURCE-AND-SCOPE-RESULT.json",
+      "docs/devlog/M0/20261207-M0-H2807-WINDOWS-READY-RX-OPEN-RUN.md",
+      "docs/devlog/M0/20261214-M0-H2859-DEFAULT-CHOICE.md",
+      "docs/evidence/M0/20261214-H2857-WIN-OWNER-RESULT.json",
+      "docs/devlog/M0/20261214-M0-H2862-W1Q-CLEANUP.md",
+      "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json",
+      "docs/devlog/M0/20261214-M0-H2871-W1Q-L4-CLOSURE.md",
+      "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json",
+      "docs/devlog/M0/20261214-M0-H2876-UNIFIED-NATIVE-OWNERS.md",
+      "docs/devlog/M0/20261214-M0-H2879-H2880-QUALIFY-ALL-MODES.md",
+      "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json",
+      "docs/devlog/M0/20261214-M0-H2881-SHARED-FIXTURE-AND-RECOVERY-MATH.md",
+      "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json",
+      "docs/evidence/M0/20261214-H2882-H2881-WINDOWS-PARTIAL.json",
+      "docs/devlog/M0/20261214-M0-H2882-WIN-W1Q-WORKER-RECEIPT.md",
+      "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
+      "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md"
+    ],
+    "verification": [
+      {
+        "platform": "Windows2025 + Linux WSL2",
+        "scope": "9/9 installed product functional jobs: seven modes, same-endpoint DNS TC/TCP53, GUI real native network and Stop, no Npcap",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "b3c74ebcfb407a5c25706f7ad78e416261ffb14a",
+        "evidence": "https://github.com/lly8666/wbd-next/actions/runs/45823541088"
+      },
+      {
+        "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
+        "scope": "H2741 P2-only saturation 10/12; Fixed GE20 C1 TX rc3 and B2 TX rc6, clean/Auto 4/4 each. Native builds pass. No promotion.",
+        "status": "FAIL",
+        "source_sha": "e84971b4457bdddfebe4f68d4958233ab2deee90",
+        "evidence": "docs/evidence/M0/20261205-H2741-WINDOWS-DATAGRAM-AND-SATURATION-RESULT.json"
+      },
+      {
+        "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
+        "scope": "H2743 long-gap native unit and Fixed GE20 P2-only saturation 4/4 exact; no throughput/CPU promotion, historical failures remain.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "33ad3d638613d045dee72248f7ebafb395d37804",
+        "evidence": "docs/evidence/M0/20261205-H2743-WINDOWS-GAP-RECOVERY-RESULT.json"
+      },
+      {
+        "platform": "Windows 2025 WinXDP/Wintun + Linux WSL2",
+        "scope": "H2750 exact 12/12 same-host per-scene C/B/B/C, clean Fixed P2 down +10.9% throughput/-8.98% combined CPU/GiB, ACK density 49.44→12.16%; GE5 small change; clean upload -1.77%. No full directional, physical or default qualification.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "068970293b66ef15686c367270d42ecd3b5bc01c",
+        "evidence": "docs/evidence/M0/20261206-H2750-DIRECTIONAL-READY-RELAY-RESULT.json"
+      },
+      {
+        "platform": "Windows WinXDP + Linux L4 WSL2",
+        "scope": "H2857 24 exact GE0 paired TCP300; W1Q positive both measured scopes, W1/pin mixed; prior binary and no physical/new default qualification.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "bf3c574d9994b7a8c83e84d43008249bb08c60ee",
+        "evidence": "docs/evidence/M0/20261214-H2857-WIN-OWNER-RESULT.json"
+      },
+      {
+        "platform": "Windows WinXDP with WSL2 L4",
+        "scope": "H2860 actual unset W1Q vs explicit dual Fixed GE20 both directions 8 exact TCP300; Normal down fixture prebusiness timeout; no physical qualification.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "6f24ed9267c608dc0d757a8e9e6eff788d508524",
+        "evidence": "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json"
+      },
+      {
+        "platform": "Windows WinXDP + Linux routed L4 WSL2",
+        "scope": "H2867 actual unset W1Q vs explicit Dual, Normal GE0 down, 4 exact TCP300, no >=1s gaps, post-W1D inbox removal",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "974ba3d298d90c6a6583f8181981c0365e3f09d1",
+        "evidence": "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json"
+      },
+      {
+        "platform": "Windows WinXDP x64",
+        "scope": "H2876 exact native build passed; no actual current Windows business verdict.",
+        "status": "BUILD_PASS",
+        "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
+        "evidence": "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json"
+      },
+      {
+        "platform": "Windows WinXDP WSL2",
+        "scope": "H2879 all seven prebusiness cold failure due to missing verified server lease; no data-plane verdict.",
+        "status": "FAIL",
+        "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
+        "evidence": "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json"
+      },
+      {
+        "platform": "Windows WinXDP + Linux WSL2",
+        "scope": "H2881 Normal/Fixed/Auto actual native-origin TCP/UDP and owned Stop verified, Game four OS Apply failures due to old worker contract; no Game business verdict.",
+        "status": "FUNCTIONAL_PASS",
+        "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
+        "evidence": "docs/evidence/M0/20261214-H2882-H2881-WINDOWS-PARTIAL.json"
+      }
+    ],
+    "limitations": [
+      "Prior full card and evidence references retained in docs/evidence/M0/20261214-H2862-WINDOWS-NATIVE-CARD-ARCHIVE.json.",
+      "真实Windows日志出现TX 1022/1024在途、Fixed四行申请失败rc3及RX 2902本地丢弃；旧包不得视为稳定。本候选以原16MiB NPF bulk容量计算RX每RSS 16384×2048、TX 2048×4096，先物理credit再stage并原WAIT_ANY等待completion；小包等价/物理NIC待测。",
+      "H2750 Windows existing ready FIFO same-flow DATA relay-read grouping candidate, exact product source 068970293b66ef15686c367270d42ecd3b5bc01c, native run47619173231 pending. No wire/default changes; initial Fixed P2 clean/GE5 download and clean upload only; Normal OFF, Game, NPF, physical and wider qualification remain NOT_RUN for this change.",
+      "H2802 same-host clean directional only; 300M upload relative first-arrival p99 ~1s, weak/general/physical qualification pending. H2804 trace opt-in diagnostics only.",
+      "H2807 W3 experimental only: no default change, no claim of universal W1Q improvement, no physical qualification.",
+      "H2862 source build and W1Q cleanup runtime qualification pending; Normal down H2860 pre-business route timeout; GE20 13.28s gap persists.",
+      "H2876 new-source Windows compilation and actual Auto/Game W1Q business/rotation/Stop pending; no physical qualification or old loop retirement claim.",
+      "H2893 eight paired post-READY Game functional jobs passed, mixed source; low-rate qualification only. H2895 candidate not yet qualified; final same-source native builds and seven Windows modes dispatched.",
+      "H2897 exact same-source seven functional modes passed and all seven artifacts CRC/source/worker/UDP/TCP/Stop independently audited; not physical qualification or high-rate claim."
+    ],
+    "promotion": null,
+    "legacy_branch_reason": "旧M4/集成分支为冻结历史；M0现只在main接线和验收，旧SOURCE原始证据均保留。",
+    "main_development_reason": "当前PLAN028 Windows原生入口、Go/Rust集成及交付由M0唯一在main负责；旧M4分支仅历史引用。"
+  }
+}

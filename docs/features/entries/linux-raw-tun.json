@@ -2,23 +2,21 @@
   "schema_version": 1,
   "id": "linux-raw-tun",
   "name": "Linux Raw IPv4/TUN产品驱动",
-  "summary": "H2890 candidate removes remaining RAW steady worker open/reopen and tuning, requests kernel resolution of missing L4 next hop; all native H2888 Game handoff jobs passed on earlier source. Candidate not qualified.",
+  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；产品稳态统一routed L4 COPY，旧RAW直发调优为历史，不作当前生产路径。",
   "owner": "M4/M0 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
   "available_on": [
     "integration/w168-freeze-windows-adapter-20261026",
-    "main"
+    "main",
+    "experiment/m0-dual-rust-tcp"
   ],
   "defaults": {
     "--tun-name": "wbdv40",
     "--tun-fq-maxrate-mbps": "0 (H2586/H2587 frozen selected profile; 600 explicit comparison)",
     "IPv6": "在owned Linux V4 TUN禁用",
     "--tun-txqlen-packets": "2048（只对本进程原始 Go 新建 Linux V4 TUN 生效；显式 500 回退）",
-    "Normal/Game 客户端与服务端 M1 inbox": "128；同一满队列五元组公平准入，H2397已合main",
-    "Linux Game server RAW TX": "H2776/H2777 historical fixed-source RAW evidence; current H2876 Game uses shared Routed L4.",
-    "Linux Normal FEC server RAW TX": "Historical H2780 frozen source; H2890 removes steady RAW selection, adaptation, and diagnostic sampling.",
-    "Native experimental carrier": "H2890 routed L4 COPY only in all steady Linux owners; explicit non-product RAW probes remain. Kernel neighbor resolution via existing event watcher, no static peer entry."
+    "native carrier": "H2953 all steady routed L4; explicit RAW probes not production fallback; bounded shared scheduling"
   },
   "usage": {
     "cli": "Linux --raw-interface --local-ip --tun-ipv4 --tun-name；需要CAP_NET_RAW和/dev/net/tun；Linux --tun-txqlen-packets 2048|500：只修改已绑定的自身 TUN H2206 server --raw-interface eth0 --local-ip 0.0.0.0（或省略本参数）从网卡冷解析唯一IPv4；NAT网关TCP443映射需手动配置。多个IPv4要求显式地址，客户端拒绝零地址。",
@@ -38,138 +36,17 @@
     "crates/wbd-engine/src/v4_game_public_kernel.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261206-H2777-linux-raw-tun-CARD-HISTORY.md",
-    "docs/decisions/M0-PLAN029B-H2206-NAT-IFACE-ROUTEKEY-20261119.md",
-    "docs/evidence/M0/PLAN029-ARM64-ZERO-CLIENT-INBOX64-128-64-20261121.json",
-    "docs/evidence/M0/20261124-H2397-linux-raw-tun-history.json",
-    "docs/evidence/M0/20261124-H2399-ALL-MODE-NATIVE-PARITY-ACCEPTANCE.json",
-    "docs/devlog/M0/20261124-H2408-NORMAL-NAT-COLD-PARITY.md",
-    "docs/decisions/M0-MIXED-MODE-ROUTE-HANDOFF-20261124.md",
-    "docs/devlog/M0/20261129-M0-NATIVE-TCP-DEFAULTS-H2590.md",
-    "docs/devlog/M0/20261202-M0-H2695-GAME4-UDP-QUEUE-DROP-IDENTITY.md",
-    "docs/devlog/M0/20261202-M0-H2696-GAME-NATIVE-DIRECT-SEAL.md",
-    "docs/devlog/M0/20261204-M0-H2721-FEC-PARTIAL-SCOPE.md",
-    "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md",
-    "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
-    "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md",
-    "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2780-NORMAL-FEC-CAPACITY-DEFAULT.md",
-    "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md",
-    "docs/devlog/M0/20261207-M0-H2794-PARALLEL-OWNER-CARRIER-ARCHITECTURE.md",
-    "docs/devlog/M0/20261207-M0-H2795-WINDOWS-OWNER-BUILD-RECEIPT.md",
-    "docs/evidence/M0/20261207-H2794-PARALLEL-ARCHITECTURE-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2797-LINUX-CLIENT-DIRECT-SOURCE-OWNER.md",
-    "docs/evidence/M0/20261207-H2796-W1-SAME-BINARY-PARTIAL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2802-XSK-PRODUCT-TX-AND-WINDOWS-DIRECTION.md",
-    "docs/evidence/M0/20261207-H2799-CAPACITY-QUALIFICATION-RESULT.json",
-    "docs/evidence/M0/20261207-H2802-XSK-AND-W1Q-DIRECTION-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2804-COMPOSE-XSK-AND-W1Q-WEAK.md",
-    "docs/evidence/M0/20261207-H2805-MIXED-AND-PRESSURE-PARTIAL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2806-READY-SOURCE-QUANTUM-AND-WINDOWS-SCOPE.md",
-    "docs/devlog/M0/20261207-M0-H2808-XSK-REAL-CREDIT-OWNER.md",
-    "docs/devlog/M0/20261207-M0-H2810-L4-INDEPENDENT-XSK-CREDIT.md",
-    "docs/devlog/M0/20261214-M0-H2859-DEFAULT-CHOICE.md",
-    "docs/evidence/M0/20261214-H2855-SYSTEM-TAIL-RESULT.json",
-    "docs/devlog/M0/20261214-M0-H2863-L4-PRODUCT-WIRING.md",
-    "docs/evidence/M0/20261214-H2860-DEFAULT-RESULT.json",
-    "docs/devlog/M0/20261214-M0-H2871-W1Q-L4-CLOSURE.md",
-    "docs/evidence/M0/20261214-H2871-W1Q-L4-CLOSURE.json",
-    "docs/devlog/M0/20261214-M0-H2876-UNIFIED-NATIVE-OWNERS.md",
-    "docs/devlog/M0/20261214-M0-H2879-H2880-QUALIFY-ALL-MODES.md",
+    "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json",
     "docs/evidence/M0/20261214-H2879-H2876-GAME-HANDOFF-LOG-RESULT.json",
     "docs/devlog/M0/20261214-M0-H2881-SHARED-FIXTURE-AND-RECOVERY-MATH.md",
     "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json",
     "docs/devlog/M0/20261214-M0-H2883-L4-RETIREMENT.md",
     "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
-    "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md"
+    "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md",
+    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
   ],
   "verification": [
-    {
-      "platform": "Linux x86_64",
-      "scope": "H1609: prebuilt Normal Off + Game4 FEC6, real OS path/MTU, TLS/M4, 5+5 kernel UDP, exact Stop.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "8a31375e36bb6a93860c5579e64b4a39d0b6e346",
-      "evidence": "docs/evidence/M0/PLAN028-H1609-SOURCE196D-PARALLEL-PREBUILT-NORMAL-GAME4-PATH-20261111.json"
-    },
-    {
-      "platform": "Native Ubuntu x86_64 + aarch64, original Linux Go TLS client/server and Rust M4",
-      "scope": "H2177 Linux双ISA各五原生模式及双向kernel TCP/UDP/ICMP、MTU1460、FEC拷贝/Stop；历史范围见源锁证据。",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "3cc095e38d98fd1a9b2a8f00835b113bc434c9e1",
-      "evidence": "docs/evidence/M0/PLAN029-H2177-LINUX-X86-ARM64-TWO-ENDPOINT-FIVE-NATIVE-PASS-20261118.json"
-    },
-    {
-      "platform": "native Ubuntu 24.04 x86_64 and aarch64 original Linux Go TLS/Rust AF_PACKET + owned TUN, client/server",
-      "scope": "H2186 Linux x86/ARM各8场原Go TLS/Rust真AF_PACKET/TUN双向TCP/UDP/Stop SUCCESS；Game pad真raw收据、AES128/256、外MTU1460/1280、内1209允许sysctl缺但IPv6地址/路由=0；无实体ARM、全宿主IPv6/性能结论。",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "e174235872d32cca69bf921fb59904f9bcaee889",
-      "evidence": "docs/evidence/M0/PLAN029-H2186-LINUX-X86-ARM64-EIGHT-CROSSPLATFORM-NATIVE-PASS-20261118.json"
-    },
-    {
-      "platform": "Linux native x86_64/aarch64 Normal original Go TLS/Rust",
-      "scope": "H2193 SOURCE 06bd63f5 x86_64/ARM64 each two Normal tls/flows original Go TLS/Rust real kernel TCP/UDP, raw M4 pad copied and owned Stop 4/4 PASS_SCOPED; FEC Fixed/Auto padding remains UNWIRED.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "06bd63f5facfc006b4cdc05726ab4351aaa931d2",
-      "evidence": "docs/evidence/M0/PLAN029-H2193-LINUX-NORMAL-PADDING-X86-ARM64-FOUR-NATIVE-PASS-20261118.json"
-    },
-    {
-      "platform": "Linux native Ubuntu x86_64/aarch64",
-      "scope": "H2206 Go TLS v2+Rust AF_PACKET/TUN Normal tls/Game2 flows，zero/omitted映射v4as唯一IPv4，原生TCP/UDP双向/Stop两场每ISA，含歧义负例",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "039b88c4eda1edac24d4a9510373f4d127aea74d",
-      "evidence": "docs/evidence/M0/PLAN029B-H2206-NAT-RAW-IFACE-LINUX-X86-ARM64-PASS-20261119.json"
-    },
-    {
-      "platform": "Linux ARM64",
-      "scope": "H2224服务端owned VPN子网MASQUERADE增/验/删，原Go/Rust三客户端真双NAT/TUN/Stop。",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "26fd4cd59bc53a97e2991215ad2ec1ddcae8d0f2",
-      "evidence": "docs/evidence/M0/PLAN029-H2224-LINUX-SERVER-NAT-WIN-GUI-COLD-HEALTH-NATIVE-SCOPED-PASS-20261119.json"
-    },
-    {
-      "platform": "Linux x86_64/aarch64 original native",
-      "scope": "H2397 seven-mode scoped original TCP/UDP/owned Stop; not physical WAN or performance.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "f21ea508ab58b92a72c902d0b3e1121e26d1a17d",
-      "evidence": "docs/evidence/M0/20261124-H2399-ALL-MODE-NATIVE-PARITY-ACCEPTANCE.json"
-    },
-    {
-      "platform": "Linux native x86_64/aarch64 shared server",
-      "scope": "Native Linux dual ISA same auto /32 cross-mode 8 switches, reverse-first actual TCP/UDP, independent sibling lease, Game4 hot lane, old grace/Health90; exact Windows signed WSL pair also PASS. Physical WAN not qualified.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "a4c5c97591e9b9ed6fa16221e6666c531d1909cc",
-      "evidence": "docs/evidence/M0/20261124-H2416-MIXED-MODE-ROUTE-HANDOFF-PASS.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux x86_64 WSL2",
-      "scope": "H2777 Game2 OFF/Fixed and Game4 OFF 180s real mixed exact UDP/TCP/DNS/rotation/Stop; each server RAW effective2MiB. All CPU gates skipped, no perf/physical claim.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
-      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux x86_64 WSL2",
-      "scope": "H2777 Game4 Fixed five exact upstream missing before Linux TUN; all origin returns received, crossed TCP and Stop pass, original job FAIL. No exact missing cause.",
-      "status": "FAIL",
-      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
-      "evidence": "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux WSL2 x86_64",
-      "scope": "H2779 same-host Fixed AB/Auto BA cold capacity both exact180s, EAGAIN0 vs237/185; defaults incomplete. No performance/physical qualification.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "bcdc97ef5c566aaa8b32e4d391c083bd8e806034",
-      "evidence": "docs/evidence/M0/20261207-H2779-NORMAL-FEC-COLD-CAPACITY-RESULT.json"
-    },
-    {
-      "platform": "Windows WinXDP + Linux WSL2 x86_64",
-      "scope": "H2780 final Fixed/Auto each112491 UDP exact, TCP crossed SHA/EOF, DNS10/echo14, real rotation/Stop, actual cold2MiB14/14 no server adaptation; dual ISA build PASS. CPU gates skipped; no physical/performance claim.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
-      "evidence": "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json"
-    },
     {
       "platform": "Linux x86_64/aarch64 netns",
       "scope": "H2869 exact 70 echo per ISA, four underlay peer addresses, shared physical ring one per process, all published completed and pending0, generation handoff and final Stop",
@@ -193,24 +70,8 @@
     }
   ],
   "limitations": [
-    "Earlier limitations retained verbatim in docs/devlog/M0/20261206-H2777-linux-raw-tun-CARD-HISTORY.md; H2777 scope only, not physical/performance promotion.",
-    "H2186 H2185 earlier outer1280 case failed because fixture unconditionally read per-interface IPv6 sysctl even though inner1209 < IPv6 min1280; true new source each native ISA verifies missing sysctl only under inner<1280 AND zero IPv6 addr/routes. Host global IPv6 remains NOT_RUN.",
-    "H2206 AF_PACKET不是TCP 0.0.0.0监听；本机NIC自动唯一IPv4，多地址失败，网关DNAT与实体跨ISA NOT_RUN。",
-    "H2224公网出口和崩溃残留NOT_RUN；ip_forward及iptables权限归宿主。",
-    "历史H2372仅Normal/off客户端；H2397候选全端全模式，待真实回归。",
-    "完整旧SOURCE资格原样归档：docs/evidence/M0/20261124-H2397-linux-raw-tun-history.json。H2397精确源f21ea508双ISA/Windows七模式功能通过并合入main；不宣称全模式性能。",
-    "H2408 Normal OFF/Fixed/Auto 冷TLS最终ACK、Detach迟到报文及冷超时修复已进main；当前源码原生回归待验，未更改已有认证身份、NAT路由或稳态数据面。",
-    "H2590 changes Linux default TUN fq fixed rate to off; new-source all-carrier qualification pending.",
-    "H2721 original authenticated FEC positive partial requires existing fresh same-scope observation rather than permanent FD invalidation; actual MTU/device/route errors and Normal/off/Game rules unchanged, runtime qualification pending.",
-    "H2800 native veth AF_XDP COPY functional only; explicit zero-copy unsupported on veth, physical NIC and completion wait not qualified. H2802 L4 batch TX WIP; no CLI/GUI/default changes, no L3 coupling.",
-    "H2802 isolated veth COPY, no full-ring wait, no physical zero-copy or route generalization; L5 is composition only.",
-    "H2805 mixed native fixture timestamp missing after application delivery; raw partial evidence only. L6 opt-in; full XSK credit/wait closure unqualified, no product backpressure layer added.",
-    "L7 Fixed P2 client fixture scope only; XSK POLLOUT is a ring hint, no guaranteed CQ event; actual zero-credit bounded owner wait only, no physical NIC or general mode qualification.",
-    "H2810 separates L7 XSK credit and M4 quota from L3 direct reader; same-binary L4 Shared-TUN both arms, Fixed P2 only, 256 and diagnostic16 slots. NOT_RUN; existing defaults, wire and physical qualification unchanged.",
-    "H2863 new shared physical ring and single/presentation ACK path, route/neighbor binding and Stop require new-source multi-owner and performance verification; physical egress/qdisc/NAT outside current lab scope.",
-    "H2876 exact dual ISA builds and Game handoff jobs pending; all-mode real traffic, Auto pacing, physical qdisc/NAT and legacy RAW descriptor retirement not verified.",
-    "H2883 source unverified; dual ISA build and actual Game handoff dispatched; physical and GE20 throughput qualification pending.",
-    "H2890 candidate source 7b7f55270402f9257545bbd91f7c681cd877f588, H2891 native dual-ISA and mixed Windows/Linux qualification run49243562444; frozen six continuity controls run49243562520. Unverified candidate; physical and performance qualification pending. Original feature catalog failure run49243442625 retained; H2892 corrects missing card updates."
+    "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
+    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。"
   ],
   "promotion": null
 }

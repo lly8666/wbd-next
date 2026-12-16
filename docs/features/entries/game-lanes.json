@@ -2,27 +2,27 @@
   "schema_version": 1,
   "id": "game-lanes",
   "name": "Game2/Game4 多通道",
-  "summary": "H2777/H2778 Game2/4 OFF/Fixed scoped real mixed exact; earlier Game4 Fixed upstream gap not reproduced, no causal repair claim. Linux Game cold sizing retained.",
+  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Game2/4，默认FEC off；Game4 FEC仍有压力丢包。",
   "owner": "M0/M1/M4 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
   "available_on": [
     "integration/w168-freeze-windows-adapter-20261026",
     "main",
-    "experiment/windows-wiring-arm64-native-parallel-20261028"
+    "experiment/windows-wiring-arm64-native-parallel-20261028",
+    "experiment/m0-dual-rust-tcp"
   ],
   "defaults": {
     "modes": "game2/game4",
     "game-fec": "off（默认）",
     "game2-copies": "immediate",
     "--outer-repair": "on (default), off for genuine Rust Game2/4 outer DATA only",
-    "native ready TX": "Linux per-lane sendmmsg / Windows NPF16；H2397已合main",
-    "Linux Game server RAW TX": "H2777 candidate: cold request 1MiB/lane, kernel capped; H2776 actual 2MiB; no new runtime setting"
+    "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner"
   },
   "usage": {
-    "cli": "Windows isolated --native-v4-product --lanes 2|4 --fec.mode off|fixed, independent Npcap lanes original TLS; requires actual all-lane authentication, Wintun native copy and owned Stop. Rust Game cold --outer-repair on|off; source effective readback before native steady RX/TX. Linux Game2/4 shared TUN channel-wake enabled; no new flag.",
+    "cli": "Windows native --lanes 2|4 --fec.mode off|fixed；Fixed按原7档选择；Linux Game2/4；--outer-repair仅控制外层。",
     "config": "原Go V3 fixed4 carrier仅是入场包络，Rust FixedStream本身支持profile 0..6和revision；不是单独Fixed6测试活动，默认FEC2 OFF",
-    "gui": "Windows真实WinForms Applied/Disconnect仍NOT_RUN，不从CLI或M2组件PASS推断"
+    "gui": "H2960实编译GUI配置、自检、原Go check-config通过；当前包真实按钮逐模式业务资格单独记录，非自检推断。"
   },
   "code_refs": [
     "r0/go_overlay/internal/v4productcli/linux.go",
@@ -47,81 +47,17 @@
     ".github/workflows/m0-h1224-game-zero-loss-p99-arm64-ab.yml"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261206-H2777-game-lanes-CARD-HISTORY.md",
-    "docs/devlog/M0/20261202-M0-H2696-GAME-NATIVE-DIRECT-SEAL.md",
-    "docs/devlog/M0/20261202-M0-H2698-GAME4-READY-COPY-SERVICE.md",
-    "docs/evidence/M0/20261202-H2698-GAME4-READY-COPY-SERVICE-RESULT.json",
-    "docs/devlog/M0/20261202-M0-H2699-LIFECYCLE-FOCUS.md",
-    "docs/evidence/M0/20261202-H2699-LIFECYCLE-FOCUS-RESULT.json",
-    "docs/devlog/M0/20261202-M0-H2700-QUEUE-RECOVERY.md",
-    "docs/evidence/M0/20261202-H2700-QUEUE-RECOVERY-RESULT.json",
-    "docs/devlog/M0/20261202-M0-H2702-COLD-CANCEL.md",
-    "docs/evidence/M0/20261202-H2703-COLD-CANCEL-RESULT.json",
-    "docs/devlog/M0/20261202-M0-H2704-NORMAL-GE20-REFERENCE.md",
+    "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json",
     "docs/evidence/M0/20261206-H2776-GAME4-RAW-TX-CAPACITY-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2777-GAME-RAW-CAPACITY-DEFAULT.md",
     "docs/evidence/M0/20261206-H2777-GAME-RAW-CAPACITY-DEFAULT-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2778-GAME4-UPLINK-IDENTITY.md",
     "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
-    "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md"
+    "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md",
+    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
   ],
   "verification": [
-    {
-      "platform": "Linux amd64 original protected Go TLS → Rust Game/FEC M4",
-      "scope": "H1012 Game2/4 authentic lane /32 TUN spoof source reject candidate; before native evidence status IMPLEMENTED_NOT_TESTED unchanged.",
-      "status": "IMPLEMENTED_NOT_TESTED",
-      "source_sha": null,
-      "evidence": null
-    },
-    {
-      "platform": "Linux ARM64/ARM64 native",
-      "scope": "H1225 same VM old/new real Game2/4 zero loss: p99 3.027→0.706 / 18.483→0.737ms; 3105/3105 UDP, Stop.",
-      "status": "PERFORMANCE_PASS",
-      "source_sha": "4221e96f81934fde6b89215323e37b7e6286ce25",
-      "evidence": "docs/evidence/M0/H1225-SOURCE4221-ARM64-NATIVE-GAME-ZERO-LOSS-P99-QUEUE-WAKE-AB-PASS-20261105.json"
-    },
-    {
-      "platform": "Linux ARM64/ARM64 native original Go TLS/Rust M4",
-      "scope": "H1233 ARM64 Game4 Off/Fixed6 16 real individual TLS lane hot swaps, same Rust M4/FEC, 9436/9436 UDP.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "814dec69f5200fa62dc63b76cb9ded1e9680a9b5",
-      "evidence": "docs/evidence/M0/PLAN028-H1233-SOURCE814-NATIVE-ARM64-GAME4-INDEPENDENT-LANE-HOT-REAL-UDP-PASS-20261105.json"
-    },
-    {
-      "platform": "native Linux x86_64 five authenticated original Go TLS443/Rust M4",
-      "scope": "H1355 source6c5 x86 180s Carol Game2 Fixed6 gen1→3 exact oldStop1,2; Dave Game4 two server-confirmed hot lanes; five duplex UDP/TCP/Stop PASS, H1356 reporter-only correction.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "6c5fd909b9f42d1af89c698cdaabc79bbb72e589",
-      "evidence": "docs/evidence/M0/PLAN028-H1355-SOURCE6C5-X86-GAME2-FIXED6-REAL-ROTATION-SCOPED-PASS-20261108.json"
-    },
-    {
-      "platform": "native Linux x86_64 five client 100pct two-way Dave Game4 common physical veth",
-      "scope": "H1354 original x86 Game4 4 lane ONE shared veth 100% bidir t70–78s, drops >26k both directions; Dave true outage then first RX141ms, four siblings live; original CI FAIL kept.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "6c5fd909b9f42d1af89c698cdaabc79bbb72e589",
-      "evidence": "docs/evidence/M0/PLAN028-H1354-H1353-X86-CORRELATED-GAME4-RAW-REPLAY-SCOPED-PASS-20261108.json"
-    },
-    {
-      "platform": "Linux dual ISA + Windows/Linux native",
-      "scope": "H2397 seven-mode scoped original TCP/UDP/owned Stop; not physical WAN or performance.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "f21ea508ab58b92a72c902d0b3e1121e26d1a17d",
-      "evidence": "docs/evidence/M0/20261124-H2399-ALL-MODE-NATIVE-PARITY-ACCEPTANCE.json"
-    },
-    {
-      "platform": "Linux native x86_64/aarch64 shared server",
-      "scope": "Native Linux dual ISA same auto /32 cross-mode 8 switches, reverse-first actual TCP/UDP, independent sibling lease, Game4 hot lane, old grace/Health90; exact Windows signed WSL pair also PASS. Physical WAN not qualified.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "a4c5c97591e9b9ed6fa16221e6666c531d1909cc",
-      "evidence": "docs/evidence/M0/20261124-H2416-MIXED-MODE-ROUTE-HANDOFF-PASS.json"
-    },
-    {
-      "platform": "Hosted Windows WinXDP + Linux x86_64 WSL2",
-      "scope": "H2703 cold cancellation regression and four actual Game2 OFF cold candidate Stop under GE20; old timeout not reproduced",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "4c0a1e5f461f428df821d6d6cb0533ac540eaba8",
-      "evidence": "docs/evidence/M0/20261202-H2703-COLD-CANCEL-RESULT.json"
-    },
     {
       "platform": "Windows WinXDP + Linux x86_64 WSL2",
       "scope": "H2777 Game2 OFF/Fixed and Game4 OFF 180s real mixed exact UDP/TCP/DNS/rotation/Stop; each server RAW effective2MiB. All CPU gates skipped, no perf/physical claim.",
@@ -142,18 +78,18 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "d63565c5494a3916f24e39e73fc2956cd384bcf6",
       "evidence": "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json"
+    },
+    {
+      "platform": "Windows2025 WinXDP / Linux WSL2",
+      "scope": "H2958代表模式实际混合双向业务与owned Stop；具体模式及压力损失按原结果",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
+      "evidence": "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
     }
   ],
   "limitations": [
-    "Earlier limitations retained verbatim in docs/devlog/M0/20261206-H2777-game-lanes-CARD-HISTORY.md; H2777 scope only, not physical/performance promotion.",
-    "H1295: 新Rust /32 TUN路由独占，旧Rust M4 worker仍活至Go随机10–20s exact Stop；此前新路由publish即使旧alive=false，提前取消宽限。原始TLS/AEAD、旧代无新TUN、反抢回守卫不变。短测待验。",
-    "H1354 all four Game4 lanes share ONE true physical double-blackholed veth, not independent routes; 8s outage expected. Original H1353 CI report FAIL preserved. H1355 actual Carol fixed6 false counter alert only corrected offline H1356.",
-    "完整旧SOURCE资格原样归档：docs/evidence/M0/20261124-H2397-game-lanes-history.json。H2397精确源f21ea508双ISA/Windows七模式功能通过并合入main；不宣称全模式性能。",
-    "H2400-H2402 Windows Game cold RTO/timeout retry/fresh group tuples, NAT-independent protected attempt and final TLS ACK repair已入main，当前新源原生及物理资格待验。普通Game packet telemetry仅诊断输出。",
-    "H2405 main：Linux Game2/4 冷SYN并行、每lane最终ACK修复、候选冷读故障不停止旧组；Game4同认证尝试热换允许NAT源IP/端口改变，真实MTU预算变更仍需整组。新源码原生NAT热换资格待验。",
-    "H2406 Windows Game native Health90明确返回与Normal一致的终止状态，完成原有owned Stop后由同一Go supervisor用新端口组重建。未实现Windows独立单lane热换；新源真实物理NAT blackhole恢复待验。",
-    "H2592 f3cbdcc 9/9 local lane continuity, 5400/5400 UDP. H2593 exact same frozen source Normal/Fixed6/Auto dual ISA 200ms each way, nine candidate cases pass, 539969/539969 UDP, 44 authenticated promotions, no full 10ms empty bin, 3 matched A/B pass; no physical/Windows/L2 or high-load qualification.",
-    "H2690 native both ISA pass, three valid weak-net pairs mixed/no stable joint gain; copy candidate withdrawn H2691. H2691 Linux FEC clock sampled inside existing owner lock; source NOT_RUN."
+    "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
+    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。"
   ],
   "promotion": null
 }

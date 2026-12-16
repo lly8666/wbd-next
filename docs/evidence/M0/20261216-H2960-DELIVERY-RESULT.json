@@ -1,0 +1,47 @@
+{
+  "source_sha": "a4188e070ec0d61dc3a6fc178c73bd868d390b6a",
+  "native_source_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
+  "run_id": 49736682110,
+  "status": "FUNCTIONAL_PASS",
+  "scope": "exact packages, GUI selftest and actual driver install; ARM64 systemd and CLI lifecycle; current GUI real native buttons separate",
+  "windows": {
+    "artifact_id": 16971115549,
+    "receipt_id": 16970596587,
+    "archive": "WBD-Windows-amd64-H2960.zip",
+    "sha256": "bda73d461cceb7ca015411703f050b5ca576a5b4ebed9c6cd6557d2ac773fa0e",
+    "bytes": 13181233,
+    "gui_sha256": "c83693ac007d3e4c517111dccbbfeaec499ed30e885aa95fdbe5f60a167a0709",
+    "selftest_passed": 442,
+    "field_catalog_count": 65,
+    "mode_config_count": 7,
+    "fec_grade_lane_count": 21,
+    "aead_count": 3,
+    "driver_first_and_repeat_install": "PASS",
+    "native_real_button": "NOT_RUN_CURRENT_PACKAGE",
+    "driver": "signed WinXDP1.4 Wintun0.14.1; no Npcap"
+  },
+  "linux_arm64": {
+    "artifact_id": 16970586509,
+    "receipt_id": 16970112113,
+    "archive": "WBD-Linux-arm64-H2960-server.tar.gz",
+    "sha256": "69bc3cd6328ce9bf943a279f1b2fdffbaa32f387f5ef66b0b144845982db962a",
+    "bytes": 7593431,
+    "glibc_build": "2.31",
+    "max_symbol_required": "2.29",
+    "systemd_install_ready_config_stop_reinstall_uninstall": "PASS",
+    "real_pty_menu_config_add_replace_delete_export_logs": "PASS"
+  },
+  "inventory": {
+    "run_id": 49733703674,
+    "artifact_id": 16969337787,
+    "candidate_only_product_paths": 126,
+    "nonproduct_conflicts": 12,
+    "product_conflicts": 0
+  },
+  "verification": "Downloaded exact artifacts, checked CRC and manifest member hashes, native source identity; no main merge or physical deployment",
+  "limitations": [
+    "Actual GUI selftest uses controlled child for state/stop parser tests; real native user button session for this package separate.",
+    "Physical NIC / driver upgrade and physical service deployment NOT_RUN.",
+    "Game4 FEC residual UDP loss in H2958; not a no-loss performance claim."
+  ]
+}

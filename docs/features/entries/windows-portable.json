@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-portable",
   "name": "Windows x64 WinXDP 便携发行与驱动安装",
-  "summary": "H2960 exact H2953 native bytes plus freshly source-derived GUI, pinned signed WinXDP1.4/Wintun0.14.1, no Npcap; new full ZIP and driver lifecycle qualification pending.",
+  "summary": "H2960 complete exact native H2953 + newly compiled GUI portable ZIP; official signed drivers, actual first/repeat install PASS.",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -32,7 +32,9 @@
     "docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json",
     "docs/evidence/M0/PLAN020-source-locked-native-WinForms-V4-Go-Rust-M3-signed-Wintun-portable-S636-20261021.json",
     "docs/handoff/CURRENT_INTEGRATION.md",
-    "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md"
+    "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md",
+    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
+    "docs/devlog/M0/20261216-M0-H2961-DELIVERY-CARD-AUDIT.md"
   ],
   "verification": [
     {
@@ -62,6 +64,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "b3c74ebcfb407a5c25706f7ad78e416261ffb14a",
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/45823541088"
+    },
+    {
+      "platform": "Windows2025",
+      "scope": "complete archive/member hashes; original signed WinXDP/Wintun first and repeated real installation; no Npcap",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "a4188e070ec0d61dc3a6fc178c73bd868d390b6a",
+      "evidence": "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json"
     }
   ],
   "limitations": [
