@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "source_sha": "f332d650c6735541520112755fa31d6aba197119",
+  "product_source": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
+  "baseline_source": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
+  "run_id": 49704474507,
+  "result": "FAIL_FIXTURE_ROUTE_ORDER_NO_PERFORMANCE",
+  "jobs": [
+    {
+      "id": 153109580926,
+      "mode": "fixed",
+      "result": "failure",
+      "artifact": 16956692375,
+      "sha256": "3444929b43f4707b78ba820c5a806a37f45be1aada28ba34e7d3eedbd2fb2f5a",
+      "crc": "pass",
+      "arm": "baseline",
+      "before_apply": true,
+      "after_apply": false,
+      "cleanup_ok": true,
+      "reason": "route_for(10.66.0.1) resolved physical Ethernet 3 /2 before protected /32"
+    },
+    {
+      "id": 153109582739,
+      "mode": "normal",
+      "result": "failure",
+      "artifact": 16957171050,
+      "sha256": "aad2fd5ff1648e24bbef62279e5b272d722989a144741e978474a57b7e7033ac",
+      "crc": "pass",
+      "arm": "candidate",
+      "before_apply": true,
+      "after_apply": false,
+      "cleanup_ok": true,
+      "reason": "same route ordering assertion"
+    },
+    {
+      "id": 153109581179,
+      "mode": "game4-fec",
+      "result": "failure",
+      "artifact": null,
+      "log": "GitHub BlobNotFound 404; exact cause unknown"
+    }
+  ],
+  "governance": {
+    "run_id": 49704474696,
+    "feature_catalog": "success",
+    "governance_job": "skipped"
+  },
+  "decision": "No mixed results or clock qualification. Correct fixture route installation order, not product. Retain pre-Apply lease firewall, post-Apply interface firewall and exact scope cleanup. Frozen products unchanged."
+}

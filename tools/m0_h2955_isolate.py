@@ -32,13 +32,19 @@ class Isolation:
     def before_apply(self):
         # Avoid the open interval between global tunnel Apply and Ready.
         self.rule("lease","-LocalAddress '10.66.0.2'")
-        for p in ("0.0.0.0/2","64.0.0.0/2","128.0.0.0/2","192.0.0.0/2"):self.route(p,self.physical)
+        # Do not add physical /2 routes until the protected app /32
+        # is installed. They otherwise outrank the product's broad
+        # Wintun route and make route_for(app) return the physical NIC.
         self.receipt["before_apply"]=True;self.save()
     def after_apply(self):
         r=route_for("10.66.0.1")
         assert r["InterfaceAlias"]=="WBDWLMAIN",r
         if r["DestinationPrefix"]!="10.66.0.1/32":self.route("10.66.0.1/32",r)
         self.rule("interface","-InterfaceAlias 'WBDWLMAIN'")
+        # The app /32 now wins longest-prefix selection; install the
+        # physical bypass only after the exact Wintun route is read back.
+        assert route_for("10.66.0.1")["InterfaceAlias"]=="WBDWLMAIN"
+        for p in ("0.0.0.0/2","64.0.0.0/2","128.0.0.0/2","192.0.0.0/2"):self.route(p,self.physical)
         check={h:route_for(h) for h in ("10.66.0.1","8.8.8.8","140.82.114.24","72.145.35.102")}
         assert check["10.66.0.1"]["InterfaceAlias"]=="WBDWLMAIN"
         assert all(check[h]["InterfaceIndex"]==self.physical["InterfaceIndex"] for h in check if h!="10.66.0.1"),check

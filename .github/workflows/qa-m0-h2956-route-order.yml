@@ -1,0 +1,318 @@
+name: M0 H2956 frozen Windows route-order correction
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2956-route-order.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  windows-functional:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, fixed, game4-fec]
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      WBD_WL_PUBLIC_MODE: ${{ matrix.mode }}
+      WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
+      WBD_WL_TUN_MTU: '1460'
+      WBD_PLAN029_NATIVE_V3_TRIAL: '0'
+      LINUX_BINARY_SRC: '498fdc2a450ed7560bae60b7fd7e6237c97535a2'
+      WIN_PRODUCT_SOURCE: '498fdc2a450ed7560bae60b7fd7e6237c97535a2'
+      WBD_WL_BINARY_SOURCE: '498fdc2a450ed7560bae60b7fd7e6237c97535a2'
+      WBD_H2881_UNIFIED_SHARED: '1'
+      WBD_H2947_WORK_CREDIT: '1'
+      WBD_H2953_REAL_MIXED: '1'
+      WBD_H2955_ISOLATED_CLOCK: '1'
+      WBD_H2929_DEFAULT_RECOVERY: '1'
+      WBD_M0_ACK_PROBE: '2'
+      H2882_WIN_SOURCE: '498fdc2a450ed7560bae60b7fd7e6237c97535a2'
+      H2882_LINUX_SOURCE: '498fdc2a450ed7560bae60b7fd7e6237c97535a2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2841-driver-fixture, path: xdp-build, run-id: '49112378640', github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2953-windows-build, path: current-win, run-id: '49693525112', github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2953-bundle-x86_64, path: current-linux, run-id: '49693525112', github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2949-windows-build, path: frozen-win, run-id: '49598909023', github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2949-bundle-x86_64, path: frozen-linux, run-id: '49598909023', github-token: "${{ github.token }}"}
+      - name: Compile targeted fixture scripts
+        shell: pwsh
+        run: |
+          python -m py_compile tools/m0_h2955_isolate.py tools/m0_h2955_wl_mixed.py tools/m0_h2955_receipts.py tools/m0_udp_up_capacity.py tools/m0_wl_public_normal_e2e.py
+          if($LASTEXITCODE -ne 0){throw 'fixture compile failed'}
+          python tools/m0_h2956_route_order_test.py
+          if($LASTEXITCODE -ne 0){throw 'route order regression check failed'}
+      - name: Verify exact paired Linux artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p linux-product linux-baseline linux-candidate
+          tar -xf current-linux/bundle.tar -C linux-candidate
+          tar -xf frozen-linux/bundle.tar -C linux-baseline
+          (cd linux-candidate && sha256sum -c SHA256SUMS)
+          (cd linux-baseline && sha256sum -c SHA256SUMS)
+          python -c 'import json,os; a=json.load(open("linux-baseline/manifest.json")); b=json.load(open("linux-candidate/manifest.json")); assert a["source_sha"]=="0bb12c42dcd77a0e70554cf1ba76cdf487407ad8" and b["source_sha"]==os.environ["LINUX_BINARY_SRC"] and a["architecture"]==b["architecture"]=="x86_64"'
+          cp -a linux-candidate/. linux-product/
+      - name: WSL stage 1 - bounded distro inventory
+        id: wsl_inventory
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force result,h2442-out | Out-Null
+          Write-Output 'H2476_WSL_INVENTORY_START'
+          $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
+          $rc=$LASTEXITCODE
+          $known | Set-Content result/h2476-distro-list.txt
+          if($rc -ne 0){throw 'real WSL2 distro query unavailable'}
+          $need=($known -notmatch '(?im)^\s*Ubuntu\s*$')
+          "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
+      - name: WSL stage 2 - official pinned image download
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          $img=Join-Path $env:RUNNER_TEMP 'ubuntu-24.04.5-wsl-amd64.tar'
+          Write-Output 'H2476_WSL_DOWNLOAD_START'
+          & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $img 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+          if($LASTEXITCODE -ne 0){throw 'Ubuntu pinned download failed'}
+          if((Get-FileHash $img -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'Ubuntu real image checksum mismatch'}
+          Write-Output 'H2476_WSL_DOWNLOAD_HASH_PASS'
+      - name: WSL stage 3 - file-backed import with one owned retry
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference='Stop'
+          python -u tools/m0_h2476_import_wsl.py
+          if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
+      - name: WSL stage 4 - bounded guest network startup
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          Write-Output 'H2476_WSL_BOOT_START'
+          $lines=(& python tools/m0_wl_windows_bounded_cmd.py 35 wsl.exe -d Ubuntu -u root --exec ip -4 -o addr show dev eth0 2>&1 | Out-String)
+          $rc=$LASTEXITCODE
+          $lines | Set-Content result/h2476-guest-network.txt
+          if($rc -ne 0){throw 'real independent Linux eth0 unavailable'}
+          $m=[regex]::Match($lines,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/')
+          if(-not $m.Success){throw 'real Linux guest does not have its own IPv4'}
+          $ip=$m.Groups[1].Value
+          if($ip -match '^(127\.|0\.)'){throw 'guest source is not a networked Linux kernel'}
+          $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
+          Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
+      - name: Prepare real WSL kernel tools
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & python tools/m0_wl_windows_bounded_cmd.py 210 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v iptables && command -v openssl && command -v python3 && command -v tc && command -v modprobe && command -v sudo || (apt-get update -qq && apt-get install -y -qq iproute2 iptables openssl python3 kmod sudo)'
+          if($LASTEXITCODE -ne 0){throw 'WSL prerequisites unavailable'}
+          & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool)'
+          if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
+      - name: Extract final portable package and run the real bundled installer
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'runner already has Npcap; no clean XDP-only proof'}
+          $dir=Join-Path $PWD 'result/wl-public'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Expand-Archive xdp-build/WBD-Windows-amd64-WinXDP.zip $dir -Force
+          $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -ne 'f6f84a873ec97eb70c9122acb99f6b379c030879'){throw 'driver fixture source mismatch'}
+          foreach($key in $m.files.Keys){
+            if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw "package bytes mismatch: $key"}
+          }
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled GUI driver setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-first-install.txt
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled driver repeat setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-repeat-install.txt
+          # The frozen package installs drivers only; replace executable and DLL with exact current pair.
+          $c=Get-Content current-win/current-dll-manifest.json -Raw | ConvertFrom-Json
+          $cg=Get-Content current-win/timer-go-manifest.json -Raw | ConvertFrom-Json
+          if($c.source_sha -ne $env:WIN_PRODUCT_SOURCE -or $cg.source_sha -ne $env:WIN_PRODUCT_SOURCE -or $c.lab -ne $false){throw 'current source mismatch'}
+          if((Get-FileHash current-win/wbd_engine.dll).Hash.ToLowerInvariant() -ne $c.dll -or (Get-FileHash current-win/wbd-client-embedded.exe).Hash.ToLowerInvariant() -ne $cg.exe){throw 'current binary mismatch'}
+          Copy-Item current-win/wbd_engine.dll "$dir/wbd_engine.dll" -Force
+          Copy-Item current-win/wbd-client-embedded.exe "$dir/wbd-client-embedded.exe" -Force
+          Copy-Item current-win/wbd-client-embedded.exe "$dir/wbd-client.exe" -Force
+          Copy-Item current-win/current-dll-manifest.json "$dir/current-dll-manifest.json"
+          Copy-Item current-win/timer-go-manifest.json "$dir/timer-go-manifest.json"
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
+      - name: Same-runner original product paired practical and saturation loads
+        shell: pwsh
+        timeout-minutes: 65
+        run: |
+          $ErrorActionPreference='Stop'
+          $guestText=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)
+          $guestIP=[regex]::Match($guestText,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/').Groups[1].Value
+          if(-not $guestIP){throw 'WSL guest address absent'}
+          $nic=@(Get-NetAdapter -IncludeHidden | Where-Object {$_.Name -match '^vEthernet \(WSL' -and $_.Status -eq 'Up'})
+          if($nic.Count -ne 1){throw 'WSL adapter ambiguous'}
+          $hostIP=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex | Where-Object {$_.IPAddress -notmatch '^169\.254\.'})
+          $creator=@(Get-NetFirewallHyperVVMCreator | Where-Object {$_.FriendlyName -eq 'WSL'})
+          if($hostIP.Count -ne 1 -or $creator.Count -ne 1){throw 'WSL test endpoints ambiguous'}
+          $name='WBD-H2476-'+$env:GITHUB_RUN_ID
+          $rst=$false
+          $neighbor=$false
+          try{
+            & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root -- sh -c 'command -v iptables >/dev/null || (apt-get update -qq && apt-get install -y -qq iptables)'
+            if($LASTEXITCODE -ne 0){throw 'Linux kernel underlay RST control unavailable'}
+            & wsl.exe -d Ubuntu -u root -- iptables -I OUTPUT 1 -p tcp --tcp-flags RST RST --sport 443 -j DROP
+            if($LASTEXITCODE -ne 0){throw 'test RST suppression failed'}
+            $rst=$true
+            # Same configured source port for all modes. Original persisted
+            # cold tuple ordinal reserves successive lane/retry slots.
+            $ports=@(41031..41094 | ForEach-Object {[string]$_})
+            $appPorts=@('45901','45902')
+            New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $guestIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('443') -RemotePorts $ports | Out-Null
+            New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress @('10.66.0.1','203.0.113.77') -LocalPort $appPorts | Out-Null
+            New-NetFirewallRule -Name ($name+'-udp') -DisplayName ($name+'-udp') -Direction Inbound -Action Allow -Protocol UDP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort $appPorts | Out-Null
+            # Real NPF header showed original product SYN destination MAC equals
+            # Windows vEthernet own source MAC. Resolve ONLY this actual WSL2
+            # Linux eth0 MAC, never fabricate an IP/TLS/ACK or replace Npcap.
+            $guestLink=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -j link show dev eth0 | ConvertFrom-Json)
+            if($LASTEXITCODE -ne 0){throw 'bounded WSL2 eth0 MAC lookup failed'}
+            $guestMAC=[string]$guestLink.address
+            $hostMAC=([string]$nic[0].MacAddress).Replace('-',':')
+            if(@($guestMAC.Split(':')).Count -ne 6 -or $guestMAC -eq $hostMAC){throw 'actual WSL2 guest Ethernet MAC invalid or same as Windows host'}
+            $existing=@(Get-NetNeighbor -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex -IPAddress $guestIP -ErrorAction SilentlyContinue)
+            if(@($existing|Where-Object {$_.State -eq 'Permanent'}).Count -gt 0){throw 'foreign WSL neighbor present, refusing overwrite'}
+            [ordered]@{owner=$name;interface_index=$nic[0].InterfaceIndex;guest_ip=$guestIP;guest_mac=$guestMAC;source_host_mac=$hostMAC} |
+              ConvertTo-Json | Set-Content result/wl-public/native-wsl-neighbor-owner.json
+            & netsh.exe interface ipv4 set neighbors "interface=$($nic[0].InterfaceIndex)" "address=$guestIP" "neighbor=$($guestMAC.Replace(':','-'))" "store=active"
+            if($LASTEXITCODE -ne 0){throw 'native WSL2 exact Linux eth0 neighbor install failed'}
+            $neighbor=$true
+            $entry=@(Get-NetNeighbor -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex -IPAddress $guestIP -ErrorAction Stop)
+            if($entry.Count -ne 1 -or $entry[0].LinkLayerAddress.Replace('-',':') -ne $guestMAC){throw 'real WSL2 guest neighbor MAC readback mismatch'}
+            Write-Output ('WL_REAL_GUEST_MAC_NEIGHBOR_BOUND mac='+$guestMAC)
+            # Pass only the exact MAC already read from ACTUAL Linux eth0 and
+            # verified by Windows NetNeighbor into this public Go/Npcap child.
+            # SendARP alone returned the host self MAC (proven wrong SYN L2).
+            $env:WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC=$guestMAC
+            $env:WBD_PLAN024_NATIVE_VERIFIED_GUEST_IP4=$guestIP
+            $env:WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4=[string]$hostIP[0].IPAddress
+            $env:WBD_PLAN024_NATIVE_VERIFIED_IFINDEX=[string]$nic[0].InterfaceIndex
+            Write-Output 'WL_REAL_ORIGINAL_GO_SCOPED_LINUX_GUEST_MAC_FFI_HANDOFF_ARMED'
+            # Observe actual WSL neighbor behavior without a static reciprocal Linux entry.
+            # Same-source Windows W1Q and Linux L4 candidate.
+            $hostAddr=[string]$hostIP[0].IPAddress
+            & wsl.exe -d Ubuntu -u root -- ip -4 route get $hostAddr | Set-Content result/h2955-route-before.txt
+            & wsl.exe -d Ubuntu -u root -- ip -4 neigh show to $hostAddr dev eth0 | Set-Content result/h2955-neigh-before.txt
+            $mon=Start-Process wsl.exe -ArgumentList @('-d','Ubuntu','-u','root','--','timeout','100','ip','-ts','monitor','link','route','neigh') -RedirectStandardOutput result/h2955-route-events.txt -RedirectStandardError result/h2955-route-events.err -PassThru
+            $env:WBD_WL_PUBLIC_MODES=$env:WBD_WL_PUBLIC_MODE
+            $dir=Join-Path $PWD 'result/wl-public'
+            $template=Join-Path $PWD 'h2955-pristine'
+            Copy-Item $dir $template -Recurse
+            New-Item -ItemType Directory -Force result/h2955-arms | Out-Null
+            Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed | ConvertTo-Json | Set-Content result/h2955-runner-cpu.json
+            $order=if($env:WBD_WL_PUBLIC_MODE -eq 'normal'){@('candidate','baseline')}else{@('baseline','candidate')}
+            $order | ConvertTo-Json | Set-Content result/h2955-arm-order.json
+            foreach($arm in $order){
+              $source=if($arm -eq 'baseline'){'0bb12c42dcd77a0e70554cf1ba76cdf487407ad8'}else{'498fdc2a450ed7560bae60b7fd7e6237c97535a2'}
+              $bin=if($arm -eq 'baseline'){'frozen-win'}else{'current-win'}
+              $lin=if($arm -eq 'baseline'){'linux-baseline'}else{'linux-candidate'}
+              $env:WIN_PRODUCT_SOURCE=$source
+              $env:LINUX_BINARY_SRC=$source
+              $env:WBD_WL_BINARY_SOURCE=$source
+              $env:H2882_WIN_SOURCE=$source
+              $env:H2882_LINUX_SOURCE=$source
+              $armout=Join-Path $PWD "result/h2955-arms/$arm"
+              New-Item -ItemType Directory -Force $armout | Out-Null
+              # Reuse the installed driver, but start each product with a clean
+              # fixture directory and verified source bytes on both endpoints.
+              Remove-Item $dir -Recurse -Force
+              Copy-Item $template $dir -Recurse
+              Copy-Item "$lin/*" linux-product -Recurse -Force
+              $c=Get-Content "$bin/current-dll-manifest.json" -Raw | ConvertFrom-Json
+              $cg=Get-Content "$bin/timer-go-manifest.json" -Raw | ConvertFrom-Json
+              if($c.source_sha -ne $source -or $cg.source_sha -ne $source -or $c.lab -ne $false){throw 'paired source mismatch'}
+              if((Get-FileHash "$bin/wbd_engine.dll").Hash.ToLowerInvariant() -ne $c.dll -or (Get-FileHash "$bin/wbd-client-embedded.exe").Hash.ToLowerInvariant() -ne $cg.exe){throw 'paired binary mismatch'}
+              Copy-Item "$bin/wbd_engine.dll","$bin/wbd-client-embedded.exe","$bin/current-dll-manifest.json","$bin/timer-go-manifest.json" $dir -Force
+              Copy-Item "$bin/wbd-client-embedded.exe" "$dir/wbd-client.exe" -Force
+              Copy-Item linux-product/manifest.json "$armout/linux-manifest.json"
+              Write-Output "H2949_PAIR_ARM_START arm=$arm source=$source"
+              try{
+            # No old W1Q or fixed-peer L4 selector: actual source defaults.
+            foreach($key in @('WBD_M0_MIDDLE_RECOVERY_PROBE','WBD_M0_MIDDLE_HEAD_REPAIR','WBD_M0_LINUX_PARITY','WBD_M0_MIDDLE_CC')){
+              if(Test-Path "Env:$key"){throw "unexpected inherited algorithm selector: $key"}
+            }
+            & python -u tools/m0_wl_public_modes_e2e.py
+            if($LASTEXITCODE -ne 0){throw 'original functional mode failed'}
+            $r=Get-Content ("result/wl-public/"+$env:WBD_WL_PUBLIC_MODE+"-report.json") -Raw | ConvertFrom-Json
+            if($r.mode_public -ne ("PASS_ACTUAL_WINDOWS_LINUX_NATIVE_"+$env:WBD_WL_PUBLIC_MODE) -or $r.stop -ne 'PASS_BOTH_OWNED' -or $r.recovery_selector -ne 'unset'){throw 'original functional/default receipt missing'}
+            & python -u tools/m0_h2955_receipts.py $dir $arm $source $env:GITHUB_SHA
+            if($LASTEXITCODE -ne 0){throw 'streaming receipt or isolation check failed'}
+            Write-Output ('H2882_W1Q_ROUTED_L4_EXACT_MODE_PASS mode='+$env:WBD_WL_PUBLIC_MODE)
+            Write-Output ('WBD_XDP_FUNCTIONAL_PASS mode='+$env:WBD_WL_PUBLIC_MODE+' no_npcap=true arm='+$arm)
+              } finally {
+                # Allowlist only non-secret receipts; preserve failed arm too.
+                foreach($pattern in @('*-report.json','report.json','h2955-mixed-result.json','h2955-*-attempt.json','h2955-isolation.json','h2955-receipts.json','game-tcp-windows-route.json','client.log','server.log','*app.log','current-dll-manifest.json','timer-go-manifest.json')){
+                  Get-ChildItem $dir -Filter $pattern -File -ErrorAction SilentlyContinue | Copy-Item -Destination $armout -Force
+                }
+              }
+            }
+          } finally {
+            if($hostAddr){
+              & wsl.exe -d Ubuntu -u root -- ip -4 route get $hostAddr | Set-Content result/h2955-route-after.txt
+              & wsl.exe -d Ubuntu -u root -- ip -4 neigh show to $hostAddr dev eth0 | Set-Content result/h2955-neigh-after.txt
+            }
+            if($mon -and -not $mon.HasExited){Stop-Process -Id $mon.Id -ErrorAction SilentlyContinue}
+            if($neighbor){& netsh.exe interface ipv4 delete neighbors "interface=$($nic[0].InterfaceIndex)" "address=$guestIP" "store=active" | Out-Null}
+            Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
+            Remove-NetFirewallHyperVRule -Name ($name+'-dns-UDP'),($name+'-dns-TCP') -ErrorAction SilentlyContinue
+            Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
+            if($rst){& wsl.exe -d Ubuntu -u root -- iptables -D OUTPUT -p tcp --tcp-flags RST RST --sport 443 -j DROP}
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2956-win-${{ matrix.mode }}
+          path: |
+            result/h2955-arms/
+            result/h2955-arm-order.json
+            result/h2955-runner-cpu.json
+            result/wl-public/*-report.json
+            result/wl-public/report.json
+            result/wl-public/h2955-mixed-result.json
+            result/wl-public/h2955-isolation.json
+            result/wl-public/h2955-receipts.json
+            result/wl-public/h2955-*-attempt.json
+            result/wl-public/game-tcp-windows-route.json
+            result/wl-public/client.log
+            result/wl-public/server.log
+            result/wl-public/*app.log
+            result/wl-public/*tcp-app.log
+            result/wl-public/plan029-bootstrap-tc-guest.log
+            result/wl-public/mode-evidence/
+            result/h2476-*.txt
+            result/h2955-*.txt
+            result/h2955-*.err
+            result/h2955-recovery-*.json
+            result/wl-public/package-manifest.json
+            result/wl-public/current-dll-manifest.json
+            result/wl-public/timer-go-manifest.json
+            linux-product/manifest.json
+            result/wl-public/gui-test-result.json
+            result/driver-first-install.txt
+            result/driver-repeat-install.txt
+            result/wl-public/gui/data/plan029-gui-real-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
+
+
+# H2888 fixture-only: frozen H2882c Windows and H2876 Linux; no rebuilt product.
