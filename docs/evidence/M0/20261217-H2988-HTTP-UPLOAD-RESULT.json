@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "source": "1db9fd382adb7d62623842b35751a0e43c5eaa43",
+  "baseline_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
+  "run_id": 49851940228,
+  "job_id": 153618658621,
+  "artifact_id": 17025862043,
+  "order": [
+    "A",
+    "B"
+  ],
+  "mode": "fixed maximum profile6",
+  "result": "REPRODUCED_TAIL_WAIT_MIDDLE_NODELAY_CAUSAL_SCOPED_PASS",
+  "arms": {
+    "A": {
+      "status": "MEASURED_HTTP_BODY_HASH",
+      "blocks": 62,
+      "block_bytes": 130000,
+      "request_waiting_for_complete_origin_response": true,
+      "total_elapsed_ms": 19657,
+      "aggregate_upload_mbps": 3.280256397212189,
+      "median_request_ms": 344,
+      "median_origin_first_to_last_ms": 100.8738125,
+      "median_last_read_gap_ms": 99.17116250000001,
+      "median_last_read_bytes": 346,
+      "blocks_last_read_gap_ge_80ms": 62,
+      "continuous": {
+        "bytes": 8388608,
+        "sha256": "7d212b9c884f5c77896de960ae17cc341cda43b14d6a971f34ca29ebd4badf7f",
+        "body_wait_ms": 460.36475,
+        "first_to_last_ms": 458.682824,
+        "last_read_gap_ms": 27.593705,
+        "max_read_gap_ms": 92.370025,
+        "last_read_bytes": 16,
+        "read_calls": 562,
+        "block": 62,
+        "request_ms": 718,
+        "mbps": 93.46638440111421
+      },
+      "scope": "real WinXDP/Wintun to Linux origin, Fixed maximum, added RTT100 GE0; application read timing not inner packet capture"
+    },
+    "B": {
+      "status": "MEASURED_HTTP_BODY_HASH",
+      "blocks": 62,
+      "block_bytes": 130000,
+      "request_waiting_for_complete_origin_response": true,
+      "total_elapsed_ms": 6938,
+      "aggregate_upload_mbps": 9.293744594984146,
+      "median_request_ms": 109,
+      "median_origin_first_to_last_ms": 2.790159,
+      "median_last_read_gap_ms": 0.07314999999999999,
+      "median_last_read_bytes": 9137.5,
+      "blocks_last_read_gap_ge_80ms": 0,
+      "continuous": {
+        "bytes": 8388608,
+        "sha256": "7d212b9c884f5c77896de960ae17cc341cda43b14d6a971f34ca29ebd4badf7f",
+        "body_wait_ms": 513.649838,
+        "first_to_last_ms": 512.611938,
+        "last_read_gap_ms": 0.0619,
+        "max_read_gap_ms": 101.550329,
+        "last_read_bytes": 45717,
+        "read_calls": 689,
+        "block": 62,
+        "request_ms": 625,
+        "mbps": 107.37418240000001
+      },
+      "scope": "real WinXDP/Wintun to Linux origin, Fixed maximum, added RTT100 GE0; application read timing not inner packet capture"
+    }
+  },
+  "actual_jobs": "3/3 success; both native mode and owned Stop PASS",
+  "physical_csv": {
+    "scope": "user-supplied speedtest-tail.csv summary, raw pcap not inspected",
+    "blocks": 62,
+    "median_tcp_payload_B": 130220,
+    "median_bulk_ms": 4.799,
+    "median_tail_wait_ms": 107.5515,
+    "median_tail_B": 119,
+    "tail_119_count": 56,
+    "predicted_tail_matches": 61,
+    "median_node_response_ms": 2.4885
+  },
+  "limitations": [
+    "One same-runner A/B; no reverse repeat yet",
+    "Receiver application read gap not packet capture",
+    "Controlled HTTP/1.1 not public Speedtest",
+    "No sustained CPU/weak-loss/physical acceptance; original ZIP not independently extracted"
+  ]
+}

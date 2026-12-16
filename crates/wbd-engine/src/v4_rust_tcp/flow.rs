@@ -44,7 +44,7 @@ impl Endpoint {
             remote_port: tuple.dst.port(),
             mss,
             congestion: cc,
-            nodelay: !parity,
+            nodelay: middle || !parity,
             linux_parity: parity,
             send_buf_max: max_buf,
             recv_buf_max: max_buf,

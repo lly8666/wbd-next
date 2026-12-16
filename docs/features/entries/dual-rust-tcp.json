@@ -22,7 +22,8 @@
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
     "middle-recovery": "Integrated Middle BBR1 parity default, exact H2940 six-parameter policy (user-selected): 8/64 MSS, initial RTT/8 or RTT/16 and pressure repeat RTT/16, 15/31 neighbors, u32 threshold multiplication, ordinary base-RTO/2 repeat, 10% extra generated budget and 8 waves unchanged. No mode selector. H2953 Linux exact weak TCP300 three groups: cumulative >=500ms gaps292.44→146.37s; mean-throughput tradeoffs retained, user-selected default.",
     "work-credit": "H2949 common 24-unit work-conserving admission retained, H2951 not selected. H2953 Windows single-owner repeated bulk shedding only after 3 actual constrained overflow turns, current constrained too; existing one-slot defer. H2958 representative frozen Windows pairs passed; no active drops, sustained-shedding branch not exercised. Game4-FEC residual loss and saturation tradeoffs recorded.",
-    "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight)."
+    "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
+    "middle-nodelay": "H2989 candidate: NODELAY on both Middle endpoints only; local Linux-parity Nagle, SWS/window, CC, pacing and retransmission unchanged. H2988 scoped A/B causal evidence, exact committed source pending reverse qualification."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -59,7 +60,9 @@
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2959-INTEGRATION-INVENTORY.md",
     "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md",
-    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
+    "docs/evidence/M0/20261217-H2988-HTTP-UPLOAD-RESULT.json",
+    "docs/devlog/M0/20261217-M0-H2989-MIDDLE-NODELAY.md"
   ],
   "verification": [
     {
@@ -89,6 +92,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
       "evidence": "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux WSL2",
+      "scope": "H2988 Fixed maximum real RTT100 GE0 HTTP POST A/B 62 blocks; 3.280→9.294Mbps, origin last-read gap99.171→0.073ms, >=80ms62→0, bytes/hash and both Stops PASS. CI-only Middle NODELAY candidate; one pair, no physical qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "1db9fd382adb7d62623842b35751a0e43c5eaa43",
+      "evidence": "docs/evidence/M0/20261217-H2988-HTTP-UPLOAD-RESULT.json"
     }
   ],
   "limitations": [
@@ -96,7 +106,8 @@
     "H2901 region mode3 not qualified at commit; Normal GE5, Fixed/Auto GE20 paired experiments. No default promotion.",
     "H2904 no Auto testing per user; Normal GE5 and Fixed GE20. Mode4 unqualified; source log atomic Stop correction, original ARM fixture failures retained.",
     "完整旧卡与历史验证见 docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json；当前完整 GUI 资格须单独验收。",
-    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
+    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
+    "H2989 exact committed source native builds and reverse HTTP A/B NOT_RUN at freeze; no physical Speedtest or sustained weak-network/CPU qualification."
   ],
   "promotion": null
 }
