@@ -1,0 +1,24 @@
+name: M0 H2970 immutable FEC audit attribution
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2970-fec-offline-attribution.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  offline-review:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        mode: [fixed, auto, game2-fec, game4-fec]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h2969-path-${{ matrix.arch }}-${{ matrix.mode }}', path: original, run-id: 49754563902, github-token: '${{ github.token }}'}
+      - name: Explain recorded retirements and replay, retain original verdict
+        run: python3 -u tools/m0_h2970_retirement_audit.py original
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: 'h2970-review-${{ matrix.arch }}-${{ matrix.mode }}', path: h2970-review.json, if-no-files-found: error}

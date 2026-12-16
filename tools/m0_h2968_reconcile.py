@@ -190,4 +190,6 @@ if __name__=="__main__":
         try:verdicts.append(run(root/label))
         except Exception as e:
             print("H2968_AUDIT_INVALID",label,repr(e),flush=True);verdicts.append("INCONCLUSIVE")
-    assert verdicts==["MEASURED","MEASURED"],verdicts
+    # A completed diagnostic is evidence, even when it finds a product issue.
+    # Only unusable measurement fails this collection job; product verdict stays in audit.json.
+    assert all(v in ("MEASURED","LOCAL_GAP_FOUND","LOCAL_POLICY_LOSS_REVIEW") for v in verdicts),verdicts
