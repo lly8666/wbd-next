@@ -4,23 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2973,
-  "checkpoint_sha": "79d7ddb72d8b22a26e1ed8e9cee41f7ed7fe29ce",
+  "sequence": 2974,
+  "checkpoint_sha": "6ddd8ae11b857b8365685b2ffb42c52f6cf0fcdd",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "Weak-network FEC repair end-to-end receive conservation audit, following H2963 scoped functional qualification",
   "why_now": "User wants distinguish actual network loss from valid arrived FEC repair silently discarded at receiver, including past Linux Game clock/retirement and Windows authenticated-gap defects.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Read H2973 diagnostic age400/Game4096 A/B same runner actual GE30 results, distinguish independent impairment draws and report model fit. Windows WinXDP full-path diagnostic and uninstrumented saturated/weak performance acceptance remain required; no default promotion yet.",
+  "next_action": "Read H2974 actual uninstrumented same-runner mixed pressure pairs, RSS and capacity reports, qualify exact TCP and UDP offer independently; select default after evidence. Windows full per-record independent ingress witness still outstanding.",
   "unverified": true,
   "last_tested_source": "59d40c4a53c6a7c0cf75033eb71a3eda14a9a74d",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/20261216-M0-H2974-AGE-PN-LIVE-AND-PRESSURE.md",
     "docs/devlog/M0/20261216-M0-H2973-STRONG-FEC-RESULT-AND-CANDIDATE.md",
-    "docs/devlog/M0/20261216-M0-H2972-STRONG-FEC-RECEIVE.md",
-    "docs/devlog/M0/20261216-M0-H2971-FEC-AGE-AND-PN-ATTRIBUTION.md",
     "docs/devlog/M0/20261216-M0-H2965-FEC-END-TO-END-RECEIVE-AUDIT-DESIGN.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2972 8/8 PASS, 16/16 qualified directions/exact 150ms model. Strong GE30 RTT800 jitter150 repair522865 pre/375849 arrival, zero stage gap, 102272 recovered all app; 194132/200000 app. Age200/250/300/400 +845/1243/1482/1778, no lost baseline; peak strong150=99, 400=191; body357840→729880 B. Game FEC PN attempts41806 mapped/1 unmapped, observed gap max2821; 1318 at least2048. H2973 CI-only two constants age400 and Game4096 initial/rekey, exact A/B bundles, 8 pairs strong scenario, no production promotion."
+  "partial_summary": "H2973 build2 and compare8 PASS, 32/32 qualified directions and exact model. Actual GE30 A→B app193940→195994/200000, ideal missing2611→718, retired logical2797→835, Game no decoder1181→0 and replay-only14782→0, no stage gaps or recovered app loss. User accepts modest memory increase. H2974 uninstrumented H2963 baseline vs CI age400/Game4096 candidate, Linux 16 independent mode/ISA/direction pairs clean+GE5, Windows 4 paired actual practical ramp jobs. No product default promotion yet."
 }
