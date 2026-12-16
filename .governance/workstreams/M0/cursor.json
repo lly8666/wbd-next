@@ -4,29 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 2993,
-  "checkpoint_sha": "22fa725d2f4a4beb35ae493c3844448df55d7c14",
+  "sequence": 2994,
+  "checkpoint_sha": "9af0afacb2015ef6ccab7f04de581a1361d79da8",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H2990 grade sweeps accepted; H2992 Game PN-only crossover in flight",
-  "why_now": "User asks H2990 acceptance; all 24 native download periods and three artifact ZIP independently verified. H2992 pending user PN selection.",
+  "current_task": "H2992 verified 18/20 periods; Game2 upload failed-job-only retry in flight",
+  "why_now": "User asks H2992 acceptance. Five successful original ZIPs independently verified; remaining Game2 up pair not run due WSL prerequisites timeout.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Read H2992 run49858102750 builds and six real crossover jobs. Compare within-runner PN A/B and repeat, actual TCP/CPU/UDP/hash/EOF/Stop; retain failures, no duplicate dispatch. PN1024 remains until reviewed decision; NODELAY selected. No main integration or physical deploy.",
+  "next_action": "Read run49858102750 attempt2 job153649257965 Game2 upload BA. Verify raw artifact and complete acceptance. Assess PN4096 TCP/CPU and Game2 UDP burst tradeoff before default selection; no duplicate successful groups. NODELAY remains default. No main/physical deployment.",
   "unverified": true,
-  "last_tested_source": "9a36230d33ca0175e7d879ac1a8a39bfee43ef0c",
+  "last_tested_source": "f04661d1aef3c1a5de6728b15712faad0a435707",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H2990-FEC-GRADE-GE5-DOWNLOAD-RESULT.json",
-    "docs/evidence/M0/20261217-H2989-HTTP-NODELAY-BA-RESULT.json"
+    "docs/evidence/M0/20261217-H2992-GAME-PN-CROSSOVER-PARTIAL-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H2994-GAME-PN-CROSSOVER-ACCEPTANCE.md",
+    "docs/evidence/M0/20261217-H2990-FEC-GRADE-GE5-DOWNLOAD-RESULT.json",
     "docs/devlog/M0/20261217-M0-H2993-FEC-GRADE-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H2992-GAME-PN-CROSSOVER.md",
     "docs/devlog/M0/20261217-M0-H2990-FEC-GRADE-GE5-DOWNLOAD.md",
     "docs/devlog/M0/20261217-M0-H2991-HTTP-NODELAY-ACCEPTANCE.md",
-    "docs/evidence/M0/20261217-H2988-HTTP-UPLOAD-RESULT.json",
-    "docs/devlog/M0/20261217-M0-H2989-MIDDLE-NODELAY.md",
-    "docs/devlog/M0/20261217-M0-H2988-HTTP-UPLOAD-NODELAY.md"
+    "docs/evidence/M0/20261217-H2988-HTTP-UPLOAD-RESULT.json"
   ],
   "open_requests": [],
-  "partial_summary": "H2990 run49856456868 3/3, 24/24 native single-flow 60s hash EOF Stop, three original ZIP SHA CRC and raw receipts verified, qdisc loss4.758–5.303%, zero zero-receive seconds. Mean60s OFF46.14/Light91.04/Mild110.60/Medium114.27/Balanced120.06/High96.23/Strong83.20/Maximum97.24 Mbps. Balanced stable, Medium steady129.65 vs Balanced129.43. No grade default change. H2992 Game PN crossover run49858102750 pending. NODELAY default selected."
+  "partial_summary": "H2992 attempt1 18/20 real TCP bytes/hash/EOF Stop exact, five original ZIP SHA/CRC verified. Game2 down steady51.451→52.993 (+3%), CPU/GiB258.551→256.206, UDP682→704 streak30→34; individual TCP+4.05/-0.29/+5.09%. Game4 down +6.26%, up +6.17%, CPU -2.65/-4.26%; UDP down178→152 up9→17. Game2 up NOT_RUN WSL timeout210; failed-job-only retry attempt2 job153649257965 in progress. No PN production change, NODELAY default."
 }
