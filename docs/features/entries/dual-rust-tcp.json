@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2953 adopts exact H2940 aggressive recovery by explicit user decision while retaining H2949 fairness, fixes Windows transient batch shedding using consecutive actual constrained overflow turns; combined source qualification pending.",
+  "summary": "H2953 selected aggressive recovery default plus H2949 common fairness and sustained-overload Windows gate. H2953 Linux 44 exact periods/14 continuity, H2958 frozen three clean Windows practical pairs 48/48 and 6/6 Stops; active UDP drops165505→0, daily missing16791→8362, saturation total -2.4%. Scoped qualification; integration and physical validation remain.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -20,8 +20,8 @@
     "--tun-fq-maxrate-mbps": "0",
     "Linux Game server RAW TX": "Historical H2777 frozen source only; routed L4 replaces live RAW.",
     "Linux Normal FEC server RAW TX": "Historical H2780 frozen source only; H2890 removes steady RAW capacity/adaptation/diagnostics.",
-    "middle-recovery": "Integrated Middle BBR1 parity default, exact H2940 six-parameter policy (user-selected): 8/64 MSS, initial RTT/8 or RTT/16 and pressure repeat RTT/16, 15/31 neighbors, u32 threshold multiplication, ordinary base-RTO/2 repeat, 10% extra generated budget and 8 waves unchanged. No mode selector. Combined H2953 qualification pending.",
-    "work-credit": "H2949 common 24-unit work-conserving admission retained, H2951 not selected. H2953 Windows single-owner repeated bulk shedding only after 3 actual constrained overflow turns, current constrained too; existing one-slot defer. Qualification pending."
+    "middle-recovery": "Integrated Middle BBR1 parity default, exact H2940 six-parameter policy (user-selected): 8/64 MSS, initial RTT/8 or RTT/16 and pressure repeat RTT/16, 15/31 neighbors, u32 threshold multiplication, ordinary base-RTO/2 repeat, 10% extra generated budget and 8 waves unchanged. No mode selector. H2953 Linux exact weak TCP300 three groups: cumulative >=500ms gaps292.44→146.37s; mean-throughput tradeoffs retained, user-selected default.",
+    "work-credit": "H2949 common 24-unit work-conserving admission retained, H2951 not selected. H2953 Windows single-owner repeated bulk shedding only after 3 actual constrained overflow turns, current constrained too; existing one-slot defer. H2958 representative frozen Windows pairs passed; no active drops, sustained-shedding branch not exercised. Game4-FEC residual loss and saturation tradeoffs recorded."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -124,7 +124,9 @@
     "docs/devlog/M0/20261216-M0-H2951-ELASTIC-REFILL.md",
     "docs/evidence/M0/20261216-H2951-ELASTIC-REFILL-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2952-WORK-CREDIT-SELECTION.md",
-    "docs/devlog/M0/20261216-M0-H2953-AGGRESSIVE-AND-UDP-PRESSURE.md"
+    "docs/devlog/M0/20261216-M0-H2953-AGGRESSIVE-AND-UDP-PRESSURE.md",
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
+    "docs/devlog/M0/20261216-M0-H2959-INTEGRATION-INVENTORY.md"
   ],
   "verification": [
     {
@@ -182,6 +184,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
       "evidence": "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json"
+    },
+    {
+      "platform": "Windows WinXDP + Linux WSL2",
+      "scope": "H2958 exact frozen H2953 vs H2949, Normal/Fixed/Game4-FEC three pairs 48/48, six product Stops and clean isolation/cleanup, zero active candidate drops and zero TCP zero seconds. 46/48 sampled clocks qualified. Game4-FEC remaining loss; saturation total -2.4%; no physical or main claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
+      "evidence": "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
     }
   ],
   "limitations": [

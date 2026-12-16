@@ -1,0 +1,25 @@
+name: M0 H2959 read-only full-tree integration inventory
+on:
+  push:
+    branches: [experiment/m0-dual-rust-tcp]
+    paths: ['.github/workflows/qa-m0-h2959-integration-inventory.yml']
+permissions: {contents: read}
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Exact three-way path and blob inventory
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -u tools/m0_h2959_integration_inventory.py '2b6eed3f19d54faa29a4dfc3fde187e20547ec7e' '498fdc2a450ed7560bae60b7fd7e6237c97535a2' '3d6a2c8a0a9617f10402c583c084982c1091f779' '93b249e6a332fbd971c32a5db4dcd2ef1010eec2'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2959-integration-inventory
+          path: result/h2959/
+          if-no-files-found: warn
+          retention-days: 14
