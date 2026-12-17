@@ -1763,34 +1763,34 @@
       "path": "internal/faketcp/packet.go",
       "original_blob": "6ac1f9b3d7208278d31078be8d61e2f3a6dbbd3b",
       "overlay_path": "r0/go_overlay/internal/faketcp/packet.go",
-      "result_blob": "54a2985692ebad78cd8c9f48bfa6a941c7f72215"
+      "result_blob": "dda654de66d77fbc2d4af82ca80eafd607ac6420"
     },
     {
       "kind": "replace",
       "path": "internal/faketcp/client_association.go",
       "original_blob": "83e85b4871ee59e7ab47ea2b53387bef584898c4",
       "overlay_path": "r0/go_overlay/internal/faketcp/client_association.go",
-      "result_blob": "5b8b0a60cb5552f8861b134a8e701cdd269e1a43"
+      "result_blob": "50a4564c4476340408d1dd6b3826b9cd69b17dd3"
     },
     {
       "kind": "replace",
       "path": "internal/faketcp/association.go",
       "original_blob": "779cb74a9719f15615b6315ec548996951ae9138",
       "overlay_path": "r0/go_overlay/internal/faketcp/association.go",
-      "result_blob": "da57240c038393b8b2be3a5b6af977a4d79c8a5c"
+      "result_blob": "0743aebf23e68049813bda55d27a2c85c31d4859"
     },
     {
       "kind": "replace",
       "path": "internal/faketcp/association_test.go",
       "original_blob": "1a0180f7c3033b4d0e6980bc351735cf93ef08cc",
       "overlay_path": "r0/go_overlay/internal/faketcp/association_test.go",
-      "result_blob": "de20ef1d172e4c432546c69b89ac701944821074"
+      "result_blob": "d134790f518383b03696e2fd4733abb07132366a"
     },
     {
       "kind": "create",
       "path": "internal/faketcp/public_v4_mss.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/public_v4_mss.go",
-      "result_blob": "f31c4ca427cee864e499d1c201c56070358d0c10"
+      "result_blob": "629392de05a0ee075b5cbdf15364ddf88a46231a"
     },
     {
       "kind": "create",
@@ -1953,13 +1953,13 @@
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
-      "result_blob": "ed26fbbb457081939b9b758af1bffe9ae0ea6188"
+      "result_blob": "994138b0d6243d960ec824629964b11c9b43ba5c"
     },
     {
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows_test.go",
-      "result_blob": "bcd26d7bc483555b5dea1744ea98c1029896c84c"
+      "result_blob": "d4a7136f72361ba76371d888f03505d7d93c185c"
     },
     {
       "kind": "create",

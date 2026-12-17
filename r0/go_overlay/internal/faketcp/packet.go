@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net"
+	"net/netip"
 )
 
 const (
@@ -15,6 +16,7 @@ const (
 
 	DefaultWindowScale = 8
 	DefaultIPv4PeerMSS = 536
+	DefaultIPv6PeerMSS = 1220
 	MaxWindowScale     = 14
 
 	synOptionLen = 12
@@ -24,6 +26,7 @@ const (
 var (
 	ErrShortPacket  = errors.New("faketcp: short packet")
 	ErrNotIPv4TCP   = errors.New("faketcp: not ipv4/tcp")
+	ErrNotIPv6TCP   = errors.New("faketcp: not ipv6/tcp")
 	ErrBadTCPHeader = errors.New("faketcp: invalid tcp header")
 )
 
@@ -38,6 +41,9 @@ type SACKBlock struct {
 type Segment struct {
 	SrcIP          [4]byte
 	DstIP          [4]byte
+	// Native IPv6 endpoints are never truncated into an IPv4 alias.
+	SrcIP6         [16]byte
+	DstIP6         [16]byte
 	SrcPort        uint16
 	DstPort        uint16
 	Seq            uint32
@@ -59,10 +65,34 @@ type Segment struct {
 	Payload        []byte
 }
 
+// IsIPv6 identifies the explicit native outer tuple. An IPv4 Segment retains
+// its existing zero-valued IPv6 fields.
+func (s Segment) IsIPv6() bool {
+    return s.SrcIP6 != ([16]byte{}) || s.DstIP6 != ([16]byte{})
+}
+func nativeIPv6Unicast(ip [16]byte) bool {
+    a := netip.AddrFrom16(ip)
+    return !a.IsUnspecified() && !a.IsMulticast() && !a.Is4In6()
+}
+func (s Segment) validIPv6Tuple() bool {
+    return s.SrcIP == ([4]byte{}) && s.DstIP == ([4]byte{}) &&
+        nativeIPv6Unicast(s.SrcIP6) && nativeIPv6Unicast(s.DstIP6)
+}
+// Preserve the real transport address seen by crypto/tls and admission.
+func nativeTCPIP(ip4 [4]byte, ip6 [16]byte) net.IP {
+    if ip6 != ([16]byte{}) { return net.IP(ip6[:]) }
+    return net.IPv4(ip4[0], ip4[1], ip4[2], ip4[3])
+}
+func defaultOuterPeerMSS(ipv6 bool) uint16 {
+    if ipv6 { return DefaultIPv6PeerMSS }
+    return DefaultIPv4PeerMSS
+}
+
 // IsInitialSYN accepts a normal initial TCP SYN independently of the WBD client
 // presentation. ECE/CWR bits are intentionally tolerated; ACK/FIN/RST/PSH,
 // SYN payload, invalid option values, or zero ports are not.
 func IsInitialSYN(s Segment) bool {
+	if s.IsIPv6() && !s.validIPv6Tuple() { return false }
 	if s.Flags&FlagSYN == 0 ||
 		s.Flags&(FlagACK|FlagFIN|FlagRST|FlagPSH) != 0 ||
 		len(s.Payload) != 0 ||
@@ -133,6 +163,7 @@ func MarshalSegment(seg Segment, ipID uint16, persona PacketPersona) []byte {
 	// separately allocated options survive this call.
 	var optionStorage [40]byte
 	opts := segmentOptionsInto(seg, persona, optionStorage[:])
+	if seg.IsIPv6() { return marshalIPv6TCPSegment(seg, opts, persona) }
 	buf := make([]byte, 40+len(opts)+len(seg.Payload))
 	return marshalIPv4TCPSegmentInto(buf, seg, opts, ipID, persona)
 }
@@ -354,6 +385,12 @@ func ParseIPv4TCP(packet []byte) (Segment, error) {
 
 	copy(s.SrcIP[:], packet[12:16])
 	copy(s.DstIP[:], packet[16:20])
+	parseTCPFields(tcp, doff, &s)
+	return s, nil
+}
+
+// The cold SYN persona and TCP option grammar are identical on both families.
+func parseTCPFields(tcp []byte, doff int, s *Segment) {
 	s.SrcPort = binary.BigEndian.Uint16(tcp[0:2])
 	s.DstPort = binary.BigEndian.Uint16(tcp[2:4])
 	s.Seq = binary.BigEndian.Uint32(tcp[4:8])
@@ -361,7 +398,7 @@ func ParseIPv4TCP(packet []byte) (Segment, error) {
 	s.Flags = tcp[13]
 	s.Window = binary.BigEndian.Uint16(tcp[14:16])
 	opts:=tcp[20:doff]
-	parseTCPOptions(opts, &s)
+	parseTCPOptions(opts, s)
 	// Only the established ORIGINAL WBD client SYN layouts are recognized.
 	// These ordinary TCP option bytes already exist on the wire. Unknown
 	// peers retain the server's configured persona as a cold fallback.
@@ -384,7 +421,67 @@ func ParseIPv4TCP(packet []byte) (Segment, error) {
 		}
 	}
 	s.Payload = tcp[doff:]
-	return s, nil
+}
+
+// Native IPv6 has no IP-ID, IPv4 header checksum or DF field. Its TCP
+// checksum uses the complete IPv6 pseudo-header and unmodified TLS bytes.
+// This is the cold emitter; the steady DATA owner uses Rust scatter/in-place.
+func marshalIPv6TCPSegment(seg Segment, opts []byte, persona PacketPersona) []byte {
+    n := 20+len(opts)+len(seg.Payload)
+    if !seg.validIPv6Tuple() || n>65535 { return nil }
+    buf := make([]byte,40+n)
+    buf[0]=0x60
+    binary.BigEndian.PutUint16(buf[4:6],uint16(n))
+    buf[6]=6
+    if persona==PacketPersonaWindows11 { buf[7]=128 } else { buf[7]=64 }
+    copy(buf[8:24],seg.SrcIP6[:])
+    copy(buf[24:40],seg.DstIP6[:])
+    tcp:=buf[40:]
+    binary.BigEndian.PutUint16(tcp[0:2],seg.SrcPort)
+    binary.BigEndian.PutUint16(tcp[2:4],seg.DstPort)
+    binary.BigEndian.PutUint32(tcp[4:8],seg.Seq)
+    binary.BigEndian.PutUint32(tcp[8:12],seg.Ack)
+    tcp[12]=byte((20+len(opts))/4<<4)
+    tcp[13]=seg.Flags
+    binary.BigEndian.PutUint16(tcp[14:16],seg.Window)
+    copy(tcp[20:20+len(opts)],opts)
+    copy(tcp[20+len(opts):],seg.Payload)
+    binary.BigEndian.PutUint16(tcp[16:18],tcpChecksumIPv6(seg.SrcIP6,seg.DstIP6,tcp))
+    return buf
+}
+
+func tcpChecksumIPv6(src,dst [16]byte,tcp []byte) uint16 {
+    // The upper-layer length is 32 bits, even though we emit no jumbograms.
+    sum:=uint32(len(tcp)>>16)+uint32(len(tcp)&0xffff)+6
+    for _,ip:=range [2][16]byte{src,dst} {
+        for i:=0;i<16;i+=2 { sum+=uint32(binary.BigEndian.Uint16(ip[i:i+2])) }
+    }
+    for len(tcp)>=2 { sum+=uint32(binary.BigEndian.Uint16(tcp[:2]));tcp=tcp[2:] }
+    if len(tcp)!=0 { sum+=uint32(tcp[0])<<8 }
+    return finishChecksum(sum)
+}
+
+func ParseIPv6TCP(packet []byte) (Segment,error) {
+    var s Segment
+    if len(packet)<60 { return s,ErrShortPacket }
+    if packet[0]>>4!=6 || packet[6]!=6 || packet[7]==0 { return s,ErrNotIPv6TCP }
+    // No fragment or extension header is emitted by this native carrier.
+    if int(binary.BigEndian.Uint16(packet[4:6]))!=len(packet)-40 { return s,ErrShortPacket }
+    copy(s.SrcIP6[:],packet[8:24]);copy(s.DstIP6[:],packet[24:40])
+    if !s.validIPv6Tuple() { return Segment{},ErrNotIPv6TCP }
+    tcp:=packet[40:]
+    doff:=int(tcp[12]>>4)*4
+    if doff<20 || doff>len(tcp) { return Segment{},ErrBadTCPHeader }
+    // Go cold TCP owns the actual original TLS bootstrap, before M4 AEAD.
+    if tcpChecksumIPv6(s.SrcIP6,s.DstIP6,tcp)!=0 { return Segment{},ErrBadTCPHeader }
+    parseTCPFields(tcp,doff,&s)
+    return s,nil
+}
+
+// Select from the received L3 packet, not from the application traffic.
+func ParseOuterTCP(packet []byte) (Segment,error) {
+    if len(packet)!=0 && packet[0]>>4==6 { return ParseIPv6TCP(packet) }
+    return ParseIPv4TCP(packet)
 }
 
 func parseTCPOptions(opts []byte, s *Segment) {

@@ -88,6 +88,9 @@ func physicalDNSFrame(c PhysicalDNSConfig,sourcePort uint16,wire []byte,id uint1
 }
 
 func physicalDNSReplyState(frame []byte,c PhysicalDNSConfig,port,id uint16,name dnsmessage.Name)([]netip.Addr,bool,bool){
+ return physicalDNSAddressReplyState(frame,c,port,id,name,dnsmessage.TypeA)
+}
+func physicalDNSAddressReplyState(frame []byte,c PhysicalDNSConfig,port,id uint16,name dnsmessage.Name,qtype dnsmessage.Type)([]netip.Addr,bool,bool){
  ip,ok:=extractEthernetIPv4(frame)
  if !ok||len(ip)<28||ip[9]!=17||binary.BigEndian.Uint16(ip[6:8])&0x3fff!=0{return nil,false,false}
  ihl:=int(ip[0]&0x0f)*4
@@ -100,14 +103,18 @@ func physicalDNSReplyState(frame []byte,c PhysicalDNSConfig,port,id uint16,name 
  if used<8||used>len(udp){return nil,false,false}
  udp=udp[:used]
  if binary.BigEndian.Uint16(udp[6:8])!=0 && physicalDNSChecksumFold(physicalDNSPseudoSum(src[:],dst[:],udp))!=0{return nil,false,false}
- return physicalDNSAnswerPayload(udp[8:],id,name)
+ return physicalDNSAddressAnswerPayload(udp[8:],id,name,qtype)
 }
 func physicalDNSAnswerPayload(wire []byte,id uint16,name dnsmessage.Name)([]netip.Addr,bool,bool){
+ return physicalDNSAddressAnswerPayload(wire,id,name,dnsmessage.TypeA)
+}
+func physicalDNSAddressAnswerPayload(wire []byte,id uint16,name dnsmessage.Name,qtype dnsmessage.Type)([]netip.Addr,bool,bool){
+ if qtype!=dnsmessage.TypeA&&qtype!=dnsmessage.TypeAAAA{return nil,false,false}
  var p dnsmessage.Parser
  h,err:=p.Start(wire)
  if err!=nil||!h.Response||h.ID!=id{return nil,false,false}
  q,e:=p.Question()
- if e!=nil||q.Type!=dnsmessage.TypeA||q.Class!=dnsmessage.ClassINET||
+ if e!=nil||q.Type!=qtype||q.Class!=dnsmessage.ClassINET||
   !strings.EqualFold(q.Name.String(),name.String()){return nil,false,false}
  if e=p.SkipAllQuestions();e!=nil{return nil,false,false}
  // A valid original UDP truncation authorizes precisely one same-endpoint
@@ -139,11 +146,18 @@ func physicalDNSAnswerPayload(wire []byte,id uint16,name dnsmessage.Name)([]neti
  var out []netip.Addr
  for _,a:=range answers{
   if len(out)>=8{break}
-  if a.Header.Type!=dnsmessage.TypeA||a.Header.Class!=dnsmessage.ClassINET||
+  if a.Header.Type!=qtype||a.Header.Class!=dnsmessage.ClassINET||
      !allowed[strings.ToLower(a.Header.Name.String())]{continue}
-  body,ok:=a.Body.(*dnsmessage.AResource)
-  if !ok{continue}
-  addr:=netip.AddrFrom4(body.A)
+  var addr netip.Addr
+  switch qtype{
+  case dnsmessage.TypeA:
+   body,ok:=a.Body.(*dnsmessage.AResource);if !ok{continue}
+   addr=netip.AddrFrom4(body.A)
+  case dnsmessage.TypeAAAA:
+   body,ok:=a.Body.(*dnsmessage.AAAAResource);if !ok{continue}
+   addr=netip.AddrFrom16(body.AAAA)
+   if addr.Is4In6(){continue}
+  }
   if addr.IsUnspecified()||addr.IsMulticast()||addr.IsLoopback(){continue}
   duplicate:=false
   for _,v:=range out{if v==addr{duplicate=true;break}}
@@ -162,6 +176,10 @@ func physicalDNSReply(frame []byte,c PhysicalDNSConfig,port,id uint16,name dnsme
 // unbound interface under the Wintun /1 capture route.
 func physicalBootstrapTCPSameEndpoint(ctx context.Context,c PhysicalDNSConfig,
  query []byte,id uint16,name dnsmessage.Name)([]netip.Addr,error){
+ return physicalBootstrapTCPAddressSameEndpoint(ctx,c,query,id,name,dnsmessage.TypeA)
+}
+func physicalBootstrapTCPAddressSameEndpoint(ctx context.Context,c PhysicalDNSConfig,
+ query []byte,id uint16,name dnsmessage.Name,qtype dnsmessage.Type)([]netip.Addr,error){
  if ctx==nil||!c.valid()||c.InterfaceIndex==0||len(query)<12||len(query)>1000{
   return nil,ErrPhysicalDNS
  }
@@ -205,11 +223,11 @@ func physicalBootstrapTCPSameEndpoint(ctx context.Context,c PhysicalDNSConfig,
  h,e:=p.Start(response)
  if e!=nil||!h.Response||h.ID!=id||h.Truncated{return nil,ErrPhysicalDNS}
  q,e:=p.Question()
- if e!=nil||q.Type!=dnsmessage.TypeA||q.Class!=dnsmessage.ClassINET||
+ if e!=nil||q.Type!=qtype||q.Class!=dnsmessage.ClassINET||
   !strings.EqualFold(q.Name.String(),name.String()){return nil,ErrPhysicalDNS}
  if e=p.SkipAllQuestions();e!=nil{return nil,ErrPhysicalDNS}
  // The same CNAME/A parser used for UDP validates the DNS payload.
- ips,ok,truncated:=physicalDNSAnswerPayload(response,id,name)
+ ips,ok,truncated:=physicalDNSAddressAnswerPayload(response,id,name,qtype)
  if !ok||truncated||len(ips)==0{return nil,ErrPhysicalDNS}
  return ips,nil
 }
@@ -219,6 +237,15 @@ func physicalBootstrapTCPSameEndpoint(ctx context.Context,c PhysicalDNSConfig,
 // It never calls GetAddrInfo, the system resolver, Wintun, or an unbound socket.
 // The caller must first select and verify the ORIGINAL physical underlay.
 func LookupPhysicalServerA(ctx context.Context,c PhysicalDNSConfig,host string)([]netip.Addr,error){
+ return lookupPhysicalServerAddress(ctx,c,host,dnsmessage.TypeA)
+}
+// An AAAA query is independent of the transport family used to reach the
+// existing configured resolver. This path still uses that exact IPv4 DNS
+// endpoint and WinXDP, never Wintun/system DNS or an invented fallback.
+func LookupPhysicalServerAAAA(ctx context.Context,c PhysicalDNSConfig,host string)([]netip.Addr,error){
+ return lookupPhysicalServerAddress(ctx,c,host,dnsmessage.TypeAAAA)
+}
+func lookupPhysicalServerAddress(ctx context.Context,c PhysicalDNSConfig,host string,qtype dnsmessage.Type)([]netip.Addr,error){
  if !c.valid()||ctx.Err()!=nil{return nil,ErrPhysicalDNS}
  if host==""||len(host)>253||strings.ContainsAny(host,"/\\:@ "){return nil,ErrPhysicalDNS}
  name,e:=dnsmessage.NewName(strings.TrimSuffix(host,".")+".")
@@ -229,7 +256,7 @@ func LookupPhysicalServerA(ctx context.Context,c PhysicalDNSConfig,host string)(
  port:=uint16(49152+binary.BigEndian.Uint16(seed[2:])%16384)
  query,e:=(&dnsmessage.Message{
   Header:dnsmessage.Header{ID:id,RecursionDesired:true},
-  Questions:[]dnsmessage.Question{{Name:name,Type:dnsmessage.TypeA,Class:dnsmessage.ClassINET}},
+  Questions:[]dnsmessage.Question{{Name:name,Type:qtype,Class:dnsmessage.ClassINET}},
  }).Pack()
  if e!=nil{return nil,e}
  frame,e:=physicalDNSFrame(c,port,query,id)
@@ -247,11 +274,11 @@ func LookupPhysicalServerA(ctx context.Context,c PhysicalDNSConfig,host string)(
   if e=ctx.Err();e!=nil{return nil,e}
   n,readErr:=carrier.readRaw(raw[:]);if readErr!=nil{return nil,readErr}
   if n==0{continue}
-  ips,valid,truncated:=physicalDNSReplyState(raw[:n],c,port,id,name)
-  if truncated{_ = carrier.Close();return physicalBootstrapTCPSameEndpoint(ctx,c,query,id,name)}
+  ips,valid,truncated:=physicalDNSAddressReplyState(raw[:n],c,port,id,name,qtype)
+  if truncated{_ = carrier.Close();return physicalBootstrapTCPAddressSameEndpoint(ctx,c,query,id,name,qtype)}
   if !valid{continue}
-  if len(ips)==0{return nil,fmt.Errorf("%w: no usable A answer",ErrPhysicalDNS)}
+  if len(ips)==0{return nil,fmt.Errorf("%w: no usable %v answer",ErrPhysicalDNS,qtype)}
   return ips,nil
  }
- return nil,fmt.Errorf("%w: bounded physical A query timeout",ErrPhysicalDNS)
+ return nil,fmt.Errorf("%w: bounded physical %v query timeout",ErrPhysicalDNS,qtype)
 }

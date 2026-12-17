@@ -31,18 +31,22 @@ type ServerFlow struct {
 	ClientPort uint16
 	ServerIP   [4]byte
 	ServerPort uint16
+	ClientIP6 [16]byte
+	ServerIP6 [16]byte
 }
 
 func ServerFlowFromSegment(seg Segment) ServerFlow {
 	return ServerFlow{
 		ClientIP: seg.SrcIP, ClientPort: seg.SrcPort,
 		ServerIP: seg.DstIP, ServerPort: seg.DstPort,
+		ClientIP6: seg.SrcIP6, ServerIP6: seg.DstIP6,
 	}
 }
 
 func (f ServerFlow) Matches(seg Segment) bool {
 	return seg.SrcIP == f.ClientIP && seg.SrcPort == f.ClientPort &&
-		seg.DstIP == f.ServerIP && seg.DstPort == f.ServerPort
+		seg.DstIP == f.ServerIP && seg.DstPort == f.ServerPort &&
+		seg.SrcIP6 == f.ClientIP6 && seg.DstIP6 == f.ServerIP6
 }
 
 type ServerAssociationState uint8
@@ -108,7 +112,7 @@ func NewServerAssociation(syn Segment, serverISN uint32, initialRTO time.Duratio
 		return nil, ErrBadServerSYN
 	}
 
-	peerMSS := uint16(DefaultIPv4PeerMSS)
+	peerMSS := defaultOuterPeerMSS(syn.IsIPv6())
 	if syn.MSSSet {
 		peerMSS = syn.MSS
 	}
@@ -117,7 +121,7 @@ func NewServerAssociation(syn Segment, serverISN uint32, initialRTO time.Duratio
 		flow:      ServerFlowFromSegment(syn),
 		state:     ServerAssociationAwaitACK,
 		serverISN: serverISN,
-		localMSS:  PublicV4AdvertisedMSS(),
+		localMSS:  publicOuterAdvertisedMSS(syn.IsIPv6()),
 		clientISN: syn.Seq,
 		peerStart: syn.Seq + 1,
 		peer: PeerTCPProfile{
@@ -138,11 +142,11 @@ func NewServerAssociation(syn Segment, serverISN uint32, initialRTO time.Duratio
 	a.sender.UpdatePeerWindow(syn.Window, 0, false)
 
 	local := &net.TCPAddr{
-		IP:   net.IPv4(a.flow.ServerIP[0], a.flow.ServerIP[1], a.flow.ServerIP[2], a.flow.ServerIP[3]),
+		IP:   nativeTCPIP(a.flow.ServerIP,a.flow.ServerIP6),
 		Port: int(a.flow.ServerPort),
 	}
 	remote := &net.TCPAddr{
-		IP:   net.IPv4(a.flow.ClientIP[0], a.flow.ClientIP[1], a.flow.ClientIP[2], a.flow.ClientIP[3]),
+		IP:   nativeTCPIP(a.flow.ClientIP,a.flow.ClientIP6),
 		Port: int(a.flow.ClientPort),
 	}
 	stream, err := NewBootstrapStream(a.peerStart, a.sendBootstrap, a.sender.WaitAck, local, remote)
@@ -208,6 +212,7 @@ func (a *ServerAssociation) SYNACKSegment() (Segment, error) {
 func (a *ServerAssociation) synackLocked() Segment {
 	return Segment{
 		SrcIP: a.flow.ServerIP, DstIP: a.flow.ClientIP,
+		SrcIP6: a.flow.ServerIP6, DstIP6: a.flow.ClientIP6,
 		SrcPort: a.flow.ServerPort, DstPort: a.flow.ClientPort,
 		Seq: a.serverISN, Ack: a.peerStart,
 		Flags: FlagSYN | FlagACK, Window: a.advertisedWindowLocked(false),
@@ -387,6 +392,7 @@ func (a *ServerAssociation) ACKSegment(ack uint32) Segment {
 	defer a.mu.Unlock()
 	return Segment{
 		SrcIP: a.flow.ServerIP, DstIP: a.flow.ClientIP,
+		SrcIP6: a.flow.ServerIP6, DstIP6: a.flow.ClientIP6,
 		SrcPort: a.flow.ServerPort, DstPort: a.flow.ClientPort,
 		Seq: a.sender.NextSeq(), Ack: ack,
 		Flags: FlagACK, Window: a.advertisedWindowLocked(true),
@@ -428,6 +434,7 @@ func (a *ServerAssociation) sendBootstrap(payload []byte) (uint32, error) {
 	}
 	seg := Segment{
 		SrcIP: flow.ServerIP, DstIP: flow.ClientIP,
+		SrcIP6: flow.ServerIP6, DstIP6: flow.ClientIP6,
 		SrcPort: flow.ServerPort, DstPort: flow.ClientPort,
 		Seq: pending.Seq, Ack: ack,
 		Flags: pending.Flags, Window: window,
@@ -459,6 +466,7 @@ func (a *ServerAssociation) closeWrite() error {
 	}
 	return emit(Segment{
 		SrcIP: flow.ServerIP, DstIP: flow.ClientIP,
+		SrcIP6: flow.ServerIP6, DstIP6: flow.ClientIP6,
 		SrcPort: flow.ServerPort, DstPort: flow.ClientPort,
 		Seq: pending.Seq, Ack: ack,
 		Flags: pending.Flags, Window: window,
@@ -508,6 +516,7 @@ func (a *ServerAssociation) EmitRetransmitDue(now time.Time) (bool, error) {
 	}
 	return true, emit(Segment{
 		SrcIP: flow.ServerIP, DstIP: flow.ClientIP,
+		SrcIP6: flow.ServerIP6, DstIP6: flow.ClientIP6,
 		SrcPort: flow.ServerPort, DstPort: flow.ClientPort,
 		Seq: pending.Seq, Ack: ack,
 		Flags: pending.Flags, Window: window,

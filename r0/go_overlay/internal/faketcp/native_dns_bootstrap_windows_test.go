@@ -153,3 +153,27 @@ func TestPlan029PhysicalTCOnlySameValidatedSourceQuestionIDAndNoUnboundDial(t *t
   t.Fatalf("unbound TCP fallback not rejected: %v",err)
  }
 }
+
+func TestPhysicalServerAAAAUsesExactQnameAndNativeAddresses(t *testing.T){
+ name,_:=dnsmessage.NewName("vpn.example.")
+ cname,_:=dnsmessage.NewName("edge.example.")
+ foreign,_:=dnsmessage.NewName("unrelated.example.")
+ rr:=func(n dnsmessage.Name,ip string)dnsmessage.Resource{
+  return dnsmessage.Resource{Header:dnsmessage.ResourceHeader{Name:n,Type:dnsmessage.TypeAAAA,Class:dnsmessage.ClassINET,TTL:30},
+   Body:&dnsmessage.AAAAResource{AAAA:netip.MustParseAddr(ip).As16()}}
+ }
+ msg:=dnsmessage.Message{Header:dnsmessage.Header{ID:99,Response:true},
+  Questions:[]dnsmessage.Question{{Name:name,Type:dnsmessage.TypeAAAA,Class:dnsmessage.ClassINET}},
+  Answers:[]dnsmessage.Resource{
+   rr(foreign,"2001:db8::99"),
+   {Header:dnsmessage.ResourceHeader{Name:name,Type:dnsmessage.TypeCNAME,Class:dnsmessage.ClassINET,TTL:30},Body:&dnsmessage.CNAMEResource{CNAME:cname}},
+   rr(cname,"2001:db8::2"),rr(cname,"::ffff:192.0.2.1"),rr(cname,"2001:db8::2"),
+  }}
+ wire,err:=msg.Pack();if err!=nil{t.Fatal(err)}
+ ips,ok,tc:=physicalDNSAddressAnswerPayload(wire,99,name,dnsmessage.TypeAAAA)
+ if !ok||tc||len(ips)!=1||ips[0]!=netip.MustParseAddr("2001:db8::2"){t.Fatalf("AAAA: %v %t %t",ips,ok,tc)}
+ if _,ok,_:=physicalDNSAnswerPayload(wire,99,name);ok{t.Fatal("AAAA accepted as original A question")}
+ msg.Header.Truncated=true
+ wire,err=msg.Pack();if err!=nil{t.Fatal(err)}
+ if _,ok,tc=physicalDNSAddressAnswerPayload(wire,99,name,dnsmessage.TypeAAAA);ok||!tc{t.Fatal("wrong truncated AAAA handling")}
+}

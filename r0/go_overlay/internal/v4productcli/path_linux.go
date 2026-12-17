@@ -28,9 +28,19 @@ type originalLinuxUnderlay struct{
     peer netip.Addr
     mtu int
 }
+func nativeOuterIPv6(peer netip.Addr)bool{
+    return peer.Is6()&&!peer.Is4In6()
+}
+func nativeOuterMinMTU(peer netip.Addr)int{
+    if nativeOuterIPv6(peer){return 1280}
+    return 576
+}
+func nativeOuterSameFamily(a,b netip.Addr)bool{
+    return (a.Is4()&&b.Is4())||(nativeOuterIPv6(a)&&nativeOuterIPv6(b))
+}
 func (p originalLinuxUnderlay) valid()bool{
-    return p.iface!=""&&p.ifindex>0&&p.src.Is4()&&p.peer.Is4()&&
-       p.mtu>=576&&p.mtu<=65535
+    return p.iface!=""&&p.ifindex>0&&nativeOuterSameFamily(p.src,p.peer)&&
+       p.mtu>=nativeOuterMinMTU(p.peer)&&p.mtu<=65535
 }
 
 type originalRouteJSON struct{
@@ -46,7 +56,8 @@ func parseOriginalRouteJSON(raw []byte,peer netip.Addr,tunName string,
     getInterface func(string)(*net.Interface,error),
 )(originalLinuxUnderlay,error){
     var p originalLinuxUnderlay
-    if !peer.Is4()||getInterface==nil{return p,fmt.Errorf("original physical route needs numeric IPv4 endpoint")}
+    if (!peer.Is4()&&!nativeOuterIPv6(peer))||getInterface==nil{return p,fmt.Errorf("original physical route needs numeric IP endpoint")}
+    minMTU:=nativeOuterMinMTU(peer)
     var routes []originalRouteJSON
     if err:=json.Unmarshal(raw,&routes);err!=nil{return p,err}
     if len(routes)!=1||routes[0].Dev==""||routes[0].Dev==tunName||
@@ -58,17 +69,17 @@ func parseOriginalRouteJSON(raw []byte,peer netip.Addr,tunName string,
     srcText:=r.Prefsrc
     if srcText==""{srcText=r.Src}
     src,err:=netip.ParseAddr(srcText)
-    if err!=nil||!src.Is4()||src.IsUnspecified()||src.IsMulticast(){
-        return p,fmt.Errorf("physical route has no usable selected IPv4 source")
+    if err!=nil||!nativeOuterSameFamily(src,peer)||src.IsUnspecified()||src.IsMulticast(){
+        return p,fmt.Errorf("physical route has no usable selected IP source")
     }
     iface,err:=getInterface(r.Dev)
-    if err!=nil||iface==nil||iface.Index<1||iface.MTU<576{
+    if err!=nil||iface==nil||iface.Index<1||iface.MTU<minMTU{
         return p,fmt.Errorf("physical route interface unavailable")
     }
     var gateway netip.Addr
     if r.Gateway!=""{
         gateway,err=netip.ParseAddr(r.Gateway)
-        if err!=nil||!gateway.Is4(){return p,fmt.Errorf("physical gateway is not IPv4")}
+        if err!=nil||!nativeOuterSameFamily(gateway,peer){return p,fmt.Errorf("physical gateway address family mismatch")}
     }
     // A destination route may enforce a smaller MTU than the interface.
     // Ignore neither the actual kernel route metric nor the interface cap:
@@ -76,7 +87,7 @@ func parseOriginalRouteJSON(raw []byte,peer netip.Addr,tunName string,
     // change and silently create an inner-TCP black hole.
     effectiveMTU:=iface.MTU
     if r.MTU!=0{
-        if r.MTU<576||r.MTU>65535{
+        if r.MTU<minMTU||r.MTU>65535{
             return p,fmt.Errorf("invalid physical route MTU %d",r.MTU)
         }
         if r.MTU<effectiveMTU{effectiveMTU=r.MTU}
@@ -93,10 +104,11 @@ func parseOriginalRouteJSON(raw []byte,peer netip.Addr,tunName string,
 // underlay-to-TUN recursion or a TLS reconnect storm.
 func readOriginalLinuxUnderlay(peer netip.Addr,tunName string)(originalLinuxUnderlay,error){
     var zero originalLinuxUnderlay
-    if !peer.Is4(){return zero,fmt.Errorf("only numeric original IPv4 endpoint is supported")}
+    if !peer.Is4()&&!nativeOuterIPv6(peer){return zero,fmt.Errorf("only numeric original IP endpoint is supported")}
+    family:="-4";if nativeOuterIPv6(peer){family="-6"}
     ctx,cancel:=context.WithTimeout(context.Background(),2*time.Second)
     defer cancel()
-    data,err:=exec.CommandContext(ctx,"ip","-j","-4","route","get",peer.String()).Output()
+    data,err:=exec.CommandContext(ctx,"ip","-j",family,"route","get",peer.String()).Output()
     if err!=nil{return zero,fmt.Errorf("original Linux physical route: %w",err)}
     p,err:=parseOriginalRouteJSON(data,peer,tunName,net.InterfaceByName)
     if err!=nil{return zero,err}
@@ -173,7 +185,8 @@ func watchOriginalLinuxUnderlay(
     ctx context.Context,peer netip.Addr,tunName string,
     initial originalLinuxUnderlay,
 )(<-chan originalLinuxUnderlay,error){
-    const groups=uint32(0x1|0x10|0x40) // RTMGRP_LINK|IPV4_IFADDR|IPV4_ROUTE
+    groups:=uint32(0x1|0x10|0x40) // RTMGRP_LINK|IPV4_IFADDR|IPV4_ROUTE
+    if nativeOuterIPv6(peer){groups=uint32(0x1|0x100|0x400)} // IPv6 only for this existing watcher
     fd,err:=unix.Socket(unix.AF_NETLINK,unix.SOCK_RAW|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK,unix.NETLINK_ROUTE)
     if err!=nil{return nil,fmt.Errorf("native rtnetlink socket: %w",err)}
     if err=unix.Bind(fd,&unix.SockaddrNetlink{Family:unix.AF_NETLINK,Groups:groups});err!=nil{

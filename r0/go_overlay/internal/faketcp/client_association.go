@@ -19,11 +19,20 @@ var (
 type ClientFlow struct {
 	LocalIP   [4]byte
 	PeerIP    [4]byte
+	LocalIP6  [16]byte
+	PeerIP6   [16]byte
 	LocalPort uint16
 	PeerPort  uint16
 }
 
+func (f ClientFlow) IsIPv6() bool { return f.LocalIP6!=([16]byte{}) || f.PeerIP6!=([16]byte{}) }
 func (f ClientFlow) Validate() error {
+    if f.IsIPv6() {
+        if f.LocalIP!=([4]byte{}) || f.PeerIP!=([4]byte{}) ||
+            !nativeIPv6Unicast(f.LocalIP6) || !nativeIPv6Unicast(f.PeerIP6) ||
+            f.LocalPort==0 || f.PeerPort==0 { return ErrBadClientFlow }
+        return nil
+    }
 	if f.LocalIP == ([4]byte{}) || f.PeerIP == ([4]byte{}) ||
 		f.LocalPort == 0 || f.PeerPort == 0 {
 		return ErrBadClientFlow
@@ -33,6 +42,7 @@ func (f ClientFlow) Validate() error {
 
 func (f ClientFlow) MatchesInbound(seg Segment) bool {
 	return seg.SrcIP == f.PeerIP && seg.DstIP == f.LocalIP &&
+		seg.SrcIP6 == f.PeerIP6 && seg.DstIP6 == f.LocalIP6 &&
 		seg.SrcPort == f.PeerPort && seg.DstPort == f.LocalPort
 }
 
@@ -85,7 +95,7 @@ func NewClientAssociation(flow ClientFlow, clientISN uint32, initialRTO time.Dur
 		flow:         flow,
 		state:        ClientAssociationInit,
 		clientISN:    clientISN,
-		localMSS:     PublicV4AdvertisedMSS(),
+		localMSS:     publicOuterAdvertisedMSS(flow.IsIPv6()),
 		sender:       NewSender(clientISN+1, initialRTO),
 		emit:         emit,
 		handshakeRTO: clampSenderRTO(initialRTO),
@@ -160,6 +170,7 @@ func (a *ClientAssociation) WaitEstablished(ctx context.Context) error {
 func (a *ClientAssociation) synLocked() Segment {
 	return Segment{
 		SrcIP: a.flow.LocalIP, DstIP: a.flow.PeerIP,
+		SrcIP6: a.flow.LocalIP6, DstIP6: a.flow.PeerIP6,
 		SrcPort: a.flow.LocalPort, DstPort: a.flow.PeerPort,
 		Seq: a.clientISN, Flags: FlagSYN, Window: 65535,
 		MSS: a.localMSS, MSSSet: true,
@@ -198,7 +209,7 @@ func (a *ClientAssociation) HandleSegment(seg Segment, now time.Time) error {
 			a.mu.Unlock()
 			return ErrClientHandshake
 		}
-		peerMSS := uint16(DefaultIPv4PeerMSS)
+		peerMSS := defaultOuterPeerMSS(a.flow.IsIPv6())
 		if seg.MSSSet {
 			peerMSS = seg.MSS
 		}
@@ -213,11 +224,11 @@ func (a *ClientAssociation) HandleSegment(seg Segment, now time.Time) error {
 		}
 		a.sender.UpdatePeerWindow(seg.Window, seg.WindowScale, seg.WindowScaleSet)
 		local := &net.TCPAddr{
-			IP: net.IPv4(a.flow.LocalIP[0], a.flow.LocalIP[1], a.flow.LocalIP[2], a.flow.LocalIP[3]),
+			IP: nativeTCPIP(a.flow.LocalIP,a.flow.LocalIP6),
 			Port: int(a.flow.LocalPort),
 		}
 		remote := &net.TCPAddr{
-			IP: net.IPv4(a.flow.PeerIP[0], a.flow.PeerIP[1], a.flow.PeerIP[2], a.flow.PeerIP[3]),
+			IP: nativeTCPIP(a.flow.PeerIP,a.flow.PeerIP6),
 			Port: int(a.flow.PeerPort),
 		}
 		stream, err := NewBootstrapStream(seg.Seq+1, a.sendBootstrap, a.sender.WaitAck, local, remote)
@@ -300,6 +311,7 @@ func (a *ClientAssociation) sendBootstrap(payload []byte) (uint32, error) {
 
 	err := emit(Segment{
 		SrcIP: flow.LocalIP, DstIP: flow.PeerIP,
+		SrcIP6: flow.LocalIP6, DstIP6: flow.PeerIP6,
 		SrcPort: flow.LocalPort, DstPort: flow.PeerPort,
 		Seq: p.Seq, Ack: ack, Flags: p.Flags, Window: window,
 		Payload: p.Payload,
@@ -310,6 +322,7 @@ func (a *ClientAssociation) sendBootstrap(payload []byte) (uint32, error) {
 func (a *ClientAssociation) ackLocked() Segment {
 	return Segment{
 		SrcIP: a.flow.LocalIP, DstIP: a.flow.PeerIP,
+		SrcIP6: a.flow.LocalIP6, DstIP6: a.flow.PeerIP6,
 		SrcPort: a.flow.LocalPort, DstPort: a.flow.PeerPort,
 		Seq: a.sender.NextSeq(), Ack: a.bootstrap.NextSeq(),
 		Flags: FlagACK, Window: a.advertisedWindowLocked(),
@@ -418,6 +431,7 @@ func (a *ClientAssociation) EmitRetransmitDue(now time.Time) (bool, error) {
 		}
 		return true, emit(Segment{
 			SrcIP: flow.LocalIP, DstIP: flow.PeerIP,
+		SrcIP6: flow.LocalIP6, DstIP6: flow.PeerIP6,
 			SrcPort: flow.LocalPort, DstPort: flow.PeerPort,
 			Seq: pending.Seq, Ack: ack,
 			Flags: pending.Flags, Window: window,

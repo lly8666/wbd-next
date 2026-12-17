@@ -3,6 +3,8 @@ package faketcp
 import (
 	"bytes"
 	"errors"
+	"net"
+	"net/netip"
 	"io"
 	"sync"
 	"testing"
@@ -968,4 +970,45 @@ func TestServerSteadyWindowIgnoresBootstrapOccupancy(t *testing.T) {
 		t.Fatalf("steady profile window=%d scale=%d set=%v want=%d/%d",
 			window, scale, scaleSet, want, DefaultWindowScale)
 	}
+}
+
+func TestIPv6OuterOriginalAssociationAndTCPWire(t *testing.T) {
+    if err:=SetPublicIPv6AdvertisedMSS(1400);err!=nil{t.Fatal(err)}
+    clientIP:=netip.MustParseAddr("2001:db8:1::2").As16()
+    serverIP:=netip.MustParseAddr("2001:db8:2::3").As16()
+    var sent []Segment
+    client,err:=NewClientAssociation(ClientFlow{LocalIP6:clientIP,PeerIP6:serverIP,
+        LocalPort:43000,PeerPort:443},1000,time.Second,func(s Segment)error{sent=append(sent,s);return nil})
+    if err!=nil{t.Fatal(err)}
+    if err=client.Start(time.Now());err!=nil{t.Fatal(err)}
+    if len(sent)!=1{t.Fatalf("SYN count %d",len(sent))}
+    wire:=MarshalSegment(sent[0],0,PacketPersonaWindows11)
+    if len(wire)!=72||wire[0]!=0x60||wire[6]!=6||wire[7]!=128{t.Fatalf("IPv6 SYN %x",wire)}
+    syn,err:=ParseOuterTCP(wire)
+    if err!=nil||syn.MSS!=1400||!syn.OriginalSYNPersonaKnown||
+        syn.OriginalSYNPersona!=PacketPersonaWindows11||syn.SrcIP6!=clientIP||syn.DstIP6!=serverIP{t.Fatalf("SYN %v %#v",err,syn)}
+    srv,err:=NewServerAssociation(syn,5000,time.Second,func(Segment)error{return nil})
+    if err!=nil{t.Fatal(err)}
+    synack,err:=srv.SYNACKSegment()
+    if err!=nil{t.Fatal(err)}
+    synack,err=ParseOuterTCP(MarshalSegment(synack,0,PacketPersonaWindows11))
+    if err!=nil||synack.SrcIP6!=serverIP||synack.DstIP6!=clientIP{t.Fatalf("SYNACK %v %#v",err,synack)}
+    if err=client.HandleSegment(synack,time.Now());err!=nil{t.Fatal(err)}
+    if len(sent)!=2{t.Fatalf("ACK count %d",len(sent))}
+    ack,err:=ParseOuterTCP(MarshalSegment(sent[1],0,PacketPersonaWindows11))
+    if err!=nil{t.Fatal(err)}
+    if err=srv.HandleHandshakeACK(ack);err!=nil{t.Fatal(err)}
+    for _,addr:=range []net.Addr{client.BootstrapConn().RemoteAddr(),srv.BootstrapConn().LocalAddr()}{
+        tcp,ok:=addr.(*net.TCPAddr)
+        if !ok||!tcp.IP.Equal(net.IP(serverIP[:]))||tcp.IP.To4()!=nil{t.Fatalf("not native IPv6 TLS address: %v",addr)}
+    }
+    foreign:=ack;foreign.SrcIP6[7]^=1
+    if srv.Flow().Matches(foreign){t.Fatal("128-bit peer collision")}
+    payload:=Segment{SrcIP6:clientIP,DstIP6:serverIP,SrcPort:43000,DstPort:443,Seq:1001,Ack:5001,
+        Flags:FlagPSH|FlagACK,Window:65535,Payload:[]byte{1,2,3,4,5}}
+    raw:=MarshalSegment(payload,0,PacketPersonaLegacy)
+    got,err:=ParseOuterTCP(raw)
+    if err!=nil||!bytes.Equal(got.Payload,payload.Payload){t.Fatalf("DATA %v %#v",err,got)}
+    raw[len(raw)-1]^=1
+    if _,err=ParseOuterTCP(raw);err==nil{t.Fatal("bad IPv6 pseudoheader checksum accepted")}
 }

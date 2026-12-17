@@ -38,6 +38,9 @@ pub struct WbdV4MTUBudgetOutputV1 {
 }
 
 fn derive(i:WbdV4MTUBudgetInputV1)->Result<WbdV4MTUBudgetOutputV1,i32>{
+    derive_family(i,false)
+}
+fn derive_family(i:WbdV4MTUBudgetInputV1,ipv6:bool)->Result<WbdV4MTUBudgetOutputV1,i32>{
     let fec=match i.mode {
         0|2=>FecReservation::FixedOff,
         1|3=>FecReservation::V3Fec2Adaptive,
@@ -45,7 +48,7 @@ fn derive(i:WbdV4MTUBudgetInputV1)->Result<WbdV4MTUBudgetOutputV1,i32>{
     };
     let peer=if i.peer_advertised_mss==0 {None}
         else {Some(u16::try_from(i.peer_advertised_mss).map_err(|_|UNSUPPORTED)?)};
-    let b=FrameBudget::derive(FrameBudgetInput {
+    let input=FrameBudgetInput {
         connection_mtu:i.configured_outer_ip_mtu as usize,
         local_packet_mtu:i.physical_outer_ip_mtu as usize,
         ipv4_header_len:i.ipv4_header_bytes as usize,
@@ -54,8 +57,9 @@ fn derive(i:WbdV4MTUBudgetInputV1)->Result<WbdV4MTUBudgetOutputV1,i32>{
         record_wire_limit:if i.agreed_record_wire_cap==0 {MAX_WIRE_LEN}
             else {i.agreed_record_wire_cap as usize},
         fec,game:matches!(i.mode,2|3),
-    }).map_err(|_|UNSUPPORTED)?;
-    let syn_mss=b.effective_packet_mtu.checked_sub(40).ok_or(UNSUPPORTED)?;
+    };
+    let b=if ipv6{FrameBudget::derive_ipv6(input)}else{FrameBudget::derive(input)}.map_err(|_|UNSUPPORTED)?;
+    let syn_mss=b.effective_packet_mtu.checked_sub(if ipv6{60}else{40}).ok_or(UNSUPPORTED)?;
     Ok(WbdV4MTUBudgetOutputV1 {
         version:MTU_BUDGET_ABI_VERSION,
         struct_size:std::mem::size_of::<WbdV4MTUBudgetOutputV1>() as u32,
@@ -145,8 +149,11 @@ pub struct WbdV4MTUReceiveInputV1 {
     pub receiving_inner_ip_mtu:u32,
 }
 pub(crate) fn derive_receive(input:WbdV4MTUReceiveInputV1)->Result<WbdV4MTUBudgetOutputV1,i32>{
+    derive_receive_family(input,false)
+}
+fn derive_receive_family(input:WbdV4MTUReceiveInputV1,ipv6:bool)->Result<WbdV4MTUBudgetOutputV1,i32>{
     let cold=input.cold;
-    let first=derive(cold)?;
+    let first=derive_family(cold,ipv6)?;
     let recv=input.receiving_inner_ip_mtu;
     if recv==0 {return Ok(first)}
     if !(576..=1500).contains(&recv){return Err(UNSUPPORTED)}
@@ -156,7 +163,7 @@ pub(crate) fn derive_receive(input:WbdV4MTUReceiveInputV1)->Result<WbdV4MTUBudge
         .min(first.record_wire_cap);
     let mut limited=cold;
     limited.agreed_record_wire_cap=cap;
-    let result=derive(limited)?;
+    let result=derive_family(limited,ipv6)?;
     if result.single_inner_ip_cap>recv{return Err(UNSUPPORTED)}
     Ok(result)
 }
@@ -214,5 +221,54 @@ mod receive_tests{
         assert_eq!(r.record_wire_cap,1231);
         assert_eq!(r.single_inner_ip_cap,1200);
         assert_eq!(r.effective_outer_ip_ceiling,1300);
+    }
+}
+
+// Same cold ABI layout; the entry point explicitly selects IPv6 and the
+// legacy-named header field must be exactly 40. Existing v4 symbol unchanged.
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_ipv6_mtu_budget_v1(
+    input:*const WbdV4MTUBudgetInputV1,input_size:u32,
+    output:*mut WbdV4MTUBudgetOutputV1,output_size:u32
+)->i32{
+    if input.is_null()||output.is_null(){return NULL_ARG}
+    if input_size!=std::mem::size_of::<WbdV4MTUBudgetInputV1>() as u32||
+        output_size!=std::mem::size_of::<WbdV4MTUBudgetOutputV1>() as u32{return BAD_SIZE}
+    let i=unsafe{input.read()};
+    if i.version!=MTU_BUDGET_ABI_VERSION||i.struct_size!=input_size{return BAD_VERSION}
+    match derive_family(i,true){
+        Ok(b)=>{unsafe{output.write(b)};OK},Err(e)=>e,
+    }
+}
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_ipv6_mtu_budget_receive_v1(
+    input:*const WbdV4MTUReceiveInputV1,input_size:u32,
+    output:*mut WbdV4MTUBudgetOutputV1,output_size:u32
+)->i32{
+    if input.is_null()||output.is_null(){return NULL_ARG}
+    if input_size!=std::mem::size_of::<WbdV4MTUReceiveInputV1>() as u32||
+        output_size!=std::mem::size_of::<WbdV4MTUBudgetOutputV1>() as u32{return BAD_SIZE}
+    let i=unsafe{input.read()};
+    if i.cold.version!=MTU_BUDGET_ABI_VERSION||
+        i.cold.struct_size!=std::mem::size_of::<WbdV4MTUBudgetInputV1>() as u32{return BAD_VERSION}
+    match derive_receive_family(i,true){
+        Ok(b)=>{unsafe{output.write(b)};OK},Err(e)=>e,
+    }
+}
+#[cfg(test)]
+mod ipv6_tests{
+    use super::*;
+    #[test]
+    fn ipv6_outer_cold_syn_and_receive_use_family_budget(){
+        for (mode,inner) in [(0,1369),(1,1355),(2,1353),(3,1338)]{
+            let i=WbdV4MTUBudgetInputV1{version:1,struct_size:36,
+                configured_outer_ip_mtu:1460,physical_outer_ip_mtu:1500,
+                peer_advertised_mss:1400,agreed_record_wire_cap:0,
+                ipv4_header_bytes:40,tcp_data_header_bytes:20,mode};
+            let r=derive_family(i,true).unwrap();
+            assert_eq!((r.local_syn_advertised_mss,r.record_wire_cap,r.single_inner_ip_cap),(1400,1400,inner));
+            let r=derive_receive_family(WbdV4MTUReceiveInputV1{cold:i,receiving_inner_ip_mtu:1200},true).unwrap();
+            assert_eq!(r.single_inner_ip_cap,1200);
+        }
     }
 }
