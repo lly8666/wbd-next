@@ -117,6 +117,7 @@ type config struct{
     qos realityfront.ClientQoS // client-selected, frozen in each protected V3 admission
     qosEgressFq bool // explicit server opt-in on a dedicated raw underlay device
     fullCone bool // independent server-only policy for tunneled IPv4 UDP egress
+    fullConeExplicit bool // server requested a policy rather than inheriting the default
     startupPaddingMode uint8 // client V2 Normal/FEC/Game cold: 0 off, 1 TLS, 2 flows; server CLI not authority
     game4CopyStagger bool
     game4CopyWideStagger bool
@@ -191,7 +192,7 @@ func parse(role string,args []string)(config,error){
     if role!="client"&&role!="server"{return c,fmt.Errorf("unknown role")}
     flags:=flag.NewFlagSet("wbd-v4-"+role,flag.ContinueOnError)
     if role=="server"{
-        flags.BoolVar(&c.fullCone,"full-cone",false,"opt in to Full Cone NAT for tunneled IPv4 UDP on raw-interface with stable IPv4 egress")
+        flags.BoolVar(&c.fullCone,"full-cone",true,"Full Cone NAT for tunneled IPv4 UDP with stable IPv4 egress; use --full-cone=false to disable")
     }
     iface:=flags.String("raw-interface","","real Linux underlay device")
     ip:=flags.String("local-ip","","native IPv4/IPv6; server omission selects both usable families on raw-interface; explicit 0.0.0.0 or :: selects one address of that family; client omission selects physical source")
@@ -253,8 +254,10 @@ func parse(role string,args []string)(config,error){
         case "mode":modeGiven=true
         case "auto-ip":autoGiven=true
         case "client-priority","packet-scheduler":qosGiven=true
+        case "full-cone":c.fullConeExplicit=true
         }
     })
+    if c.fullConeExplicit&&flags.NArg()!=0{return c,fmt.Errorf("full-cone accepts --full-cone=true or --full-cone=false, not a positional value")}
     if role=="server"&&qosGiven{return c,fmt.Errorf("client-priority and packet-scheduler are client-only")}
     if *qosEgressFq&&(role!="server"||*iface==*tunName){return c,fmt.Errorf("qos-egress-fq requires a dedicated server raw-interface")}
     if c.fullCone&&(*iface==""||*iface==*tunName){return c,fmt.Errorf("full-cone requires an IPv4 egress raw-interface distinct from tun-name")}
@@ -1035,6 +1038,13 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         log.Printf("V4_PUBLIC_UNDERLAY_SELECTED role=client interface=%s local_ip=%s peer_ip=%s peer_port=%d hostname=%t",
             initial.iface,initial.src,initial.peer,cfg.peerPort,cfg.peerName!="")
     }
+    var fullConeEgress netip.Addr
+    if role=="server"&&cfg.fullCone{
+        addresses,e:=iface.Addrs()
+        if e!=nil{return fmt.Errorf("read IPv4 NAT egress: %w",e)}
+        fullConeEgress,e=configureServerFullCone(&cfg,addresses)
+        if e!=nil{return e}
+    }
     if cfg.qosEgressFq{
         if iface.Flags&net.FlagLoopback!=0{return fmt.Errorf("qos-egress-fq requires a dedicated non-loopback underlay")}
         cleanup,e:=installOwnedQoSEgressFq(cfg.rawInterface,func(args ...string)([]byte,error){return commandOutput("tc",args...)})
@@ -1071,8 +1081,8 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         if e!=nil{return e}
         defer func(){retErr=errors.Join(retErr,nat.Close())}()
         if cfg.fullCone{
-            full,e:=installOwnedServerFullCone(cfg,linuxFullConeNft)
-            if e!=nil{return e}
+            full,e:=installOwnedServerFullCone(cfg,fullConeEgress,linuxFullConeNft)
+            if e!=nil{return fmt.Errorf("Full Cone UDP is enabled: %w; install nftables and enable kernel nfnetlink_queue, or use --full-cone=false (server.json: full-cone=false)",e)}
             defer func(){retErr=errors.Join(retErr,full.Close())}()
         }
     }

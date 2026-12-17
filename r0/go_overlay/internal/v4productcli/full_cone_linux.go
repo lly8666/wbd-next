@@ -229,26 +229,48 @@ func (n *ownedServerFullCone) reap(now time.Time) error {
 	return nil
 }
 
-func installOwnedServerFullCone(c config, nft fullConeNft) (*ownedServerFullCone, error) {
+// Keep one IPv4 mapping address for the server lifetime. An explicit IPv4
+// listener retains its address; auto/IPv6 listeners follow the kernel's
+// address order for the selected NIC, not the remote's address family.
+func serverFullConeIPv4(addresses []net.Addr, listener netip.Addr) (netip.Addr, error) {
+	if listener.Is4() && !listener.IsUnspecified() {
+		return chooseUnderlayAddress(addresses, listener)
+	}
+	for _, raw := range addresses {
+		prefix, err := netip.ParsePrefix(raw.String())
+		if err == nil && prefix.Addr().Is4() && prefix.Addr().IsGlobalUnicast() {
+			return prefix.Addr(), nil
+		}
+	}
+	return netip.Addr{}, nil
+}
+
+// The default applies to IPv4 UDP. An IPv6-only egress has no IPv4 NAT to
+// enable, and must not disable an otherwise valid IPv6 listener. An explicit
+// request still reports the missing requirement rather than claiming success.
+func configureServerFullCone(c *config, addresses []net.Addr) (netip.Addr, error) {
+	if c.role != "server" || !c.fullCone {
+		return netip.Addr{}, nil
+	}
+	outside, err := serverFullConeIPv4(addresses, c.localIP)
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	if outside.IsValid() {
+		return outside, nil
+	}
+	if c.fullConeExplicit {
+		return netip.Addr{}, fmt.Errorf("Full Cone UDP needs an IPv4 address on %s; select an IPv4-capable raw-interface or use --full-cone=false", c.rawInterface)
+	}
+	c.fullCone = false
+	log.Printf("V4_PUBLIC_SERVER_FULL_CONE_NOT_APPLICABLE underlay=%s reason=no_usable_ipv4_egress enabled=0", c.rawInterface)
+	return netip.Addr{}, nil
+}
+
+func installOwnedServerFullCone(c config, outside netip.Addr, nft fullConeNft) (*ownedServerFullCone, error) {
 	prefix, err := netip.ParsePrefix(c.tunCIDR)
-	if c.role != "server" || nft == nil || err != nil || !prefix.Addr().Is4() || c.rawInterface == "" || c.rawInterface == c.tunName {
+	if c.role != "server" || nft == nil || err != nil || !prefix.Addr().Is4() || !outside.Is4() || c.rawInterface == "" || c.rawInterface == c.tunName {
 		return nil, fmt.Errorf("invalid server Full Cone UDP scope")
-	}
-	link, err := net.InterfaceByName(c.rawInterface)
-	if err != nil {
-		return nil, err
-	}
-	addresses, err := link.Addrs()
-	if err != nil {
-		return nil, err
-	}
-	hint := netip.IPv4Unspecified()
-	if c.localIP.Is4() && !c.localIP.IsUnspecified() {
-		hint = c.localIP
-	}
-	outside, err := chooseUnderlayAddress(addresses, hint)
-	if err != nil || !outside.Is4() {
-		return nil, fmt.Errorf("Full Cone UDP requires an IPv4 address on %s", c.rawInterface)
 	}
 	var id [8]byte
 	if _, err = rand.Read(id[:]); err != nil {

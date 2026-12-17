@@ -67,17 +67,14 @@ jobs:
           if [[ "$STAGE" = full-cone || "$STAGE" = full-cone-deep ]]; then
             [[ "$ALL_MODES" = false ]]
             if [[ -n "$REUSE" ]]; then
-              # H3029 compiled the real x64 product; the default-arm app
-              # fixture alone needs a replay. Require the actual green build,
-              # that exact artifact, and no product changes at the harness ref.
-              [[ "$REUSE" = 50000886583 ]]
-              product=cdd5c9905e67afdd306d00bcc1bd9df86938f3b0
-              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/154126713467" |
-                jq -e --arg p "$product" '.conclusion=="success" and .head_sha==$p and .name=="native-outer / linux-build (x86_64)"' >/dev/null
-              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17091761108" |
-                jq -e --arg p "$product" '.workflow_run.head_sha==$p and .name=="outer-bundle-x86_64" and .expired==false and .digest=="sha256:08ba7b0cad660cfd1484402356fe9bab60cb6c664b585825205251996926c460"' >/dev/null
-              gh api "repos/$GITHUB_REPOSITORY/compare/$product...$GITHUB_SHA" |
-                jq -e --arg p "$product" '.merge_base_commit.sha==$p and .behind_by==0 and (.files|length)<300 and all(.files[]; .filename=="tools/m0_full_cone_lifecycle.py" or .filename==".github/workflows/qa-m0-native-outer.yml")' >/dev/null
+              # Default-enable assertions must not consume the older opt-in
+              # binaries. Only a completed x64 build of this exact SHA is reusable.
+              [[ "$REUSE" =~ ^[1-9][0-9]*$ ]]
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE/jobs?per_page=100" |
+                jq -e --arg p "$product" --arg stage "$STAGE" '
+                  [.jobs[] | select(.conclusion=="success" and .head_sha==$p) | .name] as $built |
+                  ($built | index("native-outer / linux-build (x86_64)"))!=null and
+                  ($stage!="full-cone-deep" or ($built | index("native-outer / linux-build (aarch64)"))!=null)' >/dev/null
             fi
           fi
           echo "product=$product" >> "$GITHUB_OUTPUT"
@@ -179,7 +176,7 @@ jobs:
             config=$(jq -cS 'del(.cases)+{dual:["x86_64/clean","aarch64/clean","x86_64/ge20","x86_64/single"],lifecycle:["v4-only","v6-only","ipv6-addresses","ipv6-firewall","ipv6-nat66","explicit-single","managed-default"],listener:"auto/selected-nic"}' <<< "$config")
           fi
           if [[ "$STAGE" = full-cone || "$STAGE" = full-cone-deep ]]; then
-            config=$(jq -cS 'del(.cases)+{family:4,transport:"UDP",fixture_nat:false,managed_modes:["default","full-cone"],deep:(.stage=="full-cone-deep")}' <<< "$config")
+            config=$(jq -cS 'del(.cases)+{family:4,transport:"UDP",fixture_nat:false,managed_modes:["json-false","serve-false-over-json-true","json-omitted-default-true"],deep:(.stage=="full-cone-deep"),arch:(if .stage=="full-cone-deep" then ["x86_64/deep","aarch64/shallow"] else ["x86_64/shallow"] end),ipv6_only_default_not_applicable:(.stage=="full-cone-deep")}' <<< "$config")
           fi
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
           echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=functional source_sha=$product harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
@@ -191,7 +188,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON((inputs.stage == 'windows' || startsWith(inputs.stage, 'full-cone')) && '["x86_64"]' || '["x86_64","aarch64"]') }}
+        arch: ${{ fromJSON((inputs.stage == 'windows' || inputs.stage == 'full-cone') && '["x86_64"]' || '["x86_64","aarch64"]') }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     env:
@@ -785,18 +782,23 @@ jobs:
     if: >-
       !cancelled() && (inputs.stage == 'full-cone' || inputs.stage == 'full-cone-deep') &&
       needs.freeze.result == 'success' && (needs.linux-build.result == 'success' || inputs.binary_run != '')
-    name: Original managed Linux IPv4 UDP NAT / ${{ inputs.stage }}
-    runs-on: ubuntu-24.04
+    name: Original managed Linux IPv4 UDP NAT / ${{ inputs.stage }} / ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.stage == 'full-cone-deep' && '["x86_64","aarch64"]' || '["x86_64"]') }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 12
     env:
       STAGE: ${{ inputs.stage }}
+      ARCH: ${{ matrix.arch }}
       WBD_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: outer-bundle-x86_64
+          name: outer-bundle-${{ matrix.arch }}
           path: current
           run-id: ${{ inputs.binary_run || github.run_id }}
           github-token: ${{ github.token }}
@@ -805,6 +807,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = "$ARCH"
           mkdir linux-plan029-public-bundle
           tar -xf current/bundle.tar -C linux-plan029-public-bundle
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
@@ -812,17 +815,29 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables ethtool openssl tcpdump conntrack nftables
           args=()
-          if [[ "$STAGE" = full-cone-deep ]]; then args+=(--deep); fi
+          if [[ "$STAGE" = full-cone-deep && "$ARCH" = x86_64 ]]; then args+=(--deep); fi
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
             RUNNER_ENVIRONMENT="${{ runner.environment }}" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT=full-cone-result \
             python3 -u tools/m0_full_cone_lifecycle.py "${args[@]}"
+      - name: IPv6-only listener and real application, IPv4 UDP NAT not applicable
+        if: inputs.stage == 'full-cone-deep' && matrix.arch == 'x86_64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
+            RUNNER_ENVIRONMENT="${{ runner.environment }}" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT=full-cone-v6-only \
+            python3 -u tools/m0_dual_outer_lifecycle.py v6-only
+          grep -F 'V4_PUBLIC_SERVER_FULL_CONE_NOT_APPLICABLE' full-cone-v6-only/server.log
+          if grep -Fq 'V4_PUBLIC_SERVER_FULL_CONE_APPLIED' full-cone-v6-only/server.log; then exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: owned-ipv4-udp-nat-${{ inputs.stage }}
+          name: owned-ipv4-udp-nat-${{ inputs.stage }}${{ matrix.arch == 'aarch64' && '-aarch64' || '' }}
           path: |
             linux-plan029-public-bundle/manifest.json
             full-cone-result/**/*.json
             full-cone-result/**/*.log
+            full-cone-v6-only/**/*.json
+            full-cone-v6-only/**/*.log
           if-no-files-found: warn
           retention-days: 14

@@ -41,7 +41,7 @@ jobs:
       - name: Native original Go Rust build and tests
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc nasm python3 iproute2 iputils-ping iptables openssl
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc nasm python3 iproute2 iputils-ping iptables nftables openssl
           bash tools/m0_plan029_linux_dual_native_build.sh >plan030-build.log 2>&1 || { tail -n 150 plan030-build.log; exit 1; }
           python3 tools/plan030_package.py
           tar -czf plan030-native-bundle.tar.gz linux-plan029-public-bundle
@@ -92,7 +92,7 @@ jobs:
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           (cd wbd-next && sha256sum -c SHA256SUMS)
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iputils-ping iptables openssl python3
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iputils-ping iptables nftables openssl python3
       - name: Run one independent real function scenario
         run: |
           set -o pipefail

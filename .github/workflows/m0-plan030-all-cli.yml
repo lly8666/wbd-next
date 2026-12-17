@@ -37,7 +37,7 @@ jobs:
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           (cd wbd-next && sha256sum -c SHA256SUMS)
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iputils-ping iptables openssl python3
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iputils-ping iptables nftables openssl python3
       - name: Every ordinary management entry point on native installed service
         run: |
           set -o pipefail

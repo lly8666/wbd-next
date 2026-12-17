@@ -30,7 +30,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(uname -m)" = aarch64
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc nasm python3 iproute2 iputils-ping iptables openssl
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc nasm python3 iproute2 iputils-ping iptables nftables openssl
           bash tools/m0_plan029_linux_dual_native_build.sh >arm64-build.log 2>&1 || { tail -n 120 arm64-build.log; exit 1; }
           tail -n 12 arm64-build.log
       - name: Seven real original ARM64 client/server kernel TCP UDP modes and owned Stop

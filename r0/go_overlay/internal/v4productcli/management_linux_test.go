@@ -39,6 +39,7 @@ func TestPLAN030ConfigReusesServerParser(t *testing.T){
 func TestPLAN030FullConeServerConfig(t *testing.T){
  dir:=t.TempDir()
  path:=filepath.Join(dir,"server.json")
+ control:=filepath.Join(dir,"clients.sock")
  c:=defaultManagedConfig()
  c.Listen="[2001:db8::5]:443" // Outer listener family is independent from IPv4 egress.
  c.ServerName="wbd.example.test"
@@ -48,31 +49,54 @@ func TestPLAN030FullConeServerConfig(t *testing.T){
  c.TLSKey=filepath.Join(dir,"key.pem")
  c.Users=[]managedUser{{"one","password"}}
 
- for _,tc:=range []struct{name string;want bool}{{"old-default",false},{"opt-in",true},{"return-to-default",false}}{
-  want:=tc.want
-  c.FullCone=want
+ on,off:=true,false
+ cases:=[]struct{name string; stored *bool}{
+  {"old-default",nil},{"explicit-off",&off},{"explicit-on",&on},{"return-to-default",nil},
+ }
+ for _,tc:=range cases{t.Run(tc.name,func(t *testing.T){
+  c.FullCone=tc.stored
   if e:=saveManagedConfig(path,c);e!=nil{t.Fatal(e)}
   stored,data,e:=loadManagedConfig(path)
-  if e!=nil||stored.FullCone!=want||strings.Contains(string(data),"\"full-cone\"")!=want{
-   t.Fatalf("Full Cone NAT save/reload want %t: %v",want,e)
+  if e!=nil{t.Fatal(e)}
+  if original:=tc.stored;original==nil{
+   if stored.FullCone!=nil||strings.Contains(string(data),"\"full-cone\""){t.Fatal("inherited default was made explicit")}
+  }else if stored.FullCone==nil||*stored.FullCone!=*original||!strings.Contains(string(data),"\"full-cone\""){
+   t.Fatalf("explicit JSON option did not survive Save and reload: want %t",*original)
   }
-  t.Run(tc.name,func(t *testing.T){
-   args,clean,e:=managedArgs(stored);if e!=nil{t.Fatal(e)};defer clean()
+  for _,cli:=range []string{"","--full-cone","--full-cone=true","--full-cone=false"}{
+   input:=[]string{"--config",path,"--socket",control}
+   if cli!=""{input=append(input,cli)}
+   opts,e:=parseManagedServeOptions(input)
+   if e!=nil||opts.configPath!=path||opts.socket!=control||(opts.fullCone!=nil)!=(cli!=""){
+    t.Fatalf("invalid serve options for %q: %v",cli,e)
+   }
+   effective,source,e:=opts.loadConfig()
+   if e!=nil||string(source)!=string(data){t.Fatalf("could not load original disk config for %q: %v",cli,e)}
+   args,clean,e:=managedArgs(effective);if e!=nil{t.Fatal(e)}
    cfg,e:=parse("server",args)
-   if e!=nil||hasArg(args,"--full-cone")!=want||cfg.fullCone!=want||
+   clean()
+   want:=stored.FullCone==nil||*stored.FullCone
+   if cli!=""{want=cli!="--full-cone=false"}
+   explicit:=stored.FullCone!=nil||cli!=""
+   if e!=nil||cfg.fullCone!=want||cfg.fullConeExplicit!=explicit||
       cfg.serverAuto||cfg.localIP!=netip.MustParseAddr("2001:db8::5"){
-    t.Fatalf("Full Cone NAT parser want %t with explicit IPv6 listener: %v",want,e)
+    t.Fatalf("%q: Full Cone NAT (want %t explicit=%t) must be independent of outer IPv6 bind: %v",cli,want,explicit,e)
    }
-   if !want{return}
-   noCone,e:=parse("server",append(args,"--full-cone=false"))
-   if e!=nil||noCone.fullCone{t.Fatalf("server did not respect explicit false: %v",e)}
-   if _,e=parse("server",append(args,"--tun-name",c.RawInterface));e==nil||!strings.Contains(e.Error(),"distinct from tun-name"){
-    t.Fatalf("Full Cone NAT accepted the TUN as its egress: %v",e)
-   }
-   if _,e=parse("server",append(args,"--raw-interface="));e==nil||!strings.Contains(e.Error(),"full-cone requires"){
-    t.Fatalf("Full Cone NAT accepted an empty egress interface: %v",e)
-   }
-  })
+  }
+  disk,e:=os.ReadFile(path)
+  if e!=nil||string(disk)!=string(data){t.Fatalf("serve override rewrote saved settings: %v",e)}
+ })}
+ c.FullCone=nil
+ args,clean,e:=managedArgs(c);if e!=nil{t.Fatal(e)};defer clean()
+ if _,e=parse("server",append(args,"--tun-name",c.RawInterface));e==nil||!strings.Contains(e.Error(),"distinct from tun-name"){
+  t.Fatalf("Full Cone NAT accepted the TUN as its egress: %v",e)
+ }
+ if _,e=parse("server",append(args,"--raw-interface="));e==nil||!strings.Contains(e.Error(),"full-cone requires"){
+  t.Fatalf("Full Cone NAT accepted an empty egress interface: %v",e)
+ }
+ for _,invalid:=range [][]string{{"--full-cone=invalid"},{"--full-cone","false"}}{
+  if _,e:=parseManagedServeOptions(invalid);e==nil{t.Fatalf("invalid serve override accepted: %v",invalid)}
+  if _,e:=parse("server",append(args,invalid...));e==nil{t.Fatalf("invalid server option accepted: %v",invalid)}
  }
  // An explicitly false flag is still a server-only option.
  for _,arg:=range []string{"--full-cone","--full-cone=true","--full-cone=false"}{

@@ -3,6 +3,7 @@
 package v4productcli
 
 import (
+	"net"
 	"net/netip"
 	"strings"
 	"testing"
@@ -65,7 +66,7 @@ func TestFullConeActiveNftJSON(t *testing.T) {
 	}
 }
 
-func TestFullConeKeepsDefaultMasquerade(t *testing.T) {
+func TestFullConeExplicitOffKeepsLegacyMasquerade(t *testing.T) {
 	cfg := config{role: "server", tunCIDR: "10.66.0.1/24", tunName: "wbdv40", rawInterface: "wan0"}
 	off, e := linuxMasqueradeRule(cfg, "wbd-v4-test")
 	if e != nil || strings.Join(off, " ") != "-s 10.66.0.0/24 -o wan0 -m comment --comment wbd-v4-test -j MASQUERADE" {
@@ -75,5 +76,43 @@ func TestFullConeKeepsDefaultMasquerade(t *testing.T) {
 	on, e := linuxMasqueradeRule(cfg, "wbd-v4-test")
 	if e != nil || strings.Join(on, " ") != "-s 10.66.0.0/24 -o wan0 -m comment --comment wbd-v4-test ! -p udp -j MASQUERADE" {
 		t.Fatalf("Full Cone: %v %v", on, e)
+	}
+}
+
+func TestFullConeServerEgressAvailability(t *testing.T) {
+	addresses := func(values ...string) []net.Addr {
+		var out []net.Addr
+		for _, raw := range values {
+			ip, network, err := net.ParseCIDR(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			network.IP = ip
+			out = append(out, network)
+		}
+		return out
+	}
+	v6 := addresses("2001:db8::4/64", "fe80::2/64")
+	dual := addresses("2001:db8::4/64", "192.0.2.91/24", "192.0.2.10/24")
+	for _, tc := range []struct {
+		name              string
+		cfg               config
+		addresses         []net.Addr
+		want              netip.Addr
+		remainsOn, errors bool
+	}{
+		{"default v6 without v4", config{role: "server", fullCone: true}, v6, netip.Addr{}, false, false},
+		{"explicit request without v4", config{role: "server", fullCone: true, fullConeExplicit: true}, v6, netip.Addr{}, true, true},
+		{"explicit off remains off", config{role: "server", fullConeExplicit: true}, dual, netip.Addr{}, false, false},
+		{"auto primary v4", config{role: "server", fullCone: true}, dual, netip.MustParseAddr("192.0.2.91"), true, false},
+		{"v6 listener retains v4 NAT", config{role: "server", fullCone: true, localIP: netip.MustParseAddr("2001:db8::4")}, dual, netip.MustParseAddr("192.0.2.91"), true, false},
+		{"explicit v4 retained", config{role: "server", fullCone: true, localIP: netip.MustParseAddr("192.0.2.10")}, dual, netip.MustParseAddr("192.0.2.10"), true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, e := configureServerFullCone(&tc.cfg, tc.addresses)
+			if got != tc.want || tc.cfg.fullCone != tc.remainsOn || (e != nil) != tc.errors {
+				t.Fatalf("got %s/%t err=%v want %s/%t error=%t", got, tc.cfg.fullCone, e, tc.want, tc.remainsOn, tc.errors)
+			}
+		})
 	}
 }

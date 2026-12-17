@@ -16,8 +16,8 @@
     "planned_watch_interval": "2s，仅主动watch时读取已有统计"
   },
   "usage": {
-    "cli": "wbd-next help；install/config/status/clients/start/stop/restart/logs/uninstall/serve；双ISA普通CLI真实验收通过。",
-    "config": "listen/server-name/users，route-key-hex-file；可选 raw-interface、tun-name、tun-ipv4、lease-pool、decoy、public-address；仍由现有shared服务器parse校验。；高级可选 manual-client-leases（复用028固定账号/32）、peer-persona；experiment/m0-dual-rust-tcp 的 Linux 服务端另可配置 full-cone，默认关闭。",
+    "cli": "wbd-next help；install/config/status/clients/start/stop/restart/logs/uninstall/serve；双ISA普通CLI真实验收通过。 On the M0 experiment, config offers on/off/default/keep, and serve --full-cone=false overrides disk for that invocation.",
+    "config": "listen/server-name/users，route-key-hex-file；可选 raw-interface、tun-name、tun-ipv4、lease-pool、decoy、public-address；仍由现有shared服务器parse校验。；高级可选 manual-client-leases（复用028固定账号/32）、peer-persona；On experiment/m0-dual-rust-tcp, IPv4 UDP Full Cone is on when omitted; explicit \"full-cone\": false is retained. This is not the main-branch policy.",
     "gui": "服务端仅终端菜单，不新建Web或桌面GUI。"
   },
   "code_refs": [
@@ -29,7 +29,8 @@
     "docs/decisions/M0-PLAN030-SERVER-CLI-DELIVERY-20261102.md",
     "docs/decisions/M0-LEGACY-ROLLOUT-20261102.md",
     "docs/architecture/MTU_CONTRACT.md",
-    "docs/features/entries/linux-server-udp-full-cone-nat.json"
+    "docs/features/entries/linux-server-udp-full-cone-nat.json",
+    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md"
   ],
   "verification": [
     {

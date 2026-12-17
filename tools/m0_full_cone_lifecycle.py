@@ -12,6 +12,7 @@ import select
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 from m0_dual_outer_lifecycle import C, U, R, S, V4, PORT, TLS_NAME, SUBNET, CLIENT_TUN, SERVER_TUN
@@ -30,6 +31,13 @@ NEG_SITE_IP = PEERS[2][1].rsplit(".",1)[0]+".3"
 NEG_SITE_PORT, REOPEN_SITE_PORT = 46430, 46431
 USERS = ("bench-a", "bench-b")
 DEEP_IDLE_SECONDS = 130
+# JSON and the management CLI command are separate explicit inputs. None
+# means omit, not a false value or an equivalent positive CLI spelling.
+MANAGED_CASES = (
+    ("json-disabled", False, None, False),
+    ("serve-false-over-json-true", True, False, False),
+    ("default-enabled", None, None, True),
+)
 
 
 def hosted():
@@ -122,7 +130,7 @@ def owned_cleanup(before,after):
                 assert kind=="chain", (kind,obj)
 
 
-def start_service(owners,out,secret,active,label):
+def start_service(owners,out,secret,label,json_full_cone,cli_full_cone):
     config,control=secret/(label+".json"),secret/(label+".sock")
     # The existing managed auto listener has exact owned endpoint/Stop
     # readbacks. The fixture exposes only one eligible IPv4 WAN address.
@@ -130,15 +138,22 @@ def start_service(owners,out,secret,active,label):
           "tun-name":SERVER_TUN,"lease-pool":SUBNET,"route-key-hex-file":str(secret/"route-key.hex"),
           "tls-cert":str(secret/"cert.pem"),"tls-key":str(secret/"key.pem"),
           "users":[{"username":u,"password":(secret/u).read_text().strip()} for u in USERS]}
-    if active:
-        data["full-cone"]=True
+    if json_full_cone is not None:
+        data["full-cone"]=json_full_cone
     private_file(config,json.dumps(data))
+    written=config.read_bytes()
+    override=[] if cli_full_cone is None else [f"--full-cone={str(cli_full_cone).lower()}"]
     prefix=["env","-u","NOTIFY_SOCKET","TMPDIR="+str(secret),"LD_LIBRARY_PATH="+str(ROOT),
             ROOT/"wbd-v4-server","--manage"]
-    server=spawn(S,out/(label+"-server.log"),*prefix,"serve","--config",config,"--socket",control)
+    server=spawn(S,out/(label+"-server.log"),*prefix,"serve","--config",config,"--socket",control,*override)
     owners.callback(stop,server)
     until(server,lambda:control.is_socket() and event(log(server),START,PUBLIC))
-    return server,prefix,config,control
+    assert config.read_bytes()==written, "foreground CLI override must not rewrite the JSON"
+    return server,prefix,cfg_revision(written),control
+
+
+def cfg_revision(data):
+    return hashlib.sha256(data).hexdigest()
 
 
 def start_subscriber(owners,out,secret,label,n,ix,server):
@@ -290,16 +305,18 @@ def core(clients,peers,negative,active,reject,row):
     return p1
 
 
-def session(out,secret,label,active,row,old_mapping=None,deep=False):
+def session(out,secret,label,json_full_cone,cli_full_cone,active,row,old_mapping=None,deep=False):
+    row["entry"]={"json_full_cone":json_full_cone,"serve_full_cone":cli_full_cone,
+                  "json_key_present":json_full_cone is not None,"expected_full_cone":active}
     before=state()
     assert not any("MASQUERADE" in l for l in before["nat"]) and not queues(before),before
     with ExitStack() as owners:
-        server,prefix,cfg,ctl=start_service(owners,out,secret,active,label)
+        server,prefix,revision,ctl=start_service(owners,out,secret,label,json_full_cone,cli_full_cone)
         p1,a=start_subscriber(owners,out,secret,label,C,0,server)
         p2,b=start_subscriber(owners,out,secret,label,U,1,server)
         assert a!=b and all(ip_address(x) in ip_network(SUBNET) for x in (a,b)),(a,b)
         managed=json.loads(ns(S,*prefix,"clients","--json","--socket",ctl))
-        assert managed["state"]=="ready" and managed["config_revision"]==hashlib.sha256(cfg.read_bytes()).hexdigest()
+        assert managed["state"]=="ready" and managed["config_revision"]==revision
         assert managed["listen_endpoints"]==[PUBLIC+":"+PORT],managed
         assert sorted(c["remote_ip"] for c in managed["clients"])==sorted([V4[C],V4[U]])
         row["managed"]={"active":active,"leases":[a,b],"revision":managed["config_revision"]}
@@ -372,7 +389,7 @@ def main(deep=False):
     product=os.environ["WBD_PRODUCT_SOURCE"]
     assert os.environ["GITHUB_SHA"]==run("git","rev-parse","HEAD").strip()
     manifest=json.loads((ROOT/"manifest.json").read_text())
-    assert manifest["source_sha"]==product and manifest["architecture"]==platform.machine()=="x86_64"
+    assert manifest["source_sha"]==product and manifest["architecture"]==platform.machine() in ("x86_64","aarch64")
     for name in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
         assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==manifest["sha256"][name]
     out=Path(os.environ.get("DUAL_TCP_OUT","full-cone-result")).resolve()
@@ -381,21 +398,19 @@ def main(deep=False):
             "architecture":manifest["architecture"],"sha256":manifest["sha256"],"public_iface":"wan0",
             "fixture_nat":False,"deep":deep,"arms":{}}
     try:
-        for active in (False,True):
-            label="full-cone" if active else "default"
+        for label,json_value,cli_value,active in MANAGED_CASES:
             row=result["arms"].setdefault(label,{})
             with topology(), ExitStack() as life:
-                import tempfile
                 private=Path(life.enter_context(tempfile.TemporaryDirectory()))
                 keys(private)
                 for u in USERS:
                     private_file(private/u,secrets.token_hex(24))
                 if active:
                     row["capability"]=readiness()
-                p=session(out,private,label,active,row,deep=active and deep)
+                p=session(out,private,label,json_value,cli_value,active,row,deep=active and deep)
                 if active and deep:
-                    again=result["arms"].setdefault("full-cone-restart",{})
-                    session(out,private,"full-cone-restart",True,again,old_mapping=p)
+                    again=result["arms"].setdefault("default-enabled-restart",{})
+                    session(out,private,"default-enabled-restart",json_value,cli_value,True,again,old_mapping=p)
         assert not names().intersection(SPACES)
         result["netns_removed"]=True
         result["status"]="PASS"

@@ -10,6 +10,7 @@ import (
  "encoding/hex"
  "encoding/json"
  "errors"
+ "flag"
  "fmt"
  "io"
  "net"
@@ -43,7 +44,7 @@ type managedServerConfig struct{
  TunIPv4 string `json:"tun-ipv4,omitempty"`
  OuterMTU int `json:"outer-mtu,omitempty"`
  QoSEgressFq bool `json:"qos-egress-fq,omitempty"`
- FullCone bool `json:"full-cone,omitempty"`
+ FullCone *bool `json:"full-cone,omitempty"` // nil inherits the server default
  LeasePool string `json:"lease-pool,omitempty"`
  ManualClientLeases map[string]string `json:"manual-client-leases,omitempty"`
  PeerPersona string `json:"peer-persona,omitempty"`
@@ -138,7 +139,7 @@ func managedArgs(c managedServerConfig)([]string,func(),error){
  if c.TunIPv4!=""{args=append(args,"--tun-ipv4",c.TunIPv4)}
  if c.OuterMTU!=0{args=append(args,"--outer-mtu",strconv.Itoa(c.OuterMTU))}
  if c.QoSEgressFq{args=append(args,"--qos-egress-fq")}
- if c.FullCone{args=append(args,"--full-cone")}
+ if c.FullCone!=nil{args=append(args,"--full-cone="+strconv.FormatBool(*c.FullCone))}
  if c.LeasePool!=""{args=append(args,"--lease-pool",c.LeasePool)}
  if len(c.ManualClientLeases)>0{
   b,e:=json.Marshal(c.ManualClientLeases);if e!=nil{clean();return nil,noop,e}
@@ -178,12 +179,32 @@ func saveManagedConfig(path string,c managedServerConfig)error{
  b,e:=json.MarshalIndent(c,"","  ");if e!=nil{return e}
  return writeManagedFile(path,append(b,'\n'),0600)
 }
-func serveManaged(path,socket string)error{
- c,b,e:=loadManagedConfig(path);if e!=nil{return e}
+type managedServeOptions struct{
+ configPath,socket string
+ fullCone *bool // temporary CLI override only
+}
+func parseManagedServeOptions(args []string)(managedServeOptions,error){
+ var o managedServeOptions
+ flags:=flag.NewFlagSet("wbd-next serve",flag.ContinueOnError)
+ flags.StringVar(&o.configPath,"config",managedConfigPath,"服务端 JSON 配置路径")
+ flags.StringVar(&o.socket,"socket",managedSocket,"本地管理 socket 路径")
+ fullCone:=flags.Bool("full-cone",true,"仅本次运行覆盖配置；用 --full-cone=false 关闭 IPv4 UDP Full Cone NAT")
+ if e:=flags.Parse(args);e!=nil{return o,e}
+ if flags.NArg()!=0{return o,fmt.Errorf("serve 不接受位置参数；关闭 Full Cone NAT 请用 --full-cone=false")}
+ flags.Visit(func(f *flag.Flag){if f.Name=="full-cone"{o.fullCone=fullCone}})
+ return o,nil
+}
+func(o managedServeOptions)loadConfig()(managedServerConfig,[]byte,error){
+ c,b,e:=loadManagedConfig(o.configPath)
+ if e==nil&&o.fullCone!=nil{c.FullCone=o.fullCone}
+ return c,b,e
+}
+func serveManaged(o managedServeOptions)error{
+ c,b,e:=o.loadConfig();if e!=nil{return e}
  if e=verifyManagedCertificate(c);e!=nil{return e}
  args,clean,e:=managedArgs(c);if e!=nil{return e};defer clean()
- hash:=sha256.Sum256(b)
- return runManagedProduct("server",args,&serverManagement{path:socket,revision:hex.EncodeToString(hash[:])})
+ hash:=sha256.Sum256(b) // Revision of on-disk configuration, not transient CLI overrides.
+ return runManagedProduct("server",args,&serverManagement{path:o.socket,revision:hex.EncodeToString(hash[:])})
 }
 func managedRSTTool(ip netip.Addr)string{
  if nativeOuterIPv6(ip){return "ip6tables"}
@@ -233,7 +254,7 @@ const managedHelp=`WBD Next 服务端管理
   wbd-next start | stop | restart | logs
   wbd-next enable | disable   开启/关闭开机启动，不改变当前服务
   wbd-next uninstall [--yes]
-  wbd-next serve --config PATH  前台原生 Go TLS/Rust 服务
+  wbd-next serve --config PATH [--full-cone=false]  前台服务；参数仅覆盖本次运行
 `
 func terminalInput()bool{s,e:=os.Stdin.Stat();return e==nil&&s.Mode()&os.ModeCharDevice!=0}
 func prompt(r *bufio.Reader,label,def string)(string,error){
@@ -252,6 +273,19 @@ func editManagedConfig(r *bufio.Reader)error{
  if c.ServerName,e=prompt(r,"借站域名",c.ServerName);e!=nil{return e}
  if c.PublicAddress,e=prompt(r,"客户端连接地址（公网IP或域名）",c.PublicAddress);e!=nil{return e}
  if c.RawInterface,e=prompt(r,"网卡（留空自动）",c.RawInterface);e!=nil{return e}
+ coneState:="默认开启"
+ if c.FullCone!=nil{
+  coneState="明确关闭"
+  if *c.FullCone{coneState="明确开启"}
+ }
+ cone,e:=prompt(r,"Full Cone NAT（IPv4 UDP；当前"+coneState+"；on 开 / off 关 / default 默认 / keep 保持）","keep")
+ if e!=nil{return e}
+ switch cone{
+ case "on","off":v:=cone=="on";c.FullCone=&v
+ case "default":c.FullCone=nil
+ case "keep":
+ default:return fmt.Errorf("Full Cone NAT 请选择 on、off、default 或 keep")
+ }
  fmt.Print("现有账号: ");for _,u:=range c.Users{fmt.Printf("%s ",u.Username)};fmt.Println()
  action,e:=prompt(r,"账号操作 add/replace/delete/keep","keep");if e!=nil{return e}
  if action!="keep"||len(c.Users)==0{
@@ -399,7 +433,9 @@ func uninstallManaged(r *bufio.Reader,args []string)error{
 func manageCommand(r *bufio.Reader,args []string)error{
  switch args[0]{
  case "help","--help","-h":fmt.Print(managedHelp);return nil
- case "serve":return serveManaged(argValue(args,"--config",managedConfigPath),argValue(args,"--socket",managedSocket))
+ case "serve":
+  opts,e:=parseManagedServeOptions(args[1:]);if errors.Is(e,flag.ErrHelp){return nil};if e!=nil{return e}
+  return serveManaged(opts)
  case "install":return installManaged(r,args[1:])
  case "config":
   if len(args)>1&&args[1]=="check"{c,_,e:=loadManagedConfig(argValue(args,"--config",managedConfigPath));if e!=nil{return e};if e=checkManagedConfig(c);e!=nil{return e};fmt.Println("配置有效");return nil}
