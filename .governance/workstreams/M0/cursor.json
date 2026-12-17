@@ -4,24 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3037,
-  "checkpoint_sha": "b5c195bda6ff9176f2cdaf1eee4238b16258527b",
+  "sequence": 3038,
+  "checkpoint_sha": "5d2c6511e02b79cacc0dc8c09e625fbb4500a8db",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Android root edition port, native device business pending",
+  "current_task": "Android root edition port: auth and owned Stop confirmed; ordinary App business unresolved",
   "why_now": "User requested the previously working root-app only, using an existing authorized Root Manager on the latest M0.",
   "done_when": "Verify exact Android root app/config, current M0 auth and TCP/UDP real routes, owned Stop, and distinguish all unported or unmeasured historic features/physical devices.",
-  "next_action": "Use the verified 757 exact product/peer artifacts and latest fixture only, validate real Android carrier and M0 Normal IPv4 TCP/UDP/Stop before expanding the matrix.",
+  "next_action": "Replay exact H3038 artifacts in the same private stock Wi-Fi fixture with unbound ordinary Android app TCP/UDP, a physical private WLAN positive control, and exact UID route/Stop readbacks before extending modes.",
   "unverified": true,
-  "last_tested_source": "757fa519c8b10e00fe195107c3fc4d189e71052c",
+  "last_tested_source": "885c078a71269f4c0ec4044da215096f4fc3c02a",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-HOSTED-BUILD-UI.json"
+    "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-AUTH-STOP-APP-EPERM.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md",
     "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md",
-    "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-LOCAL-UI.json",
-    "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-LOCAL-NATIVE.json"
+    "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-LOCAL-UI.json"
   ],
   "open_requests": [],
-  "partial_summary": "Hosted Android x86_64 and ARM64 APK builds and actual stock AOSP UI/IPv6 profile PASS. TAP handoff incomplete, native business and device manager authorization remain open."
+  "partial_summary": "Exact Android builds checked. Actual stock Android Wi-Fi Normal IPv4 original TLS/lease, M4 owners and kernel route Stop observed. First ordinary UDP send when bound to lease returns EPERM; no TCP/UDP data delivered. Physical rooted APK and advanced routes not qualified."
 }
