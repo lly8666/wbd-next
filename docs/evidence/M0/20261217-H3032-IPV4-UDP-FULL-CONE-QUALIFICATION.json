@@ -1,0 +1,264 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "functional",
+  "source_sha": "cdd5c9905e67afdd306d00bcc1bd9df86938f3b0",
+  "harness_sha": "d209084c6b4aa694a28da43fcfa054edb9699be7",
+  "run_id": "50002505472",
+  "result": "PASS",
+  "result_definition": "Scoped hosted x86_64 actual managed Linux IPv4 UDP Full Cone lifecycle with the first native product build; not physical/public or ARM64 qualification.",
+  "artifact_id": "17091238589",
+  "artifact_sha256": "9727c4f0b6f3dad5080cc1d0d0ca263c3b1dc1f51ba8ee2ae288b40be4d3373a",
+  "artifact_verified": true,
+  "binary_reuse_run_id": "50000886583",
+  "lifecycle_job": "154132024867",
+  "architecture": "x86_64",
+  "product_sha256": {
+    "wbd-v4-client": "b818c634819d42fb6e2e220a131591de4b0a50389bdef04911c80049400cf4c4",
+    "wbd-v4-server": "aafa3809a50b726d54384e5118d5901dc7483fbb51324e2e93ef2ff0e57299fb",
+    "libwbd_engine.so": "082a8adba037e32c291c4cea50168f4d03693196c1dea53476f91271ed68d6da"
+  },
+  "wan_interface": "wan0",
+  "fixture_nat": false,
+  "netns_removed": true,
+  "conditions": {
+    "default": {
+      "active": false,
+      "mapped_a": [
+        "10.248.92.2",
+        46300
+      ],
+      "mapped_b": [
+        "10.248.92.2",
+        46300
+      ],
+      "second_lease": [
+        "10.248.92.2",
+        11241
+      ],
+      "third_source_delivered": false,
+      "unmapped_packet_rejected": true,
+      "same_port_client_isolation": true,
+      "udp_datagrams_each_way": 4,
+      "udp_bytes_each_way": 2887,
+      "tcp_upload_bytes": 65573,
+      "tcp_download_bytes": 131101,
+      "tcp_both_hash_eof": true,
+      "mtu_budget": {
+        "client": {
+          "name": "wbdc0",
+          "ip": "10.66.0.164",
+          "prefix": 32,
+          "mtu": 1389
+        },
+        "server": {
+          "name": "wbds0",
+          "ip": "10.66.0.1",
+          "prefix": 24,
+          "mtu": 1369
+        },
+        "near_mtu_ipv4_udp_payload": 1341
+      },
+      "owned_stop": {
+        "clients": [
+          {
+            "exit": 0,
+            "rust_generations": {
+              "1": 1
+            },
+            "owned_tun_absent": true
+          },
+          {
+            "exit": 0,
+            "rust_generations": {
+              "1": 1
+            },
+            "owned_tun_absent": true
+          }
+        ],
+        "server": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1,
+            "2": 1
+          },
+          "owned_tun_absent": true
+        }
+      },
+      "owned_cleanup": {
+        "socket_removed": true,
+        "rules_restored": true,
+        "forwarding_restored": true
+      }
+    },
+    "full-cone": {
+      "active": true,
+      "mapped_a": [
+        "10.248.92.2",
+        39041
+      ],
+      "mapped_b": [
+        "10.248.92.2",
+        39041
+      ],
+      "second_lease": [
+        "10.248.92.2",
+        48900
+      ],
+      "third_source_delivered": true,
+      "unmapped_packet_rejected": true,
+      "same_port_client_isolation": true,
+      "udp_datagrams_each_way": 4,
+      "udp_bytes_each_way": 2887,
+      "tcp_upload_bytes": 65573,
+      "tcp_download_bytes": 131101,
+      "tcp_both_hash_eof": true,
+      "mtu_budget": {
+        "client": {
+          "name": "wbdc0",
+          "ip": "10.66.0.171",
+          "prefix": 32,
+          "mtu": 1389
+        },
+        "server": {
+          "name": "wbds0",
+          "ip": "10.66.0.1",
+          "prefix": 24,
+          "mtu": 1369
+        },
+        "near_mtu_ipv4_udp_payload": 1341
+      },
+      "owned_stop": {
+        "clients": [
+          {
+            "exit": 0,
+            "rust_generations": {
+              "1": 1
+            },
+            "owned_tun_absent": true
+          },
+          {
+            "exit": 0,
+            "rust_generations": {
+              "1": 1
+            },
+            "owned_tun_absent": true
+          }
+        ],
+        "server": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1,
+            "2": 1
+          },
+          "owned_tun_absent": true
+        }
+      },
+      "owned_cleanup": {
+        "socket_removed": true,
+        "rules_restored": true,
+        "forwarding_restored": true
+      },
+      "natural_idle_seconds": 130.000100479,
+      "expired_mapping_rejected": true,
+      "new_mapping_after_idle": [
+        "10.248.92.2",
+        47635
+      ]
+    },
+    "full-cone-restart": {
+      "active": true,
+      "mapped_a": [
+        "10.248.92.2",
+        43649
+      ],
+      "mapped_b": [
+        "10.248.92.2",
+        43649
+      ],
+      "second_lease": [
+        "10.248.92.2",
+        34904
+      ],
+      "third_source_delivered": true,
+      "unmapped_packet_rejected": true,
+      "same_port_client_isolation": true,
+      "udp_datagrams_each_way": 4,
+      "udp_bytes_each_way": 2887,
+      "tcp_upload_bytes": 65573,
+      "tcp_download_bytes": 131101,
+      "tcp_both_hash_eof": true,
+      "mtu_budget": {
+        "client": {
+          "name": "wbdc0",
+          "ip": "10.66.0.187",
+          "prefix": 32,
+          "mtu": 1389
+        },
+        "server": {
+          "name": "wbds0",
+          "ip": "10.66.0.1",
+          "prefix": 24,
+          "mtu": 1369
+        },
+        "near_mtu_ipv4_udp_payload": 1341
+      },
+      "owned_stop": {
+        "clients": [
+          {
+            "exit": 0,
+            "rust_generations": {
+              "1": 1
+            },
+            "owned_tun_absent": true
+          },
+          {
+            "exit": 0,
+            "rust_generations": {
+              "1": 1
+            },
+            "owned_tun_absent": true
+          }
+        ],
+        "server": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1,
+            "2": 1
+          },
+          "owned_tun_absent": true
+        }
+      },
+      "owned_cleanup": {
+        "socket_removed": true,
+        "rules_restored": true,
+        "forwarding_restored": true
+      },
+      "pre_remap_old_mapping_rejected": true
+    }
+  },
+  "independent_wsl_diagnostic": {
+    "scope": "actual NFQUEUE/nft code in a private namespace with a test control boundary, not product CLI/TUN acceptance",
+    "idle_seconds": 128,
+    "retained_original_udp_conntrack_remaining_seconds": 171,
+    "expired_mapping_rejected": true,
+    "remap_delivered": true,
+    "stop_clean": true
+  },
+  "not_run": [
+    "physical/public network",
+    "ARM64 native Full Cone lifecycle",
+    "IPv6-as-outer-mode with this candidate",
+    "non-UDP protocol expansion",
+    "performance pressure or RFC compliance suite"
+  ],
+  "native_l4_readback": {
+    "server_actual_afxdp_copy": true,
+    "actual_zerocopy": false,
+    "both_authenticated_generations_carrier_l4": true,
+    "client_actual_afxdp_ring": true
+  }
+}

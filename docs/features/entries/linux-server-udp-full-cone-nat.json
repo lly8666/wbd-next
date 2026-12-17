@@ -21,16 +21,28 @@
     "r0/go_overlay/internal/v4productcli/linux.go",
     "r0/go_overlay/internal/v4productcli/management_linux.go",
     "r0/go_overlay/internal/v4productcli/management_linux_test.go",
-    "r0/go_overlay/cmd/wbd-v4-server/main.go"
+    "r0/go_overlay/cmd/wbd-v4-server/main.go",
+    "r0/go_overlay/internal/v4productcli/full_cone_linux.go",
+    "r0/go_overlay/internal/v4productcli/full_cone_queue_linux.go",
+    "tools/m0_full_cone_lifecycle.py"
   ],
   "doc_refs": [
     "docs/features/entries/server-management-cli.json",
-    "docs/decisions/M0-PLAN030-SERVER-CLI-DELIVERY-20261102.md"
+    "docs/decisions/M0-PLAN030-SERVER-CLI-DELIVERY-20261102.md",
+    "docs/devlog/M0/20261217-M0-H3029-IPV4-UDP-FULL-CONE.md",
+    "docs/devlog/M0/20261217-M0-H3032-IPV4-UDP-FULL-CONE-ACCEPTANCE.md"
   ],
   "verification": [
     {
-      "platform": "Linux amd64/arm64",
-      "scope": "原 CLI 与管理 JSON 读取配置；已认证内层 IPv4 UDP 同映射和不同对端回包、无映射拒绝、宿主过滤不放宽、默认行为和 owned Stop。",
+      "platform": "Linux x86_64 hosted; actual L4 AF_XDP COPY",
+      "scope": "Real managed IPv4 Normal with two authenticated leases, default/off and enabled mapping, previously unseen third source, owned lifetime and same-topology restart, exact TCP/UDP and Stop",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "cdd5c9905e67afdd306d00bcc1bd9df86938f3b0",
+      "evidence": "docs/evidence/M0/20261217-H3032-IPV4-UDP-FULL-CONE-QUALIFICATION.json"
+    },
+    {
+      "platform": "Linux ARM64 / physical or public networks",
+      "scope": "No native Full Cone or physical acceptance attributed to the hosted x86_64 test.",
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null

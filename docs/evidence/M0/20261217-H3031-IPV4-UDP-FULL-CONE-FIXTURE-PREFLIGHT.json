@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "functional",
+  "source_sha": "cdd5c9905e67afdd306d00bcc1bd9df86938f3b0",
+  "harness_sha": "5e1601e2a85cf2e9b8e60ae7bd6fe90acc3b2d27",
+  "run_id": "50002151283",
+  "result": "FAIL",
+  "result_definition": "Default arm completed all data and owned Stop assertions. The handwritten fixture-only nft --check input failed parsing before starting the enabled product. No conclusion from this hosted attempt about enabled Full Cone.",
+  "artifact_id": "17091716942",
+  "artifact_sha256": "057c39e908763cc9233b8fc825e28b100b3a8d0034e4d450f59b498a6d30f622",
+  "artifact_verified": true,
+  "binary_reuse_run_id": "50000886583",
+  "lifecycle_job": "154130871079",
+  "default_arm": {"same_port_multi_client_isolation":true,"no_mapping_and_uncontacted_c_denied":true,"tcp_udp_exact":true,"owned_tun_rules_and_forwarding_restored":true},
+  "enabled_arm": "NOT_RUN: fixture readiness nft closing braces on a single line failed syntax check; not an installed kernel capability failure",
+  "fixture_repair_harness": "d209084c6b4aa694a28da43fcfa054edb9699be7",
+  "isolated_readiness_script_check": "PASS: exact new fixture nft --check text in a private namespace, no table installation"
+}

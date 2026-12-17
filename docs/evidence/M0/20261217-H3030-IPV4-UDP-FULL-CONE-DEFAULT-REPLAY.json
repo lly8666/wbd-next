@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "functional",
+  "source_sha": "cdd5c9905e67afdd306d00bcc1bd9df86938f3b0",
+  "harness_sha": "e5950b573be3d09ab07410d9a649afc4e9d99f10",
+  "run_id": "50001892260",
+  "result": "FAIL",
+  "result_definition": "The corrected default-mode arm proved actual UDP, TCP and the three owned processes Stop; the fixture incorrectly failed on empty iptables-nft compatibility table objects remaining after the exact NAT and filter rule lists were restored.",
+  "artifact_id": "17092196429",
+  "artifact_sha256": "1715402e4a267da8add86d2fc6caf399d721215a30e29cd59e94f15c491ce980",
+  "artifact_verified": true,
+  "binary_reuse_run_id": "50000886583",
+  "lifecycle_job": "154130024823",
+  "default_udp": {
+    "two_authenticated_leases": true,
+    "fixture_side_snat": false,
+    "wan_verified_unmapped_packet_not_delivered": true,
+    "wan_verified_uncontacted_peer_not_delivered": true,
+    "same_inner_port_cross_client_isolation": true,
+    "datagrams_each_direction": 4,
+    "bytes_each_direction": 2887,
+    "near_mtu_payload_bytes": 1341
+  },
+  "default_tcp": {"exact_upload_bytes": 65573, "exact_download_bytes": 131101, "sha256_and_eof": true},
+  "default_stop": {"clean_process_exits": 3, "owned_tun_removed": true, "nat_filter_and_forwarding_equal_to_before": true, "residual_queue_rules": 0},
+  "fixture_false_gate": {"new_empty_compatibility_tables": ["ip nat", "ip filter"], "replay_harness": "5e1601e2a85cf2e9b8e60ae7bd6fe90acc3b2d27"},
+  "enable_and_expiry": "NOT_RUN on this hosted attempt; the harness stopped after the default arm cleanup assertion"
+}

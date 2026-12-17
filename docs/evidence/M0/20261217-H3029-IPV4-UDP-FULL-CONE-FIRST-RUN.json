@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "functional",
+  "source_sha": "cdd5c9905e67afdd306d00bcc1bd9df86938f3b0",
+  "harness_sha": "cdd5c9905e67afdd306d00bcc1bd9df86938f3b0",
+  "run_id": "50000886583",
+  "result": "FAIL",
+  "result_definition": "First hosted lifecycle hit a fixture MTU error in the unmodified Default arm after core UDP. Enabled mode and final lifecycle gates were not run in this attempt.",
+  "artifact_id": "17090929011",
+  "artifact_sha256": "498aaf779cb116b6d8ea198cbbb759d80777405f5ed89b35a0411e80f68cdd1b",
+  "artifact_verified": true,
+  "built_product_artifact_id": "17091761108",
+  "built_product_artifact_sha256": "08ba7b0cad660cfd1484402356fe9bab60cb6c664b585825205251996926c460",
+  "x86_64_build_job": "154126713467",
+  "lifecycle_job": "154128643358",
+  "default_udp": {
+    "two_authenticated_leases": true,
+    "fixture_side_snat": false,
+    "unmapped_packet_seen_at_product_wan_not_delivered": true,
+    "uncontacted_source_seen_at_product_wan_not_delivered": true,
+    "same_inner_port_cross_client_isolation": true
+  },
+  "fixture_regression": {
+    "client_tun_mtu": 1389,
+    "server_tun_mtu": 1369,
+    "near_mtu_payload_sent": 1361,
+    "near_mtu_payload_replay": 1341,
+    "tcp": "NOT_RUN: the app times out in UDP before TCP SYN"
+  },
+  "enable_and_expiry": "NOT_RUN on original hosted attempt; separate isolated WSL prototype is not a product acceptance substitute"
+}
