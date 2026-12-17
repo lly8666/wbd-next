@@ -4,27 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3004,
-  "checkpoint_sha": "58207b57b6589c29ad5910c50546a6d4eb7fa8a5",
-  "progress": "verifying",
+  "sequence": 3005,
+  "checkpoint_sha": "d529e750f6bd4ca970a5883c4ab371354125b8cd",
+  "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Retest Windows AAAA Auto and actual dual-family WinForms profiles",
-  "why_now": "H3003 exact 49956554776 had seven Windows and sixteen Linux business successes; one Windows DNS timeout before TLS remains.",
+  "current_task": "IPv6 outer: same-product functional CI and WinForms profile verification complete",
+  "why_now": "User requested original IPv6 outer service on Linux/Windows while retaining IPv4 inner and automatic MTU. The exact H3003 product now has the 23+1 case set and H3004 GUI result.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Collect 49957943015 and 49957948247 from harness 58207b57b with the unchanged H3003 b3c3b3eee native binaries. Inspect Auto DNS, wire, app and Stop separately from saved-profile validation.",
-  "unverified": true,
+  "next_action": "Keep H3003 as the exact scoped functional baseline. Follow the separate M0 integration plan only with current authorization; do not repeat the completed matrix or assume physical qualification.",
+  "unverified": false,
   "last_tested_source": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3003-IPV6-FUNCTIONAL.json"
+    "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json",
+    "docs/evidence/M0/20261217-H3004-IPV6-AUTO.json",
+    "docs/evidence/M0/20261217-H3004-IPV6-WINFORMS.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3004-IPV6-AUTO-AND-GUI.md",
     "docs/devlog/M0/20261217-M0-H3003-IPV6-NATIVE-QUALIFICATION.md",
     "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
     "docs/devlog/M0/20261217-M0-H3001-IPV6-PROTECTED-HANDOFF.md",
-    "docs/devlog/M0/20261217-M0-H3000-IPV6-WINXDP-COLD-CARRIER.md",
-    "docs/devlog/M0/20261217-M0-H2999-IPV6-AUTOMATIC-MTU.md"
+    "docs/devlog/M0/20261217-M0-H3000-IPV6-WINXDP-COLD-CARRIER.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3004 retains 23 complete H3003 functional cases and one failure. Reuse product hashes; only the routed DNS fixture and actual WinForms profile harness changed. Not a main, physical or performance result."
+  "partial_summary": "H3005 scoped acceptance, not full M0 release. Source b3c3b3eee: 49956554776 failed one DNS case; 23 original passes + 49957943015 Windows Auto on identical binaries, 24/24 applications including IPv4 and Stop. 49957948247 WinForms save/reopen + native config. No physical, performance, GUI live Connect, deployment or merge qualification."
 }
