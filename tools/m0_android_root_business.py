@@ -439,6 +439,12 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 assert f"V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes={lanes}" in cls
                 assert re.search(r"V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=\S+ remaining_flows=0",sls)
                 fec_receipt={"android":child,"linux":server_note}
+                if outer_mtu is not None and fec!="off":
+                    for side,role,logs in (("android","client",cls),("linux","server",sls)):
+                        seen=re.search(rf"V4_PUBLIC_GAME_FEC_COUNTERS role={role} lanes={lanes} source_offered=(\d+) parity_offered=(\d+) parity_copied=(\d+) systematic_candidate=(\d+) recovered_candidate=(\d+)",logs)
+                        assert seen and 0<int(seen[3])<=int(seen[2]) and int(seen[1])>0
+                        fec_receipt[side+"_data"]={"source_offered":int(seen[1]),"parity_copied":int(seen[3]),
+                                                   "recovered_candidate":int(seen[5])}
             elif fec!="off" and outer_mtu is not None:
                 cm=re.search(r"V4_PUBLIC_FEC2_READBACK role=client mode=(fixed|auto) requested=(\d+) applied=(\d+) profile=([0-6]) pending=(true|false)",cls)
                 sm=re.search(r"V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=(fixed|auto) profile=([0-6]) requested=(\d+) applied=(\d+)",sls)
@@ -450,10 +456,14 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 want="fixed" if fec=="fixed1" else "auto"
                 assert cm[1]==sm[1]==want
                 for state in fec_receipt.values():
-                    assert 0<state["applied"]<=state["requested"]
+                    assert 0<=state["applied"]<=state["requested"] and state["requested"]>0
                     assert state["pending"]==(state["applied"]!=state["requested"])
                     if want=="fixed":
-                        assert state["profile"]==1 and not state["pending"]
+                        assert state["profile"]==1 and state["applied"]>0 and not state["pending"]
+                rx=re.search(r"V4_PUBLIC_FEC2_RX_PROOF role=client source_seen=(\d+) source_accepted=(\d+) parity_seen=(\d+) parity_accepted=(\d+) systematic_candidate=(\d+) recovered_candidate=(\d+) systematic_tun=(\d+) recovered_tun=(\d+) tun_failed=0",cls)
+                assert rx and 0<int(rx[2])<=int(rx[1]) and 0<int(rx[4])<=int(rx[3])
+                fec_receipt["android_rx"]={"source_accepted":int(rx[2]),"parity_accepted":int(rx[4]),
+                                           "systematic_tun":int(rx[7]),"recovered_tun":int(rx[8])}
             elif fec!="off":
                 want="fixed profile=6" if fec=="fixed6" else "auto profile="
                 fec_receipt=next(line for line in sls.splitlines()

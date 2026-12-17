@@ -74,18 +74,29 @@ def check_mode(item, profile, witness):
         for side, role in (("android","client"),("linux","server")):
             check(item["observed_fec"][side] == f"V4_PUBLIC_GAME_FEC_APPLIED role={role} lanes={lanes} {strength}",
                   "GAME_FEC_UNVERIFIED")
+        if fec != "off":
+            counts={}
+            for side in ("android","linux"):
+                value=item["observed_fec"][side+"_data"]
+                check(value["source_offered"]>0 and value["parity_copied"]>0,"GAME_FEC_DATA_UNVERIFIED")
+                counts[side]={k:value[k] for k in ("source_offered","parity_copied","recovered_candidate")}
+            witness["native_fec"]=counts
     elif fec != "off":
         target = "fixed" if fec == "fixed1" else "auto"
         for side in ("android","linux"):
             state = item["observed_fec"][side]
             check(state["mode"] == target and 0 <= state["profile"] <= 6 and
-                  0 < state["applied"] <= state["requested"] and
+                  0 <= state["applied"] <= state["requested"] and state["requested"] > 0 and
                   state["pending"] is (state["requested"] != state["applied"]),
                   "NORMAL_FEC_UNVERIFIED")
             if target == "fixed":
-                check(state["profile"] == 1 and not state["pending"], "FIXED_PROFILE_UNVERIFIED")
+                check(state["profile"] == 1 and state["applied"] > 0 and not state["pending"], "FIXED_PROFILE_UNVERIFIED")
         witness["native_fec"]={side:{k:item["observed_fec"][side][k]
                                   for k in ("profile","requested","applied","pending")} for side in ("android","linux")}
+        rx=item["observed_fec"]["android_rx"]
+        check(rx["source_accepted"]>0 and rx["parity_accepted"]>0,"NORMAL_FEC_DATA_UNVERIFIED")
+        witness["native_fec"]["android_rx"]={k:rx[k] for k in
+            ("source_accepted","parity_accepted","systematic_tun","recovered_tun")}
     business = check_exchange(item["tcp_udp"], item["android_lease"], "business")
     check(business["udp_bytes_each"] == 47 + 512 + 987 + item["inner_mtu"] - 28, "NEAR_MTU_UDP_UNVERIFIED")
     stop = item["stop"]
