@@ -59,44 +59,11 @@
     "docs/decisions/M0-PLAN029B-OPTIONAL-SPLIT-FAKEIP-IPV6-20261116.md",
     "docs/decisions/M0-PLAN029-H2200-PROTECTED-ADMISSION-PADDING-V2-20261118.md",
     "docs/decisions/M0-PLAN029-H2202-SINGLE-PROTECTED-CONTROL-20261118.md",
-    "docs/devlog/M0/20261217-M0-H3008-IPV6-PADDING-OWNER-AND-GUI.md"
+    "docs/devlog/M0/20261217-M0-H3008-IPV6-PADDING-OWNER-AND-GUI.md",
+    "docs/devlog/M0/20261217-M0-H3011-IPV6-FEATURE-CARD-BOUND.md",
+    "docs/devlog/M0/20261217-H3011-STARTUP-PADDING-FEATURE-CARD-ARCHIVE.json"
   ],
   "verification": [
-    {
-      "platform": "windows/amd64 client + linux/amd64 or arm64 server",
-      "scope": "新流识别/预算/MTU/原密文重传/全模式无等待及CPU开销",
-      "status": "PLANNED",
-      "source_sha": null,
-      "evidence": null
-    },
-    {
-      "platform": "portable Rust owner component",
-      "scope": "H1766 bounded 256-flow/12-record/2KiB/≤10% source policy with tests; not connected to real encrypted records",
-      "status": "IMPLEMENTED_NOT_TESTED",
-      "source_sha": null,
-      "evidence": null
-    },
-    {
-      "platform": "Rust same-original-M1 LINK AEAD/PN/SEQ component",
-      "scope": "H1767 optional authenticated 0..256B padding seal API and FrozenRecord contiguous PN/Seq test staged; real product cold integration and Windows signed effect not verified.",
-      "status": "IMPLEMENTED_NOT_TESTED",
-      "source_sha": null,
-      "evidence": null
-    },
-    {
-      "platform": "Windows native V3 Normal source",
-      "scope": "H1797 canonical off/tls/flows cold to original M1 padded seal, native PN/SEQ and Tunnel-only cap; physical off/on pending",
-      "status": "IMPLEMENTED_NOT_TESTED",
-      "source_sha": null,
-      "evidence": null
-    },
-    {
-      "platform": "Windows original WinForms assembly source H1798",
-      "scope": "One startup-padding off/tls/flows ComboBox + legacy profile/import migration; exact original pinned Go PARAMETER/GUI schema and code build will be checked by automatic workflow, real effective not yet run",
-      "status": "IMPLEMENTED_NOT_TESTED",
-      "source_sha": null,
-      "evidence": null
-    },
     {
       "platform": "Windows 2025 original Go/Rust + Linux WSL2 TUN",
       "scope": "H1797 default startup-padding off source 36b9 original Normal signed real TCP/UDP two-OS native and Stop on Action 43559122020; not a flows measurement",
@@ -105,25 +72,11 @@
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/43559122020"
     },
     {
-      "platform": "Original Windows Rust M1/Npcap signed native Normal + Linux TUN",
-      "scope": "H1799 narrowly scoped original Normal flows native NPF accepted 16 records/50B; Windows/WSL2 TCP/UDP duplex and both owned Stop. Not product-wide padding A/B or P1/P2.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "6a77d23d54847aacc8ef99bba1104cf1758ca02d",
-      "evidence": "docs/evidence/M0/PLAN029-H1799-FIRST-TRUE-NPF-COPIED-FLOWS-M1-20261114.json"
-    },
-    {
       "platform": "Original Windows Npcap + Linux WSL2 eth0 tcpdump",
       "scope": "H2021 original full Normal unrestricted 0..500B no-flow-quota physical pcap, original M1 copied padding, kernel TCP/UDP duplex and both owned Stop; HISTORICAL policy, not H2025 20..30 record/2..3s envelope",
       "status": "FUNCTIONAL_PASS",
       "source_sha": "076a227d9360b8a6025ff6901d02aca350035aff",
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/43893558571"
-    },
-    {
-      "platform": "Windows 2025 original M1 owner + Linux TUN",
-      "scope": "H2025 user revised first 20–30/2–3s randomized per-flow startup envelope; physical NPF/eth0 encrypted packet capture, MTU, business and owned Stop",
-      "status": "PLANNED",
-      "source_sha": null,
-      "evidence": null
     },
     {
       "platform": "Original Windows 2025 Go TLS/Rust M1/Npcap + WSL2 Linux eth0 tcpdump",
@@ -145,27 +98,6 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "81998f91d183c722be932543be6434c1fd31be57",
       "evidence": "docs/evidence/M0/PLAN029-H2169-GAME2-GAME4-STARTUP-PADDING-SIX-NATIVE-PASS-20261118.json"
-    },
-    {
-      "platform": "native Linux x86_64 and ARM64 original Go TLS client/server + Rust Game M4/raw AF_PACKET",
-      "scope": "H2186 exact native SOURCE e1742358: two original Linux Go TLS client+server on each native x86_64/aarch64 runner, per ISA 6 authenticated Game scenes: Game2/FEC off with padding off(0)/tls(>0)/flows(>0), Game2 fixed6+flows, Game4 fixed6+flows, Game4 FEC off+immediate+flows. Real original Rust per-lane AEAD/PN, successful kernel AF_PACKET padded records/bytes off zero and tls/flows nonzero and <=500B each, typed FEC source/parity nonzero, real two-way TCP/UDP application, original MTU/Stop/netns cleanup. 12 original Game network sessions total; other two per ISA Normal AES tests do not imply Normal padding.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "e174235872d32cca69bf921fb59904f9bcaee889",
-      "evidence": "docs/evidence/M0/PLAN029-H2186-LINUX-X86-ARM64-EIGHT-CROSSPLATFORM-NATIVE-PASS-20261118.json"
-    },
-    {
-      "platform": "Linux x86_64 and native ARM64 original client/server Normal/off",
-      "scope": "H2193 two native ISA each Normal tls/flows original protected Go TLS+Rust M4 with actual AF_PACKET copied padding positive, bidirectional kernel TCP/UDP, owned IPv6 interface and Stop: 4/4 PASS_SCOPED. Not Fixed/Auto or app TLS handshake.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "06bd63f5facfc006b4cdc05726ab4351aaa931d2",
-      "evidence": "docs/evidence/M0/PLAN029-H2193-LINUX-NORMAL-PADDING-X86-ARM64-FOUR-NATIVE-PASS-20261118.json"
-    },
-    {
-      "platform": "native Linux x86_64/aarch64 Fixed and Auto original Go TLS/Rust M4",
-      "scope": "H2195 original Go TLS/Rust native Linux x86/ARM Fixed tls + Auto flows FEC kind2 source pad, real M4 AF_PACKET copied/TCP/UDP/Stop 4/4 PASS_SCOPED, parity kind3 unchanged.",
-      "status": "FUNCTIONAL_PASS",
-      "source_sha": "8a404a4f79227fde41286056f0c62c4d406f210a",
-      "evidence": "docs/evidence/M0/PLAN029-H2195-LINUX-FEC-SOURCE-PADDING-X86-ARM64-FOUR-NATIVE-PASS-20261118.json"
     },
     {
       "platform": "native Linux x86_64/aarch64 original Go TLS/Rust client and server",
@@ -221,7 +153,8 @@
     "H2079旧SOURCE Normal split关闭维持padding当时未验；新Game route-mode=all真测不能替换旧Normal独立SOURCE。",
     "H2181 Linux Game padding source candidate pending two-ISA native Action, cannot claim Linux data-plane PASS before original authenticated Go TLS/Rust/AF_PACKET results. Linux Normal/Fixed/Auto tls/flows remains NOT_WIRED and reject nonoff.",
     "Historical H2181/H2182 native Rust cfg build failures preserved; H2186 new SOURCE actual Linux original Go TLS/Rust Game native x86/ARM 12/12 scoped Game scenes PASS. No full Windows Game WinForms network button proof or Linux Normal/FEC startup padding.",
-    "H2186 only startup envelope policy proved by same-Rust component tests and genuine raw copied byte receipts; encrypted ciphertext cannot itself disclose exact per-record random pad bytes. TLS selector used TLS-record-shaped application prefix on real kernel TCP, not full application TLS handshake; no DPI-evasion guarantee or CPU/p99/long loss claim."
+    "H2186 only startup envelope policy proved by same-Rust component tests and genuine raw copied byte receipts; encrypted ciphertext cannot itself disclose exact per-record random pad bytes. TLS selector used TLS-record-shaped application prefix on real kernel TCP, not full application TLS handshake; no DPI-evasion guarantee or CPU/p99/long loss claim.",
+    "早期 ABI、Linux/Windows 历史验证与使用限制完整保留：docs/devlog/M0/20261217-H3011-STARTUP-PADDING-FEATURE-CARD-ARCHIVE.json"
   ],
   "promotion": null
 }
