@@ -1,0 +1,4665 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-qos-matrix-base-c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+  "kind": "functional",
+  "source_sha": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+  "harness_sha": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+  "config": {
+    "admission_version": 3,
+    "binary_run": "",
+    "linux_cases": [
+      {
+        "family": 6,
+        "mode": "normal",
+        "priority": "normal",
+        "scheduler": "flow-fair"
+      },
+      {
+        "family": 6,
+        "mode": "fixed",
+        "priority": "low",
+        "scheduler": "small-strict"
+      },
+      {
+        "family": 6,
+        "mode": "auto",
+        "priority": "high",
+        "scheduler": "small-strict"
+      },
+      {
+        "family": 6,
+        "mode": "game2",
+        "priority": "low",
+        "scheduler": "flow-fair"
+      },
+      {
+        "family": 6,
+        "mode": "game2-fec",
+        "priority": "high",
+        "scheduler": "small-strict"
+      },
+      {
+        "family": 6,
+        "mode": "game4",
+        "priority": "low",
+        "scheduler": "flow-fair"
+      },
+      {
+        "family": 6,
+        "mode": "game4-fec",
+        "priority": "high",
+        "scheduler": "small-strict"
+      }
+    ],
+    "linux_contention": {
+      "l4_offered_mbps_each": 620,
+      "no_contest": true,
+      "raw_offered_mbps_each": 80
+    },
+    "linux_scheduler_ab": "normal/ipv6",
+    "seed": 0,
+    "stage": "qos-matrix",
+    "win_cases": [
+      {
+        "family": 6,
+        "gui": true,
+        "mixed_qos": true,
+        "mode": "normal",
+        "priority": "high",
+        "scheduler": "small-strict"
+      },
+      {
+        "direction": "up",
+        "family": 6,
+        "mode": "normal",
+        "priority": "high",
+        "qos_udp_bytes": 128,
+        "scheduler": "small-strict",
+        "stress": "clean"
+      },
+      {
+        "family": 6,
+        "mode": "fixed",
+        "priority": "low",
+        "scheduler": "flow-fair"
+      },
+      {
+        "family": 6,
+        "mode": "auto",
+        "priority": "normal",
+        "scheduler": "small-strict"
+      },
+      {
+        "family": 6,
+        "mode": "game2",
+        "priority": "high",
+        "scheduler": "flow-fair"
+      },
+      {
+        "family": 6,
+        "mode": "game2-fec",
+        "priority": "low",
+        "scheduler": "small-strict"
+      },
+      {
+        "family": 6,
+        "mode": "game4",
+        "priority": "normal",
+        "scheduler": "flow-fair"
+      },
+      {
+        "direction": "up",
+        "family": 6,
+        "gui": true,
+        "mode": "game4-fec",
+        "priority": "high",
+        "qos_udp_bytes": 128,
+        "scheduler": "small-strict",
+        "stress": "clean"
+      }
+    ]
+  },
+  "config_sha256": "e98839dfc1b85ca94e17bc13e03efe0c787c18e71859fed693c41608d4998f1f",
+  "seed": 0,
+  "scenario": "native-outer-qos-matrix-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49978898011,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T04:50:56Z",
+  "conclusion": null,
+  "result": "INCONCLUSIVE",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 154054962264,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154054991795,
+      "name": "native-outer / windows-build",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154054991815,
+      "name": "native-outer / linux-build (aarch64)",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154054991835,
+      "name": "native-outer / linux-build (x86_64)",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002120,
+      "name": "native-outer / linux-qos-business / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002141,
+      "name": "native-outer / Linux x86_64 / IPv6 / game2-fec",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002148,
+      "name": "native-outer / Linux aarch64 / IPv6 / fixed",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002149,
+      "name": "native-outer / Linux x86_64 / IPv6 / auto",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002151,
+      "name": "native-outer / Linux aarch64 / IPv6 / game4-fec",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002153,
+      "name": "native-outer / Linux aarch64 / IPv6 / auto",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002155,
+      "name": "native-outer / Linux aarch64 / IPv6 / game2-fec",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002156,
+      "name": "native-outer / Linux aarch64 / IPv6 / game2",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002181,
+      "name": "native-outer / Linux x86_64 / IPv6 / game4-fec",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002184,
+      "name": "native-outer / Linux x86_64 / IPv6 / game4",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002186,
+      "name": "native-outer / Linux aarch64 / IPv6 / normal",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002188,
+      "name": "native-outer / Linux x86_64 / IPv6 / normal",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002189,
+      "name": "native-outer / Linux x86_64 / IPv6 / game2",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002195,
+      "name": "native-outer / Linux aarch64 / IPv6 / game4",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057002282,
+      "name": "native-outer / Linux x86_64 / IPv6 / fixed",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057038949,
+      "name": "native-outer / linux-qos-business / Original Linux x86_64 QoS / raw",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057039002,
+      "name": "native-outer / linux-qos-business / Original Linux x86_64 QoS / scheduler",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "failure",
+      "failures": [
+        "Two original authenticated leases, exact payloads and kernel pressure"
+      ]
+    },
+    {
+      "id": 154057039032,
+      "name": "native-outer / linux-qos-business / Original Linux x86_64 QoS / l4",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057658832,
+      "name": "native-outer / Windows WSL2 / IPv6 / game4",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057658861,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": null,
+      "failures": []
+    },
+    {
+      "id": 154057658877,
+      "name": "native-outer / Windows WSL2 / IPv6 / game4-fec / clean / up",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057658882,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native WinXDP client and real routed WSL2 Linux server"
+      ]
+    },
+    {
+      "id": 154057658903,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal / clean / up",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057658910,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057658950,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2-fec",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057658974,
+      "name": "native-outer / Windows WSL2 / IPv6 / auto",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": null,
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17081972660,
+      "name": "linux-live-qos-l4",
+      "size_in_bytes": 97726,
+      "digest": "sha256:cfe3e97f6126835e375bec6bbf4913375999e2168a45343b2c253ffef4d55976",
+      "expires_at": "2026-12-31T04:57:59Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082985972,
+      "name": "linux-live-qos-raw",
+      "size_in_bytes": 88336,
+      "digest": "sha256:5ffe037d9add8f4a45e2ef9eacd0d009ae17ba30d14b3832d390f5236330904a",
+      "expires_at": "2026-12-31T04:58:10Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082700646,
+      "name": "linux-live-qos-scheduler",
+      "size_in_bytes": 24656,
+      "digest": "sha256:755606ead1a1fb3121508db3c1789a61cd518ed31e08f5408ffbdaf7438e8b25",
+      "expires_at": "2026-12-31T04:56:17Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081887450,
+      "name": "outer-buildlog-aarch64",
+      "size_in_bytes": 18325,
+      "digest": "sha256:6da3f531af714edd25a8efd8022b768c6f2ba9539439270c7130fde7214d1604",
+      "expires_at": "2027-03-17T04:50:58Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17080899657,
+      "name": "outer-buildlog-x86_64",
+      "size_in_bytes": 19742,
+      "digest": "sha256:fd1a97c7b3f08e5af3c77f9ba017f36653a9f1056c91b2be63122434bf4c35a4",
+      "expires_at": "2027-03-17T04:50:58Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17083005206,
+      "name": "outer-bundle-aarch64",
+      "size_in_bytes": 13721558,
+      "digest": "sha256:e8ab94ccab297eb9b9c16bfe8a166efa76d030bf87aa910974a4c7d1bc34f4f7",
+      "expires_at": "2027-03-17T04:50:58Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081962088,
+      "name": "outer-bundle-x86_64",
+      "size_in_bytes": 14788413,
+      "digest": "sha256:54ea8c8398b0615bbc20e5dc51c83a6415a6985c2dd087f7e7df40e438f0802c",
+      "expires_at": "2027-03-17T04:50:58Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082387111,
+      "name": "outer-linux-aarch64-v6-auto",
+      "size_in_bytes": 12497,
+      "digest": "sha256:cc5909c9b1924dd396bc2953d003f80b14e9d1399a05c0f654b5662684eb392a",
+      "expires_at": "2026-12-31T04:56:13Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082485838,
+      "name": "outer-linux-aarch64-v6-fixed",
+      "size_in_bytes": 12168,
+      "digest": "sha256:695ca5719838f37d0c9e8fe53871a503e53ec3969a7ef15b7f73e3a1713c28b6",
+      "expires_at": "2026-12-31T04:56:08Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081402978,
+      "name": "outer-linux-aarch64-v6-game2",
+      "size_in_bytes": 10679,
+      "digest": "sha256:f8964bfccfffea88f15ae287a25a9a62dd880b972113e03597dd85efafbcdc56",
+      "expires_at": "2026-12-31T04:56:17Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081822782,
+      "name": "outer-linux-aarch64-v6-game2-fec",
+      "size_in_bytes": 11211,
+      "digest": "sha256:100338f49b49f3d576a9b88849724a1d8d31ba064e2faa5d3136e16928e85140",
+      "expires_at": "2026-12-31T04:56:11Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082063639,
+      "name": "outer-linux-aarch64-v6-game4",
+      "size_in_bytes": 11241,
+      "digest": "sha256:deeab83a9432a36faf097daca0d1ce9258ab38a8e56deb47b5f513bef531a20e",
+      "expires_at": "2026-12-31T04:56:12Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081712447,
+      "name": "outer-linux-aarch64-v6-game4-fec",
+      "size_in_bytes": 11797,
+      "digest": "sha256:50cbda436f30a5a910702fd4ef275fffe642228862396be8ec4ab5ad5ac0f013",
+      "expires_at": "2026-12-31T04:56:11Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081737534,
+      "name": "outer-linux-aarch64-v6-normal",
+      "size_in_bytes": 11397,
+      "digest": "sha256:c53c811bdb51d1ca386e0af95461ed38a3357e05c65b02abc8abbf6e636641b3",
+      "expires_at": "2026-12-31T04:56:10Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081712451,
+      "name": "outer-linux-x86_64-v6-auto",
+      "size_in_bytes": 12510,
+      "digest": "sha256:ff1889969e9dfe52ed4cc4f816d1e727ccdce88922290ad8245bd297b3a3c5f6",
+      "expires_at": "2026-12-31T04:56:15Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17080874960,
+      "name": "outer-linux-x86_64-v6-fixed",
+      "size_in_bytes": 12150,
+      "digest": "sha256:9db33ab1b47ea6200b6f56b1b030aed97edb412908387e9a86ca8fcec9a09b9e",
+      "expires_at": "2026-12-31T04:56:35Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081772572,
+      "name": "outer-linux-x86_64-v6-game2",
+      "size_in_bytes": 10647,
+      "digest": "sha256:42a60ec61b38b5dec37ed2e18f3a9654a091441a644f114e762c2120e926e4a1",
+      "expires_at": "2026-12-31T04:56:35Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082565717,
+      "name": "outer-linux-x86_64-v6-game2-fec",
+      "size_in_bytes": 11224,
+      "digest": "sha256:c16b0db762936f888a389610f55dd9e9d71a07ee4059443c3cc6e0b94f3e47e4",
+      "expires_at": "2026-12-31T04:56:11Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081747834,
+      "name": "outer-linux-x86_64-v6-game4",
+      "size_in_bytes": 11205,
+      "digest": "sha256:068a6bdafe4a2a7b1beefe4a764c6cb0a40a70de70d24fc9679e972785534c21",
+      "expires_at": "2026-12-31T04:56:38Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082690486,
+      "name": "outer-linux-x86_64-v6-game4-fec",
+      "size_in_bytes": 11821,
+      "digest": "sha256:7298e14124161465f27893b84ef5a8a38b903e7cbd9597fa24902dbeb349e353",
+      "expires_at": "2026-12-31T04:56:12Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081214200,
+      "name": "outer-linux-x86_64-v6-normal",
+      "size_in_bytes": 11417,
+      "digest": "sha256:be4954e5094946200e0dd3a5d7e9d373cdbd244a879c9a4e82aeb63f17637043",
+      "expires_at": "2026-12-31T04:56:14Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082620935,
+      "name": "outer-windows-build",
+      "size_in_bytes": 12584910,
+      "digest": "sha256:9c57faae8f1e60ed56a5a654336eb206dea88a7a275d2a7748ce390d468d8979",
+      "expires_at": "2027-01-16T04:57:15Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082486203,
+      "name": "outer-windows-v6-fixed",
+      "size_in_bytes": 31721,
+      "digest": "sha256:2c485d4bac16ad195dd630f816048d99df133e243d60b0d0fcdb244f74299d87",
+      "expires_at": "2026-12-31T04:58:58Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082656163,
+      "name": "outer-windows-v6-game2-fec",
+      "size_in_bytes": 29603,
+      "digest": "sha256:c1d9812b78ef35543fb61964219e50bb6ad191501bf7e66df6f67c9ddaabec2e",
+      "expires_at": "2026-12-31T04:59:08Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081183974,
+      "name": "outer-windows-v6-game4",
+      "size_in_bytes": 29420,
+      "digest": "sha256:0fbefcd425de226d5e59e08149829235f4aca50ad73c935a83ca74551232440f",
+      "expires_at": "2026-12-31T04:59:05Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081698192,
+      "name": "outer-windows-v6-game4-fec-clean-up",
+      "size_in_bytes": 127037,
+      "digest": "sha256:5c34d446ba8c07ed4b04b31471820a7518f8be888ebc163fe96235d49534061d",
+      "expires_at": "2026-12-31T05:01:05Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17083150663,
+      "name": "outer-windows-v6-normal",
+      "size_in_bytes": 30612,
+      "digest": "sha256:9367fe7b2f850ae059ece08518742aec917246ad6ed8ab0639ac9b8c0bbb41e9",
+      "expires_at": "2026-12-31T04:59:43Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081962635,
+      "name": "outer-windows-v6-normal-clean-up",
+      "size_in_bytes": 131023,
+      "digest": "sha256:663989517dc39d053390ddf06bc314228da3f8e3caf1f19af6f0c15d6831e390",
+      "expires_at": "2026-12-31T05:00:24Z",
+      "digest_verified": true
+    }
+  ],
+  "transport_rows": {
+    "outer-linux-aarch64-v6-auto": {
+      "status": "PASS",
+      "architecture": "aarch64",
+      "mode": "auto",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "high",
+          "scheduler": "small-strict"
+        },
+        "rank": 2,
+        "scheduler": 1,
+        "owners": {
+          "client": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": true,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          },
+          "server": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": true,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          }
+        },
+        "protected_peer": {
+          "lease": "10.66.0.153/32",
+          "outer_ip": "fd42:b0d:81::2",
+          "outer_port": 44100
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "261",
+              "261",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "284",
+              "284",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 259,
+            "server_tcp_segments_observed": 282,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "00efb9beea25e71488a4651692311218fbc9675a563a4f5fcfc200f4b801628f",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 273,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 291,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2873,
+          "server": 2873
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-fixed": {
+      "status": "PASS",
+      "architecture": "aarch64",
+      "mode": "fixed",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "low",
+          "scheduler": "small-strict"
+        },
+        "rank": 1,
+        "scheduler": 1,
+        "owners": {
+          "client": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": true,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          },
+          "server": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": true,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          }
+        },
+        "protected_peer": {
+          "lease": "10.66.0.238/32",
+          "outer_ip": "fd42:b0d:81::2",
+          "outer_port": 44100
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "318",
+              "318",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "357",
+              "357",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1280,
+        "syn_and_synack_mss": 1220,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 317,
+            "server_tcp_segments_observed": 355,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "1369bb61b7c8f6e72ba98710fc4beb8e685a4f14e52f0bfcd7f8c65ae89bbd4c",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 330,
+          "max_ip_bytes": 1280
+        },
+        "server_wire": {
+          "captured": 364,
+          "max_ip_bytes": 1280
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2693,
+          "server": 2693
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-game2": {
+      "status": "PASS",
+      "architecture": "aarch64",
+      "mode": "game2",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "low",
+          "scheduler": "flow-fair"
+        },
+        "rank": 1,
+        "scheduler": 0,
+        "owners": {
+          "client": {
+            "original_carrier": "game2",
+            "backend": "l4",
+            "small": false,
+            "generation": "3",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          },
+          "server": {
+            "original_carrier": "game2",
+            "backend": "l4",
+            "small": false,
+            "generation": "3",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          }
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "269",
+              "269",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "302",
+              "302",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 135,
+            "server_tcp_segments_observed": 151,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "98066af9477521cd45df98f7b3b8624dc9eef79cd97333c836ca67feeea1867b",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44101": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 134,
+            "server_tcp_segments_observed": 149,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "0112ba2ee469d1ea2d77f761fd426736dc76a7accc846b74bbe8f857dd515341",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 293,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 316,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2871,
+          "server": 2871
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-game2-fec": {
+      "status": "PASS",
+      "architecture": "aarch64",
+      "mode": "game2-fec",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "high",
+          "scheduler": "small-strict"
+        },
+        "rank": 2,
+        "scheduler": 1,
+        "owners": {
+          "client": {
+            "original_carrier": "game2",
+            "backend": "l4",
+            "small": true,
+            "generation": "3",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          },
+          "server": {
+            "original_carrier": "game2",
+            "backend": "l4",
+            "small": true,
+            "generation": "3",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          }
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "603",
+              "603",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "680",
+              "680",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 301,
+            "server_tcp_segments_observed": 341,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "81ae8ab2ae25b873109bb0dbfd95b3e401cbb87176661ade94449dc84138560e",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44101": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 300,
+            "server_tcp_segments_observed": 337,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "6b2e9047fc28f799b967c096bc79717c856f45fdc5a32b9ae9c5f57e927b10c0",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 627,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 694,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2856,
+          "server": 2856
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-game4": {
+      "status": "PASS",
+      "architecture": "aarch64",
+      "mode": "game4",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "low",
+          "scheduler": "flow-fair"
+        },
+        "rank": 1,
+        "scheduler": 0,
+        "owners": {
+          "client": {
+            "original_carrier": "game4",
+            "backend": "l4",
+            "small": false,
+            "generation": "5",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          },
+          "server": {
+            "original_carrier": "game4",
+            "backend": "l4",
+            "small": false,
+            "generation": "5",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          }
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "405",
+              "405",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "596",
+              "596",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 135,
+            "server_tcp_segments_observed": 152,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "03cdbc73114b26dcc9150891ac1191671c188d101f1d906ed89ce0ded15e3f1a",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44101": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 134,
+            "server_tcp_segments_observed": 148,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "9441a3c4d617cec82702cfb586722b1a3db034f6c3c3c43854d1119f65c00a35",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44102": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 134,
+            "server_tcp_segments_observed": 148,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "dc104a7f53b536279c949979e59e26a6787e9d0ea362312137b6da825625cdde",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44103": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 3,
+            "server_tcp_segments_observed": 148,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "2955988958ca3d14d2fef4d49a490e27c037564c3dad9f7ee67d589816c6a687",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 453,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 624,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2871,
+          "server": 2871
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-game4-fec": {
+      "status": "PASS",
+      "architecture": "aarch64",
+      "mode": "game4-fec",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "high",
+          "scheduler": "small-strict"
+        },
+        "rank": 2,
+        "scheduler": 1,
+        "owners": {
+          "client": {
+            "original_carrier": "game4",
+            "backend": "l4",
+            "small": true,
+            "generation": "5",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          },
+          "server": {
+            "original_carrier": "game4",
+            "backend": "l4",
+            "small": true,
+            "generation": "5",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          }
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "602",
+              "602",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "1362",
+              "1362",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 301,
+            "server_tcp_segments_observed": 343,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "9154aba2826cced65d20fb675d261e96c3ec894be6e6fb259ebcad439a0fa349",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44101": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 300,
+            "server_tcp_segments_observed": 341,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "8b3c9cf2b90ea37e03ab7daef5f1e9f390f1df9ffc36461f4597b41f6a393540",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44102": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 3,
+            "server_tcp_segments_observed": 341,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "bb665c86d180e82c82037ad5fcf92bd83b1e394f1aa2fb004b78c320fe2b2bf5",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44103": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 3,
+            "server_tcp_segments_observed": 341,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "698e75aaeb75db7708aa78f3f4b2328db38cbef2ed5317851324857364d9829a",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 650,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 1390,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2856,
+          "server": 2856
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-normal": {
+      "status": "PASS",
+      "architecture": "aarch64",
+      "mode": "normal",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "normal",
+          "scheduler": "flow-fair"
+        },
+        "rank": 0,
+        "scheduler": 0,
+        "owners": {
+          "client": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": false,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          },
+          "server": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": false,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          }
+        },
+        "protected_peer": {
+          "lease": "10.66.0.214/32",
+          "outer_ip": "fd42:b0d:81::2",
+          "outer_port": 44100
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "137",
+              "137",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "146",
+              "146",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 136,
+            "server_tcp_segments_observed": 145,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "5ce197b1b4a9f0f064edf725ef94c504a36744922b56d6edec694fc10a8b9a72",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 149,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 153,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2887,
+          "server": 2887
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-auto": {
+      "status": "PASS",
+      "architecture": "x86_64",
+      "mode": "auto",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "high",
+          "scheduler": "small-strict"
+        },
+        "rank": 2,
+        "scheduler": 1,
+        "owners": {
+          "client": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": true,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          },
+          "server": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": true,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          }
+        },
+        "protected_peer": {
+          "lease": "10.66.0.159/32",
+          "outer_ip": "fd42:b0d:81::2",
+          "outer_port": 44100
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "268",
+              "268",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "305",
+              "305",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 266,
+            "server_tcp_segments_observed": 303,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "4d896519e167ef3d96203141df899e7bceb77c51f11d3f6d165e536d459adfed",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 280,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 312,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2873,
+          "server": 2873
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-fixed": {
+      "status": "PASS",
+      "architecture": "x86_64",
+      "mode": "fixed",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "low",
+          "scheduler": "small-strict"
+        },
+        "rank": 1,
+        "scheduler": 1,
+        "owners": {
+          "client": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": true,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          },
+          "server": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": true,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          }
+        },
+        "protected_peer": {
+          "lease": "10.66.0.244/32",
+          "outer_ip": "fd42:b0d:81::2",
+          "outer_port": 44100
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "335",
+              "335",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "366",
+              "366",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1280,
+        "syn_and_synack_mss": 1220,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 333,
+            "server_tcp_segments_observed": 364,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "bcdfc1944a7028116416fc78a9fa38649e19283a318bad88db64ebd8604686d5",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 347,
+          "max_ip_bytes": 1280
+        },
+        "server_wire": {
+          "captured": 373,
+          "max_ip_bytes": 1280
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2693,
+          "server": 2693
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-game2": {
+      "status": "PASS",
+      "architecture": "x86_64",
+      "mode": "game2",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "low",
+          "scheduler": "flow-fair"
+        },
+        "rank": 1,
+        "scheduler": 0,
+        "owners": {
+          "client": {
+            "original_carrier": "game2",
+            "backend": "l4",
+            "small": false,
+            "generation": "3",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          },
+          "server": {
+            "original_carrier": "game2",
+            "backend": "l4",
+            "small": false,
+            "generation": "3",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          }
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "269",
+              "269",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "304",
+              "304",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 134,
+            "server_tcp_segments_observed": 153,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "ee82ea7ff36a74f4f296eb3f427ac8cbc95309cf838ad96b91e6874969248bab",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44101": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 133,
+            "server_tcp_segments_observed": 149,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "edde0dd882d32ecac9bd10bad7fb18db252698246339da67d9acef6f408c9484",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 293,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 318,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2871,
+          "server": 2871
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-game2-fec": {
+      "status": "PASS",
+      "architecture": "x86_64",
+      "mode": "game2-fec",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "high",
+          "scheduler": "small-strict"
+        },
+        "rank": 2,
+        "scheduler": 1,
+        "owners": {
+          "client": {
+            "original_carrier": "game2",
+            "backend": "l4",
+            "small": true,
+            "generation": "3",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          },
+          "server": {
+            "original_carrier": "game2",
+            "backend": "l4",
+            "small": true,
+            "generation": "3",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          }
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "629",
+              "629",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "737",
+              "737",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 315,
+            "server_tcp_segments_observed": 369,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "e37ea90851d56defaac71a962798069a9e8fb21628a543ff5b4f9eb7e5c45c5e",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44101": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 314,
+            "server_tcp_segments_observed": 366,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "9b07da1e16411611596e96ea27162e2d21b2cf87a57998fcd00dd903abd4232c",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 653,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 751,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2856,
+          "server": 2856
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-game4": {
+      "status": "PASS",
+      "architecture": "x86_64",
+      "mode": "game4",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "low",
+          "scheduler": "flow-fair"
+        },
+        "rank": 1,
+        "scheduler": 0,
+        "owners": {
+          "client": {
+            "original_carrier": "game4",
+            "backend": "l4",
+            "small": false,
+            "generation": "5",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          },
+          "server": {
+            "original_carrier": "game4",
+            "backend": "l4",
+            "small": false,
+            "generation": "5",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          }
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "275",
+              "275",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "588",
+              "588",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 137,
+            "server_tcp_segments_observed": 151,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "31320e3d65c6dc37b03c8b8b65000c9e39dfb38a423393c2f3991425952d7e2e",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44101": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 136,
+            "server_tcp_segments_observed": 147,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "f3690d4fe8b3a5496dc51de90575068f4807a9f45b5d02d0214b9d47354339f9",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44102": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 3,
+            "server_tcp_segments_observed": 147,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "bd6333959facf6d8b51daf2d2c735a22fb346172d4686f5d172099d5905f9039",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44103": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 3,
+            "server_tcp_segments_observed": 147,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "381da79283436f4ab77a6ae18544109ff78da82e8a0d4f8a9e6277ee3387df4e",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 323,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 616,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2871,
+          "server": 2871
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-game4-fec": {
+      "status": "PASS",
+      "architecture": "x86_64",
+      "mode": "game4-fec",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "high",
+          "scheduler": "small-strict"
+        },
+        "rank": 2,
+        "scheduler": 1,
+        "owners": {
+          "client": {
+            "original_carrier": "game4",
+            "backend": "l4",
+            "small": true,
+            "generation": "5",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          },
+          "server": {
+            "original_carrier": "game4",
+            "backend": "l4",
+            "small": true,
+            "generation": "5",
+            "reordered_turns": 0,
+            "stop_counter_emitted": true
+          }
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "617",
+              "617",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "1410",
+              "1410",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 309,
+            "server_tcp_segments_observed": 355,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "adcf5f3c6a95b0c3216e335e04cf11a53863cf8a65e2a307b3e7e46351f033a1",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44101": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 307,
+            "server_tcp_segments_observed": 353,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "9770b870cbbe880896c7e07f8cc2810501cfd60aa4fa985ba64db9882b012e50",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44102": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 3,
+            "server_tcp_segments_observed": 353,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "0866f7e8a52025c6964874eab441b83289b0f09f2532fb49e98f553ca4815823",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          },
+          "44103": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 3,
+            "server_tcp_segments_observed": 353,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "298b9fa81c2c3d0ea43a8cfea31e0cd7345709228a31cbbe27294d064db37656",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 665,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 1438,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2856,
+          "server": 2856
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-normal": {
+      "status": "PASS",
+      "architecture": "x86_64",
+      "mode": "normal",
+      "family": 6,
+      "qos": {
+        "request": {
+          "priority": "normal",
+          "scheduler": "flow-fair"
+        },
+        "rank": 0,
+        "scheduler": 0,
+        "owners": {
+          "client": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": false,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          },
+          "server": {
+            "original_carrier": "normal",
+            "backend": "l4",
+            "small": false,
+            "generation": "1",
+            "reordered_turns": 0,
+            "stop_counter_emitted": false
+          }
+        },
+        "protected_peer": {
+          "lease": "10.66.0.142/32",
+          "outer_ip": "fd42:b0d:81::2",
+          "outer_port": 44100
+        }
+      },
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "137",
+              "137",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "152",
+              "152",
+              "0"
+            ]
+          ]
+        }
+      },
+      "wire": {
+        "version": 6,
+        "client": "fd42:b0d:81::2",
+        "server": "fd42:b0d:82::2",
+        "configured_outer": 1460,
+        "syn_and_synack_mss": 1400,
+        "lanes": {
+          "44100": {
+            "result": "REAL_TCP_STREAM_TLS_FIRST_FLIGHT_PASS",
+            "client_first_payload": "TLS_Handshake_ClientHello",
+            "server_first_payload": "TLS_Handshake_ServerHello",
+            "server_early_application_bytes": 0,
+            "client_hello_record_bytes": 671,
+            "server_hello_record_bytes": 127,
+            "client_tcp_segments_observed": 136,
+            "server_tcp_segments_observed": 151,
+            "session_id_length": 32,
+            "extensions_count": 15,
+            "extension_types": [
+              "0",
+              "23",
+              "65281",
+              "10",
+              "11",
+              "35",
+              "16",
+              "5",
+              "34",
+              "51",
+              "43",
+              "13",
+              "45",
+              "28",
+              "65037"
+            ],
+            "client_hello_sha256": "4646611d3328abe6c5da3d7e41300db75029e0e5de49693baa9b7d27037b24a0",
+            "tls_record_length_units": "TCP_reassembled",
+            "qualified_traffic": "real_kernel_ipv6_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+            "actual_tls_server_ipv6": "fd42:b0d:82::2"
+          }
+        },
+        "raw_capture_retained": false,
+        "client_wire": {
+          "captured": 149,
+          "max_ip_bytes": 1460
+        },
+        "server_wire": {
+          "captured": 159,
+          "max_ip_bytes": 1460
+        }
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2887,
+          "server": 2887
+        }
+      }
+    },
+    "outer-windows-v6-fixed": {
+      "mode_public": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_fixed",
+      "windows_client_qos": {
+        "client_priority": "low",
+        "packet_scheduler": "flow-fair",
+        "entry": "ORIGINAL_CLI_ARGV",
+        "windows_native_owners": 1,
+        "server_native_owners": 1,
+        "server_native_backends": [
+          "l4"
+        ]
+      },
+      "windows_ready": "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL",
+      "stop": "PASS_BOTH_OWNED",
+      "app_duplex": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp_duplex": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "verified_fixture_receipt": {
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "mode": "fixed",
+        "family": 6,
+        "client_ready": "WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier=normal scheduler=flow-fair stage=ready_before_seal",
+        "server_admitted": "WBD_CLIENT_QOS_APPLIED server=true priority=1 small=false carrier=normal backend=l4",
+        "gui": null,
+        "actual_ready": [
+          [
+            "0",
+            "0"
+          ]
+        ],
+        "stop": "PASS_BOTH_OWNED"
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2873,
+          "server": 2873
+        }
+      }
+    },
+    "outer-windows-v6-game2-fec": {
+      "mode_public": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game2-fec",
+      "windows_client_qos": {
+        "client_priority": "low",
+        "packet_scheduler": "small-strict",
+        "entry": "ORIGINAL_CLI_ARGV",
+        "windows_native_owners": 1,
+        "server_native_owners": 1,
+        "server_native_backends": [
+          "l4"
+        ]
+      },
+      "windows_ready": "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL",
+      "stop": "PASS_BOTH_OWNED",
+      "app_duplex": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp_duplex": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "verified_fixture_receipt": {
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "mode": "game2-fec",
+        "family": 6,
+        "client_ready": "WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier=game scheduler=small-strict stage=ready_before_seal",
+        "server_admitted": "WBD_CLIENT_QOS_APPLIED server=true priority=1 small=true carrier=game2 backend=l4",
+        "gui": null,
+        "actual_ready": [
+          [
+            "0",
+            "0"
+          ]
+        ],
+        "stop": "PASS_BOTH_OWNED"
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2856,
+          "server": 2856
+        }
+      }
+    },
+    "outer-windows-v6-game4": {
+      "mode_public": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game4",
+      "windows_client_qos": {
+        "client_priority": "normal",
+        "packet_scheduler": "flow-fair",
+        "entry": "ORIGINAL_CLI_ARGV",
+        "windows_native_owners": 1,
+        "server_native_owners": 1,
+        "server_native_backends": [
+          "l4"
+        ]
+      },
+      "windows_ready": "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL",
+      "stop": "PASS_BOTH_OWNED",
+      "app_duplex": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp_duplex": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "verified_fixture_receipt": {
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "mode": "game4",
+        "family": 6,
+        "client_ready": "WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier=game scheduler=flow-fair stage=ready_before_seal",
+        "server_admitted": "WBD_CLIENT_QOS_APPLIED server=true priority=0 small=false carrier=game4 backend=l4",
+        "gui": null,
+        "actual_ready": [
+          [
+            "0",
+            "0"
+          ]
+        ],
+        "stop": "PASS_BOTH_OWNED"
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2871,
+          "server": 2871
+        }
+      }
+    },
+    "outer-windows-v6-game4-fec-clean-up": {
+      "mode_public": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game4-fec",
+      "original_client_entry": "OUTER_WINFORMS_REAL_BUTTON_GO_RUST",
+      "windows_client_qos": {
+        "client_priority": "high",
+        "packet_scheduler": "small-strict",
+        "entry": "WINFORMS_PROFILE",
+        "windows_native_owners": 1,
+        "server_native_owners": 1,
+        "server_native_backends": [
+          "l4"
+        ],
+        "profile_reloaded_before_connect": true
+      },
+      "windows_ready": "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL",
+      "stop": "PASS_BOTH_OWNED",
+      "app_duplex": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp_duplex": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "outer_gui_live": {
+        "result": "PASS",
+        "original_buttons": true,
+        "owned_stop": true,
+        "outer_mtu": 1460,
+        "inner_mtu": 1338,
+        "configured_address": "fd42:b0d:82::2",
+        "aaaa_displayed": false,
+        "startup_padding_saved": "off",
+        "startup_padding_check_config": "off",
+        "startup_padding_active": "off",
+        "lanes": "4",
+        "mode": "fixed",
+        "native_owner_mode": "off",
+        "product_source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness_source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "gui_sha256": "50dddb0255a3a77e1f2ac9fb8a48473eec4ddb43d369225d8b8b21ee700d1cfa"
+      },
+      "verified_fixture_receipt": {
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "mode": "game4-fec",
+        "family": 6,
+        "client_ready": "WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier=game scheduler=small-strict stage=ready_before_seal",
+        "server_admitted": "WBD_CLIENT_QOS_APPLIED server=true priority=2 small=true carrier=game4 backend=l4",
+        "gui": {
+          "result": "PASS",
+          "original_buttons": true,
+          "owned_stop": true,
+          "outer_mtu": 1460,
+          "inner_mtu": 1338,
+          "configured_address": "fd42:b0d:82::2",
+          "aaaa_displayed": false,
+          "startup_padding_saved": "off",
+          "startup_padding_check_config": "off",
+          "startup_padding_active": "off",
+          "lanes": "4",
+          "mode": "fixed",
+          "native_owner_mode": "off",
+          "product_source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+          "harness_source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+          "gui_sha256": "50dddb0255a3a77e1f2ac9fb8a48473eec4ddb43d369225d8b8b21ee700d1cfa"
+        },
+        "actual_ready": [
+          [
+            "1726",
+            "11238"
+          ]
+        ],
+        "stop": "PASS_BOTH_OWNED"
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2856,
+          "server": 2856
+        }
+      },
+      "outer_stress": {
+        "status": "MEASURED",
+        "profile": "clean",
+        "mode": "game4-fec",
+        "direction": "up",
+        "seconds": 60,
+        "tcp": {
+          "exact_hash_and_eof": true,
+          "source_target_mbps": 80,
+          "accepted_bytes": 599851008,
+          "delivered_bytes": 599851008,
+          "sha256": "ec25b12e2ea261c958f8969ad819242eeba26cacb6a9635281a072a865e74f32",
+          "source_accepted_mbps_over_offer_window": 79.98013440000001,
+          "business_mbps": 79.98013440000001,
+          "post_window_bytes": 0,
+          "max_gap_s": 0.2084310560000091,
+          "first_rx_s": 0.002836815999998521,
+          "zero_receive_seconds": 0,
+          "drain_eof_elapsed_s": 59.99035907000001,
+          "send_timeouts": 0,
+          "receiver_clock": {
+            "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+            "resolution_s": 1e-09
+          }
+        },
+        "udp": {
+          "planned": 6000,
+          "sent": 6000,
+          "forward_delivered": 5284,
+          "replies": 5278,
+          "forward_missing": 716,
+          "return_missing": 6,
+          "roundtrip_delivery_fraction": 0.8796666666666667,
+          "rx_duplicates": {
+            "client": 0,
+            "origin": 0
+          },
+          "offer_qualified": true,
+          "rtt_ms": {
+            "50": 2.327,
+            "95": 7.769,
+            "99": 11.369
+          },
+          "latency_basis": "successful echoes; one high-resolution performance counter",
+          "client_clock": {
+            "implementation": "QueryPerformanceCounter()",
+            "resolution_s": 1e-07
+          }
+        },
+        "udp_datagram_bytes": 128,
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "run": "49978898011"
+      }
+    },
+    "outer-windows-v6-normal": {
+      "mode_public": "FAIL_TRUE_PUBLIC_EXECUTION",
+      "original_client_entry": "OUTER_WINFORMS_REAL_BUTTON_GO_RUST",
+      "windows_ready": "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL",
+      "stop": "NOT_RUN",
+      "app_duplex": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp_duplex": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "error": "['wsl.exe', '-d', 'Ubuntu', '-u']: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/mnt/d/a/wbd-next/wbd-next/tools/m0_outer_business.py\", line 119, in exchange\n    subprocess.run(client_cmd(sys.executable, \"-u\", str(app), \"client\",\n  File \"/usr/lib/python3.12/subprocess.py\", line 571, in run\n    raise CalledProcessError(retcode, process.args,\nsubprocess.CalledProcessError: Command '['ip', 'netns', 'exec', 'm0-qos-linux-peer', '/usr/bin/python3', '-u', '/mnt/d/a/wbd-next/wbd-next/tools/m0_outer_business.py', 'client', '10.66.0.3', '10.66.0.1', '[omitted fixture token]', '1341']' returned non-zero exit status 1.\n",
+      "verified_fixture_receipt": null,
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2887,
+          "server": 2887
+        }
+      }
+    },
+    "outer-windows-v6-normal-clean-up": {
+      "mode_public": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_normal",
+      "windows_client_qos": {
+        "client_priority": "high",
+        "packet_scheduler": "small-strict",
+        "entry": "ORIGINAL_CLI_ARGV",
+        "windows_native_owners": 1,
+        "server_native_owners": 1,
+        "server_native_backends": [
+          "l4"
+        ]
+      },
+      "windows_ready": "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL",
+      "stop": "PASS_BOTH_OWNED",
+      "app_duplex": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp_duplex": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "verified_fixture_receipt": {
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "mode": "normal",
+        "family": 6,
+        "client_ready": "WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier=normal scheduler=small-strict stage=ready_before_seal",
+        "server_admitted": "WBD_CLIENT_QOS_APPLIED server=true priority=2 small=true carrier=normal backend=l4",
+        "gui": null,
+        "actual_ready": [
+          [
+            "618",
+            "5168"
+          ]
+        ],
+        "stop": "PASS_BOTH_OWNED"
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2887,
+          "server": 2887
+        }
+      },
+      "outer_stress": {
+        "status": "MEASURED",
+        "profile": "clean",
+        "mode": "normal",
+        "direction": "up",
+        "seconds": 60,
+        "tcp": {
+          "exact_hash_and_eof": true,
+          "source_target_mbps": 80,
+          "accepted_bytes": 599851008,
+          "delivered_bytes": 599851008,
+          "sha256": "ec25b12e2ea261c958f8969ad819242eeba26cacb6a9635281a072a865e74f32",
+          "source_accepted_mbps_over_offer_window": 79.98013440000001,
+          "business_mbps": 79.98013440000001,
+          "post_window_bytes": 0,
+          "max_gap_s": 0.02095362600000783,
+          "first_rx_s": 0.0030601909999887766,
+          "zero_receive_seconds": 0,
+          "drain_eof_elapsed_s": 59.99550083700001,
+          "send_timeouts": 0,
+          "receiver_clock": {
+            "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+            "resolution_s": 1e-09
+          }
+        },
+        "udp": {
+          "planned": 6000,
+          "sent": 6000,
+          "forward_delivered": 6000,
+          "replies": 6000,
+          "forward_missing": 0,
+          "return_missing": 0,
+          "roundtrip_delivery_fraction": 1.0,
+          "rx_duplicates": {
+            "client": 0,
+            "origin": 0
+          },
+          "offer_qualified": true,
+          "rtt_ms": {
+            "50": 0.63,
+            "95": 2.261,
+            "99": 3.325
+          },
+          "latency_basis": "successful echoes; one high-resolution performance counter",
+          "client_clock": {
+            "implementation": "QueryPerformanceCounter()",
+            "resolution_s": 1e-07
+          }
+        },
+        "udp_datagram_bytes": 128,
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "run": "49978898011"
+      }
+    }
+  },
+  "paired_qos": {
+    "linux-live-qos-l4": {
+      "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "run": "49978898011",
+      "carrier": "l4",
+      "offered_tcp_mbps_each": 20,
+      "offered_udp_bulk_mbps_each": 620.0,
+      "offer_seconds": 24,
+      "same_runner_paired": true,
+      "status": "PRIORITY_DIRECTION_OBSERVED",
+      "no_contest": "CONTROL_FAILURE",
+      "arms": [
+        {
+          "ranks": [
+            "high",
+            "low"
+          ],
+          "status": "MEASURED",
+          "offer": {
+            "profile": "contention",
+            "seconds": 24,
+            "tcp_mbps_each": 20,
+            "udp_bulk_mbps_each": 620.0,
+            "ipv4_udp_probe_bytes_including_headers": 284,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          },
+          "equal_offer": true,
+          "receiver_capacity": true,
+          "real_kernel_contention": true,
+          "policy_on_real_competition": true,
+          "swap_receipt": {
+            "high_slot": 0,
+            "low_slot": 1,
+            "high_bulk_mbps": 617.0904,
+            "low_bulk_mbps": 601.8148,
+            "high_udp_rtt_p99_ms": 8.75,
+            "low_udp_rtt_p99_ms": 23.741
+          },
+          "l4": {
+            "ring": {
+              "published": 3147854,
+              "completed": 3147854,
+              "full": 718,
+              "kicks": 512659,
+              "pending": 0
+            },
+            "policy": {
+              "contended_ready_decisions": 457093,
+              "eligible_normal": 0,
+              "eligible_low": 457093,
+              "eligible_high": 457093,
+              "selected_normal": 0,
+              "selected_low": 318203,
+              "selected_high": 138890,
+              "granted_slots_normal": 0,
+              "granted_slots_low": 954609,
+              "granted_slots_high": 1666680,
+              "accepted_normal": 0,
+              "accepted_low": 1554900,
+              "accepted_high": 1592954,
+              "limited_normal": 0,
+              "limited_low": 318203,
+              "limited_high": 138890,
+              "max_wait_ns_normal": 0,
+              "max_wait_ns_low": 0,
+              "max_wait_ns_high": 0
+            },
+            "ring_open": "WBD_M0_L4_RING_OPEN slots=16 ifindex=2 actual_zerocopy=0",
+            "attached": [
+              "WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=16 ifindex=2 peer=10.248.83.2 routed=1",
+              "WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=16 ifindex=2 peer=10.248.81.2 routed=1"
+            ],
+            "grants_vs_application": {
+              "normal": {
+                "nonempty_grants": 0,
+                "granted_slots": 0,
+                "mean_slots_per_nonempty_grant": null,
+                "accepted_physical_descriptors_all_turns": 0,
+                "application_receipts": []
+              },
+              "low": {
+                "nonempty_grants": 318203,
+                "granted_slots": 954609,
+                "mean_slots_per_nonempty_grant": 3.0,
+                "accepted_physical_descriptors_all_turns": 1554900,
+                "application_receipts": [
+                  {
+                    "slot": 1,
+                    "sent_udp_bulk": 1550000,
+                    "received_udp_bulk": 1504985,
+                    "socket_drops": 0
+                  }
+                ]
+              },
+              "high": {
+                "nonempty_grants": 138890,
+                "granted_slots": 1666680,
+                "mean_slots_per_nonempty_grant": 12.0,
+                "accepted_physical_descriptors_all_turns": 1592954,
+                "application_receipts": [
+                  {
+                    "slot": 0,
+                    "sent_udp_bulk": 1550000,
+                    "received_udp_bulk": 1542742,
+                    "socket_drops": 0
+                  }
+                ]
+              }
+            }
+          },
+          "cpu_cost": {
+            "delivered_application_bytes": 3777334352,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 8.91152411874182,
+              "client_a": 2.2086935375637617,
+              "client_b": 2.2911286889014058
+            },
+            "combined_cpu_s_per_gib": 13.411346345206987
+          },
+          "clients": [
+            {
+              "slot": 0,
+              "rank": "high",
+              "lease": "10.66.0.155",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 60030976,
+                "delivered_bytes": 60030976,
+                "sha256": "7f976edcfd0f4f8136e288b9321438a9a76ab5d03bdb85f505252c2faa7fea65",
+                "source_accepted_mbps_over_offer_window": 20.01032533333333,
+                "business_mbps": 20.01032533333333,
+                "post_window_bytes": 0,
+                "max_gap_s": 0.027953218000007496,
+                "first_rx_s": 0.005817340999996645,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.007965490999993,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2400,
+                "forward_missing": 0,
+                "return_missing": 0,
+                "roundtrip_delivery_fraction": 1.0,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 0.764,
+                  "95": 3.163,
+                  "99": 8.75
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 1550000,
+                "received": 1542742,
+                "sent_mbps": 619.998,
+                "delivered_window_mbps": 617.0904,
+                "loss_pct": 0.46825806451612906,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            },
+            {
+              "slot": 1,
+              "rank": "low",
+              "lease": "10.66.0.212",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 60030976,
+                "delivered_bytes": 60030976,
+                "sha256": "7f976edcfd0f4f8136e288b9321438a9a76ab5d03bdb85f505252c2faa7fea65",
+                "source_accepted_mbps_over_offer_window": 20.01032533333333,
+                "business_mbps": 20.01032533333333,
+                "post_window_bytes": 0,
+                "max_gap_s": 0.027480436000004715,
+                "first_rx_s": 0.006354644000012399,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.006491245000007,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2397,
+                "forward_missing": 0,
+                "return_missing": 3,
+                "roundtrip_delivery_fraction": 0.99875,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 4.276,
+                  "95": 19.33,
+                  "99": 23.741
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 1550000,
+                "received": 1504985,
+                "sent_mbps": 619.999,
+                "delivered_window_mbps": 601.8148,
+                "loss_pct": 2.904193548387097,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            }
+          ],
+          "stop": {
+            "a": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "28045",
+                  "28045",
+                  "0"
+                ]
+              ]
+            },
+            "b": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "27931",
+                  "27931",
+                  "0"
+                ]
+              ]
+            },
+            "server": {
+              "exit": 0,
+              "owners": [
+                "1",
+                "2"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "3147854",
+                  "3147854",
+                  "0"
+                ]
+              ]
+            }
+          },
+          "unserved_offer_observed": true,
+          "unserved_bulk_fraction": {
+            "high": 0.0046825806451612495,
+            "low": 0.029041935483871018
+          }
+        },
+        {
+          "ranks": [
+            "normal",
+            "normal"
+          ],
+          "status": "MEASURED",
+          "offer": {
+            "profile": "contention",
+            "seconds": 24,
+            "tcp_mbps_each": 20,
+            "udp_bulk_mbps_each": 620.0,
+            "ipv4_udp_probe_bytes_including_headers": 284,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          },
+          "equal_offer": true,
+          "receiver_capacity": true,
+          "real_kernel_contention": true,
+          "policy_on_real_competition": null,
+          "l4": {
+            "ring": {
+              "published": 2502951,
+              "completed": 2502951,
+              "full": 74187,
+              "kicks": 300755,
+              "pending": 0
+            },
+            "policy": {
+              "contended_ready_decisions": 0,
+              "eligible_normal": 0,
+              "eligible_low": 0,
+              "eligible_high": 0,
+              "selected_normal": 0,
+              "selected_low": 0,
+              "selected_high": 0,
+              "granted_slots_normal": 0,
+              "granted_slots_low": 0,
+              "granted_slots_high": 0,
+              "accepted_normal": 2502951,
+              "accepted_low": 0,
+              "accepted_high": 0,
+              "limited_normal": 0,
+              "limited_low": 0,
+              "limited_high": 0,
+              "max_wait_ns_normal": 0,
+              "max_wait_ns_low": 0,
+              "max_wait_ns_high": 0
+            },
+            "ring_open": "WBD_M0_L4_RING_OPEN slots=16 ifindex=2 actual_zerocopy=0",
+            "attached": [
+              "WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=16 ifindex=2 peer=10.248.81.2 routed=1",
+              "WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=16 ifindex=2 peer=10.248.83.2 routed=1"
+            ],
+            "grants_vs_application": {
+              "normal": {
+                "nonempty_grants": 0,
+                "granted_slots": 0,
+                "mean_slots_per_nonempty_grant": null,
+                "accepted_physical_descriptors_all_turns": 2502951,
+                "application_receipts": [
+                  {
+                    "slot": 0,
+                    "sent_udp_bulk": 1550000,
+                    "received_udp_bulk": 1119597,
+                    "socket_drops": 0
+                  },
+                  {
+                    "slot": 1,
+                    "sent_udp_bulk": 1550000,
+                    "received_udp_bulk": 1238780,
+                    "socket_drops": 0
+                  }
+                ]
+              },
+              "low": {
+                "nonempty_grants": 0,
+                "granted_slots": 0,
+                "mean_slots_per_nonempty_grant": null,
+                "accepted_physical_descriptors_all_turns": 0,
+                "application_receipts": []
+              },
+              "high": {
+                "nonempty_grants": 0,
+                "granted_slots": 0,
+                "mean_slots_per_nonempty_grant": null,
+                "accepted_physical_descriptors_all_turns": 0,
+                "application_receipts": []
+              }
+            }
+          },
+          "cpu_cost": {
+            "delivered_application_bytes": 2950114352,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 10.64965015642214,
+              "client_a": 2.50044759311757,
+              "client_b": 2.682430678497306
+            },
+            "combined_cpu_s_per_gib": 15.832528428037016
+          },
+          "clients": [
+            {
+              "slot": 0,
+              "rank": "normal",
+              "lease": "10.66.0.172",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 60030976,
+                "delivered_bytes": 60030976,
+                "sha256": "7f976edcfd0f4f8136e288b9321438a9a76ab5d03bdb85f505252c2faa7fea65",
+                "source_accepted_mbps_over_offer_window": 20.01032533333333,
+                "business_mbps": 20.010279,
+                "post_window_bytes": 139,
+                "max_gap_s": 0.028683238999988703,
+                "first_rx_s": 0.001768451000003779,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.191140105000002,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2400,
+                "forward_missing": 0,
+                "return_missing": 0,
+                "roundtrip_delivery_fraction": 1.0,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 0.4,
+                  "95": 1.139,
+                  "99": 2.256
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 1550000,
+                "received": 1119597,
+                "sent_mbps": 619.998,
+                "delivered_window_mbps": 447.8324,
+                "loss_pct": 27.767935483870968,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            },
+            {
+              "slot": 1,
+              "rank": "normal",
+              "lease": "10.66.0.208",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 60030976,
+                "delivered_bytes": 60030976,
+                "sha256": "7f976edcfd0f4f8136e288b9321438a9a76ab5d03bdb85f505252c2faa7fea65",
+                "source_accepted_mbps_over_offer_window": 20.01032533333333,
+                "business_mbps": 20.004524,
+                "post_window_bytes": 17404,
+                "max_gap_s": 0.028190426999998408,
+                "first_rx_s": 0.007876377999991746,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.00808506099999,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2400,
+                "forward_missing": 0,
+                "return_missing": 0,
+                "roundtrip_delivery_fraction": 1.0,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 0.404,
+                  "95": 1.021,
+                  "99": 2.181
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 1550000,
+                "received": 1238780,
+                "sent_mbps": 619.999,
+                "delivered_window_mbps": 495.4992,
+                "loss_pct": 20.078709677419354,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            }
+          ],
+          "stop": {
+            "a": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "31171",
+                  "31171",
+                  "0"
+                ]
+              ]
+            },
+            "b": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "31679",
+                  "31679",
+                  "0"
+                ]
+              ]
+            },
+            "server": {
+              "exit": 0,
+              "owners": [
+                "1",
+                "2"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "2502951",
+                  "2502951",
+                  "0"
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ranks": [
+            "low",
+            "high"
+          ],
+          "status": "MEASURED",
+          "offer": {
+            "profile": "contention",
+            "seconds": 24,
+            "tcp_mbps_each": 20,
+            "udp_bulk_mbps_each": 620.0,
+            "ipv4_udp_probe_bytes_including_headers": 284,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          },
+          "equal_offer": true,
+          "receiver_capacity": true,
+          "real_kernel_contention": true,
+          "policy_on_real_competition": true,
+          "swap_receipt": {
+            "high_slot": 1,
+            "low_slot": 0,
+            "high_bulk_mbps": 617.5484,
+            "low_bulk_mbps": 597.1784,
+            "high_udp_rtt_p99_ms": 5.58,
+            "low_udp_rtt_p99_ms": 25.037
+          },
+          "l4": {
+            "ring": {
+              "published": 3137771,
+              "completed": 3137771,
+              "full": 652,
+              "kicks": 521457,
+              "pending": 0
+            },
+            "policy": {
+              "contended_ready_decisions": 471541,
+              "eligible_normal": 0,
+              "eligible_low": 471541,
+              "eligible_high": 471541,
+              "selected_normal": 0,
+              "selected_low": 329160,
+              "selected_high": 142381,
+              "granted_slots_normal": 0,
+              "granted_slots_low": 987480,
+              "granted_slots_high": 1708572,
+              "accepted_normal": 0,
+              "accepted_low": 1543833,
+              "accepted_high": 1593938,
+              "limited_normal": 0,
+              "limited_low": 329160,
+              "limited_high": 142381,
+              "max_wait_ns_normal": 0,
+              "max_wait_ns_low": 0,
+              "max_wait_ns_high": 0
+            },
+            "ring_open": "WBD_M0_L4_RING_OPEN slots=16 ifindex=2 actual_zerocopy=0",
+            "attached": [
+              "WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=16 ifindex=2 peer=10.248.81.2 routed=1",
+              "WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=16 ifindex=2 peer=10.248.83.2 routed=1"
+            ],
+            "grants_vs_application": {
+              "normal": {
+                "nonempty_grants": 0,
+                "granted_slots": 0,
+                "mean_slots_per_nonempty_grant": null,
+                "accepted_physical_descriptors_all_turns": 0,
+                "application_receipts": []
+              },
+              "low": {
+                "nonempty_grants": 329160,
+                "granted_slots": 987480,
+                "mean_slots_per_nonempty_grant": 3.0,
+                "accepted_physical_descriptors_all_turns": 1543833,
+                "application_receipts": [
+                  {
+                    "slot": 0,
+                    "sent_udp_bulk": 1550000,
+                    "received_udp_bulk": 1493864,
+                    "socket_drops": 0
+                  }
+                ]
+              },
+              "high": {
+                "nonempty_grants": 142381,
+                "granted_slots": 1708572,
+                "mean_slots_per_nonempty_grant": 12.0,
+                "accepted_physical_descriptors_all_turns": 1593938,
+                "application_receipts": [
+                  {
+                    "slot": 1,
+                    "sent_udp_bulk": 1550000,
+                    "received_udp_bulk": 1543951,
+                    "socket_drops": 0
+                  }
+                ]
+              }
+            }
+          },
+          "cpu_cost": {
+            "delivered_application_bytes": 3765439952,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 9.190612366328873,
+              "client_a": 2.289811272157023,
+              "client_b": 2.2014125804548215
+            },
+            "combined_cpu_s_per_gib": 13.681836218940717
+          },
+          "clients": [
+            {
+              "slot": 0,
+              "rank": "low",
+              "lease": "10.66.0.161",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 60030976,
+                "delivered_bytes": 60030976,
+                "sha256": "7f976edcfd0f4f8136e288b9321438a9a76ab5d03bdb85f505252c2faa7fea65",
+                "source_accepted_mbps_over_offer_window": 20.01032533333333,
+                "business_mbps": 20.01032533333333,
+                "post_window_bytes": 0,
+                "max_gap_s": 0.02801347199999782,
+                "first_rx_s": 0.006713719999993373,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.008140346000005,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2395,
+                "forward_missing": 0,
+                "return_missing": 5,
+                "roundtrip_delivery_fraction": 0.9979166666666667,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 9.209,
+                  "95": 20.302,
+                  "99": 25.037
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 1550000,
+                "received": 1493864,
+                "sent_mbps": 619.997,
+                "delivered_window_mbps": 597.1784,
+                "loss_pct": 3.621677419354839,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            },
+            {
+              "slot": 1,
+              "rank": "high",
+              "lease": "10.66.0.237",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 60030976,
+                "delivered_bytes": 60030976,
+                "sha256": "7f976edcfd0f4f8136e288b9321438a9a76ab5d03bdb85f505252c2faa7fea65",
+                "source_accepted_mbps_over_offer_window": 20.01032533333333,
+                "business_mbps": 20.01032533333333,
+                "post_window_bytes": 0,
+                "max_gap_s": 0.027075392999989845,
+                "first_rx_s": 0.004148764000007077,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.008616285000016,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2400,
+                "forward_missing": 0,
+                "return_missing": 0,
+                "roundtrip_delivery_fraction": 1.0,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 0.793,
+                  "95": 3.268,
+                  "99": 5.58
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 1550000,
+                "received": 1543951,
+                "sent_mbps": 619.995,
+                "delivered_window_mbps": 617.5484,
+                "loss_pct": 0.39025806451612904,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            }
+          ],
+          "stop": {
+            "a": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "28179",
+                  "28179",
+                  "0"
+                ]
+              ]
+            },
+            "b": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "28155",
+                  "28155",
+                  "0"
+                ]
+              ]
+            },
+            "server": {
+              "exit": 0,
+              "owners": [
+                "1",
+                "2"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "3137771",
+                  "3137771",
+                  "0"
+                ]
+              ]
+            }
+          },
+          "unserved_offer_observed": true,
+          "unserved_bulk_fraction": {
+            "low": 0.03621677419354841,
+            "high": 0.0039025806451612466
+          }
+        },
+        {
+          "ranks": [
+            "high",
+            "low"
+          ],
+          "status": "FAIL",
+          "error": "RuntimeError('OUTER_STRESS_BOUND not reached rc=1: wbd-next/tools/m0_linux_live_qos.py\", line 474, in <module>\\n    child(*sys.argv[2:])\\n  File \"/home/runner/work/wbd-next/wbd-next/tools/m0_linux_live_qos.py\", line 157, in child\\n    work.endpoint(role, \"down\", local, remote, APP_GATEWAY, gate, token)\\n  File \"/home/runner/work/wbd-next/wbd-next/tools/m0_outer_stress.py\", line 125, in endpoint\\n    assert datagram_bytes in (128, UDP_BYTES)\\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nAssertionError\\n')",
+          "offer": {
+            "profile": "no-contest",
+            "seconds": 24,
+            "tcp_mbps_each": 4,
+            "udp_bulk_mbps_each": 8.0,
+            "ipv4_udp_probe_bytes_including_headers": 156,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          }
+        }
+      ]
+    },
+    "linux-live-qos-raw": {
+      "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "run": "49978898011",
+      "carrier": "raw",
+      "offered_tcp_mbps_each": 20,
+      "offered_udp_bulk_mbps_each": 80.0,
+      "offer_seconds": 24,
+      "same_runner_paired": true,
+      "status": "PRIORITY_DIRECTION_OBSERVED",
+      "no_contest": "CONTROL_FAILURE",
+      "arms": [
+        {
+          "ranks": [
+            "high",
+            "low"
+          ],
+          "status": "MEASURED",
+          "offer": {
+            "profile": "contention",
+            "seconds": 24,
+            "tcp_mbps_each": 20,
+            "udp_bulk_mbps_each": 80.0,
+            "ipv4_udp_probe_bytes_including_headers": 284,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          },
+          "equal_offer": true,
+          "receiver_capacity": true,
+          "real_kernel_contention": true,
+          "policy_on_real_competition": null,
+          "swap_receipt": {
+            "high_slot": 0,
+            "low_slot": 1,
+            "high_bulk_mbps": 48.1836,
+            "low_bulk_mbps": 5.4352,
+            "high_udp_rtt_p99_ms": 97.427,
+            "low_udp_rtt_p99_ms": 1828.055
+          },
+          "cpu_cost": {
+            "delivered_application_bytes": 181794704,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 40.39938411055142,
+              "client_a": 15.533681317361147,
+              "client_b": 6.083532987407598
+            },
+            "combined_cpu_s_per_gib": 62.016598415320175
+          },
+          "clients": [
+            {
+              "slot": 0,
+              "rank": "high",
+              "lease": "10.66.0.157",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 9502720,
+                "delivered_bytes": 9502720,
+                "sha256": "6c1b94129acaf0e76b2779570a6a74dcb03d33c4cf3acc0da177876bef3570f1",
+                "source_accepted_mbps_over_offer_window": 3.1675733333333334,
+                "business_mbps": 0.9856956666666666,
+                "post_window_bytes": 6545633,
+                "max_gap_s": 1.8405642280000052,
+                "first_rx_s": 0.0008796729999858144,
+                "zero_receive_seconds": 1,
+                "drain_eof_elapsed_s": 25.01416667699999,
+                "send_timeouts": 23,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 1422,
+                "forward_missing": 0,
+                "return_missing": 978,
+                "roundtrip_delivery_fraction": 0.5925,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 32.734,
+                  "95": 75.117,
+                  "99": 97.427
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 200000,
+                "received": 120598,
+                "sent_mbps": 80.0,
+                "delivered_window_mbps": 48.1836,
+                "loss_pct": 39.701,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            },
+            {
+              "slot": 1,
+              "rank": "low",
+              "lease": "10.66.0.159",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 11075584,
+                "delivered_bytes": 11075584,
+                "sha256": "2cc9f360717f4870d870a266e8e643e8d143bd331d25ec4ade2f722c209802a4",
+                "source_accepted_mbps_over_offer_window": 3.6918613333333337,
+                "business_mbps": 0.032088,
+                "post_window_bytes": 10979320,
+                "max_gap_s": 22.686394242999995,
+                "first_rx_s": 0.0021382620000167663,
+                "zero_receive_seconds": 22,
+                "drain_eof_elapsed_s": 30.840567563999997,
+                "send_timeouts": 40,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 173,
+                "forward_missing": 0,
+                "return_missing": 2227,
+                "roundtrip_delivery_fraction": 0.07208333333333333,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 416.048,
+                  "95": 1748.956,
+                  "99": 1828.055
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 200000,
+                "received": 13749,
+                "sent_mbps": 80.0,
+                "delivered_window_mbps": 5.4352,
+                "loss_pct": 93.1255,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            }
+          ],
+          "stop": {
+            "a": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            },
+            "b": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            },
+            "server": {
+              "exit": 0,
+              "owners": [
+                "1",
+                "2"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            }
+          }
+        },
+        {
+          "ranks": [
+            "normal",
+            "normal"
+          ],
+          "status": "MEASURED",
+          "offer": {
+            "profile": "contention",
+            "seconds": 24,
+            "tcp_mbps_each": 20,
+            "udp_bulk_mbps_each": 80.0,
+            "ipv4_udp_probe_bytes_including_headers": 284,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          },
+          "equal_offer": true,
+          "receiver_capacity": true,
+          "real_kernel_contention": true,
+          "policy_on_real_competition": null,
+          "cpu_cost": {
+            "delivered_application_bytes": 182662944,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 40.50126974500093,
+              "client_a": 11.109927404651925,
+              "client_b": 11.22749277401332
+            },
+            "combined_cpu_s_per_gib": 62.83868992366618
+          },
+          "clients": [
+            {
+              "slot": 0,
+              "rank": "normal",
+              "lease": "10.66.0.247",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 9175040,
+                "delivered_bytes": 9175040,
+                "sha256": "0ca14a4224a4534f42a10621ba4dabbe5f66b1980b9320b5f6f733077f11746b",
+                "source_accepted_mbps_over_offer_window": 3.0583466666666665,
+                "business_mbps": 0.06374566666666666,
+                "post_window_bytes": 8983803,
+                "max_gap_s": 10.915596874000016,
+                "first_rx_s": 0.0011475679999932709,
+                "zero_receive_seconds": 12,
+                "drain_eof_elapsed_s": 25.51320880099999,
+                "send_timeouts": 41,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 859,
+                "forward_missing": 0,
+                "return_missing": 1541,
+                "roundtrip_delivery_fraction": 0.35791666666666666,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 74.025,
+                  "95": 350.033,
+                  "99": 354.72
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 200000,
+                "received": 68616,
+                "sent_mbps": 80.0,
+                "delivered_window_mbps": 27.2436,
+                "loss_pct": 65.692,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            },
+            {
+              "slot": 1,
+              "rank": "normal",
+              "lease": "10.66.0.145",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 9109504,
+                "delivered_bytes": 9109504,
+                "sha256": "2aee306b03854c4ae5233bc401b77c850af1bf8a5a9ec1bfdda5d27a816c7c5d",
+                "source_accepted_mbps_over_offer_window": 3.0365013333333333,
+                "business_mbps": 0.041009,
+                "post_window_bytes": 8986477,
+                "max_gap_s": 21.434367965999996,
+                "first_rx_s": 0.0019384309999850302,
+                "zero_receive_seconds": 21,
+                "drain_eof_elapsed_s": 38.17918834399998,
+                "send_timeouts": 41,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 856,
+                "forward_missing": 0,
+                "return_missing": 1544,
+                "roundtrip_delivery_fraction": 0.3566666666666667,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 79.459,
+                  "95": 264.494,
+                  "99": 353.767
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 200000,
+                "received": 68366,
+                "sent_mbps": 80.0,
+                "delivered_window_mbps": 27.2572,
+                "loss_pct": 65.817,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            }
+          ],
+          "stop": {
+            "a": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            },
+            "b": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            },
+            "server": {
+              "exit": 0,
+              "owners": [
+                "1",
+                "2"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            }
+          }
+        },
+        {
+          "ranks": [
+            "low",
+            "high"
+          ],
+          "status": "MEASURED",
+          "offer": {
+            "profile": "contention",
+            "seconds": 24,
+            "tcp_mbps_each": 20,
+            "udp_bulk_mbps_each": 80.0,
+            "ipv4_udp_probe_bytes_including_headers": 284,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          },
+          "equal_offer": true,
+          "receiver_capacity": true,
+          "real_kernel_contention": true,
+          "policy_on_real_competition": null,
+          "swap_receipt": {
+            "high_slot": 1,
+            "low_slot": 0,
+            "high_bulk_mbps": 48.3944,
+            "low_bulk_mbps": 5.3996,
+            "high_udp_rtt_p99_ms": 115.262,
+            "low_udp_rtt_p99_ms": 1829.0
+          },
+          "cpu_cost": {
+            "delivered_application_bytes": 179841200,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 40.18146273223266,
+              "client_a": 5.5525646866235325,
+              "client_b": 15.523299123893747
+            },
+            "combined_cpu_s_per_gib": 61.25732654274994
+          },
+          "clients": [
+            {
+              "slot": 0,
+              "rank": "low",
+              "lease": "10.66.0.202",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 9109504,
+                "delivered_bytes": 9109504,
+                "sha256": "2aee306b03854c4ae5233bc401b77c850af1bf8a5a9ec1bfdda5d27a816c7c5d",
+                "source_accepted_mbps_over_offer_window": 3.0365013333333333,
+                "business_mbps": 0.049023333333333335,
+                "post_window_bytes": 8962434,
+                "max_gap_s": 19.025394189999986,
+                "first_rx_s": 0.0014192680000064684,
+                "zero_receive_seconds": 20,
+                "drain_eof_elapsed_s": 27.31738969899999,
+                "send_timeouts": 41,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 174,
+                "forward_missing": 0,
+                "return_missing": 2226,
+                "roundtrip_delivery_fraction": 0.0725,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 497.378,
+                  "95": 1750.402,
+                  "99": 1829.0
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 200000,
+                "received": 13776,
+                "sent_mbps": 80.0,
+                "delivered_window_mbps": 5.3996,
+                "loss_pct": 93.112,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            },
+            {
+              "slot": 1,
+              "rank": "high",
+              "lease": "10.66.0.151",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 20,
+                "accepted_bytes": 8912896,
+                "delivered_bytes": 8912896,
+                "sha256": "ba6b968a39da1843ac9dac6ceb423b66a3d254fb8ebc7deacf70199d0adac047",
+                "source_accepted_mbps_over_offer_window": 2.9709653333333335,
+                "business_mbps": 0.7946466666666666,
+                "post_window_bytes": 6528956,
+                "max_gap_s": 1.9212592979999954,
+                "first_rx_s": 0.001857221999983949,
+                "zero_receive_seconds": 2,
+                "drain_eof_elapsed_s": 25.474558838999997,
+                "send_timeouts": 28,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 1421,
+                "forward_missing": 0,
+                "return_missing": 979,
+                "roundtrip_delivery_fraction": 0.5920833333333333,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 33.135,
+                  "95": 81.516,
+                  "99": 115.262
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 200000,
+                "received": 121073,
+                "sent_mbps": 80.0,
+                "delivered_window_mbps": 48.3944,
+                "loss_pct": 39.4635,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            }
+          ],
+          "stop": {
+            "a": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            },
+            "b": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            },
+            "server": {
+              "exit": 0,
+              "owners": [
+                "1",
+                "2"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            }
+          }
+        },
+        {
+          "ranks": [
+            "high",
+            "low"
+          ],
+          "status": "FAIL",
+          "error": "RuntimeError('OUTER_STRESS_BOUND not reached rc=1: wbd-next/tools/m0_linux_live_qos.py\", line 474, in <module>\\n    child(*sys.argv[2:])\\n  File \"/home/runner/work/wbd-next/wbd-next/tools/m0_linux_live_qos.py\", line 157, in child\\n    work.endpoint(role, \"down\", local, remote, APP_GATEWAY, gate, token)\\n  File \"/home/runner/work/wbd-next/wbd-next/tools/m0_outer_stress.py\", line 125, in endpoint\\n    assert datagram_bytes in (128, UDP_BYTES)\\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nAssertionError\\n')",
+          "offer": {
+            "profile": "no-contest",
+            "seconds": 24,
+            "tcp_mbps_each": 4,
+            "udp_bulk_mbps_each": 8.0,
+            "ipv4_udp_probe_bytes_including_headers": 156,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          }
+        }
+      ]
+    },
+    "linux-live-qos-scheduler": {
+      "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "harness": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "run": "49978898011",
+      "order": [
+        "flow-fair",
+        "small-strict"
+      ],
+      "status": "INCOMPLETE",
+      "returncodes": {
+        "flow-fair": 1,
+        "small-strict": 1
+      },
+      "arms": null
+    }
+  }
+}

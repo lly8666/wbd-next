@@ -32,7 +32,10 @@
   ],
   "doc_refs": [
     "docs/devlog/M0/20261217-M0-H3019-QOS-NATIVE-ADMISSION-OWNERS.md",
-    "docs/devlog/M0/20261217-M0-H3020-QOS-SEVEN-MODE-MIXED-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3020-QOS-SEVEN-MODE-MIXED-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3022-QOS-EXACT-BINARY-PARTIAL-REPLAY.md",
+    "docs/devlog/M0/20261217-M0-H3023-QOS-WINDOWS-HOSTED-RECHECK.md",
+    "docs/devlog/M0/20261217-M0-H3024-QOS-HOSTED-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -44,16 +47,17 @@
     },
     {
       "platform": "Linux x64/ARM64 and Windows x64",
-      "scope": "All-seven-mode, mixed-client and per-flow ready-policy/competition qualification",
-      "status": "NOT_RUN",
-      "source_sha": null,
-      "evidence": null
+      "scope": "Seven modes on each native Linux ISA and Windows, actual WinForms Save/reload and CLI, two authenticated IPv6 outer peers active together, real L4/RAW rank contention, separate idle CPU controls, and original native mixed-flow small-packet scheduling",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "evidence": "docs/evidence/M0/20261217-H3024-QOS-QUALIFICATION.json"
     }
   ],
   "limitations": [
     "Client rank is a declaration, not a server entitlement or fixed bandwidth guarantee.",
     "The RAW case applies only at a participating local qdisc; AF_XDP uses its own actual pre-seal descriptor/CQ credit.",
-    "Schedule only existing ready internal IPv4 flows, keeping each flow FIFO. Older V2 admission peers do not connect. Candidate is not a release."
+    "Schedule only existing ready internal IPv4 flows, keeping each flow FIFO. Older V2 admission peers do not connect. Candidate is not a release.",
+    "Hosted evidence only. Game4 Fixed6 60s Windows clean pressure returned 5,278/6,000 UDP probes; no lossless or QoS-causal claim. No physical NIC or long weak-network QoS qualification."
   ],
   "promotion": null
 }

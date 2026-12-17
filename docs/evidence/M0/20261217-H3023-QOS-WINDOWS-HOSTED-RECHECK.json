@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-qos-win-recheck-base-1d6e999e59856e0ca5f95533af36cee0924d6184",
+  "kind": "functional",
+  "source_sha": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+  "harness_sha": "1d6e999e59856e0ca5f95533af36cee0924d6184",
+  "config": {
+    "admission_version": 3,
+    "binary_run": "49978898011",
+    "replay_reason": "hosted-wsl-bootstrap-only",
+    "seed": 0,
+    "stage": "qos-win-recheck",
+    "win_cases": [
+      {
+        "family": 6,
+        "mode": "auto",
+        "priority": "normal",
+        "scheduler": "small-strict"
+      },
+      {
+        "family": 6,
+        "mode": "game2",
+        "priority": "high",
+        "scheduler": "flow-fair"
+      }
+    ]
+  },
+  "config_sha256": "a7b57d218ef5fa55cd141148bd95b1c231e9a7d2cfecf713e397a31b30cdc6ff",
+  "seed": 0,
+  "scenario": "native-outer-qos-win-recheck-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49980631803,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T05:04:14Z",
+  "conclusion": "success",
+  "result": "PASS",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 154060609537,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154060686079,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154060686147,
+      "name": "native-outer / Windows WSL2 / IPv6 / auto",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17083190716,
+      "name": "outer-windows-v6-auto",
+      "size_in_bytes": 31567,
+      "digest": "sha256:9d38bf5e79b63ce57bd7741b99cd71427440ea1835a6909a86b4d004453baded",
+      "expires_at": "2026-12-31T05:06:27Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081813680,
+      "name": "outer-windows-v6-game2",
+      "size_in_bytes": 29077,
+      "digest": "sha256:37f5995c1991b968e883532978faf0a721d37011ba817f2c7d7fb41c382ac87c",
+      "expires_at": "2026-12-31T05:07:05Z",
+      "digest_verified": true
+    }
+  ],
+  "transport_rows": {
+    "outer-windows-v6-auto": {
+      "mode_public": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_auto",
+      "windows_client_qos": {
+        "client_priority": "normal",
+        "packet_scheduler": "small-strict",
+        "entry": "ORIGINAL_CLI_ARGV",
+        "windows_native_owners": 1,
+        "server_native_owners": 1,
+        "server_native_backends": [
+          "l4"
+        ]
+      },
+      "windows_ready": "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL",
+      "stop": "PASS_BOTH_OWNED",
+      "app_duplex": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp_duplex": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "verified_fixture_receipt": {
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "1d6e999e59856e0ca5f95533af36cee0924d6184",
+        "mode": "auto",
+        "family": 6,
+        "client_ready": "WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier=normal scheduler=small-strict stage=ready_before_seal",
+        "server_admitted": "WBD_CLIENT_QOS_APPLIED server=true priority=0 small=true carrier=normal backend=l4",
+        "gui": null,
+        "actual_ready": [
+          [
+            "0",
+            "0"
+          ]
+        ],
+        "stop": "PASS_BOTH_OWNED"
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2873,
+          "server": 2873
+        }
+      }
+    },
+    "outer-windows-v6-game2": {
+      "mode_public": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game2",
+      "windows_client_qos": {
+        "client_priority": "high",
+        "packet_scheduler": "flow-fair",
+        "entry": "ORIGINAL_CLI_ARGV",
+        "windows_native_owners": 1,
+        "server_native_owners": 1,
+        "server_native_backends": [
+          "l4"
+        ]
+      },
+      "windows_ready": "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL",
+      "stop": "PASS_BOTH_OWNED",
+      "app_duplex": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp_duplex": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "verified_fixture_receipt": {
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "1d6e999e59856e0ca5f95533af36cee0924d6184",
+        "mode": "game2",
+        "family": 6,
+        "client_ready": "WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier=game scheduler=flow-fair stage=ready_before_seal",
+        "server_admitted": "WBD_CLIENT_QOS_APPLIED server=true priority=2 small=false carrier=game2 backend=l4",
+        "gui": null,
+        "actual_ready": [
+          [
+            "0",
+            "0"
+          ]
+        ],
+        "stop": "PASS_BOTH_OWNED"
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2871,
+          "server": 2871
+        }
+      }
+    }
+  },
+  "paired_qos": {}
+}

@@ -1,0 +1,914 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-qos-recheck-base-bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+  "kind": "functional",
+  "source_sha": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+  "harness_sha": "bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+  "config": {
+    "admission_version": 3,
+    "binary_run": "49978898011",
+    "linux_control_only": [
+      "l4",
+      "raw"
+    ],
+    "linux_scheduler_ab": "normal/ipv6",
+    "seed": 0,
+    "stage": "qos-recheck",
+    "win_cases": [
+      {
+        "family": 6,
+        "gui": true,
+        "mixed_qos": true,
+        "mode": "normal",
+        "priority": "high",
+        "scheduler": "small-strict"
+      }
+    ]
+  },
+  "config_sha256": "07d357375dd6e46290d17d859e1b28b0bd3c739901e309f8fb9fdfb48abeac76",
+  "seed": 0,
+  "scenario": "native-outer-qos-recheck-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49979776626,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T04:57:49Z",
+  "conclusion": "success",
+  "result": "PASS",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 154057844402,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057893440,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057893517,
+      "name": "native-outer / linux-qos-business / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057943284,
+      "name": "native-outer / linux-qos-business / Original Linux x86_64 QoS / scheduler",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057943325,
+      "name": "native-outer / linux-qos-business / Original Linux x86_64 QoS / raw",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154057943341,
+      "name": "native-outer / linux-qos-business / Original Linux x86_64 QoS / l4",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17082286681,
+      "name": "linux-live-qos-l4",
+      "size_in_bytes": 26682,
+      "digest": "sha256:8da103c7da2b17b1392eb175d61ca21f3f4e8a9ed0bd79a1b4b98a561f871f71",
+      "expires_at": "2026-12-31T04:59:11Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17082192111,
+      "name": "linux-live-qos-raw",
+      "size_in_bytes": 25241,
+      "digest": "sha256:27302b9b032a7f24fd984443ff84fc10ddca829b069b6498a665cbca26f733c1",
+      "expires_at": "2026-12-31T04:59:06Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081903120,
+      "name": "linux-live-qos-scheduler",
+      "size_in_bytes": 46688,
+      "digest": "sha256:5eb9ddd200b618e929bcd16ef27748b08a29b2565dad2d38502c28fe4acc21bc",
+      "expires_at": "2026-12-31T05:00:05Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17081468438,
+      "name": "outer-windows-v6-normal",
+      "size_in_bytes": 34359,
+      "digest": "sha256:d28ccf3e6b88ddff7543e90dbb7273a78fe3402b018470bf5a3e7d00af1d75fa",
+      "expires_at": "2026-12-31T05:00:26Z",
+      "digest_verified": true
+    }
+  ],
+  "transport_rows": {
+    "outer-windows-v6-normal": {
+      "mode_public": "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_normal",
+      "original_client_entry": "OUTER_WINFORMS_REAL_BUTTON_GO_RUST",
+      "windows_client_qos": {
+        "client_priority": "high",
+        "packet_scheduler": "small-strict",
+        "entry": "WINFORMS_PROFILE",
+        "windows_native_owners": 1,
+        "server_native_owners": 2,
+        "server_native_backends": [
+          "l4",
+          "l4"
+        ],
+        "protected_mixed_peers": [
+          {
+            "lease": "10.66.0.2/32",
+            "client_ip": "fd42:b0d:81::1",
+            "port": 41031,
+            "rank": 2,
+            "scheduler": 1
+          },
+          {
+            "lease": "10.66.0.3/32",
+            "client_ip": "fd42:b0d:83::2",
+            "port": 44245,
+            "rank": 1,
+            "scheduler": 0
+          }
+        ],
+        "profile_reloaded_before_connect": true
+      },
+      "windows_ready": "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL",
+      "stop": "PASS_BOTH_OWNED",
+      "app_duplex": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "tcp_duplex": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "outer_gui_live": {
+        "result": "PASS",
+        "original_buttons": true,
+        "owned_stop": true,
+        "outer_mtu": 1460,
+        "inner_mtu": 1369,
+        "configured_address": "fd42:b0d:82::2",
+        "aaaa_displayed": false,
+        "startup_padding_saved": "off",
+        "startup_padding_check_config": "off",
+        "startup_padding_active": "off",
+        "lanes": "1",
+        "mode": "off",
+        "native_owner_mode": "off",
+        "product_source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness_source": "bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+        "gui_sha256": "50dddb0255a3a77e1f2ac9fb8a48473eec4ddb43d369225d8b8b21ee700d1cfa"
+      },
+      "verified_fixture_receipt": {
+        "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+        "harness": "bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+        "mode": "normal",
+        "family": 6,
+        "client_ready": "WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier=normal scheduler=small-strict stage=ready_before_seal",
+        "server_admitted": "WBD_CLIENT_QOS_APPLIED server=true priority=2 small=true carrier=normal backend=l4",
+        "gui": {
+          "result": "PASS",
+          "original_buttons": true,
+          "owned_stop": true,
+          "outer_mtu": 1460,
+          "inner_mtu": 1369,
+          "configured_address": "fd42:b0d:82::2",
+          "aaaa_displayed": false,
+          "startup_padding_saved": "off",
+          "startup_padding_check_config": "off",
+          "startup_padding_active": "off",
+          "lanes": "1",
+          "mode": "off",
+          "native_owner_mode": "off",
+          "product_source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+          "harness_source": "bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+          "gui_sha256": "50dddb0255a3a77e1f2ac9fb8a48473eec4ddb43d369225d8b8b21ee700d1cfa"
+        },
+        "actual_ready": [
+          [
+            "0",
+            "0"
+          ]
+        ],
+        "stop": "PASS_BOTH_OWNED"
+      },
+      "app_bytes": {
+        "tcp": {
+          "client": 65573,
+          "server": 131101
+        },
+        "udp": {
+          "client": 2887,
+          "server": 2887
+        }
+      },
+      "outer_mixed_qos": {
+        "status": "PASS",
+        "windows_tls_lease": "10.66.0.2",
+        "linux_tls_lease": "10.66.0.3",
+        "windows_rank": 2,
+        "linux_rank": 1,
+        "concurrent_native_owners": 2,
+        "linux_stop": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "linux_app_bytes": {
+          "tcp": {
+            "client": 65573,
+            "server": 131101
+          },
+          "udp": {
+            "client": 2887,
+            "server": 2887
+          }
+        }
+      }
+    }
+  },
+  "paired_qos": {
+    "linux-live-qos-l4": {
+      "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "harness": "bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+      "run": "49979776626",
+      "carrier": "l4",
+      "offered_tcp_mbps_each": 20,
+      "offered_udp_bulk_mbps_each": 620.0,
+      "offer_seconds": 24,
+      "same_runner_paired": true,
+      "status": "NO_CONTENTION_OBSERVED",
+      "no_contest": "NO_CONTENTION_OBSERVED",
+      "arms": [
+        {
+          "ranks": [
+            "high",
+            "low"
+          ],
+          "status": "MEASURED",
+          "no_bottleneck_witness": true,
+          "control_status": "NO_CONTENTION_OBSERVED",
+          "offer": {
+            "profile": "no-contest",
+            "seconds": 24,
+            "tcp_mbps_each": 4,
+            "udp_bulk_mbps_each": 8.0,
+            "ipv4_udp_probe_bytes_including_headers": 156,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          },
+          "l4": {
+            "ring": {
+              "published": 66366,
+              "completed": 66366,
+              "full": 0,
+              "kicks": 13070,
+              "pending": 0
+            },
+            "policy": {
+              "contended_ready_decisions": 0,
+              "eligible_normal": 0,
+              "eligible_low": 0,
+              "eligible_high": 0,
+              "selected_normal": 0,
+              "selected_low": 0,
+              "selected_high": 0,
+              "granted_slots_normal": 0,
+              "granted_slots_low": 0,
+              "granted_slots_high": 0,
+              "accepted_normal": 0,
+              "accepted_low": 33173,
+              "accepted_high": 33193,
+              "limited_normal": 0,
+              "limited_low": 0,
+              "limited_high": 0,
+              "max_wait_ns_normal": 0,
+              "max_wait_ns_low": 0,
+              "max_wait_ns_high": 0
+            },
+            "ring_open": "WBD_M0_L4_RING_OPEN slots=256 ifindex=2 actual_zerocopy=0",
+            "attached": [
+              "WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=256 ifindex=2 peer=10.248.81.2 routed=1",
+              "WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=256 ifindex=2 peer=10.248.83.2 routed=1"
+            ],
+            "grants_vs_application": {
+              "normal": {
+                "nonempty_grants": 0,
+                "granted_slots": 0,
+                "mean_slots_per_nonempty_grant": null,
+                "accepted_physical_descriptors_all_turns": 0,
+                "application_receipts": []
+              },
+              "low": {
+                "nonempty_grants": 0,
+                "granted_slots": 0,
+                "mean_slots_per_nonempty_grant": null,
+                "accepted_physical_descriptors_all_turns": 33173,
+                "application_receipts": [
+                  {
+                    "slot": 1,
+                    "sent_udp_bulk": 20000,
+                    "received_udp_bulk": 20000,
+                    "socket_drops": 0
+                  }
+                ]
+              },
+              "high": {
+                "nonempty_grants": 0,
+                "granted_slots": 0,
+                "mean_slots_per_nonempty_grant": null,
+                "accepted_physical_descriptors_all_turns": 33193,
+                "application_receipts": [
+                  {
+                    "slot": 0,
+                    "sent_udp_bulk": 20000,
+                    "received_udp_bulk": 20000,
+                    "socket_drops": 0
+                  }
+                ]
+              }
+            }
+          },
+          "cpu_cost": {
+            "delivered_application_bytes": 72117248,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 31.266554020475102,
+              "client_a": 11.017738083405511,
+              "client_b": 11.613291493319323
+            },
+            "combined_cpu_s_per_gib": 53.89758359719994
+          },
+          "clients": [
+            {
+              "slot": 0,
+              "rank": "high",
+              "lease": "10.66.0.173",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 4,
+                "accepted_bytes": 12058624,
+                "delivered_bytes": 12058624,
+                "sha256": "d37ca5418ec5e402af7482b4ef69da89f0bb94dc73b44d6034c200b437018358",
+                "source_accepted_mbps_over_offer_window": 4.019541333333334,
+                "business_mbps": 4.019541333333334,
+                "post_window_bytes": 0,
+                "max_gap_s": 0.13124236000000167,
+                "first_rx_s": 0.0013639020000084656,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.006261015999996,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2400,
+                "forward_missing": 0,
+                "return_missing": 0,
+                "roundtrip_delivery_fraction": 1.0,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 0.202,
+                  "95": 0.344,
+                  "99": 0.774
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 20000,
+                "received": 20000,
+                "sent_mbps": 8.0,
+                "delivered_window_mbps": 8.0,
+                "loss_pct": 0.0,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            },
+            {
+              "slot": 1,
+              "rank": "low",
+              "lease": "10.66.0.170",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 4,
+                "accepted_bytes": 12058624,
+                "delivered_bytes": 12058624,
+                "sha256": "d37ca5418ec5e402af7482b4ef69da89f0bb94dc73b44d6034c200b437018358",
+                "source_accepted_mbps_over_offer_window": 4.019541333333334,
+                "business_mbps": 4.019541333333334,
+                "post_window_bytes": 0,
+                "max_gap_s": 0.13407601100000477,
+                "first_rx_s": 0.001960873000001584,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.006672633999983,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2400,
+                "forward_missing": 0,
+                "return_missing": 0,
+                "roundtrip_delivery_fraction": 1.0,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 0.221,
+                  "95": 0.336,
+                  "99": 0.774
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 20000,
+                "received": 20000,
+                "sent_mbps": 8.0,
+                "delivered_window_mbps": 8.0,
+                "loss_pct": 0.0,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            }
+          ],
+          "stop": {
+            "a": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "8721",
+                  "8721",
+                  "0"
+                ]
+              ]
+            },
+            "b": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "8676",
+                  "8676",
+                  "0"
+                ]
+              ]
+            },
+            "server": {
+              "exit": 0,
+              "owners": [
+                "1",
+                "2"
+              ],
+              "reader_joined": "1",
+              "afxdp": [
+                [
+                  "66366",
+                  "66366",
+                  "0"
+                ]
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "linux-live-qos-raw": {
+      "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "harness": "bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+      "run": "49979776626",
+      "carrier": "raw",
+      "offered_tcp_mbps_each": 20,
+      "offered_udp_bulk_mbps_each": 80.0,
+      "offer_seconds": 24,
+      "same_runner_paired": true,
+      "status": "NO_CONTENTION_OBSERVED",
+      "no_contest": "NO_CONTENTION_OBSERVED",
+      "arms": [
+        {
+          "ranks": [
+            "high",
+            "low"
+          ],
+          "status": "MEASURED",
+          "no_bottleneck_witness": true,
+          "control_status": "NO_CONTENTION_OBSERVED",
+          "offer": {
+            "profile": "no-contest",
+            "seconds": 24,
+            "tcp_mbps_each": 4,
+            "udp_bulk_mbps_each": 8.0,
+            "ipv4_udp_probe_bytes_including_headers": 156,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          },
+          "cpu_cost": {
+            "delivered_application_bytes": 72117248,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 37.96652988200548,
+              "client_a": 13.54884007553921,
+              "client_b": 13.399951723060758
+            },
+            "combined_cpu_s_per_gib": 64.91532168060544
+          },
+          "clients": [
+            {
+              "slot": 0,
+              "rank": "high",
+              "lease": "10.66.0.197",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 4,
+                "accepted_bytes": 12058624,
+                "delivered_bytes": 12058624,
+                "sha256": "d37ca5418ec5e402af7482b4ef69da89f0bb94dc73b44d6034c200b437018358",
+                "source_accepted_mbps_over_offer_window": 4.019541333333334,
+                "business_mbps": 4.019541333333334,
+                "post_window_bytes": 0,
+                "max_gap_s": 0.1316544160000035,
+                "first_rx_s": 0.0024903449999840177,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.007653464999976,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2400,
+                "forward_missing": 0,
+                "return_missing": 0,
+                "roundtrip_delivery_fraction": 1.0,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 0.252,
+                  "95": 0.368,
+                  "99": 0.88
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 20000,
+                "received": 20000,
+                "sent_mbps": 8.0,
+                "delivered_window_mbps": 8.0,
+                "loss_pct": 0.0,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            },
+            {
+              "slot": 1,
+              "rank": "low",
+              "lease": "10.66.0.173",
+              "tcp": {
+                "exact_hash_and_eof": true,
+                "source_target_mbps": 4,
+                "accepted_bytes": 12058624,
+                "delivered_bytes": 12058624,
+                "sha256": "d37ca5418ec5e402af7482b4ef69da89f0bb94dc73b44d6034c200b437018358",
+                "source_accepted_mbps_over_offer_window": 4.019541333333334,
+                "business_mbps": 4.019541333333334,
+                "post_window_bytes": 0,
+                "max_gap_s": 0.13134390199999757,
+                "first_rx_s": 0.0020244020000177443,
+                "zero_receive_seconds": 0,
+                "drain_eof_elapsed_s": 24.008895222000007,
+                "send_timeouts": 0,
+                "receiver_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "udp_rtt": {
+                "planned": 2400,
+                "sent": 2400,
+                "forward_delivered": 2400,
+                "replies": 2400,
+                "forward_missing": 0,
+                "return_missing": 0,
+                "roundtrip_delivery_fraction": 1.0,
+                "rx_duplicates": {
+                  "client": 0,
+                  "origin": 0
+                },
+                "offer_qualified": true,
+                "rtt_ms": {
+                  "50": 0.252,
+                  "95": 0.404,
+                  "99": 0.928
+                },
+                "latency_basis": "successful echoes; one high-resolution performance counter",
+                "client_clock": {
+                  "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+                  "resolution_s": 1e-09
+                }
+              },
+              "bulk": {
+                "sent": 20000,
+                "received": 20000,
+                "sent_mbps": 8.0,
+                "delivered_window_mbps": 8.0,
+                "loss_pct": 0.0,
+                "offer_qualified": true,
+                "kernel_receiver_drops": 0
+              }
+            }
+          ],
+          "stop": {
+            "a": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            },
+            "b": {
+              "exit": 0,
+              "owners": [
+                "1"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            },
+            "server": {
+              "exit": 0,
+              "owners": [
+                "1",
+                "2"
+              ],
+              "reader_joined": "1",
+              "afxdp": []
+            }
+          }
+        }
+      ]
+    },
+    "linux-live-qos-scheduler": {
+      "source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+      "harness": "bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+      "run": "49979776626",
+      "order": [
+        "flow-fair",
+        "small-strict"
+      ],
+      "status": "STRICT_REORDER_OBSERVED",
+      "returncodes": {
+        "flow-fair": 0,
+        "small-strict": 0
+      },
+      "strict_reordered_real_server_ready_turn": true,
+      "comparable_offer": true,
+      "scope": "one same-runner pilot, not a latency or production-causal claim",
+      "arms": {
+        "flow-fair": {
+          "owners": {
+            "client": {
+              "original_carrier": "normal",
+              "backend": "l4",
+              "small": false,
+              "generation": "1",
+              "reordered_turns": 8,
+              "stop_counter_emitted": true
+            },
+            "server": {
+              "original_carrier": "normal",
+              "backend": "l4",
+              "small": false,
+              "generation": "1",
+              "reordered_turns": 598,
+              "stop_counter_emitted": true
+            }
+          },
+          "cpu_cost": {
+            "delivered_application_bytes": 480061952,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 8.92432707885169,
+              "client_a": 5.882451182300738
+            },
+            "combined_cpu_s_per_gib": 14.806778261152427
+          },
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 40,
+            "accepted_bytes": 120061952,
+            "delivered_bytes": 120061952,
+            "sha256": "197e06fc73652fd9eb366e2e8deae9ab22568ff35f228242b451c021cdd61f25",
+            "source_accepted_mbps_over_offer_window": 40.02065066666666,
+            "business_mbps": 40.02065066666666,
+            "post_window_bytes": 0,
+            "max_gap_s": 0.01504193200003101,
+            "first_rx_s": 0.0005180040000141162,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 24.012226199999986,
+            "send_timeouts": 0,
+            "receiver_clock": {
+              "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+              "resolution_s": 1e-09
+            }
+          },
+          "probe": {
+            "planned": 2400,
+            "sent": 2400,
+            "forward_delivered": 2400,
+            "replies": 2400,
+            "forward_missing": 0,
+            "return_missing": 0,
+            "roundtrip_delivery_fraction": 1.0,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 0.194,
+              "95": 0.452,
+              "99": 0.672
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+              "resolution_s": 1e-09
+            }
+          },
+          "bulk": {
+            "sent": 300000,
+            "received": 300000,
+            "sent_mbps": 120.0,
+            "delivered_window_mbps": 120.0,
+            "loss_pct": 0.0,
+            "offer_qualified": true,
+            "kernel_receiver_drops": 0
+          },
+          "offer": {
+            "profile": "scheduler",
+            "seconds": 24,
+            "tcp_mbps_each": 40,
+            "udp_bulk_mbps_each": 120.0,
+            "ipv4_udp_probe_bytes_including_headers": 156,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          }
+        },
+        "small-strict": {
+          "owners": {
+            "client": {
+              "original_carrier": "normal",
+              "backend": "l4",
+              "small": true,
+              "generation": "1",
+              "reordered_turns": 0,
+              "stop_counter_emitted": true
+            },
+            "server": {
+              "original_carrier": "normal",
+              "backend": "l4",
+              "small": true,
+              "generation": "1",
+              "reordered_turns": 189,
+              "stop_counter_emitted": true
+            }
+          },
+          "cpu_cost": {
+            "delivered_application_bytes": 480061952,
+            "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+            "endpoint_cpu_s_per_gib": {
+              "server": 8.723026468050524,
+              "client_a": 5.703517306033034
+            },
+            "combined_cpu_s_per_gib": 14.426543774083557
+          },
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 40,
+            "accepted_bytes": 120061952,
+            "delivered_bytes": 120061952,
+            "sha256": "197e06fc73652fd9eb366e2e8deae9ab22568ff35f228242b451c021cdd61f25",
+            "source_accepted_mbps_over_offer_window": 40.02065066666666,
+            "business_mbps": 39.99880533333334,
+            "post_window_bytes": 65536,
+            "max_gap_s": 0.014808344000016405,
+            "first_rx_s": 0.0009758630000078483,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 24.01303713799996,
+            "send_timeouts": 0,
+            "receiver_clock": {
+              "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+              "resolution_s": 1e-09
+            }
+          },
+          "probe": {
+            "planned": 2400,
+            "sent": 2400,
+            "forward_delivered": 2400,
+            "replies": 2400,
+            "forward_missing": 0,
+            "return_missing": 0,
+            "roundtrip_delivery_fraction": 1.0,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 0.2,
+              "95": 0.43,
+              "99": 0.627
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+              "resolution_s": 1e-09
+            }
+          },
+          "bulk": {
+            "sent": 300000,
+            "received": 300000,
+            "sent_mbps": 119.999,
+            "delivered_window_mbps": 120.0,
+            "loss_pct": 0.0,
+            "offer_qualified": true,
+            "kernel_receiver_drops": 0
+          },
+          "offer": {
+            "profile": "scheduler",
+            "seconds": 24,
+            "tcp_mbps_each": 40,
+            "udp_bulk_mbps_each": 120.0,
+            "ipv4_udp_probe_bytes_including_headers": 156,
+            "ipv4_udp_bulk_bytes_including_headers": 1228
+          }
+        }
+      }
+    }
+  }
+}

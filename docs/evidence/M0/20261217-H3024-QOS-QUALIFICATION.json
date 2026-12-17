@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "functional",
+  "source_sha": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+  "harness_sha": "bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+  "result": "PASS",
+  "artifact_verified": true,
+  "summary": {
+    "linux_modes_passed": 14,
+    "windows_cases_passed": 8,
+    "windows_modes_passed": [
+      "auto",
+      "fixed",
+      "game2",
+      "game2-fec",
+      "game4",
+      "game4-fec",
+      "normal"
+    ],
+    "same_server_windows_linux_distinct_leases_and_settings_proven": true,
+    "actual_kernel_contention": {
+      "raw": "PRIORITY_DIRECTION_OBSERVED",
+      "l4": "PRIORITY_DIRECTION_OBSERVED"
+    },
+    "isolated_no_contention_measurement": {
+      "raw": "NO_CONTENTION_OBSERVED",
+      "l4": "NO_CONTENTION_OBSERVED"
+    },
+    "linux_small_packet_paired_pilot": "STRICT_REORDER_OBSERVED",
+    "windows_real_ready_sources_reordered": {
+      "outer-windows-v6-normal-clean-up": [
+        618,
+        5168
+      ],
+      "outer-windows-v6-game4-fec-clean-up": [
+        1726,
+        11238
+      ]
+    },
+    "scope": "Hosted clean, source-equal. One mirrored swap per rank/slot and one flow-order pilot, not a bandwidth-tier promise, current Internet, physical NIC, or long weak-network qualification."
+  },
+  "complete_run_records": {
+    "matrix": "20261217-H3020-QOS-MATRIX.json",
+    "focused_same_binary_replay": "20261217-H3022-QOS-RECHECK.json",
+    "windows_hosted_replay": "20261217-H3023-QOS-WINDOWS-HOSTED-RECHECK.json"
+  },
+  "harness_by_run": {
+    "49978898011": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+    "49979776626": "bd896c4195b0ff6d27c19f6965e8b89b19877f63",
+    "49980631803": "1d6e999e59856e0ca5f95533af36cee0924d6184"
+  },
+  "original_matrix_status_note": "Snapshot preserves both fixture false-red jobs and the two unsettled hosted WSL import jobs. The tested product’s missing business assertions are established by the verified same-binary replacement runs, not by declaring the original matrix green.",
+  "limits": {
+    "physical_nic": "NOT_RUN",
+    "long_weak_network": "NOT_RUN",
+    "windows_game4_fixed6_clean_pressure_udp": {
+      "sent": 6000,
+      "returned": 5278,
+      "successful_echo_p99_ms": 11.369,
+      "causality": "NOT_ESTABLISHED"
+    }
+  }
+}
