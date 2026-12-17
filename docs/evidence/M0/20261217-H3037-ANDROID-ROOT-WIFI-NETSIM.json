@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "757fa519c8b10e00fe195107c3fc4d189e71052c",
+  "harness_sha": "238604626b2e7ba0c042765ee7d5e7cd1abbd6ae",
+  "run_id": "50031488601",
+  "artifact_id": "17105232258",
+  "artifact_verified": true,
+  "result": "FAIL",
+  "classification": "STOCK_NETSIM_SELECTED_OVER_REQUESTED_WIFI_TAP_BEFORE_PRODUCT",
+  "observed": {
+    "guest_ifname": "wlan0",
+    "framework_transport": "WIFI",
+    "guest_association": "AndroidWifi",
+    "default_inside_emulator_ipv4": "10.0.2.16/24",
+    "owned_tap_dhcp_lease": false,
+    "owned_tap_guest_arp_or_dhcp": false,
+    "netsim_wifi_initialized": true,
+    "product_launched": false
+  },
+  "next_step": "Test the official emulator VirtioWifi networking backend with WiFiPacketStream disabled only for this isolated emulator. Preserve Android Enforcing and the existing authentication and owner checks."
+}
