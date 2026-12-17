@@ -26,7 +26,7 @@ jobs:
   android-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      contains(github.event.head_commit.message, '[h3037-android-root-business]') &&
+      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 38
@@ -77,8 +77,10 @@ jobs:
           (cd android-root-native && sha256sum -c SHA256SUMS)
           jq -e --arg sha "$GITHUB_SHA" --arg arch "$GOARCH_OUT" \
             '.source_sha==$sha and .go_arch==$arch and .android_api==26' android-root-native/manifest.json
-      - name: Debug sign real root APK and verify exact native payload bytes
+      - name: Debug sign exact root APK and verify native payload bytes
         shell: bash
+        env:
+          DIAGNOSTIC_APK: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') }}
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?}"
@@ -104,14 +106,23 @@ jobs:
               "source":source,"go_os":"android","android_abis":["arm64" if arch=="arm64" else "x86_64"],
               "release":False,"artifacts":artifacts},indent=2)+"\n")
           PY
-          WBD_ANDROID_BUILD_TOOLS="$sdk/build-tools/35.0.0" EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE=native \
+          apk_mode=native
+          apk_package=org.wbdnext.rootclient
+          if [[ "$DIAGNOSTIC_APK" = true ]]; then
+            apk_mode=diagnostic-native
+            apk_package=org.wbdnext.rootclient.diagnostic
+          fi
+          WBD_ANDROID_BUILD_TOOLS="$sdk/build-tools/35.0.0" EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE="$apk_mode" \
             WBD_ANDROID_NATIVE_ASSETS="$package_assets" bash android/root-app/ci/build-m0-root-apk.sh \
               "$GITHUB_WORKSPACE/android-root-native/wbd-root-debug.apk"
           "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs android-root-native/wbd-root-debug.apk \
             > android-root-native/apk-signature.txt
           "$sdk/build-tools/35.0.0/aapt2" dump badging android-root-native/wbd-root-debug.apk \
             > android-root-native/apk-badging.txt
-          grep -F "package: name='org.wbdnext.rootclient'" android-root-native/apk-badging.txt
+          grep -F "package: name='$apk_package'" android-root-native/apk-badging.txt
+          if [[ "$DIAGNOSTIC_APK" = true ]]; then
+            grep -Fx "application-label:'WBD Root Diagnostic'" android-root-native/apk-badging.txt
+          fi
           python3 - <<'PY'
           import hashlib, json, os, pathlib, zipfile
           out=pathlib.Path("android-root-native")
@@ -133,7 +144,7 @@ jobs:
   linux-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      contains(github.event.head_commit.message, '[h3037-android-root-business]') &&
+      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -148,6 +159,26 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - name: Provision JDK for the Android diagnostic parser host test
+        if: contains(github.event.head_commit.message, '[h3042-android-postauth]')
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate the exact Android post-auth parser and safe report on host
+        if: contains(github.event.head_commit.message, '[h3042-android-postauth]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_SHA" = "${{ github.event.after }}"
+          classes="$(mktemp -d)"
+          src=android/root-app/src/org/wbdnext/rootclient
+          javac -encoding UTF-8 --release 8 -d "$classes" \
+            "$src"/OriginalGoMilestones.java "$src"/RootDiagnosticReceipt.java \
+            "$src"/RootDiagnosticReport.java \
+            android/root-app/ci/RootPostauthStageTest.java
+          java -cp "$classes" org.wbdnext.rootclient.RootPostauthStageTest
       - name: Same-source original native Linux Go and Rust server
         shell: bash
         run: |
@@ -183,7 +214,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]') && '["normal4","ipv6-default-new","ipv6-qos-new"]' || '["normal4"]') }}
+        group: ${{ fromJSON(contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || (contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) && '["normal4","ipv6-default-new","ipv6-qos-new"]' || '["normal4"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
@@ -311,9 +342,10 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROFILE_GROUP: ${{ matrix.group }}
+          POSTAUTH_DIAGNOSTICS: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') }}
           STOCK_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-wifi]') }}
-          CLASSIC_WIFI: ${{ contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
-          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ (contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') || contains(github.event.head_commit.message, '[h3039-android-root-private-dns]')) && '1' || '0' }}
+          CLASSIC_WIFI: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
+          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') || contains(github.event.head_commit.message, '[h3039-android-root-private-dns]')) && '1' || '0' }}
           WBD_ANDROID_ARTIFACT_SOURCE: ${{ (contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]')) && env.REPLAY_SOURCE || github.sha }}
           HOSTNAME_BOOTSTRAP: ${{ contains(github.event.head_commit.message, '[h3039-android-root-private-dns]') }}
           ROUTE_SCOPE: ${{ contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') }}
@@ -365,10 +397,40 @@ jobs:
             test "$ROUTE_SCOPE" = false
             args+=(--hostname-bootstrap)
           fi
-          python3 -u tools/m0_android_root_fixture.py --out android-root-business \
-            --android-native android-root-native --linux-native linux-peer "${args[@]}"
+          fixture=(python3 -u tools/m0_android_root_fixture.py --out android-root-business
+            --android-native android-root-native --linux-native linux-peer "${args[@]}")
+          if [[ "$POSTAUTH_DIAGNOSTICS" = true ]]; then
+            # No cross-run inputs or unrelated route/DNS scope for this gate.
+            test "$WBD_ANDROID_ARTIFACT_SOURCE" = "$GITHUB_SHA"
+            test "$ROUTE_SCOPE" = false
+            test "$HOSTNAME_BOOTSTRAP" = false
+            if ! "${fixture[@]}" >android-root-business/h3042-hosted-runner-only.log 2>&1; then
+              echo 'H3042 controlled business did not pass; see the fixed diagnostic receipt.'
+              exit 1
+            fi
+          else
+            "${fixture[@]}"
+          fi
+      - name: Require typed post-auth proof from the actual Normal runtime
+        if: "!cancelled() && contains(github.event.head_commit.message, '[h3042-android-postauth]')"
+        shell: bash
+        env:
+          PROFILE_GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          python3 tools/m0_android_root_postauth_check.py \
+            --business-dir android-root-business --group "$PROFILE_GROUP" \
+            --source "$GITHUB_SHA" --receipt h3042-postauth-receipt.json
+      - name: Upload only the fixed post-auth receipt
+        if: "!cancelled() && contains(github.event.head_commit.message, '[h3042-android-postauth]')"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-android-root-postauth-${{ github.sha }}-${{ matrix.group }}
+          path: h3042-postauth-receipt.json
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        if: always() && !contains(github.event.head_commit.message, '[h3042-android-postauth]')
         with:
           name: m0-android-root-cli-business-${{ github.sha }}${{ matrix.group != 'normal4' && format('-{0}', matrix.group) || '' }}
           path: |
