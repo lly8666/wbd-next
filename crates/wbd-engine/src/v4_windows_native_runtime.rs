@@ -510,28 +510,53 @@ fn native_tx_failed(_tx:&NativeTx)->bool{
 type SourceFrames=[[u8;MAX_LINK];BATCH];
 #[cfg(feature="winxdp_tx_trial")]
 type SourceFrames=();
-// Schedule the same already-admitted Wintun/TCP source slots once,
-// before sealing or assigning PNs. Do not wait for another descriptor.
-// Keep the existing full-quantum W1Q flow-fair path byte-for-byte.
-pub(super) fn ready_source_order<'a,const N:usize>(
-    count:usize,small_strict:bool,source:impl Fn(usize)->&'a [u8],
-)->[usize;N]{
-    use crate::v4_ingress_fair::{flow_key,ready_order,schedule_ready,QosReady};
-    if small_strict&&count>1{
-        let first_small=source(0).len()<=256;
-        if (1..count).any(|i|(source(i).len()<=256)!=first_small){
-            let mut order=std::array::from_fn(|i|i);
-            // Both existing source batches are 16. Only the populated
-            // slice is visited, including partial-credit turns.
-            schedule_ready(&mut order[..count],true,|i|QosReady::from_ip(source(*i)));
-            return order
-        }
+// Only the existing TX worker owns these counters. Flow-fair takes the
+// same path as before with no counter writes; small-strict counts only
+// actual non-identity changes to the source indices handed to sealing.
+pub(super) struct NativeReadyScheduler{
+    carrier:&'static str,small_strict:bool,
+    reordered_turns:u64,reordered_sources:u64,
+}
+impl NativeReadyScheduler{
+    pub(super) fn new(carrier:&'static str,small_strict:bool)->Self{
+        Self{carrier,small_strict,reordered_turns:0,reordered_sources:0}
     }
-    // With no meaningful size distinction, retain the ordinary fair
-    // pass. Each turn classifies flow keys in at most one scheduler.
-    if count==N{
-        ready_order(std::array::from_fn(|i|flow_key(source(i))),count)
-    }else{std::array::from_fn(|i|i)}
+    // Schedule the same already-admitted slots once, without waiting.
+    #[inline]
+    pub(super) fn order<'a,const N:usize>(&mut self,
+        count:usize,source:impl Fn(usize)->&'a [u8],
+    )->[usize;N]{
+        use crate::v4_ingress_fair::{flow_key,ready_order,schedule_ready,QosReady};
+        if self.small_strict&&count>1{
+            let first_small=source(0).len()<=256;
+            if (1..count).any(|i|(source(i).len()<=256)!=first_small){
+                let mut order=std::array::from_fn(|i|i);
+                // Only the populated slice of the existing 16-slot turn
+                // is visited, including a partial descriptor-credit turn.
+                if schedule_ready(&mut order[..count],true,|i|QosReady::from_ip(source(*i))){
+                    self.reordered_turns=self.reordered_turns.saturating_add(1);
+                    let moved=order[..count].iter().enumerate().filter(|&(i,&old)|i!=old).count();
+                    self.reordered_sources=self.reordered_sources.saturating_add(moved as u64);
+                }
+                return order
+            }
+        }
+        // With no meaningful size distinction, retain the ordinary fair
+        // pass. Each turn classifies keys in at most one scheduler.
+        if count==N{
+            ready_order(std::array::from_fn(|i|flow_key(source(i))),count)
+        }else{std::array::from_fn(|i|i)}
+    }
+}
+impl Drop for NativeReadyScheduler{
+    fn drop(&mut self){
+        // Work was reordered *before* sealing, not necessarily copied
+        // to the kernel. Keep this witness separate from driver/Stop.
+        let line=format!("WBD_WINDOWS_NATIVE_PACKET_SCHEDULER_STOP carrier={} scheduler={} reordered_turns={} reordered_sources={} stage=ready_before_seal\n",
+            self.carrier,if self.small_strict{"small-strict"}else{"flow-fair"},
+            self.reordered_turns,self.reordered_sources);
+        let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
+    }
 }
 pub(super) fn native_ready_scheduler_receipt(carrier:&str,small_strict:bool){
     // Both apps share stderr with Go. Retain a whole observable line
@@ -547,6 +572,7 @@ fn stage_sources(
      split:&mut Option<NativeSplitWorker>,now_ms:u64,
      sources:&mut [[u8;MAX_IPV4];BATCH],frames:&mut SourceFrames,
      cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,pipeline:bool,source_cap:usize,trace_source:bool,
+     ready_scheduler:&mut NativeReadyScheduler,
  )->Result<StageWork,i32>{
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
@@ -680,7 +706,7 @@ fn stage_sources(
      let mut batch=NpfSourceBatch{tx:npf,frames};
      #[cfg(feature="winxdp_tx_trial")]
      let mut batch={let _=frames;npf.reserve(if pipeline{credit}else{count}).map_err(|_|BAD_STAGE)?};
-     let order=ready_source_order::<BATCH>(count,cfg.small_strict,&source);
+     let order=ready_scheduler.order::<BATCH>(count,&source);
      let mut meta=[(0u64,0u32,0usize);BATCH];
      let mut kinds=[2u8;BATCH];
      let mut source_slots:[usize;BATCH]=std::array::from_fn(|i|i);
@@ -1232,6 +1258,7 @@ fn stage_sources(
      mut tcp:Option<NormalTcp>,mut rx:RxOwner,
      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
      let root_counters=Arc::clone(&counters);
+     let mut ready_scheduler=NativeReadyScheduler::new("normal",cfg.small_strict);
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
      let mut extra_rx_used=false;
      let mut ip_id=1u16;
@@ -1434,7 +1461,8 @@ fn stage_sources(
                  if counters.stopping.load(Ordering::Acquire){return Ok(true)}
                  let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,
                      &counters,&mut ip_id,fixed,&mut split,now_ms,
-                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap,trace_source)
+                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap,trace_source,
+                     &mut ready_scheduler)
                      .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=source rc={rc}");rc})?;
                  work+=staged.tunnel;
                  direct_progress|=staged.direct>0||staged.tcp>0;
@@ -2166,11 +2194,18 @@ fn stage_sources(
      }
      let (large_a,small_a,small_b,large_c)=(udp::<1400>(1),udp::<64>(1),udp::<64>(2),udp::<1400>(3));
      let ready=[large_a.as_slice(),small_a.as_slice(),small_b.as_slice(),large_c.as_slice()];
-     assert_eq!(ready_source_order::<16>(4,true,|i|ready[i])[..4],[2,0,1,3]);
-     assert_eq!(ready_source_order::<16>(4,false,|i|ready[i])[..4],[0,1,2,3]);
-     assert_eq!(ready_source_order::<4>(4,false,|i|ready[i]),[0,2,3,1]);
+     let mut strict=NativeReadyScheduler::new("test",true);
+     let mut fair=NativeReadyScheduler::new("test",false);
+     assert_eq!(strict.order::<16>(4,|i|ready[i])[..4],[2,0,1,3]);
+     assert_eq!((strict.reordered_turns,strict.reordered_sources),(1,3));
+     let one_flow=[large_a.as_slice(),small_a.as_slice()];
+     assert_eq!(strict.order::<2>(2,|i|one_flow[i]),[0,1]);
+     assert_eq!(fair.order::<16>(4,|i|ready[i])[..4],[0,1,2,3]);
+     assert_eq!(fair.order::<4>(4,|i|ready[i]),[0,2,3,1]);
      let all_large=[large_a.as_slice(),large_a.as_slice(),large_c.as_slice()];
-     assert_eq!(ready_source_order::<3>(3,true,|i|all_large[i]),[0,2,1]);
+     assert_eq!(strict.order::<3>(3,|i|all_large[i]),[0,2,1]);
+     assert_eq!((strict.reordered_turns,strict.reordered_sources),(1,3));
+     assert_eq!((fair.reordered_turns,fair.reordered_sources),(0,0));
  }
  #[cfg(feature="m0_v4_probe")]
  #[no_mangle]

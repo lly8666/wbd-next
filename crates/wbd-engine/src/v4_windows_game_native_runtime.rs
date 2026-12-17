@@ -585,6 +585,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     #[cfg(feature="winxdp_native_trial")] cold_candidate:Option<Arc<GameColdCandidate>>,
 )->i32{
     let mut id=1u16;
+    let mut ready_scheduler=super::native_runtime::NativeReadyScheduler::new("game",small_strict);
     // Resolve once at cold TX start; release defaults to original path.
     let lab_batch=cfg!(feature="winxdp_native_trial") &&
         option_env!("WBD_XDP_PRESSURE_LAB")==Some("1") &&
@@ -760,7 +761,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         tcp.finish_pressure_turn(pressure_overflow,credit_limited);
         if count>0{
             let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..lengths[i]]);
-            let order=super::native_runtime::ready_source_order::<BATCH>(count,small_strict,&source);
+            let order=ready_scheduler.order::<BATCH>(count,&source);
             let ready:[&[u8];BATCH]=std::array::from_fn(|i|{
                 source(order[i])
             });

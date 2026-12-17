@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -46,7 +46,7 @@ jobs:
           if [[ "$STAGE" = dual-smoke || "$STAGE" = qos-smoke ]]; then
             [[ -z "$REUSE" && "$ALL_MODES" = false ]]
           fi
-          if [[ "$STAGE" = dual-check ]]; then
+          if [[ "$STAGE" = dual-check || "$STAGE" = qos-matrix ]]; then
             [[ "$ALL_MODES" = false ]]
             if [[ -n "$REUSE" ]]; then
               [[ "$REUSE" =~ ^[1-9][0-9]*$ ]]
@@ -91,6 +91,10 @@ jobs:
             linux_cases='[]'
             win_cases='[{"family":6,"mode":"normal","gui":true,"priority":"high","scheduler":"small-strict"}]'
           fi
+          if [[ "$STAGE" = qos-matrix ]]; then
+            linux_cases='[{"family":6,"mode":"normal","priority":"normal","scheduler":"flow-fair"},{"family":6,"mode":"fixed","priority":"low","scheduler":"small-strict"},{"family":6,"mode":"auto","priority":"high","scheduler":"small-strict"},{"family":6,"mode":"game2","priority":"low","scheduler":"flow-fair"},{"family":6,"mode":"game2-fec","priority":"high","scheduler":"small-strict"},{"family":6,"mode":"game4","priority":"low","scheduler":"flow-fair"},{"family":6,"mode":"game4-fec","priority":"high","scheduler":"small-strict"}]'
+            win_cases='[{"family":6,"mode":"normal","gui":true,"mixed_qos":true,"priority":"high","scheduler":"small-strict"},{"family":6,"mode":"normal","priority":"high","scheduler":"small-strict","stress":"clean","direction":"up","qos_udp_bytes":128},{"family":6,"mode":"fixed","priority":"low","scheduler":"flow-fair"},{"family":6,"mode":"auto","priority":"normal","scheduler":"small-strict"},{"family":6,"mode":"game2","priority":"high","scheduler":"flow-fair"},{"family":6,"mode":"game2-fec","priority":"low","scheduler":"small-strict"},{"family":6,"mode":"game4","priority":"normal","scheduler":"flow-fair"},{"family":6,"mode":"game4-fec","priority":"high","scheduler":"small-strict","gui":true,"stress":"clean","direction":"up","qos_udp_bytes":128}]'
+          fi
           echo "linux_cases=$linux_cases" >> "$GITHUB_OUTPUT"
           echo "win_cases=$win_cases" >> "$GITHUB_OUTPUT"
           scope=base; if [[ "$ALL_MODES" = true ]]; then scope=full; fi
@@ -98,6 +102,9 @@ jobs:
           config=$(jq -cnS --arg stage "$STAGE" --arg reuse "$REUSE" --argjson cases "$cases" '{stage:$stage,binary_run:$reuse,cases:$cases,seed:0}')
           if [[ "$STAGE" = padding || "$STAGE" = characterize || "$STAGE" = padding-fix || "$STAGE" = win-pressure || "$STAGE" = padding-control ]]; then
             config=$(jq -cS --argjson l "$linux_cases" --argjson w "$win_cases" 'del(.cases)+{linux_cases:$l,win_cases:$w}' <<< "$config")
+          fi
+          if [[ "$STAGE" = qos-matrix ]]; then
+            config=$(jq -cS --argjson l "$linux_cases" --argjson w "$win_cases" 'del(.cases)+{linux_cases:$l,win_cases:$w,admission_version:3,linux_contention:{no_contest:true,l4_offered_mbps_each:620,raw_offered_mbps_each:80},linux_scheduler_ab:"normal/ipv6"}' <<< "$config")
           fi
           if [[ "$STAGE" = qos-smoke ]]; then
             config=$(jq -cS --argjson w "$win_cases" 'del(.cases)+{win_cases:$w,dual:["x86_64/smoke","aarch64/smoke"],linux_contention:["raw","l4"],admission_version:3}' <<< "$config")
@@ -142,7 +149,7 @@ jobs:
           test "$(uname -m)" = "$WBD_PLAN029_LINUX_EXPECTED_ARCH"
           rustup toolchain install 1.85.1 --profile minimal
           cargo +1.85.1 test --locked -p wbd-codec -p wbd-platform -p wbd-engine --lib --features wbd-engine/m0_v4_embedded_go,wbd-engine/fec2_product_record ipv6
-          if [[ "${{ inputs.stage }}" == qos-smoke ]]; then
+          if [[ "${{ inputs.stage }}" == qos-smoke || "${{ inputs.stage }}" == qos-matrix ]]; then
             cargo +1.85.1 test --locked -p wbd-platform -p wbd-engine --lib --features wbd-engine/m0_v4_embedded_go,wbd-engine/fec2_product_record qos
           fi
           if [[ "${{ inputs.stage }}" == dual-smoke || "${{ inputs.stage }}" == dual-check ]]; then
@@ -259,7 +266,7 @@ jobs:
   linux-business:
     needs: [freeze, linux-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'linux' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'padding-control') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'linux' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'padding-control' || inputs.stage == 'qos-matrix') &&
       (needs.linux-build.result == 'success' || inputs.binary_run != '')
     strategy:
       fail-fast: false
@@ -287,6 +294,8 @@ jobs:
         shell: bash
         env:
           MODE: ${{ matrix.scenario.mode }}
+          WBD_CLIENT_PRIORITY: ${{ matrix.scenario.priority }}
+          WBD_PACKET_SCHEDULER: ${{ matrix.scenario.scheduler }}
           IP_FAMILY: ${{ matrix.scenario.family }}
           WBD_OUTER_PADDING_MODE: ${{ matrix.scenario.pad }}
           WBD_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
@@ -305,6 +314,7 @@ jobs:
             WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" WBD_OUTER_PADDING_MODE="$WBD_OUTER_PADDING_MODE" \
             WBD_OUTER_STRESS="$WBD_OUTER_STRESS" WBD_OUTER_STRESS_DIRECTION="$WBD_OUTER_STRESS_DIRECTION" \
             WBD_OUTER_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" WBD_OUTER_DEFAULT_SERVER="$WBD_OUTER_DEFAULT_SERVER" \
+            WBD_CLIENT_PRIORITY="$WBD_CLIENT_PRIORITY" WBD_PACKET_SCHEDULER="$WBD_PACKET_SCHEDULER" \
             RUNNER_ENVIRONMENT="${{ runner.environment }}" DUAL_TCP_MODE_SMOKE="$MODE" DUAL_TCP_OUT=outer-result \
             python3 -u tools/m0_outer_linux.py "$MODE" "$IP_FAMILY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -321,7 +331,7 @@ jobs:
   windows-business:
     needs: [freeze, linux-build, windows-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control' || inputs.stage == 'qos-smoke') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control' || inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix') &&
       ((needs.linux-build.result == 'success' && needs.windows-build.result == 'success') || inputs.binary_run != '')
     name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && ' / default server' || '' }}
     strategy:
@@ -342,6 +352,8 @@ jobs:
       WBD_M0_OUTER_GUI_LIVE: ${{ matrix.scenario.gui && '1' || '0' }}
       WBD_CLIENT_PRIORITY: ${{ matrix.scenario.priority }}
       WBD_PACKET_SCHEDULER: ${{ matrix.scenario.scheduler }}
+      WBD_OUTER_STRESS_QOS_UDP_BYTES: ${{ matrix.scenario.qos_udp_bytes }}
+      WBD_OUTER_MIXED_QOS: ${{ matrix.scenario.mixed_qos && '1' || '0' }}
       WBD_WL_TUN_MTU: '1460'
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
       LINUX_BINARY_SRC: ${{ needs.freeze.outputs.product }}
@@ -607,11 +619,12 @@ jobs:
 
   linux-qos-business:
     needs: [freeze, linux-build]
-    if: inputs.stage == 'qos-smoke' && needs.freeze.result == 'success' && needs.linux-build.result == 'success'
+    if: (inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix') && needs.freeze.result == 'success' && needs.linux-build.result == 'success'
     uses: ./.github/workflows/qa-m0-linux-live-qos.yml
     with:
       expected_source: ${{ inputs.expected_source }}
       binary_run: ${{ github.run_id }}
+      no_contest: ${{ inputs.stage == 'qos-matrix' }}
 
   dual-lifecycle:
     needs: [freeze, linux-build]

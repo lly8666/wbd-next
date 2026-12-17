@@ -48,7 +48,7 @@ def gate_start(path):
     return {"epoch_ns": epoch_ns, "release_skew_ms": (time.time_ns() - epoch_ns) / 1e6}
 
 
-def udp_exchange(sock, client, nonce):
+def udp_exchange(sock, client, nonce, udp_bytes=UDP_BYTES):
     """All latency samples are genuine echo RTT on one monotonic clock."""
     # Windows Python's monotonic_ns can be the 64 Hz GetTickCount64.
     # The high-resolution waitable timer needs the matching QPC timebase.
@@ -58,7 +58,7 @@ def udp_exchange(sock, client, nonce):
     duplicates, invalid = 0, 0
     end = threading.Event()
     put = struct.Struct("!I")
-    body = (nonce * UDP_BYTES)[:UDP_BYTES - put.size]
+    body = (nonce * udp_bytes)[:udp_bytes - put.size]
 
     def receive():
         nonlocal duplicates, invalid
@@ -69,7 +69,7 @@ def udp_exchange(sock, client, nonce):
             except socket.timeout:
                 continue
             now = tick()
-            if len(packet) != UDP_BYTES or packet[put.size:] != body:
+            if len(packet) != udp_bytes or packet[put.size:] != body:
                 invalid += 1
                 continue
             seq, = put.unpack_from(packet)
@@ -81,7 +81,7 @@ def udp_exchange(sock, client, nonce):
             else:
                 seen[seq] = now
                 if not client:
-                    if sock.send(packet) != UDP_BYTES:
+                    if sock.send(packet) != udp_bytes:
                         raise RuntimeError("short UDP echo send")
                     echoed.add(seq)
 
@@ -104,7 +104,7 @@ def udp_exchange(sock, client, nonce):
                     slot = (current-start)//period
                     if slot >= PPS*SECONDS:
                         break
-                    if sock.send(put.pack(slot)+body) != UDP_BYTES:
+                    if sock.send(put.pack(slot)+body) != udp_bytes:
                         raise RuntimeError("short UDP probe send")
                     sent[slot] = current
                     slot += 1
@@ -120,7 +120,9 @@ def udp_exchange(sock, client, nonce):
             "rtt_us": [round((seen[i]-sent[i])/1000) for i in sorted(seen.keys() & sent.keys())] if client else []}
 
 
-def endpoint(role, direction, local, remote, udp_peer, path, token):
+def endpoint(role, direction, local, remote, udp_peer, path, token, datagram_bytes=str(UDP_BYTES)):
+    datagram_bytes = int(datagram_bytes)
+    assert datagram_bytes in (128, UDP_BYTES)
     client = role == "client"
     nonce = bytes.fromhex(token)
     sending = (direction == "up") == client
@@ -156,7 +158,7 @@ def endpoint(role, direction, local, remote, udp_peer, path, token):
         # Existing exact-transfer app and bounded EOF drain. Metrics use
         # real accepted/received bytes, not the nominal 80 Mb/s offer.
         with ThreadPoolExecutor(max_workers=1) as pool:
-            result = pool.submit(udp_exchange, udp, client, nonce)
+            result = pool.submit(udp_exchange, udp, client, nonce, datagram_bytes)
             os.environ["WBD_W3_WEAK_MATRIX"] = "1"  # application-only receive-time traces
             t = exchange(tcp, SECONDS, RATE_MBPS, sending, not sending, os.name == "nt",
                          app_pacing=True, on_window_start=lambda _: None)
@@ -165,7 +167,7 @@ def endpoint(role, direction, local, remote, udp_peer, path, token):
         print(json.dumps({"role": role, "direction": direction, "gate": stamp,
                           "clock": {"tcp": {"implementation": measure_clock.implementation,
                                             "resolution_s": measure_clock.resolution}},
-                          "peers": peers,
+                          "peers": peers, "udp_datagram_bytes": datagram_bytes,
                           "tcp": t, "udp": u}), flush=True)
 
 
@@ -289,7 +291,12 @@ def run_case(out, server_cmd, client_cmd, guest_path, lease, origin, origin_peer
     """Return a separate stress verdict; the parent always reaches owned Stop."""
     profile, direction = (os.environ[k] for k in ("WBD_OUTER_STRESS", "WBD_OUTER_STRESS_DIRECTION"))
     assert os.environ.get("GITHUB_ACTIONS") == "true" and direction in ("up", "down")
-    assert (profile == "clean" and mode == "normal" or
+    raw_bytes = os.environ.get("WBD_OUTER_STRESS_QOS_UDP_BYTES") or str(UDP_BYTES)
+    datagram_bytes = int(raw_bytes)
+    assert datagram_bytes in (128, UDP_BYTES)
+    qos_receive = datagram_bytes < UDP_BYTES
+    assert not qos_receive or os.environ.get("WBD_PACKET_SCHEDULER")=="small-strict"
+    assert (profile == "clean" and (mode == "normal" or qos_receive and mode == "game4-fec") or
             profile == "ge20" and mode in ("fixed", "game2-fec"))
     token = secrets.token_hex(16)
     gate = out / "outer-stress-go"
@@ -298,12 +305,12 @@ def run_case(out, server_cmd, client_cmd, guest_path, lease, origin, origin_peer
     row = {"status": "INCOMPLETE", "profile": profile, "mode": mode, "direction": direction,
            "harness": os.environ["GITHUB_SHA"], "source": os.environ["WBD_OUTER_PRODUCT_SOURCE"],
            "run": os.environ["GITHUB_RUN_ID"], "seconds": SECONDS, "udp_pps": PPS,
-           "udp_datagram_bytes": UDP_BYTES}
+           "udp_datagram_bytes": datagram_bytes}
 
     def start(role, command, executable, path, local, remote, gate_path):
         with paths[role].open("w") as log:
             return subprocess.Popen(command(executable, "-u", path, "endpoint", role, direction,
-                                    local, remote, origin_peer, gate_path, token),
+                                    local, remote, origin_peer, gate_path, token, str(datagram_bytes)),
                                     stdout=log, stderr=subprocess.STDOUT)
 
     procs = []
@@ -326,6 +333,7 @@ def run_case(out, server_cmd, client_cmd, guest_path, lease, origin, origin_peer
         c, s = (json.loads(paths[role].read_text().splitlines()[-1]) for role in ("client", "server"))
         assert c["gate"]["epoch_ns"] == s["gate"]["epoch_ns"]
         assert all(abs(p["gate"]["release_skew_ms"]) <= 1500 for p in (c, s)), (c["gate"], s["gate"])
+        assert c["udp_datagram_bytes"]==s["udp_datagram_bytes"]==datagram_bytes
         row["gate"] = {p["role"]: p["gate"] for p in (c, s)}
         summarize(row, c, s)
     except Exception as exc:

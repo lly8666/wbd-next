@@ -5,6 +5,7 @@ on:
     inputs:
       expected_source: {type: string, required: true}
       binary_run: {type: string, required: false, default: ''}
+      no_contest: {type: boolean, required: false, default: false}
 permissions: {contents: read, actions: read}
 jobs:
   freeze:
@@ -67,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        carrier: [l4, raw]
+        carrier: ${{ fromJSON(inputs.no_contest && '["l4","raw","scheduler"]' || '["l4","raw"]') }}
     runs-on: ubuntu-24.04
     name: Original Linux x86_64 QoS / ${{ matrix.carrier }}
     timeout-minutes: 14
@@ -85,6 +86,8 @@ jobs:
         env:
           CARRIER: ${{ matrix.carrier }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          WBD_LIVE_QOS_NO_CONTEST: ${{ inputs.no_contest && '1' || '0' }}
+          WBD_LIVE_QOS_L4_OFFER_MBPS: ${{ inputs.no_contest && '620' || '360' }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -93,9 +96,15 @@ jobs:
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl
+          if [[ "$CARRIER" == scheduler ]]; then
+            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+              GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_PRODUCT_SOURCE="$GITHUB_SHA" \
+              WBD_QOS_AB_OUT=qos-result python3 -u tools/m0_outer_qos_ab.py
+            exit
+          fi
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
             GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_PRODUCT_SOURCE="$GITHUB_SHA" \
-            DUAL_TCP_OUT=qos-result WBD_LIVE_QOS_OUT=qos-result python3 -u tools/m0_linux_live_qos.py "$CARRIER"
+            WBD_LIVE_QOS_NO_CONTEST="$WBD_LIVE_QOS_NO_CONTEST" WBD_LIVE_QOS_L4_OFFER_MBPS="$WBD_LIVE_QOS_L4_OFFER_MBPS" DUAL_TCP_OUT=qos-result WBD_LIVE_QOS_OUT=qos-result python3 -u tools/m0_linux_live_qos.py "$CARRIER"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

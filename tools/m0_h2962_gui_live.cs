@@ -29,6 +29,13 @@ public static class H2962GuiReal {
   Need(b.Enabled,"real GUI button disabled at click: "+text);
   b.PerformClick();
  }
+ static string SelectedChoice(MainForm f,params string[] values){
+  var box=Children(f).OfType<ComboBox>().Single(x=>x.Items.Count==values.Length &&
+   x.Items.OfType<Choice>().Select(c=>c.Value).SequenceEqual(values));
+  Need(box.DropDownStyle==ComboBoxStyle.DropDownList,"QoS selector is not a real drop-down");
+  var item=box.SelectedItem as Choice;
+  return item==null?null:item.Value;
+ }
  static bool ButtonReady(MainForm f,string text){
   var b=Children(f).OfType<Button>().FirstOrDefault(x=>x.Text==text);
   Need(b!=null,"real GUI button absent: "+text);
@@ -110,20 +117,35 @@ public static class H2962GuiReal {
          Convert.ToString(saved["server-ip"])==endpoint &&
          Convert.ToString(saved["server-name"])==Convert.ToString(profile.Values["server-name"]),
          "saved GUI selector/address/TLS name mismatch");
-    if(!String.IsNullOrEmpty(dnsEndpoint)){
-     var state=StatusLabel(form,"state");
-     state.TextChanged+=(sender,e)=>{
-      if(state.Text.Contains("域名已解析 → "+dnsEndpoint+" ")&&state.Text.Contains("系统尚未 Applied"))
-       dnsDisplayed=true;
-     };
-    }
    }
    if(checkQoS){
     if(!outerGui){Click(form,"保存配置");Tick();}
-    var persisted=new PortableStore(store.Root).Book.Profiles.Single(p=>p.Id==profile.Id).Values;
-    Need(Convert.ToString(persisted["client-priority"])==clientPriority &&
-         Convert.ToString(persisted["packet-scheduler"])==packetScheduler,
+    exitStage="qos_profile_reload";
+    string selected=profile.Id;
+    // Dispose the original form AND its unused child session. A separate
+    // MainForm, PortableStore and ClientSession must use the saved profile
+    // to start the real Go process, not the first form's in-memory edits.
+    Need(!client.Active,"old GUI unexpectedly started Go before reload");
+    form.Dispose();form=null;client=null;
+    store=new PortableStore(store.Root);
+    profile=store.Book.Profiles.Single(p=>p.Id==selected);
+    Need(Convert.ToString(profile.Values["client-priority"])==clientPriority &&
+         Convert.ToString(profile.Values["packet-scheduler"])==packetScheduler,
          "QoS selectors did not survive a real GUI save");
+    client=new ClientSession(store);client.Line+=Lines;
+    form=new MainForm(store,client,()=>Dependencies.Detect(store));form.RefreshProfiles(selected);
+    form.Show();Tick();
+    Need(SelectedChoice(form,"low","normal","high")==clientPriority &&
+         SelectedChoice(form,"flow-fair","small-strict")==packetScheduler,
+         "reloaded WinForms selected different QoS values");
+    Console.WriteLine("M0_WINDOWS_GUI_QOS_PROFILE_RELOADED client_priority="+clientPriority+" packet_scheduler="+packetScheduler);
+   }
+   if(outerGui&&!String.IsNullOrEmpty(dnsEndpoint)){
+    var state=StatusLabel(form,"state");
+    state.TextChanged+=(sender,e)=>{
+     if(state.Text.Contains("域名已解析 → "+dnsEndpoint+" ")&&state.Text.Contains("系统尚未 Applied"))
+      dnsDisplayed=true;
+    };
    }
    exitStage="check_config";
    store.WriteAtomic("data/h2962-effective.json",store.Json.Serialize(store.Effective(profile)));

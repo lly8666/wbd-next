@@ -8442,8 +8442,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let qos_carrier=e.raw_tx.as_ref().unwrap();
     if e.server_side&&qos_carrier.configure_client_priority(e.qos_priority).is_err(){return INVALID}
     let qos_l4_mixed=e.server_side.then(||qos_carrier.xsk_qos_contended_flag()).flatten();
-    eprintln!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=normal backend={}",
+    let line=format!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=normal backend={}\n",
         e.server_side,e.qos_priority,e.qos_small,if qos_carrier.uses_l4(){"l4"}else{"raw"});
+    let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
     let native_tcp_logical=if dual_tcp{
         let destination=e.flow.destination(e.server_side);
         use wbd_codec::path_budget::FecReservation;

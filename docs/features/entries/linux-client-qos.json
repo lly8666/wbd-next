@@ -31,12 +31,20 @@
     "crates/wbd-platform/src/linux_raw_carrier.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/20261217-M0-H3019-QOS-NATIVE-ADMISSION-OWNERS.md"
+    "docs/devlog/M0/20261217-M0-H3019-QOS-NATIVE-ADMISSION-OWNERS.md",
+    "docs/devlog/M0/20261217-M0-H3020-QOS-SEVEN-MODE-MIXED-ACCEPTANCE.md"
   ],
   "verification": [
     {
       "platform": "Linux x64/ARM64 and Windows x64",
-      "scope": "Original Admission V3, scoped RAW/L4 contention, same-server dual-family regression, real Windows GUI Connect/Stop and native scheduler",
+      "scope": "H3019 Admission V3, true RAW ranking and actual L4 weighted grants (not an application throughput rank finding), same-server dual-family regression, and Windows WinForms native Connect/Stop in Normal",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "899403fe4262585da3b198b91616277faa780410",
+      "evidence": "docs/evidence/M0/20261217-H3019-QOS-SMOKE.json"
+    },
+    {
+      "platform": "Linux x64/ARM64 and Windows x64",
+      "scope": "All-seven-mode, mixed-client and per-flow ready-policy/competition qualification",
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null

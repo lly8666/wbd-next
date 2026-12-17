@@ -25,10 +25,54 @@ def game_outer_repair_off_receipt(windows,linux,lanes):
             "linux":{"effective":False,"terminal_R":None,
                      "status":"REAL_ATTACHED_REPAIR_OFF_TERMINAL_R_NOT_MEASURED"}}
 
+def windows_qos_request(env):
+    priority=env.get("WBD_CLIENT_PRIORITY")
+    scheduler=env.get("WBD_PACKET_SCHEDULER")
+    if not (priority or scheduler):
+        return None   # Do not change argv or evidence on frozen older scenarios.
+    priority=priority or "normal"
+    scheduler=scheduler or "flow-fair"
+    if priority not in ("low","normal","high") or scheduler not in ("flow-fair","small-strict"):
+        raise RuntimeError("invalid native Windows QoS fixture selection")
+    return priority,scheduler
+
+
+def windows_qos_receipt(client,server,lanes,qos,gui):
+    priority,scheduler=qos
+    windows_carrier="normal" if lanes==1 else "game"
+    linux_carrier="normal" if lanes==1 else f"game{lanes}"
+    actual_windows=re.findall(r"\bWBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier=(\w+) "
+                              r"scheduler=([\w-]+) stage=ready_before_seal(?:\s|$)",client)
+    actual_server=re.findall(r"\bWBD_CLIENT_QOS_APPLIED server=true priority=(\d+) "
+                             r"small=(true|false) carrier=(\w+) backend=(\w+)(?:\s|$)",server)
+    expected_server=({"normal":"0","low":"1","high":"2"}[priority],
+                     "true" if scheduler=="small-strict" else "false", linux_carrier)
+    if not actual_windows or any(x!=(windows_carrier,scheduler) for x in actual_windows):
+        raise RuntimeError("Windows native owner packet scheduler differs from the actual CLI/GUI selection")
+    if not actual_server or any(x[:3]!=expected_server for x in actual_server):
+        raise RuntimeError("Linux native owner priority/scheduler differs from protected Windows settings")
+    applied={"client_priority":priority,"packet_scheduler":scheduler,
+             "entry":"WINFORMS_PROFILE" if gui else "ORIGINAL_CLI_ARGV",
+             "windows_native_owners":len(actual_windows),"server_native_owners":len(actual_server),
+             "server_native_backends":[x[3] for x in actual_server]}
+    if gui:
+        detail=f" client_priority={priority} packet_scheduler={scheduler}"
+        for suffix in ("PROFILE_RELOADED","CHECK_CONFIG_PASS","ACTIVE_CONFIG_MATCH"):
+            marker="M0_WINDOWS_GUI_QOS_"+suffix+detail
+            if marker not in client.splitlines():
+                raise RuntimeError("actual WinForms QoS profile/child receipt missing: "+suffix)
+        applied["profile_reloaded_before_connect"]=True
+    return applied
+
+
 root=pathlib.Path.cwd();out=root/"result"/"wl-public";out.mkdir(parents=True,exist_ok=True)
 mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
 unified_shared=os.environ.get("WBD_H2881_UNIFIED_SHARED")=="1"
 outer_smoke=os.environ.get("WBD_WL_NATIVE_OUTER_FAMILY","")
+outer_mixed_qos=os.environ.get("WBD_OUTER_MIXED_QOS")=="1"
+if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared or
+    os.environ.get("WBD_CLIENT_PRIORITY") not in ("high","low") or os.environ.get("WBD_OUTER_STRESS")):
+ raise RuntimeError("mixed QoS needs the original isolated IPv6 Normal Windows smoke")
 # H3003's host-only Auto replay retains both original binary SHAs. Only the
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
@@ -94,6 +138,10 @@ if outer_gui and not (os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true"
     os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-dual-rust-tcp" and
     outer_smoke=="6" and native_outer=="default1460" and not (p029_gui or h2962_gui)):
  raise RuntimeError("native outer GUI is limited to the dedicated IPv6 Windows Actions fixture")
+windows_qos=windows_qos_request(os.environ)
+if windows_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
+    os.environ.get("GITHUB_REF")!="refs/heads/experiment/m0-dual-rust-tcp" or p029_gui or h2962_gui):
+ raise RuntimeError("native Windows QoS is limited to the source-locked outer CLI/WinForms fixture")
 p029_gui_padding=os.environ.get("WBD_PLAN029_GUI_PADDING_EFFECTIVE_SCENE")=="1"
 p029_gui_reconnect=os.environ.get("WBD_PLAN029_GUI_NORMAL_RECONNECT_SCENE")=="1"
 p029_boot_tc=os.environ.get("WBD_PLAN029_BOOTSTRAP_TC_SCENE")=="1"
@@ -709,6 +757,15 @@ try:
  report["route_key"]={"source":"offline_per_run_file","bytes":32,"online_exchange":False}
  tunnel="102030405060708090a0b0c0d0e0f001"
  user="wbd-ci-native";password="native-tls-ci-only"
+ if outer_mixed_qos:
+  mixed_password=secrets.token_hex(16)
+  for name,value in (("users",json.dumps({user:password,"wbd-ci-mixed-linux":mixed_password})),
+      ("leases",json.dumps({user:"10.66.0.2/32","wbd-ci-mixed-linux":"10.66.0.3/32"})),
+      ("password",mixed_password)):
+   local=out/("qos-private-"+name)
+   local.write_text(value+"\n",encoding="ascii")
+   try:wsl("install","-m","600",unix(local),route_guest+".qos-"+name)
+   finally:local.unlink()
  wsl("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes",
      "-keyout",result+"/key.pem","-out",result+"/cert.pem","-subj","/CN=wbd-v4.example.test",
      "-addext","subjectAltName=DNS:wbd-v4.example.test")
@@ -841,7 +898,7 @@ try:
   cfg_local.unlink()
   linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
  else:
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+" --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else "")+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+(" --users-file "+route_guest+".qos-users --manual-client-leases-file "+route_guest+".qos-leases --tunnel-id "+tunnel if outer_mixed_qos else " --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else ""))+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
  s=subprocess.Popen(server_cmd("sh",unix(linux)),stdout=log,stderr=subprocess.STDOUT)
  if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case:
@@ -941,6 +998,11 @@ try:
   args.extend(["--rotate-min","30s","--rotate-max","35s"])
  if outer_padding is not None:
   args.extend(["--startup-padding",outer_padding])
+ if windows_qos and not outer_gui:
+  # No side-channel runtime knobs: the real user flags reach the original Go
+  # binary. The GUI arm exercises its existing profile fields instead.
+  priority,scheduler=windows_qos
+  args.extend(["--client-priority",priority,"--packet-scheduler",scheduler])
  if p029b_game_padding:
   # Signed original Game V5 selector; never bypass Go saved cold config.
   args.extend(["--startup-padding",p029b_game_padding])
@@ -3756,6 +3818,14 @@ print(json.dumps(result),flush=True)
    raise RuntimeError(f"outer smoke OS MTU mismatch: expected={expected} Linux={inner} Windows={windows_inner}")
   report["outer_app"]=exchange(out,server_cmd,lambda *a:list(a),unix,
                                "10.66.0.2","10.66.0.1","10.66.0.2",expected)
+  if outer_mixed_qos:
+   assert w.poll() is None and s.poll() is None
+   linux_priority="low" if os.environ["WBD_CLIENT_PRIORITY"]=="high" else "high"
+   run([*wsl_base,"env","GITHUB_ACTIONS=true","GITHUB_REF="+os.environ["GITHUB_REF"],"DUAL_TCP_OUT="+result,
+       "python3","-u",unix(root/"tools/m0_outer_mixed_qos_guest.py"),result,server,
+       route_guest,route_guest+".qos-password",linux_priority],timeout=90)
+   assert w.poll() is None and s.poll() is None
+   report["outer_mixed_qos"]=json.loads((out/"outer-mixed-qos/result.json").read_text())
   if os.environ.get("WBD_OUTER_STRESS"):
    (out/"outer-wire-stop").touch()
    for _ in range(200):
@@ -3815,6 +3885,9 @@ print(json.dumps(result),flush=True)
   if not report["game_download_bbr"]["ready"] or not report["game_download_bbr"]["stop"]:
    raise RuntimeError("GAME_DOWNLOAD_BBR_OWNER_RECEIPT_MISSING")
  report["stop"]="PASS_BOTH_OWNED"
+ if windows_qos:
+  report["windows_client_qos"]=windows_qos_receipt(
+   (out/"client.log").read_text(errors="replace"),server_stop_text,lanes,windows_qos,outer_gui)
  if h2962_gui:
   live=json.loads((gui_root/"data/h2962-gui-live.json").read_text())
   assert live["result"]=="PASS" and live["original_buttons"] and live["owned_stop"]
@@ -4706,7 +4779,7 @@ finally:
   try:end_tls_capture()
   except Exception:pass
  if route_guest:
-  try:wsl("rm","-f",route_guest,timeout=10)
+  try:wsl("rm","-f",route_guest,*(route_guest+".qos-"+name for name in ("users","leases","password") if outer_mixed_qos),timeout=10)
   except Exception:pass
  if route_local and route_local.exists():route_local.unlink()
  if (p029_gui or h2962_gui or outer_gui) and gui_root is not None:

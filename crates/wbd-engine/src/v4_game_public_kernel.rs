@@ -231,7 +231,8 @@ impl GameKernelOwner{
             rx.push(Arc::new(f.open_rx(ifname,ifindex,generation,server).map_err(|_|())?));
         }
         let qos_l4_mixed=server.then(||tx[0].xsk_qos_contended_flag()).flatten();
-        eprintln!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=game{} backend={}",server,qos_priority,qos_small,n,if tx[0].uses_l4(){"l4"}else{"raw"});
+        let line=format!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=game{} backend={}\n",server,qos_priority,qos_small,n,if tx[0].uses_l4(){"l4"}else{"raw"});
+        let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
         let stop=Arc::new(AtomicBool::new(false));
         let copied=Arc::new(AtomicU64::new(0));
         let padded_copied_records=Arc::new(AtomicU64::new(0));

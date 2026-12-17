@@ -19,6 +19,7 @@ from m0_outer_business import exchange
 from m0_outer_dns import authority, NAME
 from m0_outer_wire import capture, inner_mtu
 from m0_outer_padding import read_pad
+from m0_outer_qos import request as qos_request, verify as verify_qos
 
 
 def namespace(name, *args):
@@ -106,6 +107,12 @@ def session(out, keydir, mode, version, row):
     (keydir/"key.pem").chmod(0o600)
     common = ["--raw-interface", "wan0", "--server-name", ident, "--route-key-hex-file", keydir/"route-key.hex"]
     row["server_mode_argument"] = None if default_server else selected
+    qos, qos_flags = qos_request()
+    qos_pair = os.environ.get("WBD_OUTER_QOS_WORKLOAD") == "1"
+    if qos_pair:
+        assert qos is not None and mode == "normal" and version == 6 and not stress
+    if qos is not None:
+        row["qos_requested"] = qos
     cmd = ["env", "LD_LIBRARY_PATH="+str(ROOT)]
     with ExitStack() as owners:
         target = server
@@ -131,7 +138,8 @@ def session(out, keydir, mode, version, row):
         cli = spawn(C, out/"client.log", *cmd, ROOT/"wbd-v4-client", *common, *flags, *local,
                     "--local-port", "44100", "--peer-ip", target, "--peer-port", "443", *dns,
                     "--tun-name", "wbdc0", "--username", "bench", "--password-file", keydir/"password", "--auto-ip",
-                    "--installation-id-file", keydir/"install", "--tls-ca-pem", keydir/"cert.pem", "--tls-verify-server")
+                    "--installation-id-file", keydir/"install", "--tls-ca-pem", keydir/"cert.pem", "--tls-verify-server",
+                    *qos_flags)
         owners.callback(stop, cli)
         ready = "V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
         until(cli, lambda: ready in cli.fixture_log.read_text())
@@ -154,7 +162,18 @@ def session(out, keydir, mode, version, row):
             row["stress"] = run_case(out, lambda *a: namespace(T,*a), lambda *a: namespace(C,*a),
                 str, lease, "198.18.77.2", "198.18.77.1", mode,
                 lambda: impairment(out, namespace(R), "rs0", "rc0", client, server))
+        if qos_pair:
+            wire_capture.close()
+            from m0_linux_live_qos import cpu_sample, run_apps
+            load = {"ranks": [qos["priority"]], "origin_qdisc": json.loads(ns(T, "tc", "-s", "-j",
+                                                                             "qdisc", "show", "dev", "app0"))}
+            assert not any(q.get("options", {}).get("maxrate", 0) for q in load["origin_qdisc"])
+            run_apps(out, "original", [lease], lambda: [cpu_sample(p) for p in (srv, cli)], load,
+                     profile="scheduler", clients=((C, "198.18.77.2"),), origin=T, server_space=S)
+            row["qos_workload"] = load
         row["stop"] = {"client": owned_stop("client", cli, mode), "server": owned_stop("server", srv, mode, default_server)}
+        if qos is not None:
+            row["qos"] = verify_qos(qos, mode, lease, client, cli, srv, row["stop"])
         if pad is not None:
             row["padding_copied"] = {role: read_pad(p.fixture_log, role, pad, mode)
                 for role, p in (("client", cli), ("server", srv))}
@@ -180,7 +199,7 @@ def main(mode, version):
     assert not any(line.split()[0] in N for line in run("ip", "netns", "list").splitlines())
     try:
         make()
-        if os.environ.get("WBD_OUTER_STRESS"):
+        if os.environ.get("WBD_OUTER_STRESS") or os.environ.get("WBD_OUTER_QOS_WORKLOAD") == "1":
             # The legacy short fixture capped origin egress at 50 Mbps.
             ns(T, "tc", "qdisc", "replace", "dev", "app0", "root", "fq")
         with tempfile.TemporaryDirectory() as private:

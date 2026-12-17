@@ -39,6 +39,21 @@ TCP_OFFER_MBPS = 20
 UDP_OFFER = {"raw": 80_000_000, "l4": 360_000_000}
 BULK_PORT = 45931
 XSK_SLOTS, RAW_RATE_MBPS = 16, 60
+DEFAULT_XSK_SLOTS = 256
+
+
+def offered(profile, carrier):
+    if profile == "contention":
+        udp_bps = UDP_OFFER[carrier]
+        if carrier == "l4" and (requested := os.environ.get("WBD_LIVE_QOS_L4_OFFER_MBPS")):
+            rate = int(requested)
+            assert 360 <= rate <= 700, "bounded hosted L4 UDP offer is 360..700 Mbps per lease"
+            udp_bps = rate*1_000_000
+        return TCP_OFFER_MBPS, udp_bps, 256
+    if profile == "no-contest":
+        return 4, 8_000_000, 128
+    assert profile == "scheduler"
+    return 40, 120_000_000, 128
 
 
 @contextmanager
@@ -102,23 +117,23 @@ def real_raw_ipv4_tx(p):
 
 
 @contextmanager
-def shape(carrier):
+def shape(carrier, profile, server_space):
     def qdisc():
-        return json.loads(ns(S, "tc", "-s", "-j", "qdisc", "show", "dev", IFACE))
+        return json.loads(ns(server_space, "tc", "-s", "-j", "qdisc", "show", "dev", IFACE))
     original = qdisc()
     assert all(x["kind"] not in ("tbf", "netem", "htb", "cake") for x in original), original
-    row = {"namespace": S, "device": IFACE, "before_configure": original, "carrier": carrier}
-    if carrier == "l4":
+    row = {"namespace": server_space, "device": IFACE, "before_configure": original, "carrier": carrier}
+    if carrier == "l4" or profile != "contention":
         yield row
         row["during_stop"] = qdisc()
         assert all(x["kind"] not in ("tbf", "netem", "htb", "cake") for x in row["during_stop"])
         return
     assert carrier == "raw" and all(x["handle"] == "0:" for x in original if x.get("root"))
-    ns(S, "tc", "qdisc", "replace", "dev", IFACE, "root", "handle", "1:", "tbf",
+    ns(server_space, "tc", "qdisc", "replace", "dev", IFACE, "root", "handle", "1:", "tbf",
        "rate", f"{RAW_RATE_MBPS}mbit", "burst", "64kb", "latency", "100ms")
     before = None
     try:
-        ns(S, "tc", "qdisc", "replace", "dev", IFACE, "parent", "1:1", "handle", "10:",
+        ns(server_space, "tc", "qdisc", "replace", "dev", IFACE, "parent", "1:1", "handle", "10:",
            "fq", "limit", "4096", "flow_limit", "1024")
         before, = [x for x in qdisc() if x["kind"] == "tbf" and x["handle"] == "1:"]
         assert before["options"]["rate"] == RAW_RATE_MBPS*125000, before
@@ -131,14 +146,14 @@ def shape(carrier):
                 after, = [x for x in row["before_cleanup"] if x["kind"] == "tbf" and x["handle"] == "1:"]
                 row["raw_tbf"] = {k: after[k]-before[k] for k in ("packets", "bytes", "drops", "overlimits")}
         finally:
-            ns(S, "tc", "qdisc", "del", "dev", IFACE, "root", "handle", "1:")
+            ns(server_space, "tc", "qdisc", "del", "dev", IFACE, "root", "handle", "1:")
             row["after_cleanup"] = qdisc()
 
 
-def child(role, kind, local, remote, gate, token, carrier):
+def child(role, kind, local, remote, gate, token, carrier, profile):
+    tcp_mbps, udp_bps, probe_bytes = offered(profile, carrier)
     if kind == "mix":
-        work.SECONDS = SECONDS
-        work.RATE_MBPS = TCP_OFFER_MBPS
+        work.SECONDS, work.RATE_MBPS, work.UDP_BYTES = SECONDS, tcp_mbps, probe_bytes
         work.endpoint(role, "down", local, remote, APP_GATEWAY, gate, token)
         return
     assert kind == "load"
@@ -149,36 +164,43 @@ def child(role, kind, local, remote, gate, token, carrier):
     tx = role == "server"
     report = bulk.routed_upload("sender" if tx else "receiver", local, APP_GATEWAY if tx else remote,
                                 token, lambda: work.gate_start(Path(gate)),
-                                seconds=SECONDS, rate_bps=UDP_OFFER[carrier], tail_s=8, down=True)
+                                seconds=SECONDS, rate_bps=udp_bps, tail_s=8, down=True)
     print(json.dumps(report), flush=True)
 
 
-def run_apps(out, carrier, leases, before, row):
+def run_apps(out, carrier, leases, before, row, profile="contention", clients=tuple(zip(C, APP)), origin=T, server_space=S):
+    assert len(leases) == len(clients) == len(row["ranks"])
+    tcp_mbps, udp_bps, udp_probe_bytes = offered(profile, carrier)
+    work.SECONDS, work.RATE_MBPS, work.UDP_BYTES = SECONDS, tcp_mbps, udp_probe_bytes
+    row["offer"] = {"profile": profile, "seconds": SECONDS, "tcp_mbps_each": tcp_mbps, "udp_bulk_mbps_each": udp_bps/1e6,
+                    "ipv4_udp_probe_bytes_including_headers": 20+8+udp_probe_bytes,
+                    "ipv4_udp_bulk_bytes_including_headers": 20+8+bulk.SIZE}
     gate = out/"go"
     assert not gate.exists()
     pending = gate.with_suffix(".pending")
     script = Path(__file__).resolve()
     actors = {}
-    tokens = { (i, kind): secrets.token_hex(16) for i in range(2) for kind in ("mix", "load")}
+    tokens = { (i, kind): secrets.token_hex(16) for i in range(len(leases)) for kind in ("mix", "load")}
 
     def launch(i, role, kind):
-        n, local, peer = ((T, APP[i], leases[i]) if role == "server" else (C[i], leases[i], APP[i]))
+        client, app_ip = clients[i]
+        n, local, peer = ((origin, app_ip, leases[i]) if role == "server" else (client, leases[i], app_ip))
         p = spawn(n, out/f"{i}-{role}-{kind}.log", sys.executable, "-u", script, "endpoint",
-                  role, kind, local, peer, gate, tokens[i,kind], carrier)
+                  role, kind, local, peer, gate, tokens[i,kind], carrier, profile)
         actors[i, role, kind] = p
         return p
 
     try:
-        for i in range(2):
+        for i in range(len(leases)):
             for kind, marker in (("mix", "OUTER_STRESS_BOUND"), ("load", "UDP_ROUTED_SENDER_BOUND")):
                 p = launch(i, "server", kind)
                 work.ready(p, p.fixture_log, marker)
-        for i in range(2):
+        for i in range(len(leases)):
             for kind in ("mix", "load"):
                 launch(i, "client", kind)
         for (_, _, kind), p in actors.items():
             work.ready(p, p.fixture_log, "OUTER_STRESS_GATED" if kind == "mix" else "UDP_ROUTED_LOCATOR_READY")
-        with shape(carrier) as damage:
+        with shape(carrier, profile, server_space) as damage:
             row["qdisc"] = damage
             row["cpu_before"] = before()
             epoch = time.time_ns()+750_000_000
@@ -191,34 +213,39 @@ def run_apps(out, carrier, leases, before, row):
         assert all(p.returncode == 0 for p in actors.values()), {str(k): p.returncode for k,p in actors.items()}
         row["clients"] = []
         endpoints = {k: last_json(p) for k,p in actors.items()}
-        for i in range(2):
+        for i in range(len(leases)):
             c, s = (endpoints[i,role,"mix"] for role in ("client","server"))
             assert all(w["gate"]["epoch_ns"] == epoch and abs(w["gate"]["release_skew_ms"]) <= 500 for w in (c,s))
             mix = {"direction": "down", "profile": "clean"}
             work.summarize(mix,c,s)
             assert mix["tcp"]["exact_hash_and_eof"], mix
-            origin, sink = (endpoints[i,role,"load"] for role in ("server","client"))
-            assert not origin["error"] and 0 < sink["received"] <= origin["sent"] and sink["max_seq"] < origin["sent"]
+            source, sink = (endpoints[i,role,"load"] for role in ("server","client"))
+            assert not source["error"] and 0 < sink["received"] <= source["sent"] and sink["max_seq"] < source["sent"]
             assert not any(sink[k] for k in ("bad","outside","duplicates")), sink
-            assert origin["locator"]["peer"][0] == APP_GATEWAY and sink["locator"]["peer"][0] == APP[i]
+            assert source["locator"]["peer"][0] == APP_GATEWAY and sink["locator"]["peer"][0] == clients[i][1]
             row["clients"].append({"slot": i, "rank": row["ranks"][i], "lease": leases[i],
                                     "tcp": mix["tcp"], "udp_rtt": mix["udp"],
-                                    "bulk": {"sent": origin["sent"], "received": sink["received"],
-                                             "sent_mbps": round(origin["offer_mbps"],3),
+                                    "bulk": {"sent": source["sent"], "received": sink["received"],
+                                             "sent_mbps": round(source["offer_mbps"],3),
                                              "delivered_window_mbps": 8*bulk.SIZE*sink["rx_within_local_window"]/SECONDS/1e6,
-                                             "loss_pct": 100*(origin["sent"]-sink["received"])/origin["sent"],
-                                             "offer_qualified": origin["offer_qualified"],
+                                             "loss_pct": 100*(source["sent"]-sink["received"])/source["sent"],
+                                             "offer_qualified": source["offer_qualified"],
                                              "kernel_receiver_drops": sink["socket_drops"]}})
         start = [v["tcp"]["window_start_unix"] for (i,role,kind),v in endpoints.items() if kind=="mix"]
         row["overlap_s"] = SECONDS - (max(start)-min(start))
         assert row["overlap_s"] > SECONDS-1
-        if carrier == "raw":
+        if carrier == "raw" and profile == "contention":
             assert row["qdisc"]["raw_tbf"]["packets"] > 0 and row["qdisc"]["raw_tbf"]["overlimits"] > 0
         a,b = row["cpu_before"],row["cpu_after"]
         assert [x["pid"] for x in a] == [x["pid"] for x in b]
         assert [x["start_ticks"] for x in a] == [x["start_ticks"] for x in b]
         for role,x,y in zip(("server","client_a","client_b"),a,b):
             row.setdefault("endpoint_cpu_s",{})[role] = (y["cpu_ticks"]-x["cpu_ticks"])/os.sysconf("SC_CLK_TCK")
+        delivered = sum(c["tcp"]["delivered_bytes"]+bulk.SIZE*c["bulk"]["received"] for c in row["clients"])
+        row["cpu_cost"] = {"delivered_application_bytes": delivered,
+                           "basis": "combined product CPU divided by delivered TCP and UDP bulk payload, including tail",
+                           "endpoint_cpu_s_per_gib": {role: s*2**30/delivered for role,s in row["endpoint_cpu_s"].items()},
+                           "combined_cpu_s_per_gib": sum(row["endpoint_cpu_s"].values())*2**30/delivered}
     finally:
         for p in actors.values():
             if p.poll() is None:
@@ -249,12 +276,12 @@ def ranks_witness(server, clients, carrier, ranks, leases):
     return {"applied":actual,"authenticated_lease_bindings":protected,"native_carrier":opens}
 
 
-def stats_l4(server):
+def stats_l4(server, slots):
     text=log(server)
     opened = [l for l in text.splitlines() if l.startswith("WBD_M0_L4_RING_OPEN ")]
     owners = [l for l in text.splitlines() if l.startswith("WBD_M0_ARCH_L4 active=1 ")]
     stopped = re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=(\d+) kicks=(\d+) pending=(\d+)",text)
-    assert len(opened)==len(stopped)==1 and f"slots={XSK_SLOTS} " in opened[0], (opened,stopped)
+    assert len(opened)==len(stopped)==1 and f"slots={slots} " in opened[0], (opened,stopped)
     assert len(owners)==2 and all(any(f" peer={ip} " in l for l in owners) for ip in SRC), owners
     ring = dict(zip(("published","completed","full","kicks","pending"),map(int,stopped[0])))
     assert ring["published"]==ring["completed"]>0 and ring["pending"]==0, ring
@@ -265,13 +292,31 @@ def stats_l4(server):
     return {"ring":ring,"policy":policy,"ring_open":opened[0],"attached":owners}
 
 
-def arm(out, carrier, ranks, path, row):
+def grant_receipts(policy, clients):
+    by_rank = {}
+    for rank in PRIORITY:
+        selected, slots, submitted = (policy[k+"_"+rank] for k in ("selected","granted_slots","accepted"))
+        by_rank[rank] = {"nonempty_grants": selected, "granted_slots": slots,
+                         "mean_slots_per_nonempty_grant": slots/selected if selected else None,
+                         "accepted_physical_descriptors_all_turns": submitted,
+                         "application_receipts": [{"slot": c["slot"], "sent_udp_bulk": c["bulk"]["sent"],
+                                                    "received_udp_bulk": c["bulk"]["received"],
+                                                    "socket_drops": c["bulk"]["kernel_receiver_drops"]}
+                                                   for c in clients if c["rank"] == rank]}
+    return by_rank
+
+
+def arm(out, carrier, ranks, path, row, profile="contention"):
     with topology(), ExitStack() as owners:
         secrets_for(path)
         common = ["--raw-interface",IFACE,"--server-name",SNI,"--route-key-hex-file",path/"route-key.hex"]
         env=["env","LD_LIBRARY_PATH="+str(ROOT)]
-        env+=["WBD_M0_QOS_FIXTURE_RAW=1"] if carrier=="raw" else [f"WBD_M0_ARCH_XSK_SLOTS={XSK_SLOTS}"]
-        server = spawn(S,out/"server.log",*env,ROOT/"wbd-v4-server",*common,"--local-port",PORT,
+        slots = XSK_SLOTS if profile == "contention" else DEFAULT_XSK_SLOTS
+        client_env = env + (["WBD_M0_QOS_FIXTURE_RAW=1"] if carrier == "raw" else [])
+        # Only the contender server has the bounded physical kernel ring.
+        # For the independent low-load control both ends keep normal capacity.
+        server_env = client_env + ([f"WBD_M0_ARCH_XSK_SLOTS={slots}"] if carrier == "l4" else [])
+        server = spawn(S,out/"server.log",*server_env,ROOT/"wbd-v4-server",*common,"--local-port",PORT,
                        "--tun-name",DEV_SERVER,"--tun-ipv4",TUN_ADDRESS+"/24","--lease-pool",POOL,
                        "--users-file",path/"users.json","--tls-cert",path/"cert.pem","--tls-key",path/"key.pem")
         owners.callback(stop,server)
@@ -279,7 +324,7 @@ def arm(out, carrier, ranks, path, row):
         clients=[]
         for i,(client,rank) in enumerate(zip(C,ranks)):
             user=f"bench{(4,6)[i]}"
-            p = spawn(client,out/f"client-{i}.log",*env,ROOT/"wbd-v4-client",*common,
+            p = spawn(client,out/f"client-{i}.log",*client_env,ROOT/"wbd-v4-client",*common,
                        "--local-ip",SRC[i],"--local-port",str(44100+i),"--peer-ip",DST,"--peer-port",PORT,
                        "--tun-name",DEV_CLIENT,"--username",user,"--password-file",path/user,"--auto-ip",
                        "--installation-id-file",path/f"install-{i}","--tls-ca-pem",path/"cert.pem","--tls-verify-server",
@@ -301,13 +346,14 @@ def arm(out, carrier, ranks, path, row):
             row["server_owned_raw_tx_socket_inodes"]=real_raw_ipv4_tx(server)
             assert len(row["server_owned_raw_tx_socket_inodes"])>=2, row
             assert "WBD_M0_L4_RING_OPEN" not in log(server)
-        run_apps(out,carrier,leases,lambda:[cpu_sample(p) for p in (server,*clients)],row)
+        run_apps(out,carrier,leases,lambda:[cpu_sample(p) for p in (server,*clients)],row,profile)
         row["stop"]={"a":stop_receipt("ipv4",clients[0]),"b":stop_receipt("ipv4",clients[1]),
                      "server":stop_receipt("server",server)}
         for n,dev in ((S,DEV_SERVER), *( (n,DEV_CLIENT) for n in C )):
             assert dev not in {v["ifname"] for v in json.loads(ns(n,"ip","-j","link","show"))}
         if carrier=="l4":
-            row["l4"]=stats_l4(server)
+            row["l4"]=stats_l4(server,slots)
+            row["l4"]["grants_vs_application"] = grant_receipts(row["l4"]["policy"], row["clients"])
         row["status"]="MEASURED"
 
 
@@ -315,7 +361,10 @@ def qualify(summary):
     carrier=summary["carrier"]
     pairs=[]
     qualified=True
+    saturation=[]
     for row in summary["arms"]:
+        if row["offer"]["profile"] != "contention":
+            continue
         clients=row["clients"]
         offers=[c["bulk"]["sent"] for c in clients]
         row["equal_offer"] = min(offers)>=.97*max(offers) and all(c["bulk"]["offer_qualified"] for c in clients)
@@ -343,9 +392,20 @@ def qualify(summary):
                   "low_udp_rtt_p99_ms":low["udp_rtt"]["rtt_ms"]["99"]}
             if carrier=="l4":
                 ok = ok and row["policy_on_real_competition"]
+                # Separate a real short ready quantum from sustained, unmet
+                # application demand after the exact offered window and tail.
+                # >1% excludes pilot-scale spill; it does not measure line capacity.
+                row["unserved_bulk_fraction"] = {
+                    c["rank"]: 1-c["bulk"]["received"]/c["bulk"]["sent"] for c in clients}
+                row["unserved_offer_observed"] = bool(ok and max(row["unserved_bulk_fraction"].values()) > .01)
+                saturation.append(row["unserved_offer_observed"])
             pairs.append(row["swap_receipt"])
         qualified = qualified and ok
     assert {p["high_slot"] for p in pairs}=={0,1}
+    if carrier == "l4" and summary["offered_udp_bulk_mbps_each"]>360:
+        assert len(saturation)==2
+        if qualified and not all(saturation):
+            return "MEASURED_SUSTAINED_CONTENTION_UNPROVEN"
     return ("MEASURED_CAPACITY_LIMITED" if not qualified else
             "PRIORITY_DIRECTION_OBSERVED" if all(p["high_bulk_mbps"]>p["low_bulk_mbps"] for p in pairs)
             else "MEASURED_PRIORITY_DIRECTION_NOT_OBSERVED")
@@ -367,17 +427,30 @@ def main(carrier):
     out.mkdir(parents=True,exist_ok=True)
     summary={"source":product,"harness":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],
              "carrier":carrier,"offered_tcp_mbps_each":TCP_OFFER_MBPS,
-             "offered_udp_bulk_mbps_each":UDP_OFFER[carrier]/1e6,"offer_seconds":SECONDS,
+             "offered_udp_bulk_mbps_each":offered("contention",carrier)[1]/1e6,"offer_seconds":SECONDS,
              "same_runner_paired":True,"status":"INCOMPLETE","arms":[]}
+    concepts = [(r, "contention") for r in RANKS]
+    control = os.environ.get("WBD_LIVE_QOS_NO_CONTEST") == "1"
+    if control:
+        concepts.append((("high", "low"), "no-contest"))
     try:
-        for i,ranks in enumerate(RANKS):
+        for i,(ranks,profile) in enumerate(concepts):
             d=out/(str(i)+"-"+"-".join(ranks))
             d.mkdir()
             row={"ranks":ranks,"status":"INCOMPLETE"}
             summary["arms"].append(row)
             try:
                 with tempfile.TemporaryDirectory() as keydir:
-                    arm(d,carrier,ranks,Path(keydir),row)
+                    arm(d,carrier,ranks,Path(keydir),row,profile)
+                if profile == "no-contest":
+                    row["no_bottleneck_witness"] = (
+                        row["l4"]["ring"]["full"] == row["l4"]["policy"]["contended_ready_decisions"] == 0
+                        if carrier == "l4" else not any(q["kind"] in ("tbf", "htb", "netem", "cake")
+                                                      for q in row["qdisc"]["during_stop"]))
+                    row["control_status"] = ("NO_CONTENTION_OBSERVED" if row["no_bottleneck_witness"] and
+                        all(c["bulk"]["offer_qualified"] and c["bulk"]["kernel_receiver_drops"] == 0
+                            and c["bulk"]["loss_pct"] < 0.1 for c in row["clients"]) else "NOT_QUALIFIED")
+                    summary["no_contest"] = row["control_status"]
             except Exception as e:
                 row["status"]="FAIL"
                 row["error"]=repr(e)[-1000:]
@@ -385,8 +458,10 @@ def main(carrier):
                     row["command_output"]=str(e.stdout)[-1000:]
             finally:
                 save(d/"arm.json",row)
-        assert all(r["status"]=="MEASURED" for r in summary["arms"]), "one or more incomplete native business arms"
+        assert all(r["status"]=="MEASURED" for r in summary["arms"][:3]), "one or more incomplete native contention arms"
         summary["status"]=qualify(summary)
+        if control and summary["arms"][-1]["status"] != "MEASURED":
+            summary["no_contest"] = "CONTROL_FAILURE"
         for i,row in enumerate(summary["arms"]):
             save(out/(str(i)+"-"+"-".join(row["ranks"]))/"arm.json",row)
     finally:
