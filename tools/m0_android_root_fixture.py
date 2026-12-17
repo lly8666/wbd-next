@@ -470,6 +470,7 @@ def main():
     business.add_argument("--business-group",choices=tuple(MATRIX_GROUPS))
     cli.add_argument("--medium",choices=("ethernet","wifi"),default="ethernet")
     cli.add_argument("--classic-wifi",action="store_true")
+    cli.add_argument("--route-qualification",action="store_true")
     cli.add_argument("--out",type=Path,required=True)
     opts=cli.parse_args()
     hosted()
@@ -482,6 +483,7 @@ def main():
     assert not opts.business or len(opts.business)==len(set(opts.business))
     assert opts.medium!="wifi" or opts.business
     assert not opts.classic_wifi or opts.medium=="wifi"
+    assert not opts.route_qualification or (opts.business==["normal4"] and opts.medium=="wifi" and opts.apk)
     opts.out.mkdir(exist_ok=True,parents=True)
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
@@ -508,7 +510,14 @@ def main():
             lease_file=owned.enter_context(owned_dhcp(opts.out)) if opts.business else None
             owned.enter_context(emulator(opts.out,opts.medium,opts.classic_wifi))
             record["stock_system"]=build_identity()
-            if opts.apk:
+            if opts.route_qualification:
+                # Install the exact replay product APK only to obtain its real
+                # ordinary app ID. Its activity and privileged path are not run.
+                from m0_android_root_route_qualification import OWNER_PACKAGE,stock_identity
+                adb("install",opts.apk,timeout=80)
+                record["route_exclusion_owner"]={"package":OWNER_PACKAGE,"uid":stock_identity(OWNER_PACKAGE),
+                                                 "apk_purpose":"ordinary_appid_only","gui_and_root_consent":"NOT_RUN"}
+            elif opts.apk:
                 record["app_menu"]=menu_readback(opts.apk,opts.check_profile)
             with root_guest() as enforce:
                 record["stock_selinux"]=enforce
@@ -524,14 +533,19 @@ def main():
                     with tempfile.TemporaryDirectory() as tmp:
                         record["ordinary_app_network"]=android_network(opts.out,Path(tmp),device,opts.medium)
                     record["direct_cli_business"]={}
-                    for profile in opts.business:
-                        record["active_business_profile"]=profile
-                        case=opts.out/profile
-                        case.mkdir()
-                        record["direct_cli_business"][profile]=qualified_service(
-                            case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                            device,profile,record["ordinary_app_network"])
-                    record["active_business_profile"]=None
+                    if opts.route_qualification:
+                        from m0_android_root_route_qualification import qualify_routes
+                        record["direct_cli_business"]=qualify_routes(opts.out,linux,android,device,
+                                                                      record["ordinary_app_network"])
+                    else:
+                        for profile in opts.business:
+                            record["active_business_profile"]=profile
+                            case=opts.out/profile
+                            case.mkdir()
+                            record["direct_cli_business"][profile]=qualified_service(
+                                case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
+                                device,profile,record["ordinary_app_network"])
+                        record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
             record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY")
         assert all(no_previous(n) for n in (BRIDGE,TAP,ISOLATED_WIRED_TAP,"m0droids0","m0droido0"))

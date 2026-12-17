@@ -309,8 +309,9 @@ jobs:
           PROFILE_GROUP: ${{ matrix.group }}
           STOCK_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-wifi]') }}
           CLASSIC_WIFI: ${{ contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
-          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ (contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]')) && '1' || '0' }}
+          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ (contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]')) && '1' || '0' }}
           WBD_ANDROID_ARTIFACT_SOURCE: ${{ (contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]')) && env.REPLAY_SOURCE || github.sha }}
+          ROUTE_SCOPE: ${{ contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') }}
         run: |
           set -euo pipefail
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
@@ -337,6 +338,16 @@ jobs:
           if [[ "$PROFILE_GROUP" != normal4 ]]; then args=(--business-group "$PROFILE_GROUP"); fi
           if [[ "$STOCK_WIFI" = true || "$CLASSIC_WIFI" = true ]]; then args+=(--medium wifi); fi
           if [[ "$CLASSIC_WIFI" = true ]]; then args+=(--classic-wifi); fi
+          if [[ "$ROUTE_SCOPE" = true ]]; then
+            test "$WBD_ANDROID_ARTIFACT_SOURCE" = "$REPLAY_SOURCE"
+            test "$PROFILE_GROUP" = normal4
+            test "$CLASSIC_WIFI" = true
+            (cd android-root-native && sha256sum -c APK_SHA256)
+            "$sdk/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
+            "$sdk/build-tools/35.0.0/aapt2" dump badging android-root-native/wbd-root-debug.apk |
+              grep -F "package: name='org.wbdnext.rootclient'"
+            args+=(--route-qualification --apk android-root-native/wbd-root-debug.apk)
+          fi
           python3 -u tools/m0_android_root_fixture.py --out android-root-business \
             --android-native android-root-native --linux-native linux-peer "${args[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

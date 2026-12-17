@@ -30,7 +30,7 @@ TEST_MANIFEST=f"""<manifest xmlns:android="http://schemas.android.com/apk/res/an
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 <application android:label="Owned Android traffic test" android:allowBackup="false">
-    <activity android:name=".m0_android_root_traffic$Foreground" android:exported="false"/>
+    <activity android:name="org.wbdnext.roottraffic.m0_android_root_traffic$Foreground" android:exported="false"/>
 </application>
 <instrumentation android:name=".m0_android_root_traffic" android:targetPackage="{TRAFFIC_PKG}"/>
 </manifest>
@@ -64,12 +64,19 @@ def data(length,salt):
     return bytes((i*17+i//251+salt)&255 for i in range(length))
 
 
-def build_traffic_apk(tmp):
+def build_traffic_apk(tmp,package=TRAFFIC_PKG):
     sdk=Path(os.environ["ANDROID_HOME"])
     bt=sdk/"build-tools/35.0.0"
     android=sdk/"platforms/android-35/android.jar"
     man,classes,dex=(tmp/n for n in ("AndroidManifest.xml","classes","dex"))
-    man.write_text(TEST_MANIFEST)
+    assert package in (TRAFFIC_PKG,TRAFFIC_PKG+".b")
+    manifest=TEST_MANIFEST.replace('android:name=".m0_android_root_traffic"',
+                                   'android:name="org.wbdnext.roottraffic.m0_android_root_traffic"')
+    if package!=TRAFFIC_PKG:
+        manifest=manifest.replace(f'package="{TRAFFIC_PKG}"',f'package="{package}"')
+        manifest=manifest.replace(f'android:targetPackage="{TRAFFIC_PKG}"',
+                                  f'android:targetPackage="{package}"')
+    man.write_text(manifest)
     classes.mkdir()
     dex.mkdir()
     run("javac","--release","8","-cp",android,"-d",classes,HERE/"m0_android_root_traffic.java")
@@ -89,10 +96,10 @@ def build_traffic_apk(tmp):
     return signed
 
 
-def origin_endpoint(salt,mtu,direct=False):
+def origin_endpoint(salt,mtu,direct=False,alias=False):
     # Only fixture-private addresses; direct control uses the server's owned
     # WLAN-side listener, not the separate through-tunnel business namespace.
-    address,expected_peer=(SERVER4,CLIENT4) if direct else (ORIGIN4,SERVER4)
+    address,expected_peer=(("10.248.79.4" if alias else SERVER4),CLIENT4) if direct else (ORIGIN4,SERVER4)
     udp_port,tcp_port=(UDP+2,TCP+2) if direct else (UDP,TCP)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, socket.socket() as tcp:
         udp.bind((address,udp_port))
@@ -132,15 +139,16 @@ def instrumentation_fields(output):
     return dict(re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z][a-z0-9_]*)=([^\r\n]+)\r?$",output))
 
 
-def android_network(out,tmp,guest_iface,medium):
-    apk=build_traffic_apk(tmp)
+def android_network(out,tmp,guest_iface,medium,package=TRAFFIC_PKG):
+    apk=build_traffic_apk(tmp,package)
+    traffic_class=package+"/org.wbdnext.roottraffic.m0_android_root_traffic"
     adb("install","-r",apk,timeout=70)
-    txt=guest("cmd","package","list","packages","-U",TRAFFIC_PKG)
-    known=re.fullmatch(r"package:"+re.escape(TRAFFIC_PKG)+r" uid:(\d+)",txt)
+    txt=guest("cmd","package","list","packages","-U",package)
+    known=re.fullmatch(r"package:"+re.escape(package)+r" uid:(\d+)",txt)
     assert known and int(known[1])>=10000,txt
     transport={"ethernet":"ETHERNET","wifi":"WIFI"}[medium]
     trace=adb("shell","am","instrument","-w","-r","-e","phase","network",
-              "-e","iface",guest_iface,"-e","ipv4",CLIENT4,"-e","transport",transport,TRAFFIC_CLASS,timeout=27)
+              "-e","iface",guest_iface,"-e","ipv4",CLIENT4,"-e","transport",transport,traffic_class,timeout=27)
     (out/"android-physical-network.log").write_text(trace)
     found=instrumentation_fields(trace)
     assert "INSTRUMENTATION_CODE: -1" in trace and found.get("result")=="PASS",trace
@@ -151,12 +159,12 @@ def android_network(out,tmp,guest_iface,medium):
     return found
 
 
-def app_exchange(out,lease,mtu,net,*,direct=False,foreground=False):
+def app_exchange(out,lease,mtu,net,*,direct=False,foreground=False,alias=False,traffic_class=TRAFFIC_CLASS):
     # Only the production Android UID router provisioned this app route.
     # Do not insert a fixture route or force a Network on the app sockets.
     uid=net["uid"]
     salt=secrets.randbelow(192)
-    namespace,action=(SERVER,"wifi-control") if direct else (ORIGIN,"business")
+    namespace,action=(SERVER,"wifi-direct-alias" if alias else "wifi-control") if direct else (ORIGIN,"business")
     origin_log=out/"origin.log"
     with origin_log.open("w") as f:
         peer=subprocess.Popen(["sudo","-n","ip","netns","exec",namespace,
@@ -166,7 +174,7 @@ def app_exchange(out,lease,mtu,net,*,direct=False,foreground=False):
             wait_for(lambda:"ANDROID_OWNED_ORIGIN_BOUND" in origin_log.read_text(),8,"owned origin did not bind")
             instrument=adb("shell","am","instrument","-w","-r",
                 "-e","phase",action,"-e","lease",lease,"-e","salt",str(salt),
-                "-e","foreground","true" if foreground else "false","-e","udp_mtu",str(mtu),TRAFFIC_CLASS,timeout=55)
+                "-e","foreground","true" if foreground else "false","-e","udp_mtu",str(mtu),traffic_class,timeout=55)
             (out/"android-ordinary-app.log").write_text(instrument)
             # A rejected application call is the first failure, not the later
             # observer timeout. Preserve its source/errno before the cleanup.
@@ -263,13 +271,13 @@ def stop_counts(text):
     return {"generations":sorted(ends),"joined_reader":True}
 
 
-def qualified_service(out,linux,android_client,android_library,dev,profile,net):
+def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None):
     family,mode,fec,flags=detach_flags(profile)
     game=mode.startswith("game")
     lanes=int(mode.removeprefix("game")) if game else 1
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
     src,dst=(CLIENT4,SERVER4) if family==4 else (CLIENT6,SERVER6)
-    diagnose=profile=="normal4" and net["network_transport"]=="WIFI"
+    diagnose=route_case is None and profile=="normal4" and net["network_transport"]=="WIFI"
     controls={}
     foreground=os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
     if diagnose:
@@ -313,7 +321,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
                 "--tun-name",TUN,"--auto-ip","--username","bench","--password-file",guest_dir+"/password",
                 "--route-key-hex-file",guest_dir+"/route-key.hex","--installation-id-file",guest_dir+"/install",
                 "--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
-                "--android-network-handle",net["network_handle"],"--android-route-uid",net["uid"],
+                "--android-network-handle",net["network_handle"],
+                *(route_case.flags if route_case else ("--android-route-uid",net["uid"])),
                 *common,*flags,*qos]
             # Write the guest PID from the shell that execs the one product
             # process, then use guest TERM and the real returned exit status.
@@ -349,7 +358,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
                 owned_table=match[1]
                 route_snapshot(out,"owner-live",net["uid"],owned_table)
             try:
-                outcome=app_exchange(out,lease,inner-28,net,foreground=foreground)
+                outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
             except Exception as err:
                 failure=err
             finally:
@@ -406,5 +415,5 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
 
 if __name__=="__main__":
     role,salt,mtu=sys.argv[1:]
-    assert role in ("business","wifi-control")
-    origin_endpoint(int(salt),int(mtu),role=="wifi-control")
+    assert role in ("business","wifi-control","wifi-direct-alias")
+    origin_endpoint(int(salt),int(mtu),role!="business",role=="wifi-direct-alias")

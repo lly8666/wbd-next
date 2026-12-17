@@ -19,6 +19,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.io.IOException;
 import java.net.Socket;
 import java.security.MessageDigest;
 import java.util.Arrays;
@@ -133,6 +134,29 @@ public final class m0_android_root_traffic extends Instrumentation {
         throw new IllegalStateException("stock AOSP exposes no "+transport+" Network for owned DHCP interface/address");
     }
 
+    private static void proveExcluded(Bundle out) throws Exception {
+        InetAddress address = InetAddress.getByAddress(new byte[] {(byte)198, 19, 79, 2});
+        // Send on an ordinary app socket even when UDP has no response.
+        // A host-side listener separately asserts *zero* UDP or TCP arrivals.
+        try (DatagramSocket udp = new DatagramSocket()) {
+            udp.setSoTimeout(800);
+            udp.connect(address, UDP);
+            byte[] witness = new byte[] {1, 7, 3, 9};
+            udp.send(new DatagramPacket(witness, witness.length));
+            udp.receive(new DatagramPacket(new byte[64], 64));
+            throw new IllegalStateException("excluded ordinary UID received an origin UDP response");
+        } catch (IOException expected) {
+            out.putString("udp_outcome", expected.getClass().getSimpleName());
+        }
+        try (Socket tcp = new Socket()) {
+            tcp.connect(new InetSocketAddress(address, TCP), 900);
+            throw new IllegalStateException("excluded ordinary UID connected to origin TCP");
+        } catch (IOException expected) {
+            out.putString("tcp_outcome", expected.getClass().getSimpleName());
+        }
+        out.putString("socket_path", "default-unbound");
+    }
+
     @Override public void onStart() {
         Bundle out = new Bundle();
         String stage = "uid";
@@ -150,10 +174,30 @@ public final class m0_android_root_traffic extends Instrumentation {
                 finish(Activity.RESULT_OK, out);
                 return;
             }
-            boolean direct = "wifi-control".equals(phase);
+            if ("scope-excluded".equals(phase)) {
+                if (!"true".equals(args.getString("foreground","false"))) {
+                    throw new IllegalArgumentException("route qualification requires an ordinary focused app");
+                }
+                out.putString("app_foreground_requested","true");
+                stage = "excluded-foreground";
+                enterForeground(out);
+                stage = "excluded-origin-probe";
+                proveExcluded(out);
+                out.putString("app_window_focused_after",Boolean.toString(windowFocused()));
+                if (!"true".equals(out.getString("app_window_focused_after")) ||
+                        importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                    throw new IllegalStateException("excluded ordinary app lost window focus");
+                }
+                out.putString("traffic_phase", phase);
+                out.putString("result", "PASS");
+                finishTraffic(Activity.RESULT_OK, out);
+                return;
+            }
+            boolean directAlias = "wifi-direct-alias".equals(phase);
+            boolean direct = directAlias || "wifi-control".equals(phase);
             if (!direct && !"business".equals(phase)) throw new IllegalArgumentException("unknown traffic phase");
             stage = "fixture-input";
-            InetAddress target = InetAddress.getByAddress(direct ? new byte[] {10, (byte)248, 79, 2}
+            InetAddress target = InetAddress.getByAddress(direct ? new byte[] {10, (byte)248, 79, (byte)(directAlias ? 4 : 2)}
                                                                 : new byte[] {(byte)198, 19, 79, 2});
             String expected = args.getString("lease");
             if (expected == null || (direct ? !"10.248.79.3".equals(expected)
