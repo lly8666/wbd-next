@@ -4,24 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3038,
-  "checkpoint_sha": "5d2c6511e02b79cacc0dc8c09e625fbb4500a8db",
+  "sequence": 3039,
+  "checkpoint_sha": "6360ae8ab23066b1212a62718b480dc7063d24c7",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Android root edition port: auth and owned Stop confirmed; ordinary App business unresolved",
+  "current_task": "Android root edition: verified stock Normal4, active mode/route qualification",
   "why_now": "User requested the previously working root-app only, using an existing authorized Root Manager on the latest M0.",
   "done_when": "Verify exact Android root app/config, current M0 auth and TCP/UDP real routes, owned Stop, and distinguish all unported or unmeasured historic features/physical devices.",
-  "next_action": "Replay exact H3038 artifacts in the same private stock Wi-Fi fixture with unbound ordinary Android app TCP/UDP, a physical private WLAN positive control, and exact UID route/Stop readbacks before extending modes.",
+  "next_action": "Accept only archived exact product runs for four parallel stock Android mode groups and independently exercise true single/group/all CLI UID route isolation. Prepare an already authorized physical Android arm64 handoff without installing or granting on a device unless authorized.",
   "unverified": true,
   "last_tested_source": "885c078a71269f4c0ec4044da215096f4fc3c02a",
   "evidence_refs": [
+    "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-NORMAL4-BUSINESS-PASS.json",
+    "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-DIRECT-WLAN-CONTROL-EPERM.json",
     "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-AUTH-STOP-APP-EPERM.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
     "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md",
-    "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md",
-    "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-LOCAL-UI.json"
+    "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md"
   ],
   "open_requests": [],
-  "partial_summary": "Exact Android builds checked. Actual stock Android Wi-Fi Normal IPv4 original TLS/lease, M4 owners and kernel route Stop observed. First ordinary UDP send when bound to lease returns EPERM; no TCP/UDP data delivered. Physical rooted APK and advanced routes not qualified."
+  "partial_summary": "Stock Android x86_64 private Wi-Fi current core authenticated Normal IPv4, actual unbound ordinary App TCP/UDP and scopes Stop PASS; foreground and same-run no-foreground direct Wi-Fi controls PASS. Matrix, multi-UID routes and arm64 physical Root Manager not qualified yet."
 }
