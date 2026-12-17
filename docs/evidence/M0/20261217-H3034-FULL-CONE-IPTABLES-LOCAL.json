@@ -1,0 +1,39 @@
+{
+  "schema": "m0-h3034-local-iptables-product-start-stop-v1",
+  "classification": "LOCAL_WSL_ISOLATED_PRODUCT_START_STOP",
+  "candidate_with_equal_go_overlay": "4504949b3d98637e4d0a82bd9eb8434469201912",
+  "platform": "WSL Ubuntu 22.04 x86_64; private mount namespace and distinct private network namespaces",
+  "build": {
+    "go": "1.23.12",
+    "go_overlay_manifest_sha256": "dc29737dd378a626de156a15f596ea6969470e789f82a3588a39cc6d0aabb11e",
+    "server_sha256": "694616c7cee41b2f658e73932ed30c1001cd77c553faaf5ec201dcd13d90d853",
+    "verified_unchanged_rust_abi_build_source": "cdd5c9905e67afdd306d00bcc1bd9df86938f3b0",
+    "rust_library_sha256": "082a8adba037e32c291c4cea50168f4d03693196c1dea53476f91271ed68d6da",
+    "full_cone_and_managed_unit_tests_passed": 14
+  },
+  "actual_entry": "Original wbd-next serve; configuration omitted full-cone; nft outside the service PATH in both arms",
+  "arms": [
+    {
+      "backend": "iptables-nft",
+      "version": "iptables v1.8.7 (nf_tables)",
+      "original_local_receipt_sha256": "3c284e86185e90997014ff47117d195d1986289386d2a58c9970150d2817b828",
+      "ready": true,
+      "nfqueue_count_while_live": 2,
+      "readback": ["owned raw PREROUTING jump", "owned security FORWARD and NFQUEUE rule", "existing non-UDP MASQUERADE"],
+      "stop_exit": 0,
+      "prior_rules_and_sentinels_restored": true
+    },
+    {
+      "backend": "iptables-legacy",
+      "version": "iptables v1.8.7 (legacy)",
+      "original_local_receipt_sha256": "c3d1c6deadbc8810130723e275fb217be5793c8c142b728c529cf4525521ce7c",
+      "ready": true,
+      "nfqueue_count_while_live": 2,
+      "readback": ["owned raw PREROUTING jump", "owned security FORWARD and NFQUEUE rule", "existing non-UDP MASQUERADE"],
+      "stop_exit": 0,
+      "prior_rules_and_sentinels_restored": true
+    }
+  ],
+  "cleanup": "Both owners left no queue, owned chain, TUN or control socket. Baseline forwarding was already 1 and remained unchanged. The host firewall/network was not changed.",
+  "boundary": "Cold actual product start/stop only, not the authenticated dual-client UDP business or throughput qualification. The separate WSL static NF_REPEAT prototype checked kernel behavior but is not a product pass."
+}

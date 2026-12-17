@@ -34,7 +34,8 @@
     "docs/devlog/M0/20261217-M0-H3032-IPV4-UDP-FULL-CONE-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md",
     "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES.md"
+    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES.md",
+    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -50,6 +51,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "0bece8c1dd7eb033926ccf10f01c8684c2c31674",
       "evidence": "docs/evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-QUALIFICATION.json"
+    },
+    {
+      "platform": "Linux x86_64 and ARM64 hosted real L4",
+      "scope": "Prefer nftables when present; genuine iptables-nft and iptables-legacy fallback with no nft CLI on both ISAs. Managed default/off, two leases and endpoint-independent UDP, normal firewall retained, missing NFQUEUE negative and Stop; 130-second expiration and restart on both x64 variants.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "4504949b3d98637e4d0a82bd9eb8434469201912",
+      "evidence": "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-QUALIFICATION.json"
     }
   ],
   "limitations": [

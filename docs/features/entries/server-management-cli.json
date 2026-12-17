@@ -31,7 +31,8 @@
     "docs/architecture/MTU_CONTRACT.md",
     "docs/features/entries/linux-server-udp-full-cone-nat.json",
     "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md",
-    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -124,6 +125,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "0bece8c1dd7eb033926ccf10f01c8684c2c31674",
       "evidence": "docs/evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-QUALIFICATION.json"
+    },
+    {
+      "platform": "Linux x86_64 + ARM64 hosted real managed CLI",
+      "scope": "Full Cone default backend detection, actual deletion of nft from the fallback service PATH, iptables-nft and legacy real managed connections, JSON and --full-cone=false opt-out, actionable missing-capability failure and owned Stop.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "4504949b3d98637e4d0a82bd9eb8434469201912",
+      "evidence": "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-QUALIFICATION.json"
     }
   ],
   "limitations": [
