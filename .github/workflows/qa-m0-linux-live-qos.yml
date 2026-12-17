@@ -73,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        carrier: ${{ fromJSON(inputs.starvation == 'rank' && '["rank-l4","rank-raw"]' || inputs.no_contest && '["l4","raw","scheduler"]' || '["l4","raw"]') }}
+        carrier: ${{ fromJSON(inputs.starvation == 'rank' && '["rank-l4","rank-raw"]' || inputs.starvation == 'flow' && '["flow-normal","flow-fixed"]' || inputs.no_contest && '["l4","raw","scheduler"]' || '["l4","raw"]') }}
     runs-on: ubuntu-24.04
     name: Original Linux x86_64 QoS / ${{ matrix.carrier }}
     timeout-minutes: ${{ inputs.starvation != '' && 18 || 14 }}
@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if [[ "$WBD_PRODUCT_SOURCE" != "$GITHUB_SHA" ]]; then
-            [[ "$WBD_PRODUCT_SOURCE" = c4f7990c429b475e98ee18b0cc2570fdafa8ff4b && ( "$WBD_LIVE_QOS_CONTROL_ONLY" = 1 || "$WBD_LIVE_QOS_STARVATION" = rank ) ]]
+            [[ "$WBD_PRODUCT_SOURCE" = c4f7990c429b475e98ee18b0cc2570fdafa8ff4b && ( "$WBD_LIVE_QOS_CONTROL_ONLY" = 1 || "$WBD_LIVE_QOS_STARVATION" = rank || "$WBD_LIVE_QOS_STARVATION" = flow ) ]]
             git merge-base --is-ancestor "$WBD_PRODUCT_SOURCE" "$GITHUB_SHA"
             git diff --quiet "$WBD_PRODUCT_SOURCE" "$GITHUB_SHA" -- crates r0 Cargo.toml Cargo.lock tools/m0_plan029_linux_dual_native_build.sh
           fi
@@ -114,6 +114,12 @@ jobs:
               GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" \
               DUAL_TCP_OUT=qos-result WBD_LIVE_QOS_OUT=qos-result \
               python3 -u tools/m0_linux_qos_starvation.py "${CARRIER#rank-}" rotation
+            exit
+          fi
+          if [[ "$CARRIER" == flow-* ]]; then
+            sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+              GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" \
+              WBD_QOS_FLOW_OUT=qos-result python3 -u tools/m0_linux_qos_flow_starvation.py "${CARRIER#flow-}"
             exit
           fi
           if [[ "$CARRIER" == scheduler ]]; then

@@ -85,7 +85,8 @@ def session(out, keydir, mode, version, row):
     elif mode == "fixed":
         flags += ["--fec-profile", "6"]
     stress = os.environ.get("WBD_OUTER_STRESS")
-    outer = 1280 if mode == "fixed" and not stress else 1460
+    qos_workload = os.environ.get("WBD_OUTER_QOS_WORKLOAD")
+    outer = 1280 if mode == "fixed" and not stress and qos_workload != "starvation" else 1460
     if outer != 1460:
         flags += ["--outer-mtu", str(outer)]
     expected = inner_mtu(mode, version, outer)
@@ -108,9 +109,10 @@ def session(out, keydir, mode, version, row):
     common = ["--raw-interface", "wan0", "--server-name", ident, "--route-key-hex-file", keydir/"route-key.hex"]
     row["server_mode_argument"] = None if default_server else selected
     qos, qos_flags = qos_request()
-    qos_pair = os.environ.get("WBD_OUTER_QOS_WORKLOAD") == "1"
+    qos_pair = qos_workload in ("1", "starvation")
     if qos_pair:
-        assert qos is not None and mode == "normal" and version == 6 and not stress
+        assert qos is not None and version == 6 and not stress and not default_server
+        assert mode in (("normal", "fixed") if qos_workload == "starvation" else ("normal",))
     if qos is not None:
         row["qos_requested"] = qos
     cmd = ["env", "LD_LIBRARY_PATH="+str(ROOT)]
@@ -170,8 +172,12 @@ def session(out, keydir, mode, version, row):
             row["qos_workload"] = load
             rootq, = [q for q in load["origin_qdisc"] if q.get("root")]
             assert rootq["kind"] == "fq" and not rootq.get("options", {}).get("maxrate", 0), rootq
-            run_apps(out, "original", [lease], lambda: [cpu_sample(p) for p in (srv, cli)], load,
-                     profile="scheduler", clients=((C, "198.18.77.2"),), origin=T, server_space=S)
+            if qos_workload == "starvation":
+                from m0_linux_qos_flow_starvation import run_apps as run_starvation
+                run_starvation(out, lease, load)
+            else:
+                run_apps(out, "original", [lease], lambda: [cpu_sample(p) for p in (srv, cli)], load,
+                         profile="scheduler", clients=((C, "198.18.77.2"),), origin=T, server_space=S)
         row["stop"] = {"client": owned_stop("client", cli, mode), "server": owned_stop("server", srv, mode, default_server)}
         if qos is not None:
             row["qos"] = verify_qos(qos, mode, lease, client, cli, srv, row["stop"])
@@ -200,7 +206,7 @@ def main(mode, version):
     assert not any(line.split()[0] in N for line in run("ip", "netns", "list").splitlines())
     try:
         make()
-        if os.environ.get("WBD_OUTER_QOS_WORKLOAD") == "1":
+        if os.environ.get("WBD_OUTER_QOS_WORKLOAD") in ("1", "starvation"):
             # This fresh fixture owns the 50 Mbps root from make(). On
             # Linux a same-kind replacement can retain its old maxrate.
             ns(T, "tc", "qdisc", "del", "dev", "app0", "root")
