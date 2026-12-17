@@ -31,9 +31,14 @@ final class RootConnectionSettings {
     boolean requiresSupportedSettingsConfirmation(boolean cnAvailable){
         return requiresSupportedSettingsConfirmation(cnAvailable,false);
     }
+    boolean canNormalizeManagedDnsPair(boolean managedDnsAvailable){
+        return managedDnsAvailable&&(tunnelDNS||physicalDNS||cnSplitDNS)&&
+            appTcpDNS&&systemDNS&&!systemDNS6;
+    }
     boolean requiresSupportedSettingsConfirmation(boolean cnAvailable,boolean managedDnsAvailable){
         return ((tunnelDNS||physicalDNS||cnSplitDNS)&&!managedDnsAvailable)||
-            (cnIPDirect&&!cnAvailable)||appTcpDNS||systemDNS||systemDNS6||
+            (cnIPDirect&&!cnAvailable)||
+            ((appTcpDNS||systemDNS)&&!canNormalizeManagedDnsPair(managedDnsAvailable))||systemDNS6||
             tetherSharing||nativeHealthSeconds!=15||!ipv6Gateway.isEmpty()||!ipv6DirectCIDRs.isEmpty();
     }
     boolean splitRouteSelected(){

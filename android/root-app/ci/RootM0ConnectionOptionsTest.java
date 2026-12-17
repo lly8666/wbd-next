@@ -19,13 +19,21 @@ public final class RootM0ConnectionOptionsTest {
         return p;
     }
     private static RootConnectionSettings savedRoute(String selection,String direct,boolean legacyDNS) throws Exception {
+        return savedRoute(selection,direct,legacyDNS?"tunnel_dns":"",false,false,false);
+    }
+    private static RootConnectionSettings savedRoute(String selection,String direct,String managed,
+            boolean appTcp,boolean system,boolean system6) throws Exception {
         Properties p=profile("test.example");
         p.setProperty("version","1"); p.setProperty("selected_count","0"); p.setProperty("account","fixture");
         p.setProperty("port","443");p.setProperty("outer_mtu","1350");
         p.setProperty("tun_queue","500");p.setProperty("cipher","chacha20-poly1305");
         p.setProperty("padding","off");p.setProperty("fec_mode","normal");p.setProperty("fec_profile","1");
-        p.setProperty("tls_verify","false");p.setProperty("tunnel_dns",Boolean.toString(legacyDNS));
-        p.setProperty("physical_dns","false");p.setProperty("cn_split_dns","false");p.setProperty("all_apps","true");
+        p.setProperty("tls_verify","false");p.setProperty("tunnel_dns",Boolean.toString("tunnel_dns".equals(managed)));
+        p.setProperty("physical_dns",Boolean.toString("physical_dns".equals(managed)));
+        p.setProperty("cn_split_dns",Boolean.toString("cn_split_dns".equals(managed)));p.setProperty("all_apps","true");
+        p.setProperty("app_tcp_dns",Boolean.toString(appTcp));p.setProperty("system_dns",Boolean.toString(system));
+        p.setProperty("system_dns6",Boolean.toString(system6));
+        p.setProperty("physical_dns_upstream","192.0.2.53");p.setProperty("tunnel_dns_upstream","198.51.100.53");
         p.setProperty("direct_cidrs",direct);p.setProperty(RootConnectionSettings.ROUTE_SELECTION,selection);
         ByteArrayOutputStream input=new ByteArrayOutputStream();p.store(input,null);
         RootConnectionSettings s=RootConnectionSettings.read(new ByteArrayInputStream(input.toByteArray()));
@@ -34,6 +42,23 @@ public final class RootM0ConnectionOptionsTest {
         return RootConnectionSettings.read(new ByteArrayInputStream(output.toByteArray()));
     }
     public static void main(String[] argv) throws Exception {
+        for(String mode:new String[]{"tunnel_dns","physical_dns","cn_split_dns"}){
+            RootConnectionSettings prior=savedRoute("split","203.0.113.0/24",mode,true,true,false);
+            check(prior.canNormalizeManagedDnsPair(true)&&!prior.requiresSupportedSettingsConfirmation(false,true),
+                "paired IPv4 markers normalize on capable package: "+mode);
+            check(prior.requiresSupportedSettingsConfirmation(false,false)&&!prior.canNormalizeManagedDnsPair(false),
+                "no normalization without native capability");
+            check(prior.physicalDNSUpstream.equals("192.0.2.53")&&prior.tunnelDNSUpstream.equals("198.51.100.53")
+                &&prior.directCIDRs.equals("203.0.113.0/24"),"prior egress intent remains intact");
+            check(savedRoute("","",mode,true,false,false).requiresSupportedSettingsConfirmation(false,true),
+                "app mark alone needs confirmation");
+            check(savedRoute("","",mode,false,true,false).requiresSupportedSettingsConfirmation(false,true),
+                "system mark alone needs confirmation");
+            check(savedRoute("","",mode,true,true,true).requiresSupportedSettingsConfirmation(false,true),
+                "IPv6 legacy owner needs confirmation");
+        }
+        check(savedRoute("","", "",true,true,false).requiresSupportedSettingsConfirmation(false,true),
+            "pair without a managed mode needs confirmation");
         check(!savedRoute("full","",false).splitRouteSelected(),"full remains default off");
         check(savedRoute("split","",false).splitRouteSelected(),"explicit split editor choice survives reload");
         check(savedRoute("full","192.0.2.0/24",false).splitRouteSelected(),"existing effective IPv4 bypass preserved");

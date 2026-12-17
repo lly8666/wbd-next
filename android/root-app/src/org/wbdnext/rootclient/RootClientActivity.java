@@ -146,7 +146,7 @@ public final class RootClientActivity extends Activity {
     }
     private void chooseSplitRoute(){splitRouting=true;refreshHome();}
     private void requireSupportedProfile(){
-        if(unsupportedProfile)throw new IllegalStateException("此配置含不支持的设置；请先在路由页确认更新配置。");
+        if(unsupportedProfile)throw new IllegalStateException("请在应用页确认这份配置的应用、分流和解析方式。");
     }
     private void confirmSupportedProfile(){
         // Only the explicit migration action removes unsupported values.
@@ -923,9 +923,11 @@ public final class RootClientActivity extends Activity {
             s.tunnelDNS?tunnelDNS.getId():systemDefaultDNS.getId());
         cnIPDirect.setChecked(s.cnIPDirect);
         outerRepair.setChecked(s.outerRepair);
-        appTcpDNS.setChecked(s.appTcpDNS);
+        // Normalize only the paired IPv4 implementation switches on restore.
+        boolean normalizedDns=s.canNormalizeManagedDnsPair(managedDnsAvailable);
+        appTcpDNS.setChecked(s.appTcpDNS&&!normalizedDns);
         tetherSharing.setChecked(s.tetherSharing);
-        systemDNS.setChecked(s.systemDNS);
+        systemDNS.setChecked(s.systemDNS&&!normalizedDns);
         systemDNS6.setChecked(s.systemDNS6);
         ipv6GatewayField.setText(s.ipv6Gateway);
         ipv6DirectCIDRsField.setText(s.ipv6DirectCIDRs);
@@ -1580,7 +1582,7 @@ public final class RootClientActivity extends Activity {
         profileMigration=new LinearLayout(this);
         profileMigration.setOrientation(LinearLayout.VERTICAL);
         profileMigration.setVisibility(View.GONE);
-        profileMigration.addView(text("此配置包含当前不支持的设置。确认后保留可用的分流和 DNS 选项；请重新保存。",14,MUTED,false));
+        profileMigration.addView(text("请重新确认这份配置的应用、分流和解析方式，再保存。",14,MUTED,false));
         profileMigration.addView(action("确认更新配置",false,this::confirmSupportedProfile));
         policyPanel.addView(profileMigration);
         pane=section(pages[2],"应用 DNS","仅适用于所选应用的普通 DNS 查询，不替换 Android 私人 DNS。");

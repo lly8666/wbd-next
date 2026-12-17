@@ -29,7 +29,7 @@ hw.lcd.width=720
 hw.lcd.height=1280
 hw.lcd.density=320
 EOF
-adb start-server >/dev/null
+env -u ADB_SERVER_SOCKET adb -P 5065 start-server >/dev/null
 "$sdk/emulator/emulator" -avd wbd-ui-h3045 -port 5566 -memory 1536 -cores 2 \
     -no-window -no-snapshot -no-audio -no-boot-anim -no-metrics -gpu swiftshader_indirect -accel on >"$state/emulator.log" 2>&1 &
 emu=$!
