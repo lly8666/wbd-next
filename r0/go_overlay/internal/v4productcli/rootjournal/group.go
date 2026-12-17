@@ -81,6 +81,7 @@ func groupRuleArgs(action string,uid,offset int) []string {
 // reserved priorities or the owned table, even if it uses a different UID.
 func groupRuleState(out string,p GroupPlan)([]bool,error){
  present:=make([]bool,len(p.UIDs))
+ dnsAnchorSeen:=false
  for _,line:=range strings.Split(out,"\n"){
   words:=strings.Fields(line)
   if len(words)==0{continue}
@@ -95,6 +96,15 @@ func groupRuleState(out string,p GroupPlan)([]bool,error){
     parts:=strings.Split(words[i+1],"-")
     if len(parts)==2&&parts[0]==parts[1]{uid,_=strconv.Atoi(parts[0])}
    }
+  }
+  // The DNS owner has its own typed readback. Android's old ip(8)
+  // can still print our scoped NOP, but does not show its origin tag.
+  // It must not be mistaken for an ordinary UID rule in this window.
+  if p.LocalDNS!=nil&&pref==Priority+len(p.UIDs)&&!dnsAnchorSeen&&
+    (strings.Join(words[1:]," ")=="from all iif lo nop"||
+    strings.Join(words[1:]," ")=="from all iif lo nop proto "+strconv.Itoa(dnsOriginProtocol)){
+   dnsAnchorSeen=true
+   continue
   }
   reserved:=pref>=Priority&&pref<Priority+GroupMaxUIDs
   if !reserved&&!hasTable{continue}

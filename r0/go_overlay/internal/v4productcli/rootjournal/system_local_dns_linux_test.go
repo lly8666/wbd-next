@@ -88,3 +88,22 @@ func TestSystemLocalDNSKernelReadbackOnlyOwnExactRules(t *testing.T) {
 		t.Fatal("invalid attribute framing accepted")
 	}
 }
+
+func TestGroupRuleReadbackKeepsDNSAnchorSeparate(t *testing.T) {
+	p := GroupPlan{UIDs: []int{10123, 10125}, LocalDNS: &SystemLocalDNS{NetID: 42, Resolvers: []netip.Addr{netip.MustParseAddr("192.0.2.53")}}}
+	base := "9600: from all uidrange 10123-10123 lookup 19842\n9601: from all uidrange 10125-10125 lookup 19842\n"
+	for _, optionalProto := range []string{"", " proto 196"} {
+		readback := base + "9602: from all iif lo nop" + optionalProto + "\n"
+		got, err := groupRuleState(readback, p)
+		if err != nil || !allRules(got) {
+			t.Fatalf("group lost its ordinary exact UID rules: %v %v", got, err)
+		}
+		if _, err := groupRuleState(readback+"9602: from all lookup 123\n", p); err == nil {
+			t.Fatal("accepted a foreign row in the reserved group window")
+		}
+	}
+	p.LocalDNS = nil
+	if _, err := groupRuleState(base+"9602: from all iif lo nop\n", p); err == nil {
+		t.Fatal("accepted a DNS anchor without this route journal's DNS plan")
+	}
+}
