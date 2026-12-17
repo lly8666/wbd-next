@@ -4,26 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3033,
-  "checkpoint_sha": "479fc6c40bb3a926697c993791d1421950c54279",
+  "sequence": 3034,
+  "checkpoint_sha": "ada25148b7cd9ed15712adc0fd8e359cdf3677c2",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Default-on Linux IPv4 UDP Full Cone, explicit CLI and JSON opt-out accepted",
-  "why_now": "The default changed after H3032; same-source x86_64 and ARM64 real managed-policy, backend and CLI evidence now verifies the transition.",
-  "done_when": "Omission enables IPv4 UDP Full Cone; explicit JSON and CLI false restore legacy NAT. Preserve two leases, default and disabled behavior, exact application traffic, expiry/restart and Stop; IPv6-only not applicable.",
-  "next_action": "Default Full Cone change is accepted in hosted scope. Independent QoS A/B and rate-limit studies remain separate; do not attribute results until verified.",
+  "current_task": "Full Cone iptables fallback and default policy accepted on hosted Linux",
+  "why_now": "User requested compatibility when the nft command or nft fast path is unavailable; both system-selected iptables variants now have exact original managed product evidence.",
+  "done_when": "Use nftables preferentially; absent capability use only installed, verified system iptables plus NFQUEUE. Preserve default and opt-out, active-only endpoint-independent UDP, forwarding policy, lifecycle and diagnostics.",
+  "next_action": "Compatibility acceptance complete in the hosted scope; no deployment or additional tests pending. Prefer nftables for high throughput.",
   "unverified": false,
-  "last_tested_source": "0bece8c1dd7eb033926ccf10f01c8684c2c31674",
+  "last_tested_source": "4504949b3d98637e4d0a82bd9eb8434469201912",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-QUALIFICATION.json",
-    "docs/evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-LOCAL-CLI.json",
-    "docs/evidence/M0/20261217-H3032-IPV4-UDP-FULL-CONE-QUALIFICATION.json"
+    "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-QUALIFICATION.json",
+    "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-LOCAL.json",
+    "docs/evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-QUALIFICATION.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md",
-    "docs/devlog/M0/20261217-M0-H3032-IPV4-UDP-FULL-CONE-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES.md",
+    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "M0 experiment only. Native Linux x86/ARM managed and x86 IPv6-only checked; physical/public and throughput qualifications separate. No deployment or merge."
+  "partial_summary": "Five hosted groups PASS on run 50011399093. nft preferred; both iptables backends actual x86_64+ARM64; both x64 natural expiry/restart. Full Cone explicit off and capability error retained. Physical, public and fallback throughput unqualified."
 }
