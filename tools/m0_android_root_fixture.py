@@ -1,6 +1,7 @@
 """Source-locked stock AOSP userdebug/TAP fixture. No product or device privilege provisioning."""
 import argparse
 from contextlib import ExitStack, contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -148,23 +149,93 @@ def build_identity():
     return fields
 
 
-def menu_readback(apk):
-    adb("install",apk,timeout=80)
-    adb("shell","input","keyevent","KEYCODE_WAKEUP")
-    started=guest("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",ACTIVITY)
-    assert "Status: ok" in started,started
+def window():
     path="/data/local/tmp/wbd-root-h3037.xml"
     guest("uiautomator","dump",path,timeout=20)
     root=ET.fromstring(guest("cat",path))
     guest("rm",path)
-    labels={txt for n in root.iter("node") if n.get("package")==PACKAGE
-            for txt in (n.get("text"),n.get("content-desc")) if txt}
+    return root
+
+
+def app_nodes(root):
+    return [n for n in root.iter("node") if n.get("package")==PACKAGE]
+
+
+def bounds(node):
+    box=tuple(map(int,re.findall(r"\d+",node.get("bounds",""))))
+    assert len(box)==4 and box[2]>box[0] and box[3]>box[1],node.attrib
+    return box
+
+
+def find_view(label, scroll=False):
+    root=window()
+    for direction in [0,*([1,-1] if scroll else [])]:
+        for _ in range(1 if direction==0 else 6):
+            matches=[n for n in app_nodes(root) if label in (n.get("text"),n.get("content-desc"))]
+            if matches:
+                node,=matches
+                return node
+            panes=[n for n in app_nodes(root) if n.get("scrollable")=="true"]
+            if not panes or direction==0:
+                break
+            x0,y0,x1,y1=max(map(bounds,panes),key=lambda v:(v[2]-v[0])*(v[3]-v[1]))
+            x=(x0+x1)//2
+            ys=(y0+(y1-y0)//4,y0+3*(y1-y0)//4)
+            start,end=ys if direction<0 else ys[::-1]
+            guest("input","swipe",x,start,x,end,280)
+            root=window()
+    raise AssertionError(f"actual root app control not visible: {label}")
+
+
+def click(node):
+    assert node.get("enabled")=="true",node.attrib
+    x0,y0,x1,y1=bounds(node)
+    guest("input","tap",(x0+x1)//2,(y0+y1)//2)
+
+
+def launch_menu():
+    started=guest("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",ACTIVITY)
+    assert "Status: ok" in started,started
+
+
+def ui_profile_roundtrip():
+    label,peer="Owned CI IPv6","2001:db8::71"
+    click(find_view("服务器"))
+    for name,value in (("PROFILE_NAME",label),("SERVER_ADDRESS",peer),("SERVER_SNI","example.test"),
+                       ("USERNAME","bench"),("PASSWORD","fixture-only-password"),("ROUTE_KEY","Abc12345")):
+        click(find_view("M0_"+name,scroll=True))
+        guest("input","keycombination","KEYCODE_CTRL_LEFT","KEYCODE_A")
+        guest("input","text",value.replace(" ","%s"))
+        if "mInputShown=true" in guest("dumpsys","input_method",timeout=12):
+            guest("input","keyevent","KEYCODE_BACK")
+    click(find_view("M0_PROFILE_SAVE",scroll=True))
+    # Actual footer/result before a process restart. Do not merely assert that
+    # editor controls exist or use SQLite/ADB to populate private app storage.
+    saved=f"已保存槽位1：{label}"
+    wait_for(lambda:any(saved in n.get("text","") for n in app_nodes(window())),8,
+             "did not observe the normal root app Save result")
+    guest("am","force-stop",PACKAGE)
+    launch_menu()
+    click(find_view("服务器"))
+    if find_view("M0_SERVER_ADDRESS",scroll=True).get("text")!=peer:
+        click(find_view("M0_PROFILE_RELOAD",scroll=True))
+    assert find_view("M0_SERVER_ADDRESS",scroll=True).get("text")==peer
+    assert find_view("M0_PROFILE_NAME",scroll=True).get("text")==label
+    return {"saved":True,"reopened":True,"synthetic_ipv6":peer,"profile":label,
+            "root_connection_attempted":False}
+
+
+def menu_readback(apk,check_profile=False):
+    adb("install",apk,timeout=80)
+    adb("shell","input","keyevent","KEYCODE_WAKEUP")
+    launch_menu()
+    labels={txt for n in app_nodes(window()) for txt in (n.get("text"),n.get("content-desc")) if txt}
     expected={"连接","服务器","应用","设置"}
     assert expected<=labels,labels
+    profile=ui_profile_roundtrip() if check_profile else "NOT_RUN"
     assert guest("id","-u")=="2000"
-    return {"activity":ACTIVITY,"navigation":sorted(expected),"adb_uid":2000,
+    return {"activity":ACTIVITY,"navigation":sorted(expected),"adb_uid":2000,"profile_readback":profile,
             "third_party_root_manager_consent":"NOT_RUN","app_root_launch":"NOT_RUN"}
-
 
 @contextmanager
 def root_guest():
@@ -209,12 +280,47 @@ def witness_links():
             "server_ipv4":SERVER4,"server_ipv6":SERVER6,"host_fixture_nat":False}
 
 
+def native_products(android, linux):
+    source=os.environ["GITHUB_SHA"]
+    result={}
+    for label,base,files in (
+        ("android",android,("wbd-v4-client","libwbd_engine.so")),
+        ("linux",linux,("wbd-v4-server","libwbd_engine.so")),
+    ):
+        manifest=json.loads((base/"manifest.json").read_text())
+        assert manifest.get("source_sha",manifest.get("source"))==source,(label,manifest)
+        checks={}
+        for line in (base/"SHA256SUMS").read_text().splitlines():
+            digest,name=line.split(maxsplit=1)
+            canonical=name.strip().removeprefix("*").removeprefix("./")
+            assert canonical not in checks and re.fullmatch(r"[0-9a-f]{64}",digest),(label,line)
+            checks[canonical]=digest
+        result[label]={}
+        for name in files:
+            path=base/name
+            digest=hashlib.sha256(path.read_bytes()).hexdigest()
+            assert digest==checks[name],(label,name)
+            h=run("readelf","-h",path)
+            assert "ELF64" in h and "Advanced Micro Devices X86-64" in h,(label,name,h)
+            result[label][name]=digest
+    assert "/system/bin/linker64" in run("readelf","-l",android/"wbd-v4-client")
+    assert "/system/bin/linker64" not in run("readelf","-l",linux/"wbd-v4-server")
+    return result
+
+
 def main():
     cli=argparse.ArgumentParser()
     cli.add_argument("--apk",type=Path)
+    cli.add_argument("--check-profile",action="store_true")
+    cli.add_argument("--android-native",type=Path)
+    cli.add_argument("--linux-native",type=Path)
+    cli.add_argument("--business",action="append",choices=("normal4","normal6","game2-6"))
     cli.add_argument("--out",type=Path,required=True)
     opts=cli.parse_args()
     hosted()
+    assert bool(opts.business)==bool(opts.android_native)==bool(opts.linux_native)
+    assert not opts.check_profile or opts.apk
+    assert not opts.business or len(opts.business)==len(set(opts.business))
     opts.out.mkdir(exist_ok=True,parents=True)
     record={"source_sha":os.environ["GITHUB_SHA"],"status":"INCOMPLETE",
             "business_qualification":"NOT_RUN","physical_phone":"NOT_RUN"}
@@ -222,11 +328,23 @@ def main():
         with wire(),emulator(opts.out):
             record["stock_system"]=build_identity()
             if opts.apk:
-                record["app_menu"]=menu_readback(opts.apk)
+                record["app_menu"]=menu_readback(opts.apk,opts.check_profile)
             with root_guest() as enforce:
                 record["stock_selinux"]=enforce
                 record["tap"]=witness_links()
-            record.update(adbd_uid_after=2000,status="PASS_LINK_ONLY")
+                if opts.business:
+                    from m0_android_root_business import qualified_service
+                    android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
+                    record["native_sha256"]=native_products(android,linux)
+                    record["direct_cli_business"]={}
+                    for profile in opts.business:
+                        case=opts.out/profile
+                        case.mkdir()
+                        record["direct_cli_business"][profile]=qualified_service(
+                            case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
+                            record["tap"]["guest_ethernet"],profile)
+                    record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
+            record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY")
         assert all(no_previous(n) for n in (BRIDGE,TAP,"m0droids0","m0droido0"))
     except Exception as e:
         record["error"]=repr(e)[-3000:]
