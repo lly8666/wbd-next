@@ -83,6 +83,7 @@ type androidOwnedRoute struct {
 	identity string
 	stop     func() error
 	hasDNS   bool
+	hasCN    bool
 }
 
 func (r *androidOwnedRoute) close() error {
@@ -103,6 +104,10 @@ func (r *androidOwnedRoute) closeLocked() error {
 	if r.hasDNS {
 		log.Printf("V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_REMOVED")
 		r.hasDNS = false
+	}
+	if r.hasCN {
+		log.Printf("V4_PUBLIC_ANDROID_CN_IPV4_DIRECT_REMOVED")
+		r.hasCN = false
 	}
 	log.Printf("V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED")
 	return nil
@@ -148,8 +153,12 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	if !found {
 		return fmt.Errorf("Android selected physical address changed before route activation")
 	}
+	direct, countryID, err := androidCountryDirect(o.countryIPv4File, o.direct, c.peerIP)
+	if err != nil {
+		return err
+	}
 	localDNS, dnsErr := selectedAndroidLocalDNS(c, link, addrs, tun.name)
-	identity := fmt.Sprintf("%d/%d/%s/%s/%s/%v", o.handle, index, c.localIP, c.peerIP, actual, localDNS)
+	identity := fmt.Sprintf("%d/%d/%s/%s/%s/%v/%s", o.handle, index, c.localIP, c.peerIP, actual, localDNS, countryID)
 	route := &tun.androidRoute
 	route.mu.Lock()
 	defer route.mu.Unlock()
@@ -177,7 +186,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	case o.all:
 		plan := rootjournal.AllAppPlan{
 			ExcludedAppIDs: o.exclusions, Tun: tun.name, Lease: actual.String(), ServerIP: peer4, ServerIPv6: peer6,
-			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
+			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
 		}
 		if localDNS != nil {
 			dnsScopes = plan.LocalDNSUIDRangeCount()
@@ -192,7 +201,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	case len(o.group) > 0:
 		session, e := rootjournal.NewGroup(androidOwnedIP, androidOwnedRouteJournal, rootjournal.GroupPlan{
 			UIDs: o.group, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
-			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
+			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
 		}, androidOwnedIPBatch)
 		if e != nil {
 			return e
@@ -204,7 +213,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	default:
 		session, e := rootjournal.New(androidOwnedIP, androidOwnedRouteJournal, rootjournal.Plan{
 			UID: o.uid, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
-			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
+			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
 		}, androidOwnedIPBatch)
 		if e != nil {
 			return e
@@ -214,7 +223,10 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		mode = "single"
 		dnsScopes = 1
 	}
-	route.identity, route.stop, route.hasDNS = identity, stop, dnsActive
+	route.identity, route.stop, route.hasDNS, route.hasCN = identity, stop, dnsActive, countryID != ""
+	if route.hasCN {
+		log.Printf("V4_PUBLIC_ANDROID_CN_IPV4_DIRECT_APPLIED family=ipv4 direct_prefixes=%d kernel_readback=1", len(direct))
+	}
 	if dnsActive {
 		n := len(localDNS.Resolvers)
 		log.Printf("V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_APPLIED family=ipv4 resolvers=%d uid_ranges=%d udp_rules=%d tcp_rules=%d kernel_readback=1", n, dnsScopes, n*dnsScopes, n*dnsScopes)

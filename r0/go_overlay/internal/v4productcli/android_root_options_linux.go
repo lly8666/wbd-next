@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/netip"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -23,6 +24,7 @@ type androidRootOptions struct {
 	all                                   bool
 	group, exclusions                     []int
 	direct                                []string
+	countryIPv4File                       string
 	systemLocalDNSText                    string
 	systemLocalDNS                        []netip.Addr
 }
@@ -37,6 +39,7 @@ func (a *androidRootOptions) register(flags *flag.FlagSet, role string) {
 	flags.BoolVar(&a.all, "android-route-all-apps", false, "Android: route ordinary applications except explicit owner/manager exclusions")
 	flags.StringVar(&a.exclusionsText, "android-route-exclude-appids", "", "Android: comma-separated excluded application IDs")
 	flags.StringVar(&a.directText, "android-direct-cidrs", "", "Android: comma-separated IPv4 prefixes outside the owned app route")
+	flags.StringVar(&a.countryIPv4File, "android-cn-ipv4-file", "", "Android: opt-in packaged APNIC CN IPv4 snapshot for owned application direct routes")
 	flags.StringVar(&a.systemLocalDNSText, "android-system-local-dns", "", "Android launcher: selected Network on-link IPv4 resolver snapshot, not a DNS override")
 }
 
@@ -96,6 +99,9 @@ func (a *androidRootOptions) validate() error {
 	}
 	if len(a.systemLocalDNS) != 0 && !a.enabled() {
 		return fmt.Errorf("Android local DNS requires an owned application scope")
+	}
+	if a.countryIPv4File != "" && (!a.enabled() || !filepath.IsAbs(a.countryIPv4File) || filepath.Clean(a.countryIPv4File) != a.countryIPv4File) {
+		return fmt.Errorf("Android country IPv4 snapshot requires an owned application scope and canonical absolute path")
 	}
 	if !a.enabled() && len(a.direct) != 0 {
 		return fmt.Errorf("Android direct prefixes require an app routing scope")

@@ -12,10 +12,12 @@ const MaxDirectIPv4CIDRs=16
 // A signed country allocation snapshot is a separate cold input. Keep the
 // user's manual limit at 16; the combined FIB can contain thousands of rows.
 const MaxCountryIPv4CIDRs=8192
+const MaxCountryIPv4SnapshotBytes=256<<10
 type DirectBatch func([][]string)error
 
 func MergeCountryDirectCIDRs(manual []string,snapshot,peer string)([]string,error){
-    if len(snapshot)>256<<10{return nil,fmt.Errorf("country prefix snapshot too large")}
+    if len(snapshot)>MaxCountryIPv4SnapshotBytes{return nil,fmt.Errorf("country prefix snapshot too large")}
+    if len(manual)>MaxDirectIPv4CIDRs{return nil,fmt.Errorf("maximum sixteen manual direct IPv4 CIDRs")}
     lines:=strings.Fields(snapshot)
     if len(lines)==0||len(lines)>MaxCountryIPv4CIDRs{return nil,fmt.Errorf("country prefix count")}
     seen:=map[string]bool{}
