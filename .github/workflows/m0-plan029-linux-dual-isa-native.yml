@@ -4,14 +4,14 @@
 # One ISA-L / Rust / Go build PER ISA, then five short netns sessions on that
 # runner, same binary hashes. Not the Windows CN/FakeIP/GUI/WFP feature matrix.
 name: PLAN029 native Linux x86_64 and ARM64 dual-endpoint scoped
-run-name: "${{ inputs.ipv6 && format('M0|outer-{0}-{1}-{2}|functional', inputs.ipv6, inputs.all_modes && 'full' || 'base', github.sha) || format('PLAN029 Linux native two ISA | {0}', github.sha) }}"
+run-name: "${{ inputs.ipv6 && format('M0|outer-{0}-{1}-{2}|{3}', inputs.ipv6, inputs.all_modes && 'full' || 'base', github.sha, inputs.ipv6 == 'full-cone-perf' && 'performance' || 'functional') || format('PLAN029 Linux native two ISA | {0}', github.sha) }}"
 on:
   workflow_dispatch:
     inputs:
       ipv6:
         type: string
         default: ''
-        description: "Experiment only: build, linux, windows, smoke, H3003 windows-auto replay, padding baseline, scoped characterization, exact-source padding fix plus GUI, Windows-only pressure replay, or native dual-smoke/dual-check. Leave empty for the original PLAN029 suite."
+        description: "Experiment only: build, linux, windows, smoke, H3003 windows-auto replay, padding baseline, scoped characterization, exact-source padding fix plus GUI, Windows-only pressure replay, native dual-smoke/dual-check, or full-cone-perf. Leave empty for the original PLAN029 suite."
       expected_source:
         type: string
         default: ''

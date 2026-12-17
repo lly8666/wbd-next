@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|full-cone|full-cone-deep|full-cone-fallback) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|full-cone|full-cone-deep|full-cone-fallback|full-cone-perf) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -64,7 +64,15 @@ jobs:
                 ($built|index("native-outer / linux-build (x86_64)"))!=null and
                 ($built|index("native-outer / windows-build"))!=null' >/dev/null
           fi
-          if [[ "$STAGE" = full-cone* ]]; then
+          if [[ "$STAGE" = full-cone-perf ]]; then
+            [[ "$REUSE" = 50009909059 && "$ALL_MODES" = false ]]
+            product=4504949b3d98637e4d0a82bd9eb8434469201912
+            base=ebd90708c2755c20505720980863220870b423f0
+            gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" |
+              jq -e '.status=="ahead" and (.files|map(.filename)|sort)==[".github/workflows/m0-plan029-linux-dual-isa-native.yml",".github/workflows/qa-m0-native-outer.yml","docs/devlog/M0/20261217-M0-H3035-FULL-CONE-PERFORMANCE.md","tools/m0_full_cone_perf_load.py","tools/m0_full_cone_performance.py"]' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE/jobs?per_page=100" |
+              jq -e --arg p "$product" '.jobs | any(.[]; .head_sha==$p and .name=="native-outer / linux-build (x86_64)" and .conclusion=="success")' >/dev/null
+          elif [[ "$STAGE" = full-cone* ]]; then
             [[ "$ALL_MODES" = false ]]
             if [[ -n "$REUSE" ]]; then
               # The first H3034 run produced both native artifacts. Replay
@@ -189,8 +197,13 @@ jobs:
           if [[ "$STAGE" = full-cone-fallback ]]; then
             config=$(jq -cS 'del(.cases)+{family:4,transport:"UDP",fixture_nat:false,ordinary_native_carrier:true,qualification:["x86_64/nft-preferred/shallow","x86_64/iptables-nft/deep","x86_64/iptables-legacy/deep","aarch64/iptables-nft/shallow","aarch64/iptables-legacy/shallow"],kernel_filter_guard:true,backend_missing_nfqueue_negative:true}' <<< "$config")
           fi
+          if [[ "$STAGE" = full-cone-perf ]]; then
+            config=$(jq -cS 'del(.cases)+{family:4,mode:"normal-off-fec",product_carrier:"L4 AF_XDP COPY",fixture_nat:false,workloads:["mixed","udp-rate"],same_runner_within_workload:true,order:["off","nftables-on","iptables-nft-on","iptables-nft-on","nftables-on","off"],off_baseline:"iptables-nft MASQUERADE"}' <<< "$config")
+          fi
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
-          echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=functional source_sha=$product harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
+          kind=functional
+          if [[ "$STAGE" = full-cone-perf ]]; then kind=performance; fi
+          echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=$kind source_sha=$product harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
           echo "M0_NATIVE_CONFIG config_sha256=$digest config=$config"
 
   linux-build:
@@ -791,7 +804,7 @@ jobs:
   ipv4-full-cone:
     needs: [freeze, linux-build]
     if: >-
-      !cancelled() && startsWith(inputs.stage, 'full-cone') &&
+      !cancelled() && startsWith(inputs.stage, 'full-cone') && inputs.stage != 'full-cone-perf' &&
       needs.freeze.result == 'success' && (needs.linux-build.result == 'success' || inputs.binary_run != '')
     name: Original managed Linux IPv4 UDP NAT / ${{ inputs.stage }} / ${{ matrix.arch }}${{ matrix.backend && format(' / {0}', matrix.backend) || '' }}
     strategy:
@@ -853,5 +866,53 @@ jobs:
             full-cone-result/**/*.log
             full-cone-v6-only/**/*.json
             full-cone-v6-only/**/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  ipv4-full-cone-performance:
+    needs: freeze
+    if: inputs.stage == 'full-cone-perf'
+    name: Same-runner IPv4 UDP NAT performance / ${{ matrix.workload }}
+    strategy:
+      fail-fast: false
+      matrix:
+        workload: [mixed, udp-rate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      WORKLOAD: ${{ matrix.workload }}
+      WBD_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-x86_64
+          path: current
+          run-id: ${{ inputs.binary_run }}
+          github-token: ${{ github.token }}
+      - name: Original managed L4 UDP NAT with balanced off and backend-on arms
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = x86_64
+          mkdir linux-plan029-public-bundle
+          tar -xf current/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg p "$WBD_PRODUCT_SOURCE" '.source_sha==$p and .architecture=="x86_64"' linux-plan029-public-bundle/manifest.json >/dev/null
+          sudo apt-get update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool openssl conntrack nftables
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
+            RUNNER_ENVIRONMENT="${{ runner.environment }}" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT=full-cone-perf \
+            python3 -u tools/m0_full_cone_performance.py --workload "$WORKLOAD"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: full-cone-perf-x86_64-${{ matrix.workload }}
+          path: |
+            linux-plan029-public-bundle/manifest.json
+            full-cone-perf/**/*.json
+            full-cone-perf/**/*.log
           if-no-files-found: warn
           retention-days: 14

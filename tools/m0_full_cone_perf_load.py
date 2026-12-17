@@ -53,6 +53,23 @@ def probe(role, local, remote, egress, gate, nonce):
                 "udp":traffic.udp_exchange(s,is_client,nonce,PROBE_BYTES)}
 
 
+def receive_bulk(s, *args, **kwargs):
+    # The stock helper's SO_RCVBUF can be clamped by the runner. Apply a
+    # larger buffer only to this disposable app socket (never a host sysctl)
+    # so a full receive queue is not mistaken for a NAT loss.
+    requested = 4 * 1024 * 1024
+    policy = "standard"
+    if s.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF) < requested:
+        try:
+            s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_RCVBUFFORCE", 33), requested)
+            policy = "per_socket_force"
+        except PermissionError:
+            policy = "kernel_clamped"
+    report = bulk.receive_bound(s, *args, **kwargs)
+    report["receive_buffer_policy"] = policy
+    return report
+
+
 def actor(role, kind, local, remote, egress, gate, workload, token):
     w = WORKLOADS[workload]
     traffic.SECONDS = SECONDS
@@ -73,7 +90,8 @@ def actor(role, kind, local, remote, egress, gate, workload, token):
             stamp.update(traffic.gate_start(Path(gate)))
         report = bulk.routed_upload("sender" if role=="client" else "receiver",
                                     local,remote if role=="client" else egress,token,await_gate,
-                                    seconds=SECONDS,rate_bps=w["udp_bps"],tail_s=TAIL_SECONDS,down=False)
+                                    seconds=SECONDS,rate_bps=w["udp_bps"],tail_s=TAIL_SECONDS,down=False,
+                                    recv_fn=receive_bulk)
         report["gate"] = stamp
     print(json.dumps(report),flush=True)
 
@@ -219,6 +237,8 @@ def measure(out,client_namespace,client_lease,origin_namespace,origin_ip,workloa
                            "window_mbps":8*w["udp_bytes"]*rx_window/SECONDS/1e6,
                            "loss_pct":100*(sent_n-recv_n)/sent_n if sent_n else None,
                            "kernel_receiver_drops":recv["socket_drops"],
+                           "receiver_buffer_bytes":recv["rcvbuf"],
+                           "receiver_buffer_policy":recv["receive_buffer_policy"],
                            "offer_qualified":sent["offer_qualified"] and not sent["error"],
                            "sender_error":sent["error"],
                            "locator":{"origin_observed_source":recv["locator"]["peer"],
