@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+  "harness_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+  "run_id": "50040970820",
+  "artifact_id": "17108744230",
+  "artifact_zip_sha256": "1ec7fa58b1ca2ebf2bb80a1d9db4790789bc2721baafaa5a365e3a522731aac5",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "ANDROID_PACKAGING_16K_LOAD_LAYOUT_BOTH_ABIS",
+  "files": {
+    "arm64": {
+      "artifact_id": "17108744230",
+      "artifact_zip_sha256": "1ec7fa58b1ca2ebf2bb80a1d9db4790789bc2721baafaa5a365e3a522731aac5",
+      "apk_sha256": "e3b13368abce11f379ceefc3e7ebef9ff3a75b67023cd5ef512fb264b0014d42",
+      "apk_size": 8237807,
+      "embedded_elfs": {
+        "libwbd_engine.so": {
+          "load_count": 4,
+          "min_load_align": 16384,
+          "relro": "page_aligned_end"
+        },
+        "wbd-v4-client": {
+          "load_count": 4,
+          "min_load_align": 16384,
+          "relro": "page_aligned_end"
+        }
+      }
+    },
+    "amd64": {
+      "artifact_id": "17109432558",
+      "artifact_zip_sha256": "9727cf797c7c69744fa87a95deb5e77954c6e66db81e835ba7545b262b53dc66",
+      "apk_sha256": "d84b40f9246c352872f29438e2640d8e56c4519e9032b1c220e1f412ca41193a",
+      "apk_size": 8770287,
+      "embedded_elfs": {
+        "libwbd_engine.so": {
+          "load_count": 4,
+          "min_load_align": 16384,
+          "relro": "page_aligned_end"
+        },
+        "wbd-v4-client": {
+          "load_count": 4,
+          "min_load_align": 16384,
+          "relro": "page_aligned_end"
+        }
+      }
+    }
+  },
+  "local_gui": {
+    "scope": "exact aligned x86_64 APK; official stock 15 unprivileged emulator launcher only; no Connect and no Root Manager",
+    "observed_main_tabs": [
+      "连接",
+      "服务器",
+      "应用",
+      "设置"
+    ],
+    "cold_launch_ms": 1999,
+    "adb_uid": 2000,
+    "selinux": "Enforcing",
+    "owned_ui_xml_sha256": "e29f64cdbdaa259c306d9954192ecdcabe33bc9279a2fd63b121855ae718d72b"
+  },
+  "limits": [
+    "Physical Android not accessed",
+    "16 KiB handset runtime not inferred from ELF layout",
+    "Qualification debug signer does not overwrite differently signed old app"
+  ]
+}

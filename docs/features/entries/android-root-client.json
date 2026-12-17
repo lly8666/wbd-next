@@ -96,6 +96,13 @@
       "evidence": "docs/evidence/M0/20261217-H3040-ANDROID-NATIVE-IPV6-BUSINESS-PASS.json"
     },
     {
+      "platform": "Android ARM64/x86_64 signed debug APK 16 KiB ELF layout",
+      "scope": "Both embedded native program/library p_align and virtual/file congruence, GNU_RELRO, architecture, hashes, APK signature; exact x86 ordinary launcher separately confirmed. No physical 16 KiB runtime.",
+      "status": "BUILD_PASS",
+      "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+      "evidence": "docs/evidence/M0/20261217-H3041-ANDROID-16K-ELF-BUILD-AND-ACTUAL-GUI.json"
+    },
+    {
       "platform": "Android ARM64 actual device",
       "scope": "Manager authorization, current M0 original auth, business routes/modes and Stop",
       "status": "NOT_RUN",
@@ -108,7 +115,7 @@
     "Historical B113/B114/B124d are old product evidence, not this M0 source.",
     "UI-only APK does not contain a native product. Legacy scope and new live business acceptance are tracked separately.",
     "H3040 gives scoped actual normal Android IPv6 underlay and original IPv4 business at the classroom Wi-Fi fixture; it does not qualify physical device manager, IPv6 inner data, QoS competition or H3041 package page size.",
-    "H3040 ARM64 APK 17108506707 was 4 KiB load aligned. H3041 restores 16 KiB checks; do not infer actual load on a 16 KiB handset from older x86_64 runtime."
+    "H3041 restores real verified 16 KiB PT_LOAD/RWX layout and RELRO of both APK payloads. Daily device/root manager and 16 KiB runtime still require real handset; confidence is packaging evidence."
   ],
   "promotion": null
 }
