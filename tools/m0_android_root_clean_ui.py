@@ -1,5 +1,5 @@
 """Strict original launcher UI visibility. No Connect/root consent is invoked."""
-from m0_android_root_fixture import app_nodes, bounds, click, click_tab, find_view, guest, window
+from m0_android_root_fixture import MODE_UI_LABELS, app_nodes, bounds, click, click_tab, find_view, guest, window
 
 LEGACY_WORDS=("全部隧道 DNS","全部直连 DNS","CN 分流 DNS","直连 DNS IPv4","隧道 DNS IPv4",
               "直连 DNS 跟随","应用 TCP DNS","系统 DNS 接管","IPv6 DNS 接管")
@@ -40,15 +40,6 @@ def edit(name,value):
     assert find_view(name,scroll=True).get("text")==value,("editor did not update",name)
 
 
-MODE_LABELS={
-    "normal":("normal","Normal"),
-    "fec-fixed":("fec-fixed","Normal · 固定 FEC"),
-    "fec-auto":("fec-auto","Normal · 自动 FEC"),
-    "game2":("game2","Game 2"),
-    "game4":("game4","Game 4"),
-    "game2-fixed":("game2-fixed","Game 2 · 固定 FEC"),
-    "game4-fixed":("game4-fixed","Game 4 · 固定 FEC"),
-}
 TRANSPORT_CONTRACT=(("normal",False,False),("fec-fixed",True,False),
                     ("game4",False,True),("game4-fixed",True,True))
 TRANSPORT_STAGES=("ADVANCED_DISCOVERY","ADVANCED_BUTTON","ADVANCED_OPEN_READBACK",
@@ -88,6 +79,22 @@ def advanced_anchor(nodes):
                (n.get("class")=="android.widget.TextView" and n.get("text")=="加密算法") for n in nodes)
 
 
+def choose_transport_mode(mode,result):
+    result.update(mode=mode,stage="MODE_SPINNER")
+    click_tab("连接")
+    spinner=control_role("M0_TRANSPORT_MODE","android.widget.Spinner")
+    node=role_view(spinner,scroll=True)
+    labels=MODE_UI_LABELS[mode]
+    if not any(n.get("text") in labels for n in node.iter("node")):
+        click(node)
+        result["stage"]="MODE_MENU_ITEM"
+        click(role_view(lambda n:n.get("text") in labels and n.get("enabled")=="true" and
+                        n.get("class") in ("android.widget.CheckedTextView","android.widget.TextView")))
+    result["stage"]="MODE_SELECTED_READBACK"
+    node=role_view(spinner,scroll=True)
+    assert any(n.get("text") in labels for n in node.iter("node"))
+
+
 def qualify_transport_ui():
     # No Connect, no authentication, no credential I/O. Publish the exact
     # smallest named stage along with already completed mode observations.
@@ -104,19 +111,7 @@ def qualify_transport_ui():
             result["stage"]="ADVANCED_OPEN_READBACK"
             assert advanced_anchor(page_nodes("设置"))
         for mode,fec,copy in TRANSPORT_CONTRACT:
-            result.update(mode=mode,stage="MODE_SPINNER")
-            click_tab("连接")
-            spinner=control_role("M0_TRANSPORT_MODE","android.widget.Spinner")
-            node=role_view(spinner,scroll=True)
-            labels=MODE_LABELS[mode]
-            if not any(n.get("text") in labels for n in node.iter("node")):
-                click(node)
-                result["stage"]="MODE_MENU_ITEM"
-                click(role_view(lambda n:n.get("text") in labels and n.get("enabled")=="true" and
-                                n.get("class") in ("android.widget.CheckedTextView","android.widget.TextView")))
-            result["stage"]="MODE_SELECTED_READBACK"
-            node=role_view(spinner,scroll=True)
-            assert any(n.get("text") in labels for n in node.iter("node"))
+            choose_transport_mode(mode,result)
             result["stage"]="CONNECTION_PAGE_READBACK"
             connect=page_nodes("连接")
             assert control(connect,"M0_TRANSPORT_MODE")

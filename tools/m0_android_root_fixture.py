@@ -291,17 +291,36 @@ def launch_menu():
     assert "Status: ok" in started,started
 
 
+MODE_UI_LABELS={
+    "normal":("normal","Normal"),
+    "fec-fixed":("fec-fixed","Normal · 固定 FEC"),
+    "fec-auto":("fec-auto","Normal · 自动 FEC"),
+    "game2":("game2","Game 2"),
+    "game4":("game4","Game 4"),
+    "game2-fixed":("game2-fixed","Game 2 · 固定 FEC"),
+    "game4-fixed":("game4-fixed","Game 4 · 固定 FEC"),
+}
+NAV_IDS={"连接":"M0_NAV_CONNECT","服务器":"M0_NAV_SERVERS","应用":"M0_NAV_APPS","设置":"M0_NAV_SETTINGS"}
+
+
 def click_tab(label):
-    # The Connection page also has a lower "connect now" button with the
-    # same localized text. Only the top navigation row is eligible here.
-    nodes=[n for n in app_nodes(window()) if n.get("text")==label]
-    assert nodes,f"top-level tab not found: {label}"
-    click(min(nodes,key=lambda n:bounds(n)[1]))
+    # Keep a previous signed APK compatible, but prefer the distinct role
+    # identifier on the current product. Never select the Connect action.
+    buttons=[n for n in app_nodes(window()) if n.get("class")=="android.widget.Button"]
+    nodes=[n for n in buttons if n.get("content-desc")==NAV_IDS[label]]
+    if nodes:
+        node,=nodes
+    else:
+        candidates=[n for n in buttons if n.get("text")==label]
+        assert candidates,f"top-level tab not found: {label}"
+        node=min(candidates,key=lambda n:bounds(n)[1])
+    click(node)
 
 
 def spinner_value(label,expected):
     node=find_view(label,scroll=True)
-    assert any(n.get("text")==expected for n in node.iter("node")),f"{label} selection not read back"
+    labels=MODE_UI_LABELS[expected] if label=="M0_TRANSPORT_MODE" else (expected,)
+    assert any(n.get("text") in labels for n in node.iter("node")),f"{label} selection not read back"
 
 
 def gui_defaults(saved=False):
@@ -326,9 +345,8 @@ def gui_defaults(saved=False):
 def ui_profile_roundtrip(check_defaults=False):
     initial=gui_defaults() if check_defaults else None
     if check_defaults:
-        click_tab("连接")
-        click(find_view("M0_TRANSPORT_MODE",scroll=True))
-        click(find_view("fec-fixed"))
+        from m0_android_root_clean_ui import choose_transport_mode
+        choose_transport_mode("fec-fixed",{})
         spinner_value("M0_FEC_PROFILE","1")
     label,peer="Owned CI IPv6","2001:db8::71"
     click(find_view("服务器"))
