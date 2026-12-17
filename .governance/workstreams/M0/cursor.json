@@ -5,17 +5,17 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3044,
-  "checkpoint_sha": "bc2c4be9162c16d01eeaa026bb3a07cb27e78492",
+  "checkpoint_sha": "008aa55a95917308eb2604ac96d3ea28772fb206",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3044: Android Root modes, selected Network, MTU and ordinary app DNS",
+  "current_task": "H3044: Android Root modes, scoped DNS and configuration",
   "why_now": "Normal off reached real handset owner/route, Normal FEC lacks confirmed application traffic; multiple authenticated Game lanes fail at original RX handoff.",
   "done_when": "Qualify scoped Android Normal and Game business at exact source, the distinct selected-network and connected DNS behavior and independent candidate package; real handset remains a separate receipt.",
-  "next_action": "Run real IP-literal Normal Off/Fixed/Auto and Game2/4 off/fixed against Linux L4 first while validating ordinary Android resolver and GUI defaults.",
+  "next_action": "Await authorized Android 16 handset validation using the single exact ARM64 candidate. Verify real Root Manager Connect, app DNS and traffic for Normal FEC and Game, then actual Wi-Fi/cellular selection if available.",
   "unverified": true,
-  "last_tested_source": "7d17adecd82ce113fe62437836c5b2d394dc1b03",
+  "last_tested_source": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3043-ANDROID-IPV4-COLD-RX-HANDOFF-PASS.json"
+    "docs/evidence/M0/20261217-H3044-ANDROID-DNS-UI-SEVEN-MODES-PASS.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
@@ -24,8 +24,9 @@
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
     "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md",
     "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
-    "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json"
+    "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json",
+    "docs/evidence/M0/20261217-H3044-ANDROID-DNS-WIFI-AND-TEST-GAPS.json"
   ],
   "open_requests": [],
-  "partial_summary": "Historical Android receiver retirement restored for Game cold and hot-replacement paths. H3043 coverage only Normal off; fresh modes, connected DNS and app defaults not yet qualified."
+  "partial_summary": "Same-source CI business and independently checked exact signed stock GUI qualified (hosted transport-control assertion not verified), local Wi-Fi DNS with independent peer bootstrap, per-port negative control and owned Stop proved. ARM64 APK/signature verified; true handset Root Manager/Connect, cellular and strict Private DNS traffic not claimed."
 }
