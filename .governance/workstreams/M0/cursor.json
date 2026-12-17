@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3026,
-  "checkpoint_sha": "3b1c5c75d3f9ae6a4b1e7bb10a395fc3807d780b",
+  "sequence": 3027,
+  "checkpoint_sha": "8faec518048d197b0dbef8fa74c2921d0d7e151b",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Measure actual Linux large-flow progress with and without strict small ordering",
-  "why_now": "H3026 harness 3b1c5c75d run 49990607037 dispatched Linux Normal and Fixed Maximum (60+ seconds pressure). H3025 three-lease rank comparison 49990393112 still running. Exact product c4f7990c4 unchanged; folded evidence not yet audited.",
+  "current_task": "Measure W1Q large-traffic progress on an exact same-runner pair",
+  "why_now": "H3027 harness 8faec5180 run 49990814627 dispatched Windows W1Q Normal same-runner size load on unchanged c4f7990c4. H3025 rank and H3026 Linux size trials continue. No tested starvation verdict added until proof is audited.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Compare the Normal and Fixed6 same-runner real receipts, offer qualifications and gap episodes. Preserve H3025 rank results independently; add separate Windows W1Q pair.",
+  "next_action": "Collect both policy windows, verify real small/large offers plus reorder receipts; consolidate Windows, Linux mode A/B, and three-lease RAW/L4 evidence.",
   "unverified": true,
   "last_tested_source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
   "evidence_refs": [
     "docs/evidence/M0/20261217-H3024-QOS-QUALIFICATION.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3027-QOS-WINDOWS-SIZE-PROGRESS.md",
     "docs/devlog/M0/20261217-M0-H3026-QOS-LINUX-SIZE-PROGRESS.md",
     "docs/devlog/M0/20261217-M0-H3025-QOS-RANK-PROGRESS.md",
     "docs/devlog/M0/20261217-M0-H3024-QOS-HOSTED-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3023-QOS-WINDOWS-HOSTED-RECHECK.md",
-    "docs/devlog/M0/20261217-M0-H3022-QOS-EXACT-BINARY-PARTIAL-REPLAY.md",
-    "docs/devlog/M0/20261217-M0-H3021-QOS-FOCUSED-FIXTURE-RECHECK.md"
+    "docs/devlog/M0/20261217-M0-H3022-QOS-EXACT-BINARY-PARTIAL-REPLAY.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3026 harness 3b1c5c75d run 49990607037 dispatched Linux Normal and Fixed Maximum (60+ seconds pressure). H3025 three-lease rank comparison 49990393112 still running. Exact product c4f7990c4 unchanged; folded evidence not yet audited."
+  "partial_summary": "H3027 harness 8faec5180 run 49990814627 dispatched Windows W1Q Normal same-runner size load on unchanged c4f7990c4. H3025 rank and H3026 Linux size trials continue. No tested starvation verdict added until proof is audited."
 }
