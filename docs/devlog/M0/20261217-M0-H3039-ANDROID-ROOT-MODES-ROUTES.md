@@ -21,3 +21,11 @@ No protocol, authentication or product changes in matrix replay.
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Stage scoped Android root modes and two ordinary UID route qualification without changing the product or Android permission policy."}
 ```
+
+[Run 50037705006](https://github.com/lly8666/wbd-next/actions/runs/50037705006):
+three IPv4 groups (6 cases total) scope-qualified with real ordinary-app
+full duplex hashes/EOF, UDP4 and exact Stop. Fourth group enters native
+IPv6 client TX after real IPv6 TLS/lease, and fails before the Android
+owner or UID App starts; server does apply high/small-strict. Source
+limits Android egress to IPv4, so this is not the earlier WLAN App EPERM
+and does not close IPv6. Fix native carrier parity separately in H3040.

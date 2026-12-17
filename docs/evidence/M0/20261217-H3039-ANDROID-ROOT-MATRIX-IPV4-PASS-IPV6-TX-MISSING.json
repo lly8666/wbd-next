@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+  "harness_sha": "6360ae8ab23066b1212a62718b480dc7063d24c7",
+  "run_id": "50037705006",
+  "artifact_id": "17106993669",
+  "artifact_zip_sha256": "bacb1d6d42954bad205e544a0ef93ad445033667fbbdbc1a35fafc99ab5796e7",
+  "artifact_verified": true,
+  "result": "FAIL",
+  "classification": "IPV4_SIX_MATRIX_CASES_PASS_ANDROID_IPV6_NATIVETX_MISSING",
+  "observed": {
+    "normal-fec": {
+      "status": "PASS",
+      "artifact_id": "17107768529",
+      "artifact_zip_sha256": "3371977f6a63baaa524fae91ca71377dcda27494d80ed4c8def008e84329dd97",
+      "cases": {
+        "normal-fixed4": {
+          "mode": "fec-fixed",
+          "inner_mtu": 1375,
+          "udp_bytes_each": 2893,
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "owned_stop": true,
+          "carriers": {
+            "android": "raw",
+            "linux": "l4"
+          },
+          "mode_product_receipt": null
+        },
+        "normal-auto4": {
+          "mode": "fec-auto",
+          "inner_mtu": 1375,
+          "udp_bytes_each": 2893,
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "owned_stop": true,
+          "carriers": {
+            "android": "raw",
+            "linux": "l4"
+          },
+          "mode_product_receipt": null
+        }
+      }
+    },
+    "game2": {
+      "status": "PASS",
+      "artifact_id": "17107619089",
+      "artifact_zip_sha256": "a38aab4b5b6a442dfb1c59e6e3ee242833e0c027d34175bc0f544a9b5ff59ff6",
+      "cases": {
+        "game2-off4": {
+          "mode": "game2",
+          "inner_mtu": 1373,
+          "udp_bytes_each": 2891,
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "owned_stop": true,
+          "carriers": {
+            "android": "raw",
+            "linux": "l4"
+          },
+          "mode_product_receipt": null
+        },
+        "game2-fixed4": {
+          "mode": "game2",
+          "inner_mtu": 1358,
+          "udp_bytes_each": 2876,
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "owned_stop": true,
+          "carriers": {
+            "android": "raw",
+            "linux": "l4"
+          },
+          "mode_product_receipt": null
+        }
+      }
+    },
+    "game4": {
+      "status": "PASS",
+      "artifact_id": "17107619151",
+      "artifact_zip_sha256": "d4c6123613de2e18895b619aee54020e22e7295690472a7bbda7aee6dda706d8",
+      "cases": {
+        "game4-off4": {
+          "mode": "game4",
+          "inner_mtu": 1373,
+          "udp_bytes_each": 2891,
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "owned_stop": true,
+          "carriers": {
+            "android": "raw",
+            "linux": "l4"
+          },
+          "mode_product_receipt": null
+        },
+        "game4-fixed4": {
+          "mode": "game4",
+          "inner_mtu": 1358,
+          "udp_bytes_each": 2876,
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "owned_stop": true,
+          "carriers": {
+            "android": "raw",
+            "linux": "l4"
+          },
+          "mode_product_receipt": null
+        }
+      }
+    },
+    "ipv6-qos": {
+      "status": "FAIL",
+      "artifact_id": "17106993669",
+      "artifact_zip_sha256": "bacb1d6d42954bad205e544a0ef93ad445033667fbbdbc1a35fafc99ab5796e7",
+      "classification": "ANDROID_IPV6_NATIVE_TX_EXPLICIT_UNSUPPORTED_OPTIONS",
+      "authorized_ipv6_tls_and_lease": true,
+      "authenticated_priority": 2,
+      "authenticated_scheduler": 1,
+      "android_app_business": "NOT_RUN",
+      "cause_source": "crates/wbd-engine/src/v4_protected_handoff.rs:81–85"
+    }
+  },
+  "limits": "Actual stock Android x86_64 already-authorized root test. Not physical ARM64, new or installed APK manager, or configured weak-network performance."
+}

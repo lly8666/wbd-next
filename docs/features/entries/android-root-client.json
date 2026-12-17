@@ -34,7 +34,8 @@
     "android/root-app/README.md",
     "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md",
     "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md",
-    "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md"
+    "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
+    "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md"
   ],
   "verification": [
     {
@@ -57,6 +58,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
       "evidence": "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-NORMAL4-BUSINESS-PASS.json"
+    },
+    {
+      "platform": "Stock Android 15 x86_64 Normal/FEC/Game against Linux L4",
+      "scope": "Same-source three independent IPv4 jobs, six additional modes exact TCP/UDP and owned Stop; IPv6 lane tracked separately.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+      "evidence": "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-MATRIX-IPV4-PASS-IPV6-TX-MISSING.json"
+    },
+    {
+      "platform": "Stock Android 15 x86_64 IPv6 underlay/QoS",
+      "scope": "Original IPv6 TLS/lease and Linux QoS L4 pass; Android native TX explicitly not yet implemented at this source; no ordinary app data.",
+      "status": "FAIL",
+      "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+      "evidence": "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-MATRIX-IPV4-PASS-IPV6-TX-MISSING.json"
     },
     {
       "platform": "Android ARM64 actual device",
