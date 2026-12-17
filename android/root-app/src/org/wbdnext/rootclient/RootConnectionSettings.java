@@ -15,13 +15,26 @@ import java.util.TreeSet;
  * only after its package AND current installed UID still match.
  */
 final class RootConnectionSettings {
+    static final String ROUTE_SELECTION="ui.route_selection";
     private final Properties m0Options = new Properties();
     RootConnectionSettings withM0Options(Properties options) {
         RootM0ConnectionOptions.writeAdvanced(m0Options,
             options.getProperty(RootM0ConnectionOptions.BOOTSTRAP_DNS),
             options.getProperty(RootM0ConnectionOptions.PRIORITY, RootM0ConnectionOptions.DEFAULT_PRIORITY),
             options.getProperty(RootM0ConnectionOptions.SCHEDULER, RootM0ConnectionOptions.DEFAULT_SCHEDULER));
+        String route=options.getProperty(ROUTE_SELECTION,"");
+        if("full".equals(route)||"split".equals(route))m0Options.setProperty(ROUTE_SELECTION,route);
+        else m0Options.remove(ROUTE_SELECTION);
         return this;
+    }
+    boolean requiresSupportedSettingsConfirmation(){
+        return tunnelDNS||physicalDNS||cnSplitDNS||cnIPDirect||appTcpDNS||systemDNS||systemDNS6||
+            tetherSharing||nativeHealthSeconds!=15||!ipv6Gateway.isEmpty()||!ipv6DirectCIDRs.isEmpty();
+    }
+    boolean splitRouteSelected(){
+        // Existing working exceptions take precedence over a conflicting presentation value.
+        return "split".equals(m0Options.getProperty(ROUTE_SELECTION))||
+            autoConnectedDirect||!directCIDRs.isEmpty();
     }
     Properties m0Options() {
         Properties copy = new Properties();

@@ -132,25 +132,41 @@ public final class RootClientActivity extends Activity {
             ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)polish(g.getChildAt(i));
         }
     }
-    // Actual current form policy: full tunnel has no optional destination
-    // bypass; split uses the existing shared UID FIB and DNS settings.
-    private boolean splitSelected(){
-        return RootUiRouting.isSplit(cnIPDirect.isChecked(),cnSplitDNS.isChecked(),
-            physicalDNS.isChecked(),autoConnectedDirect.isChecked(),
-            directCIDRsField.getText().toString(),ipv6DirectCIDRsField.getText().toString());
-    }
+    private boolean splitRouting;
+    private boolean unsupportedProfile;
+    private LinearLayout splitOptions,profileMigration;
+    private boolean splitSelected(){return splitRouting;}
     private void chooseFullRoute(){
-        cnIPDirect.setChecked(false);dnsModes.check(systemDefaultDNS.getId());autoConnectedDirect.setChecked(false);
-        directCIDRsField.setText("");ipv6DirectCIDRsField.setText("");refreshHome();
+        splitRouting=false;autoConnectedDirect.setChecked(false);directCIDRsField.setText("");refreshHome();
     }
-    private void chooseSplitRoute(){
-        cnIPDirect.setChecked(true);dnsModes.check(cnSplitDNS.getId());refreshHome();
+    private void chooseSplitRoute(){splitRouting=true;refreshHome();}
+    private void requireSupportedProfile(){
+        if(unsupportedProfile)throw new IllegalStateException("此配置含不支持的设置；请先在路由页确认更新配置。");
     }
+    private void confirmSupportedProfile(){
+        // Only the explicit migration action removes unsupported values.
+        dnsModes.check(systemDefaultDNS.getId());cnIPDirect.setChecked(false);
+        physicalDNSFollowNetwork.setChecked(false);
+        physicalDNSUpstreamField.setText(RootPhysicalDNSUpstream.DEFAULT);
+        tunnelDNSUpstreamField.setText(RootPhysicalDNSUpstream.TUNNEL_DEFAULT);
+        appTcpDNS.setChecked(false);systemDNS.setChecked(false);systemDNS6.setChecked(false);
+        ipv6GatewayField.setText("");ipv6DirectCIDRsField.setText("");tetherSharing.setChecked(false);
+        selectSpinner(nativeHealthIntervals,"15");
+        unsupportedProfile=false;refreshHome();
+    }
+    private boolean gameMode(){return fecModes.getSelectedItem().toString().startsWith("game");}
+    private boolean game4Mode(){return fecModes.getSelectedItem().toString().startsWith("game4");}
+    private int effectiveFecProfile(){return fecModes.getSelectedItem().toString().endsWith("-fixed")
+        ?Integer.parseInt(fecProfiles.getSelectedItem().toString()):1;}
+    private String effectivePadding(){return gameMode()?"off":startupPaddingModes.getSelectedItem().toString();}
+    private String effectiveGame4Schedule(){return game4Mode()?game4CopySchedules.getSelectedItem().toString():"stagger-4-50-140";}
     private void setTextIfChanged(TextView t,String value){
         if(t!=null&&!value.contentEquals(t.getText()))t.setText(value);
     }
     private void refreshHome(){
         if(homeTitle==null||allAppsDefault==null||cnIPDirect==null||ipv6DirectCIDRsField==null)return;
+        if(splitOptions!=null)splitOptions.setVisibility(splitSelected()?View.VISIBLE:View.GONE);
+        if(profileMigration!=null)profileMigration.setVisibility(unsupportedProfile?View.VISIBLE:View.GONE);
         boolean active=RootClientService.sessionOwnerActive;
         boolean pending=RootClientService.startDispatchPending.get()||coldSwitch.pending();
         boolean ready=active&&RootClientService.sessionUiReady;
@@ -805,6 +821,7 @@ public final class RootClientActivity extends Activity {
         }
     }
     private RootConnectionSettings connectionSettingsFromUi(){
+        requireSupportedProfile();
         Map<String,Integer> selected=new TreeMap<>();
         Map<String,Integer> bypass=new TreeMap<>();
         if(allAppsDefault.isChecked()){
@@ -822,6 +839,7 @@ public final class RootClientActivity extends Activity {
             }
         }
         java.util.Properties advanced = readM0Options();
+        advanced.setProperty(RootConnectionSettings.ROUTE_SELECTION,splitSelected()?"split":"full");
         return new RootConnectionSettings(
             ServerAddress.canonical(serverAddress.getText().toString()),
             serverName.getText().toString().trim(),
@@ -830,9 +848,9 @@ public final class RootClientActivity extends Activity {
             Integer.parseInt(outerMTUField.getText().toString().trim()),
             Integer.parseInt(tunQueueSizes.getSelectedItem().toString()),
             recordCiphers.getSelectedItem().toString(),
-            startupPaddingModes.getSelectedItem().toString(),
+            effectivePadding(),
             fecModes.getSelectedItem().toString(),
-            Integer.parseInt(fecProfiles.getSelectedItem().toString()),
+            effectiveFecProfile(),
             tlsVerifyServer.isChecked(),tunnelDNS.isChecked(),
             physicalDNS.isChecked(),cnSplitDNS.isChecked(),
             allAppsDefault.isChecked(),selected,
@@ -843,7 +861,7 @@ public final class RootClientActivity extends Activity {
             autoConnectedDirect.isChecked(),
             backgroundNetworkRecovery.isChecked()?2:autoNetworkRecovery.isChecked()?1:0,
             Integer.parseInt(coldRotationMinutes.getSelectedItem().toString()),
-            appTcpDNS.isChecked(),tetherSharing.isChecked(),systemDNS.isChecked(),systemDNS6.isChecked(),RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()),RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()),RootPhysicalDNSUpstream.tunnel(tunnelDNSUpstreamField.getText().toString()),game4CopySchedules.getSelectedItem().toString(),cnIPDirect.isChecked(),outerRepair.isChecked()).withM0Options(advanced);
+            appTcpDNS.isChecked(),tetherSharing.isChecked(),systemDNS.isChecked(),systemDNS6.isChecked(),RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()),RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()),RootPhysicalDNSUpstream.tunnel(tunnelDNSUpstreamField.getText().toString()),effectiveGame4Schedule(),cnIPDirect.isChecked(),outerRepair.isChecked()).withM0Options(advanced);
     }
     private java.util.Properties readM0Options() {
         java.util.Properties out = new java.util.Properties();
@@ -855,6 +873,8 @@ public final class RootClientActivity extends Activity {
     }
     private void restoreConnectionSettings(RootConnectionSettings s){
         if(s==null)return;
+        splitRouting=s.splitRouteSelected();
+        unsupportedProfile=s.requiresSupportedSettingsConfirmation();
         serverAddress.setText(s.peer);
         m0Fields.load(s.m0Options());
         serverName.setText(s.sni);
@@ -1063,8 +1083,7 @@ public final class RootClientActivity extends Activity {
         boolean dispatchRequested=false;
         boolean claimedStart=false;
         try{
-            if(!systemDefaultDNS.isChecked())
-                throw new IllegalArgumentException("旧 DNS 配置当前不支持；请在连接后应用 DNS 中选择跟随 Android 解析设置。");
+            requireSupportedProfile();
             // Reserve the asynchronous Activity→Service gap before ANY
             // app-private credentials are written. The Service swaps this
             // reservation for its actual running native owner.
@@ -1101,9 +1120,9 @@ public final class RootClientActivity extends Activity {
             String keyInput=routeKey.getText().toString(); // never trim/normalize a secret
             String pem=caPEM.getText().toString().trim();
             String recordCipher=recordCiphers.getSelectedItem().toString();
-            String paddingMode=startupPaddingModes.getSelectedItem().toString();
+            String paddingMode=effectivePadding();
             String fecMode=fecModes.getSelectedItem().toString();
-            int fecProfile=Integer.parseInt(fecProfiles.getSelectedItem().toString());
+            int fecProfile=effectiveFecProfile();
             int nativeHealthSeconds=Integer.parseInt(nativeHealthIntervals.getSelectedItem().toString());
             // B44: Game2/off now uses the existing Normal physical and CN
             // UDP53 owner in the original Rust single-TUN M4.
@@ -1197,7 +1216,7 @@ public final class RootClientActivity extends Activity {
             request.putExtra("record_cipher",recordCipher);
             request.putExtra("tun_txqlen",requestedTunQueue);
             request.putExtra("startup_padding",paddingMode);
-            request.putExtra("game4_copy_schedule",game4CopySchedules.getSelectedItem().toString());
+            request.putExtra("game4_copy_schedule",effectiveGame4Schedule());
             request.putExtra("fec_mode",fecMode);
             request.putExtra("fec_profile",fecProfile);
             request.putExtra("native_health_seconds",nativeHealthSeconds);
@@ -1340,9 +1359,12 @@ public final class RootClientActivity extends Activity {
         outerMTUField.setText(Integer.toString(RootM0ConnectionOptions.DEFAULT_OUTER_MTU));
         outerMTUField.setContentDescription("M0_OUTER_MTU");
         pane=section(pages[2],"直连例外","分流模式可以按 CN 地址与自定义网段直接连接。");
+        splitOptions=pane;
+        splitOptions.setVisibility(View.GONE);
         directCIDRsField=input(pane,
             "自定义 IPv4 直连网段（最多16条）",
             InputType.TYPE_CLASS_TEXT);
+        directCIDRsField.setContentDescription("M0_DIRECT_CIDRS");
         TextView directHint=new TextView(this);
         directHint.setText("这些网段直接连接。");
         pane.addView(directHint);
@@ -1381,13 +1403,9 @@ public final class RootClientActivity extends Activity {
         fecProfiles.setVisibility(View.GONE);
         pane.addView(fecProfiles);
         pane=section(pages[3],"连接维持","低频 Health 与定时冷轮换。");
-        TextView healthHint=new TextView(this);
-        healthHint.setText("心跳间隔（秒）");
-        pane.addView(healthHint);
         nativeHealthIntervals=new Spinner(this);
         nativeHealthIntervals.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,new String[]{"15","30"}));
-        pane.addView(nativeHealthIntervals);
         TextView rotationHint=new TextView(this);
         rotationHint.setText("定时重连（分钟，0 为关闭）");
         pane.addView(rotationHint);
@@ -1420,6 +1438,7 @@ public final class RootClientActivity extends Activity {
         game4ScheduleLabel.setText("Game4 副本策略");
         pane.addView(game4ScheduleLabel);
         game4CopySchedules=new Spinner(this);
+        game4CopySchedules.setContentDescription("M0_GAME4_COPY_SCHEDULE");
         game4CopySchedules.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,new String[]{"stagger-4-50-140","stagger-4-20-60","immediate"}));
         pane.addView(game4CopySchedules);
@@ -1473,99 +1492,57 @@ public final class RootClientActivity extends Activity {
         allAppsDefault=new CheckBox(this);
         allAppsDefault.setText("全局接管普通应用（默认）");
         allAppsDefault.setChecked(true);
+        allAppsDefault.setContentDescription("M0_ALL_APPS");
         pane.addView(allAppsDefault);
         LinearLayout policyPanel=section(pages[2],"路由策略","对接管范围统一应用；未选中的应用保持原系统网络。");
         routeSummary=text("",14,INK,true);policyPanel.addView(routeSummary);
         routeFullButton=action("全量隧道",false,()->chooseFullRoute());
-        routeSplitButton=action("CN 分流（国内直连）",false,()->chooseSplitRoute());
+        routeSplitButton=action("按 IPv4 目标分流",false,()->chooseSplitRoute());
+        routeFullButton.setContentDescription("M0_ROUTE_FULL");
+        routeSplitButton.setContentDescription("M0_ROUTE_SPLIT");
         LinearLayout policyRow=new LinearLayout(this);
         LinearLayout.LayoutParams fullLp=new LinearLayout.LayoutParams(0,dp(48),1);
         fullLp.rightMargin=dp(4);policyRow.addView(routeFullButton,fullLp);
         LinearLayout.LayoutParams splitLp=new LinearLayout.LayoutParams(0,dp(48),1);
         splitLp.leftMargin=dp(4);policyRow.addView(routeSplitButton,splitLp);
         policyPanel.addView(policyRow);
-        pane=section(pages[2],"连接后应用 DNS","启动解析在服务器设置中单独配置。");
+        ((ViewGroup)splitOptions.getParent()).removeView(splitOptions);
+        policyPanel.addView(splitOptions);
+        profileMigration=new LinearLayout(this);
+        profileMigration.setOrientation(LinearLayout.VERTICAL);
+        profileMigration.setVisibility(View.GONE);
+        profileMigration.addView(text("此配置包含当前不支持的设置。确认后保留已接通的 IPv4 分流，应用 DNS 跟随 Android；请重新保存。",14,MUTED,false));
+        profileMigration.addView(action("确认更新配置",false,this::confirmSupportedProfile));
+        policyPanel.addView(profileMigration);
+        pane=section(pages[2],"连接后应用 DNS","");
+        TextView androidDNS=text("跟随 Android 解析设置；私人 DNS 不变。当前网络公布的局域网 DNS 在适用时沿原网络访问。",14,MUTED,false);
+        androidDNS.setContentDescription("M0_SYSTEM_DNS");
+        pane.addView(androidDNS);
+        // Detached legacy controls are codec inputs only, never selectable UI.
+        LinearLayout legacy=new LinearLayout(this);
         dnsModes=new RadioGroup(this);
         systemDefaultDNS=new RadioButton(this);systemDefaultDNS.setId(View.generateViewId());
-        systemDefaultDNS.setText("跟随 Android 解析设置（不修改私人 DNS）");
-        systemDefaultDNS.setContentDescription("M0_SYSTEM_DNS");
-        dnsModes.addView(systemDefaultDNS);
-        tunnelDNS=new RadioButton(this);tunnelDNS.setId(View.generateViewId());tunnelDNS.setText("全部隧道 DNS（当前版本不支持）");
-        physicalDNS=new RadioButton(this);physicalDNS.setId(View.generateViewId());physicalDNS.setText("全部直连 DNS（当前版本不支持）");
-        cnSplitDNS=new RadioButton(this);cnSplitDNS.setId(View.generateViewId());cnSplitDNS.setText("CN 分流 DNS（当前版本不支持）");
-        dnsModes.addView(tunnelDNS);dnsModes.addView(cnSplitDNS);dnsModes.addView(physicalDNS);
-        tunnelDNS.setEnabled(false);cnSplitDNS.setEnabled(false);physicalDNS.setEnabled(false);
-        systemDefaultDNS.setChecked(true);pane.addView(dnsModes);
-        TextView legacyDNSNotice=new TextView(this);
-        legacyDNSNotice.setText("已保留旧配置的 DNS 选择。请先改选跟随 Android 解析设置，再连接。");
-        legacyDNSNotice.setVisibility(View.GONE);
-        pane.addView(legacyDNSNotice);
-        dnsModes.setOnCheckedChangeListener((group,id)->legacyDNSNotice.setVisibility(
-            id!=systemDefaultDNS.getId()?View.VISIBLE:View.GONE));
-        physicalDNSUpstreamField=input(pane,"直连 DNS IPv4（默认223.5.5.5）",InputType.TYPE_CLASS_TEXT);
+        tunnelDNS=new RadioButton(this);tunnelDNS.setId(View.generateViewId());
+        physicalDNS=new RadioButton(this);physicalDNS.setId(View.generateViewId());
+        cnSplitDNS=new RadioButton(this);cnSplitDNS.setId(View.generateViewId());
+        dnsModes.addView(systemDefaultDNS);dnsModes.addView(tunnelDNS);
+        dnsModes.addView(physicalDNS);dnsModes.addView(cnSplitDNS);
+        dnsModes.check(systemDefaultDNS.getId());
+        physicalDNSUpstreamField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
         physicalDNSUpstreamField.setText(RootPhysicalDNSUpstream.DEFAULT);
-        physicalDNSFollowNetwork=new CheckBox(this);physicalDNSFollowNetwork.setText("直连 DNS 跟随当前所选网络");
-        physicalDNSFollowNetwork.setChecked(false);
-        physicalDNSFollowNetwork.setOnCheckedChangeListener((button,checked)->physicalDNSUpstreamField.setEnabled(!checked));
-        pane.addView(physicalDNSFollowNetwork);
-        tunnelDNSUpstreamField=input(pane,"隧道 DNS IPv4（默认1.1.1.1）",InputType.TYPE_CLASS_TEXT);
+        physicalDNSFollowNetwork=new CheckBox(this);
+        tunnelDNSUpstreamField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
         tunnelDNSUpstreamField.setText(RootPhysicalDNSUpstream.TUNNEL_DEFAULT);
-        TextView upstreamHint=new TextView(this);
-        upstreamHint.setText("A 记录正常解析，AAAA 返回空。");
-        pane.addView(upstreamHint);
-        updateCNButton=new Button(this);
-        updateCNButton.setText("手动更新官方中国域名库");
-        updateCNButton.setOnClickListener(v->updateOfficialCN());
-        pane.addView(updateCNButton);
-        Button importCN=new Button(this);
-        importCN.setText("导入CN域名规则（main兼容文本，下次连接生效）");
-        importCN.setOnClickListener(v->{if(!cnUpdateRunning)importCNDomainRules();});
-        pane.addView(importCN);
-        Button resetCN=new Button(this);
-        resetCN.setText("恢复APK内置官方CN域名规则");
-        resetCN.setOnClickListener(v->{
-            if(cnUpdateRunning){status.setText("请先完成当前域名更新");return;}
-            File custom=NativePayload.customCN(this);
-            if(!custom.exists()||custom.delete())status.setText("已恢复内置CN域名规则，下次连接生效");
-            else status.setText("未能移除自定义CN域名规则");
-        });
-        pane.addView(resetCN);
-        cnIPDirect=new CheckBox(this);
-        cnIPDirect.setText("中国 IPv4 直连");
-        cnIPDirect.setChecked(false);
-        pane.addView(cnIPDirect);
-        LinearLayout routingPane=pane;
+        cnIPDirect=new CheckBox(this);appTcpDNS=new CheckBox(this);
+        systemDNS=new CheckBox(this);systemDNS6=new CheckBox(this);
+        ipv6GatewayField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
+        ipv6DirectCIDRsField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
+        tetherSharing=new CheckBox(this);tetherChoices=new Spinner(this);
         pane=advancedTransport;
         outerRepair=new CheckBox(this);
-        outerRepair.setText("外层机会式重传");
+        outerRepair.setText("外层重传");
         outerRepair.setChecked(false);
         pane.addView(outerRepair);
-        pane=routingPane;
-        // Preserve profile codec; managed DNS ingress is now automatic.
-        appTcpDNS=new CheckBox(this);appTcpDNS.setChecked(false);
-        systemDNS=new CheckBox(this);systemDNS.setChecked(false);
-        systemDNS6=new CheckBox(this);systemDNS6.setChecked(false);
-        LinearLayout legacyIPv6=section(pages[3],"IPv6 高级兼容","仅用于已有 IPv6 承载服务端。");
-        pane=legacyIPv6;
-        ipv6GatewayField=input(pane,"高级兼容：IPv6 承载服务端 TUN IPv4（留空＝默认 IPv4-only；仅已有 --inner-ipv6 服务端需要）",InputType.TYPE_CLASS_TEXT);
-        ipv6GatewayField.setText("");
-        ipv6DirectCIDRsField=input(pane,"高级兼容：IPv6直连CIDR（仅显式IPv6承载生效）",InputType.TYPE_CLASS_TEXT);
-        ipv6DirectCIDRsField.setText("");
-        pane=section(pages[3],"网络共享","热点 / USB 共享使用 IPv4。");
-        tetherSharing=new CheckBox(this);
-        tetherSharing.setText("共享 WBD（Android 16）");
-        tetherSharing.setChecked(false);
-        pane.addView(tetherSharing);
-        TextView tetherRequirement=new TextView(this);
-        tetherRequirement.setText("先开启系统热点或 USB 共享，再选择接口。");
-        pane.addView(tetherRequirement);
-        tetherChoices=new Spinner(this);
-        pane.addView(tetherChoices);
-        pane.addView(action("刷新共享网卡",false,()->{
-            if(tetherWatch!=null){tetherWatch.close();tetherWatch=null;}
-            watchTetherChoices();
-        }));
-        dnsModes.setOnCheckedChangeListener((group,checkedId)->refreshHome());
         // B42: select B41 original Go/Rust Game2 owner, not a new protocol.
         fecModes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(android.widget.AdapterView<?> parent,
@@ -1577,6 +1554,8 @@ public final class RootClientActivity extends Activity {
                 boolean game4="game4".equals(mode)||"game4-fixed".equals(mode);
                 game4CopySchedules.setVisibility(game4?View.VISIBLE:View.GONE);
                 game4ScheduleLabel.setVisibility(game4?View.VISIBLE:View.GONE);
+                startupPaddingModes.setVisibility(gameMode()?View.GONE:View.VISIBLE);
+                padLabel.setVisibility(gameMode()?View.GONE:View.VISIBLE);
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });
@@ -1660,6 +1639,7 @@ public final class RootClientActivity extends Activity {
         // existing B22 settings serializer and selected app UID recheck.
         pane=section(pages[1],"客户端连接选项","只影响下次连接；优先级与调度由服务端认证。");
         m0Fields=new RootM0PreferenceFields(this,pane);
+        m0Fields.bindPeer(serverAddress);
         pane=section(pages[1],"已保存服务器","选择、编辑或连接服务器。");
         profileSlots=new Spinner(this);
         String[] initialSlots=new String[RootConnectionProfile.SLOTS];
@@ -1782,8 +1762,6 @@ public final class RootClientActivity extends Activity {
             diagnosticsPanel.setVisibility(diagnosticsPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
         }));
         diagnostics.addView(diagnosticsPanel);
-        ((ViewGroup)legacyIPv6.getParent()).removeView(legacyIPv6);
-        advancedControls.addView(legacyIPv6);
         ((ViewGroup)restore.getParent()).removeView(restore);
         diagnosticsPanel.addView(serviceDetail);
         diagnosticsPanel.addView(restore);
@@ -1902,7 +1880,6 @@ public final class RootClientActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
-        watchTetherChoices();
         // UI-only snapshot refresh; Service's already-owned Network,
         // route and generation are NEVER implicitly switched.
         if(!exitRequested&&autoNetworkRecovery!=null&&autoNetworkRecovery.isChecked()&&

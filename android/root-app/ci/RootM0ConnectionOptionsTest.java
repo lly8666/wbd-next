@@ -18,7 +18,29 @@ public final class RootM0ConnectionOptionsTest {
         p.setProperty("sni", "server.example.test");
         return p;
     }
+    private static RootConnectionSettings savedRoute(String selection,String direct,boolean legacyDNS) throws Exception {
+        Properties p=profile("test.example");
+        p.setProperty("version","1"); p.setProperty("selected_count","0"); p.setProperty("account","fixture");
+        p.setProperty("port","443");p.setProperty("outer_mtu","1350");
+        p.setProperty("tun_queue","500");p.setProperty("cipher","chacha20-poly1305");
+        p.setProperty("padding","off");p.setProperty("fec_mode","normal");p.setProperty("fec_profile","1");
+        p.setProperty("tls_verify","false");p.setProperty("tunnel_dns",Boolean.toString(legacyDNS));
+        p.setProperty("physical_dns","false");p.setProperty("cn_split_dns","false");p.setProperty("all_apps","true");
+        p.setProperty("direct_cidrs",direct);p.setProperty(RootConnectionSettings.ROUTE_SELECTION,selection);
+        ByteArrayOutputStream input=new ByteArrayOutputStream();p.store(input,null);
+        RootConnectionSettings s=RootConnectionSettings.read(new ByteArrayInputStream(input.toByteArray()));
+        check(s!=null,"load prior UI profile");
+        ByteArrayOutputStream output=new ByteArrayOutputStream();s.write(output);
+        return RootConnectionSettings.read(new ByteArrayInputStream(output.toByteArray()));
+    }
     public static void main(String[] argv) throws Exception {
+        check(!savedRoute("full","",false).splitRouteSelected(),"full remains default off");
+        check(savedRoute("split","",false).splitRouteSelected(),"explicit split editor choice survives reload");
+        check(savedRoute("full","192.0.2.0/24",false).splitRouteSelected(),"existing effective IPv4 bypass preserved");
+        RootConnectionSettings legacyRoute=savedRoute("","198.51.100.0/24",true);
+        check(legacyRoute.requiresSupportedSettingsConfirmation()&&legacyRoute.splitRouteSelected()
+            &&legacyRoute.directCIDRs.equals("198.51.100.0/24"),"legacy DNS needs confirmation not loss of existing route");
+        check(!savedRoute("","",false).requiresSupportedSettingsConfirmation(),"plain settings need no confirmation");
         check(ServerAddress.valid("192.0.2.2") && ServerAddress.valid("test.example")
             && ServerAddress.valid("2001:db8::1") && ServerAddress.valid("2001:db8::192.0.2.2"), "IPv4/domain/IPv6");
         check(ServerAddress.canonical("[2001:DB8::1]").equals("2001:DB8::1"), "editor strips IPv6 brackets");
