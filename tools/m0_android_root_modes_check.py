@@ -133,6 +133,25 @@ def check_bootstrap(item):
             proof["android_network_handle"]>0)
 
 
+def capture_clean_mode_ui(menu,gui):
+    clean=menu.get("clean_ui") or {}
+    transport={mode:{"fixed_profile":fec,"game4_copy_schedule":copy}
+               for mode,fec,copy in (("normal",False,False),("fec-fixed",True,False),
+                                     ("game4",False,True),("game4-fixed",True,True))}
+    routing={"all_apps_default":True,"full_hides_cidrs":True,"split_exposes_cidrs":True}
+    system_dns={"one_read_only_policy":True,"legacy_controls_visible":False}
+    boot={"ipv6_literal_hidden":True,"ipv4_literal_hidden":True,"hostname_editable":True}
+    phases=("TRANSPORT_VISIBILITY","ROUTING_VISIBILITY","SYSTEM_DNS_VISIBILITY","BOOTSTRAP_VISIBILITY","COMPLETE")
+    phase=clean.get("phase")
+    clean_pass=(clean.get("status")=="PASS" and phase=="COMPLETE" and clean.get("transport")==transport
+                and clean.get("routing")==routing and clean.get("system_dns")==system_dns
+                and clean.get("bootstrap")==boot)
+    gui["mode_controls"]={"status":"PASS" if clean_pass else "FAIL",
+                          "phase":phase if phase in phases else "UNVERIFIED"}
+    if clean_pass:
+        gui["mode_controls"].update(transport=transport,routing=routing,system_dns=system_dns,bootstrap=boot)
+
+
 def main():
     cli=argparse.ArgumentParser()
     cli.add_argument("--business-dir",type=Path,required=True)
@@ -157,6 +176,8 @@ def main():
         receipt["fixture_stage"]=data["fixture_stage"] if data.get("fixture_stage") in stages else "UNVERIFIED"
         check(data["business_group"]==opts.group and data["expected_business_profiles"]==list(cases),
               "FIXTURE_PROFILE_SET_MISMATCH")
+        if opts.require_clean_ui:
+            capture_clean_mode_ui(data.get("app_menu") or {},receipt.setdefault("gui",{}))
         for p, witness in cases.items():
             witness.update(progress(opts.business_dir,p))
             item=data.get("direct_cli_business",{}).get(p)
@@ -167,22 +188,29 @@ def main():
             try:
                 check_mode(item,p,witness)
                 if opts.require_system_dns:
+                    if opts.group=="normal-dns" and p=="normal-fixed4":
+                        witness["peer_bootstrap_dns"]="PASS" if check_bootstrap(item) else "FAIL"
                     witness["android_system_dns"]=check_dns(item)
                     witness["selected_network_dns_readback"]=item.get("selected_network_dns_verified") is True
                     negative=item.get("same_resolver_non_dns_tcp") or {}
                     path=negative.get("source_path")
                     if path not in ("PHYSICAL_WIFI","AUTHENTICATED_TUN_LEASE"):
                         path="UNVERIFIED"
+                    origin=negative.get("origin_source")
+                    expected_origin="SERVER_LOCAL_ALIAS"
+                    step=negative.get("stage")
+                    steps=("ORIGIN_BIND","APP_START","APP_FOREGROUND","APP_EXCHANGE","ORIGIN_EXCHANGE","CROSSCHECK","COMPLETE")
                     intact=(negative.get("status")=="PASS" and path=="AUTHENTICATED_TUN_LEASE" and
+                            step=="COMPLETE" and origin==expected_origin and
                             negative.get("tcp_bytes")==[773,1021] and negative.get("hash_and_eof") is True)
-                    witness["same_resolver_non_dns_tcp"]={"status":"PASS" if intact else "FAIL","query_path":path}
+                    witness["same_resolver_non_dns_tcp"]={"status":"PASS" if intact else "FAIL","query_path":path,
+                                                         "origin_source":origin if origin==expected_origin else "UNVERIFIED",
+                                                         "stage":step if step in steps else "UNVERIFIED"}
                     if intact:
                         witness["same_resolver_non_dns_tcp"].update(tcp_bytes=[773,1021],hash_and_eof=True)
                     lifecycle=item.get("owned_dns_rule_lifecycle") or {}
                     witness["dns_owner"]={key:lifecycle.get(key) is True for key in
                         ("active_owned_dns_rule","kernel_apply_readback","kernel_stop_readback","owned_dns_rule_removed")}
-                    if opts.group=="normal-dns" and p=="normal-fixed4":
-                        witness["peer_bootstrap_dns"]="PASS" if check_bootstrap(item) else "FAIL"
             except Rejected as err:
                 witness.update(status="FAIL",reason=str(err))
             except (KeyError,TypeError,ValueError):
@@ -197,7 +225,8 @@ def main():
         if opts.group in ("normal4","normal-dns"):
             menu=data.get("app_menu",{})
             prefs=menu.get("profile_readback",{})
-            gui=receipt["gui"]={"save_reopen":False,"app_root_connect":"NOT_RUN"}
+            gui=receipt.setdefault("gui",{})
+            gui.update(save_reopen=False,app_root_connect="NOT_RUN")
             gui["save_reopen"]=(menu.get("adb_uid")==2000 and prefs.get("saved") is True and
                                prefs.get("reopened") is True and menu.get("app_root_launch")=="NOT_RUN")
             controls=data["direct_cli_business"]["normal4"]["direct_wlan_controls"]
@@ -226,23 +255,7 @@ def main():
                 check(valid_prefs,"REAL_APK_DEFAULTS_OR_PERSISTENCE_UNVERIFIED")
             check(gui["save_reopen"],"REAL_APK_SAVE_REOPEN_UNVERIFIED")
             if opts.require_clean_ui:
-                clean=menu.get("clean_ui") or {}
-                transport={mode:{"fixed_profile":fec,"game4_copy_schedule":copy}
-                           for mode,fec,copy in (("normal",False,False),("fec-fixed",True,False),
-                                                 ("game4",False,True),("game4-fixed",True,True))}
-                routing={"all_apps_default":True,"full_hides_cidrs":True,"split_exposes_cidrs":True}
-                system_dns={"one_read_only_policy":True,"legacy_controls_visible":False}
-                boot={"ipv6_literal_hidden":True,"ipv4_literal_hidden":True,"hostname_editable":True}
-                phases=("TRANSPORT_VISIBILITY","ROUTING_VISIBILITY","SYSTEM_DNS_VISIBILITY","BOOTSTRAP_VISIBILITY","COMPLETE")
-                phase=clean.get("phase")
-                clean_pass=(clean.get("status")=="PASS" and phase=="COMPLETE" and clean.get("transport")==transport
-                            and clean.get("routing")==routing and clean.get("system_dns")==system_dns
-                            and clean.get("bootstrap")==boot)
-                gui["mode_controls"]={"status":"PASS" if clean_pass else "FAIL",
-                                      "phase":phase if phase in phases else "UNVERIFIED"}
-                if clean_pass:
-                    gui["mode_controls"].update(transport=transport,routing=routing,system_dns=system_dns,bootstrap=boot)
-                check(clean_pass,"MODE_CONTEXT_UI_UNVERIFIED")
+                check(gui["mode_controls"]["status"]=="PASS","MODE_CONTEXT_UI_UNVERIFIED")
         receipt["status"]="PASS"
     except Rejected as err:
         receipt["reason"]=str(err)

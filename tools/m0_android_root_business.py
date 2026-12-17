@@ -302,7 +302,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
     lanes=int(mode.removeprefix("game")) if game else 1
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
     src,dst=(CLIENT4,SERVER4) if family==4 else (CLIENT6,SERVER6)
-    diagnose=route_case is None and profile=="normal4" and net["network_transport"]=="WIFI"
+    # Both controlled DNS arms need genuinely fresh pre/post controls.
+    diagnose=(route_case is None and net["network_transport"]=="WIFI" and
+              (profile=="normal4" or connected_dns is not None))
     controls={}
     connected={}
     dns_rules={}

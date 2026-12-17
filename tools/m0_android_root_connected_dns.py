@@ -15,6 +15,12 @@ from m0_android_root_fixture import CLIENT4, ORIGIN4, SERVER, SERVER4, adb, gues
 ADDRESS = "10.248.79.4"
 NON_DNS_PORT = 45915
 PHASES = ("before", "connected", "after")
+ORIGIN_SOURCE = "SERVER_LOCAL_ALIAS"
+
+
+def source_class(value, lease):
+    return {CLIENT4:"PHYSICAL_WIFI", SERVER4:"SERVER_EGRESS", ADDRESS:"SERVER_LOCAL_ALIAS",
+            lease:"AUTHENTICATED_TUN_LEASE"}.get(value,"UNVERIFIED")
 
 
 class ConnectedDNS:
@@ -65,7 +71,7 @@ class ConnectedDNS:
 
     def non_dns_tcp(self,out,uid,lease):
         from m0_android_root_business import TRAFFIC_CLASS, instrumentation_fields
-        result={"status":"FAIL","source_path":"UNVERIFIED"}
+        result={"status":"FAIL","source_path":"UNVERIFIED","origin_source":"UNVERIFIED","stage":"ORIGIN_BIND"}
         app_log=out/"dns-alias-app-non-dns-tcp.log"
         origin_log=out/"dns-alias-origin-non-dns-tcp.log"
         salt=secrets.randbelow(192)
@@ -75,21 +81,29 @@ class ConnectedDNS:
             try:
                 wait_for(lambda:"OWNED_DNS_ALIAS_TCP_LISTENING" in origin_log.read_text(),
                          8,"owned DNS alias non-DNS TCP did not bind")
+                result["stage"]="APP_START"
                 trace=adb("shell","am","instrument","-w","-r","-e","phase","non-dns-tcp",
                           "-e","lease",lease,"-e","salt",str(salt),TRAFFIC_CLASS,timeout=23)
                 app_log.write_text(trace)
                 app=instrumentation_fields(trace)
-                if app.get("tcp_source")==CLIENT4:
-                    result["source_path"]="PHYSICAL_WIFI"
-                if proc.wait(timeout=8)!=0 or app.get("result")!="PASS":
+                source=source_class(app.get("tcp_source"),lease)
+                if source in ("PHYSICAL_WIFI","AUTHENTICATED_TUN_LEASE"):
+                    result["source_path"]=source
+                result["stage"]="APP_FOREGROUND" if app.get("error_stage")=="non-dns-tcp-foreground" else "APP_EXCHANGE"
+                if app.get("result")!="PASS":
+                    return result
+                result["stage"]="ORIGIN_EXCHANGE"
+                if proc.wait(timeout=8)!=0:
                     return result
                 peer=json.loads(origin_log.read_text().splitlines()[-1])
+                result["origin_source"]=peer["source"]
+                result["stage"]="CROSSCHECK"
                 assert "INSTRUMENTATION_CODE: -1" in trace and app["uid"]==uid and app["app_window_focused"]=="true"
-                assert app["socket_path"]=="default-unbound" and app["tcp_source"]==peer["source"]==lease
+                assert app["socket_path"]=="default-unbound" and app["tcp_source"]==lease
+                assert peer["source"]==ORIGIN_SOURCE
                 assert all(app[k]==peer[k] for k in ("tcp_up","tcp_down","tcp_eof"))
                 assert app["tcp_eof"]=="true" and peer["tcp_bytes"]==[773,1021]
-                return {"status":"PASS","source_path":"AUTHENTICATED_TUN_LEASE",
-                        "tcp_bytes":[773,1021],"hash_and_eof":True}
+                return dict(result,status="PASS",stage="COMPLETE",tcp_bytes=[773,1021],hash_and_eof=True)
             except (AssertionError,RuntimeError,TimeoutError,subprocess.TimeoutExpired,ValueError,KeyError):
                 return result
             finally:
@@ -135,7 +149,11 @@ def non_dns_origin(lease,salt):
         print("OWNED_DNS_ALIAS_TCP_LISTENING",flush=True)
         conn,peer=listener.accept()
         with conn:
-            assert peer[0]==lease,"same-address non-DNS TCP took a direct path"
+            # Native TCP terminates the inner connection on the server,
+            # and its unbound Linux egress to this local socket uses the
+            # alias itself as peer, not the Android lease or physical source.
+            source=source_class(peer[0],lease)
+            assert source==ORIGIN_SOURCE,"same-address TCP took a direct or unknown path"
             conn.settimeout(7)
             incoming=bytearray()
             while chunk:=conn.recv(1024):
@@ -145,7 +163,7 @@ def non_dns_origin(lease,salt):
             answer=data(1021,salt+1)
             conn.sendall(answer)
             conn.shutdown(socket.SHUT_WR)
-    print(json.dumps({"source":peer[0],"tcp_up":sha(incoming),"tcp_down":sha(answer),
+    print(json.dumps({"source":source,"tcp_up":sha(incoming),"tcp_down":sha(answer),
                       "tcp_eof":"true","tcp_bytes":[773,1021]}),flush=True)
 
 
