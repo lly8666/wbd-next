@@ -213,7 +213,7 @@ func runOriginalLinuxClientPaths(
     ctx context.Context,c config,tun *ownedTun,initial originalLinuxUnderlay,
 )(retErr error){
     watchCtx,stopWatch:=context.WithCancel(ctx)
-    events,err:=watchOriginalLinuxUnderlay(watchCtx,c.peerIP,c.tunName,initial)
+    events,err:=watchOriginalLinuxUnderlay(watchCtx,c.peerIP,c.tunName,initial,c.readOriginalUnderlay)
     if err!=nil{stopWatch();return err}
     // Join the sole family-specific notifier on exit and before reselection.
     joinWatch:=func(){if events!=nil{stopWatch();for range events{};events=nil}}
@@ -303,12 +303,12 @@ func runOriginalLinuxClientPaths(
         // Re-resolve only after the last owner's exact Stop. A live
         // overlap or single-lane rotation always keeps the original peer.
         if c.peerName!=""&&seq!=0&&current==nil{
-            next,e:=originalClientPath(ctx,c,lookupOriginalPeer,readOriginalLinuxUnderlay)
+            next,e:=originalClientPath(ctx,c,lookupOriginalPeer,c.readOriginalUnderlay)
             if e!=nil{return e}
             if next.peer!=c.peerIP||events==nil{
                 joinWatch()
                 nextCtx,cancel:=context.WithCancel(ctx)
-                nextEvents,e:=watchOriginalLinuxUnderlay(nextCtx,next.peer,c.tunName,next)
+                nextEvents,e:=watchOriginalLinuxUnderlay(nextCtx,next.peer,c.tunName,next,c.readOriginalUnderlay)
                 if e!=nil{cancel();return e}
                 events,stopWatch=nextEvents,cancel
                 c.peerIP=next.peer
@@ -476,7 +476,7 @@ func runOriginalLinuxClientPaths(
             // A timer is allowed to replace the same healthy physical path;
             // unlike route notifications, it does NOT require NIC/IP change.
             // Fresh cold readback still applies any smaller current MTU.
-            actual,e:=readOriginalLinuxUnderlay(c.peerIP,c.tunName)
+            actual,e:=c.readOriginalUnderlay(c.peerIP,c.tunName)
             if e!=nil||!actual.valid(){
                 log.Printf("V4_PUBLIC_TIMER_ROTATION_DEFER role=client reason=physical_path_unavailable")
                 armRotation() // no spinning and no speculative network probe

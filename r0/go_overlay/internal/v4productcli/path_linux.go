@@ -109,12 +109,17 @@ func parseOriginalRouteJSON(raw []byte,peer netip.Addr,tunName string,
 // not RTM_NEWROUTE by itself. TUN-created routes must never trigger an
 // underlay-to-TUN recursion or a TLS reconnect storm.
 func readOriginalLinuxUnderlay(peer netip.Addr,tunName string)(originalLinuxUnderlay,error){
+    return readOriginalLinuxUnderlayScoped(peer,tunName,"")
+}
+func readOriginalLinuxUnderlayScoped(peer netip.Addr,tunName,mark string)(originalLinuxUnderlay,error){
     var zero originalLinuxUnderlay
     if !peer.Is4()&&!nativeOuterIPv6(peer){return zero,fmt.Errorf("only numeric original IP endpoint is supported")}
     family:="-4";if nativeOuterIPv6(peer){family="-6"}
     ctx,cancel:=context.WithTimeout(context.Background(),2*time.Second)
     defer cancel()
-    data,err:=exec.CommandContext(ctx,"ip","-j",family,"route","get",peer.String()).Output()
+    args:=[]string{"-j",family,"route","get",peer.String()}
+    if mark!=""{args=append(args,"mark",mark)}
+    data,err:=exec.CommandContext(ctx,"ip",args...).Output()
     if err!=nil{return zero,fmt.Errorf("original Linux physical route: %w",err)}
     p,err:=parseOriginalRouteJSON(data,peer,tunName,net.InterfaceByName)
     if err!=nil{return zero,err}
@@ -190,7 +195,10 @@ func routeRelevantNetlink(datagram []byte)bool{
 func watchOriginalLinuxUnderlay(
     ctx context.Context,peer netip.Addr,tunName string,
     initial originalLinuxUnderlay,
+    reader ...func(netip.Addr,string)(originalLinuxUnderlay,error),
 )(<-chan originalLinuxUnderlay,error){
+    read:=readOriginalLinuxUnderlay
+    if len(reader)>0&&reader[0]!=nil{read=reader[0]}
     groups:=uint32(0x1|0x10|0x40) // RTMGRP_LINK|IPV4_IFADDR|IPV4_ROUTE
     if nativeOuterIPv6(peer){groups=uint32(0x1|0x100|0x400)} // IPv6 only for this existing watcher
     fd,err:=unix.Socket(unix.AF_NETLINK,unix.SOCK_RAW|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK,unix.NETLINK_ROUTE)
@@ -242,7 +250,7 @@ func watchOriginalLinuxUnderlay(
             }
             if pending.remaining(time.Now())!=0{continue}
             pending.clear()
-            next,err:=readOriginalLinuxUnderlay(peer,tunName)
+            next,err:=read(peer,tunName)
             if err!=nil{
                 // No usable physical path: retain the old authenticated
                 // Rust generation if still healthy; another actual OS

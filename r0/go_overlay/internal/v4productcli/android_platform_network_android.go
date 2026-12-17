@@ -1,0 +1,67 @@
+//go:build android && cgo && wbd_v4_embedded_go
+
+package v4productcli
+
+/*
+#cgo LDFLAGS: -landroid
+#include <android/multinetwork.h>
+*/
+import "C"
+
+import (
+	"fmt"
+	"net/netip"
+
+	"golang.org/x/sys/unix"
+)
+
+func bindOriginalAndroidNetwork(fd int, handle uint64) error {
+	if handle == 0 {
+		return nil
+	} // standalone CLI, no explicit Android Network scope
+	rc, err := C.android_setsocknetwork(C.net_handle_t(handle), C.int(fd))
+	if rc != 0 {
+		if err == nil {
+			return fmt.Errorf("Android selected Network rejected socket binding")
+		}
+		return fmt.Errorf("Android selected Network rejected socket binding: %w", err)
+	}
+	return nil
+}
+
+func readAndroidOriginalUnderlay(c config, peer netip.Addr, tunName string) (originalLinuxUnderlay, error) {
+	var zero originalLinuxUnderlay
+	handle := c.androidRoot.handle
+	if handle == 0 {
+		return readOriginalLinuxUnderlay(peer, tunName)
+	}
+	family := unix.AF_INET
+	if nativeOuterIPv6(peer) {
+		family = unix.AF_INET6
+	}
+	fd, err := unix.Socket(family, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return zero, err
+	}
+	defer unix.Close(fd)
+	// Read the mark that the official Android API installed on our socket.
+	// Do not manufacture a netd mark from a presumed NetworkHandle layout.
+	if err := bindOriginalAndroidNetwork(fd, handle); err != nil {
+		return zero, err
+	}
+	mark, err := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_MARK)
+	if err != nil {
+		return zero, err
+	}
+	if mark == 0 {
+		return zero, fmt.Errorf("Android selected Network socket lacks an OS route mark")
+	}
+	path, err := readOriginalLinuxUnderlayScoped(peer, tunName, fmt.Sprintf("0x%x", uint32(mark)))
+	if err != nil {
+		return zero, err
+	}
+	if path.iface != c.rawInterface || c.localIP.IsValid() && path.src != c.localIP {
+		return zero, fmt.Errorf("Android selected Network path does not match requested physical interface/source")
+	}
+	return path, nil
+}

@@ -1,0 +1,230 @@
+//go:build android && cgo && wbd_v4_embedded_go
+
+package v4productcli
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+	"log"
+	"net"
+	"net/netip"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/lly8666/wobuzhidao/internal/v4productcli/rootjournal"
+)
+
+const androidOwnedRouteJournal = "/data/local/tmp/wbd-next-root/route-journal.json"
+
+func androidOwnedIP(args ...string) (string, error) {
+	output, err := exec.Command("ip", args...).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("Android owned ip %q: %w (%s)", args, err, strings.TrimSpace(string(output)))
+	}
+	return string(output), nil
+}
+
+func androidOwnedIPBatch(commands [][]string) error {
+	var input bytes.Buffer
+	for _, args := range commands {
+		input.WriteString(strings.Join(args, " "))
+		input.WriteByte('\n')
+	}
+	cmd := exec.Command("ip", "-batch", "-")
+	cmd.Stdin = &input
+	data, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("Android owned ip batch: %w (%s)", err, strings.TrimSpace(string(data)))
+	}
+	return nil
+}
+
+func androidRootRecover() error {
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("Android route recovery requires an already authorized root session")
+	}
+	recovered, err := rootjournal.RecoverOwned(androidOwnedIP, androidOwnedRouteJournal, androidOwnedIPBatch)
+	if err == nil {
+		log.Printf("V4_PUBLIC_ANDROID_OWNED_ROOT_RECOVERED recovered=%t", recovered)
+	}
+	return err
+}
+
+type androidOwnedRoute struct {
+	mu       sync.Mutex
+	identity string
+	stop     func() error
+}
+
+func (r *androidOwnedRoute) close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.closeLocked()
+}
+
+func (r *androidOwnedRoute) closeLocked() error {
+	if r.stop == nil {
+		return nil
+	}
+	if err := r.stop(); err != nil {
+		return err
+	}
+	r.stop = nil
+	r.identity = ""
+	log.Printf("V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED")
+	return nil
+}
+
+func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) error {
+	o := c.androidRoot
+	if !o.enabled() {
+		return nil
+	}
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("Android app routing requires an already authorized root session")
+	}
+	actual, err := androidReadOwnedTunIPv4(tun.name)
+	if err != nil {
+		return err
+	}
+	if actual.String() != tun.cidr {
+		return fmt.Errorf("Android selected app route requires the authenticated owned TUN /32")
+	}
+	link, err := net.InterfaceByName(c.rawInterface)
+	if err != nil {
+		return err
+	}
+	if link.Index <= 0 || uint32(link.Index) != index || link.Flags&net.FlagUp == 0 || !c.localIP.IsValid() || !c.peerIP.IsValid() {
+		return fmt.Errorf("Android selected physical interface no longer owns the authenticated path")
+	}
+	addrs, err := link.Addrs()
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, value := range addrs {
+		p, e := netip.ParsePrefix(value.String())
+		if e == nil && p.Addr().Unmap() == c.localIP {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("Android selected physical address changed before route activation")
+	}
+	identity := fmt.Sprintf("%d/%d/%s/%s/%s", o.handle, index, c.localIP, c.peerIP, actual)
+	route := &tun.androidRoute
+	route.mu.Lock()
+	defer route.mu.Unlock()
+	if route.identity == identity && route.stop != nil {
+		return nil
+	}
+	if err := route.closeLocked(); err != nil {
+		return err
+	}
+	peer4, peer6 := "", ""
+	if c.peerIP.Is4() {
+		peer4 = c.peerIP.String()
+	} else {
+		peer6 = c.peerIP.String()
+	}
+	var stop func() error
+	var mode string
+	switch {
+	case o.all:
+		session, e := rootjournal.NewAllApps(androidOwnedIP, androidOwnedRouteJournal, rootjournal.AllAppPlan{
+			ExcludedAppIDs: o.exclusions, Tun: tun.name, Lease: actual.String(), ServerIP: peer4, ServerIPv6: peer6,
+			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index,
+		}, androidOwnedIPBatch)
+		if e != nil {
+			return e
+		}
+		stop = session.Stop
+		mode = "all_apps"
+	case len(o.group) > 0:
+		session, e := rootjournal.NewGroup(androidOwnedIP, androidOwnedRouteJournal, rootjournal.GroupPlan{
+			UIDs: o.group, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
+			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index,
+		}, androidOwnedIPBatch)
+		if e != nil {
+			return e
+		}
+		stop = session.Stop
+		mode = "group"
+	default:
+		session, e := rootjournal.New(androidOwnedIP, androidOwnedRouteJournal, rootjournal.Plan{
+			UID: o.uid, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
+			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index,
+		}, androidOwnedIPBatch)
+		if e != nil {
+			return e
+		}
+		stop = session.Stop
+		mode = "single"
+	}
+	route.identity, route.stop = identity, stop
+	log.Printf("V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED mode=%s table=%d lease=%s physical_ifindex=%d network_handle=%d",
+		mode, rootjournal.Table, actual, link.Index, o.handle)
+	return nil
+}
+
+func androidReadOwnedTunIPv4(name string) (netip.Prefix, error) {
+	iface, err := net.InterfaceByName(name)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	addresses, err := iface.Addrs()
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	var selected netip.Prefix
+	for _, row := range addresses {
+		ip, e := netip.ParsePrefix(row.String())
+		if e != nil || !ip.Addr().Is4() {
+			continue
+		}
+		if ip.Bits() != 32 || selected.IsValid() {
+			return netip.Prefix{}, fmt.Errorf("owned Android TUN must have exactly one IPv4 /32")
+		}
+		selected = ip
+	}
+	if !selected.IsValid() {
+		return netip.Prefix{}, fmt.Errorf("owned Android TUN has no IPv4 lease")
+	}
+	return selected, nil
+}
+
+func androidReadOwnedTunMTU(name string) (int, error) {
+	iface, err := net.InterfaceByName(name)
+	if err != nil {
+		return 0, err
+	}
+	if iface.Index <= 0 || iface.MTU < 576 {
+		return 0, fmt.Errorf("owned Android TUN device/MTU not applied")
+	}
+	return iface.MTU, nil
+}
+
+func androidCheckOwnedTunQueue(name string, want int) error {
+	f, err := os.Open("/sys/class/net/" + name + "/tx_queue_len")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	lines := bufio.NewScanner(f)
+	if !lines.Scan() {
+		if err := lines.Err(); err != nil {
+			return err
+		}
+		return fmt.Errorf("Android owned TUN queue readback empty")
+	}
+	actual, err := strconv.Atoi(strings.TrimSpace(lines.Text()))
+	if err != nil || actual != want {
+		return fmt.Errorf("Android owned TUN queue differs: requested=%d actual=%d", want, actual)
+	}
+	return nil
+}

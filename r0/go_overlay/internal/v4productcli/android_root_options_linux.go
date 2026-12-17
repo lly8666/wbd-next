@@ -1,0 +1,91 @@
+//go:build linux && cgo && wbd_v4_embedded_go
+
+package v4productcli
+
+import (
+	"flag"
+	"fmt"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+type androidRootOptions struct {
+	handle                                uint64
+	uid                                   int
+	groupText, exclusionsText, directText string
+	all                                   bool
+	group, exclusions                     []int
+	direct                                []string
+}
+
+func (a *androidRootOptions) register(flags *flag.FlagSet, role string) {
+	if runtime.GOOS != "android" || role != "client" {
+		return
+	}
+	flags.Uint64Var(&a.handle, "android-network-handle", 0, "Android client: selected physical Network handle")
+	flags.IntVar(&a.uid, "android-route-uid", 0, "Android: route only this installed application UID")
+	flags.StringVar(&a.groupText, "android-route-uids", "", "Android: comma-separated ordinary application UIDs")
+	flags.BoolVar(&a.all, "android-route-all-apps", false, "Android: route ordinary applications except explicit owner/manager exclusions")
+	flags.StringVar(&a.exclusionsText, "android-route-exclude-appids", "", "Android: comma-separated excluded application IDs")
+	flags.StringVar(&a.directText, "android-direct-cidrs", "", "Android: comma-separated IPv4 prefixes outside the owned app route")
+}
+
+func parseAndroidRootIDs(raw string, min, max, count int) ([]int, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	text := strings.Split(raw, ",")
+	if len(text) > count {
+		return nil, fmt.Errorf("too many Android application IDs")
+	}
+	out := make([]int, 0, len(text))
+	for _, part := range text {
+		n, err := strconv.Atoi(part)
+		if err != nil || n < min || n > max || strconv.Itoa(n) != part {
+			return nil, fmt.Errorf("invalid Android application ID")
+		}
+		out = append(out, n)
+	}
+	sort.Ints(out)
+	for i := 1; i < len(out); i++ {
+		if out[i] == out[i-1] {
+			return nil, fmt.Errorf("duplicate Android application ID")
+		}
+	}
+	return out, nil
+}
+
+func (a *androidRootOptions) validate() error {
+	var err error
+	a.group, err = parseAndroidRootIDs(a.groupText, 10000, 1999999, 16)
+	if err != nil {
+		return err
+	}
+	a.exclusions, err = parseAndroidRootIDs(a.exclusionsText, 10000, 19999, 32)
+	if err != nil {
+		return err
+	}
+	if a.directText != "" {
+		a.direct = strings.Split(a.directText, ",")
+	}
+	if a.uid != 0 && (a.uid < 10000 || a.uid > 1999999) {
+		return fmt.Errorf("Android single UID must be an ordinary application")
+	}
+	if len(a.group) == 1 || a.uid != 0 && len(a.group) != 0 || a.all && (a.uid != 0 || len(a.group) != 0) {
+		return fmt.Errorf("Android single, group, and all application routes are mutually exclusive")
+	}
+	if a.all && len(a.exclusions) == 0 || !a.all && len(a.exclusions) != 0 {
+		return fmt.Errorf("Android application ID exclusions require an all-app route and may not be empty")
+	}
+	if a.enabled() && a.handle == 0 {
+		return fmt.Errorf("Android app routing requires a selected physical Network handle")
+	}
+	if !a.enabled() && len(a.direct) != 0 {
+		return fmt.Errorf("Android direct prefixes require an app routing scope")
+	}
+	return nil
+}
+
+func (a androidRootOptions) enabled() bool { return a.uid != 0 || len(a.group) != 0 || a.all }

@@ -27,6 +27,7 @@ import (
     "os"
     "os/exec"
     "os/signal"
+    "runtime"
     "strconv"
     "strings"
     "sync"
@@ -74,6 +75,7 @@ func readPrivateArgFile(path string)(string,error){
 
 type config struct{
     role string
+    androidRoot androidRootOptions
     management *serverManagement
     rawInterface string
     localIP netip.Addr
@@ -191,6 +193,7 @@ func parse(role string,args []string)(config,error){
     c.role=role
     if role!="client"&&role!="server"{return c,fmt.Errorf("unknown role")}
     flags:=flag.NewFlagSet("wbd-v4-"+role,flag.ContinueOnError)
+    c.androidRoot.register(flags,role)
     if role=="server"{
         flags.BoolVar(&c.fullCone,"full-cone",true,"Full Cone NAT for tunneled IPv4 UDP (kernel nf_tables via Netlink, nft CLI or iptables; all use NFQUEUE); use --full-cone=false to disable")
     }
@@ -247,6 +250,7 @@ func parse(role string,args []string)(config,error){
     tunFqRate:=flags.Int("tun-fq-maxrate-mbps",0,"owned Linux TUN per-flow fq maxrate Mbps: default 0 (H2586); 600 historical comparison")
     tunTxQLen:=flags.Int("tun-txqlen-packets",2048,"owned original Linux TUN TX queue: 2048 bounded default, 500 explicit rollback")
     if err:=flags.Parse(args);err!=nil{return c,err}
+    if err:=c.androidRoot.validate();err!=nil{return c,err}
     if !*dualTCP{return c,fmt.Errorf("legacy TCP path retired; native Rust TCP is required")}
     modeGiven,autoGiven,qosGiven:=false,false,false
     flags.Visit(func(f *flag.Flag){
@@ -585,6 +589,7 @@ func validateOwnedTunTxQueueReadback(raw []byte,name string,packets int)error{
 func setOwnedTunTxQueue(name string,packets int)error{
     if packets!=500&&packets!=2048{return fmt.Errorf("unsupported bounded owned TUN txqlen %d",packets)}
     if err:=runIP("link","set","dev",name,"txqueuelen",strconv.Itoa(packets));err!=nil{return err}
+    if runtime.GOOS=="android"{return androidCheckOwnedTunQueue(name,packets)}
     raw,err:=exec.Command("ip","-j","link","show","dev",name).CombinedOutput()
     if err!=nil{return fmt.Errorf("owned TUN queue readback: %w %s",err,raw)}
     return validateOwnedTunTxQueueReadback(raw,name,packets)
@@ -671,11 +676,13 @@ func validateOwnedTunMTUReadback(raw []byte,name string)(int,error){
  return links[0].MTU,nil
 }
 func readOwnedTunMTU(name string)(int,error){
+    if runtime.GOOS=="android"{return androidReadOwnedTunMTU(name)}
  raw,err:=exec.Command("ip","-j","link","show","dev",name).CombinedOutput()
  if err!=nil{return 0,fmt.Errorf("owned TUN MTU readback: %w: %s",err,raw)}
  return validateOwnedTunMTUReadback(raw,name)
 }
 type ownedTun struct{
+    androidRoute androidOwnedRoute
     f *os.File
     name string
     cidr string
@@ -721,8 +728,10 @@ func openTun(name,cidr string,mtu int,vnet bool)(*ownedTun,error){
 func (d *ownedTun)Close()error{
     if d.cleaned{return nil}
     // Rust Stop must have returned before the product caller enters here.
-    if err:=d.f.Close();err!=nil{return err}
+    routeErr:=d.androidRoute.close()
+    if err:=d.f.Close();err!=nil{return errors.Join(routeErr,err)}
     d.cleaned=true
+    if routeErr!=nil{return routeErr}
     return nil // ephemeral TUN auto-deletes on last kernel FD close
 }
 
@@ -1000,12 +1009,14 @@ func originalClientIPLog(ip netip.Addr)string{
 
 func Run(role string,args []string)error{return runManagedProduct(role,args,nil)}
 func runManagedProduct(role string,args []string,management *serverManagement)(retErr error){
+ if runtime.GOOS=="android"&&role=="client"&&len(args)==1&&args[0]=="--android-recover-owned-root"{return androidRootRecover()}
  if role=="server"&&len(args)==2&&args[0]=="--init-route-key-file"{
    return initServerRouteKeyFile(args[1])
  }
  cfg,err:=parse(role,args)
     if err!=nil{return err}
     cfg.management=management
+    if runtime.GOOS=="android"&&role=="client"&&os.Geteuid()!=0{return fmt.Errorf("Android root client needs an already authorized root session")}
     // Native owner already requires the original authenticated shared /32.
     // Validate the selected actual launch topology, not unrelated parse-only tests.
     if (role=="client"&&!cfg.autoIP) ||
@@ -1031,7 +1042,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
             }
         }
     }else{
-        initial,err=originalClientPath(context.Background(),cfg,lookupOriginalPeer,readOriginalLinuxUnderlay)
+        initial,err=originalClientPath(context.Background(),cfg,lookupOriginalPeer,cfg.readOriginalUnderlay)
         if err!=nil{return err}
         cfg.peerIP=initial.peer
         deviceMTU=initial.mtu
@@ -1067,7 +1078,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     }else{
         log.Printf("V4_PUBLIC_MTU_PREPARE role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d record_offer=%d tun_planned=%d",cfg.role,cfg.outerMTU,deviceMTU,publicMSS,cfg.recordLimit,cfg.innerMTU)
     }
-    localGSO:=role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
+    localGSO:=runtime.GOOS!="android"&&role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
     tun,err:=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO)
     if err!=nil{return err}
     // The Go cold lifetime owns TUN; each Rust generation Stop joins and
@@ -1458,6 +1469,7 @@ func originalV4AutomaticLease(reg *logicaltunnel.LeaseRegistry)func(realityfront
 // The Linux kernel must confirm the exact authenticated /32 before Rust can
 // read or write the TUN. No user-controlled inner-MTU setting is introduced.
 func readOwnedTunIPv4(name string)(netip.Prefix,error){
+    if runtime.GOOS=="android"{return androidReadOwnedTunIPv4(name)}
     data,err:=exec.Command("ip","-j","addr","show","dev",name).CombinedOutput()
     if err!=nil{return netip.Prefix{},fmt.Errorf("owned TUN IP readback: %w %s",err,data)}
     var links []struct{
@@ -1719,6 +1731,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         log.Printf("V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=%d client_port=%d native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
             c.rotationGeneration,c.localPort)
     }
+    if err:=activateAndroidRootRoute(c,tun,ifindex);err!=nil{return errors.Join(err,native.Close())}
     if coldReauth{log.Printf("V4_PUBLIC_COLD_STAGE role=client stage=native_ready unix_ms=%d elapsed_ms=%d",time.Now().UnixMilli(),time.Since(nativeAdmissionStart).Milliseconds())}
     log.Printf("V4_PUBLIC_GO_RX_HANDOFF role=client mode=%s filtered=1 rust_ready=1 original_send_fd_open=1",c.fecMode)
     *connected=true

@@ -346,6 +346,7 @@ func runGameClient(
         log.Printf("V4_PUBLIC_GAME_GROUP_LANE_READY role=client group_generation=%d lane=%d local_port=%d server_port=%d protected_TLS=1 original_Rust_M4=1 grouped_commit=1",
             c.rotationGeneration,i+1,flow.LocalPort,flow.PeerPort)
     }
+    if err:=activateAndroidRootRoute(c,tun,ifindex);err!=nil{return errors.Join(err,native.Close())}
     log.Printf("V4_PUBLIC_GAME_GO_RX_HANDOFF role=client lanes=%d filtered=%d rust_ready=1 original_send_fd_open=1",n,n)
     *connected=true
     log.Printf("V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes=%d original_tls=1 rust_m4=1",n)

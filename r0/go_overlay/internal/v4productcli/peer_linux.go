@@ -77,6 +77,10 @@ func (c *config) configurePeer(target, resolver string) error {
 // Only a cold start, or an owner-free retry, chooses a new numeric peer.
 // Prefer usable IPv4 routes for dual records. An explicit local address
 // selects its own family, including an IPv6-only NIC.
+func (c config) readOriginalUnderlay(peer netip.Addr,tunName string)(originalLinuxUnderlay,error){
+    return readAndroidOriginalUnderlay(c,peer,tunName)
+}
+
 func originalClientPath(ctx context.Context, c config,
 	lookup func(context.Context, config, dnsmessage.Type) ([]netip.Addr, error),
 	route func(netip.Addr, string) (originalLinuxUnderlay, error),
@@ -140,7 +144,10 @@ func lookupOriginalPeer(ctx context.Context, c config, qtype dnsmessage.Type) ([
 	}
 	dialer := net.Dialer{Control: func(_, _ string, s syscall.RawConn) error {
 		var sockErr error
-		if e := s.Control(func(fd uintptr) { sockErr = unix.BindToDevice(int(fd), c.rawInterface) }); e != nil {
+		if e := s.Control(func(fd uintptr) {
+            sockErr = bindOriginalAndroidNetwork(int(fd),c.androidRoot.handle)
+            if sockErr==nil { sockErr=unix.BindToDevice(int(fd),c.rawInterface) }
+        }); e != nil {
 			return e
 		}
 		return sockErr
