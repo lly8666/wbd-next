@@ -117,6 +117,13 @@
       "evidence": "docs/evidence/M0/20261217-H3041-ANDROID-STOCK-IPV4-PREBUSINESS-WLAN-INCOMPLETE.json"
     },
     {
+      "platform": "Stock Android 15 x86_64, 16 KiB-aligned native bytes, private IPv4 Wi-Fi / Linux L4",
+      "scope": "Exact same binary and private Wi-Fi fixture rerun: direct ordinary WLAN before/after/focused/background, authenticated IPv4 tunnel TCP/UDP hash/EOF and owned Stop. Historical first failed readiness attempt retained.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+      "evidence": "docs/evidence/M0/20261217-H3041-ANDROID-16K-NATIVE-IPV4-REPEAT-PASS.json"
+    },
+    {
       "platform": "Android ARM64 actual device",
       "scope": "Manager authorization, current M0 original auth, business routes/modes and Stop",
       "status": "NOT_RUN",

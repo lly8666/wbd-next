@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+  "harness_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+  "run_id": "50040970820",
+  "attempt": 2,
+  "job_id": "154267152244",
+  "artifact_id": "17108658238",
+  "artifact_zip_sha256": "1befb41c4ebc920a97b89dccd6e14d8c96aed92ce23e60a058c251620dfa730e",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "PASS_SCOPED_ANDROID_16K_ALIGNED_NATIVE_IPV4_BASELINE_REPEAT",
+  "attempt_one_reference": "docs/evidence/M0/20261217-H3041-ANDROID-STOCK-IPV4-PREBUSINESS-WLAN-INCOMPLETE.json",
+  "native_sha256": {
+    "android": {
+      "wbd-v4-client": "2a8dec38aafb6501bd58b4b535f5981c06b782c7b0233d6e50cfee0cb7e0e4fc",
+      "libwbd_engine.so": "786ca97cdc92829c3e7739bd020c6e024bd5df25a3c3b89e1c3fadee962d6562"
+    },
+    "linux": {
+      "wbd-v4-server": "d4a927a8acb40ac96c81c18b5c94ce98b6cd6b66105e8d98734fac37e2a610cb",
+      "libwbd_engine.so": "e8c964cb904feb27efb42d9c9842cfcb4ecc38f680c05a70ce562a174560eb06"
+    }
+  },
+  "stock_selinux": "Enforcing",
+  "physical_phone": "NOT_RUN",
+  "adbd_uid_after": 2000,
+  "direct_controls": {
+    "before": {
+      "result": "PASS",
+      "app_foreground": true,
+      "tcp_eof": true,
+      "udp_datagrams": 4
+    },
+    "background-before": {
+      "result": "PASS",
+      "app_foreground": false,
+      "tcp_eof": true,
+      "udp_datagrams": 4
+    },
+    "after": {
+      "result": "PASS",
+      "app_foreground": true,
+      "tcp_eof": true,
+      "udp_datagrams": 4
+    }
+  },
+  "case": {
+    "outer_family": 4,
+    "inner_family": 4,
+    "mtu": 1389,
+    "authenticated_lease": "10.66.0.211/32",
+    "authenticated_priority": 0,
+    "authenticated_scheduler": 0,
+    "carriers": {
+      "android": "raw",
+      "linux": "l4"
+    },
+    "tcp_bytes": [
+      65573,
+      131101
+    ],
+    "tcp_eof": true,
+    "udp_bytes_each": 2907,
+    "udp_datagrams": 4,
+    "matching_payload_sha256": {
+      "tcp_up": "2d5a555dcee39d98e1b164d21655fec283be9ded7ea272dd03ef7c1bf4e3c52e",
+      "tcp_down": "b8119f296f1370caad15fe4b25d5181a6db065f969b194bf9bfb6f9815fb4c65",
+      "udp_up": "6f398268784d89fcb37f4dd7d43e96be97d806c329f91c242036439ee143fe69",
+      "udp_down": "bcf4ad7ca34999315adfd3825e982104365f6e71a5c54f4f11ea57df4ddff757"
+    },
+    "owned_stop": {
+      "android": {
+        "generations": [
+          "1"
+        ],
+        "joined_reader": true
+      },
+      "linux": {
+        "generations": [
+          "1"
+        ],
+        "joined_reader": true
+      },
+      "owned_tuns_removed": true
+    },
+    "owned_uid_route_removed": true,
+    "linux_l4_stop": {
+      "published": 148,
+      "completed": 148,
+      "pending": 0
+    }
+  },
+  "excluded": [
+    "physical Android ARM64, actual 16 KiB kernel and GUI manager-based Connect",
+    "other modes not measured at this source"
+  ]
+}
