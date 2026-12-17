@@ -596,7 +596,13 @@ jobs:
           sdk="${ANDROID_HOME:?official Android SDK required}"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-35;default;x86_64'
           test -c /dev/kvm || { echo "CAPABILITY_UNAVAILABLE: KVM absent" >&2; exit 1; }
-          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if command -v setfacl >/dev/null; then
+              sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            else
+              sudo chown "$(id -u):$(id -g)" /dev/kvm
+            fi
+          fi
           export PATH="$sdk/platform-tools:$PATH"
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base
@@ -622,7 +628,7 @@ jobs:
           fi
       - name: Upload observations without raw capture
         if: "!cancelled()"
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b6886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: m0-android-h3045-${{ matrix.phase }}-${{ github.sha }}
           path: |
