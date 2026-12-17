@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "functional",
+  "source_sha": "757fa519c8b10e00fe195107c3fc4d189e71052c",
+  "harness_sha": "757fa519c8b10e00fe195107c3fc4d189e71052c",
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "scope": "Android Root APKs and real stock Android UI; M0 rooted business not yet run",
+  "native_hosted": {
+    "run_id": "50029257564",
+    "arm64": {
+      "job_id": "154222448464",
+      "artifact_id": "17103658343",
+      "apk_bytes": 8229615,
+      "apk_sha256": "c479fcf898f2181597035429848e7dccaeb943079a0bb15b1417c93f0d0d9b41"
+    },
+    "x86_64": {
+      "job_id": "154222448552",
+      "artifact_id": "17103581708",
+      "apk_bytes": 8762095,
+      "apk_sha256": "d77df136ae5d408de710bad08c7f5fd9cec030a9dee525e42336f76703e1f310"
+    },
+    "apk_package": "org.wbdnext.rootclient",
+    "apk_signature": "v3 debug signing verified",
+    "embedded_native_hashes_and_architecture_verified": true,
+    "linux_peer_build_job": "154222448065",
+    "overall": "Runtime fixture failed before testing native business, retained for replay"
+  },
+  "ui_hosted": {
+    "run_id": "50029257620",
+    "job_id": "154222448801",
+    "artifact_id": "17103607378",
+    "zip_sha256": "130619a22ed613d899da205035575f05ecf4786f327e0269e15fa1f5058529e2",
+    "platform": "AOSP Android 15 API35 default x86_64 / emulator 37.3.10",
+    "package": "org.wbdnext.rootclient.uitest",
+    "normal_uid": 2000,
+    "real_root_app_menu": [
+      "连接",
+      "服务器",
+      "应用",
+      "设置"
+    ],
+    "actual_profile_save_restart_reopen": true,
+    "synthetic_profile_ipv6": "2001:db8::71",
+    "root_manager_prompt": "NOT_RUN",
+    "root_connect": "NOT_RUN",
+    "stock_selinux": "Enforcing",
+    "later_tap_stage": "FAIL: initial host-to-guest IPv4 ICMP 0/2 before product"
+  },
+  "local_full_apk_launcher": {
+    "source_sha": "f556af3eb26f79f3da38059de4195fbe2e0248b9",
+    "hosted_artifact_id": "17103282204",
+    "apk_sha256": "8ecfdb243101ab8f25bfb5f0cdf6afb61045c48cfb5d5505b9c75349f219909b",
+    "actual_install_root_package": "org.wbdnext.rootclient",
+    "actual_menu": true,
+    "normal_uid": 2000,
+    "manager_grant": false,
+    "native_connect": false
+  },
+  "unverified": [
+    "root manager real handset compatibility and permission prompt",
+    "authentic Android to current M0 TCP and UDP business",
+    "normal Stop and no residue",
+    "mode/FEC/QoS business and physical ARM64"
+  ]
+}
