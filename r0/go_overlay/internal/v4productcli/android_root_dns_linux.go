@@ -7,9 +7,11 @@ import (
 	"net/netip"
 	"sort"
 	"strings"
-
-	"github.com/lly8666/wobuzhidao/internal/v4productcli/rootjournal"
 )
+
+// The Linux peer build intentionally stages only the top-level Go package.
+// Keep this parser independent of the Android-only rootjournal overlay.
+const androidMaxSystemLocalDNS = 4
 
 // Only the authorized launcher passes this cold LinkProperties snapshot;
 // it is not a user/profile resolver choice, fallback, or peer bootstrap.
@@ -17,11 +19,11 @@ func parseAndroidSystemLocalDNS(raw string) ([]netip.Addr, error) {
 	if raw == "" {
 		return nil, nil
 	}
-	if len(raw) > rootjournal.MaxSystemLocalDNS*16-1 {
+	if len(raw) > androidMaxSystemLocalDNS*16-1 {
 		return nil, fmt.Errorf("invalid bounded Android local DNS snapshot")
 	}
 	parts := strings.Split(raw, ",")
-	if len(parts) > rootjournal.MaxSystemLocalDNS {
+	if len(parts) > androidMaxSystemLocalDNS {
 		return nil, fmt.Errorf("too many Android local DNS addresses")
 	}
 	out := make([]netip.Addr, 0, len(parts))
