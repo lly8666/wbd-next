@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "source_sha": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+  "kind": "functional",
+  "result": "PASS",
+  "artifact_verified": true,
+  "result_definition": "Requested investigation completed and original receipts verified. This is not a no-starvation or production qualification result.",
+  "run_records": {
+    "49990393112": "20261217-H3025-QOS-RANK-PROGRESS.json",
+    "49990607037": "20261217-H3026-QOS-LINUX-SIZE-PROGRESS.json",
+    "49990814627": "20261217-H3027-QOS-WINDOWS-SIZE-PROGRESS.json"
+  },
+  "harness_by_run": {
+    "49990393112": "0245abacbd17132feeee3dc6142a6648348e391f",
+    "49990607037": "3b1c5c75d3f9ae6a4b1e7bb10a395fc3807d780b",
+    "49990814627": "8faec518048d197b0dbef8fa74c2921d0d7e151b"
+  },
+  "rank_progress": {
+    "l4": {
+      "status": "NO_COMPLETE_LOW_FLOW_DROPOUT_OBSERVED",
+      "duration_s": 64,
+      "low_tcp_max_gap_s": 0.02933413899995685,
+      "low_udp_delivered_mbps": [
+        172.43295,
+        205.49415
+      ],
+      "low_udp_loss_pct": [
+        53.26285832532481,
+        60.77584781543725
+      ]
+    },
+    "raw": {
+      "status": "REPRODUCIBLE_LOW_TCP_NEAR_STARVATION_NO_FULL_LEASE_BLACKOUT",
+      "duration_s": 64,
+      "low_tcp_max_gaps_s": [
+        24.37851185000001,
+        27.524971245000017,
+        41.19459692800001,
+        45.47919513800002
+      ],
+      "lowest_two_last_window_lengths_censored": true,
+      "matched_light_normal_worst_tcp_gap_s": 0.1172230810000201,
+      "low_tcp_zero_seconds": [
+        47,
+        56,
+        55,
+        57
+      ],
+      "low_udp_zero_seconds": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "selected_low_inner_ack_witness": {
+        "scope": "LLH low client slot 1; ordinal offsets relative to application window, samples only",
+        "tcp_middle_tuple": "10.66.0.219:36965 -> 198.18.77.3:45912",
+        "application_no_receive_s": [
+          18.520805,
+          64.0
+        ],
+        "censored_at_window_end": true,
+        "sender_sample_window_s": [
+          19.252,
+          63.392
+        ],
+        "cumulative_ack_bytes": [
+          183169,
+          183169
+        ],
+        "timeout_count": [
+          3,
+          5
+        ],
+        "backoff": [
+          0,
+          2
+        ],
+        "rto_s": [
+          5.36303,
+          21.45212
+        ],
+        "sender_retransmitted_segments": [
+          80,
+          82
+        ],
+        "sender_relay_pending_bytes": 131072,
+        "advertised_window_bytes": 1048576,
+        "receiver_sample_window_s": [
+          19.372,
+          63.592
+        ],
+        "receiver_inorder_middle_bytes": [
+          164451,
+          164451
+        ],
+        "receiver_ooo": [
+          0,
+          0
+        ],
+        "exact_tcp_total_bytes": 10944512,
+        "application_eof_s": 67.578,
+        "attribution": "RTO amplification observed; does not locate initial missing DATA or ACK."
+      }
+    }
+  },
+  "size_progress": {
+    "linux": {
+      "fixed": {
+        "status": "NO_LARGE_FLOW_GAP_GE_1S_OBSERVED",
+        "matched_actual_overlap_seconds": 64,
+        "strict_reordered_turns": 183095,
+        "strict_largest_tcp_gap_ms": 8.228016,
+        "strict_largest_udp_gap_ms": 3.841497
+      },
+      "normal": {
+        "status": "NO_LARGE_FLOW_GAP_GE_1S_OBSERVED",
+        "matched_actual_overlap_seconds": 64,
+        "strict_reordered_turns": 150034,
+        "strict_largest_tcp_gap_ms": 14.700773,
+        "strict_largest_udp_gap_ms": 7.525297
+      }
+    },
+    "windows": {
+      "status": "MEASURED_PRESSURE_LIMITED",
+      "strict_small_accepted_pps": 43479.46666666667,
+      "strict_reordered_turns": 71247,
+      "strict_large_tcp_gap_s": 0.02262248799999611,
+      "strict_large_udp_gap_s": 0.034166994,
+      "strict_xdp_credit_limited": 0,
+      "reason_pair_not_qualified": "flow-fair sender had isolated seconds below 70% configured offered rates; no claim of fully saturated or latency improvement."
+    }
+  },
+  "limitations": [
+    "No guarantee for untested capacity/queue contention, packet distributions, physical networking, weak network or indefinitely long sessions.",
+    "Observed L4 rank envelope not a per-owner service reservation. Linux Normal pending-prefix theoretical overtaking did not reproduce in these observations.",
+    "No product algorithm changed."
+  ]
+}
