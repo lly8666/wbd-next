@@ -643,16 +643,23 @@ mod tests {
         let records=[frame(b"first",1),frame(b"second",2)];
         let mut headers=[[0u8;80];MAX_READY_TX];
         let mut sizes=[0usize;MAX_READY_TX];
-        headers[0][..2].copy_from_slice(b"A:");
-        headers[1][..2].copy_from_slice(b"B:");
-        sizes[..2].fill(2);
+        use crate::ipv4_tcp::{PacketPersona,Presentation};
+        use crate::ipv6_tcp::{build_scatter_header,Ipv6Tuple};
+        let ip=std::net::Ipv6Addr::LOCALHOST.octets();
+        let tuple=Ipv6Tuple{src_ip:&ip,dst_ip:&ip,src_port:1000,dst_port:2000};
+        let present=Presentation{ack32:11,ip_id:0,advertised_window:65535,persona:PacketPersona::Legacy};
+        for (i,record) in records.iter().enumerate(){
+            sizes[i]=build_scatter_header(tuple,present,record,None,1500,&mut headers[i]).unwrap();
+        }
         let actual=submit_scatter_fd(tx.as_raw_fd(),addr,&headers,&sizes,&records,None);
-        assert_eq!(actual.outcome,TxBatchOutcome::copied_all(2));
         assert_eq!(actual.signal,KernelSendSignal::None);
-        for expected in [&b"A:first"[..],&b"B:second"[..]]{
-            let mut bytes=[0u8;32];
+        assert_eq!(actual.outcome,TxBatchOutcome::copied_all(2));
+        for (i,record) in records.iter().enumerate(){
+            let mut bytes=[0u8;128];
             let n=rx.recv(&mut bytes).unwrap();
-            assert_eq!(&bytes[..n],expected);
+            assert_eq!(n,sizes[i]+record.bytes().len());
+            assert_eq!(&bytes[..sizes[i]],&headers[i][..sizes[i]]);
+            assert_eq!(&bytes[sizes[i]..n],record.bytes());
         }
     }
 

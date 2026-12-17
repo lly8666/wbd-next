@@ -99,7 +99,7 @@
     "No provisioning or acquisition of privileges; user's existing authorized device manager only.",
     "Historical B113/B114/B124d are old product evidence, not this M0 source.",
     "UI-only APK does not contain a native product. Legacy scope and new live business acceptance are tracked separately.",
-    "H3040 implements Android IPv6 native Send and ACK; scope-qualified runtime on new source remains pending, and physical network/Root Manager evidence is still separate."
+    "H3040 implements Android IPv6 native Send and ACK; scope-qualified runtime on new source remains pending, and physical network/Root Manager evidence is still separate. The first host ABI test passed a 2-byte dummy header and was rejected before the syscall; the new source builds and compares a real IPv6 nominal header."
   ],
   "promotion": null
 }

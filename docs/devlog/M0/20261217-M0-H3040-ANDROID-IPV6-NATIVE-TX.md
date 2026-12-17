@@ -52,3 +52,12 @@ automated regular UI on source 1a681f159 run 45712236931; separate owner
 ARM64 reported initial route success and provided diagnostic feedback.
 Any user-managed install and Start/Stop stays human. Never substitute
 firmware, privilege or policy changes for a successful test.
+
+The first qualified builds passed for both Android ABIs and Linux
+compiled. The newly added loopback fixture, not device runtime, failed
+before the syscall because its placeholder header was 2 bytes and the
+existing raw preflight explicitly requires 40–80 valid-length bytes.
+The corrected fixture builds an actual IPv6 header with the existing
+encoder, then compares all received header bytes and payload over the
+real kernel scatter send with its typed outcome. The product wire,
+socket, and normal behavior are unchanged by this test correction.
