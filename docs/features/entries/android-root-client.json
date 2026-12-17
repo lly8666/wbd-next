@@ -27,11 +27,13 @@
     "android/root-app/src/org/wbdnext/rootclient/RootClientActivity.java",
     "android/root-app/src/org/wbdnext/rootclient/RootClientService.java",
     "android/root-app/src/org/wbdnext/rootclient/OriginalGoCommandArgs.java",
-    "android/root-app/ci/build-m0-root-apk.sh"
+    "android/root-app/ci/build-m0-root-apk.sh",
+    "r0/go_overlay/internal/v4productcli/android_platform_network_android.go"
   ],
   "doc_refs": [
     "android/root-app/README.md",
-    "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md"
+    "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md",
+    "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md"
   ],
   "verification": [
     {

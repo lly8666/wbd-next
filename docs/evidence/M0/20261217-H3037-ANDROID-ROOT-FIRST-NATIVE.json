@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "757fa519c8b10e00fe195107c3fc4d189e71052c",
+  "harness_sha": "11dede3b0ae32661cf4bd023c042aedb30ed5e84",
+  "run_id": "50033036813",
+  "artifact_id": "17106151688",
+  "artifact_zip_sha256": "6aa1f4ffaf98f0c7643e741d1c24297a8132e6fe9df7dcd0ab3f082dbd7f47c6",
+  "artifact_verified": true,
+  "result": "FAIL",
+  "classification": "STOCK_ANDROID_ROUTE_GET_TEXT_BEFORE_TLS",
+  "observed": {
+    "actual_rooted_android_product_started": true,
+    "actual_selected_WLAN_handle": 437197393933,
+    "ordinary_application_uid": 10148,
+    "linux_exact_original_product_listen_and_stop": true,
+    "android_first_carrier_selection": "WBD_DUAL_RUST_TCP_SELECTED role=client paired=1",
+    "android_exception": "invalid character '.' after top-level value",
+    "protected_tls_or_admission_reached": false,
+    "business_or_stop_android_qualified": false
+  },
+  "independent_local_stock_readback": {
+    "platform": "Official isolated AOSP Android 15 API35 x86_64 userdebug",
+    "command_scope": "Developer adb root on the owned emulator, restored UID2000; SELinux Enforcing unchanged",
+    "route_get_json_option_actual_text": "10.0.2.2 dev wlan0 table wlan0 src 10.0.2.16 uid 0\n    cache",
+    "other_reads": "ip -j link outputs JSON; ip -j addr shape differs; existing Android-owned TUN specialized readbacks remain"
+  }
+}
