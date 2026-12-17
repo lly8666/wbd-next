@@ -204,7 +204,10 @@ def host():
     if owner.returncode != 0 or "OUTER_WSL_ROUTE_REMOVED" not in router_log.read_text():
         raise RuntimeError("WSL wire or cleanup failed: "+router_log.read_text(errors="replace")[-1200:])
     verify(out, mode, int(family))
-    if os.environ.get("WBD_OUTER_STRESS"):
+    if os.environ.get("WBD_OUTER_WIN_STARVATION") == "1":
+        sample = json.loads((out/"outer-starvation.json").read_text())
+        assert sample["status"] == "MEASURED", sample["status"]
+    elif os.environ.get("WBD_OUTER_STRESS"):
         sample = json.loads((out/"outer-stress.json").read_text())
         assert sample["status"] in ("MEASURED", "MEASURED_GENERATOR_LIMITED"), sample["status"]
 

@@ -96,6 +96,10 @@ mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
 unified_shared=os.environ.get("WBD_H2881_UNIFIED_SHARED")=="1"
 outer_smoke=os.environ.get("WBD_WL_NATIVE_OUTER_FAMILY","")
 outer_mixed_qos=os.environ.get("WBD_OUTER_MIXED_QOS")=="1"
+outer_win_starvation=os.environ.get("WBD_OUTER_WIN_STARVATION")=="1"
+if outer_win_starvation:
+ from m0_outer_win_starvation import fixture_guard
+ fixture_guard(os.environ)
 if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared or
     os.environ.get("WBD_CLIENT_PRIORITY") not in ("high","low") or os.environ.get("WBD_OUTER_STRESS")):
  raise RuntimeError("mixed QoS needs the original isolated IPv6 Normal Windows smoke")
@@ -110,7 +114,7 @@ if ((outer_smoke=="6" and mode=="auto") or (outer_smoke and (outer_padding or os
 if outer_smoke=="6" and (os.environ.get("WBD_OUTER_STRESS") or
     mode=="fixed" and outer_padding=="off") and os.environ.get("WIN_PRODUCT_SOURCE")=="91c030c45963edb0d75ff49143f81e8f51aad8cb":
  outer_source="91c030c45963edb0d75ff49143f81e8f51aad8cb"
-if ((outer_mixed_qos or outer_smoke=="6" and mode in ("auto","game2"))
+if ((outer_mixed_qos or outer_win_starvation or outer_smoke=="6" and mode in ("auto","game2"))
     and os.environ.get("WBD_OUTER_QOS_REPLAY")=="49978898011"
     and os.environ.get("WIN_PRODUCT_SOURCE")=="c4f7990c429b475e98ee18b0cc2570fdafa8ff4b"):
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
@@ -3862,11 +3866,17 @@ print(json.dumps(result),flush=True)
     if (out/"outer-wire.json").is_file():break
     time.sleep(.05)
    else:raise RuntimeError("brief wire capture did not finish before pressure window")
-   from m0_outer_stress import run_case,impairment
-   report["outer_stress"]=run_case(out,server_cmd,lambda *a:list(a),unix,
-       "10.66.0.2","10.66.0.1","10.66.0.2",mode,
-       lambda:impairment(out,wsl_base,"l4router0","eth0",
-                         routed_topology["host"],routed_topology["endpoint"]))
+   from m0_outer_stress import impairment
+   clean_or_impaired=lambda:impairment(out,wsl_base,"l4router0","eth0",
+                                      routed_topology["host"],routed_topology["endpoint"])
+   if outer_win_starvation:
+    from m0_outer_win_starvation import run_case as starvation_run_case
+    report["outer_starvation"]=starvation_run_case(out,server_cmd,unix,
+         "10.66.0.2","10.66.0.1",clean_or_impaired)
+   else:
+    from m0_outer_stress import run_case
+    report["outer_stress"]=run_case(out,server_cmd,lambda *a:list(a),unix,
+         "10.66.0.2","10.66.0.1","10.66.0.2",mode,clean_or_impaired)
  if game_tcp_owned_routes:
   from m0_winxdp_game_download import restore_routes
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()

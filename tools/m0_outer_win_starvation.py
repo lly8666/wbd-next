@@ -1,0 +1,505 @@
+"""One hosted Windows W1Q held-contention pilot, using the original native owner."""
+from contextlib import ExitStack
+from hashlib import sha256
+import csv
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+from m0_dual_tcp_lane_stress_udp import paced_wait
+from m0_outer_stress import gate_start, ready
+from m0_winxdp_pressure_tcp import exchange
+from m0_wl_mode_evidence import redact
+
+PRODUCT = "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b"
+BRANCH = "refs/heads/experiment/m0-dual-rust-tcp"
+SECONDS, UDP_DRAIN, TCP_RATE, TCP_PORT = 60, 5, 160, 45923
+# Distinct, test-owned application flow tuples. IPv4 header plus UDP header
+# takes 28 bytes, so 128/1152 payload straddle the actual 256-byte IP policy.
+# Bursts put already-ready packets in each path; there is no catch-up backlog.
+UDP = {"small": (45921, 128, 44000, 64), "bulk": (45922, 1152, 12000, 16)}
+POLICIES = ("flow-fair", "small-strict")
+SECOND = 1_000_000_000
+SCOPE = "one same-runner IPv6 Normal WinXDP uplink pilot, not physical or universal starvation proof"
+EMPTY_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+
+def dump(path, data):
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def comparable_offers(a, b):
+    return max(a, b) > 0 and min(a, b) >= .93 * max(a, b)
+
+
+def digest(path):
+    h=sha256()
+    with path.open("rb") as f:
+        for blob in iter(lambda: f.read(1024*1024), b""):
+            h.update(blob)
+    return h.hexdigest()
+
+
+def fixture_guard(env, *, paired=False):
+    assert os.name == "nt" and env.get("GITHUB_ACTIONS") == "true"
+    assert env.get("RUNNER_ENVIRONMENT") == "github-hosted" and env.get("GITHUB_REF") == BRANCH
+    expected = {
+        "WBD_OUTER_WIN_STARVATION": "1", "WBD_OUTER_QOS_REPLAY": "49978898011",
+        "WBD_WL_NATIVE_OUTER_FAMILY": "6", "WBD_WL_PUBLIC_MODE": "normal",
+        "WBD_WL_NATIVE_OUTER_MTU_REQUEST": "default1460", "WBD_H2881_UNIFIED_SHARED": "1",
+        "WBD_CLIENT_PRIORITY": "high", "WBD_OUTER_STRESS": "clean",
+        "WBD_OUTER_STRESS_DIRECTION": "up", "WIN_PRODUCT_SOURCE": PRODUCT,
+        "LINUX_BINARY_SRC": PRODUCT, "WBD_WL_BINARY_SOURCE": PRODUCT,
+        "WBD_OUTER_PRODUCT_SOURCE": PRODUCT,
+    }
+    assert all(env.get(k) == v for k, v in expected.items()), {k: env.get(k) for k in expected}
+    assert env.get("WBD_PACKET_SCHEDULER") in POLICIES
+    assert not any(env.get(k) == "1" for k in ("WBD_OUTER_MIXED_QOS", "WBD_M0_OUTER_GUI_LIVE"))
+    assert not any(env.get(k) for k in ("WBD_OUTER_PADDING_MODE", "WBD_OUTER_STRESS_QOS_UDP_BYTES"))
+    if paired:
+        assert env["WBD_PACKET_SCHEDULER"] == POLICIES[0]
+
+
+def socket_drops(sock):
+    # Final count from THIS Linux origin socket, in its own network namespace.
+    # Do not attribute application receive queue overflow to the scheduler.
+    inode = str(os.fstat(sock.fileno()).st_ino)
+    rows = [line.split() for line in Path("/proc/net/udp").read_text().splitlines()[1:]]
+    match, = [r for r in rows if r[9] == inode]
+    return int(match[-1])
+
+
+def count_once(bits, index):
+    word, shift = divmod(index, 8)
+    mask = 1 << shift
+    if bits[word] & mask:
+        return False
+    bits[word] |= mask
+    return True
+
+
+def udp_endpoint(role, flow, lease, origin, gate, token, bitmap):
+    port, size, rate, batch = UDP[flow]
+    nonce = bytes.fromhex(token)
+    header = struct.Struct("!I")
+    packet = bytearray(nonce + bytes(size - len(nonce)))
+    tail = bytes(packet[len(nonce)+header.size:])
+    max_id = SECONDS * rate
+    bits = bytearray((max_id + 7) // 8)
+    bins = [0] * SECONDS
+    sent_or_seen = blocked = late = first = last = longest = repeats = invalid = attempted = 0
+    tx = role == "client"
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF if tx else socket.SO_RCVBUF, 4*1024*1024)
+        sock.bind((lease if tx else origin, 0 if tx else port))
+        if tx:
+            sock.connect((origin, port))
+            sock.setblocking(False)
+        else:
+            sock.settimeout(.15)
+        print("STARVE_ENDPOINT_READY", flush=True)
+        stamp = gate_start(gate)
+        start = time.perf_counter_ns()
+        finish = start + SECONDS * SECOND
+        if tx:
+            i = 0
+            with paced_wait() as wait:
+                while i < max_id:
+                    now = time.perf_counter_ns()
+                    if now >= finish:
+                        break
+                    due = start + i * SECOND // rate
+                    if now < due:
+                        wait((due - now) / SECOND)
+                        continue
+                    # Start no more than one due burst. Skip missed burst
+                    # slots rather than creating an artificial catch-up queue.
+                    i = min(max_id, max(i, ((now-start)*rate//SECOND)//batch*batch))
+                    stop = min(i+batch, max_id)
+                    while i < stop:
+                        now = time.perf_counter_ns()
+                        if now >= finish:
+                            break
+                        header.pack_into(packet, len(nonce), i)
+                        attempted += 1
+                        try:
+                            assert sock.send(packet) == size
+                        except OSError as exc:
+                            if not isinstance(exc, BlockingIOError) and getattr(exc, "winerror", None) != 10055:
+                                raise
+                            blocked += 1
+                        else:
+                            count_once(bits, i)
+                            sent_or_seen += 1
+                            bins[(now-start)//SECOND] += 1
+                        i += 1
+        else:
+            while time.perf_counter_ns() < finish + UDP_DRAIN * SECOND:
+                try:
+                    data, source = sock.recvfrom(2048)
+                except socket.timeout:
+                    continue
+                now = time.perf_counter_ns()
+                if (source[0] != lease or len(data) != size or data[:len(nonce)] != nonce or
+                    data[len(nonce)+header.size:] != tail):
+                    invalid += 1
+                    continue
+                seq, = header.unpack_from(data, len(nonce))
+                if seq >= max_id:
+                    invalid += 1
+                elif not count_once(bits, seq):
+                    repeats += 1
+                else:
+                    sent_or_seen += 1
+                    if now >= finish:
+                        late += 1
+                    else:
+                        offset = now - start
+                        if not first:
+                            first = offset
+                        longest = max(longest, offset-last)
+                        last = offset
+                        bins[offset//SECOND] += 1
+            longest = max(longest, SECONDS*SECOND-last)
+        buffer_bytes = sock.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF if tx else socket.SO_RCVBUF)
+        drops = None if tx else socket_drops(sock)
+        address = sock.getsockname()
+    # These private bitmaps contain only sequence presence, no packet data.
+    bitmap.write_bytes(bits)
+    return {"role": role, "flow": flow, "gate": stamp, "local": address, "port": port, "bytes_per_packet": size,
+            "planned": max_id, "target_pps": rate, "burst_packets": batch, "packets": sent_or_seen,
+            "per_second_packets": bins, "socket_buffer_bytes": buffer_bytes,
+            "socket_receive_drops": drops, "blocked_sends": blocked, "attempted": attempted, "tail_packets": late,
+            "invalid": invalid, "duplicates": repeats, "first_s": first / SECOND if first else None,
+            "last_s": last / SECOND if last else None, "max_silence_s": None if tx else longest / SECOND}
+
+
+def tcp_endpoint(role, lease, origin, gate):
+    tx = role == "client"
+    with ExitStack() as owned:
+        sock = owned.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+        sock.settimeout(20)
+        if tx:
+            sock.bind((lease, 0))
+            sock.connect((origin, TCP_PORT))
+            assert sock.getpeername() == (origin, TCP_PORT)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind((origin, TCP_PORT))
+            sock.listen(1)
+            print("STARVE_TCP_BOUND", flush=True)
+            sock, peer = sock.accept()
+            owned.enter_context(sock)
+            assert peer[0] == origin, peer   # Linux original Rust TCP origin leg
+        for opt in (socket.SO_SNDBUF, socket.SO_RCVBUF):
+            sock.setsockopt(socket.SOL_SOCKET, opt, 8*1024*1024)
+        print("STARVE_ENDPOINT_READY", flush=True)
+        stamp = gate_start(gate)
+        os.environ["WBD_W3_WEAK_MATRIX"] = "1"
+        data = exchange(sock, SECONDS, TCP_RATE, tx, not tx, os.name == "nt",
+                        app_pacing=True, on_window_start=lambda _: None)
+    return {"role": role, "flow": "tcp", "gate": stamp, "tcp": data}
+
+
+def endpoint(args):
+    role, flow, lease, origin, gate, token, bitmap = args
+    assert role in ("client", "server") and (role == "client") == (os.name == "nt")
+    assert (lease, origin) == ("10.66.0.2", "10.66.0.1")
+    gate = Path(gate)
+    assert gate.name == "outer-starve-gate" and gate.parent.name == "wl-public"
+    if flow == "tcp":
+        data = tcp_endpoint(role, lease, origin, gate)
+    else:
+        data = udp_endpoint(role, flow, lease, origin, gate, token, Path(bitmap))
+    print(json.dumps(data, separators=(",", ":")), flush=True)
+
+
+def solo_tcp(data):
+    t, r = (data[k]["tcp"] for k in ("client", "server"))
+    # Sender and receiver each observe EOF and the other endpoint's actual
+    # stream hash. The preliminary original app smoke exercises both ways.
+    exact = (t["sent"] == r["received"] > 0 and t["received"] == r["sent"] == 0
+             and t["tx_sha256"] == r["rx_sha256"] and r["tx_sha256"] == t["rx_sha256"] == EMPTY_HASH
+             and t["rx_end"] == r["rx_end"] == "eof" and not t["errors"] and not r["errors"])
+    bins = r["mixed_tcp_rx_window_bins"]
+    assert len(bins) == SECONDS and sum(bins) + r["rx_after_business_bytes"] == r["received"]
+    return {"exact_hash_and_eof": exact, "source_target_mbps": TCP_RATE, "accepted_bytes": t["sent"],
+            "delivered_bytes": r["received"], "sha256": r["rx_sha256"],
+            "business_bytes": sum(bins), "business_mbps": 8*sum(bins)/SECONDS/1e6,
+            "received_per_second_bytes": bins, "zero_receive_seconds": sum(not n for n in bins),
+            "max_silence_s": r["mixed_tcp_max_no_rx_s"], "first_s": r["first_rx_elapsed_s"],
+            "last_s": r["last_rx_elapsed_s"], "tail_bytes": r["rx_after_business_bytes"],
+            "eof_s": r["rx_eof_elapsed_s"], "send_timeouts": t["send_timeouts"]}
+
+
+def solo_udp(flow, data, bitmap):
+    sender, sink = data["client"], data["server"]
+    port, size, rate, _ = UDP[flow]
+    assert sender["port"] == sink["port"] == port and sender["bytes_per_packet"] == sink["bytes_per_packet"] == size
+    assert sender["target_pps"] == sink["target_pps"] == rate
+    sent, seen = (bitmap[role].read_bytes() for role in ("client", "server"))
+    assert len(sent) == len(seen) == (SECONDS*rate+7)//8
+    assert all(not (b & ~a) for a, b in zip(sent, seen)), "unknown UDP sequence at receiver"
+    tx, rx = sender["per_second_packets"], sink["per_second_packets"]
+    assert len(tx) == len(rx) == SECONDS
+    assert sum(tx) == sender["packets"] == sum(x.bit_count() for x in sent)
+    assert sum(rx) + sink["tail_packets"] == sink["packets"] == sum(x.bit_count() for x in seen)
+    assert sender["attempted"] == sum(tx) + sender["blocked_sends"] and sink["invalid"] == 0
+    return {"inner_ipv4_bytes": size+28, "payload_bytes": size, "target_pps": rate,
+            "target_datagrams": SECONDS*rate, "burst_packets": sender["burst_packets"],
+            "accepted_packets": sum(tx), "accepted_pps": sum(tx)/SECONDS,
+            "accepted_mbps": sum(tx)*size*8/SECONDS/1e6, "attempted_packets": sender["attempted"],
+            "not_attempted_packets": SECONDS*rate-sender["attempted"], "send_blocked": sender["blocked_sends"],
+            "accepted_per_second_packets": tx, "received_per_second_packets": rx,
+            "first_s": sink["first_s"], "last_s": sink["last_s"], "max_silence_s": sink["max_silence_s"],
+            "zero_receive_seconds": sum(not n for n in rx), "received_window_packets": sum(rx),
+            "received_window_bytes": sum(rx)*size, "received_window_mbps": sum(rx)*size*8/SECONDS/1e6,
+            "received_total_packets": sink["packets"], "tail_packets": sink["tail_packets"],
+            "missing_packets": sum(tx)-sink["packets"], "duplicates": sink["duplicates"],
+            "origin_socket_drops": sink["socket_receive_drops"], "origin_receive_buffer_bytes":sink["socket_buffer_bytes"],
+            "sustained_offer_70pct": min(tx[5:-5]) >= .70*rate,
+            "nonce_sequence_accounting": True}
+
+
+def run_case(out, server_cmd, unix, lease, origin, clean_path):
+    fixture_guard(os.environ)
+    assert (lease, origin) == ("10.66.0.2", "10.66.0.1")
+    gate = out/"outer-starve-gate"
+    result = out/"outer-starvation.json"
+    app = Path(__file__).resolve()
+    row = {"status": "INCOMPLETE", "seconds": SECONDS, "source": PRODUCT, "harness": os.environ["GITHUB_SHA"],
+           "run": os.environ["GITHUB_RUN_ID"], "scheduler": os.environ["WBD_PACKET_SCHEDULER"],
+           "direction": "up", "family": 6, "mode": "normal", "scope": SCOPE}
+    logs = {(f,r): out/f"outer-starve-{f}-{r}.log" for f in ("tcp",*UDP) for r in ("client","server")}
+    private = {(f,r): out/f".outer-starve-{f}-{r}.bits" for f in UDP for r in ("client","server")}
+    procs = {}
+
+    def start(flow, role, token):
+        bitmap = private.get((flow,role), out/".outer-starve-no-bitmap")
+        paths = (str(app), str(gate), str(bitmap)) if role=="client" else tuple(map(unix,(app,gate,bitmap)))
+        argv = ("-u",paths[0],"endpoint",role,flow,lease,origin,paths[1],token,paths[2])
+        args = [sys.executable,*argv] if role=="client" else server_cmd("python3",*argv)
+        with logs[flow,role].open("w",encoding="utf-8") as log:
+            procs[flow,role] = subprocess.Popen(args,stdout=log,stderr=subprocess.STDOUT)
+
+    try:
+        assert not gate.exists()
+        for flow in ("tcp",*UDP):
+            token=secrets.token_hex(16)
+            start(flow,"server",token)
+            ready(procs[flow,"server"],logs[flow,"server"],"STARVE_TCP_BOUND" if flow=="tcp" else "STARVE_ENDPOINT_READY")
+            start(flow,"client",token)
+        for key, proc in procs.items():
+            ready(proc,logs[key],"STARVE_ENDPOINT_READY")
+        with clean_path() as readback:
+            row["clean_underlay"] = readback
+            stage = gate.with_suffix(".pending")
+            stage.write_text(str(time.time_ns()+900_000_000),encoding="ascii")
+            stage.replace(gate)
+            deadline = time.monotonic()+SECONDS+80
+            for proc in procs.values():
+                proc.wait(timeout=max(1,deadline-time.monotonic()))
+        assert all(proc.returncode == 0 for proc in procs.values()), {str(k):v.returncode for k,v in procs.items()}
+        all_data = {k:json.loads(log.read_text(encoding="utf-8").splitlines()[-1]) for k,log in logs.items()}
+        row["gates"] = {f+"-"+r:data["gate"] for (f,r),data in all_data.items()}
+        assert len({g["epoch_ns"] for g in row["gates"].values()}) == 1
+        assert all(abs(g["release_skew_ms"]) <= 1000 for g in row["gates"].values()), row["gates"]
+        for flow in ("tcp",*UDP):
+            data={role:all_data[flow,role] for role in ("client","server")}
+            assert all(data[role]["role"]==role and data[role]["flow"]==flow for role in data)
+            row[flow]=solo_tcp(data) if flow=="tcp" else solo_udp(flow,data,{r:private[flow,r] for r in data})
+        row["status"] = "MEASURED" if row["tcp"]["exact_hash_and_eof"] else "TCP_INTEGRITY_FAILURE"
+    except Exception as exc:
+        # Child argv contains a nonce. Preserve exception class only plus
+        # dedicated allowlisted endpoint logs, never dump argv or credentials.
+        row["error_class"] = type(exc).__name__
+        print("STARVE_PRESSURE_FAILED "+type(exc).__name__,flush=True)
+    finally:
+        for proc in procs.values():
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+        gate.unlink(missing_ok=True)
+        gate.with_suffix(".pending").unlink(missing_ok=True)
+        for path in private.values():
+            path.unlink(missing_ok=True)
+        dump(result,row)
+    print("WBD_WINDOWS_STARVATION_WORKLOAD "+json.dumps({
+        "scheduler":row["scheduler"],"status":row["status"],
+        "udp_pps":{f:row.get(f,{}).get("accepted_pps") for f in UDP},
+        "tcp_mbps":row.get("tcp",{}).get("business_mbps")}),flush=True)
+    return row
+
+
+def zero_ranges(bins):
+    spans, at = [], None
+    for sec, count in enumerate([*bins, 1]):
+        if not count and at is None:
+            at = sec
+        elif count and at is not None:
+            spans.append([at,sec])
+            at = None
+    return spans
+
+
+def archive(src, dest, child_log):
+    # This allowlist never includes TLS keys, profiles, package payloads,
+    # app payloads, nonce bitsets, or the unfiltered Windows step log.
+    files=("current-dll-manifest.json","timer-go-manifest.json","outer-qos.json","outer-wire.json",
+           "outer-starvation.json",*(f"outer-starve-{f}-{r}.log" for f in ("tcp",*UDP) for r in ("client","server")))
+    for name in files:
+        a=src/name
+        if a.is_file():
+            if name.endswith(".log"):
+                (dest/name).write_text(redact(a.read_text(encoding="utf-8",errors="replace"))[-16000:],encoding="utf-8")
+            else:
+                shutil.copyfile(a,dest/name)
+    keep=("WL_PUBLIC_REAL_MODE_","STARVE_PRESSURE_FAILED","WBD_WINDOWS_STARVATION_WORKLOAD",
+          "Traceback","RuntimeError:","AssertionError:")
+    lines=child_log.read_text(encoding="utf-8",errors="replace").splitlines()
+    (dest/"fixture.log").write_text("\n".join(redact(l)[:450] for l in lines if l.startswith(keep))+"\n",encoding="utf-8")
+
+
+def manifests(out):
+    return {k:json.loads((out/f).read_text(encoding="utf-8-sig"))
+            for k,f in (("dll","current-dll-manifest.json"),("go","timer-go-manifest.json"))}
+
+
+def observed(out,dest,policy,pinned):
+    def read(f): return json.loads((out/f).read_text())
+    report=read("normal-report.json")
+    qos=read("outer-qos.json")
+    wire=read("outer-wire.json")
+    work=read("outer-starvation.json")
+    c=(out/"mode-results/normal/client.log").read_text(encoding="utf-8",errors="replace")
+    s=(out/"mode-results/normal/server.log").read_text(encoding="utf-8",errors="replace")
+    assert report["mode_public"]=="PASS_ACTUAL_WINDOWS_LINUX_NATIVE_normal" and work["status"]=="MEASURED"
+    assert work["tcp"]["exact_hash_and_eof"] and work["seconds"]==SECONDS and work["scheduler"]==policy
+    assert work["source"]==report["product_binary_source"]==report["linux_binary_source"]==qos["source"]==PRODUCT
+    assert work==report["outer_starvation"] and report["source"]==work["harness"]==os.environ["GITHUB_SHA"]
+    assert qos["stop"]==report["stop"]=="PASS_BOTH_OWNED" and manifests(out)==pinned
+    assert "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1" in c
+    assert report["windows_client_qos"]["server_native_backends"]==["l4"]
+    assert report["windows_client_qos"]["packet_scheduler"]==policy and report["windows_client_qos"]["client_priority"]=="high"
+    assert wire["version"]==6 and len(wire["lanes"])==1 and wire["configured_outer"]==1460 and wire["syn_and_synack_mss"]==1400
+    (turns,moved),=qos["actual_ready"]
+    turns,moved=int(turns),int(moved)
+    assert ((turns,moved)==(0,0) if policy=="flow-fair" else (moved>=2*turns and bool(moved)==bool(turns)))
+    (p,n,limited,waits),=[tuple(map(int,row)) for row in re.findall(
+        r"WBD_XDP_TX_STOP published=(\d+) completed_before_close=(\d+)[^\r\n]*?credit_limited=(\d+) completion_waits=(\d+)",c)]
+    (lp,lc,pending),=re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) [^\r\n]*pending=(\d+)",s)
+    assert p==n and p and int(lp) and lp==lc and pending=="0"
+    work["owned_runtime"]={"preseal_reordered_turns":turns,"preseal_moved_sources":moved,
+          "winxdp_tx_published":p,"winxdp_tx_completed":n,"winxdp_credit_limited":limited,
+          "winxdp_completion_waits":waits,"windows_native_owner":"w1q","linux_l4_published":int(lp),"linux_l4_pending":0,"stop":report["stop"]}
+    work["short_business"]=report["outer_app"]
+    prefixes=("WBD_WINDOWS_NATIVE_PACKET_SCHEDULER","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP",
+              "WBD_WINDOWS_NATIVE_DISCONNECTED_V1","WBD_CLIENT_QOS_APPLIED","WBD_M0_ARCH_L4_STOP",
+              "WBD_M0_ARCH_WIN_OWNER","WBD_CLIENT_QOS_READY_STOP","WBD_DUAL_RUST_TCP_OWNER_START","WBD_DUAL_RUST_TCP_OWNER_STOP")
+    (dest/"runtime.log").write_text("\n".join(redact(line) for log in (c,s)
+         for line in log.splitlines() if line.startswith(prefixes))+"\n",encoding="utf-8")
+    for f in UDP:
+        work[f]["zero_receive_ranges_s"]=zero_ranges(work[f]["received_per_second_packets"])
+    work["tcp"]["zero_receive_ranges_s"]=zero_ranges(work["tcp"]["received_per_second_bytes"])
+    dump(dest/"arm.json",work)
+    return work
+
+
+def compare(arms, out):
+    a,b=arms
+    assert tuple(r["scheduler"] for r in arms)==POLICIES
+    assert all(a[k]==b[k] for k in ("source","harness","run","seconds","direction","family","mode"))
+    equal={f:comparable_offers(a[f]["accepted_packets"],b[f]["accepted_packets"]) for f in UDP}
+    sustained={f:all(r[f]["sustained_offer_70pct"] for r in arms) for f in UDP}
+    sink=all(r[f]["origin_socket_drops"]==0 for r in arms for f in UDP)
+    spread=max(max(g["release_skew_ms"] for g in r["gates"].values())-
+               min(g["release_skew_ms"] for g in r["gates"].values()) for r in arms)
+    reordered=b["owned_runtime"]["preseal_reordered_turns"]>0
+    qualified=all(equal.values()) and all(sustained.values()) and sink and spread<=100 and reordered
+    with (out/"paired-per-second.csv").open("w",newline="",encoding="ascii") as f:
+        writer=csv.writer(f)
+        writer.writerow(("policy","second","tcp_received_bytes","large_udp_offered_packets","large_udp_received_packets",
+                         "large_udp_received_bytes","small_udp_offered_packets","small_udp_received_packets","small_udp_received_bytes"))
+        for r in arms:
+            for i in range(SECONDS):
+                sm,lg=r["small"],r["bulk"]
+                x,y=lg["received_per_second_packets"][i],sm["received_per_second_packets"][i]
+                writer.writerow((r["scheduler"],i,r["tcp"]["received_per_second_bytes"][i],
+                                 lg["accepted_per_second_packets"][i],x,x*lg["payload_bytes"],
+                                 sm["accepted_per_second_packets"][i],y,y*sm["payload_bytes"]))
+    return {"status":"MEASURED_HELD_COMPETITION" if qualified else "MEASURED_PRESSURE_LIMITED",
+            "scope":SCOPE,"checks":{"comparable_udp_accepted_totals_within_7pct":equal,
+            "sustained_udp_middle_50s_min_70pct_target":sustained,"origin_receive_queue_drops_zero":sink,
+            "pair_max_gate_spread_ms":spread,"strict_real_preseal_reorder":reordered},
+            "qualification_note":"actual offers and scheduler reorder; no claim that descriptor service stayed saturated","arms":arms}
+
+
+def paired():
+    fixture_guard(os.environ,paired=True)
+    out=Path("result/wl-public")
+    evidence=Path("result/outer-win-starvation")
+    evidence.mkdir(parents=True,exist_ok=False)
+    candidate=manifests(out)
+    assert candidate["dll"]["source_sha"]==candidate["go"]["source_sha"]==PRODUCT
+    assert candidate["dll"]["lab"] is False and "winxdp_native_trial" in candidate["dll"]["features"].split(",")
+    for name,value in (("wbd_engine.dll",candidate["dll"]["dll"]),("wbd-client.exe",candidate["go"]["exe"]),
+                       ("wbd-client-embedded.exe",candidate["go"]["exe"])):
+        assert digest(out/name)==value
+    linux=json.loads(Path("linux-product/manifest.json").read_text())
+    assert linux["source_sha"]==PRODUCT and linux["architecture"]=="x86_64"
+    result={"status":"INCOMPLETE","source":PRODUCT,"harness":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],
+            "order":POLICIES,"windows_manifests":candidate,"linux_manifest":linux,"returncodes":{}}
+    try:
+        with tempfile.TemporaryDirectory(prefix=".held-starvation-",dir=out.parent) as private:
+            tmp=Path(private)
+            seed=tmp/"prepared"
+            shutil.copytree(out,seed)
+            arms=[]
+            for i,policy in enumerate(POLICIES):
+                dest=evidence/policy
+                dest.mkdir()
+                local=tmp/(policy+".log")
+                with local.open("w",encoding="utf-8") as log:
+                    rc=subprocess.run(["pwsh","-NoProfile","-File","tools/m0_outer_windows.ps1"],
+                         env=dict(os.environ,WBD_PACKET_SCHEDULER=policy),stdout=log,stderr=subprocess.STDOUT).returncode
+                result["returncodes"][policy]=rc
+                archive(out,dest,local)
+                if rc!=0:
+                    print((dest/"fixture.log").read_text(encoding="utf-8"),flush=True)
+                    raise RuntimeError(f"original arm {policy} failed ({rc}); do not reuse a failed ownership/cleanup")
+                row=observed(out,dest,policy,candidate)
+                arms.append(row)
+                print("WBD_WINDOWS_STARVATION_ARM "+json.dumps({"policy":policy,"small_pps":row["small"]["accepted_pps"],
+                     "large_pps":row["bulk"]["accepted_pps"],"tcp_mbps":row["tcp"]["business_mbps"],
+                     "tcp_gap_s":row["tcp"]["max_silence_s"],"large_udp_gap_s":row["bulk"]["max_silence_s"],
+                     "turns":row["owned_runtime"]["preseal_reordered_turns"]}),flush=True)
+                if i==0:
+                    # Move only the fixture result directory, after owned
+                    # Stop and WSL cleanup; retain this runner and driver.
+                    out.rename(tmp/"first-arm")
+                    shutil.copytree(seed,out)
+            result.update(compare(arms,evidence))
+    except Exception as exc:
+        result["error_class"]=type(exc).__name__
+        raise
+    finally:
+        dump(evidence/"result.json",result)
+        print("WBD_WINDOWS_STARVATION_PAIR "+json.dumps({k:result[k] for k in ("run","status","returncodes")}),flush=True)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:]==["paired"]:
+        paired()
+    elif len(sys.argv)==9 and sys.argv[1]=="endpoint":
+        endpoint(sys.argv[2:])
+    else:
+        raise SystemExit("hosted Windows starvation harness: paired | endpoint")
