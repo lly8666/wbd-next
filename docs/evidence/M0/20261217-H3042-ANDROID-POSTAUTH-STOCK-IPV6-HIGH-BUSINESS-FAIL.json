@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "821477e9fc7737c064d664849f2206a417420bc6",
+  "harness_sha": "821477e9fc7737c064d664849f2206a417420bc6",
+  "run_id": "50070336543",
+  "attempt": 1,
+  "artifact_verified": true,
+  "artifact_id": "17125585491",
+  "artifact_zip_sha256": "80c2844d0497607f54669f2c91a7e56ab90888c7ca6fc81cad1a5b809cca2dd3",
+  "result": "FAIL",
+  "classification": "STOCK_IPV6_HIGH_SMALL_BUSINESS_GATE_FAILED_ALL_STARTUP_STAGES_COMPLETED",
+  "case": {
+    "job_id": "154366261598",
+    "artifact_id": "17125585491",
+    "artifact_zip_sha256": "80c2844d0497607f54669f2c91a7e56ab90888c7ca6fc81cad1a5b809cca2dd3",
+    "typed_receipt": {
+      "schema": "H3042_POSTAUTH_PROCESS_STAGE_V1",
+      "source": "821477e9fc7737c064d664849f2206a417420bc6",
+      "profile": "normal6",
+      "status": "FAIL",
+      "reason": "BUSINESS_NOT_PASSED",
+      "stages": [
+        {
+          "phase": "NATIVE_LEASE_BIND",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_LEASE_BIND",
+          "outcome": "ok",
+          "elapsed_ms": 8
+        },
+        {
+          "phase": "NATIVE_SHARED_TUN",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_SHARED_TUN",
+          "outcome": "ok",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_MTU",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_MTU",
+          "outcome": "ok",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_RAW_RX",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_RAW_RX",
+          "outcome": "ok",
+          "elapsed_ms": 10
+        },
+        {
+          "phase": "NATIVE_KERNEL_TUN",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_KERNEL_TUN",
+          "outcome": "ok",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_OPTIONS",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_OPTIONS",
+          "outcome": "ok",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_LOOP",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "NATIVE_LOOP",
+          "outcome": "ok",
+          "elapsed_ms": 23
+        },
+        {
+          "phase": "COLD_RTO_STOP",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "COLD_RTO_STOP",
+          "outcome": "ok",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "DATA_HANDOFF",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "DATA_HANDOFF",
+          "outcome": "ok",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "UID_PRECHECK",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "UID_PRECHECK",
+          "outcome": "ok",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "UID_APPLY",
+          "outcome": "begin",
+          "elapsed_ms": 0
+        },
+        {
+          "phase": "UID_APPLY",
+          "outcome": "ok",
+          "elapsed_ms": 28
+        }
+      ]
+    }
+  },
+  "scope": "Original real Linux/Android business and owned Stop workflow step failed before typed gate. Stage emitter observed all 11 begin/ok pairs through UID_APPLY. The exact failing sub-check is not recorded in safe artifact. No causal relationship with the reported physical post-lease startup problem is claimed."
+}

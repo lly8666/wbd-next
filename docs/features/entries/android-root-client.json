@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "android-root-client",
-  "name": "Android Root \u5ba2\u6237\u7aef\uff08M0 \u5b9e\u9a8c\uff09",
-  "summary": "\u627f\u63a5\u5386\u53f2\u6210\u54c1 root-app \u7684\u539f\u751f Android \u5ba2\u6237\u7aef\uff0c\u590d\u7528\u5408\u6cd5\u6388\u6743\u5165\u53e3\u4e0e\u7cfb\u7edf\u9002\u914d\uff0c\u63a5\u5165\u5f53\u524d\u5b9e\u9a8c\u7ebf M0\u3002",
+  "name": "Android Root 客户端（M0 实验）",
+  "summary": "承接历史成品 root-app 的原生 Android 客户端，复用合法授权入口与系统适配，接入当前实验线 M0。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-android-root-port",
@@ -124,6 +124,27 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
       "evidence": "docs/evidence/M0/20261217-H3041-ANDROID-16K-NATIVE-IPV4-REPEAT-PASS.json"
+    },
+    {
+      "platform": "Android ARM64/x86_64 distinct signed diagnostic APK + stock private GUI",
+      "scope": "Verified 16 KiB embedded ELF, distinct app and debug signature, actual x86 launcher and user-facing export button/document save. No physical root manager.",
+      "status": "BUILD_PASS",
+      "source_sha": "821477e9fc7737c064d664849f2206a417420bc6",
+      "evidence": "docs/evidence/M0/20261217-H3042-ANDROID-DIAGNOSTIC-BUILD-GUI.json"
+    },
+    {
+      "platform": "Stock Android 15 x86_64 original rooted CLI to Linux L4",
+      "scope": "Actual Normal on IPv4 and IPv6 underlay/default QoS; exact ordinary App TCP/UDP, Stop and all 11 typed stages.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "821477e9fc7737c064d664849f2206a417420bc6",
+      "evidence": "docs/evidence/M0/20261217-H3042-ANDROID-POSTAUTH-STOCK-DEFAULT-PASS.json"
+    },
+    {
+      "platform": "Stock Android 15 x86_64 IPv6 high/small original rooted CLI",
+      "scope": "Business and Stop gate failed; 11 startup stages complete. Not a diagnosis of real-device failure.",
+      "status": "FAIL",
+      "source_sha": "821477e9fc7737c064d664849f2206a417420bc6",
+      "evidence": "docs/evidence/M0/20261217-H3042-ANDROID-POSTAUTH-STOCK-IPV6-HIGH-BUSINESS-FAIL.json"
     },
     {
       "platform": "Android ARM64 actual device",

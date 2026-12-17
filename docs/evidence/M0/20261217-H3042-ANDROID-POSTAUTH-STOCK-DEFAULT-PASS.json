@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "821477e9fc7737c064d664849f2206a417420bc6",
+  "harness_sha": "821477e9fc7737c064d664849f2206a417420bc6",
+  "run_id": "50070336543",
+  "attempt": 1,
+  "artifact_verified": true,
+  "artifact_id": "17122824588",
+  "artifact_zip_sha256": "489788e84365b15b6aa59e1ea5aa10d30cf6e9270c87f965aa0134536a043f9a",
+  "result": "PASS",
+  "classification": "SCOPED_EXACT_STOCK_NORMAL_IPV4_AND_IPV6_DEFAULT_BUSINESS_AND_POSTAUTH",
+  "cases": [
+    {
+      "job_id": "154366261234",
+      "artifact_id": "17122824588",
+      "artifact_zip_sha256": "489788e84365b15b6aa59e1ea5aa10d30cf6e9270c87f965aa0134536a043f9a",
+      "typed_receipt": {
+        "schema": "H3042_POSTAUTH_PROCESS_STAGE_V1",
+        "source": "821477e9fc7737c064d664849f2206a417420bc6",
+        "profile": "normal4",
+        "status": "PASS",
+        "stages": [
+          {
+            "phase": "NATIVE_LEASE_BIND",
+            "outcome": "ok",
+            "elapsed_ms": 9
+          },
+          {
+            "phase": "NATIVE_SHARED_TUN",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "NATIVE_MTU",
+            "outcome": "ok",
+            "elapsed_ms": 1
+          },
+          {
+            "phase": "NATIVE_RAW_RX",
+            "outcome": "ok",
+            "elapsed_ms": 4
+          },
+          {
+            "phase": "NATIVE_KERNEL_TUN",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "NATIVE_OPTIONS",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "NATIVE_LOOP",
+            "outcome": "ok",
+            "elapsed_ms": 29
+          },
+          {
+            "phase": "COLD_RTO_STOP",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "DATA_HANDOFF",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "UID_PRECHECK",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "UID_APPLY",
+            "outcome": "ok",
+            "elapsed_ms": 25
+          }
+        ]
+      }
+    },
+    {
+      "job_id": "154366261119",
+      "artifact_id": "17125046007",
+      "artifact_zip_sha256": "58799a4c7fdb9f7eb46173c9bd1ab5b1ec56dc8e254c6dc42f71803ddb09fb2b",
+      "typed_receipt": {
+        "schema": "H3042_POSTAUTH_PROCESS_STAGE_V1",
+        "source": "821477e9fc7737c064d664849f2206a417420bc6",
+        "profile": "normal6-default",
+        "status": "PASS",
+        "stages": [
+          {
+            "phase": "NATIVE_LEASE_BIND",
+            "outcome": "ok",
+            "elapsed_ms": 5
+          },
+          {
+            "phase": "NATIVE_SHARED_TUN",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "NATIVE_MTU",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "NATIVE_RAW_RX",
+            "outcome": "ok",
+            "elapsed_ms": 4
+          },
+          {
+            "phase": "NATIVE_KERNEL_TUN",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "NATIVE_OPTIONS",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "NATIVE_LOOP",
+            "outcome": "ok",
+            "elapsed_ms": 25
+          },
+          {
+            "phase": "COLD_RTO_STOP",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "DATA_HANDOFF",
+            "outcome": "ok",
+            "elapsed_ms": 0
+          },
+          {
+            "phase": "UID_PRECHECK",
+            "outcome": "ok",
+            "elapsed_ms": 1
+          },
+          {
+            "phase": "UID_APPLY",
+            "outcome": "ok",
+            "elapsed_ms": 22
+          }
+        ]
+      }
+    }
+  ],
+  "scope": "Existing stock WBD Android CLI profile: not synthetic payload injection; real unbound application TCP hash/EOF UDP and owned Stop gates required before the ordered stage checker. No APK manager/physical handset validation. Raw logs intentionally not uploaded."
+}

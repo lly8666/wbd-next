@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "821477e9fc7737c064d664849f2206a417420bc6",
+  "harness_sha": "821477e9fc7737c064d664849f2206a417420bc6",
+  "run_id": "50070336543",
+  "attempt": 1,
+  "artifact_verified": true,
+  "artifact_id": "17123724739",
+  "artifact_zip_sha256": "528ae1842810301a20e831f7110b373cc382871a57cb02ba70eb575df33a3ff4",
+  "result": "PASS",
+  "classification": "DIAGNOSTIC_BUILD_SIGNATURE_GUI_LOOPBACK_EXPORT",
+  "abis": {
+    "arm64": {
+      "artifact_id": "17123724739",
+      "zip_sha256": "528ae1842810301a20e831f7110b373cc382871a57cb02ba70eb575df33a3ff4",
+      "apk": "WBD-Root-Diagnostic-H3042-arm64-821477e9f.apk",
+      "apk_bytes": 8241903,
+      "apk_sha256": "cc1c332d88d956d5e4a42e0e2877a4828611ddf3bb913cfd8b93d5bbd5c186ef",
+      "package": "org.wbdnext.rootclient.diagnostic",
+      "label": "WBD Root Diagnostic",
+      "signature": "qualification debug; independent new-app identity; no grant migration",
+      "certificate_sha256": "28ac8396e7dc38eea43b87291b28808c17a5460e5354282377c66cc28b271101",
+      "abi": "arm64",
+      "native": {
+        "wbd-v4-client": {
+          "sha256": "54a6b199b86046e39039618a59e462f4099e8acdb2e0d449177e97878339b524",
+          "elf_machine": 183,
+          "loads": [
+            16384,
+            16384,
+            16384,
+            16384
+          ],
+          "relro_verified": true
+        },
+        "libwbd_engine.so": {
+          "sha256": "f9a8dafc62da7f4db17e5b739c5789955304d634f1dcd54afa99e91c0a8958ab",
+          "elf_machine": 183,
+          "loads": [
+            16384,
+            16384,
+            16384,
+            16384
+          ],
+          "relro_verified": true
+        }
+      },
+      "physical": "NOT_RUN"
+    },
+    "amd64": {
+      "artifact_id": "17124865755",
+      "zip_sha256": "e4cf0df82eab250b0d66c1977494fb7b047d9c181051726f52c3f90e8191b7ac",
+      "apk": "WBD-Root-Diagnostic-H3042-amd64-821477e9f.apk",
+      "apk_bytes": 8778479,
+      "apk_sha256": "69e0ecf22b606c7c075399702a504f596d2204340ac33ebdd9ce3130db647d8f",
+      "package": "org.wbdnext.rootclient.diagnostic",
+      "label": "WBD Root Diagnostic",
+      "signature": "qualification debug; independent new-app identity; no grant migration",
+      "certificate_sha256": "fb33741b167a051fb961e069fcafd7e58248d431625d9eb357ae96289d185a26",
+      "abi": "amd64",
+      "native": {
+        "wbd-v4-client": {
+          "sha256": "50521351a69ea324d323282b65b4344164d772906eeaeeed16e5cf8e6d390ca4",
+          "elf_machine": 62,
+          "loads": [
+            16384,
+            16384,
+            16384,
+            16384
+          ],
+          "relro_verified": true
+        },
+        "libwbd_engine.so": {
+          "sha256": "786ca97cdc92829c3e7739bd020c6e024bd5df25a3c3b89e1c3fadee962d6562",
+          "elf_machine": 62,
+          "loads": [
+            16384,
+            16384,
+            16384,
+            16384
+          ],
+          "relro_verified": true
+        }
+      },
+      "physical": "NOT_RUN"
+    }
+  },
+  "host_java_safe_parser": "PASS",
+  "stock_unprivileged_gui": {
+    "apk_abi": "amd64",
+    "android_api": 35,
+    "shell_uid": 2000,
+    "selinux": "Enforcing",
+    "cold_launch_ms": 1946,
+    "tabs": [
+      "Connect",
+      "Server",
+      "Apps",
+      "Settings"
+    ],
+    "actual_saved_diagnostic_name": "wbd-root-safe-diagnostic.txt",
+    "saved_typed_header": "WBD_ANDROID_ROOT_SAFE_DIAGNOSTIC_V1",
+    "synthetic_report_sha256": "6c8e1ffac81534a56a408a0ba3f81d61bb59caeedd1556d64327d9716c38d718",
+    "notes": "Display/button/Android document save only. No Root Manager consent and no native business was attempted in this loopback-only GUI test."
+  },
+  "excluded": [
+    "physical ARM64/Android 16",
+    "runtime on a real 16KiB kernel"
+  ]
+}
