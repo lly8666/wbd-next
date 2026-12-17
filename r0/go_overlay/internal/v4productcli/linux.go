@@ -243,7 +243,9 @@ func parse(role string,args []string)(config,error){
     startupPadding:=flags.String("startup-padding","off","Client requests off|tls|flows inside protected TLS admission; server follows verified per-session choice; fixed parity never padded")
     game4Copy:=flags.String("game4-copy-schedule","","Game4 default stagger-4-50-140; explicit stagger-4-20-60 legacy fallback or immediate rollback; Game2 unchanged")
     outerRepair:=flags.String("outer-repair","on","outer DATA retransmission on|off; FEC parity and actual receipt feedback remain enabled")
-    outerMTU:=flags.Int("outer-mtu",1460,"outer complete IP MTU (IPv4 576..1500; IPv6 1280..1500, no L2); inner TUN MTU automatic/read-only")
+    outerMTUDefault:=1460
+    if role=="client"&&runtime.GOOS=="android"{outerMTUDefault=1350}
+    outerMTU:=flags.Int("outer-mtu",outerMTUDefault,"outer complete IP MTU (IPv4 576..1500; IPv6 1280..1500, no L2); inner TUN MTU automatic/read-only")
     rotateInterval:=flags.Duration("rotation-interval",0,"client: cold authenticated lane/group rotation on unchanged physical network (e.g. 5m); 0 disables")
     rotateJitter:=flags.Duration("rotation-jitter",0,"client: bounded random ±jitter for each rotation (e.g. 3s with --rotation-interval 18s); 0 preserves exact interval")
     dualTCP:=flags.Bool("dual-rust-tcp",true,"native Rust TCP (always enabled)")
