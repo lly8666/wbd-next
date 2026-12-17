@@ -78,36 +78,57 @@ public final class m0_android_root_traffic extends Instrumentation {
 
     @Override public void onStart() {
         Bundle out = new Bundle();
+        String stage = "uid";
         try {
             int uid = Process.myUid();
             if (uid < 10000 || uid != getTargetContext().getApplicationInfo().uid) {
                 throw new IllegalStateException("expected ordinary application UID");
             }
             out.putInt("uid", uid);
-            if ("network".equals(args.getString("phase"))) {
+            String phase = args.getString("phase", "business");
+            if ("network".equals(phase)) {
+                stage = "network";
                 findPhysicalNetwork(out);
                 out.putString("result", "PASS");
                 finish(Activity.RESULT_OK, out);
                 return;
             }
-            InetAddress target = InetAddress.getByAddress(new byte[] {(byte)198, 19, 79, 2});
-            String local = args.getString("lease");
-            if (local == null || !local.matches("10\\.66\\.0\\.[0-9]{3}")) throw new IllegalArgumentException("unexpected lab lease");
-            InetAddress source = InetAddress.getByName(local);
+            boolean direct = "wifi-control".equals(phase);
+            if (!direct && !"business".equals(phase)) throw new IllegalArgumentException("unknown traffic phase");
+            stage = "fixture-input";
+            InetAddress target = InetAddress.getByAddress(direct ? new byte[] {10, (byte)248, 79, 2}
+                                                                : new byte[] {(byte)198, 19, 79, 2});
+            String expected = args.getString("lease");
+            if (expected == null || (direct ? !"10.248.79.3".equals(expected)
+                                            : !expected.matches("10\\.66\\.0\\.[0-9]{3}"))) {
+                throw new IllegalArgumentException("unexpected fixture source expectation");
+            }
+            int udpPort = direct ? UDP + 2 : UDP;
+            int tcpPort = direct ? TCP + 2 : TCP;
+            out.putString("socket_path", "default-unbound");
+            out.putString("traffic_phase", phase);
             int salt = Integer.parseInt(args.getString("salt"));
             int max = Integer.parseInt(args.getString("udp_mtu"));
             if (max < 1010 || max > 1432) throw new IllegalArgumentException("unexpected UDP MTU");
             ByteArrayOutputStream udpUp = new ByteArrayOutputStream();
             ByteArrayOutputStream udpDown = new ByteArrayOutputStream();
-            try (DatagramSocket sock = new DatagramSocket(new InetSocketAddress(source, UDP))) {
+            stage = "udp-open";
+            try (DatagramSocket sock = new DatagramSocket()) {
                 sock.setSoTimeout(9000);
-                sock.connect(target, UDP);
+                stage = "udp-connect";
+                sock.connect(target, udpPort);
+                String source = sock.getLocalAddress().getHostAddress();
+                out.putString("udp_source", source);
+                out.putInt("udp_local_port", sock.getLocalPort());
                 int index = 0;
                 for (int n : new int[] {47, 512, 987, max}) {
                     byte[] send = data(n, salt + index);
+                    stage = "udp-send-" + index;
                     sock.send(new DatagramPacket(send, send.length));
+                    if (!expected.equals(source)) throw new IllegalStateException("unexpected UDP selected source " + source);
                     udpUp.write(send);
                     DatagramPacket packet = new DatagramPacket(new byte[2048], 2048);
+                    stage = "udp-recv-" + index;
                     sock.receive(packet);
                     byte[] recv = Arrays.copyOf(packet.getData(), packet.getLength());
                     if (!Arrays.equals(data(n, salt + 32 + index), recv)) throw new IllegalStateException("UDP hash/bytes");
@@ -118,13 +139,20 @@ public final class m0_android_root_traffic extends Instrumentation {
                 out.putString("udp_down", sha(udpDown.toByteArray()));
                 out.putString("udp_datagrams", "4");
             }
+            stage = "tcp-open";
             try (Socket sock = new Socket()) {
-                sock.bind(new InetSocketAddress(source, 0));
-                sock.connect(new InetSocketAddress(target, TCP), 9000);
+                stage = "tcp-connect";
+                sock.connect(new InetSocketAddress(target, tcpPort), 9000);
+                String source = sock.getLocalAddress().getHostAddress();
+                out.putString("tcp_source", source);
+                out.putInt("tcp_local_port", sock.getLocalPort());
+                if (!expected.equals(source)) throw new IllegalStateException("unexpected TCP selected source " + source);
                 sock.setSoTimeout(12000);
                 byte[] send = data(65573, salt + 64);
+                stage = "tcp-send";
                 sock.getOutputStream().write(send);
                 sock.shutdownOutput();
+                stage = "tcp-recv-eof";
                 ByteArrayOutputStream rx = new ByteArrayOutputStream();
                 byte[] chunk = new byte[32768];
                 for (int n; (n = sock.getInputStream().read(chunk)) != -1;) {
@@ -140,6 +168,7 @@ public final class m0_android_root_traffic extends Instrumentation {
             finish(Activity.RESULT_OK, out);
         } catch (Exception err) {
             out.putString("result", "FAIL");
+            out.putString("error_stage", stage);
             out.putString("error", err.toString());
             finish(Activity.RESULT_CANCELED, out);
         }

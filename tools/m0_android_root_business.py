@@ -69,21 +69,23 @@ def build_traffic_apk(tmp):
     return signed
 
 
-def origin_endpoint(salt,mtu):
-    # No test network configuration here. The invoking fixture enters only
-    # the previously created namespace whose sole address is ORIGIN4.
+def origin_endpoint(salt,mtu,direct=False):
+    # Only fixture-private addresses; direct control uses the server's owned
+    # WLAN-side listener, not the separate through-tunnel business namespace.
+    address,expected_peer=(SERVER4,CLIENT4) if direct else (ORIGIN4,SERVER4)
+    udp_port,tcp_port=(UDP+2,TCP+2) if direct else (UDP,TCP)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, socket.socket() as tcp:
-        udp.bind((ORIGIN4,UDP))
+        udp.bind((address,udp_port))
         udp.settimeout(22)
         tcp.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        tcp.bind((ORIGIN4,TCP))
+        tcp.bind((address,tcp_port))
         tcp.listen(1)
         tcp.settimeout(20)
         print("ANDROID_OWNED_ORIGIN_BOUND",flush=True)
         up,down,peers=bytearray(),bytearray(),[]
         for seq,size in enumerate((47,512,987,mtu)):
             payload,peer=udp.recvfrom(2048)
-            assert peer[0]==SERVER4 and payload==data(size,salt+seq),(peer,len(payload))
+            assert peer[0]==expected_peer and payload==data(size,salt+seq),(peer,len(payload))
             reply=data(size,salt+32+seq)
             assert udp.sendto(reply,peer)==size
             up.extend(payload)
@@ -91,7 +93,7 @@ def origin_endpoint(salt,mtu):
             peers.append(peer)
         sock,peer=tcp.accept()
         with sock:
-            assert peer[0]==SERVER4,peer
+            assert peer[0]==expected_peer,peer
             sock.settimeout(12)
             received=bytearray()
             while chunk:=sock.recv(32768):
@@ -127,21 +129,29 @@ def android_network(out,tmp,guest_iface,medium):
     return found
 
 
-def app_exchange(out,lease,mtu,net):
+def app_exchange(out,lease,mtu,net,*,direct=False):
     # Only the production Android UID router provisioned this app route.
     # Do not insert a fixture route or force a Network on the app sockets.
     uid=net["uid"]
     salt=secrets.randbelow(192)
+    namespace,action=(SERVER,"wifi-control") if direct else (ORIGIN,"business")
     origin_log=out/"origin.log"
     with origin_log.open("w") as f:
-        peer=subprocess.Popen(["sudo","-n","ip","netns","exec",ORIGIN,
-            sys.executable,"-u",str(Path(__file__).resolve()),"origin",str(salt),str(mtu)],
+        peer=subprocess.Popen(["sudo","-n","ip","netns","exec",namespace,
+            sys.executable,"-u",str(Path(__file__).resolve()),action,str(salt),str(mtu)],
             stdout=f,stderr=subprocess.STDOUT)
         try:
             wait_for(lambda:"ANDROID_OWNED_ORIGIN_BOUND" in origin_log.read_text(),8,"owned origin did not bind")
             instrument=adb("shell","am","instrument","-w","-r",
-                "-e","lease",lease,"-e","salt",str(salt),"-e","udp_mtu",str(mtu),TRAFFIC_CLASS,timeout=50)
+                "-e","phase",action,"-e","lease",lease,"-e","salt",str(salt),
+                "-e","udp_mtu",str(mtu),TRAFFIC_CLASS,timeout=50)
             (out/"android-ordinary-app.log").write_text(instrument)
+            # A rejected application call is the first failure, not the later
+            # observer timeout. Preserve its source/errno before the cleanup.
+            observed=instrumentation_fields(instrument)
+            assert "INSTRUMENTATION_CODE: -1" in instrument and observed.get("result")=="PASS",instrument
+            assert observed["uid"]==uid and observed["traffic_phase"]==action
+            assert observed["socket_path"]=="default-unbound" and observed["udp_source"]==observed["tcp_source"]==lease,observed
             assert peer.wait(timeout=12)==0,origin_log.read_text()[-2500:]
         finally:
             if peer.poll() is None:
@@ -151,12 +161,40 @@ def app_exchange(out,lease,mtu,net):
                 except subprocess.TimeoutExpired:
                     peer.kill()
                     peer.wait(5)
-    observed=instrumentation_fields(instrument)
     origin=json.loads(origin_log.read_text().splitlines()[-1])
-    assert "INSTRUMENTATION_CODE: -1" in instrument and observed["result"]=="PASS" and observed["uid"]==uid,instrument
     for field in ("udp_up","udp_down","udp_datagrams","tcp_up","tcp_down","tcp_eof"):
         assert observed[field]==origin[field],(field,observed,origin)
     return {"ordinary_android_uid":int(uid),"android":observed,"origin":origin}
+
+
+def route_snapshot(out,phase,uid,table=None):
+    # Read-only: these are kernel lookup/counter observations, not a
+    # replacement for the normal UID socket or a fixture-installed rule.
+    commands={
+        "ipv4_rules":("ip","-4","-o","rule","show"),
+        "unmarked_uid_route_to_origin":("ip","-4","-o","route","get",ORIGIN4,"uid",uid),
+        "unmarked_uid_route_to_wlan":("ip","-4","-o","route","get",SERVER4,"uid",uid),
+        "tun_link_counters":("ip","-j","-s","link","show","dev",TUN),
+        "selinux":("getenforce",),
+    }
+    if table is not None:
+        commands["owned_ipv4_table"]=("ip","-4","-o","route","show","table",table)
+    snapshot={}
+    for label,args in commands.items():
+        try:
+            proc=call(["adb","-s",SERIAL,"shell",shlex.join(args)],timeout=6,check=False)
+            snapshot[label]={"exit":proc.returncode,"stdout":proc.stdout[-8000:],"stderr":proc.stderr[-2000:]}
+        except (OSError,subprocess.TimeoutExpired) as err:
+            snapshot[label]={"error":str(err)}
+    (out/f"route-{phase}.json").write_text(json.dumps(snapshot,indent=2)+"\n")
+
+
+def wifi_control(out,phase,net):
+    case=out/f"direct-wlan-{phase}"
+    case.mkdir()
+    receipt=app_exchange(case,CLIENT4,1228,net,direct=True)
+    (case/"result.json").write_text(json.dumps(receipt,indent=2)+"\n")
+    return receipt
 
 
 @contextmanager
@@ -201,6 +239,11 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
     family,mode,flags=detach_flags(profile)
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
     src,dst=(CLIENT4,SERVER4) if family==4 else (CLIENT6,SERVER6)
+    diagnose=profile=="normal4" and net["network_transport"]=="WIFI"
+    controls={}
+    if diagnose:
+        route_snapshot(out,"before",net["uid"])
+        controls["before"]=wifi_control(out,"before",net)
     with tempfile.TemporaryDirectory() as td, ExitStack() as owners:
         private=Path(td)
         keys(private)
@@ -257,9 +300,32 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
             running=(out/"android-root-client.log").read_text()
             assert "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in running,running[-3200:]
             owned_route=next(l for l in running.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in l)
-            outcome=app_exchange(out,lease,inner-28,net)
+            failure=None
+            owned_table=None
+            if diagnose:
+                match=re.search(r"\btable=(\d+)\b",owned_route)
+                assert match and int(match[1])>0,owned_route
+                owned_table=match[1]
+                route_snapshot(out,"owner-live",net["uid"],owned_table)
+            try:
+                outcome=app_exchange(out,lease,inner-28,net)
+            except Exception as err:
+                failure=err
+            finally:
+                if diagnose:
+                    route_snapshot(out,"after-app-attempt",net["uid"],owned_table)
             stop_client()
             terminate(server)
+            if diagnose:
+                route_snapshot(out,"after-stop",net["uid"],owned_table)
+                try:
+                    controls["after"]=wifi_control(out,"after",net)
+                except Exception as err:
+                    if failure is None:
+                        raise
+                    (out/"direct-wlan-after/error.log").write_text(repr(err))
+            if failure is not None:
+                raise failure
             cls=(out/"android-root-client.log").read_text()
             sls=(out/"linux-server.log").read_text()
             assert client.returncode==server.returncode==0,(client.returncode,server.returncode,cls[-1000:],sls[-1000:])
@@ -274,7 +340,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
                 assert "V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=2 mode=fixed profile=6" in sls
             return {"profile":profile,"family":family,"mode":mode,"android_lease":lease,"inner_mtu":inner,
                     "carriers":{"android":android_applied,"linux":linux_applied},"qos_flags":qos,
-                    "origin_fixture_nat":False,"tcp_udp":outcome,
+                    "origin_fixture_nat":False,"tcp_udp":outcome,"direct_wlan_controls":controls,
                     "stock_android_network":net,"production_selected_app_route":owned_route,
                     "production_route_stop":next(l for l in cls.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED" in l),
                     "stop":{"android":stop_counts(cls),"linux":stop_counts(sls),"owned_tuns_removed":True}}
@@ -282,5 +348,5 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
 
 if __name__=="__main__":
     role,salt,mtu=sys.argv[1:]
-    assert role=="origin"
-    origin_endpoint(int(salt),int(mtu))
+    assert role in ("business","wifi-control")
+    origin_endpoint(int(salt),int(mtu),role=="wifi-control")
