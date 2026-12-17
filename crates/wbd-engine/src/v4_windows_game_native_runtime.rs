@@ -91,8 +91,9 @@ pub struct WbdWinGameNativeAttachV4 {
     pub game:WbdWinGameNativeAttachV3,
     pub split:ColdSplitSourceV1,
 }
-// V5 extends the authenticated cold-only Game V4; older V3/V4 retain
-// exact ABI and OFF semantics. Mode 0=off, 1=tls, 2=flows.
+// V5 extends the authenticated cold-only Game V4. Keep the same last
+// word: bits 0-1 are startup padding (0=off, 1=tls, 2=flows),
+// bit 2 selects authenticated small-strict. V3/V4 stay flow-fair.
 #[cfg(feature="m0_v4_probe")]
 #[repr(C)]
 #[derive(Clone,Copy)]
@@ -100,7 +101,7 @@ pub struct WbdWinGameNativeAttachV5 {
     pub version:u32,pub size:u32,
     pub game:WbdWinGameNativeAttachV3,
     pub split:ColdSplitSourceV1,
-    pub startup_padding_mode:u32,
+    pub cold_options:u32,
 }
 #[derive(Clone,Copy)]
 struct LaneConfig{
@@ -580,7 +581,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     direct_return:Option<ReturnTx>,
     direct_wake:Arc<WakeEvent>,
     tcp_control:Option<Receiver<GameTcpColdCommand>>,
-    split_clock:Instant,mut tcp:NormalTcp,rx:&mut GameRxOwner,
+    split_clock:Instant,mut tcp:NormalTcp,rx:&mut GameRxOwner,small_strict:bool,
     #[cfg(feature="winxdp_native_trial")] cold_candidate:Option<Arc<GameColdCandidate>>,
 )->i32{
     let mut id=1u16;
@@ -759,10 +760,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         tcp.finish_pressure_turn(pressure_overflow,credit_limited);
         if count>0{
             let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..lengths[i]]);
-            let order:[usize;BATCH]=if count==BATCH{
-                crate::v4_ingress_fair::ready_order(std::array::from_fn(|i|
-                    crate::v4_ingress_fair::flow_key(source(i))),count)
-            }else{std::array::from_fn(|i|i)};
+            let order=super::native_runtime::ready_source_order::<BATCH>(count,small_strict,&source);
             let ready:[&[u8];BATCH]=std::array::from_fn(|i|{
                 source(order[i])
             });
@@ -1681,7 +1679,7 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v3_start(
     ptr:*const WbdWinGameNativeAttachV3,
 )->i32{
     if ptr.is_null(){return INVALID}
-    start_game_native(unsafe{*ptr},None,StartupMode::Off)
+    start_game_native(unsafe{*ptr},None,StartupMode::Off,false)
 }
 #[cfg(feature="m0_v4_probe")]
 #[no_mangle]
@@ -1698,7 +1696,7 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v4_start(
         Ok(v)=>v,Err(())=>return INVALID,
     };
     if split.set_wintun_ifindex(v4.game.first.ifindex).is_err(){return INVALID}
-    start_game_native(v4.game,Some(split),StartupMode::Off)
+    start_game_native(v4.game,Some(split),StartupMode::Off,false)
 }
 #[cfg(feature="m0_v4_probe")]
 #[no_mangle]
@@ -1711,18 +1709,37 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v5_start(
         v5.size as usize!=std::mem::size_of::<WbdWinGameNativeAttachV5>(){
         return INVALID
     }
-    let mode=match v5.startup_padding_mode{
-        0=>StartupMode::Off,1=>StartupMode::Tls,
-        2=>StartupMode::Flows,_=>return INVALID,
+    let (mode,small_strict)=match game_v5_cold_options(v5.cold_options){
+        Ok(options)=>options,Err(code)=>return code,
     };
     let mut split=match unsafe{NativeSplitWorker::new(&v5.split)}{
         Ok(v)=>v,Err(())=>return INVALID,
     };
     if split.set_wintun_ifindex(v5.game.first.ifindex).is_err(){return INVALID}
-    start_game_native(v5.game,Some(split),mode)
+    start_game_native(v5.game,Some(split),mode,small_strict)
+}
+#[cfg(feature="m0_v4_probe")]
+fn game_v5_cold_options(flags:u32)->Result<(StartupMode,bool),i32>{
+    if flags&!7!=0{return Err(INVALID)}
+    let mode=match flags&3{
+        0=>StartupMode::Off,1=>StartupMode::Tls,
+        2=>StartupMode::Flows,_=>return Err(INVALID),
+    };
+    Ok((mode,flags&4!=0))
+}
+#[cfg(all(test,feature="m0_v4_probe"))]
+#[test]
+fn windows_qos_game_v5_cold_options_keep_padding_and_strict_separate(){
+    for (flags,mode) in [(0,StartupMode::Off),(1,StartupMode::Tls),(2,StartupMode::Flows)]{
+        assert_eq!(game_v5_cold_options(flags),Ok((mode,false)));
+        assert_eq!(game_v5_cold_options(flags|4),Ok((mode,true)));
+    }
+    for flags in [3,7,8,16,u32::MAX]{
+        assert_eq!(game_v5_cold_options(flags),Err(INVALID));
+    }
 }
 fn start_game_native(cfg:WbdWinGameNativeAttachV3,
-    mut split:Option<NativeSplitWorker>,padding_mode:StartupMode)->i32{
+    mut split:Option<NativeSplitWorker>,padding_mode:StartupMode,small_strict:bool)->i32{
     let (group,lanes)=match configs(&cfg){Ok(v)=>v,Err(e)=>return e};
     if split.as_ref().is_some_and(|s|!s.valid_for_outer(lanes[0].flow.is_ipv6())){return INVALID}
     {
@@ -1827,9 +1844,10 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
             // One write to the shared Go/Rust stderr, as for L4 Stop.
             let line=format!("WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes={} single_bidirectional_worker=1 rx_tid={tid} tx_tid={tid}\n",cfg.lanes);
             let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
+            super::native_runtime::native_ready_scheduler_receipt("game",small_strict);
             let rc=tx_loop(cfg,tx_lanes,tx_group,tx_outer,tun_rx,senders,
                 Arc::clone(&tx_stop),tx_notify,Arc::clone(&tx_counters),
-                split,direct_sender,direct_wake,tcp_receiver,tx_clock,tcp,&mut rx,
+                split,direct_sender,direct_wake,tcp_receiver,tx_clock,tcp,&mut rx,small_strict,
                 #[cfg(feature="winxdp_native_trial")] tx_candidate);
             let rx_rc=match rx(GameRxCommand::Stop,&mut []){
                 Ok(GameRxStep::Stop)=>OK,Err(e)=>e,_=>unreachable!(),

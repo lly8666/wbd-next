@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -43,7 +43,7 @@ jobs:
             [[ "$REUSE" = 49960422316 && "$ALL_MODES" = false ]]
             product=91c030c45963edb0d75ff49143f81e8f51aad8cb
           fi
-          if [[ "$STAGE" = dual-smoke ]]; then
+          if [[ "$STAGE" = dual-smoke || "$STAGE" = qos-smoke ]]; then
             [[ -z "$REUSE" && "$ALL_MODES" = false ]]
           fi
           if [[ "$STAGE" = dual-check ]]; then
@@ -87,6 +87,10 @@ jobs:
             linux_cases='[{"family":6,"mode":"normal","pad":"flows"},{"family":6,"mode":"fixed","pad":"flows"},{"family":6,"mode":"normal","pad":"flows","default_server":true}]'
             win_cases='[{"family":6,"mode":"normal","pad":"off","gui":true},{"family":6,"mode":"fixed","pad":"flows","gui":true},{"family":6,"mode":"auto","pad":"flows","gui":true},{"family":6,"mode":"game2-fec","pad":"flows","gui":true},{"family":4,"mode":"fixed","pad":"flows"}]'
           fi
+          if [[ "$STAGE" = qos-smoke ]]; then
+            linux_cases='[]'
+            win_cases='[{"family":6,"mode":"normal","gui":true,"priority":"high","scheduler":"small-strict"}]'
+          fi
           echo "linux_cases=$linux_cases" >> "$GITHUB_OUTPUT"
           echo "win_cases=$win_cases" >> "$GITHUB_OUTPUT"
           scope=base; if [[ "$ALL_MODES" = true ]]; then scope=full; fi
@@ -94,6 +98,9 @@ jobs:
           config=$(jq -cnS --arg stage "$STAGE" --arg reuse "$REUSE" --argjson cases "$cases" '{stage:$stage,binary_run:$reuse,cases:$cases,seed:0}')
           if [[ "$STAGE" = padding || "$STAGE" = characterize || "$STAGE" = padding-fix || "$STAGE" = win-pressure || "$STAGE" = padding-control ]]; then
             config=$(jq -cS --argjson l "$linux_cases" --argjson w "$win_cases" 'del(.cases)+{linux_cases:$l,win_cases:$w}' <<< "$config")
+          fi
+          if [[ "$STAGE" = qos-smoke ]]; then
+            config=$(jq -cS --argjson w "$win_cases" 'del(.cases)+{win_cases:$w,dual:["x86_64/smoke","aarch64/smoke"],linux_contention:["raw","l4"],admission_version:3}' <<< "$config")
           fi
           if [[ "$STAGE" = dual-smoke ]]; then
             config=$(jq -cS 'del(.cases)+{dual:["x86_64/smoke","aarch64/smoke"],listener:"auto/selected-nic"}' <<< "$config")
@@ -135,6 +142,9 @@ jobs:
           test "$(uname -m)" = "$WBD_PLAN029_LINUX_EXPECTED_ARCH"
           rustup toolchain install 1.85.1 --profile minimal
           cargo +1.85.1 test --locked -p wbd-codec -p wbd-platform -p wbd-engine --lib --features wbd-engine/m0_v4_embedded_go,wbd-engine/fec2_product_record ipv6
+          if [[ "${{ inputs.stage }}" == qos-smoke ]]; then
+            cargo +1.85.1 test --locked -p wbd-platform -p wbd-engine --lib --features wbd-engine/m0_v4_embedded_go,wbd-engine/fec2_product_record qos
+          fi
           if [[ "${{ inputs.stage }}" == dual-smoke || "${{ inputs.stage }}" == dual-check ]]; then
             cargo +1.85.1 test --locked -p wbd-platform -p wbd-engine --lib --features wbd-engine/m0_v4_embedded_go,wbd-engine/fec2_product_record linux_server_cpu_affinity
           fi
@@ -147,7 +157,7 @@ jobs:
           GITHUB_SHA="$SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >outer-build.log 2>&1 || { tail -n 180 outer-build.log; exit 2; }
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           python3 -c 'import json,os; assert json.load(open("linux-plan029-public-bundle/manifest.json"))["source_sha"]==os.environ["SOURCE"]'
-          (cd legacy && go test -v -count=1 -run 'IPv6|AAAA' ./internal/faketcp ./internal/realityfront)
+          (cd legacy && go test -v -count=1 -run 'IPv6|AAAA|TestV4ClientQoS|TestH2202|TestM0V4OriginalTLSGame2And4AuthenticatedColdSet' ./internal/faketcp ./internal/realityfront)
           tar -C linux-plan029-public-bundle -cf bundle.tar .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -185,7 +195,7 @@ jobs:
           New-Item -ItemType Directory -Force xdp-build | Out-Null
           Push-Location legacy
           try{
-            go test -v -count=1 -tags wbd_v4_embedded_go -run 'IPv6|AAAA|TestM0WindowsNativeRotationBounds' ./internal/faketcp ./internal/windowsclient ./internal/realityfront ./cmd/wbd-client
+            go test -v -count=1 -tags wbd_v4_embedded_go -run 'IPv6|AAAA|TestM0WindowsNativeRotationBounds|TestM0WindowsClientQoS|TestWindowsNativeQoSColdOptions' ./internal/faketcp ./internal/windowsclient ./internal/realityfront ./cmd/wbd-client
             if($LASTEXITCODE -ne 0){throw 'original Windows cold association, DNS or client unit failed'}
             go build -trimpath -tags wbd_v4_embedded_go -o ../xdp-build/wbd-client-embedded.exe ./cmd/wbd-client
             if($LASTEXITCODE -ne 0){throw 'original Go client build failed'}
@@ -239,7 +249,7 @@ jobs:
           $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           New-Item -ItemType Directory -Force xdp-build | Out-Null
           $env:WBD_XDP_PRESSURE_LAB='0'
-          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' ipv6 && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial ipv6 && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' ipv6 && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' windows_qos && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial ipv6 && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
           cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'native Windows family test or release build failed'}
           [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
@@ -311,7 +321,7 @@ jobs:
   windows-business:
     needs: [freeze, linux-build, windows-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control' || inputs.stage == 'qos-smoke') &&
       ((needs.linux-build.result == 'success' && needs.windows-build.result == 'success') || inputs.binary_run != '')
     name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && ' / default server' || '' }}
     strategy:
@@ -330,6 +340,8 @@ jobs:
       WBD_OUTER_STRESS_DIRECTION: ${{ matrix.scenario.direction }}
       WBD_OUTER_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
       WBD_M0_OUTER_GUI_LIVE: ${{ matrix.scenario.gui && '1' || '0' }}
+      WBD_CLIENT_PRIORITY: ${{ matrix.scenario.priority }}
+      WBD_PACKET_SCHEDULER: ${{ matrix.scenario.scheduler }}
       WBD_WL_TUN_MTU: '1460'
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
       LINUX_BINARY_SRC: ${{ needs.freeze.outputs.product }}
@@ -541,12 +553,12 @@ jobs:
     needs: [freeze, linux-build]
     if: >-
       !cancelled() && needs.freeze.result == 'success' &&
-      ((inputs.stage == 'dual-smoke' || inputs.stage == 'dual-check') &&
+      ((inputs.stage == 'dual-smoke' || inputs.stage == 'dual-check' || inputs.stage == 'qos-smoke') &&
        (needs.linux-build.result == 'success' || inputs.binary_run != ''))
     strategy:
       fail-fast: false
       matrix:
-        scenario: ${{ fromJSON(inputs.stage == 'dual-smoke' && '[{"arch":"x86_64","mode":"smoke"},{"arch":"aarch64","mode":"smoke"}]' || '[{"arch":"x86_64","mode":"clean"},{"arch":"aarch64","mode":"clean"},{"arch":"x86_64","mode":"ge20"},{"arch":"x86_64","mode":"smoke","single":true}]') }}
+        scenario: ${{ fromJSON((inputs.stage == 'dual-smoke' || inputs.stage == 'qos-smoke') && '[{"arch":"x86_64","mode":"smoke"},{"arch":"aarch64","mode":"smoke"}]' || '[{"arch":"x86_64","mode":"clean"},{"arch":"aarch64","mode":"clean"},{"arch":"x86_64","mode":"ge20"},{"arch":"x86_64","mode":"smoke","single":true}]') }}
     name: Native simultaneous IPv4+IPv6 / ${{ matrix.scenario.arch }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.single && ' / single CPU' || '' }}
     runs-on: ${{ matrix.scenario.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 12
@@ -592,6 +604,14 @@ jobs:
             outer-result/**/*.log
           if-no-files-found: warn
           retention-days: 14
+
+  linux-qos-business:
+    needs: [freeze, linux-build]
+    if: inputs.stage == 'qos-smoke' && needs.freeze.result == 'success' && needs.linux-build.result == 'success'
+    uses: ./.github/workflows/qa-m0-linux-live-qos.yml
+    with:
+      expected_source: ${{ inputs.expected_source }}
+      binary_run: ${{ github.run_id }}
 
   dual-lifecycle:
     needs: [freeze, linux-build]

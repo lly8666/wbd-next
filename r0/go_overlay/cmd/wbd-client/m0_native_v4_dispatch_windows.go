@@ -9,6 +9,7 @@ import (
  "net/netip"
  "strings"
  "time"
+ "github.com/lly8666/wobuzhidao/internal/realityfront"
  "golang.org/x/net/idna"
 )
 // Mainline Windows CLI needs real V4 ownership, not a V3/PowerShell
@@ -39,6 +40,7 @@ type m0NativeV4Options struct {
  CNDomainDirect bool // CN QNAME uses direct DNS and implies China IPv4 split; never synthesizes addresses
  CNRulesFile string // optional absolute override of built-in CN domain table
  StartupPaddingMode string // canonical off/tls/flows; original Normal/Game per-lane M1
+ QoS realityfront.ClientQoS // the original protected selection, kept across physical generations
  Direct4,Bypass4 []netip.Prefix
  TunnelMTU uint32 // derived inner Wintun IPv4 MTU
  ConnectionMTU uint32 // exact original --mtu outer IP/TCP MTU

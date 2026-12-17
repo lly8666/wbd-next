@@ -16,6 +16,7 @@ import (
 )
 
 type V4LinuxGameProductConfig struct {
+    QoS ClientQoS
     Fallback *FallbackConfig // per-association decoy before protected Game/Normal policy
     FallbackSlots chan struct{} // shared service-wide bound
     NetworkInterface string
@@ -32,7 +33,7 @@ type V4LinuxGameProductConfig struct {
     Epochs *V4EpochStore // mandatory only for actual server group
     GameFecEnabled bool // explicit BOTH-endpoint fixed FEC, never Auto
     GameFecProfile uint8 // 0..6; only used when GameFecEnabled
-    StartupPaddingMode uint8 // client V2 choice; server follows authenticated Game lane group, not its CLI default
+    StartupPaddingMode uint8 // protected client choice; server follows authenticated Game lane group, not its CLI default
     OuterIPMTU int // original Go physical/budget upper bound for pad room
     DisableOuterRepair bool // Game M4 first copy only, no Normal M2 DATA repair
     Game4CopyStagger bool // pre-start 4-lane delayed physical copies
@@ -54,7 +55,7 @@ type V4LinuxGameProduct struct{
 }
 func newV4LinuxGameProduct(cfg V4LinuxGameProductConfig,server bool)(*V4LinuxGameProduct,error){
     if cfg.GameFecEnabled&&cfg.GameFecProfile>6{return nil,ErrAdmissionParams}
-    if cfg.StartupPaddingMode>2||
+    if !cfg.QoS.valid()||cfg.StartupPaddingMode>2||
        (cfg.StartupPaddingMode!=0&&(cfg.OuterIPMTU<576||cfg.OuterIPMTU>1500)){
         return nil,ErrAdmissionParams
     }
@@ -162,6 +163,9 @@ func (p *V4LinuxGameProduct) commitGroupedOwnerLocked()error{
     if p.cfg.SharedTun!=nil{
         if err=p.native.bindAuthenticatedSharedTun(p.cfg.SharedTun);err!=nil{return err}
     }
+    // The original cold-set verifier has matched the authenticated QoS
+    // of every lane on both roles before any group M4 worker starts.
+    if err=p.native.configureClientQoS(p.game.cold[0].QoS());err!=nil{return err}
     if err=p.native.startNativeM4(
         p.cfg.NetworkInterface,p.cfg.NetworkIfIndex,p.cfg.Tun,p.cfg.TunName,
     );err!=nil{return err}
@@ -195,7 +199,7 @@ func (p *V4LinuxGameProduct) ConnectClientGame(
         if p.cfg.GameFecEnabled{gameFec=p.cfg.GameFecProfile+1}
         session,e:=EstablishClientV4(ctx,a.BootstrapConn(),cfg,V4ClientOptions{
             DataPlaneReady:true,Epoch:epoch,fec2Product:true,GameFec:gameFec,
-            StartupPadding:p.cfg.StartupPaddingMode,
+            StartupPadding:p.cfg.StartupPaddingMode,QoS:p.cfg.QoS,
         })
         if e!=nil{return errors.Join(e,p.abortLocked())}
         if i==0{epoch=session.Epoch}
@@ -249,7 +253,7 @@ func sameOriginalGameLaneHotIdentity(old,next V4ColdSessionSnapshot,lane uint8)b
     return lane>=1&&lane<=4&&old.server==next.server&&
         old.laneID==lane&&next.laneID==lane&&
         old.principal==next.principal&&old.tunnelID==next.tunnelID&&
-        old.epoch==next.epoch&&old.features==next.features&&
+        old.epoch==next.epoch&&old.features==next.features&&old.qos==next.qos&&
         old.cipher==next.cipher&&old.clientLimit==next.clientLimit&&
         old.serverLimit==next.serverLimit&&
         old.incarnation!=next.incarnation&&
@@ -288,7 +292,7 @@ func (p *V4LinuxGameProduct) ReplaceClientGameLane(
     if p.cfg.GameFecEnabled{fec=p.cfg.GameFecProfile+1}
     next,e:=EstablishClientV4(ctx,a.BootstrapConn(),base,V4ClientOptions{
         DataPlaneReady:true,Epoch:previous.Epoch,fec2Product:true,GameFec:fec,
-        StartupPadding:p.cfg.StartupPaddingMode,
+        StartupPadding:old.StartupPaddingMode(),QoS:old.QoS(),
     })
     if e!=nil{return fmt.Errorf("%w: %w",ErrV4GameLaneUncommittedCold,e)}
     cold,e:=next.ColdSnapshot()
@@ -408,6 +412,14 @@ func (l *V4LinuxGameAuthenticatedLane) AuthenticatedRecordLimits()(uint16,uint16
     cl,sl:=cold.RecordLimits()
     if cl==0||sl==0{return 0,0,ErrAdmissionParams}
     return cl,sl,nil
+}
+// AuthenticatedClientQoS lets the cold router reject an incompatible hot
+// lane before touching the live group's detached filter or Rust driver.
+func (l *V4LinuxGameAuthenticatedLane) AuthenticatedClientQoS()(ClientQoS,error){
+    if l==nil||l.session==nil||l.bridge==nil{return ClientQoS{},ErrAdmissionParams}
+    cold,err:=l.session.ColdSnapshot()
+    if err!=nil{return ClientQoS{},err}
+    return cold.QoS(),nil
 }
 // ProtectedMode is valid only after original TLS credential validation,
 // epoch reservation and Rust M1 Prepare/Commit. It is NOT a plaintext

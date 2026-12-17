@@ -22,7 +22,7 @@ func v4CheckAuthenticatedGameLanes(
             (cold.features!=v4RequiredFeatures &&
                 cold.features!=(v4RequiredFeatures|v4FeatureFEC2))||
             p.Transport!=TransportGame||p.DesiredLanes!=uint8(n)||
-            cold.laneID==0||int(cold.laneID)>n{
+            !cold.qos.valid()||cold.laneID==0||int(cold.laneID)>n{
             return nil,ErrAdmissionUnsupported
         }
         slot:=cold.laneID-1
@@ -34,7 +34,7 @@ func v4CheckAuthenticatedGameLanes(
             if cold.principal!=base.principal||
                 cold.tunnelID!=base.tunnelID||cold.epoch!=base.epoch||
                 cold.features!=base.features||cold.cipher!=base.cipher||
-                cold.clientLimit!=base.clientLimit||
+                cold.qos!=base.qos||cold.clientLimit!=base.clientLimit||
                 cold.serverLimit!=base.serverLimit{
                 return nil,ErrAdmissionParams
             }

@@ -63,3 +63,20 @@ func TestPlan029PostApplyTCPDoesNotRequireAlwaysFalseLegacyDeviceApplied(t *test
  state.DeviceQuiesced=false;state.ServerSide=true
  if plan029PostApplyOriginalOwnerReady(state){t.Fatal("server side permitted")}
 }
+
+func TestWindowsNativeQoSColdOptions(t *testing.T){
+ for _,c:=range []struct{mode string;qos ClientQoS;want uint32}{
+  {"off",ClientQoS{},0},{"",ClientQoS{Priority:2},0},
+  {"tls",ClientQoS{Priority:1,Scheduler:1},5},
+  {"flows",ClientQoS{Priority:2,Scheduler:1},6},
+ }{
+  opts,err:=windowsNativeColdOptions(c.mode,c.qos)
+  if err!=nil||opts!=c.want{t.Fatalf("packed %q %+v: got %d %v want %d",c.mode,c.qos,opts,err,c.want)}
+ }
+ if _,err:=windowsNativeColdOptions("tls",ClientQoS{Scheduler:2});err==nil{
+  t.Fatal("unrecognized authenticated scheduler accepted")
+ }
+ if _,err:=windowsNativeColdOptions("invalid",ClientQoS{});err==nil{
+  t.Fatal("invalid padding accepted as a native QoS flag")
+ }
+}

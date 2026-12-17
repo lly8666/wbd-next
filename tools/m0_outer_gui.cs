@@ -32,6 +32,24 @@ public static class M0OuterGui {
             foreach (Label label in Labels(control)) yield return label;
     }
 
+    static IEnumerable<ComboBox> Combos(Control root) {
+        if (root is ComboBox) yield return (ComboBox)root;
+        foreach (Control control in root.Controls)
+            foreach (ComboBox box in Combos(control)) yield return box;
+    }
+
+    static ComboBox QoSCombo(Control form, params string[] values) {
+        var box = Combos(form).Single(c => c.Items.Count == values.Length &&
+            c.Items.OfType<Choice>().Select(x => x.Value).SequenceEqual(values));
+        Need(box.DropDownStyle == ComboBoxStyle.DropDownList, "QoS choices must be a drop-down");
+        return box;
+    }
+
+    static string Selection(ComboBox box) {
+        var choice = box.SelectedItem as Choice;
+        return choice == null ? null : choice.Value;
+    }
+
     static void WaitUI(Task task) {
         var clock = Stopwatch.StartNew();
         while (!task.IsCompleted && clock.ElapsedMilliseconds < 24000) {
@@ -53,7 +71,8 @@ public static class M0OuterGui {
     }
 
     static Dictionary<string, object> Check(ClientSession cli, string path, string address,
-            string family, string outer, string record, string inner) {
+            string family, string outer, string record, string inner,
+            string priority = "normal", string scheduler = "flow-fair") {
         // A real child process with the bundled current-source engine DLL.
         // Run without capturing the WinForms synchronization context.
         var actual = Task.Run(() => cli.ValidateAsync(path)).GetAwaiter().GetResult();
@@ -65,11 +84,15 @@ public static class M0OuterGui {
         EqualsValue(actual, "mtu", outer);
         EqualsValue(actual, "client-record-limit", record);
         EqualsValue(actual, "derived-inner-tun-mtu", inner);
+        EqualsValue(actual, "client-priority", priority);
+        EqualsValue(actual, "packet-scheduler", scheduler);
         Console.WriteLine("M0_OUTER_GUI_CASE family=" + family + " outer=" + outer +
-            " record=" + record + " auto_inner=" + inner);
+            " record=" + record + " auto_inner=" + inner +
+            " client_priority=" + priority + " packet_scheduler=" + scheduler);
         return new Dictionary<string, object> {
             {"address", address}, {"outer_family", family}, {"outer_mtu", int.Parse(outer)},
-            {"record_cap", int.Parse(record)}, {"auto_inner_ipv4_mtu", int.Parse(inner)}
+            {"record_cap", int.Parse(record)}, {"auto_inner_ipv4_mtu", int.Parse(inner)},
+            {"client_priority", priority}, {"packet_scheduler", scheduler}
         };
     }
 
@@ -80,6 +103,16 @@ public static class M0OuterGui {
             Application.SetCompatibleTextRenderingDefault(false);
             var store = new PortableStore(Path.GetFullPath(args[0]));
             var profile = store.Book.Profiles.Single();
+            EqualsValue(profile.Values, "client-priority", "normal");
+            EqualsValue(profile.Values, "packet-scheduler", "flow-fair");
+            // Open a legacy portable profile whose two new QoS keys are absent.
+            profile.Values.Remove("client-priority");
+            profile.Values.Remove("packet-scheduler");
+            store.Save();
+            store = new PortableStore(store.Root);
+            profile = store.Book.Profiles.Single();
+            Need(!profile.Values.ContainsKey("client-priority") && !profile.Values.ContainsKey("packet-scheduler"),
+                "legacy portable file did not remain readable without QoS keys");
             var serverField = store.Fields.Single(f => f.Key == "server-ip");
             var mtuField = store.Fields.Single(f => f.Key == "mtu");
             Need(serverField.Label.Contains("IPv4") && serverField.Label.Contains("IPv6") &&
@@ -98,6 +131,11 @@ public static class M0OuterGui {
                 Need(labels.Contains(serverField.Label) &&
                     labels.Any(s => s.Contains("外层支持 IPv4 和 IPv6；隧道只传输 IPv4 业务。")),
                     "real WinForms endpoint label or IPv4-only inner notice missing");
+                Need(labels.Contains("客户端优先级") && labels.Contains("流量调度"), "QoS labels missing");
+                var priority = QoSCombo(form, "low", "normal", "high");
+                var scheduler = QoSCombo(form, "flow-fair", "small-strict");
+                Need(Selection(priority) == "normal" && Selection(scheduler) == "flow-fair",
+                    "legacy profile did not select the visible default QoS values");
                 Label mtu = Labels(form).Single(l => l.Text.Contains("自动内层 MTU") &&
                     l.Text.Contains("OS 应用：未验证"));
                 form.SetEditor("server-ip", IPv6);
@@ -122,10 +160,37 @@ public static class M0OuterGui {
                 cases["ipv6_default"] = Check(cli, WriteConfig(reopened, saved), IPv6,
                     "IPv6", "1460", "1400", "1369");
 
+                var legacy = reopened.Effective(saved);
+                legacy.Remove("client-priority");
+                legacy.Remove("packet-scheduler");
+                reopened.WriteAtomic("data/outer-gui-legacy.json", reopened.Json.Serialize(legacy));
+                cases["ipv6_legacy_qos"] = Check(cli, reopened.InRoot("data/outer-gui-legacy.json"), IPv6,
+                    "IPv6", "1460", "1400", "1369");
+
                 form.SetEditor("mtu", "1280");
+                form.SetEditor("client-priority", "high");
+                form.SetEditor("packet-scheduler", "small-strict");
                 form.SaveEditor();
-                cases["ipv6_min"] = Check(cli, WriteConfig(store, profile), IPv6,
-                    "IPv6", "1280", "1220", "1189");
+                reopened = new PortableStore(store.Root);
+                saved = reopened.Book.Profiles.Single(p => p.Id == profile.Id);
+                EqualsValue(saved.Values, "client-priority", "high");
+                EqualsValue(saved.Values, "packet-scheduler", "small-strict");
+                form.SetEditor("client-priority", "normal");
+                form.SetEditor("packet-scheduler", "flow-fair");
+                form.LoadEditor();
+                Need(Selection(priority) == "high" && Selection(scheduler) == "small-strict", "saved QoS not loaded in editors");
+                cases["ipv6_min"] = Check(cli, WriteConfig(reopened, saved), IPv6,
+                    "IPv6", "1280", "1220", "1189", "high", "small-strict");
+
+                foreach (var invalid in new[] { "client-priority", "packet-scheduler" }) {
+                    var badQoS = reopened.Effective(saved);
+                    badQoS[invalid] = "not-a-choice";
+                    reopened.WriteAtomic("data/outer-gui-bad-qos.json", reopened.Json.Serialize(badQoS));
+                    bool badRejected = false;
+                    try { Task.Run(() => cli.ValidateAsync(reopened.InRoot("data/outer-gui-bad-qos.json"))).GetAwaiter().GetResult(); }
+                    catch (InvalidDataException err) { badRejected = err.Message.Contains(invalid + " must be"); }
+                    Need(badRejected, "invalid QoS configuration was accepted: " + invalid);
+                }
 
                 form.SetEditor("mtu", "1279");
                 bool rejected = false;
@@ -137,11 +202,14 @@ public static class M0OuterGui {
 
                 form.SetEditor("mtu", "1460");
                 form.SetEditor("server-ip", IPv4);
+                form.SetEditor("client-priority", "low");
+                form.SetEditor("packet-scheduler", "flow-fair");
                 form.SaveEditor();
                 cases["ipv4_default"] = Check(cli, WriteConfig(store, profile), IPv4,
-                    "IPv4", "1460", "1420", "1389");
+                    "IPv4", "1460", "1420", "1389", "low", "flow-fair");
 
                 form.SetEditor("server-ip", Host);
+                form.SetEditor("client-priority", "normal");
                 form.SaveEditor();
                 cases["host_pending"] = Check(cli, WriteConfig(store, profile), Host,
                     "A-preferred/AAAA-pending", "1460", "1420", "1389");
@@ -149,7 +217,8 @@ public static class M0OuterGui {
                     mtu.Text.Contains("OS 应用：未验证"), "config validation changed live/OS state");
             }
             store.WriteAtomic("gui-cases.json", store.Json.Serialize(new Dictionary<string, object> {
-                {"cases", cases}, {"ipv6_below_1280_rejected", true}, {"ipv6_profile_reopened", true}
+                {"cases", cases}, {"ipv6_below_1280_rejected", true}, {"ipv6_profile_reopened", true},
+                {"qos_gui_reload", true}, {"qos_legacy_defaults", true}, {"qos_invalid_config_rejected", true}
             }));
             return 0;
         } catch (Exception err) {

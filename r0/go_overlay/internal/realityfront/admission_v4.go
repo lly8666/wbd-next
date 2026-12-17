@@ -29,20 +29,30 @@ import (
 
 const (
     V4RecordVersion uint16 = 4
-    v4ExtensionLen = 24
+    v4ExtensionLen = 26 // fixed prefix, followed by the length-delimited settings
+    v4ClientQoSTLV = byte(1)
+    v4SettingsLen = 4 // one mandatory ClientQoS TLV; no V2 or missing-settings fallback
     v4FeatureReceipt = uint16(1)
     v4FeatureSharedGame = uint16(2)
     v4FeatureFEC2 = uint16(4) // reserved: no production FEC2 yet
     v4RequiredFeatures = v4FeatureReceipt | v4FeatureSharedGame
     v4FeedbackPages = byte(8)
-    // V2 is only TLS application data; no private pre-ClientHello bytes.
+    // V3 is only TLS application data; no private pre-ClientHello bytes.
     // Single mandatory TLS-protected Admission extension wire grammar.
-    v4ControlVersion uint16 = 2
+    v4ControlVersion uint16 = 3
     v4AdmissionPadMin = 32
     v4AdmissionPadMax = 500
 )
 
+// ClientQoS is a logical-session preference, not an outer wire field.
+type ClientQoS struct {
+    Priority uint8 // 0 normal, 1 low, 2 high
+    Scheduler uint8 // 0 flow-fair, 1 small-strict (<=256 inner IPv4 bytes)
+}
+func (q ClientQoS) valid() bool { return q.Priority<=2 && q.Scheduler<=1 }
+
 type V4Extension struct {
+    QoS ClientQoS
     Features uint16
     Epoch [16]byte
     // Exact fixed Game FEC profile+1 (1..7), 0=off. Authenticated
@@ -51,15 +61,15 @@ type V4Extension struct {
     // Normal fixed profile+1; zero for off/auto/Game/legacy V4.
     // Reuses previously reserved byte 22 of the existing protected record.
     NormalFec uint8
-    StartupPadding uint8 // mandatory protected V2 client-selected off/tls/flows
+    StartupPadding uint8 // protected V3 client-selected off/tls/flows
 }
 // Exactly 3(default) or 7(private test), rejecting all unknown/partial sets.
 func v4KnownFeatureSet(f uint16)bool{return f==v4RequiredFeatures||f==(v4RequiredFeatures|v4FeatureFEC2)}
 
-func v4Encode(e V4Extension) ([24]byte, error) {
-    var buf [24]byte
+func v4Encode(e V4Extension) ([]byte, error) {
+    buf:=make([]byte,v4ExtensionLen+v4SettingsLen)
     if !v4KnownFeatureSet(e.Features)||e.GameFec>7||e.NormalFec>7||
-        e.StartupPadding>2||
+        e.StartupPadding>2||!e.QoS.valid()||
         (e.GameFec!=0&&e.NormalFec!=0)||
         ((e.GameFec!=0||e.NormalFec!=0)&&e.Features!=v4RequiredFeatures|v4FeatureFEC2){
         return buf,ErrAdmissionUnsupported
@@ -71,12 +81,16 @@ func v4Encode(e V4Extension) ([24]byte, error) {
     buf[21] = e.GameFec
     buf[22] = e.NormalFec
     buf[23]=e.StartupPadding
+    binary.BigEndian.PutUint16(buf[24:26],v4SettingsLen)
+    buf[26],buf[27],buf[28],buf[29]=v4ClientQoSTLV,2,e.QoS.Priority,e.QoS.Scheduler
     return buf, nil
 }
 
 func v4Decode(raw []byte) (V4Extension,error) {
     var e V4Extension
-    if len(raw)!=v4ExtensionLen { return e,ErrAdmissionParams }
+    if len(raw)!=v4ExtensionLen+v4SettingsLen||binary.BigEndian.Uint16(raw[24:26])!=v4SettingsLen{
+        return e,ErrAdmissionParams
+    }
     if binary.BigEndian.Uint16(raw[:2])!=v4ControlVersion ||
        raw[20]!=v4FeedbackPages || raw[22]>7 || raw[21]>7 ||
        raw[23]>2 {return e,ErrAdmissionParams}
@@ -90,19 +104,25 @@ func v4Decode(raw []byte) (V4Extension,error) {
     e.NormalFec=raw[22]
     e.StartupPadding=raw[23]
     copy(e.Epoch[:],raw[4:20])
+    tlv:=raw[v4ExtensionLen:]
+    if tlv[0]!=v4ClientQoSTLV{return V4Extension{},ErrAdmissionUnsupported}
+    if tlv[1]!=2{return V4Extension{},ErrAdmissionParams}
+    e.QoS=ClientQoS{Priority:tlv[2],Scheduler:tlv[3]}
+    if !e.QoS.valid(){return V4Extension{},ErrAdmissionParams}
     return e,nil
 }
 
 // Callers must positively attest receipt/Game data-plane readiness before
 // opt-in. The bridge MUST NOT set Ready until matching Rust capabilities exist.
 type V4ClientOptions struct {
+    QoS ClientQoS
     DataPlaneReady bool
     Epoch [16]byte // zero only for the first lane of a new logical tunnel
     fec2ProbeOnly bool // unexported and default false: no product authority
     fec2Product bool // original-Go TLS + true native Linux feature7 owner only
     GameFec uint8 // 0=off; 1..7 = fixed profile 0..6; TLS-protected
     NormalFec uint8 // 0=off/auto, 1..7=authenticated Normal fixed profile0..6
-    StartupPadding uint8 // mandatory V2 client off/tls/flows
+    StartupPadding uint8 // V3 client off/tls/flows
 }
 // The backend is deliberately package-private: a caller cannot provide an
 // arbitrary 248-byte cold grammar and ask the engine to call it authenticated.
@@ -292,6 +312,7 @@ func v4ServerSelectedManualLease4(single string,byAccount map[string]string,user
     return v4ServerCheckedManualLease4(requested,false)
 }
 type V4ClientSession struct {
+    verifiedQoS ClientQoS
     *ClientAdmissionSession
     Epoch [16]byte
     // Freeze only the protected reply's validated IPv4 lease, never user
@@ -308,6 +329,7 @@ type V4ClientSession struct {
     negotiatedFeatures uint16
 }
 type V4ServerSession struct {
+    verifiedQoS ClientQoS
     *ServerAdmissionSession
     Epoch [16]byte
     verifiedLease4 string
@@ -591,6 +613,15 @@ func v4RequestWire(req AdmissionRequest,ext V4Extension)([]byte,error) {
     binary.BigEndian.PutUint16(raw[4:6],V4RecordVersion)
     return v4AppendEncryptedAdmissionPad(append(raw,block[:]...),rand.Reader)
 }
+func v4ReadExtension(r io.Reader,prefix []byte)(V4Extension,error){
+    if len(prefix)!=v4ExtensionLen{return V4Extension{},ErrAdmissionParams}
+    if binary.BigEndian.Uint16(prefix[:2])!=v4ControlVersion{return V4Extension{},ErrAdmissionVersion}
+    if binary.BigEndian.Uint16(prefix[24:26])!=v4SettingsLen{return V4Extension{},ErrAdmissionParams}
+    var raw [v4ExtensionLen+v4SettingsLen]byte
+    copy(raw[:],prefix)
+    if _,err:=io.ReadFull(r,raw[v4ExtensionLen:]);err!=nil{return V4Extension{},err}
+    return v4Decode(raw[:])
+}
 func v4ReadRequest(r io.Reader)(AdmissionRequest,V4Extension,error) {
     var zero V4Extension
     var hdr [admissionRequestLen]byte
@@ -610,7 +641,7 @@ func v4ReadRequest(r io.Reader)(AdmissionRequest,V4Extension,error) {
     }
     suffix:=make([]byte,tunnelLen+userLen+passLen+lease+policyV3Len+v4ExtensionLen)
     if _,err:=io.ReadFull(r,suffix);err!=nil{return AdmissionRequest{},zero,err}
-    ext,err:=v4Decode(suffix[len(suffix)-v4ExtensionLen:])
+    ext,err:=v4ReadExtension(r,suffix[len(suffix)-v4ExtensionLen:])
     if err!=nil{return AdmissionRequest{},zero,err}
     if err=v4ConsumeEncryptedAdmissionPad(r);err!=nil{return AdmissionRequest{},zero,err}
     base:=append(append([]byte{},hdr[:]...),suffix[:len(suffix)-v4ExtensionLen]...)
@@ -659,7 +690,7 @@ func v4ReadReply(r io.Reader,req AdmissionRequest)(AdmissionResult,V4Extension,e
     if req.AutoLease {extra+=4}
     tail:=make([]byte,tunnelLen+extra)
     if _,err:=io.ReadFull(r,tail);err!=nil{return AdmissionResult{},zero,err}
-    ext,err:=v4Decode(tail[len(tail)-v4ExtensionLen:])
+    ext,err:=v4ReadExtension(r,tail[len(tail)-v4ExtensionLen:])
     if err!=nil{return AdmissionResult{},zero,err}
     if err=v4ConsumeEncryptedAdmissionPad(r);err!=nil{return AdmissionResult{},zero,err}
     original:=append(append([]byte{},header[:]...),tail[:len(tail)-v4ExtensionLen]...)
@@ -678,7 +709,7 @@ func v4DeriveRecordKeys(exporter keyingMaterialExporter,result AdmissionResult,e
     if err!=nil{return empty,err}
     policy,err:=result.Policy.Encode()
     if err!=nil{return empty,err}
-    contextBytes:=make([]byte,0,2+16+2+16+2+2+10+24)
+    contextBytes:=make([]byte,0,2+16+2+16+2+2+10+len(block))
     var short [2]byte
     binary.BigEndian.PutUint16(short[:],V4RecordVersion)
     contextBytes=append(contextBytes,short[:]...)
@@ -723,7 +754,7 @@ func v4DeriveRecordKeys(exporter keyingMaterialExporter,result AdmissionResult,e
 // additional RTT. This opt-in API is fail-closed until caller proves readiness.
 func EstablishClientV4(ctx context.Context,conn net.Conn,cfg ClientAdmissionConfig,opt V4ClientOptions)(*V4ClientSession,error) {
     if !opt.DataPlaneReady||opt.GameFec>7||opt.NormalFec>7||
-       opt.StartupPadding>2||
+       opt.StartupPadding>2||!opt.QoS.valid()||
        (opt.GameFec!=0&&opt.NormalFec!=0)||
        (opt.GameFec!=0&&(!opt.fec2Product||cfg.Policy.Transport!=TransportGame))||
        (opt.NormalFec!=0&&(!opt.fec2Product||cfg.Policy.Transport!=TransportNormal||
@@ -744,7 +775,7 @@ func EstablishClientV4(ctx context.Context,conn net.Conn,cfg ClientAdmissionConf
     if opt.fec2ProbeOnly||opt.fec2Product {offeredFeatures |= v4FeatureFEC2}
     wire,err:=v4RequestWire(req,V4Extension{
         Features:offeredFeatures,Epoch:opt.Epoch,GameFec:opt.GameFec,
-        NormalFec:opt.NormalFec,StartupPadding:opt.StartupPadding,
+        NormalFec:opt.NormalFec,StartupPadding:opt.StartupPadding,QoS:opt.QoS,
     })
     if err!=nil{return nil,err}
     // The route classifier secret must be provisioned BEFORE opening
@@ -771,7 +802,7 @@ func EstablishClientV4(ctx context.Context,conn net.Conn,cfg ClientAdmissionConf
     // No protected reply feature downgrade/upgrade is admissible.
     if extension.Features!=offeredFeatures || extension.GameFec!=opt.GameFec ||
        extension.NormalFec!=opt.NormalFec ||
-       extension.StartupPadding!=opt.StartupPadding ||
+       extension.StartupPadding!=opt.StartupPadding || extension.QoS!=opt.QoS ||
        extension.Epoch==[16]byte{} ||
        (opt.Epoch!=[16]byte{} && opt.Epoch!=extension.Epoch) {
         return nil,ErrAdmissionParams
@@ -781,10 +812,11 @@ func EstablishClientV4(ctx context.Context,conn net.Conn,cfg ClientAdmissionConf
     if err!=nil{return nil,err}
     result.Keys=keys
     result.TLSCipherSuite=state.CipherSuite
-    frozen,err:=v4ColdSnapshot(result,extension.Epoch,cfg.Username,false,extension.Features,extension.StartupPadding)
+    frozen,err:=v4ColdSnapshot(result,extension.Epoch,cfg.Username,false,extension.Features,extension.StartupPadding,extension.QoS)
     if err!=nil{return nil,err}
     success=true
     return &V4ClientSession{
+        verifiedQoS:extension.QoS,
         ClientAdmissionSession:&ClientAdmissionSession{TLS:&ClientSession{Keys:keys},Negotiated:result},
         Epoch:extension.Epoch,verifiedLease4:result.Lease4,
         coldAuthenticated:true, authenticatedPrincipal:cfg.Username,
@@ -1063,18 +1095,18 @@ func EstablishServerV4(ctx context.Context,assoc *faketcp.ServerAssociation,cfg 
         ClientLimit:req.ClientLimit,ServerLimit:cfg.ServerLimit,
     }
     // Credentials and policy have already been verified. This owner
-    // inherits only the client's mandatory V2 startup-pad selector;
+    // inherits the client's protected startup-pad and QoS selectors;
     // the server process default cannot override it.
     ext:=V4Extension{Features:serverFeatures,Epoch:epoch,
         GameFec:selectedGameFec,NormalFec:selectedNormalFec,
-        StartupPadding:offered.StartupPadding}
+        StartupPadding:offered.StartupPadding,QoS:offered.QoS}
     state:=tlsConn.ConnectionState()
     keys,err:=v4DeriveRecordKeys(&state,result,ext)
     if err!=nil{return nil,err}
     result.Keys=keys
     result.TLSCipherSuite=state.CipherSuite
     // Prepare the immutable copy; publish only after protected reply+detach.
-    frozen,err:=v4ColdSnapshot(result,epoch,req.Username,true,ext.Features,ext.StartupPadding)
+    frozen,err:=v4ColdSnapshot(result,epoch,req.Username,true,ext.Features,ext.StartupPadding,ext.QoS)
     if err!=nil{return nil,err}
     boundary,err:=assoc.PrepareTransition(int(cfg.ServerLimit))
     if err!=nil{return nil,err}
@@ -1131,7 +1163,7 @@ func EstablishServerV4(ctx context.Context,assoc *faketcp.ServerAssociation,cfg 
         },Epoch:epoch,verifiedLease4:lease,serverOwnedManualLease4:manualLease,
         coldAuthenticated:true, authenticatedPrincipal:req.Username,
         verifiedNormalFec:selectedNormalFec,verifiedGameFec:selectedGameFec,
-        verifiedStartupPadding:ext.StartupPadding,verifiedCold:frozen,
+        verifiedStartupPadding:ext.StartupPadding,verifiedQoS:ext.QoS,verifiedCold:frozen,
         verifiedPolicy:result.Policy,negotiatedFeatures:ext.Features,
         verifiedRequestedFreshEpoch:offered.Epoch==[16]byte{},verifiedGameAttempt:gameAttempt,
     },nil
@@ -1147,6 +1179,7 @@ func EstablishServerV4(ctx context.Context,assoc *faketcp.ServerAssociation,cfg 
 // Rust's TunnelKey/LaneKey generation and exact RX/TX transition boundaries
 // are local owner decisions, NOT derivable from Go's wire TunnelID/LaneID.
 type V4ColdSessionSnapshot struct {
+    qos ClientQoS
     server bool
     features uint16 // exporter-bound private feature, NOT Rust owner authority
     principal string
@@ -1170,7 +1203,7 @@ func (s *V4ClientSession) ColdSnapshot() (V4ColdSessionSnapshot,error) {
        s.ClientAdmissionSession.TLS==nil {
         return V4ColdSessionSnapshot{},ErrAdmissionUnsupported
     }
-    current,err:=v4ColdSnapshot(s.Negotiated,s.Epoch,s.authenticatedPrincipal,false,s.negotiatedFeatures,s.verifiedStartupPadding)
+    current,err:=v4ColdSnapshot(s.Negotiated,s.Epoch,s.authenticatedPrincipal,false,s.negotiatedFeatures,s.verifiedStartupPadding,s.verifiedQoS)
     if err!=nil{return V4ColdSessionSnapshot{},err}
     // An apparently valid post-TLS edit to cipher, limits or key material
     // must not yield a fresh "authenticated" authority.
@@ -1185,7 +1218,7 @@ func (s *V4ServerSession) ColdSnapshot() (V4ColdSessionSnapshot,error) {
        s.ServerAdmissionSession.TLS==nil {
         return V4ColdSessionSnapshot{},ErrAdmissionUnsupported
     }
-    current,err:=v4ColdSnapshot(s.Negotiated,s.Epoch,s.authenticatedPrincipal,true,s.negotiatedFeatures,s.verifiedStartupPadding)
+    current,err:=v4ColdSnapshot(s.Negotiated,s.Epoch,s.authenticatedPrincipal,true,s.negotiatedFeatures,s.verifiedStartupPadding,s.verifiedQoS)
     if err!=nil{return V4ColdSessionSnapshot{},err}
     if current!=s.verifiedCold || s.ServerAdmissionSession.TLS.Keys!=s.verifiedCold.keys ||
        s.Negotiated.Policy!=s.verifiedPolicy {
@@ -1193,9 +1226,9 @@ func (s *V4ServerSession) ColdSnapshot() (V4ColdSessionSnapshot,error) {
     }
     return s.verifiedCold,nil
 }
-func v4ColdSnapshot(result AdmissionResult,epoch [16]byte,principal string,server bool,features uint16,startupPadding uint8)(V4ColdSessionSnapshot,error){
+func v4ColdSnapshot(result AdmissionResult,epoch [16]byte,principal string,server bool,features uint16,startupPadding uint8,qos ClientQoS)(V4ColdSessionSnapshot,error){
     var out V4ColdSessionSnapshot
-    if startupPadding>2 || !v4KnownFeatureSet(features) || principal=="" || epoch==[16]byte{} || result.RecordVersion!=V4RecordVersion ||
+    if startupPadding>2 || !qos.valid() || !v4KnownFeatureSet(features) || principal=="" || epoch==[16]byte{} || result.RecordVersion!=V4RecordVersion ||
        len(result.TunnelID)!=16 || !validAdmissionLaneID(result.LaneID) ||
        result.ClientLimit==0 || result.ServerLimit==0 ||
        result.Policy.Schema!=PolicySchemaV3 || result.Policy.SupportedNow()!=nil {
@@ -1212,6 +1245,7 @@ func v4ColdSnapshot(result AdmissionResult,epoch [16]byte,principal string,serve
     out.server=server
     out.features=features
     out.startupPadding=startupPadding
+    out.qos=qos
     out.principal=principal
     out.epoch=epoch
     out.incarnation=result.IncarnationNonce
@@ -1226,6 +1260,7 @@ func v4ColdSnapshot(result AdmissionResult,epoch [16]byte,principal string,serve
 // Getters return copies. No serialization, public constructor or engine
 // command is exposed before the authenticated Go→Rust C ABI review.
 func (s V4ColdSessionSnapshot) Principal()string{return s.principal}
+func (s V4ColdSessionSnapshot) QoS()ClientQoS{return s.qos}
 func (s V4ColdSessionSnapshot) StartupPaddingMode()uint8{return s.startupPadding}
 // Only an authenticated, immutable original Go TLS owner snapshot may
 // authorize native Rust startup pad. Caller-mutable Negotiated cannot.

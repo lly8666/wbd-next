@@ -124,6 +124,22 @@ def verify(out, mode, family):
     if "WBD_M0_ARCH_L4 active=1" in server:
         rings = re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=\d+ kicks=\d+ pending=(\d+)", server)
         assert rings and all(int(p) and p == c and pending == "0" for p, c, pending in rings), rings
+    priority, scheduler = os.environ.get("WBD_CLIENT_PRIORITY"), os.environ.get("WBD_PACKET_SCHEDULER")
+    if priority or scheduler:
+        rank = {"normal": 0, "low": 1, "high": 2}[priority or "normal"]
+        small = (scheduler or "flow-fair") == "small-strict"
+        role = "game" if mode.startswith("game") else "normal"
+        win_qos = f"WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier={role} scheduler={scheduler or 'flow-fair'} stage=ready_before_seal"
+        # Two independent product receipts, in addition to the actual
+        # GUI's own Save / original Go --check-config / active checks.
+        linux_role = role + mode[4] if role == "game" else role
+        linux_qos = f"WBD_CLIENT_QOS_APPLIED server=true priority={rank} small={str(small).lower()} carrier={linux_role} backend=l4"
+        assert win_qos in client and linux_qos in server, (win_qos, linux_qos)
+        if os.environ.get("WBD_M0_OUTER_GUI_LIVE") == "1":
+            assert report["outer_gui_live"]["result"] == "PASS" and report["outer_gui_live"]["owned_stop"]
+        (out/"outer-qos.json").write_text(json.dumps({"source": source,"harness": os.environ["GITHUB_SHA"],
+              "mode": mode,"family": family,"client_ready": win_qos, "server_admitted": linux_qos,
+              "gui": report.get("outer_gui_live"),"stop": report["stop"]},indent=2)+"\n")
     pad = os.environ.get("WBD_OUTER_PADDING_MODE") or None
     if pad is not None:
         row = {"harness_sha": os.environ["GITHUB_SHA"], "source_sha": source,

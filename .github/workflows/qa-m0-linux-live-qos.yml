@@ -1,0 +1,108 @@
+# Explicit invocation only; ordinary pushes never start this pressure fixture.
+name: M0 Linux client QoS native contention
+on:
+  workflow_call:
+    inputs:
+      expected_source: {type: string, required: true}
+      binary_run: {type: string, required: false, default: ''}
+permissions: {contents: read, actions: read}
+jobs:
+  freeze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify exact authorized experiment source
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.expected_source }}
+          FROM_RUN: ${{ inputs.binary_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
+          test "$GITHUB_SHA" = "$EXPECTED"
+          if [[ -n "$FROM_RUN" ]]; then
+            [[ "$FROM_RUN" =~ ^[1-9][0-9]*$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FROM_RUN" |
+              jq -e --arg sha "$GITHUB_SHA" '.head_sha==$sha and .head_branch=="experiment/m0-dual-rust-tcp" and .event=="workflow_dispatch"'
+          fi
+          echo "M0_LINUX_QOS role_id=M0 task_id=M0-DUAL-RUST-TCP source_sha=$GITHUB_SHA harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
+
+  build:
+    needs: freeze
+    if: inputs.binary_run == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: "1.23.12", check-latest: false, cache: false}
+      - name: Build the exact original Linux product
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          bash tools/m0_plan029_linux_dual_native_build.sh >qos-build.log 2>&1 || { tail -180 qos-build.log; exit 2; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          tar -C linux-plan029-public-bundle -cf bundle.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: outer-bundle-x86_64, path: bundle.tar, if-no-files-found: error}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: linux-qos-build, path: qos-build.log, if-no-files-found: ignore}
+
+  contention:
+    needs: [freeze, build]
+    if: >-
+      !cancelled() && needs.freeze.result == 'success' &&
+      (needs.build.result == 'success' || inputs.binary_run != '')
+    strategy:
+      fail-fast: false
+      matrix:
+        carrier: [l4, raw]
+    runs-on: ubuntu-24.04
+    name: Original Linux x86_64 QoS / ${{ matrix.carrier }}
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-x86_64
+          path: current
+          run-id: ${{ inputs.binary_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Two original authenticated leases, exact payloads and kernel pressure
+        shell: bash
+        env:
+          CARRIER: ${{ matrix.carrier }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir linux-plan029-public-bundle
+          tar -xf current/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_PRODUCT_SOURCE="$GITHUB_SHA" \
+            DUAL_TCP_OUT=qos-result WBD_LIVE_QOS_OUT=qos-result python3 -u tools/m0_linux_live_qos.py "$CARRIER"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linux-live-qos-${{ matrix.carrier }}
+          path: |
+            linux-plan029-public-bundle/manifest.json
+            qos-result/**/*.json
+            qos-result/**/*.log
+          if-no-files-found: warn
+          retention-days: 14

@@ -35,6 +35,7 @@ type v4WindowsNativeOwnerBridge struct {
     // Only the verified credential TLS callback can populate these.
     tcpRecvNext,tcpSendNext uint32
     sackPermitted bool // true original-Go FakeTCP peer handshake
+    verifiedQoS ClientQoS // original protected V4 response, before native attach
     committed,stopped bool
 }
 func newV4WindowsPrivateOwnerBridge(absoluteLibrary string)(*v4WindowsNativeOwnerBridge,error){
@@ -143,6 +144,12 @@ func (b *v4WindowsNativeOwnerBridge) connectVerifiedClient(
     ctx context.Context, assoc *faketcp.ClientAssociation, cfg ClientAdmissionConfig,
     startupPadding ...uint8,
 )(*V4ClientSession,error){
+    return b.connectVerifiedClientWithQoS(ctx,assoc,cfg,ClientQoS{},startupPadding...)
+}
+func (b *v4WindowsNativeOwnerBridge) connectVerifiedClientWithQoS(
+    ctx context.Context, assoc *faketcp.ClientAssociation, cfg ClientAdmissionConfig,
+    qos ClientQoS,startupPadding ...uint8,
+)(*V4ClientSession,error){
     if b==nil||b.dll==nil||b.handle!=0||b.committed||b.stopped||
         ctx==nil||assoc==nil||assoc.BootstrapConn()==nil||len(startupPadding)>1{
         return nil,errV4WindowsOwner
@@ -155,7 +162,7 @@ func (b *v4WindowsNativeOwnerBridge) connectVerifiedClient(
         return nil,ErrAdmissionUnsupported
     }
     session,err:=EstablishClientV4(ctx,assoc.BootstrapConn(),cfg,
-        V4ClientOptions{DataPlaneReady:true,StartupPadding:mode})
+        V4ClientOptions{DataPlaneReady:true,StartupPadding:mode,QoS:qos})
     if err!=nil{return nil,err}
     // No access to Rust owner on a rejected/modified post-TLS snapshot.
     if _,err=session.ColdSnapshot();err!=nil{return nil,err}
@@ -209,6 +216,7 @@ func (b *v4WindowsNativeOwnerBridge) prepareAuthenticatedClient(
     b.tcpRecvNext=handoff.ReceiveNext
     b.tcpSendNext=handoff.SendNext
     b.sackPermitted=handoff.Peer.SACKPermitted
+    b.verifiedQoS=cold.QoS()
     b.epoch=cold.Epoch()
     b.serverSide=false
     b.committed=true

@@ -62,6 +62,12 @@ func V4WindowsEstablishOriginalGameClientGroup(
  ctx context.Context,dll string,associations []*faketcp.ClientAssociation,
  base ClientAdmissionConfig,gameFec ...uint8,
 )(*V4WindowsAuthenticatedGameGroup,error){
+ return V4WindowsEstablishOriginalGameClientGroupWithQoS(ctx,dll,associations,base,ClientQoS{},gameFec...)
+}
+func V4WindowsEstablishOriginalGameClientGroupWithQoS(
+ ctx context.Context,dll string,associations []*faketcp.ClientAssociation,
+ base ClientAdmissionConfig,qos ClientQoS,gameFec ...uint8,
+)(*V4WindowsAuthenticatedGameGroup,error){
  n:=len(associations)
  if len(gameFec)>2{return nil,ErrAdmissionParams}
  var negotiatedFec uint8
@@ -87,14 +93,14 @@ func V4WindowsEstablishOriginalGameClientGroup(
   if e!=nil{return fail(e)}
   cfg:=base
   cfg.LaneID=uint8(i+1)
-  session,e:=establishWindowsGameLaneTLS(ctx,assoc,cfg,g.epoch,g.gameFec,g.paddingMode)
+  session,e:=establishWindowsGameLaneTLS(ctx,assoc,cfg,g.epoch,g.gameFec,g.paddingMode,qos)
   if e!=nil{return fail(e)}
   if i==0{g.epoch=session.Epoch}
   if session.Epoch!=g.epoch||g.epoch==[16]byte{}{return fail(ErrAdmissionUnsupported)}
   lease,leaseErr:=session.AuthenticatedLeaseIPv4()
   snap,snapErr:=session.ColdSnapshot()
   if leaseErr!=nil||snapErr!=nil||snap.Cipher()!=base.Policy.Cipher||
-     snap.StartupPaddingMode()!=g.paddingMode{
+     snap.StartupPaddingMode()!=g.paddingMode||snap.QoS()!=qos{
    return fail(fmt.Errorf("Game protected per-lane network selection mismatch: %w",ErrAdmissionUnsupported))
   }
   if i==0{g.authenticatedLease=lease;g.authenticatedCipher=snap.Cipher()
@@ -435,7 +441,7 @@ func(g *V4WindowsAuthenticatedGameGroup) OriginalGameTCPBoundaries()([][2]uint32
 }
 
 func establishWindowsGameLaneTLS(ctx context.Context,assoc *faketcp.ClientAssociation,
- cfg ClientAdmissionConfig,epoch [16]byte,gameFec,paddingMode uint8,
+ cfg ClientAdmissionConfig,epoch [16]byte,gameFec,paddingMode uint8,qos ClientQoS,
 )(*V4ClientSession,error){
   // The SYN loop has finished, but each lane still has real TLS DATA
   // in the original FakeTCP Sender. Drive its RTO until TLS returns,
@@ -467,7 +473,7 @@ func establishWindowsGameLaneTLS(ctx context.Context,assoc *faketcp.ClientAssoci
   }()
   session,e:=EstablishClientV4(ctx,assoc.BootstrapConn(),cfg,
    V4ClientOptions{DataPlaneReady:true,Epoch:epoch,
-    fec2Product:true,GameFec:gameFec,StartupPadding:paddingMode})
+    fec2Product:true,GameFec:gameFec,StartupPadding:paddingMode,QoS:qos})
   stopPump()
   pump:=<-pumpDone
   fmt.Printf("WBD_WINDOWS_GAME_COLD_TLS_LANE lane=%d rto_copied=%d joined=1 result=%t\n",cfg.LaneID,pump.copied,e==nil&&pump.err==nil)
@@ -555,18 +561,20 @@ func(g *V4WindowsAuthenticatedGameGroup) PrepareOriginalGameLaneCandidate(
  sessions:=append([]*V4ClientSession(nil),g.sessions...)
  epoch,fec,padding,lease,cipher:=g.epoch,g.gameFec,g.paddingMode,g.authenticatedLease,g.authenticatedCipher
  library:=old.bridge.dll.Name
+ qos:=old.bridge.verifiedQoS
  device:=old.device
  joined:=g.joined
  g.mu.Unlock()
  prior,e:=previous.ColdSnapshot()
  if e!=nil{return nil,e}
+ if prior.QoS()!=qos{return nil,ErrAdmissionParams}
  base.LaneID=lane
- session,e:=establishWindowsGameLaneTLS(ctx,assoc,base,epoch,fec,padding)
+ session,e:=establishWindowsGameLaneTLS(ctx,assoc,base,epoch,fec,padding,qos)
  if e!=nil{return nil,fmt.Errorf("%w: %w",ErrV4GameLaneUncommittedCold,e)}
  fresh,e:=session.ColdSnapshot()
  actualLease,le:=session.AuthenticatedLeaseIPv4()
  if e!=nil||le!=nil||session.Epoch!=epoch||fresh.Cipher()!=cipher||
-    fresh.StartupPaddingMode()!=padding||actualLease!=lease||
+    fresh.StartupPaddingMode()!=padding||fresh.QoS()!=qos||actualLease!=lease||
     prior.laneID!=lane||fresh.laneID!=lane||
     prior.server!=fresh.server||prior.principal!=fresh.principal||
     prior.tunnelID!=fresh.tunnelID||prior.epoch!=fresh.epoch||

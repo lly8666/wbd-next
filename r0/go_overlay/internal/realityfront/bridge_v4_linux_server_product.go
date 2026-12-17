@@ -310,6 +310,10 @@ func (p *V4LinuxServerProduct) startAuthenticatedNormalLocked(
         err=bridge.armOriginalPublicM2Feedback(uint32(p.cfg.PeerPersona))
     }
     if err==nil{
+        stage="client_qos"
+        err=bridge.configureClientQoS(verified.QoS())
+    }
+    if err==nil{
         stage="rust_loop_start"
         err=bridge.startRustOwnerLoop(p.cfg.NetworkIfIndex)
     }
@@ -318,6 +322,10 @@ func (p *V4LinuxServerProduct) startAuthenticatedNormalLocked(
         return nil,errors.Join(normalM4Fail(stage,err),shutdown)
     }
     if p.fec!=nil{p.fec.start(bridge)}
+    qos:=verified.QoS()
+    peer:=assoc.Flow().ClientEndpoint()
+    fmt.Printf("V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease=%s client_ip=%s client_port=%d priority=%d scheduler=%d carrier=normal\n",
+        effective,peer.Addr(),peer.Port,qos.Priority,qos.Scheduler)
     if p.cfg.PerClientNormalFEC{
         // This is an actual protected/started Rust owner, not CLI intent.
         fmt.Printf("V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=%s profile=%d cipher=%d authenticated_TLS=1 original_Rust_M4=1\n",

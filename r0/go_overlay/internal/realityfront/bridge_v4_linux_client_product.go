@@ -18,6 +18,7 @@ import (
     "github.com/lly8666/wobuzhidao/internal/faketcp"
 )
 type V4LinuxClientProductConfig struct {
+    QoS ClientQoS
     NetworkInterface string
     NetworkIfIndex uint32
     Tun *os.File
@@ -33,7 +34,7 @@ type V4LinuxClientProductConfig struct {
     FECMode FecV2Mode
     FECProfile FecV2Profile
     DisableOuterRepair bool
-    StartupPaddingMode uint8 // client protected V2: Normal kind1 or FEC kind2 source off/tls/flows
+    StartupPaddingMode uint8 // client protected: Normal kind1 or FEC kind2 source off/tls/flows
     OuterIPMTU int // cold original Go complete IPv4 budget
     // Zero interval/dead keeps original product defaults 15s/90s.
     // Dormant 0 means no automatic sleep; nonzero policy must have real
@@ -52,7 +53,7 @@ type V4LinuxClientProduct struct {
     stopped bool
 }
 func NewV4LinuxClientProduct(cfg V4LinuxClientProductConfig)(*V4LinuxClientProduct,error){
-    if cfg.Tun==nil||cfg.CleanupOwnedNetwork==nil||cfg.NetworkIfIndex==0||
+    if !cfg.QoS.valid()||cfg.Tun==nil||cfg.CleanupOwnedNetwork==nil||cfg.NetworkIfIndex==0||
        cfg.NetworkInterface==""||len(cfg.TunName)==0||len(cfg.TunName)>15{
         return nil,ErrAdmissionParams
     }
@@ -100,7 +101,7 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
     session,err:=EstablishClientV4(ctx,conn,cfg,V4ClientOptions{
         DataPlaneReady:true,fec2Product:v4ProductFecEnabled(mode),
         NormalFec:normalProfile,
-        StartupPadding:p.cfg.StartupPaddingMode,
+        StartupPadding:p.cfg.StartupPaddingMode,QoS:p.cfg.QoS,
     })
     if err!=nil{return nil,err}
     cold,err:=session.ColdSnapshot()
@@ -167,6 +168,7 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
         err=bridge.configureNormalStartupPadding(cold.StartupPaddingMode(),p.cfg.OuterIPMTU)
     }
     if err==nil{err=bridge.armOriginalPublicM2Feedback(0)} // public Linux client always expects original Legacy peer
+    if err==nil{err=bridge.configureClientQoS(cold.QoS())}
     if err==nil{err=bridge.startRustOwnerLoop(p.cfg.NetworkIfIndex)}
     if err!=nil{
         shutdown:=p.closeLocked()

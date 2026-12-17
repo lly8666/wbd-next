@@ -234,8 +234,8 @@ func runM0NativeV4WindowsGame(
  }
  paddingMode,paddingErr:=m0WindowsProtectedStartupPaddingValue(o.StartupPaddingMode)
  if paddingErr!=nil{return paddingErr}
- group,err:=realityfront.V4WindowsEstablishOriginalGameClientGroup(
-  ctx,filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),assocs,cfg,fecMode,paddingMode)
+ group,err:=realityfront.V4WindowsEstablishOriginalGameClientGroupWithQoS(
+  ctx,filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),assocs,cfg,o.QoS,fecMode,paddingMode)
  if err!=nil{return m0WindowsTagOriginalColdTransport(err)}
  // Before the OS product adopts this group, a cap/lease/plan rejection
  // must retire every authenticated lane, including on an IPv6 path change.

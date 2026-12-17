@@ -86,6 +86,18 @@ public static class H2962GuiReal {
    string endpoint=Convert.ToString(profile.Values["server-ip"]);
    string dnsEndpoint=outerGui?Environment.GetEnvironmentVariable("WBD_M0_OUTER_GUI_AAAA"):null;
    bool dnsDisplayed=false;
+   string clientPriority=Environment.GetEnvironmentVariable("WBD_CLIENT_PRIORITY");
+   string packetScheduler=Environment.GetEnvironmentVariable("WBD_PACKET_SCHEDULER");
+   bool checkQoS=!String.IsNullOrEmpty(clientPriority)||!String.IsNullOrEmpty(packetScheduler);
+   if(checkQoS){
+    exitStage="qos_save";
+    if(String.IsNullOrEmpty(clientPriority))clientPriority="normal";
+    if(String.IsNullOrEmpty(packetScheduler))packetScheduler="flow-fair";
+    Need(clientPriority=="low"||clientPriority=="normal"||clientPriority=="high","invalid fixture client priority");
+    Need(packetScheduler=="flow-fair"||packetScheduler=="small-strict","invalid fixture scheduler");
+    form.SetEditor("client-priority",clientPriority);
+    form.SetEditor("packet-scheduler",packetScheduler);
+   }
    if(outerGui){
     exitStage="save";
     Need(padding=="off"||padding=="tls"||padding=="flows","unrecognized fixture padding");
@@ -106,6 +118,13 @@ public static class H2962GuiReal {
      };
     }
    }
+   if(checkQoS){
+    if(!outerGui){Click(form,"保存配置");Tick();}
+    var persisted=new PortableStore(store.Root).Book.Profiles.Single(p=>p.Id==profile.Id).Values;
+    Need(Convert.ToString(persisted["client-priority"])==clientPriority &&
+         Convert.ToString(persisted["packet-scheduler"])==packetScheduler,
+         "QoS selectors did not survive a real GUI save");
+   }
    exitStage="check_config";
    store.WriteAtomic("data/h2962-effective.json",store.Json.Serialize(store.Effective(profile)));
    var validate=client.ValidateAsync(store.InRoot("data/h2962-effective.json"));
@@ -122,7 +141,13 @@ public static class H2962GuiReal {
          (family=="IPv6"?proposed==expected:proposed>expected),
          "original Go check-config selector or provisional family/MTU mismatch");
     Console.WriteLine("M0_OUTER_GUI_CHECK_CONFIG_PASS family="+family+" padding="+padding);
-   }else{Click(form,"保存配置");Tick();}
+   }else if(!checkQoS){Click(form,"保存配置");Tick();}
+   if(checkQoS){
+    Need(Convert.ToString(effective["client-priority"])==clientPriority &&
+         Convert.ToString(effective["packet-scheduler"])==packetScheduler,
+         "QoS selectors changed between saved GUI settings and Go --check-config");
+    Console.WriteLine("M0_WINDOWS_GUI_QOS_CHECK_CONFIG_PASS client_priority="+clientPriority+" packet_scheduler="+packetScheduler);
+   }
    exitStage="connect";
    Click(form,"连接 / 切换");
    clock.Restart();
@@ -139,6 +164,13 @@ public static class H2962GuiReal {
          Convert.ToString(active["server-name"])==Convert.ToString(profile.Values["server-name"]),
          "active original Go config differs from GUI and check-config");
     Need(String.IsNullOrEmpty(dnsEndpoint)||dnsDisplayed,"IPv6 DNS selection status not shown");
+   }
+   if(checkQoS){
+    var activeQoS=store.Json.Deserialize<Dictionary<string,object>>(PortableStore.ReadBounded(store.InRoot("data/active.json")));
+    Need(Convert.ToString(activeQoS["client-priority"])==clientPriority &&
+         Convert.ToString(activeQoS["packet-scheduler"])==packetScheduler,
+         "QoS selectors changed when the GUI launched the original Go child");
+    Console.WriteLine("M0_WINDOWS_GUI_QOS_ACTIVE_CONFIG_MATCH client_priority="+clientPriority+" packet_scheduler="+packetScheduler);
    }
    Console.WriteLine("H2962_REAL_GUI_APPLIED_PASS");Console.Out.Flush();
    exitStage="business";

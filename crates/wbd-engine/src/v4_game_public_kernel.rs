@@ -14,7 +14,7 @@ use std::sync::mpsc::{self,Receiver,SyncSender};
 // overflowed despite bounded 4-source drain while FEC parity was polled.
 // The native TUN reader already reads up to eight packets per batch.
 const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
-use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,SharedTunSession};
+use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,SharedTunSession,SharedTunPacket};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta,mailbox::{WorkTx,WorkRx}};
 use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
 use wbd_platform::linux_packet_preflight::observe_outer_route_mtu;
@@ -101,6 +101,13 @@ struct RxRejectReasons {
     stale:AtomicU64,capacity:AtomicU64,scope:AtomicU64,
     stopped:AtomicU64,game:AtomicU64,
 }
+enum GameQosSource {
+    Shared(SharedTunPacket,usize),
+    Tcp(Vec<u8>),
+}
+impl GameQosSource {
+    fn ip(&self)->&[u8]{match self{Self::Shared(p,_)=>p.as_slice(),Self::Tcp(p)=>p}}
+}
 pub(crate) struct GameKernelOwner{
     stop:Arc<AtomicBool>,threads:Vec<JoinHandle<()>>,
     tun:Arc<ScopedTunSink>,
@@ -119,7 +126,7 @@ pub(crate) struct GameKernelOwner{
     outer_repair_wire_bytes:Arc<AtomicU64>,
     tx_lane_switch:SyncSender<TxLaneSwitch>,
     rx_lane_switch:Vec<SyncSender<RxLaneSwitch>>,
-    physical_ifname:String,physical_ifindex:u32,
+    physical_ifname:String,physical_ifindex:u32,qos_priority:u8,
     physical_generation:u32,server:bool,
     diagnostic_adapter:Arc<Mutex<GameAdapter>>,
     tx_work_sample:Arc<TxDurationSample>,
@@ -188,7 +195,7 @@ impl GameKernelOwner{
         peer_persona:PacketPersona,authenticated_client_ip:Option<[u8;4]>,
         shared:&mut SharedTunSession,
         shared_alive:Arc<AtomicBool>,
-        epoch:[u8;16],peer_mss:u16,
+        epoch:[u8;16],peer_mss:u16,qos_priority:u8,qos_small:bool,
     )->Result<Self,()>{
         let n=flows.len();
         if !matches!(n,2|4)||seqs.len()!=n||rx_seqs.len()!=n||generation==0||
@@ -207,7 +214,9 @@ impl GameKernelOwner{
             if f.is_ipv6()!=flows[0].is_ipv6(){return Err(())}
             // Each authenticated lane owns its actual route, sharing the
             // existing per-interface COPY ring and per-generation checks.
-            tx.push(Arc::new(f.open_tx(ifname,ifindex,generation,server).map_err(|_|())?));
+            let raw=f.open_tx(ifname,ifindex,generation,server).map_err(|_|())?;
+            if server{raw.configure_client_priority(qos_priority).map_err(|_|())?;}
+            tx.push(Arc::new(raw));
             let route=observe_outer_route_mtu(ifname,ifindex,f.destination(server)).map_err(|_|())?;
             let input=FrameBudgetInput{
                 connection_mtu:(route.route_mtu as usize).min(MAX_CONNECTION_MTU),
@@ -221,6 +230,8 @@ impl GameKernelOwner{
             carrier_wire_mtu=carrier_wire_mtu.min(frame.record_wire_mtu);
             rx.push(Arc::new(f.open_rx(ifname,ifindex,generation,server).map_err(|_|())?));
         }
+        let qos_l4_mixed=server.then(||tx[0].xsk_qos_contended_flag()).flatten();
+        eprintln!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=game{} backend={}",server,qos_priority,qos_small,n,if tx[0].uses_l4(){"l4"}else{"raw"});
         let stop=Arc::new(AtomicBool::new(false));
         let copied=Arc::new(AtomicU64::new(0));
         let padded_copied_records=Arc::new(AtomicU64::new(0));
@@ -361,6 +372,9 @@ impl GameKernelOwner{
                 let mut middle_ingress:Option<WorkRx<OriginalTunIngress>>=None;
                 let mut native_pending=NativeTcpOutput::default();
                 let mut tcp_out=VecDeque::<Vec<u8>>::new();
+                let mut qos_sources=Vec::<GameQosSource>::with_capacity(16);
+                let mut qos_ready_turns=0u64;
+                let mut qos_active=false;
                 let mut source_turn=ServiceTurn::default();
                 let mut local_gso=(0u64,0u64);
                 let mut native_admitted=0u64;
@@ -472,27 +486,28 @@ impl GameKernelOwner{
                     let mut extra_accepted=0u64;
                     let mut generated_this_turn=0;
                     let mut elastic_turn=shared_ingress.as_ref().is_some_and(|r|r.elastic_ready());
+                    let mixed=qos_l4_mixed.as_ref().is_some_and(|s|s.load(Ordering::Relaxed));
+                    let ready=elastic_turn||!tcp_out.is_empty()||!pending_ip_fragments.is_empty()||
+                        matches!(wakeup_shared.as_ref(),Some(OriginalTunIngress::Shared(_)));
+                    let was_qos_active=qos_active;
+                    qos_active=mixed&&ready;
+                    let max_sources=if qos_active{
+                        // Charge pre-seal from public physical L4 credit. Control
+                        // and already sealed lanes do not borrow this policy.
+                        let credit=lanes[0].raw.xsk_qos_ready_credit().map_or(0,|r|r.0);
+                        let offers=if credit==0{0}else{(credit/n).max(1)};
+                        offers.min(2*GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN)
+                    }else{
+                        if was_qos_active{lanes[0].raw.xsk_qos_clear_ready();}
+                        2*GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN
+                    };
                     macro_rules! stage_generated{()=>{{
                         let frame=tcp_out.pop_front().expect("selected TCP source");
                         source_turn.charge(WorkMeta::packet(WorkClass::Middle,frame.len(),None));
-                        let at=Instant::now();
-                        let due=MonoNs(at.duration_since(start).as_nanos().min(u128::from(u64::MAX)) as u64);
-                        match game.offer(&frame,due){
-                            Ok(id)=>{
-                                did_business=true;source_admitted+=1;
-                                if let Some(clock)=NativeM4Clock::from_inner(&frame,at){native_clocks.push((id,clock));}
-                            },
-                            Err(_)=>{
-                                source_rejected+=1;tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);
-                                if let Some(clock)=NativeM4Clock::from_inner(&frame,at){
-                                    native_m4_counts[2]+=1;
-                                    if native_tcp.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
-                                }
-                            }
-                        }
+                        qos_sources.push(GameQosSource::Tcp(frame));
                     }}}
                     for turn in 0..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
-                        if elastic_turn&&generated_this_turn<GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN&&!tcp_out.is_empty()&&
+                        if elastic_turn&&qos_sources.len()<max_sources&&generated_this_turn<GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN&&!tcp_out.is_empty()&&
                             source_turn.choose([true,false,true])==Some(WorkClass::Middle){
                             stage_generated!();generated_this_turn+=1;
                         }
@@ -523,16 +538,13 @@ impl GameKernelOwner{
                                 }
                                 if bytes.is_empty(){continue}
                                 if bytes.len()<=inner_mtu{
-                                    observed_offers+=1;
-                                    let sampled=(tx_sample_enabled&&observed_offers%128==0).then(Instant::now);
-                                    let at=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+                                    if qos_sources.len()>=max_sources{
+                                        wakeup_shared=Some(OriginalTunIngress::Shared(packet));break
+                                    }
                                     let meta=WorkMeta::source(bytes);
                                     elastic_turn|=meta.class==WorkClass::Elastic;
                                     source_turn.charge(meta);
-                                    let sent=game.offer(bytes,at);
-                                    if let Some(t)=sampled{tx_sample_worker.observe(t.elapsed(),true);}
-                                    if sent.is_ok(){did_business=true;extra_accepted+=u64::from(turn!=0);}
-                                    else{tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                    qos_sources.push(GameQosSource::Shared(packet,turn));
                                 }else{
                                     if !pending_ip_fragments.is_empty(){
                                         wakeup_shared=Some(OriginalTunIngress::Shared(packet));break
@@ -563,14 +575,46 @@ impl GameKernelOwner{
                         }
                     }
                     if native_tcp.finish_middle_turn().is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);break}
-                    tx_shared_burst_worker.fetch_add(extra_accepted,Ordering::Relaxed);
-                    // Generated TCP can release an entire window from one ACK. Admit
-                    // only an existing source quantum before Game M4/FEC service.
-                    // The remaining packets are already-ready, not waiting for ACK or parity.
+                    // Preserve the original generated-source bound; order only
+                    // the assembled ready quantum before original Game sealing.
                     for _ in generated_this_turn..GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN{
-                        if tcp_out.is_empty(){break}
+                        if tcp_out.is_empty()||qos_sources.len()>=max_sources{break}
                         stage_generated!();
                     }
+                    if crate::v4_ingress_fair::schedule_ready(&mut qos_sources,qos_small,|p|
+                        crate::v4_ingress_fair::QosReady::from_ip(p.ip())){
+                        qos_ready_turns+=1;
+                    }
+                    for source in qos_sources.drain(..){
+                        let frame=match source{
+                            GameQosSource::Tcp(frame)=>frame,
+                            GameQosSource::Shared(packet,turn)=>{
+                                observed_offers+=1;
+                                let sampled=(tx_sample_enabled&&observed_offers%128==0).then(Instant::now);
+                                let at=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+                                let sent=game.offer(packet.as_slice(),at);
+                                if let Some(t)=sampled{tx_sample_worker.observe(t.elapsed(),true);}
+                                if sent.is_ok(){did_business=true;extra_accepted+=u64::from(turn!=0);}
+                                else{tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                continue
+                            },
+                        };
+                        let at=Instant::now();
+                        let due=MonoNs(at.duration_since(start).as_nanos().min(u128::from(u64::MAX)) as u64);
+                        match game.offer(&frame,due){Ok(id)=>{
+                                did_business=true;source_admitted+=1;
+                                if let Some(clock)=NativeM4Clock::from_inner(&frame,at){native_clocks.push((id,clock));}
+                            },
+                            Err(_)=>{
+                                source_rejected+=1;tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);
+                                if let Some(clock)=NativeM4Clock::from_inner(&frame,at){
+                                    native_m4_counts[2]+=1;
+                                    if native_tcp.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                }
+                            }
+                        }
+                    }
+                    tx_shared_burst_worker.fetch_add(extra_accepted,Ordering::Relaxed);
                     }
                     if did_business{
                         health.on_local_business(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
@@ -945,6 +989,10 @@ impl GameKernelOwner{
                             i+1,lane_copied[i],lane_first_ns[i],lane_last_ns[i]);
                     }
                 }
+                if qos_small||qos_ready_turns!=0{
+                    let line=format!("WBD_CLIENT_QOS_READY_STOP server={} generation={} small={} reordered_turns={} carrier=game{}\n",server,generation,qos_small,qos_ready_turns,n);
+                    let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
+                }
                 eprintln!("WBD_M0_TCP_M4_CLOCK carrier=game copied={} not_proven_copied={} no_same_turn_m4={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=game work={:?}",source_turn.work());
                 eprintln!("WBD_M0_GAME_TCP_OWNER admitted_middle={} source_admitted={} source_rejected={} local_gso_groups={} local_gso_segments={}",native_admitted,source_admitted,source_rejected,local_gso.0,local_gso.1);
@@ -1304,7 +1352,7 @@ impl GameKernelOwner{
             rx_delivery_commit_failed,rx_lock_sample,tx_reasons,outer_blocked_duplicate,
             outer_repeated_copy_sent,outer_first_wire_bytes,
             outer_repair_wire_bytes,tx_lane_switch,rx_lane_switch,
-            physical_ifname:ifname.to_string(),physical_ifindex:ifindex,
+            physical_ifname:ifname.to_string(),physical_ifindex:ifindex,qos_priority,
             physical_generation:generation,server,
             diagnostic_adapter:adapter,tx_work_sample,tx_shared_burst_extra,
             cold_group_committed,peer_health_evidence:health_rx,lane_activity})
@@ -1326,8 +1374,10 @@ impl GameKernelOwner{
         let new_tx=if flow.tx_matches(&self.tx[slot],self.server){
             Arc::clone(&self.tx[slot])
         }else{
-            Arc::new(flow.open_tx(&self.physical_ifname,self.physical_ifindex,
-                self.physical_generation,self.server).map_err(|_|())?)
+            let raw=flow.open_tx(&self.physical_ifname,self.physical_ifindex,
+                self.physical_generation,self.server).map_err(|_|())?;
+            if self.server{raw.configure_client_priority(self.qos_priority).map_err(|_|())?;}
+            Arc::new(raw)
         };
         let (tx_ack,tx_done)=mpsc::sync_channel(1);
         self.tx_lane_switch.try_send(TxLaneSwitch{

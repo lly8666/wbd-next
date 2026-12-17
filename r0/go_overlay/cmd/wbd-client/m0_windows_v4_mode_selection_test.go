@@ -73,3 +73,19 @@ func TestM0PLAN023WindowsNativeV4FiveModes(t *testing.T){
   }
  }
 }
+
+func TestM0WindowsClientQoS(t *testing.T){
+ for _,priority:=range []struct{name string;id uint8}{{"low",1},{"normal",0},{"high",2}}{
+  for _,scheduler:=range []struct{name string;id uint8}{{"flow-fair",0},{"small-strict",1}}{
+   got,e:=m0ParseWindowsClientQoS(priority.name,scheduler.name)
+   if e!=nil||got!=(realityfront.ClientQoS{Priority:priority.id,Scheduler:scheduler.id}){
+    t.Errorf("client-priority=%s packet-scheduler=%s: %+v, %v",priority.name,scheduler.name,got,e)
+   }
+  }
+ }
+ for _,bad:=range [][2]string{{"","flow-fair"},{"normal",""},{"urgent","flow-fair"},{"low","fifo"}}{
+  if _,e:=m0ParseWindowsClientQoS(bad[0],bad[1]);e==nil{
+   t.Errorf("invalid client QoS accepted: %v",bad)
+  }
+ }
+}

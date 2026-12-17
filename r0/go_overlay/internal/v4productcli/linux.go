@@ -114,6 +114,8 @@ type config struct{
     mixedModes bool
     gameFecEnabled bool
     gameFecProfile uint8
+    qos realityfront.ClientQoS // client-selected, frozen in each protected V3 admission
+    qosEgressFq bool // explicit server opt-in on a dedicated raw underlay device
     startupPaddingMode uint8 // client V2 Normal/FEC/Game cold: 0 off, 1 TLS, 2 flows; server CLI not authority
     game4CopyStagger bool
     game4CopyWideStagger bool
@@ -227,6 +229,9 @@ func parse(role string,args []string)(config,error){
     profile:=flags.Uint("fec-profile",1,"FEC2 profile 0..6 for normal fixed; auto uses strong startup")
     cipherName:=flags.String("record-cipher","chacha20-poly1305","client authenticated V4 record AEAD: chacha20-poly1305, aes-128-gcm or aes-256-gcm")
     gameFec:=flags.String("game-fec","off","Game2/4 inner fixed FEC: off or fixed0..fixed6; BOTH authenticated endpoints must match; no Game Auto")
+    clientPriority:=flags.String("client-priority","normal","client: low|normal|high declared in authenticated TLS")
+    packetScheduler:=flags.String("packet-scheduler","flow-fair","client: flow-fair|small-strict for authenticated ready scheduling")
+    qosEgressFq:=flags.Bool("qos-egress-fq",false,"server: own an fq root on explicitly selected, dedicated raw-interface; do not replace an existing root")
     startupPadding:=flags.String("startup-padding","off","Client requests off|tls|flows inside protected TLS admission; server follows verified per-session choice; fixed parity never padded")
     game4Copy:=flags.String("game4-copy-schedule","","Game4 default stagger-4-50-140; explicit stagger-4-20-60 legacy fallback or immediate rollback; Game2 unchanged")
     outerRepair:=flags.String("outer-repair","on","outer DATA retransmission on|off; FEC parity and actual receipt feedback remain enabled")
@@ -238,8 +243,28 @@ func parse(role string,args []string)(config,error){
     tunTxQLen:=flags.Int("tun-txqlen-packets",2048,"owned original Linux TUN TX queue: 2048 bounded default, 500 explicit rollback")
     if err:=flags.Parse(args);err!=nil{return c,err}
     if !*dualTCP{return c,fmt.Errorf("legacy TCP path retired; native Rust TCP is required")}
-    modeGiven,autoGiven:=false,false
-    flags.Visit(func(f *flag.Flag){if f.Name=="mode"{modeGiven=true};if f.Name=="auto-ip"{autoGiven=true}})
+    modeGiven,autoGiven,qosGiven:=false,false,false
+    flags.Visit(func(f *flag.Flag){
+        switch f.Name{
+        case "mode":modeGiven=true
+        case "auto-ip":autoGiven=true
+        case "client-priority","packet-scheduler":qosGiven=true
+        }
+    })
+    if role=="server"&&qosGiven{return c,fmt.Errorf("client-priority and packet-scheduler are client-only")}
+    if *qosEgressFq&&(role!="server"||*iface==*tunName){return c,fmt.Errorf("qos-egress-fq requires a dedicated server raw-interface")}
+    switch *clientPriority{
+    case "normal":
+    case "low":c.qos.Priority=1
+    case "high":c.qos.Priority=2
+    default:return c,fmt.Errorf("client-priority requires low, normal or high")
+    }
+    switch *packetScheduler{
+    case "flow-fair":
+    case "small-strict":c.qos.Scheduler=1
+    default:return c,fmt.Errorf("packet-scheduler requires flow-fair or small-strict")
+    }
+    c.qosEgressFq=*qosEgressFq
     if role=="server"&&*manualLease!=""&&!modeGiven{*mode="normal"}
     if role=="client"&&*tunCIDR==""&&*tunnel==""&&!autoGiven{*autoIP=true}
     if *passFile!="" {
@@ -582,6 +607,44 @@ func setOwnedTunFq(name string,rateMbps int)error{
         }
     }
     return fmt.Errorf("owned TUN fq maxrate readback mismatch on %s",name)
+}
+// Opt-in only: add a named root to a dedicated physical egress, never
+// replace an existing root. Delete only this exact handle after all owners
+// stop; neither inner TUN MTU nor interface-global defaults are rewritten.
+func installOwnedQoSEgressFq(device string,tc func(...string)([]byte,error))(func()error,error){
+    var token [2]byte
+    if _,err:=rand.Read(token[:]);err!=nil{return nil,err}
+    handle:=fmt.Sprintf("%x:",1+int(binary.BigEndian.Uint16(token[:]))%0xfffe)
+    if _,err:=tc("qdisc","add","dev",device,"root","handle",handle,"fq");err!=nil{
+        return nil,fmt.Errorf("owned QoS egress fq on %s: %w",device,err)
+    }
+    readback:=func()(bool,error){
+        raw,err:=tc("-j","qdisc","show","dev",device)
+        if err!=nil{return false,err}
+        var qdiscs []struct{
+            Kind string `json:"kind"`
+            Handle string `json:"handle"`
+            Root bool `json:"root"`
+        }
+        if err=json.Unmarshal(raw,&qdiscs);err!=nil{return false,err}
+        for _,q:=range qdiscs{if q.Root&&q.Kind=="fq"&&q.Handle==handle{return true,nil}}
+        return false,nil
+    }
+    deleteOwned:=func()error{
+        _,err:=tc("qdisc","del","dev",device,"root","handle",handle)
+        return err
+    }
+    if ok,err:=readback();err!=nil||!ok{
+        return nil,errors.Join(fmt.Errorf("owned QoS egress fq kernel readback mismatch on %s",device),err,deleteOwned())
+    }
+    log.Printf("WBD_QOS_EGRESS_FQ interface=%s handle=%s kernel_readback=1",device,handle)
+    return func()error{
+        ok,err:=readback()
+        if err!=nil||!ok{return err}
+        if err=deleteOwned();err!=nil{return err}
+        log.Printf("WBD_QOS_EGRESS_FQ_STOP interface=%s handle=%s owned_qdisc_deleted=1",device,handle)
+        return nil
+    },nil
 }
 // A real iproute2 readback is a receipt, not the planned Rust budget.
 // This is cold setup/reconfiguration only; never called on packet hot path.
@@ -964,6 +1027,12 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         deviceMTU=initial.mtu
         log.Printf("V4_PUBLIC_UNDERLAY_SELECTED role=client interface=%s local_ip=%s peer_ip=%s peer_port=%d hostname=%t",
             initial.iface,initial.src,initial.peer,cfg.peerPort,cfg.peerName!="")
+    }
+    if cfg.qosEgressFq{
+        if iface.Flags&net.FlagLoopback!=0{return fmt.Errorf("qos-egress-fq requires a dedicated non-loopback underlay")}
+        cleanup,e:=installOwnedQoSEgressFq(cfg.rawInterface,func(args ...string)([]byte,error){return commandOutput("tc",args...)})
+        if e!=nil{return e}
+        defer func(){retErr=errors.Join(retErr,cleanup())}()
     }
     if management!=nil {
         cleanup,e:=prepareManagedNetwork(cfg)
@@ -1572,6 +1641,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     }
     native,err:=realityfront.NewV4LinuxClientProduct(
         realityfront.V4LinuxClientProductConfig{
+            QoS:c.qos,
             NetworkInterface:c.rawInterface,NetworkIfIndex:ifindex,
             Tun:tun.f,TunName:c.tunName,SharedTun:c.sharedTun,
             CleanupOwnedNetwork:productNativeCleanup(c,tun),

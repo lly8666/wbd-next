@@ -31,13 +31,13 @@ type v4WindowsGameNativeIOV4 struct{
  Game V4WindowsGameNativeIOV3
  Split v4WindowsColdSplitWireV1
 }
-// No modification to the V3/V4 ABI: V5 carries the explicit canonical
-// Game startup-padding selector through the one authenticated cold handoff.
+// No modification to the V3/V4 ABI or V5 size: bits 0-1 of the last
+// word select startup padding, bit 2 selects authenticated small-strict.
 type v4WindowsGameNativeIOV5 struct{
  Version,Size uint32
  Game V4WindowsGameNativeIOV3
  Split v4WindowsColdSplitWireV1
- StartupPaddingMode uint32 // off=0, tls=1, flows=2
+ ColdOptions uint32 // padding off=0, tls=1, flows=2; bit 2 small-strict
 }
 // Only the protected 2/4 independent Go TLS owners can authorize a native
 // group handoff; this C layout does not mint a fresh TLS epoch.
@@ -82,22 +82,18 @@ func(g *V4WindowsAuthenticatedGameGroup) startNativeGameIO(
  for i:=1;i<n;i++{
   owner:=g.members[i]
   if owner==nil||owner.bridge==nil||owner.device==nil||
-    owner.bridge.epoch!=g.epoch||owner.device.identity!=first.device.identity{
+    owner.bridge.epoch!=g.epoch||owner.device.identity!=first.device.identity||
+    owner.bridge.verifiedQoS!=first.bridge.verifiedQoS{
    return errV4WindowsOwner
   }
   cfg.Extra[i-1].Owner=owner.bridge.handle
  }
  if cold!=nil{
   split,err:=cold.wire();if err!=nil{return err}
-  var padding uint32
-  switch cold.StartupPaddingMode{
-  case "","off":padding=0
-  case "tls":padding=1
-  case "flows":padding=2
-  default:return errV4WindowsOwner
-  }
+  options,err:=windowsNativeColdOptions(cold.StartupPaddingMode,first.bridge.verifiedQoS)
+  if err!=nil{return err}
   v5:=v4WindowsGameNativeIOV5{Version:5,Game:cfg,
-   Split:split,StartupPaddingMode:padding}
+   Split:split,ColdOptions:options}
   v5.Size=uint32(unsafe.Sizeof(v5))
   p,err:=first.bridge.fixedProc("wbd_m0_win_game_native_v5_start")
   if err!=nil{return err}
@@ -106,6 +102,7 @@ func(g *V4WindowsAuthenticatedGameGroup) startNativeGameIO(
   runtime.KeepAlive(v5)
   return err
  }
+ if first.bridge.verifiedQoS.Scheduler!=0{return ErrAdmissionUnsupported}
  p,err:=first.bridge.fixedProc("wbd_m0_win_game_native_v3_start")
  if err!=nil{return err}
  err=winOwnerCall(p,uintptr(unsafe.Pointer(&cfg)))

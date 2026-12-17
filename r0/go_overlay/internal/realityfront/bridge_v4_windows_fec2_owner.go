@@ -29,6 +29,13 @@ func V4WindowsEstablishOriginalFEC2ClientOwner(
  ctx context.Context,library string,assoc *faketcp.ClientAssociation,
  cfg ClientAdmissionConfig,normalFixedProfilePlusOne uint8,startupPadding ...uint8,
 )(*V4WindowsAuthenticatedClientOwner,*V4ClientSession,error){
+ return V4WindowsEstablishOriginalFEC2ClientOwnerWithQoS(ctx,library,assoc,cfg,
+  normalFixedProfilePlusOne,ClientQoS{},startupPadding...)
+}
+func V4WindowsEstablishOriginalFEC2ClientOwnerWithQoS(
+ ctx context.Context,library string,assoc *faketcp.ClientAssociation,
+ cfg ClientAdmissionConfig,normalFixedProfilePlusOne uint8,qos ClientQoS,startupPadding ...uint8,
+)(*V4WindowsAuthenticatedClientOwner,*V4ClientSession,error){
  if len(startupPadding)>1{return nil,nil,ErrAdmissionUnsupported}
  mode:=uint8(0)
  if len(startupPadding)==1{mode=startupPadding[0]}
@@ -44,7 +51,7 @@ func V4WindowsEstablishOriginalFEC2ClientOwner(
  native,err:=newV4WindowsPrivateOwnerBridge(library)
  if err!=nil{return nil,nil,err}
  session,err:=EstablishClientV4(ctx,assoc.BootstrapConn(),cfg,
-  V4ClientOptions{DataPlaneReady:true,fec2Product:true,NormalFec:normalFixedProfilePlusOne,StartupPadding:mode})
+  V4ClientOptions{DataPlaneReady:true,fec2Product:true,NormalFec:normalFixedProfilePlusOne,StartupPadding:mode,QoS:qos})
  if err!=nil{return nil,nil,err}
  handoff,err:=assoc.Detach()
  if err!=nil{return nil,nil,err}

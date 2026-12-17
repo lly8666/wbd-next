@@ -46,6 +46,7 @@ const SO_BINDTODEVICE:c_int=25;
 const SO_ATTACH_FILTER:c_int=26;
 const SO_RCVBUF:c_int=8;
 const SO_SNDBUF:c_int=7;
+const SO_PRIORITY:c_int=12;
 const SIOCOUTQ:u64=0x5411;
 const SO_TXTIME:c_int=61;
 #[repr(C)]
@@ -222,12 +223,161 @@ impl XskMapping{
     fn ptr(&self,off:usize)->*mut u8{unsafe{self.base.as_ptr().add(off)}}
 }
 impl Drop for XskMapping{fn drop(&mut self){unsafe{munmap(self.base.as_ptr().cast(),self.len);}}}
+// Cold server ranks compete for *existing* physical TX/CQ credit before
+// the record is sealed. Keep only recent ready demand and real CQ ownership,
+// never packet contents or a second FIFO. Order: normal, low, high.
+const XSK_QOS_WEIGHTS:[usize;3]=[2,1,4];
+const XSK_NO_RANK:u8=u8::MAX;
+const XSK_QOS_READY_AGE:Duration=Duration::from_millis(2);
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+struct XskQosOwner{ticket:u64,rank:u8}
+#[derive(Clone,Copy)]
+struct XskQosDemand{owner:XskQosOwner,at:Instant,wanted:usize}
+struct XskQos{
+    mixed:Arc<AtomicBool>,registered:[usize;3],next_ticket:u64,
+    ready:[Option<XskQosDemand>;3],waiting:[Option<(XskQosOwner,Instant)>;3],
+    occupied:[usize;3],tags:Vec<u8>,accepted:[u64;3],
+    contended_ready_decisions:u64,eligible:[u64;3],selected:[u64;3],granted_slots:[u64;3],
+    limited:[u64;3],max_wait_ns:[u64;3],
+}
+impl XskQos{
+    fn new(count:usize)->Self{
+        Self{mixed:Arc::new(AtomicBool::new(false)),registered:[0;3],next_ticket:0,
+            ready:[None;3],waiting:[None;3],occupied:[0;3],tags:vec![XSK_NO_RANK;count],
+            accepted:[0;3],contended_ready_decisions:0,eligible:[0;3],selected:[0;3],granted_slots:[0;3],
+            limited:[0;3],max_wait_ns:[0;3]}
+    }
+    fn update_mixed(&self){
+        self.mixed.store(self.registered.iter().filter(|&&n|n!=0).count()>1,Ordering::Release);
+    }
+    fn register(&mut self,rank:u8)->XskQosOwner{
+        self.next_ticket+=1;
+        self.registered[rank as usize]+=1;
+        self.update_mixed();
+        XskQosOwner{ticket:self.next_ticket,rank}
+    }
+    fn unregister(&mut self,owner:XskQosOwner){
+        self.clear_ready(owner);
+        self.registered[owner.rank as usize]-=1;
+        self.update_mixed();
+    }
+    fn clear_ready(&mut self,owner:XskQosOwner){
+        let i=owner.rank as usize;
+        // An idle sibling must not revoke another owner's real request.
+        if self.ready[i].is_some_and(|d|d.owner==owner){self.ready[i]=None;}
+        if self.waiting[i].is_some_and(|(o,_)|o==owner){self.waiting[i]=None;}
+    }
+    fn offered_credit(&mut self,owner:XskQosOwner,now:Instant,wanted:usize,physical:usize,capacity:usize)->usize{
+        if wanted==0||!self.mixed.load(Ordering::Relaxed){return physical}
+        let i=owner.rank as usize;
+        self.ready[i]=Some(XskQosDemand{owner,at:now,wanted});
+        let mut mask=0u8;
+        let mut demand=0usize;
+        let mut weights=0usize;
+        for (j,item) in self.ready.iter().enumerate(){
+            if let Some(d)=item.filter(|d|now.saturating_duration_since(d.at)<=XSK_QOS_READY_AGE){
+                mask|=1<<j;demand+=d.wanted;weights+=XSK_QOS_WEIGHTS[j];
+            }
+        }
+        // Only real ready contenders and a scarce *physical* quantum
+        // enable the policy. One active rank can borrow the entire ring.
+        let contended=mask.count_ones()>1&&demand>physical;
+        let grant=if contended{
+            self.contended_ready_decisions+=1;
+            for (j,n) in self.eligible.iter_mut().enumerate(){
+                if mask&(1<<j)!=0{*n+=1;}
+            }
+            let quota=(capacity*XSK_QOS_WEIGHTS[i]/weights).max(1);
+            let n=physical.min(quota.saturating_sub(self.occupied[i]));
+            self.selected[i]+=u64::from(n!=0);
+            self.granted_slots[i]+=n.min(wanted) as u64;
+            self.limited[i]+=u64::from(n<wanted.min(physical));
+            n
+        }else{physical};
+        if grant!=0{
+            if let Some((_,start))=self.waiting[i].filter(|(o,_)|*o==owner){
+                let ns=now.saturating_duration_since(start).as_nanos().min(u64::MAX as u128) as u64;
+                self.max_wait_ns[i]=self.max_wait_ns[i].max(ns);
+                self.waiting[i]=None;
+            }
+        }else if contended&&physical!=0&&self.waiting[i].is_none(){
+            self.waiting[i]=Some((owner,now));
+        }
+        grant
+    }
+    fn tag_slot(&mut self,idx:usize,owner:Option<XskQosOwner>){
+        if let Some(o)=owner{
+            let i=o.rank as usize;
+            self.tags[idx]=o.rank;
+            self.occupied[i]+=1;
+            self.accepted[i]+=1;
+        }
+    }
+    fn completed_slot(&mut self,idx:usize){
+        let tag=std::mem::replace(&mut self.tags[idx],XSK_NO_RANK);
+        if tag!=XSK_NO_RANK{self.occupied[tag as usize]-=1;}
+    }
+    fn stop_receipt(&self){
+        if self.next_ticket==0{return}
+        let ([en,el,eh],[sn,sl,sh],[gn,gl,gh],[an,al,ah],[ln,ll,lh],[wn,wl,wh])=
+            (self.eligible,self.selected,self.granted_slots,self.accepted,self.limited,self.max_wait_ns);
+        let line=format!("WBD_M0_L4_QOS_STOP contended_ready_decisions={} eligible_normal={en} eligible_low={el} eligible_high={eh} selected_normal={sn} selected_low={sl} selected_high={sh} granted_slots_normal={gn} granted_slots_low={gl} granted_slots_high={gh} accepted_normal={an} accepted_low={al} accepted_high={ah} limited_normal={ln} limited_low={ll} limited_high={lh} max_wait_ns_normal={wn} max_wait_ns_low={wl} max_wait_ns_high={wh}\n",self.contended_ready_decisions);
+        let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
+    }
+}
+#[cfg(test)]
+#[test]
+fn l4_qos_only_shares_actually_scarce_credit_and_releases_on_cq(){
+    let mut q=XskQos::new(16);
+    let high=q.register(2);
+    let low=q.register(1);
+    let now=Instant::now();
+    assert!(q.mixed.load(Ordering::Acquire));
+
+    // Registered and idle does not reserve a frame; sufficiently small
+    // ready offers don't enter contention either.
+    assert_eq!(q.offered_credit(high,now,1,16,16),16);
+    assert_eq!(q.offered_credit(low,now,1,16,16),16);
+    assert_eq!(q.contended_ready_decisions,0);
+
+    assert_eq!(q.offered_credit(high,now,16,16,16),12);
+    assert_eq!(q.offered_credit(low,now,16,16,16),3);
+    assert_eq!(q.granted_slots,[0,3,12]);
+    for slot in 0..3{q.tag_slot(slot,Some(low));}
+    assert_eq!(q.offered_credit(low,now,16,13,16),0);
+    q.completed_slot(0);
+    assert_eq!(q.offered_credit(low,now+Duration::from_micros(75),16,14,16),1);
+    assert_eq!(q.max_wait_ns[1],75_000);
+    assert_eq!(q.occupied,[0,2,0]);
+    assert_eq!(q.accepted,[0,3,0]);
+    assert_eq!(q.offered_credit(low,now+XSK_QOS_READY_AGE+Duration::from_micros(1),16,14,16),14);
+    q.unregister(high);
+    assert!(!q.mixed.load(Ordering::Acquire));
+    assert_eq!(q.offered_credit(low,now,16,14,16),14);
+}
+#[cfg(test)]
+#[test]
+fn l4_qos_same_rank_fast_path_and_only_its_owner_can_clear_demand(){
+    let mut q=XskQos::new(16);
+    let a=q.register(0);
+    let b=q.register(0);
+    let now=Instant::now();
+    assert_eq!(q.offered_credit(a,now,32,16,16),16);
+    assert_eq!(q.offered_credit(b,now,32,16,16),16);
+    assert_eq!(q.contended_ready_decisions,0);
+    let low=q.register(1);
+    assert_eq!(q.offered_credit(a,now,32,16,16),16);
+    q.clear_ready(b);
+    assert_eq!(q.offered_credit(low,now,32,16,16),5);
+    q.clear_ready(a);
+    assert_eq!(q.offered_credit(low,now,32,16,16),16);
+}
 struct XskTx{
     // Close the socket before unmapping registered UMEM.
     fd:OwnedFd, tx:XskMapping,cq:XskMapping,umem:XskMapping,
     to:XskOffset,co:XskOffset,producer:u32,cq_consumer:u32,count:usize,
     free:Vec<u64>,zerocopy:bool,
-    published:u64,completed:u64,full:u64,kicks:u64,
+    published:u64,completed:u64,full:u64,kicks:u64,qos:XskQos,
 }
 unsafe impl Send for XskTx{}
 impl XskTx{
@@ -269,7 +419,7 @@ impl XskTx{
         let zerocopy=actual&1!=0; // XDP_OPTIONS_ZEROCOPY, actual kernel result
         eprintln!("WBD_M0_L4_RING_OPEN slots={} ifindex={} actual_zerocopy={}",count,ifindex,u8::from(zerocopy));
         Ok(Self{fd,tx,cq,umem,to:offsets.tx,co:offsets.cq,producer:0,cq_consumer:0,count,
-            free:(0..count).rev().map(|i|(i*XSK_FRAME) as u64).collect(),zerocopy,published:0,completed:0,full:0,kicks:0})
+            free:(0..count).rev().map(|i|(i*XSK_FRAME) as u64).collect(),zerocopy,published:0,completed:0,full:0,kicks:0,qos:XskQos::new(count)})
     }
     fn reap(&mut self){
         let p=self.cq.atomic(self.co.producer).load(Ordering::Acquire);
@@ -277,6 +427,7 @@ impl XskTx{
         while self.cq_consumer!=p{
             let off=self.co.desc as usize+(self.cq_consumer as usize&(self.count-1))*8;
             let a=unsafe{self.cq.ptr(off).cast::<u64>().read()};
+            self.qos.completed_slot(a as usize/XSK_FRAME);
             self.free.push(a);self.cq_consumer=self.cq_consumer.wrapping_add(1);self.completed+=1;
         }
         self.cq.atomic(self.co.consumer).store(self.cq_consumer,Ordering::Release);
@@ -301,7 +452,7 @@ impl XskTx{
         if rc<0{let e=errno();if !matches!(e,4|11|16|105){return Err(e)}}
         Ok(())
     }
-    fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],eth:&[u8;14])->KernelSendReport{
+    fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],eth:&[u8;14],owner:Option<XskQosOwner>)->KernelSendReport{
         let limit=records.len().min(MAX_READY_RAW);
         self.reap();
         if self.pending()!=0 && self.free.len()<limit{
@@ -316,12 +467,13 @@ impl XskTx{
         }
         for i in 0..n{
             let payload=wbd_types::buffer_contract::driver_read(&records[i]);
-            self.stage_frame(eth,&headers[i][..sizes[i]],payload.wire);
+            self.stage_frame(eth,&headers[i][..sizes[i]],payload.wire,owner);
         }
         self.publish(n,limit)
     }
-    fn stage_frame(&mut self,eth:&[u8;14],header:&[u8],payload:&[u8]){
+    fn stage_frame(&mut self,eth:&[u8;14],header:&[u8],payload:&[u8],owner:Option<XskQosOwner>){
         let a=self.free.pop().unwrap();
+        self.qos.tag_slot(a as usize/XSK_FRAME,owner);
         let len=14+header.len()+payload.len();
         let p=self.umem.ptr(a as usize);
         let d=self.tx.ptr(self.to.desc as usize+(self.producer as usize&(self.count-1))*std::mem::size_of::<XskDesc>());
@@ -333,10 +485,10 @@ impl XskTx{
         }
         self.producer=self.producer.wrapping_add(1);
     }
-    fn submit_packet(&mut self,eth:&[u8;14],packet:&[u8])->Result<usize,RawTxError>{
+    fn submit_packet(&mut self,eth:&[u8;14],packet:&[u8],owner:Option<XskQosOwner>)->Result<usize,RawTxError>{
         if 14+packet.len()>XSK_FRAME{return Err(RawTxError::PacketExceedsBudget)}
         if self.owner_credit()?.0==0{return Err(RawTxError::Kernel(11))}
-        self.stage_frame(eth,packet,&[]);
+        self.stage_frame(eth,packet,&[],owner);
         let report=self.publish(1,1);
         // Publication transfers the immutable copy even if the kick reports
         // an error. Never present a published frame as eligible for replay.
@@ -369,6 +521,7 @@ impl XskTx{
 impl Drop for XskTx{
     fn drop(&mut self){
         self.reap();
+        self.qos.stop_receipt();
         // Go and Rust share the process log fd. Emit the complete short
         // Stop record in one write, not one formatting write per field.
         let line=format!("WBD_M0_ARCH_L4_STOP published={} completed={} full={} kicks={} pending={}\n",self.published,self.completed,self.full,self.kicks,self.pending());
@@ -447,7 +600,7 @@ struct RoutedXskBinding{
     revision:u64,valid:bool,
 }
 struct XskEndpoint{
-    ring:XskRing,eth:[u8;14],peer:IpAddr,routed:RoutedXskBinding,
+    ring:XskRing,eth:[u8;14],peer:IpAddr,routed:RoutedXskBinding,qos:Option<XskQosOwner>,
 }
 impl XskEndpoint{
     fn routed(ifname:&str,ifindex:u32,source:IpAddr,peer:IpAddr)->Result<Self,RawTxError>{
@@ -457,7 +610,7 @@ impl XskEndpoint{
         let ring=shared_xsk_ring(ifindex)?;
         let (count,zerocopy)={let r=ring.lock().unwrap();(r.count,r.zerocopy)};
         eprintln!("WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy={} slots={} ifindex={} peer={} routed=1",u8::from(zerocopy),count,ifindex,peer);
-        Ok(Self{ring,eth,peer,routed:RoutedXskBinding{ifname:ifname.into(),source,events,revision,valid:true}})
+        Ok(Self{ring,eth,peer,routed:RoutedXskBinding{ifname:ifname.into(),source,events,revision,valid:true},qos:None})
     }
     fn refresh(&mut self,dest:IpAddr)->Result<(),RawTxError>{
         if dest!=self.peer{return Err(RawTxError::InvalidScope)}
@@ -474,18 +627,40 @@ impl XskEndpoint{
     }
     fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],dest:IpAddr)->KernelSendReport{
         if let Err(e)=self.refresh(dest){return raw_batch_failure(0,e)}
-        self.ring.lock().unwrap().submit(headers,sizes,records,&self.eth)
+        self.ring.lock().unwrap().submit(headers,sizes,records,&self.eth,self.qos)
     }
     fn submit_packet(&mut self,dest:IpAddr,packet:&[u8])->Result<usize,RawTxError>{
         self.refresh(dest)?;
-        self.ring.lock().unwrap().submit_packet(&self.eth,packet)
+        self.ring.lock().unwrap().submit_packet(&self.eth,packet,self.qos)
     }
     fn owner_credit(&self)->Result<(usize,Option<i32>),RawTxError>{self.ring.lock().unwrap().owner_credit()}
+    fn configure_priority(&mut self,rank:u8){
+        if self.qos.is_some_and(|o|o.rank==rank){return}
+        let mut ring=self.ring.lock().unwrap();
+        if let Some(old)=self.qos.take(){ring.qos.unregister(old);}
+        self.qos=Some(ring.qos.register(rank));
+    }
+    fn qos_ready_credit(&self,wanted:usize)->Result<(usize,Option<i32>),RawTxError>{
+        let mut ring=self.ring.lock().unwrap();
+        let (physical,fd)=ring.owner_credit()?;
+        let count=ring.count;
+        let grant=self.qos.map_or(physical,|o|ring.qos.offered_credit(o,Instant::now(),wanted.min(MAX_READY_RAW),physical,count));
+        // The fd describes an actual full kernel ring. A class cap is
+        // not a pollable kernel event; existing owner deadlines recheck it.
+        Ok((grant,fd))
+    }
     fn readiness_fd(&self)->i32{self.ring.lock().unwrap().fd.as_raw_fd()}
     fn drain_until(&self,deadline:Instant)->StopResult{
         // Hold the physical publisher lock only for cold Stop. The pending
         // prefix is finite; no unrelated future owner can extend this drain.
         self.ring.lock().unwrap().drain_until(deadline)
+    }
+}
+impl Drop for XskEndpoint{
+    fn drop(&mut self){
+        if let Some(o)=self.qos{
+            self.ring.lock().unwrap().qos.unregister(o);
+        }
     }
 }
 #[cfg(test)]
@@ -569,6 +744,46 @@ impl ScopedRawIpv4Tx {
     }
     fn raw_fd(&self)->i32{self.fd.as_ref().expect("RAW probe owner").as_raw_fd()}
     pub fn uses_l4(&self)->bool{self.xsk_tx.is_some()}
+    /// Install this already authenticated server owner's immutable egress
+    /// rank. With L4 its actual shared ring owns class credit; RAW uses skb
+    /// priority for the interface's existing qdisc (not on-wire bits).
+    pub fn configure_client_priority(&self,priority:u8)->Result<(),RawTxError>{
+        let value:c_int=match priority{0=>0,1=>1,2=>6,_=>return Err(RawTxError::UnsupportedOptions)};
+        if let Some(xsk)=&self.xsk_tx{
+            xsk.lock().unwrap().configure_priority(priority);
+        }else{
+            let rc=unsafe{setsockopt(self.raw_fd(),SOL_SOCKET,SO_PRIORITY,
+                (&value as *const c_int).cast(),std::mem::size_of::<c_int>() as u32)};
+            if rc!=0{return Err(RawTxError::Kernel(errno()))}
+        }
+        let lane=if self.uses_l4(){"l4"}else{"raw"};
+        let line=format!("WBD_M0_QOS_CARRIER carrier={lane} generation={} priority={priority}\n",self.generation);
+        let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
+        Ok(())
+    }
+    /// Clone at cold worker start, then poll the cheap mixed-rank flag.
+    pub fn xsk_qos_contended_flag(&self)->Option<Arc<AtomicBool>>{
+        let xsk=self.xsk_tx.as_ref()?.lock().ok()?;
+        xsk.qos?;
+        let mixed=Arc::clone(&xsk.ring.lock().unwrap().qos.mixed);
+        Some(mixed)
+    }
+    /// Announce actual ready output before sealing. The returned credit
+    /// bounds this source turn, not a capacity reservation or PN receipt.
+    pub fn xsk_qos_ready_credit(&self)->Result<(usize,Option<i32>),RawTxError>{
+        self.xsk_qos_ready_credit_for(MAX_READY_RAW)
+    }
+    pub fn xsk_qos_ready_credit_for(&self,wanted:usize)->Result<(usize,Option<i32>),RawTxError>{
+        self.xsk_tx.as_ref().ok_or(RawTxError::UnsupportedOptions)?
+            .lock().map_err(|_|RawTxError::InvalidInterface)?.qos_ready_credit(wanted)
+    }
+    /// Release this owner's ready declaration when its source turn drains.
+    pub fn xsk_qos_clear_ready(&self){
+        if let Some(xsk)=&self.xsk_tx{
+            let xsk=xsk.lock().unwrap();
+            if let Some(o)=xsk.qos{xsk.ring.lock().unwrap().qos.clear_ready(o);}
+        }
+    }
     pub fn l4_route_matches(&self,source:Ipv4Addr,peer:Ipv4Addr)->bool{
         self.xsk_tx.as_ref().is_some_and(|endpoint|{
             let endpoint=endpoint.lock().unwrap();

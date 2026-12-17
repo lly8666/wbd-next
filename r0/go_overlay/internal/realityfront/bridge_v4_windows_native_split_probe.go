@@ -50,6 +50,21 @@ type v4WindowsNativeTCPControlV1 struct{
  IfIndex uint32
  Port,Operation uint16 // prepare=1; runtime enable not exposed here
 }
+// Game V5 can use these options directly. Normal V3 starts at reserved
+// bit 2 to leave its existing Auto and SACK bits alone. Priority is only
+// a protected declaration to the server, never a Windows local queue flag.
+func windowsNativeColdOptions(padding string,qos ClientQoS)(uint32,error){
+ if !qos.valid(){return 0,ErrAdmissionUnsupported}
+ var flags uint32
+ switch padding{
+ case "","off":
+ case "tls":flags=1
+ case "flows":flags=2
+ default:return 0,errV4WindowsOwner
+ }
+ if qos.Scheduler==1{flags|=4}
+ return flags,nil
+}
 func(c *V4WindowsColdSplitConfig)wire()(v4WindowsColdSplitWireV1,error){
  var w v4WindowsColdSplitWireV1
  if c==nil||c.RouteMode>2||c.PhysicalIfIndex==0||
@@ -156,15 +171,11 @@ func(s *V4WindowsAuthenticatedClientOwner) StartNativeIOWithColdSplitProbe(
  v2:=V4WindowsNativeIOV2{Version:2,Mode:mode,Normal:cfg}
  if mode==2&&aggressive{v2.Reserved=1}
  if s.bridge.sackPermitted{v2.Reserved|=2}
- // Bits 2-3 are explicit V3-only cold padding modes. V2 rejects them.
- switch cold.StartupPaddingMode{
- case "","off":
- case "tls":
-  v2.Reserved|=4
- case "flows":
-  v2.Reserved|=8
- default:return errV4WindowsOwner
- }
+ options,e:=windowsNativeColdOptions(cold.StartupPaddingMode,s.bridge.verifiedQoS)
+ if e!=nil{return e}
+ // Bits 2-3 are startup padding; bit 4 is authenticated small-strict.
+ // The V2 symbol rejects both of these V3-only settings.
+ v2.Reserved|=options<<2
  v2.Size=uint32(unsafe.Sizeof(v2))
  v3:=v4WindowsNativeIOV3Probe{Version:3,V2:v2,Split:split}
  v3.Size=uint32(unsafe.Sizeof(v3))

@@ -124,6 +124,16 @@ func TestM0V4OriginalTLSGame2And4AuthenticatedColdSet(t *testing.T){
             if _,e:=v4CheckAuthenticatedGameLanes(forged,policies,false);e==nil{
                 t.Fatal("cross-principal private cold group admitted")
             }
+            forged=append([]V4ColdSessionSnapshot(nil),recv...)
+            forged[1].qos=ClientQoS{Priority:2,Scheduler:1}
+            if _,e:=v4CheckAuthenticatedGameLanes(forged,policies,false);!errors.Is(e,ErrAdmissionParams){
+                t.Fatalf("mixed client Game QoS admitted: %v",e)
+            }
+            forged=append([]V4ColdSessionSnapshot(nil),send...)
+            forged[1].qos=ClientQoS{Priority:1,Scheduler:0}
+            if _,e:=v4CheckAuthenticatedGameLanes(forged,policies,true);!errors.Is(e,ErrAdmissionParams){
+                t.Fatalf("mixed server Game QoS admitted: %v",e)
+            }
             for i:=1;i<=n;i++{
                 if e:=store.ReleaseLane("game-user",tunnel,uint8(i),epoch);e!=nil{
                     t.Fatalf("release lane%d: %v",i,e)

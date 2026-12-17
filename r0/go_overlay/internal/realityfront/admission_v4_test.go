@@ -1221,7 +1221,7 @@ func TestPLAN028OriginalProtectedNormalStrengthAndThreeRecordCiphers(t *testing.
                 Epoch:epoch,NormalFec:profile}
             raw,err:=v4Encode(ext)
             if err!=nil{t.Fatal(err)}
-            if len(raw)!=24||raw[21]!=0||raw[22]!=profile||raw[23]!=0{
+            if len(raw)!=v4ExtensionLen+4||raw[21]!=0||raw[22]!=profile||raw[23]!=0{
                 t.Fatalf("unexpected protected fixed-length grammar profile=%d",profile)
             }
             got,err:=v4Decode(raw[:])
@@ -1384,5 +1384,46 @@ func TestIPv6OuterProtectedNativeHandoff(t *testing.T) {
     buf,err=v4PrivateHandoffV1(0xffffff01,peer)
     if err!=nil||len(buf)!=32||buf[5]!=1||binary.BigEndian.Uint16(buf[24:])!=536{
         t.Fatal("IPv4 v1 handoff changed")
+    }
+}
+
+func TestV4ClientQoSSettingsTLV(t *testing.T){
+    for priority:=uint8(0);priority<=2;priority++{
+        for scheduler:=uint8(0);scheduler<=1;scheduler++{
+            want:=V4Extension{Features:v4RequiredFeatures,QoS:ClientQoS{Priority:priority,Scheduler:scheduler}}
+            raw,err:=v4Encode(want);if err!=nil{t.Fatal(err)}
+            got,err:=v4Decode(raw);if err!=nil||got!=want{t.Fatalf("QoS got=%+v want=%+v err=%v",got,want,err)}
+            got,err=v4ReadExtension(bytes.NewReader(raw[v4ExtensionLen:]),raw[:v4ExtensionLen])
+            if err!=nil||got!=want{t.Fatalf("stream QoS got=%+v err=%v",got,err)}
+        }
+    }
+}
+
+func TestV4ClientQoSRejectsNoncanonicalV3Settings(t *testing.T){
+    raw,err:=v4Encode(V4Extension{Features:v4RequiredFeatures,QoS:ClientQoS{Priority:2,Scheduler:1}})
+    if err!=nil{t.Fatal(err)}
+    if !bytes.Equal(raw[v4ExtensionLen:],[]byte{1,2,2,1}){t.Fatalf("QoS TLV: %x",raw[v4ExtensionLen:])}
+    for _,tc:=range []struct{name string;change func([]byte)[]byte}{
+        {"v2",func(b []byte)[]byte{b[1]=2;return b}},
+        {"missing",func(b []byte)[]byte{b[25]=0;return b[:v4ExtensionLen]}},
+        {"duplicate",func(b []byte)[]byte{b[25]=8;return append(b,b[v4ExtensionLen:]...)}},
+        {"bad_type",func(b []byte)[]byte{b[26]=2;return b}},
+        {"bad_size",func(b []byte)[]byte{b[27]=1;return b}},
+        {"bad_priority",func(b []byte)[]byte{b[28]=3;return b}},
+        {"bad_scheduler",func(b []byte)[]byte{b[29]=2;return b}},
+        {"truncated",func(b []byte)[]byte{return b[:len(b)-1]}},
+    }{
+        t.Run(tc.name,func(t *testing.T){
+            bad:=tc.change(bytes.Clone(raw))
+            if _,err:=v4Decode(bad);err==nil{t.Fatal("decoded noncanonical settings")}
+            r:=bytes.NewReader(bad[v4ExtensionLen:])
+            if _,err:=v4ReadExtension(r,bad[:v4ExtensionLen]);err==nil{t.Fatal("stream decoded noncanonical settings")}
+        })
+    }
+    badLength:=bytes.Clone(raw[:v4ExtensionLen])
+    badLength[24],badLength[25]=255,255
+    next:=bytes.NewReader([]byte{9})
+    if _,err:=v4ReadExtension(next,badLength);err==nil||next.Len()!=1{
+        t.Fatal("oversized settings declaration consumed next TLS payload")
     }
 }

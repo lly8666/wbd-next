@@ -125,7 +125,7 @@ func TestH2702WindowsGameColdCancelWakesSender(t *testing.T){
  cfg:=ClientAdmissionConfig{TLS:ClientConfig{ServerName:"target.test",RouteKey:make([]byte,32),Timeout:30*time.Second},Username:"game-fec",Password:"secret",TunnelID:[]byte("gamefec012345678"),ClientLimit:1400,LaneID:1,DesiredLanes:2,Policy:policy}
  ctx,cancel:=context.WithCancel(context.Background());defer cancel()
  done:=make(chan error,1)
- go func(){_,e:=establishWindowsGameLaneTLS(ctx,assoc,cfg,[16]byte{1},0,0);done<-e}()
+ go func(){_,e:=establishWindowsGameLaneTLS(ctx,assoc,cfg,[16]byte{1},0,0,ClientQoS{});done<-e}()
  select{case <-emitted:case e:=<-done:t.Fatalf("TLS did not enter original send: %v",e);case <-time.After(5*time.Second):t.Fatal("no ClientHello")}
  // The original emitter has returned without any peer ACK.
  select{case e:=<-done:t.Fatalf("unacknowledged write unexpectedly finished: %v",e);case <-time.After(50*time.Millisecond):}

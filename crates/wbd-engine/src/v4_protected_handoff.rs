@@ -79,12 +79,16 @@ mod native_linux {
             if self.is_ipv6(){
                 let t=self.ipv6_tuple(server);
                 ScopedRawIpv4Tx::open_l4_ipv6(ifname,index,generation,(*t.src_ip).into(),(*t.dst_ip).into())
+            }else if std::env::var_os("WBD_M0_QOS_FIXTURE_RAW").as_deref()==Some(std::ffi::OsStr::new("1")){
+                // Explicit IPv4 fixture control. Product and IPv6 remain L4.
+                ScopedRawIpv4Tx::open(ifname,index,generation)
             }else{
                 let (local,remote)=if server{(self.server_ip,self.client_ip)}else{(self.client_ip,self.server_ip)};
                 ScopedRawIpv4Tx::open_l4(ifname,index,generation,local.into(),remote.into())
             }
         }
         pub(crate) fn tx_matches(&self,tx:&ScopedRawIpv4Tx,server:bool)->bool{
+            if !tx.uses_l4(){return !self.is_ipv6()}
             if self.is_ipv6(){
                 let t=self.ipv6_tuple(server);
                 tx.l4_route_matches_ipv6((*t.src_ip).into(),(*t.dst_ip).into())

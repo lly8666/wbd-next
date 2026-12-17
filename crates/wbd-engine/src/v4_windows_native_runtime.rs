@@ -177,6 +177,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  struct NormalConfig{
      attach:WbdWinNativeAttachV1,
      flow:GoFlow,
+     small_strict:bool,
  }
  impl std::ops::Deref for NormalConfig{
      type Target=WbdWinNativeAttachV1;
@@ -509,6 +510,36 @@ fn native_tx_failed(_tx:&NativeTx)->bool{
 type SourceFrames=[[u8;MAX_LINK];BATCH];
 #[cfg(feature="winxdp_tx_trial")]
 type SourceFrames=();
+// Schedule the same already-admitted Wintun/TCP source slots once,
+// before sealing or assigning PNs. Do not wait for another descriptor.
+// Keep the existing full-quantum W1Q flow-fair path byte-for-byte.
+pub(super) fn ready_source_order<'a,const N:usize>(
+    count:usize,small_strict:bool,source:impl Fn(usize)->&'a [u8],
+)->[usize;N]{
+    use crate::v4_ingress_fair::{flow_key,ready_order,schedule_ready,QosReady};
+    if small_strict&&count>1{
+        let first_small=source(0).len()<=256;
+        if (1..count).any(|i|(source(i).len()<=256)!=first_small){
+            let mut order=std::array::from_fn(|i|i);
+            // Both existing source batches are 16. Only the populated
+            // slice is visited, including partial-credit turns.
+            schedule_ready(&mut order[..count],true,|i|QosReady::from_ip(source(*i)));
+            return order
+        }
+    }
+    // With no meaningful size distinction, retain the ordinary fair
+    // pass. Each turn classifies flow keys in at most one scheduler.
+    if count==N{
+        ready_order(std::array::from_fn(|i|flow_key(source(i))),count)
+    }else{std::array::from_fn(|i|i)}
+}
+pub(super) fn native_ready_scheduler_receipt(carrier:&str,small_strict:bool){
+    // Both apps share stderr with Go. Retain a whole observable line
+    // without any log, lock or system call at per-packet granularity.
+    let line=format!("WBD_WINDOWS_NATIVE_PACKET_SCHEDULER carrier={} scheduler={} stage=ready_before_seal\n",
+        carrier,if small_strict{"small-strict"}else{"flow-fair"});
+    let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
+}
 fn stage_sources(
      cfg:&NormalConfig,
      lane:&Arc<Mutex<Entry>>,tun:&mut WintunRx,npf:&mut NativeTx,
@@ -649,10 +680,7 @@ fn stage_sources(
      let mut batch=NpfSourceBatch{tx:npf,frames};
      #[cfg(feature="winxdp_tx_trial")]
      let mut batch={let _=frames;npf.reserve(if pipeline{credit}else{count}).map_err(|_|BAD_STAGE)?};
-     let order:[usize;BATCH]=if count==BATCH{
-         crate::v4_ingress_fair::ready_order(std::array::from_fn(|i|
-             crate::v4_ingress_fair::flow_key(source(i))),count)
-     }else{std::array::from_fn(|i|i)};
+     let order=ready_source_order::<BATCH>(count,cfg.small_strict,&source);
      let mut meta=[(0u64,0u32,0usize);BATCH];
      let mut kinds=[2u8;BATCH];
      let mut source_slots:[usize;BATCH]=std::array::from_fn(|i|i);
@@ -2051,7 +2079,9 @@ fn stage_sources(
      pub version:u32,
      pub size:u32,
      pub mode:u32, // 0 Normal, 1 Fixed, 2 Auto. Game stays multi-lane.
-     pub reserved:u32, // bit0 Auto aggressive; bit1 Go-negotiated SACK
+     // V2 bits 0 Auto aggressive, 1 Go-negotiated SACK. V3 also
+     // admits bits 2-3 startup padding, 4 authenticated small-strict.
+     pub reserved:u32,
      pub normal:WbdWinNativeAttachV1,
  }
  // Private explicit probe-scoped V3 handoff uses the SAME original
@@ -2097,13 +2127,14 @@ fn stage_sources(
      assert_eq!(offset_of!(ColdSplitSourceV1,tcp_owned),100);
  }
  #[cfg(feature="m0_v4_probe")]
- fn v3_startup_padding(mode:u32,reserved:u32)->Result<StartupMode,i32>{
-     if !matches!(mode,0|1|2)||reserved&!15!=0||
+ fn v3_cold_options(mode:u32,reserved:u32)->Result<(StartupMode,bool),i32>{
+     if !matches!(mode,0|1|2)||reserved&!31!=0||
         (mode!=2&&reserved&1!=0){return Err(INVALID)}
-     match reserved&12{
-         0=>Ok(StartupMode::Off),4=>Ok(StartupMode::Tls),
-         8=>Ok(StartupMode::Flows),_=>Err(INVALID),
-     }
+     let pad=match reserved&12{
+         0=>StartupMode::Off,4=>StartupMode::Tls,
+         8=>StartupMode::Flows,_=>return Err(INVALID),
+     };
+     Ok((pad,reserved&16!=0))
  }
  #[cfg(all(test,feature="m0_v4_probe"))]
  #[test]
@@ -2111,13 +2142,35 @@ fn stage_sources(
      for mode in [0,1,2]{
          for (bits,pad) in [(0,StartupMode::Off),(4,StartupMode::Tls),(8,StartupMode::Flows)]{
              let flags=bits|2|u32::from(mode==2);
-             assert_eq!(v3_startup_padding(mode,flags).unwrap(),pad);
+             assert_eq!(v3_cold_options(mode,flags),Ok((pad,false)));
+             assert_eq!(v3_cold_options(mode,flags|16),Ok((pad,true)));
          }
-         assert_eq!(v3_startup_padding(mode,12),Err(INVALID));
-         assert_eq!(v3_startup_padding(mode,16),Err(INVALID));
+         assert_eq!(v3_cold_options(mode,12),Err(INVALID));
+         assert_eq!(v3_cold_options(mode,32),Err(INVALID));
      }
-     assert_eq!(v3_startup_padding(1,9),Err(INVALID));
-     assert_eq!(v3_startup_padding(3,8),Err(INVALID));
+     assert_eq!(v3_cold_options(1,9),Err(INVALID));
+     assert_eq!(v3_cold_options(3,8),Err(INVALID));
+ }
+ #[cfg(test)]
+ #[test]
+ fn windows_qos_ready_source_order_uses_partial_turn_and_preserves_same_flow_fifo(){
+     fn udp<const N:usize>(port:u16)->[u8;N]{
+         let mut ip=[0;N];
+         ip[0]=0x45;ip[9]=17;
+         ip[2..4].copy_from_slice(&(N as u16).to_be_bytes());
+         ip[12..20].copy_from_slice(&[192,0,2,2,192,0,2,1]);
+         ip[20..22].copy_from_slice(&port.to_be_bytes());
+         ip[22..24].copy_from_slice(&443u16.to_be_bytes());
+         ip[24..26].copy_from_slice(&((N-20) as u16).to_be_bytes());
+         ip
+     }
+     let (large_a,small_a,small_b,large_c)=(udp::<1400>(1),udp::<64>(1),udp::<64>(2),udp::<1400>(3));
+     let ready=[large_a.as_slice(),small_a.as_slice(),small_b.as_slice(),large_c.as_slice()];
+     assert_eq!(ready_source_order::<16>(4,true,|i|ready[i])[..4],[2,0,1,3]);
+     assert_eq!(ready_source_order::<16>(4,false,|i|ready[i])[..4],[0,1,2,3]);
+     assert_eq!(ready_source_order::<4>(4,false,|i|ready[i]),[0,2,3,1]);
+     let all_large=[large_a.as_slice(),large_a.as_slice(),large_c.as_slice()];
+     assert_eq!(ready_source_order::<3>(3,true,|i|all_large[i]),[0,2,1]);
  }
  #[cfg(feature="m0_v4_probe")]
  #[no_mangle]
@@ -2131,8 +2184,8 @@ fn stage_sources(
         v3.v2.size as usize!=std::mem::size_of::<WbdWinNativeAttachV2>(){
          return INVALID
      }
-     let pad=match v3_startup_padding(v3.v2.mode,v3.v2.reserved){
-         Ok(mode)=>mode,Err(code)=>return code,
+     let (pad,small_strict)=match v3_cold_options(v3.v2.mode,v3.v2.reserved){
+         Ok(options)=>options,Err(code)=>return code,
      };
      let mut split=match unsafe{NativeSplitWorker::new(&v3.split)}{
          Ok(w)=>w,Err(())=>return INVALID
@@ -2141,9 +2194,9 @@ fn stage_sources(
      #[cfg(feature="fec2_product_record")]
      {return start_native(v3.v2.normal,v3.v2.mode!=0,
          if v3.v2.mode==2{Some(v3.v2.reserved&1!=0)}else{None},
-         v3.v2.reserved&2!=0,Some(split))}
+         v3.v2.reserved&2!=0,Some(split),small_strict)}
      #[cfg(not(feature="fec2_product_record"))]
-     {let _=split;BAD_STAGE}
+     {let _=(split,small_strict);BAD_STAGE}
  }
  #[no_mangle]
  pub unsafe extern "C" fn wbd_m0_win_native_v2_start(cfg:*const WbdWinNativeAttachV2)->i32{
@@ -2155,14 +2208,14 @@ fn stage_sources(
      #[cfg(feature="fec2_product_record")]
      {start_native(v2.normal,v2.mode!=0,
          if v2.mode==2{Some(v2.reserved&1!=0)}else{None},
-         v2.reserved&2!=0,None)}
+         v2.reserved&2!=0,None,false)}
      #[cfg(not(feature="fec2_product_record"))]
      {let _=v2;BAD_STAGE}
  }
  #[no_mangle]
  pub unsafe extern "C" fn wbd_m0_win_native_v1_start(cfg:*const WbdWinNativeAttachV1)->i32{
      if cfg.is_null(){return INVALID}
-     start_native(unsafe{*cfg},false,None,false,None)
+     start_native(unsafe{*cfg},false,None,false,None,false)
  }
  pub(super) fn configure_native_auto(e:&mut Entry,auto_policy:Option<bool>)->Result<(),i32>{
      #[cfg(feature="fec2_product_record")]
@@ -2186,7 +2239,7 @@ fn stage_sources(
  }
  fn start_native(config:WbdWinNativeAttachV1,fixed:bool,
      auto_policy:Option<bool>,sack_negotiated:bool,
-     mut split:Option<NativeSplitWorker>
+     mut split:Option<NativeSplitWorker>,small_strict:bool,
  )->i32{
      if let Some(owner)=split.as_mut(){
          if owner.set_wintun_ifindex(config.ifindex).is_err(){return INVALID}
@@ -2217,7 +2270,7 @@ fn stage_sources(
          if let Err(code)=configure_native_auto(&mut e,auto_policy){return code}
          e.flow
      };
-     let config=NormalConfig{attach:config,flow};
+     let config=NormalConfig{attach:config,flow,small_strict};
      let (wtx,wrx)=match unsafe{io::split_borrowed_wintun(
          config.wintun_session,config.wintun_read_event,config.wintun)}{
          Ok((rx,tx))=>(rx,tx),Err(_)=>return INVALID
@@ -2317,6 +2370,7 @@ fn stage_sources(
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={}",unsafe{GetCurrentThreadId()});
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});
          if tcp.is_some(){crate::v4_rust_tcp::monitor::begin();}
+         native_ready_scheduler_receipt("normal",config.small_strict);
          let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
              Arc::clone(&tx_counters),fixed,auto_policy.is_some(),sack_negotiated,
              split,direct_sender,Arc::clone(&rx_notify_for_tx),

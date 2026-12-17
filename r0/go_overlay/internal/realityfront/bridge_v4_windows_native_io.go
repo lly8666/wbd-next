@@ -77,6 +77,9 @@ func(s *V4WindowsAuthenticatedClientOwner) StartNativeIOForModePolicy(
     cfg.IfIndex=s.device.identity.InterfaceIndex
     if cfg.PathMTU==0||cfg.RXCapture==0||cfg.TXCapture==0||
        cfg.WintunSession==0||cfg.WintunReadEvent==0{return errV4WindowsOwner}
+    // The old V2 path has no scheduler bit. Never silently acknowledge
+    // an opted-in protected setting on a fallback driver start.
+    if s.bridge.verifiedQoS.Scheduler!=0{return ErrAdmissionUnsupported}
     // V2 existing cold attach carries authenticated FakeTCP SACK capability
     // into native Rust for Normal/Fixed/Auto, without steady Go work.
     v2:=V4WindowsNativeIOV2{Version:2,Mode:mode,Normal:cfg}

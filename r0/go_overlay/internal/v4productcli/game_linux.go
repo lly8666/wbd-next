@@ -265,6 +265,7 @@ func runGameClient(
     }
     native,err:=realityfront.NewV4LinuxGameClientProduct(
         realityfront.V4LinuxGameProductConfig{
+            QoS:c.qos,
             NetworkInterface:c.rawInterface,NetworkIfIndex:ifindex,
             Tun:tun.f,TunName:c.tunName,SharedTun:c.sharedTun,
             CleanupOwnedNetwork:cleanup,
@@ -1190,6 +1191,13 @@ func runGameMultiServer(
                 }
                 if !group.product.MatchesProtectedGameFec(gameFec){
                     rejectLane(lane)
+                    continue
+                }
+                oldQoS,qOld:=previous.AuthenticatedClientQoS()
+                newQoS,qNew:=lane.AuthenticatedClientQoS()
+                if qOld!=nil||qNew!=nil||oldQoS!=newQoS{
+                    rejectLane(lane)
+                    log.Printf("V4_PUBLIC_GAME_SINGLE_LANE_COLD_DEFERRED role=server lane=%d owner_preserved=1 class=client_qos",laneID)
                     continue
                 }
                 newPeer,e:=lane.DetachedPeer()

@@ -42,6 +42,7 @@ type managedServerConfig struct{
  TunName string `json:"tun-name,omitempty"`
  TunIPv4 string `json:"tun-ipv4,omitempty"`
  OuterMTU int `json:"outer-mtu,omitempty"`
+ QoSEgressFq bool `json:"qos-egress-fq,omitempty"`
  LeasePool string `json:"lease-pool,omitempty"`
  ManualClientLeases map[string]string `json:"manual-client-leases,omitempty"`
  PeerPersona string `json:"peer-persona,omitempty"`
@@ -121,6 +122,7 @@ func managedListen(listen string)(host,port string,err error){
 func managedArgs(c managedServerConfig)([]string,func(),error){
  noop:=func(){}
  host,port,e:=managedListen(c.Listen);if e!=nil{return nil,noop,e}
+ if c.QoSEgressFq&&c.RawInterface==""{return nil,noop,fmt.Errorf("qos-egress-fq 需要显式指定专用 raw-interface")}
  iface:=c.RawInterface;if iface==""{iface,e=defaultUnderlay(host);if e!=nil{return nil,noop,e}}
  users:=make(map[string]string,len(c.Users))
  for _,u:=range c.Users{if _,ok:=users[u.Username];ok{return nil,noop,fmt.Errorf("重复账号: %s",u.Username)};users[u.Username]=u.Password}
@@ -134,6 +136,7 @@ func managedArgs(c managedServerConfig)([]string,func(),error){
  if c.TunName!=""{args=append(args,"--tun-name",c.TunName)}
  if c.TunIPv4!=""{args=append(args,"--tun-ipv4",c.TunIPv4)}
  if c.OuterMTU!=0{args=append(args,"--outer-mtu",strconv.Itoa(c.OuterMTU))}
+ if c.QoSEgressFq{args=append(args,"--qos-egress-fq")}
  if c.LeasePool!=""{args=append(args,"--lease-pool",c.LeasePool)}
  if len(c.ManualClientLeases)>0{
   b,e:=json.Marshal(c.ManualClientLeases);if e!=nil{clean();return nil,noop,e}

@@ -34,7 +34,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "bb672a6e2cf27a6ef7a5dc4088f89ecbefffde81",
+      "result_blob": "86acf556b70e9d88fb82c1cb3ce02f70b0f3c423",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -383,6 +383,18 @@
         {
           "find": "out[\"dns.direct\"]=directDNS.String()",
           "replace": "if serverHost!=\"\"{out[\"outer-family\"]=\"A-preferred/AAAA-pending\"}else if serverIP.Is6(){out[\"outer-family\"]=\"IPv6\"}else{out[\"outer-family\"]=\"IPv4\"}\n\t\tout[\"dns.direct\"]=directDNS.String()"
+        },
+        {
+          "find": "\t\tstartupPadding = flag.String(\"startup-padding\", \"\", \"canonical native M1 Tunnel-only startup padding: off,tls,flows; empty inherits legacy tls-startup-padding (otherwise off)\")",
+          "replace": "\t\tstartupPadding = flag.String(\"startup-padding\", \"\", \"canonical native M1 Tunnel-only startup padding: off,tls,flows; empty inherits legacy tls-startup-padding (otherwise off)\")\n\t\tclientPriority = flag.String(\"client-priority\", \"normal\", \"relative priority when authenticated clients share server capacity: low|normal|high; reconnect to apply\")\n\t\tpacketScheduler = flag.String(\"packet-scheduler\", \"flow-fair\", \"per-client packet scheduling: flow-fair|small-strict; reconnect to apply\")"
+        },
+        {
+          "find": "\tif *controlPaddingMax < 0 || *controlPaddingMax > 16384 {",
+          "replace": "\tclientQoS,qosErr:=m0ParseWindowsClientQoS(*clientPriority,*packetScheduler)\n\tif qosErr!=nil{return qosErr}\n\tif !*nativeV4Product&&(clientQoS.Priority!=0||clientQoS.Scheduler!=0){return errors.New(\"client-priority and packet-scheduler require native V4\")}\n\tif *controlPaddingMax < 0 || *controlPaddingMax > 16384 {"
+        },
+        {
+          "find": "StartupPaddingMode:startupPaddingMode,SplitEnable:*splitEnable,",
+          "replace": "StartupPaddingMode:startupPaddingMode,QoS:clientQoS,SplitEnable:*splitEnable,"
         }
       ]
     },
@@ -418,7 +430,7 @@
       "kind": "replace",
       "path": "windows/gui/fields.json",
       "original_blob": "eab96b7a72a2ee46175c27e0b846b9f787768a38",
-      "result_blob": "6d89c5cffe3ffa2e5b580fdb29845b3c0269f73c",
+      "result_blob": "a14f4094458fc5af64fe90800ffc3874d8d8776e",
       "patches": [
         {
           "find": "  \"fec-mode\": [",
@@ -591,6 +603,10 @@
         {
           "find": "默认固定 1460B（含外层 IPv4/IP-TCP 和封装、不含 L2）；1500B 仅显式设置，内层自动计算并只读",
           "replace": "默认 1460B，含外层 IP、TCP 和封装，不含链路层。IPv6 至少 1280B，最大 1500B；内层自动计算"
+        },
+        {
+          "find": "  \"startup-padding\": [",
+          "replace": "  \"client-priority\": [\n    \"传输\",\n    \"客户端优先级\",\n    \"低、普通（默认）或高。同一服务器有多个客户端争用资源时使用；不保证带宽。修改后重连\"\n  ],\n  \"packet-scheduler\": [\n    \"传输\",\n    \"流量调度\",\n    \"按流公平（默认）：在各流之间公平分配；小流优先：先处理小流，适合短请求。修改后重连\"\n  ],\n  \"startup-padding\": ["
         }
       ]
     },
@@ -598,7 +614,7 @@
       "kind": "replace",
       "path": "windows/gui/MainForm.cs",
       "original_blob": "6cbb0d782122afe1a0bcb0bb3855fff7fcf7d182",
-      "result_blob": "7495b8ec93c31428eeffced7db1f754681f3fdb2",
+      "result_blob": "ebdc7ffa462a3ff7ff1673ebad71f96383df4318",
       "patches": [
         {
           "find": "f.Key == \"fec-mode\" ||",
@@ -867,6 +883,14 @@
         {
           "find": "                string value=Plan029Field(line,\"selected4\");\n                if (IPAddress.TryParse(value,out selected) &&\n                    selected.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)",
           "replace": "                string value=Plan029Field(line,\"selected4\");\n                if (string.IsNullOrEmpty(value)) value=Plan029Field(line,\"selected6\");\n                if (IPAddress.TryParse(value,out selected) &&\n                    (selected.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ||\n                     selected.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6))"
+        },
+        {
+          "find": "|| f.Key == \"startup-padding\") {",
+          "replace": "|| f.Key == \"startup-padding\" || f.Key == \"client-priority\" || f.Key == \"packet-scheduler\") {"
+        },
+        {
+          "find": "                if (f.Key == \"startup-padding\") c.Items.AddRange(new[] {",
+          "replace": "                if (f.Key == \"client-priority\") c.Items.AddRange(new[] { new Choice(\"low\", \"低\"), new Choice(\"normal\", \"普通（默认）\"), new Choice(\"high\", \"高\") });\n                if (f.Key == \"packet-scheduler\") c.Items.AddRange(new[] { new Choice(\"flow-fair\", \"按流公平（默认）\"), new Choice(\"small-strict\", \"小流优先\") });\n                if (f.Key == \"startup-padding\") c.Items.AddRange(new[] {"
         }
       ]
     },
@@ -874,7 +898,7 @@
       "kind": "replace",
       "path": "windows/gui/GuiTests.cs",
       "original_blob": "d0e4f6d003a9381738d959fff6b7aa1e00517957",
-      "result_blob": "52c210b61796a3f0c2eff2661c72fa152d8df4b7",
+      "result_blob": "0c78413e6928b1f0bb799e0c7744cd4f3b9263c4",
       "patches": [
         {
           "find": "{\"fec-mode\",\"legacy\"}",
@@ -1067,6 +1091,10 @@
         {
           "find": "{\"lanes\",4},{\"record-cipher\",\"chacha20-poly1305\"}",
           "replace": "{\"split-enable\",false},{\"cn-domain-direct\",false},{\"cn-rules-file\",\"\"},{\"dns.direct\",\"223.5.5.5\"},{\"dns.tunnel\",\"1.1.1.1\"},{\"direct-flow-hard\",16384},{\"startup-padding\",\"off\"},{\"lanes\",4},{\"record-cipher\",\"chacha20-poly1305\"}"
+        },
+        {
+          "find": "{\"startup-padding\",\"off\"},{\"lanes\",4}",
+          "replace": "{\"startup-padding\",\"off\"},{\"client-priority\",\"high\"},{\"packet-scheduler\",\"small-strict\"},{\"lanes\",4}"
         }
       ]
     },
@@ -1074,7 +1102,7 @@
       "kind": "replace",
       "path": "docs/PARAMETERS.json",
       "original_blob": "49bac68aaa1b5bbce001d009db2ded16b7f09192",
-      "result_blob": "77748432ddd91fcd1a6c49fe769153e8a6512bb1",
+      "result_blob": "c46970fbaee9245b71467502103a37f8f11812ae",
       "patches": [
         {
           "find": "      \"fec-parity\": {",
@@ -1161,6 +1189,10 @@
         {
           "find": "\"help\": \"connection MTU\",\n        \"source\": \"cmd/wbd-client/main_windows.go\"",
           "replace": "\"help\": \"outer complete IP packet ceiling (default 1460, IPv6 min 1280, no L2); inner auto-derived\",\n        \"source\": \"cmd/wbd-client/main_windows.go\""
+        },
+        {
+          "find": "      \"startup-padding\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"\\\"\",\n        \"help\": \"canonical Normal/Game2/4 original Rust M1 Tunnel-only startup padding off|tls|flows, default off; legacy tls-startup-padding maps to tls\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n",
+          "replace": "      \"client-priority\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"normal\\\"\",\n        \"help\": \"relative priority when authenticated clients share server capacity: low|normal|high; reconnect to apply\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },\n      \"packet-scheduler\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"flow-fair\\\"\",\n        \"help\": \"per-client packet scheduling: flow-fair|small-strict; reconnect to apply\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },\n      \"startup-padding\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"\\\"\",\n        \"help\": \"canonical Normal/Game2/4 original Rust M1 Tunnel-only startup padding off|tls|flows, default off; legacy tls-startup-padding maps to tls\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n"
         }
       ]
     },
@@ -1567,7 +1599,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "4191d316830e6a462b21a075517b7cacfce4b675"
+      "result_blob": "47fa7664c424fb3fa3064cb664a7c089ec28971a"
     },
     {
       "kind": "create",
@@ -1579,7 +1611,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "52969a54d83d9c96801957d723b76d464c6b715f"
+      "result_blob": "f9139991c58ad2d7be960938af0858739ab50563"
     },
     {
       "kind": "create",
@@ -1615,13 +1647,13 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_windows_v4_mode_selection.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_windows_v4_mode_selection.go",
-      "result_blob": "b37f79e4b6b1d6355bdd7fe864e114f48ba3e326"
+      "result_blob": "090b535b6d24fefe04037fbd15a87c8f5e51f569"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_windows_v4_mode_selection_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_windows_v4_mode_selection_test.go",
-      "result_blob": "a4d463f20a7870991314977f59f2ae22a01f0f9f"
+      "result_blob": "a8a4f527c87b709c70967c1fbb9a01679471e688"
     },
     {
       "kind": "create",
@@ -1657,7 +1689,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "74d3a0de47a4bace56dea1d3cf59ecdda7aab723"
+      "result_blob": "72a2be75d6200ac7fe86dd267f07a85322c93045"
     },
     {
       "kind": "create",
@@ -1741,7 +1773,7 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_native_io.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_io.go",
-      "result_blob": "8849e37f34627c2d070e82ba20c681d952c1a763"
+      "result_blob": "ed2089db641f510f567214d6dd55387e6ed09ed0"
     },
     {
       "kind": "create",
@@ -1765,7 +1797,7 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_game_native_io.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_game_native_io.go",
-      "result_blob": "8acb0b8bc59f2eddd7bd4eebf150aa4c417763b9"
+      "result_blob": "7830ad72e2ee96744fb2598dc783c2507902d82b"
     },
     {
       "kind": "create",
@@ -1911,13 +1943,13 @@
       "kind": "create",
       "path": "internal/realityfront/admission_v4.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/admission_v4.go",
-      "result_blob": "8ea6ee3c61af6a43b0f2ee4557eae5281ee3ccf7"
+      "result_blob": "6e8f9d9c7a42a7fc1c5220971d7f3507163797ed"
     },
     {
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "12243b0ca5686bb901a342a14be609f800712f83"
+      "result_blob": "93168e920b7b0ac654b0f82028842b6f7878a899"
     },
     {
       "kind": "replace",
@@ -1930,7 +1962,7 @@
       "kind": "create",
       "path": "internal/realityfront/admission_v4_test.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/admission_v4_test.go",
-      "result_blob": "dd40858b6ab07fcf3352805a63be49781c77f9c8"
+      "result_blob": "6e7b45ceb54c84c98cd1e4529f458da690b49c98"
     },
     {
       "kind": "create",
@@ -1998,7 +2030,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "bb81d22442295c939d23a372e9be5fe592d811bf"
+      "result_blob": "a99a7a8bf282739300ad71c6a5ab49333d070a10"
     },
     {
       "kind": "create",
@@ -2118,13 +2150,13 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_native_split_probe.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_split_probe.go",
-      "result_blob": "30d20817e62ed0cbd0cb02b07941203198932c55"
+      "result_blob": "8e85fe479db9f91583c800779c1dbe49bbf1c508"
     },
     {
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_native_split_probe_test.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_split_probe_test.go",
-      "result_blob": "26ebd6555a384d7c084a8674cf193124447fa18e"
+      "result_blob": "1b19add9830b96f81fe22f269ed5e24727f99633"
     },
     {
       "kind": "create",
@@ -2208,7 +2240,7 @@
       "kind": "create",
       "path": "internal/v4productcli/management_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/management_linux.go",
-      "result_blob": "d069580743c36340590f646d17faec879899cd9d"
+      "result_blob": "9e1207133147672db20503ced8b002367193d6af"
     },
     {
       "kind": "create",

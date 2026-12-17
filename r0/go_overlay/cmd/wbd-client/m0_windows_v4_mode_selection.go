@@ -1,7 +1,10 @@
 //go:build windows
 package main
 
-import "fmt"
+import (
+ "fmt"
+ "github.com/lly8666/wobuzhidao/internal/realityfront"
+)
 
 type m0WindowsV4Mode string
 
@@ -40,4 +43,22 @@ func m0ParseWindowsV4Mode(lanes int,fec2,legacy string,parity int)(m0WindowsV4Mo
   if fec2=="off"||fec2=="fixed"{return m0WinModeGame4,nil}
  }
  return "",fmt.Errorf("unsupported native V4 lanes=%d fec2=%s",lanes,fec2)
+}
+
+// The same canonical public names and zero/default values as Linux. One
+// protected selection feeds Normal, Fixed, Auto and both Game lane counts.
+func m0ParseWindowsClientQoS(priority,scheduler string)(realityfront.ClientQoS,error){
+ var qos realityfront.ClientQoS
+ switch priority {
+ case "normal":
+ case "low":qos.Priority=1
+ case "high":qos.Priority=2
+ default:return realityfront.ClientQoS{},fmt.Errorf("client-priority must be low, normal or high")
+ }
+ switch scheduler {
+ case "flow-fair":
+ case "small-strict":qos.Scheduler=1
+ default:return realityfront.ClientQoS{},fmt.Errorf("packet-scheduler must be flow-fair or small-strict")
+ }
+ return qos,nil
 }

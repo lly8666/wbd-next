@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "id": "linux-client-qos",
+  "name": "Native client-declared QoS",
+  "summary": "Original TLS-protected client rank, ready-source scheduling on Linux and Windows, and genuine Linux RAW or AF_XDP per-rank egress admission.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-dual-rust-tcp",
+  "available_on": [
+    "experiment/m0-dual-rust-tcp"
+  ],
+  "defaults": {
+    "client-priority": "normal",
+    "packet-scheduler": "flow-fair",
+    "qos-egress-fq": false
+  },
+  "usage": {
+    "cli": "Linux/Windows client --client-priority low|normal|high and --packet-scheduler flow-fair|small-strict. Dedicated Linux RAW server only: --qos-egress-fq installs its own fq or leaves the existing queue unchanged on conflict.",
+    "config": "Original Win portable profile and CLI flags; rank and ready policy are protected Admission V3 settings tied to the authenticated logical session and Game cohort.",
+    "gui": "Original Windows advanced options, client priority and packet scheduler."
+  },
+  "code_refs": [
+    "r0/go_overlay/internal/realityfront/admission_v4.go",
+    "r0/go_overlay/internal/v4productcli/linux.go",
+    "r0/go_overlay/cmd/wbd-client/m0_windows_v4_mode_selection.go",
+    "crates/wbd-engine/src/v4_ingress_fair.rs",
+    "crates/wbd-engine/src/v4_embedded_go.rs",
+    "crates/wbd-engine/src/v4_game_public_kernel.rs",
+    "crates/wbd-engine/src/v4_windows_native_runtime.rs",
+    "crates/wbd-engine/src/v4_windows_game_native_runtime.rs",
+    "crates/wbd-platform/src/linux_raw_carrier.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/20261217-M0-H3019-QOS-NATIVE-ADMISSION-OWNERS.md"
+  ],
+  "verification": [
+    {
+      "platform": "Linux x64/ARM64 and Windows x64",
+      "scope": "Original Admission V3, scoped RAW/L4 contention, same-server dual-family regression, real Windows GUI Connect/Stop and native scheduler",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    }
+  ],
+  "limitations": [
+    "Client rank is a declaration, not a server entitlement or fixed bandwidth guarantee.",
+    "The RAW case applies only at a participating local qdisc; AF_XDP uses its own actual pre-seal descriptor/CQ credit.",
+    "Schedule only existing ready internal IPv4 flows, keeping each flow FIFO. Older V2 admission peers do not connect. Candidate is not a release."
+  ],
+  "promotion": null
+}

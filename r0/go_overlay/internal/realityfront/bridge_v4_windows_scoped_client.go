@@ -33,10 +33,16 @@ func V4WindowsEstablishOriginalClientOwner(
     ctx context.Context,library string,assoc *faketcp.ClientAssociation,
     cfg ClientAdmissionConfig,startupPadding ...uint8,
 )(*V4WindowsAuthenticatedClientOwner,*V4ClientSession,error){
+    return V4WindowsEstablishOriginalClientOwnerWithQoS(ctx,library,assoc,cfg,ClientQoS{},startupPadding...)
+}
+func V4WindowsEstablishOriginalClientOwnerWithQoS(
+    ctx context.Context,library string,assoc *faketcp.ClientAssociation,
+    cfg ClientAdmissionConfig,qos ClientQoS,startupPadding ...uint8,
+)(*V4WindowsAuthenticatedClientOwner,*V4ClientSession,error){
     if ctx==nil||assoc==nil{return nil,nil,ErrAdmissionParams}
     native,err:=newV4WindowsPrivateOwnerBridge(library)
     if err!=nil{return nil,nil,err}
-    result,err:=native.connectVerifiedClient(ctx,assoc,cfg,startupPadding...)
+    result,err:=native.connectVerifiedClientWithQoS(ctx,assoc,cfg,qos,startupPadding...)
     if err!=nil{return nil,nil,err}
     state,err:=native.state()
     if err!=nil||state.phase!=2||state.applied!=0||
@@ -764,13 +770,15 @@ func(s *V4WindowsAuthenticatedClientOwner) PrepareOriginalNormalSuccessor(
     base.Policy.Transport!=TransportNormal||base.Policy.FECMode!=previous.verifiedPolicy.FECMode||
     base.Policy.DesiredLanes!=1||base.DesiredLanes!=1{return nil,nil,ErrAdmissionParams}
  prior,err:=previous.ColdSnapshot();if err!=nil{return nil,nil,err}
+ qos:=prior.QoS()
+ if qos!=s.bridge.verifiedQoS{return nil,nil,ErrAdmissionParams}
  priorLease,err:=previous.AuthenticatedLeaseIPv4();if err!=nil{return nil,nil,err}
  var next *V4WindowsAuthenticatedClientOwner
  var session *V4ClientSession
  if base.Policy.FECMode==FECOff{
-  next,session,err=V4WindowsEstablishOriginalClientOwner(ctx,s.bridge.dll.Name,assoc,base,padding)
+  next,session,err=V4WindowsEstablishOriginalClientOwnerWithQoS(ctx,s.bridge.dll.Name,assoc,base,qos,padding)
  }else{
-  next,session,err=V4WindowsEstablishOriginalFEC2ClientOwner(ctx,s.bridge.dll.Name,assoc,base,previous.verifiedNormalFec,padding)
+  next,session,err=V4WindowsEstablishOriginalFEC2ClientOwnerWithQoS(ctx,s.bridge.dll.Name,assoc,base,previous.verifiedNormalFec,qos,padding)
  }
  if err!=nil{return nil,nil,err}
  fail:=func(cause error)(*V4WindowsAuthenticatedClientOwner,*V4ClientSession,error){
@@ -786,7 +794,7 @@ func(s *V4WindowsAuthenticatedClientOwner) PrepareOriginalNormalSuccessor(
     prior.features!=fresh.features||prior.cipher!=fresh.cipher||
     prior.clientLimit!=fresh.clientLimit||prior.serverLimit!=fresh.serverLimit||
     prior.incarnation==fresh.incarnation||prior.keys.C2S==fresh.keys.C2S||
-    prior.keys.S2C==fresh.keys.S2C||fresh.StartupPaddingMode()!=padding{
+    prior.keys.S2C==fresh.keys.S2C||fresh.StartupPaddingMode()!=padding||fresh.QoS()!=qos{
   return fail(ErrAdmissionParams)
  }
  device:=s.device;id:=device.identity;id.Generation=session.Epoch

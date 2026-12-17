@@ -68,5 +68,7 @@ $result = Get-Content -LiteralPath (Join-Path $out 'gui-cases.json') -Raw | Conv
     driver_install = 'NOT_RUN'; network = 'NOT_RUN'; os_applied = 'NOT_RUN'
     cases = $result.cases; ipv6_below_1280_rejected = $result.ipv6_below_1280_rejected
     ipv6_profile_reopened = $result.ipv6_profile_reopened
+    qos_gui_reload = $result.qos_gui_reload; qos_legacy_defaults = $result.qos_legacy_defaults
+    qos_invalid_config_rejected = $result.qos_invalid_config_rejected
 } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'qualification.json') -Encoding utf8
 Write-Output "M0_OUTER_GUI_PASS source=$SourceSHA harness=$harnessSHA"
