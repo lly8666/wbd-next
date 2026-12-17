@@ -1,0 +1,235 @@
+package dnsnative
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+)
+
+const maxRelayClients = 64
+const maxRelayDatagrams = 32
+
+// Relay is a single owner's private loopback port. The kernel must prevent
+// unselected local UIDs from connecting before this port is made available.
+// A translated, permitted local packet may retain a non-loopback source;
+// source IP is not authorization.
+type Relay struct {
+	ctx        context.Context
+	cancel     context.CancelFunc
+	resolver   *Resolver
+	tcp        *net.TCPListener
+	udp        *net.UDPConn
+	generation uint64
+	addr       netip.AddrPort
+	mu         sync.Mutex
+	clients    map[*net.TCPConn]struct{}
+	ioErr      error
+	wg         sync.WaitGroup
+	once       sync.Once
+	done       chan struct{}
+	closeErr   error
+}
+
+// Start binds TCP and UDP on one 127.0.0.1 port. Supply the exact nonzero
+// local port for a pre-installed UID access guard. With no port, the kernel
+// selects an ephemeral one (for isolated tests or an existing guard).
+func Start(ctx context.Context, generation uint64, resolver *Resolver, localPort ...uint16) (*Relay, error) {
+	if ctx == nil || generation == 0 || resolver == nil || resolver.cfg.Dial == nil || len(localPort) > 1 {
+		return nil, ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var requested uint16
+	if len(localPort) == 1 {
+		requested = localPort[0]
+		if requested == 0 {
+			return nil, ErrInvalid
+		}
+	}
+	addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), requested)
+	tcp, err := net.ListenTCP("tcp4", net.TCPAddrFromAddrPort(addr))
+	if err != nil {
+		return nil, err
+	}
+	port := tcp.Addr().(*net.TCPAddr).Port
+	addr = netip.AddrPortFrom(addr.Addr(), uint16(port))
+	udp, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(addr))
+	if err != nil {
+		return nil, errors.Join(err, ignoreClosed(tcp.Close()))
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, errors.Join(err, ignoreClosed(tcp.Close()), ignoreClosed(udp.Close()))
+	}
+	owner, cancel := context.WithCancel(ctx)
+	r := &Relay{ctx: owner, cancel: cancel, resolver: resolver, tcp: tcp, udp: udp,
+		generation: generation, addr: addr, clients: make(map[*net.TCPConn]struct{}),
+		done: make(chan struct{})}
+	r.wg.Add(2)
+	go r.acceptTCP()
+	go r.serveUDP()
+	go func() { <-owner.Done(); _ = r.Close() }()
+	return r, nil
+}
+
+func (r *Relay) Addr() netip.AddrPort  { return r.addr }
+func (r *Relay) Port() uint16          { return r.addr.Port() }
+func (r *Relay) Generation() uint64    { return r.generation }
+func (r *Relay) Done() <-chan struct{} { return r.done }
+
+func ignoreClosed(err error) error {
+	if errors.Is(err, net.ErrClosed) {
+		return nil
+	}
+	return err
+}
+func (r *Relay) abort(err error) {
+	if r.ctx.Err() != nil {
+		return
+	}
+	r.mu.Lock()
+	if r.ioErr == nil {
+		r.ioErr = err
+	}
+	r.mu.Unlock()
+	r.cancel()
+}
+func (r *Relay) acceptTCP() {
+	defer r.wg.Done()
+	for {
+		c, err := r.tcp.AcceptTCP()
+		if err != nil {
+			r.abort(err)
+			return
+		}
+		r.mu.Lock()
+		if r.ctx.Err() != nil || len(r.clients) >= maxRelayClients {
+			r.mu.Unlock()
+			_ = c.Close()
+			continue
+		}
+		r.clients[c] = struct{}{}
+		r.wg.Add(1)
+		r.mu.Unlock()
+		go r.serveTCP(c)
+	}
+}
+func (r *Relay) serveTCP(c *net.TCPConn) {
+	defer r.wg.Done()
+	defer func() {
+		_ = c.Close()
+		r.mu.Lock()
+		delete(r.clients, c)
+		r.mu.Unlock()
+	}()
+	for r.ctx.Err() == nil {
+		if c.SetReadDeadline(time.Now().Add(30*time.Second)) != nil {
+			return
+		}
+		query, err := readFrame(c, MaxQuery)
+		if err != nil {
+			return
+		}
+		q, err := parseQuery(query)
+		if err != nil {
+			return
+		}
+		reply, err := r.resolver.ResolveTCP(r.ctx, query)
+		if r.ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			reply = failureReply(query, q)
+		}
+		if c.SetWriteDeadline(time.Now().Add(queryTimeout)) != nil {
+			return
+		}
+		if writeFrame(c, reply) != nil {
+			return
+		}
+	}
+}
+func (r *Relay) serveUDP() {
+	defer r.wg.Done()
+	slots := make(chan struct{}, maxRelayDatagrams)
+	var scratch [MaxQuery + 1]byte
+	for {
+		n, peer, err := r.udp.ReadFromUDPAddrPort(scratch[:])
+		if err != nil {
+			r.abort(err)
+			return
+		}
+		if n > MaxQuery || r.ctx.Err() != nil {
+			continue
+		}
+		q, err := parseQuery(scratch[:n])
+		if err != nil {
+			continue
+		}
+		select {
+		case slots <- struct{}{}:
+		default:
+			continue
+		}
+		query := append([]byte(nil), scratch[:n]...)
+		r.wg.Add(1)
+		go func() {
+			defer r.wg.Done()
+			defer func() { <-slots }()
+			reply, err := r.resolver.Resolve(r.ctx, query)
+			if r.ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				reply = failureReply(query, q)
+			} else if len(reply) > udpReplyLimit(query, q) {
+				// Do not return a partial RR. The local TCP owner handles retry.
+				reply = questionReply(query, q, binary.BigEndian.Uint16(reply[2:4])|0x0200)
+			}
+			_, _ = r.udp.WriteToUDPAddrPort(reply, peer)
+		}()
+	}
+}
+
+func udpReplyLimit(query []byte, q question) int {
+	if binary.BigEndian.Uint16(query[10:12]) == 1 {
+		return min(MaxQuery, max(512, int(binary.BigEndian.Uint16(query[q.end+3:q.end+5]))))
+	}
+	return 512
+}
+func questionReply(query []byte, q question, flags uint16) []byte {
+	out := append([]byte(nil), query[:q.end]...)
+	binary.BigEndian.PutUint16(out[2:4], flags)
+	clear(out[6:12]) // only qdcount=1; don't copy a partial RR
+	return out
+}
+func failureReply(query []byte, q question) []byte {
+	return questionReply(query, q, 0x8082|(binary.BigEndian.Uint16(query[2:4])&0x0110))
+}
+
+// Close cancels queries, closes both listeners and accepted TCP clients, and
+// joins this exact owner's workers. Safe to call concurrently or after Done.
+func (r *Relay) Close() error {
+	if r == nil {
+		return nil
+	}
+	r.once.Do(func() {
+		r.cancel()
+		err := errors.Join(ignoreClosed(r.tcp.Close()), ignoreClosed(r.udp.Close()))
+		r.mu.Lock()
+		for c := range r.clients {
+			_ = c.Close()
+		}
+		r.mu.Unlock()
+		r.wg.Wait()
+		r.mu.Lock()
+		r.closeErr = errors.Join(err, r.ioErr)
+		r.mu.Unlock()
+		close(r.done)
+	})
+	return r.closeErr
+}
