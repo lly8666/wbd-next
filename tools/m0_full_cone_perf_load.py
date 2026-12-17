@@ -112,7 +112,8 @@ def account_cpu(before, after, business_bytes):
                           "single_core_pct":100*(user+system)/elapsed,
                           "cpu_s_per_business_gib":((user+system)*2**30/business_bytes
                                                     if business_bytes else None)}
-    return {"sampled_seconds":elapsed,"product":endpoint,
+    return {"sampled_seconds":elapsed,"product":{r:v for r,v in endpoint.items() if r in ("server","client")},
+            "generators":{r:v for r,v in endpoint.items() if r.startswith("generator-")},
             "host_cpu_s":host,"host_busy_pct":100*(sum(host.values())-host["idle"]-host["iowait"])/sum(host.values()),
             "host_net_softirq_events":{k:after["net_softirq"][k]-v for k,v in before["net_softirq"].items()},
             "scope":"product PID user/system; host aggregate includes runner and app generators"}
@@ -138,8 +139,12 @@ def udp_summary(client, origin):
             "offer_qualified":len(sent)>=.95*SECONDS*PROBE_PPS}
 
 
-def measure(out,client_namespace,client_lease,origin_namespace,origin_ip,workload,*,egress_ip,product_pids):
-    """Run one arm. product_pids has 'server'/'client' (pid or Popen)."""
+def measure(out,client_namespace,client_lease,origin_namespace,origin_ip,workload,*,egress_ip,product_pids,sample=None):
+    """Run one arm. product_pids has 'server'/'client' (pid or Popen).
+
+    Optional sample(phase) runs before the gate opens ("warm") and after all
+    children drain ("finish"). Its return values are included as witnesses.
+    """
     out=Path(out).resolve()
     out.mkdir(parents=True,exist_ok=True)
     pid = {r:p if isinstance(p,int) else p.pid for r,p in product_pids.items()}
@@ -148,7 +153,8 @@ def measure(out,client_namespace,client_lease,origin_namespace,origin_ip,workloa
     traffic.SECONDS,traffic.RATE_MBPS,traffic.PPS=SECONDS,w["tcp_mbps"],PROBE_PPS
     gate=out/"performance-gate"
     pending=gate.with_suffix(".pending")
-    assert not gate.exists() and not pending.exists()
+    captured=gate.with_suffix(".cpu-captured")
+    assert not any(p.exists() for p in (gate,pending,captured))
     script=Path(__file__).resolve()
     actors={}
     token={k:secrets.token_hex(16) for k in ("measure","bulk")}
@@ -170,21 +176,26 @@ def measure(out,client_namespace,client_lease,origin_namespace,origin_ip,workloa
             launch("client",kind)
         for (_,kind),p in actors.items():
             traffic.ready(p,p.fixture_log,"OUTER_STRESS_GATED" if kind=="measure" else "UDP_ROUTED_LOCATOR_READY")
+        witnesses={"warm":sample("warm")} if sample is not None else {}
+        cpu_pids={**pid,**{f"generator-{r}-{k}":p.pid for (r,k),p in actors.items()}}
         epoch=time.time_ns()+500_000_000
         pending.write_text(str(epoch))
         pending.replace(gate)
 
         def at(when):
             time.sleep(max(0,(when-time.time_ns())/1e9))
-            v=snapshot(pid)
+            v=snapshot(cpu_pids)
             assert abs(v["epoch_ns"]-when)<500_000_000,v
             return v
         start=at(epoch)
         finish=at(epoch+SECONDS*1_000_000_000)
+        captured.touch()
         limit=time.monotonic()+80
         for p in actors.values():
             p.wait(timeout=max(1,limit-time.monotonic()))
         assert all(p.returncode==0 for p in actors.values()), {str(k):p.returncode for k,p in actors.items()}
+        if sample is not None:
+            witnesses["finish"]=sample("finish")
         cc,oc=(read_result(actors[r,"measure"]) for r in ("client","origin"))
         sent,recv=(read_result(actors[r,"bulk"]) for r in ("client","origin"))
         assert all(e["gate"]["epoch_ns"]==epoch and abs(e["gate"]["release_skew_ms"])<500
@@ -197,10 +208,13 @@ def measure(out,client_namespace,client_lease,origin_namespace,origin_ip,workloa
         rx_window=recv["rx_within_local_window"]
         assert sum(recv["rx_unique_by_local_s"])==rx_window and rx_window+recv["tail_received"]==recv_n
         result={"workload":workload,"seconds":SECONDS,"direction":"client_to_origin / UDP RTT roundtrip",
-                "target":w,"udp_probe":udp_summary(cc,oc),
+                "target":w,"witnesses":witnesses,"udp_probe":udp_summary(cc,oc),
                 "udp_bulk":{"sent_packets":sent_n,"received_packets":recv_n,"in_window_packets":rx_window,
                            "received_tail_packets":recv["tail_received"],"received_per_second":recv["rx_unique_by_local_s"],
+                           "target_packets_per_second":w["udp_bps"]/(w["udp_bytes"]*8),
                            "offered_packets_per_second":sent_n/sent["elapsed_s"] if sent["elapsed_s"] else None,
+                           "sender_elapsed_s":sent["elapsed_s"],"offered_by_second":sent["completed_bursts_packet_counts_by_local_s"],
+                           "sender_process_cpu_s_reported":sent["app_cpu_s"],"sink_process_cpu_s_reported":recv["app_cpu_s"],
                            "delivered_packets_per_second":rx_window/SECONDS,
                            "window_mbps":8*w["udp_bytes"]*rx_window/SECONDS/1e6,
                            "loss_pct":100*(sent_n-recv_n)/sent_n if sent_n else None,
@@ -231,7 +245,15 @@ def measure(out,client_namespace,client_lease,origin_namespace,origin_ip,workloa
                 p.wait(timeout=5)
         pending.unlink(missing_ok=True)
         gate.unlink(missing_ok=True)
+        captured.unlink(missing_ok=True)
 
 
 if __name__=="__main__":
     actor(*sys.argv[1:])
+    # A fully paced sender can exit just before the end-of-window sample.
+    # Keep its PID observable without spinning or changing its offered load.
+    captured=Path(sys.argv[6]).with_suffix(".cpu-captured")
+    deadline=time.monotonic()+8
+    while not captured.exists() and time.monotonic()<deadline:
+        time.sleep(.01)
+    assert captured.exists(),"missing end-of-window CPU sample"
