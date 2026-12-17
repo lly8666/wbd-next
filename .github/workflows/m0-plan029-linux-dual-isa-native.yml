@@ -4,7 +4,7 @@
 # One ISA-L / Rust / Go build PER ISA, then five short netns sessions on that
 # runner, same binary hashes. Not the Windows CN/FakeIP/GUI/WFP feature matrix.
 name: PLAN029 native Linux x86_64 and ARM64 dual-endpoint scoped
-run-name: "${{ inputs.ipv6 && format('M0 outer IPv6 {0}', inputs.ipv6) || 'PLAN029 Linux native two ISA' }} | ${{ github.sha }}"
+run-name: "${{ inputs.ipv6 && format('M0|outer-{0}-{1}-{2}|functional', inputs.ipv6, inputs.all_modes && 'full' || 'base', github.sha) || format('PLAN029 Linux native two ISA | {0}', github.sha) }}"
 on:
   workflow_dispatch:
     inputs:

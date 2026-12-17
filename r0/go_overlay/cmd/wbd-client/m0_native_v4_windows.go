@@ -124,6 +124,13 @@ func m0WindowsInitialTransportRetryAllowed(
 // compare selected physical NIC, source, IPv6 next hop and real IP MTU after 200ms
 // quiet / 500ms max; gateway noise and our Wintun's MTU do not rotate TLS.
 var errM0WindowsPhysicalPathChanged=errors.New("original Windows physical path changed; exact owned Stop then new TLS")
+// A concurrent path notification, peer death or timeout is NOT sufficient
+// to retry over an incomplete prior OS/WAL, Rust or Wintun release.
+var errM0WindowsOwnedStopIncomplete=errors.New("Windows original generation Stop incomplete")
+func m0WindowsOwnedStopResult(err error)error{
+ if err==nil{return nil}
+ return fmt.Errorf("%w: %w",errM0WindowsOwnedStopIncomplete,err)
+}
 
 // The scheduling authority is separate from path notifications and
 // authenticated health death. This is a cold generation renewal, NOT
@@ -508,7 +515,7 @@ func m0WindowsRunPathScopedGeneration(
  cancel()
  <-done
  if parent.Err()!=nil{return err} // user Stop/sleep cannot reauthorize
- if errors.Is(err,realityfront.ErrAdmissionAuth){return err}
+ if errors.Is(err,realityfront.ErrAdmissionAuth)||errors.Is(err,errM0WindowsOwnedStopIncomplete){return err}
  select{
  case <-generationChanged:return errors.Join(errM0WindowsPhysicalPathChanged,err)
  default:
@@ -632,6 +639,9 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
     return runM0NativeV4WindowsGeneration(
      genCtx,o,generation,autoOperatorRequests,&applied,generationChanged)
    })
+  // Stop errors can already be joined with an earlier path change or
+  // timeout. Give them precedence before ANY authorization check.
+  if errors.Is(err,errM0WindowsOwnedStopIncomplete){return err}
   // Only the successful exact Stop returns this sentinel directly.
   // A failed Stop never authorizes a new generation.
   if ctx.Err()==nil&&applied&&err==errM0WindowsTimedRotation{
@@ -700,7 +710,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
 func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  generation uint64,autoOperatorRequests <-chan realityfront.FecV2Profile,applied *bool,
  pathChanged <-chan struct{},
-)error{
+)(result error){
  // The selected outer family is fixed for this generation, including
  // same-interface lane renewal. Only exact Stop allows DNS to reselect.
  ipv6:=o.ServerIP.Is6()
@@ -1059,7 +1069,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   var stopErr error
   if owner!=nil{
    stop,c:=context.WithTimeout(context.Background(),15*time.Second)
-   stopErr=owner.StopScopedOwner(stop)
+   stopErr=m0WindowsOwnedStopResult(owner.StopScopedOwner(stop))
    c()
   }
   return errors.Join(err,fmt.Errorf("original Windows cold TLS FakeTCP retransmit kernel failure: %w",retryErr),stopErr)
@@ -1071,10 +1081,20 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  // After TLS+Rust, either the same native product service assumes
  // full ownership or we retire Rust FIRST; never return GUI Applied
  // because the Wintun alias/process exists.
+ var tun *windowsclient.TUN
+ var nativePeer *m0WinRustNativePeer
+ adopted:=false
  defer func(){
+  if adopted{return} // Only product.Stop may release a live OS generation.
+  if nativePeer!=nil&&(nativePeer.active||nativePeer.wintun!=nil){
+   result=errors.Join(result,errM0WindowsOwnedStopIncomplete)
+   return
+  }
   stop,c:=context.WithTimeout(context.Background(),15*time.Second)
   defer c()
-  _=owner.StopScopedOwner(stop)
+  e:=owner.StopScopedOwner(stop)
+  if e==nil&&tun!=nil{e=tun.Close()}
+  if e!=nil{result=errors.Join(result,m0WindowsOwnedStopResult(e))}
  }()
  if session==nil||session.Epoch==[16]byte{}{
   return windowsclient.ErrN4NativeGuard
@@ -1106,9 +1126,8 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  }
  fmt.Printf("WBD_WINDOWS_AUTHENTICATED_NETWORK_SELECTION mode=%v auto_lease=%t lease=%s cipher=%d source=original_TLS_Rust_snapshot\n",
   o.Mode,o.AutoLease,o.Lease4,snapshot.Cipher())
- tun,e:=windowsclient.OpenTUN(o.AdapterAlias)
+ tun,e=windowsclient.OpenTUN(o.AdapterAlias)
  if e!=nil{return e}
- defer tun.Close()
  // The sole typed product owns the exact Rust↔Wintun native hold,
  // instead of a separate pre-binding that could outlive OS WAL.
  // 029B business split-off owns no new Direct/bypass destinations.
@@ -1151,7 +1170,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   default:return windowsclient.ErrN4NativeGuard
   }
   if e!=nil{return e}
-  nativePeer:=newM0WinRustNativePeer(owner,endpoint,ncfg,flow,
+  nativePeer=newM0WinRustNativePeer(owner,endpoint,ncfg,flow,
    nativeFrames,rustHandoff,&readers,o.Mode,initial,autoStart,autoPolicy)
   if normalMBB{nativePeer.rotationCurrent=owner;nativePeer.rotationSession=session;nativePeer.rotationGeneration=generation}
   nativePeer.healthInterval=o.HealthIntervalSeconds
@@ -1184,10 +1203,12 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
    cold.EffectiveOuterIPMTU,o.TunnelMTU)
  }
  if e!=nil{return e}
+ adopted=true
  cleanup:=func()error{
   stop,c:=context.WithTimeout(context.Background(),60*time.Second)
   defer c()
-  return product.Stop(stop)
+  if err:=product.Stop(stop);err!=nil{return m0WindowsOwnedStopResult(err)}
+  return m0WindowsOwnedStopResult(tun.Close())
  }
  // PLAN021 explicit user authorization: exact-source GitHub Actions
  // functional PASS admits opt-in --native-v4-product NETWORK TRIALS.

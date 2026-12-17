@@ -1,0 +1,698 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "M0-IPV6-H3002",
+  "kind": "functional",
+  "source_sha": "caf180805ffc198e267d12a8d13740d1a8794dba",
+  "harness_sha": "caf180805ffc198e267d12a8d13740d1a8794dba",
+  "config": {
+    "stage": "smoke",
+    "binary_run": "",
+    "cases": [
+      {
+        "mode": "normal",
+        "family": 6
+      },
+      {
+        "mode": "normal",
+        "family": 4
+      },
+      {
+        "mode": "game2-fec",
+        "family": 6
+      }
+    ],
+    "seed": 0
+  },
+  "config_sha256": "01da9d5a6d071cf92deebe274b9d67f2a95de7a702794c00775020005551779d",
+  "seed": 0,
+  "scenario": "native-outer-smoke-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49955250627,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T01:58:28Z",
+  "conclusion": "failure",
+  "result": "FAIL",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 153976742260,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153976772747,
+      "name": "native-outer / windows-build",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153976772866,
+      "name": "native-outer / linux-build (x86_64)",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153976772872,
+      "name": "native-outer / linux-build (aarch64)",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153978902936,
+      "name": "native-outer / Linux x86_64 / IPv6 / game2-fec",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153978902957,
+      "name": "native-outer / Linux aarch64 / IPv4 / normal",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153978902993,
+      "name": "native-outer / Linux x86_64 / IPv4 / normal",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153978903031,
+      "name": "native-outer / Linux aarch64 / IPv6 / normal",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153978903039,
+      "name": "native-outer / Linux aarch64 / IPv6 / game2-fec",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153978903062,
+      "name": "native-outer / Linux x86_64 / IPv6 / normal",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153979057600,
+      "name": "native-outer / Windows WSL2 / IPv4 / normal",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native WinXDP client and real routed WSL2 Linux server"
+      ]
+    },
+    {
+      "id": 153979057604,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2-fec",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153979057635,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native WinXDP client and real routed WSL2 Linux server"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17072200393,
+      "name": "outer-buildlog-aarch64",
+      "size_in_bytes": 18320,
+      "digest": "sha256:c8805376b56844ca007b2961f55b385ff1ed839f0fa278202583fc8035ebb423",
+      "expires_at": "2027-03-17T01:58:29Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072055535,
+      "name": "outer-buildlog-x86_64",
+      "size_in_bytes": 19772,
+      "digest": "sha256:7df80f8bd8b3c0190c4170cdc01bcb1607b08cff764afabfd40813ae7f32b132",
+      "expires_at": "2027-03-17T01:58:29Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072410021,
+      "name": "outer-bundle-aarch64",
+      "size_in_bytes": 13563076,
+      "digest": "sha256:fc0d521b5f9a9391b036c34f746b3cc72d3e2c5767b585460a085d0f20421daf",
+      "expires_at": "2027-03-17T01:58:29Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071367170,
+      "name": "outer-bundle-x86_64",
+      "size_in_bytes": 14619665,
+      "digest": "sha256:dffc61dea21611dc8aabb35c86872e01f48690a0832d832b889e5381c80ad374",
+      "expires_at": "2027-03-17T01:58:29Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071337899,
+      "name": "outer-linux-aarch64-v4-normal",
+      "size_in_bytes": 10752,
+      "digest": "sha256:fc6f107de7806015b64244318259ee6ffc2e41c2fdc9281cfe675115ae2db0f5",
+      "expires_at": "2026-12-31T02:03:20Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072012121,
+      "name": "outer-linux-aarch64-v6-game2-fec",
+      "size_in_bytes": 10675,
+      "digest": "sha256:37faeab9635c9e1a2de35a18f2cfa5066d4bd2c5e51a3cc3c3812223141c312c",
+      "expires_at": "2026-12-31T02:03:28Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072380145,
+      "name": "outer-linux-aarch64-v6-normal",
+      "size_in_bytes": 10783,
+      "digest": "sha256:9b328ebbf43df810bfe7624c89f7e5e29dbaba27833e887bdb675791fe5777d9",
+      "expires_at": "2026-12-31T02:03:32Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071771222,
+      "name": "outer-linux-x86_64-v4-normal",
+      "size_in_bytes": 10784,
+      "digest": "sha256:142bc32dd5fdf592eead209d76b40b5eaa50abc68af4e66425032bf71eb0b7e7",
+      "expires_at": "2026-12-31T02:03:21Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072405788,
+      "name": "outer-linux-x86_64-v6-game2-fec",
+      "size_in_bytes": 10687,
+      "digest": "sha256:66db83fc0d95c90db6f8665ea42c2b3f36e193592ed0c8ec4327e487917b3895",
+      "expires_at": "2026-12-31T02:03:24Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071018505,
+      "name": "outer-linux-x86_64-v6-normal",
+      "size_in_bytes": 10795,
+      "digest": "sha256:a825f8c2ab4e7bdee85600fb00c17714963a7a8e1d169a09ae93dc1b133d6d18",
+      "expires_at": "2026-12-31T02:03:31Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072360060,
+      "name": "outer-windows-build",
+      "size_in_bytes": 12565438,
+      "digest": "sha256:1d69c395711de3ea69530592922fcea8e27c15b0f70cc5fb7073c8d7d0fe3937",
+      "expires_at": "2027-01-16T02:03:11Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071072897,
+      "name": "outer-windows-v4-normal",
+      "size_in_bytes": 18209,
+      "digest": "sha256:4fc24820de4b4c1072741132833474bd2885d88da82f8a40e3b0f31cca2f10f5",
+      "expires_at": "2026-12-31T02:05:38Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17070724261,
+      "name": "outer-windows-v6-game2-fec",
+      "size_in_bytes": 28491,
+      "digest": "sha256:34903567094d01ea15b2af83d77a34e2878616c602a133ebf2014aa5ebc05891",
+      "expires_at": "2026-12-31T02:05:47Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071132830,
+      "name": "outer-windows-v6-normal",
+      "size_in_bytes": 28923,
+      "digest": "sha256:4a219506de6547b2bd895a378b7c20585e51d311fcbd6687f4c10ccc4df309a7",
+      "expires_at": "2026-12-31T02:04:49Z",
+      "digest_verified": true
+    }
+  ],
+  "provenance_note": "Pre-ID title; matched by exact SHA, workflow and stage. Config digest reconstructed from the frozen functional dispatch.",
+  "binary_sha256": {
+    "aarch64": {
+      "wbd-v4-client": "3a9b73cae5e040deac50966b8822a384cca26b88c58d508ef11654c2e2ae40a8",
+      "wbd-v4-server": "034bba03ae1af7bd4690480daebbf4a8e8c8ff71cc0f3ff895350338a289ba1a",
+      "libwbd_engine.so": "ca3b51c57601383e5fd69f9317cb2d2e1beab17c79055033f494b159739164cd"
+    },
+    "x86_64": {
+      "wbd-v4-client": "8de50ebc15b55ec14950480d225e687e7dcc32627f6c7907eeaf8758ec35e199",
+      "wbd-v4-server": "c33987aacb6abce9900b5445a889bf094e7005598fec0b41bc1173ff3b4a284f",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "windows": {
+      "wbd_engine.dll": "4e36f193f19ad09b4408f50e22a4db0534e9bd92d37c6eae4aff6878745c5d15",
+      "wbd-client-embedded.exe": "c20eedeb44e8cbf239c95f8244ea3e6e6db7ecb5aac097077b493df619c638af"
+    }
+  },
+  "reviewed": {
+    "outer-linux-aarch64-v4-normal": {
+      "mss": 1420,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1389,
+      "tls_lanes": 1,
+      "app_sha256": "2e72c8e14e8e2e1fcdba1f8630c51a29909344e6e60df0e243e1ff3f16ca5435",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "29346f3a4ab57f4ba94898a64b96db2607dbbe9da80092ef3d9a330b0f0316df",
+        "02049623976b44da6ba58efae973f15e348a0b809e03051ff643c8b289756369"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2907,
+        2907
+      ],
+      "tcp_first_ms": [
+        0.191,
+        1.105
+      ],
+      "udp_first_ms": [
+        51.514,
+        3.13
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "133",
+              "133",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "147",
+              "147",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-game2-fec": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1338,
+      "tls_lanes": 2,
+      "app_sha256": "2f840631f8a4db0cb81493e8df1c7e3cea411bd9a584a82ab7a8ce4bdd60a619",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "625d92ceb280959ad7e019eefb6caae872ac6c327a230ed185e4a19a603d80b4",
+        "1cb4d40d7aa548935376ef817f54f714cfdf93c83317d01d42584ddd40580a9e"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2856,
+        2856
+      ],
+      "tcp_first_ms": [
+        0.339,
+        3.935
+      ],
+      "udp_first_ms": [
+        53.658,
+        0.682
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "617",
+              "617",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "716",
+              "716",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-normal": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1369,
+      "tls_lanes": 1,
+      "app_sha256": "f88a978c2aa80fb0693647a441cc19e9b4f72be279e7bde3cbe8f3515ecf4e79",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "65f0aa9c1fbe102c6c5334296498021308d286cc5dc5b05f0446114397ebdea3",
+        "6b05809f51f2c7dbb15d36568270cfe3e107a20616127730a3c29933e7cc19a2"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2887,
+        2887
+      ],
+      "tcp_first_ms": [
+        0.006,
+        1.132
+      ],
+      "udp_first_ms": [
+        50.831,
+        0.332
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "137",
+              "137",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "152",
+              "152",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v4-normal": {
+      "mss": 1420,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1389,
+      "tls_lanes": 1,
+      "app_sha256": "1d98582d515805be88eb63f33b170159778c8ff628947a7742aee08cf2ed9336",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "e90a74d46d6b8957200caaa9a0d4093d8977287d6518cb50f2a15d503a2afaf6",
+        "f21828ae7d009163095f63577b5905f719be00e08742123ff76cb73c43abfb8d"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2907,
+        2907
+      ],
+      "tcp_first_ms": [
+        0.225,
+        1.354
+      ],
+      "udp_first_ms": [
+        52.111,
+        3.84
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "131",
+              "131",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "140",
+              "140",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-game2-fec": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1338,
+      "tls_lanes": 2,
+      "app_sha256": "9e5bea4f223324d411f5833d1b4ff44337f1ee8880c8ad45dc967ab57d338331",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "02bd8e383e07cb533b86d9e8b92c65985d89fdb8790ce8a1b3ae5b1bbb821ac2",
+        "0fd3f9af2fc2f7a7c8255e1b4c7cb8b26d51cf87c372fff0861b0e9d342b3e5e"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2856,
+        2856
+      ],
+      "tcp_first_ms": [
+        0.1,
+        3.045
+      ],
+      "udp_first_ms": [
+        49.693,
+        0.492
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "605",
+              "605",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "677",
+              "677",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-normal": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1369,
+      "tls_lanes": 1,
+      "app_sha256": "d8d43fde0b97b7964c893368212242195f2651eb29237de6939b77711e9fa801",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "28f2cfac55793f26874e5a6c3a3d7998bea25a801a5e91d0ccc0e65ce20dd264",
+        "1910a9c314e2af82f400768dddff8e4a57e18c996ecb95e32e5e253cc47b35ef"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2887,
+        2887
+      ],
+      "tcp_first_ms": [
+        0.301,
+        1.746
+      ],
+      "udp_first_ms": [
+        50.08,
+        0.5
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "137",
+              "137",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "147",
+              "147",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-windows-v6-game2-fec": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1338,
+      "tls_lanes": 2,
+      "app_sha256": "ae2c8bffb8e4bafda0a5bfb2723593974e44bad08a558a3da694f86c4b9498e4",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "cafdd25de9c15f4ff252de687102423e791c776c1a69e3f5d090ef5e9d7d286f",
+        "7e329e7598f006f463a65f6cea6164a87828adc5b6266de7b39ec24c6ecddd76"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2856,
+        2856
+      ],
+      "tcp_first_ms": [
+        0.249,
+        0.0
+      ],
+      "udp_first_ms": [
+        80.532,
+        16.0
+      ],
+      "stop": "PASS_BOTH_OWNED",
+      "route": {
+        "InterfaceIndex": 22,
+        "DestinationPrefix": "fd42:b0d:82::2/128",
+        "NextHop": "fd42:b0d:81::2"
+      }
+    }
+  },
+  "scope": "H3002: all three native builds, six native Linux app cases and Windows IPv6 Game2 Fixed6 passed. Windows IPv6 Normal app/Stop passed but wire capture incomplete; Windows IPv4 Normal rejected pre-existing host route. Batch failed.",
+  "business": "7/9 complete",
+  "physical": "NOT_RUN",
+  "performance": "NOT_RUN",
+  "review_note": "Independently verified all 14 zip digests, six Linux executable / library hashes and both Windows binary hashes, source, all complete application pairs, MTUs and owner joins. Artifacts not copied into Git.",
+  "failures": [
+    {
+      "job": 153979057635,
+      "issue": "Windows Normal IPv6: application duplex hashes, MTU 1369 and owned Stop present, wire audit FAILED: 216/453 packets captured, zero kernel drops, client peak assertion missing."
+    },
+    {
+      "job": 153979057600,
+      "issue": "Windows Normal IPv4: fixture pre-installed 10.248.82.2/32. Product refused an unowned host route; no application acceptance."
+    }
+  ]
+}

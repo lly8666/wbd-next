@@ -7,6 +7,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 from m0_plan028_tls_wire_audit import audit_streams
@@ -102,11 +103,14 @@ def audit(raw, client, server, lanes, outer):
 @contextmanager
 def capture(out, prefix, device, client, server, lanes, outer=1460):
     """Observe both directions outside the endpoint's AF_XDP transmit path."""
-    raw, log = out / "outer.pcap", out / "outer-capture.log"
-    with log.open("w") as f:
-        proc = subprocess.Popen([*prefix, "tcpdump", "-n", "-p", "-U", "-i", device,
-                                 "-s", "0", "-w", str(raw), f"host {client} and host {server}"],
-                                 stdout=f, stderr=subprocess.STDOUT)
+    # No named capture on the artifact volume and no directory access
+    # required after tcpdump drops privileges. Flush short smoke bursts
+    # immediately rather than stopping with unconsumed AF_PACKET blocks.
+    log = out / "outer-capture.log"
+    with tempfile.TemporaryFile() as raw, log.open("w") as f:
+        proc = subprocess.Popen([*prefix, "tcpdump", "-n", "-p", "-U", "--immediate-mode", "-i", device,
+                                 "-B", "4096", "-s", "0", "-w", "-", f"host {client} and host {server}"],
+                                 stdout=raw, stderr=f)
         try:
             for _ in range(100):
                 if proc.poll() is not None:
@@ -123,7 +127,8 @@ def capture(out, prefix, device, client, server, lanes, outer=1460):
                 if proc.poll() is None:
                     proc.send_signal(signal.SIGINT)
                 assert proc.wait(timeout=8) == 0, log.read_text()[-500:]
-                summary = audit(raw.read_bytes(), client, server, lanes, outer)
+                raw.seek(0)
+                summary = audit(raw.read(), client, server, lanes, outer)
                 (out / "outer-wire.json").write_text(json.dumps(summary, indent=2)+"\n")
                 print("OUTER_WIRE_TLS_PASS " + json.dumps(summary), flush=True)
             except Exception as exc:
@@ -134,4 +139,3 @@ def capture(out, prefix, device, client, server, lanes, outer=1460):
                 if proc.poll() is None:
                     proc.kill()
                     proc.wait()
-                raw.unlink(missing_ok=True)

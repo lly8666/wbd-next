@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "M0-IPV6-H3001",
+  "kind": "functional",
+  "source_sha": "7a62e8051db30aa49f9072ff1b57f87274dc2415",
+  "harness_sha": "7a62e8051db30aa49f9072ff1b57f87274dc2415",
+  "config": {
+    "stage": "build",
+    "all_modes": false,
+    "expected_source": "7a62e8051db30aa49f9072ff1b57f87274dc2415"
+  },
+  "config_sha256": "21aefcebe6b7250cfe31954a6565b4b4e7c4d0b412070453b4be874f66bca8d1",
+  "seed": 0,
+  "scenario": "native-outer-build-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49953861569,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T01:48:39Z",
+  "conclusion": "failure",
+  "result": "FAIL",
+  "artifact_verified": false,
+  "jobs": [
+    {
+      "id": 153972124680,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153972172408,
+      "name": "native-outer / windows-build",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Build current release WinXDP DLL with native ISA-L"
+      ]
+    },
+    {
+      "id": 153972172426,
+      "name": "native-outer / linux-build (aarch64)",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native family codec, MTU, receiver and Ethernet tests"
+      ]
+    },
+    {
+      "id": 153972172431,
+      "name": "native-outer / linux-build (x86_64)",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native family codec, MTU, receiver and Ethernet tests"
+      ]
+    }
+  ],
+  "artifacts": [],
+  "provenance_note": "Pre-ID title; matched by exact SHA, workflow and stage. Config digest reconstructed from the frozen functional dispatch.",
+  "scope": "Original Windows Go IPv6/AAAA/WinXDP and rotation tests passed. Rust E0277 on Windows in protected IPv4 tuple conversion and Linux (x86_64 + aarch64) Frozen test clone prevent native products. No application test in this build-only dispatch.",
+  "business": "NOT_RUN",
+  "physical": "NOT_RUN",
+  "performance": "NOT_RUN"
+}

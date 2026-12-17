@@ -22,7 +22,9 @@ $name = 'WBD-outer-' + $env:GITHUB_RUN_ID
 $hostIP = $env:WBD_OUTER_HOST4
 $serverIP = '10.248.82.2'
 $gateway = $guestIP
-$prefix = $serverIP + '/32'
+# H2975: bootstrap the actual router.configure /30, leaving the exact
+# peer /32 exclusively to the product's authenticated route WAL.
+$prefix = '10.248.82.0/30'
 $ownedAddr = $false
 $ownedRoute = $false
 $ownedDns = $false

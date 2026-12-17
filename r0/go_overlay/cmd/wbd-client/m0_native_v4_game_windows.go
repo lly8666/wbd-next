@@ -239,12 +239,17 @@ func runM0NativeV4WindowsGame(
  if err!=nil{return m0WindowsTagOriginalColdTransport(err)}
  // Before the OS product adopts this group, a cap/lease/plan rejection
  // must retire every authenticated lane, including on an IPv6 path change.
+ var tun *windowsclient.TUN
  adopted:=false
  defer func(){
   if !adopted{
    stop,cancel:=context.WithTimeout(context.Background(),15*time.Second)
    defer cancel()
-   if e:=group.AbortUnjoined(stop);e!=nil{result=errors.Join(result,e)}
+   // AbortUnjoined refuses a joined group. Do not wait in Close on a
+   // Wintun that could still be held by Rust or another authenticated lane.
+   e:=group.AbortUnjoined(stop)
+   if e==nil&&tun!=nil{e=tun.Close()}
+   if e!=nil{result=errors.Join(result,m0WindowsOwnedStopResult(e))}
   }
  }()
  if o.ServerIP.Is6(){
@@ -304,7 +309,7 @@ func runM0NativeV4WindowsGame(
  mode,err:=m0WindowsV4BudgetMode(o.Mode,o.FEC2Mode=="fixed")
  if err!=nil{return err}
  fmt.Println("M0_GAME_COLD_STAGE WINTUN_OPEN_ENTER")
- tun,err:=windowsclient.OpenTUN(o.AdapterAlias)
+ tun,err=windowsclient.OpenTUN(o.AdapterAlias)
  if err!=nil{return err}
  fmt.Println("M0_GAME_COLD_STAGE WINTUN_OPEN_DONE")
  // Never close the real Wintun underneath a Rust loan on a failed Join.
@@ -335,13 +340,13 @@ func runM0NativeV4WindowsGame(
   e:=product.Stop(done)
   if e!=nil{
    fmt.Printf("M0_PLAN027_GAME_STOP_RESULT stage=product_stop result=FAIL error=%v native_joined=%t wintun_close=RETAINED\n",e,!packet.live)
-   return e
+   return m0WindowsOwnedStopResult(e)
   }
   // Full owned Rust Join, WFP/routes/MTU/DNS WAL recovery and kernel
   // lease release are positively verified BEFORE Wintun Close.
   if e=tun.Close();e!=nil{
    fmt.Printf("M0_PLAN027_GAME_STOP_RESULT stage=wintun_close result=FAIL error=%v\n",e)
-   return e
+   return m0WindowsOwnedStopResult(e)
   }
   fmt.Println("M0_PLAN027_GAME_STOP_RESULT stage=product_stop result=PASS wintun_closed=1")
   return nil

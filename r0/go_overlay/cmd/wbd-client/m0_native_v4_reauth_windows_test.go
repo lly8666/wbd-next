@@ -569,3 +569,20 @@ func TestM0WindowsNativeLaneCandidateBudgets(t *testing.T){
   t.Fatal("scheduled lane candidate phase budgets overlap")
  }
 }
+
+// Physical IPv6 NlMtu/source changes cancel TLS and share the existing
+// generation supervisor. They must never override a failed exact Stop.
+func TestIPv6WindowsNoPathRetryAfterUnconfirmedStop(t *testing.T){
+ physical:=make(chan struct{},1)
+ physical<-struct{}{}
+ err:=m0WindowsRunPathScopedGeneration(context.Background(),physical,
+  func(ctx context.Context,_ <-chan struct{})error{
+   <-ctx.Done()
+   return errors.Join(ctx.Err(),m0WindowsOwnedStopResult(context.DeadlineExceeded))
+  })
+ if !errors.Is(err,errM0WindowsOwnedStopIncomplete)||!errors.Is(err,context.DeadlineExceeded)||
+    errors.Is(err,errM0WindowsPhysicalPathChanged){
+  t.Fatalf("incomplete previous generation authorized path retry: %v",err)
+ }
+ if m0WindowsOwnedStopResult(nil)!=nil{t.Fatal("clean Stop rejected")}
+}

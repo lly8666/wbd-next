@@ -2583,12 +2583,17 @@ mod tests {
     }
     #[cfg(feature="fec2_product_record")]
     #[test]
-    fn m0_windows_ipv6_v5_protected_normal_and_fixed_full_frames(){
+    fn m0_windows_ipv6_v5_normal_fixed_and_auto_protected_frames(){
         use wbd_platform::ipv6_tcp;
-        for (generation,fixed,inner,frame_len) in
-            [(9291,false,1369u16,1474usize),(9292,true,1355,1470)]{
+        for (generation,fixed,auto,inner,frame_len) in
+            [(9291,false,false,1369u16,1474usize),(9292,true,false,1355,1470),
+             (9294,true,true,1175,1290)]{
             let mut r=Registry{generation,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
-            let cmd=carrier::ipv6_command(41001,fixed);
+            let mut cmd=carrier::ipv6_command(41001,fixed);
+            // Auto: 1460-byte path and negotiated 1400-byte TLS record
+            // limit, but the peer omitted its MSS. The implicit 1220 cap
+            // must survive profile selection, pipeline and owner staging.
+            if auto{cmd[48..50].copy_from_slice(&1220u16.to_be_bytes());cmd[50]=0;}
             let h=allocate(&mut r,&cold(false),&cmd,false).unwrap();
             let epoch=[2;16];
             assert_eq!(commit(&mut r,h,0,0,500),OK);
@@ -2601,8 +2606,16 @@ mod tests {
             let mut wire=[0u8;2048];
             let (flow,used,seq)={
                 let mut e=r.entries[&h].lock().unwrap();
-                assert_eq!(e.record_wire_limit,1400);
+                assert_eq!(e.record_wire_limit,if auto{1220}else{1400});
                 m2_arm_entry(&mut e,epoch,93,21).unwrap();
+                if auto{
+                    native_runtime::configure_native_auto(&mut e,Some(false)).unwrap();
+                    assert!(e.m2.as_ref().unwrap().auto_low_rate_mode);
+                    let a=e.auto_actor.as_ref().unwrap();
+                    assert_eq!((a.profile(),a.revision()),(6,1));
+                    assert_eq!(m2_effective_entry(&e,epoch,93,21).unwrap().business_ipv4_mtu,
+                        u32::from(inner));
+                }
                 let (used,seq,pn)=if fixed{
                     fec2::stage_fixed_source_entry(&mut e,epoch,93,21,&plain,&mut wire).unwrap()
                 }else{v3_seal_entry(&mut e,epoch,93,21,&plain,&mut wire).unwrap()};

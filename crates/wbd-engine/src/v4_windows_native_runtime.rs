@@ -2132,7 +2132,7 @@ fn stage_sources(
      if cfg.is_null(){return INVALID}
      start_native(unsafe{*cfg},false,None,false,None)
  }
- fn configure_native_auto(e:&mut Entry,auto_policy:Option<bool>)->Result<(),i32>{
+ pub(super) fn configure_native_auto(e:&mut Entry,auto_policy:Option<bool>)->Result<(),i32>{
      #[cfg(feature="fec2_product_record")]
      if let Some(stream)=e.fec2_tx.as_mut(){
          let depth=crate::v4_fixed_stream::FixedStream::configured_pipeline_depth().ok_or(INVALID)?;

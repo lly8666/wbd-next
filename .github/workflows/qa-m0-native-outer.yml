@@ -39,7 +39,12 @@ jobs:
             cases=$(jq -c '. + [{"mode":"fixed","family":6},{"mode":"auto","family":6},{"mode":"game2","family":6},{"mode":"game4","family":6},{"mode":"game4-fec","family":6}]' <<< "$cases")
           fi
           echo "cases=$cases" >> "$GITHUB_OUTPUT"
-          echo "M0_NATIVE_OUTER stage=$STAGE source=$GITHUB_SHA run=$GITHUB_RUN_ID"
+          scope=base; if [[ "$ALL_MODES" = true ]]; then scope=full; fi
+          request="outer-$STAGE-$scope-$GITHUB_SHA"
+          config=$(jq -cnS --arg stage "$STAGE" --arg reuse "$REUSE" --argjson cases "$cases" '{stage:$stage,binary_run:$reuse,cases:$cases,seed:0}')
+          digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
+          echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=functional source_sha=$GITHUB_SHA harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
+          echo "M0_NATIVE_CONFIG config_sha256=$digest config=$config"
 
   linux-build:
     needs: freeze

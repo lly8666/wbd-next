@@ -123,6 +123,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "f04661d1aef3c1a5de6728b15712faad0a435707",
       "evidence": "docs/evidence/M0/20261217-H2992-GAME-PN-CROSSOVER-FINAL-RESULT.json"
+    },
+    {
+      "platform": "Linux x86_64/arm64 and Windows x64",
+      "scope": "H3002: all three native builds, six native Linux app cases and Windows IPv6 Game2 Fixed6 passed. Windows IPv6 Normal app/Stop passed but wire capture incomplete; Windows IPv4 Normal rejected pre-existing host route. Batch failed.",
+      "status": "FAIL",
+      "source_sha": "caf180805ffc198e267d12a8d13740d1a8794dba",
+      "evidence": "docs/evidence/M0/20261217-H3002-IPV6-BUSINESS.json"
     }
   ],
   "limitations": [

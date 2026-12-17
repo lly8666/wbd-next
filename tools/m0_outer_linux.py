@@ -42,8 +42,8 @@ def enable_v6():
 
 def tun(namespace, dev, expected):
     link, = json.loads(ns(namespace, "ip", "-j", "addr", "show", "dev", dev))
-    addr, = link["addr_info"]
-    assert addr["family"] == "inet" and link["mtu"] == expected, link
+    addr, = [a for a in link["addr_info"] if a["family"] == "inet"]
+    assert link["mtu"] == expected, link
     return {"device": dev, "mtu": link["mtu"], "address": addr["local"]}
 
 
