@@ -82,6 +82,12 @@ exception to this frozen H3045 product and Normal-FEC only, using separate
 exact checkout trees to compare all native build and APK product inputs
 before running; the typed result discloses both identities.
 
+Pinned replay validation is also applied at the shared native provenance
+gate, not just at command intake. Android and Linux binaries must match
+their own checksums and original ELF/ABI expectations, and the private
+replay root compares every native and APK input tree. A rejection before
+these checks cannot count as a product failure or successful retest.
+
 The original Normal Off and Fixed system-DNS business receipts passed
 within the combined job, while its independent profile check returned
 unverified. The separate exact signed launcher test must attest DNS

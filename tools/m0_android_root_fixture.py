@@ -516,8 +516,14 @@ def witness_links(diagnostic,dhcp=None,require_ipv6=True,medium="ethernet"):
             "host_fixture_nat":False,"guest_ipv4_source":"isolated_dhcp_readback" if dhcp else "manual_link_qualification_only"}
 
 
-def native_products(android, linux, source):
-    assert source in (os.environ["GITHUB_SHA"],REPLAY_SOURCE)
+def native_products(android, linux, source, *, h3045_replay_inputs=None):
+    if h3045_replay_inputs is None:
+        assert source in (os.environ["GITHUB_SHA"],REPLAY_SOURCE)
+    else:
+        assert source==H3045_FROZEN_PRODUCT
+        current=(h3045_replay_inputs/"product-inputs-current.log").read_bytes()
+        previous=(h3045_replay_inputs/"product-inputs-replayed.log").read_bytes()
+        assert current and current==previous, "frozen H3045 product input mismatch"
     result={}
     for label,base,files in (
         ("android",android,("wbd-v4-client","libwbd_engine.so")),
@@ -674,7 +680,8 @@ def main():
                 if opts.business:
                     record["fixture_stage"]="NATIVE_PROVENANCE"
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
-                    record["native_sha256"]=native_products(android,linux,product)
+                    record["native_sha256"]=native_products(android,linux,product,
+                        h3045_replay_inputs=opts.out if h3045_replay else None)
                     if opts.business_group:
                         assert record["native_sha256"]==gate["native_sha256"],"matrix artifacts differ from successful Normal4"
                     device=record["tap"]["guest_iface"]

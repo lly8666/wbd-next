@@ -664,7 +664,6 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Read immutable source for product input comparison
-        if: matrix.phase == 'normal-fec'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ env.WBD_ANDROID_ARTIFACT_SOURCE }}
@@ -732,6 +731,20 @@ jobs:
           fi
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base nftables tcpdump
+          state="$RUNNER_TEMP/h3045-normal-fec-private"
+          mkdir -p "$state"
+          test "$(git -C h3045-frozen-input rev-parse HEAD)" = "$WBD_ANDROID_ARTIFACT_SOURCE"
+          paths=(
+            android/root-app crates r0 Cargo.toml Cargo.lock rust-toolchain rust-toolchain.toml .cargo
+            tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh
+            tools/m0_linux_glibc231_build.sh tools/m0_install_public_faketcp.py
+            tools/m0_install_public_realityfront_tests.py
+          )
+          git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > "$state/product-inputs-current.log"
+          git -C h3045-frozen-input ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" \
+            > "$state/product-inputs-replayed.log"
+          test -s "$state/product-inputs-current.log"
+          cmp "$state/product-inputs-current.log" "$state/product-inputs-replayed.log"
           if [[ "$PHASE" = cn-ipv4 ]]; then
             (cd android-root-arm64 && sha256sum -c SHA256SUMS && sha256sum -c APK_SHA256)
             test "$(sha256sum android-root-arm64/wbd-root-debug.apk | cut -d ' ' -f 1)" = \
@@ -739,22 +752,9 @@ jobs:
             apnic="$(jq -re .cidr_sha256 android/root-app/policy/cn-ipv4-provenance.json)"
             python3 -u tools/m0_android_root_cn_ipv4_check.py --android android-root-native --linux linux-peer \
               --out android-recheck --apk android-root-arm64/wbd-root-debug.apk --apnic-sha256 "$apnic" \
+              --h3045-replay-inputs "$state" \
               >"$RUNNER_TEMP/h3045-cn-ipv4-runner-only.log" 2>&1
           elif [[ "$PHASE" = normal-fec ]]; then
-            state="$RUNNER_TEMP/h3045-normal-fec-private"
-            mkdir -p "$state"
-            test "$(git -C h3045-frozen-input rev-parse HEAD)" = "$WBD_ANDROID_ARTIFACT_SOURCE"
-            paths=(
-              android/root-app crates r0 Cargo.toml Cargo.lock rust-toolchain rust-toolchain.toml .cargo
-              tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh
-              tools/m0_linux_glibc231_build.sh tools/m0_install_public_faketcp.py
-              tools/m0_install_public_realityfront_tests.py
-            )
-            git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > "$state/product-inputs-current.log"
-            git -C h3045-frozen-input ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" \
-              > "$state/product-inputs-replayed.log"
-            test -s "$state/product-inputs-current.log"
-            cmp "$state/product-inputs-current.log" "$state/product-inputs-replayed.log"
             status=0
             python3 -u tools/m0_android_root_fixture.py --out "$state" \
               --android-native android-root-native --linux-native linux-peer \

@@ -240,6 +240,8 @@ def main():
     cli.add_argument("--apk", type=Path)
     cli.add_argument("--apnic-sha256")
     cli.add_argument("--apnic-prefixes", type=int, default=5500)
+    cli.add_argument("--h3045-replay-inputs", type=Path,
+                     help="compare the actual immutable H3045 product checkout before using old artifacts")
     args = cli.parse_args()
     hosted()  # No attached or local device session can enter this fixture.
     assert bool(args.apk) == bool(args.apnic_sha256)
@@ -254,7 +256,9 @@ def main():
              "status": "INCOMPLETE", "scenes": {}, "public_ip_probes": 0,
              "physical_phone": "NOT_RUN", "apk_gui": "NOT_RUN"}
     try:
-        state["native_sha256"] = native_products(android, linux, source)
+        state["native_sha256"] = native_products(android, linux, source,
+                                                  h3045_replay_inputs=args.h3045_replay_inputs)
+        state["fixture_stage"] = "APK_APNIC_PROVENANCE"
         apnic = apk_apnic(args.apk, args.apnic_sha256, args.apnic_prefixes, source) if args.apk else None
         if apnic:
             state["apk_apnic"] = apnic[2]
