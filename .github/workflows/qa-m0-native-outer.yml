@@ -232,7 +232,7 @@ jobs:
           if-no-files-found: ignore
   windows-build:
     needs: freeze
-    if: inputs.stage != 'linux' && inputs.stage != 'dual-smoke' && inputs.stage != 'dual-check' && inputs.binary_run == ''
+    if: inputs.stage != 'linux' && inputs.stage != 'dual-smoke' && inputs.stage != 'dual-check' && !startsWith(inputs.stage, 'full-cone') && inputs.binary_run == ''
     runs-on: windows-2025
     timeout-minutes: 30
     steps:

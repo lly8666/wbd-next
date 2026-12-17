@@ -110,7 +110,9 @@ def owned_cleanup(before,after):
 
 def start_service(owners,out,secret,active,label):
     config,control=secret/(label+".json"),secret/(label+".sock")
-    data={"listen":PUBLIC+":"+PORT,"raw-interface":"wan0","server-name":TLS_NAME,
+    # The existing managed auto listener has exact owned endpoint/Stop
+    # readbacks. The fixture exposes only one eligible IPv4 WAN address.
+    data={"raw-interface":"wan0","server-name":TLS_NAME,
           "tun-name":SERVER_TUN,"lease-pool":SUBNET,"route-key-hex-file":str(secret/"route-key.hex"),
           "tls-cert":str(secret/"cert.pem"),"tls-key":str(secret/"key.pem"),
           "users":[{"username":u,"password":(secret/u).read_text().strip()} for u in USERS]}
@@ -284,6 +286,7 @@ def session(out,secret,label,active,row,old_mapping=None,deep=False):
         assert a!=b and all(ip_address(x) in ip_network(SUBNET) for x in (a,b)),(a,b)
         managed=json.loads(ns(S,*prefix,"clients","--json","--socket",ctl))
         assert managed["state"]=="ready" and managed["config_revision"]==hashlib.sha256(cfg.read_bytes()).hexdigest()
+        assert managed["listen_endpoints"]==[PUBLIC+":"+PORT],managed
         assert sorted(c["remote_ip"] for c in managed["clients"])==sorted([V4[C],V4[U]])
         row["managed"]={"active":active,"leases":[a,b],"revision":managed["config_revision"]}
         live=state()
