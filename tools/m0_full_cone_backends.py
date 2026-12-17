@@ -118,7 +118,11 @@ class Backend:
                                    text=True,capture_output=True,timeout=12)
             if probe.returncode==0:
                 self.ipt("-t","raw","-D",chain,*target)
-            assert probe.returncode!=0 and "NFQUEUE" in probe.stderr,(probe.returncode,probe.stderr)
+            # xtables 1.8.10 reports the unavailable plugin's option rather
+            # than its target name; the same exact rule passed with the full
+            # distro plugin path in capability() immediately beforehand.
+            output = probe.stdout + probe.stderr
+            assert probe.returncode!=0 and ("NFQUEUE" in output or "--queue-num" in output), (probe.returncode,output)
             return {"rc":probe.returncode,"stderr":probe.stderr[-1200:]}
         finally:
             self.ipt("-t","raw","-X",chain)
