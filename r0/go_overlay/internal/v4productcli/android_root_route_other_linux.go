@@ -4,6 +4,7 @@ package v4productcli
 
 import (
 	"fmt"
+	"github.com/lly8666/wobuzhidao/internal/faketcp"
 	"net/netip"
 )
 
@@ -27,3 +28,5 @@ func androidReadOwnedTunMTU(string) (int, error) {
 func androidCheckOwnedTunQueue(string, int) error {
 	return fmt.Errorf("Android TUN readback is unsupported")
 }
+
+func bindAndroidColdSender(faketcp.ColdRawEndpoint, config) error { return nil }

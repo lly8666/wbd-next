@@ -320,6 +320,27 @@ func OpenColdRawEndpoint(device string, local netip.Addr, persona PacketPersona,
 	}}, nil
 }
 
+// ConfigureOwnedColdTX applies the platform's selected Network only to this
+// original cold sender before the first SYN.  The interface-index-owned packet
+// receive socket and the frame construction remain unchanged.
+func ConfigureOwnedColdTX(raw ColdRawEndpoint, configure func(int) error) error {
+	var ep *RawIPv4Endpoint
+	switch endpoint := raw.(type) {
+	case *RawIPv4Endpoint:
+		ep = endpoint
+	case *rawIPv6Endpoint:
+		ep = &endpoint.io
+	default:
+		return errors.New("faketcp: unknown native cold endpoint")
+	}
+	ep.mu.Lock()
+	defer ep.mu.Unlock()
+	if ep.closed || ep.sendFD < 0 || ep.recvFD < 0 {
+		return net.ErrClosed
+	}
+	return configure(ep.sendFD)
+}
+
 func (e *rawIPv6Endpoint) WriteSegment(seg Segment) ([]byte, error) {
 	s := &e.io
 	s.mu.Lock()

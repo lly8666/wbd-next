@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/netip"
 
+	"github.com/lly8666/wobuzhidao/internal/faketcp"
 	"golang.org/x/sys/unix"
 )
 
@@ -64,4 +65,28 @@ func readAndroidOriginalUnderlay(c config, peer netip.Addr, tunName string) (ori
 		return zero, fmt.Errorf("Android selected Network path does not match requested physical interface/source")
 	}
 	return path, nil
+}
+
+// The public Android Network is applied to only the original cold TX FD;
+// no permission is acquired here and the same OS-bound socket sends SYN/TLS.
+func bindAndroidColdSender(raw faketcp.ColdRawEndpoint, c config) error {
+	if c.androidRoot.handle == 0 {
+		return nil
+	}
+	return faketcp.ConfigureOwnedColdTX(raw, func(fd int) error {
+		if err := bindOriginalAndroidNetwork(fd, c.androidRoot.handle); err != nil {
+			return err
+		}
+		if err := unix.BindToDevice(fd, c.rawInterface); err != nil {
+			return err
+		}
+		mark, err := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_MARK)
+		if err != nil {
+			return err
+		}
+		if mark == 0 {
+			return fmt.Errorf("original Android cold sender has no selected Network mark")
+		}
+		return nil
+	})
 }

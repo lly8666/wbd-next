@@ -75,6 +75,12 @@ func originalGenerationGamePort(base uint16,seq uint64,lanes uint8)(uint16,error
  }
  return port,nil
 }
+func openOriginalClientColdEndpoint(c config,port uint16)(faketcp.ColdRawEndpoint,error){
+    raw,err:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,port)
+    if err!=nil{return nil,err}
+    if err:=bindAndroidColdSender(raw,c);err!=nil{return nil,errors.Join(err,raw.Close())}
+    return raw,nil
+}
 func startOriginalClientGeneration(
     parent context.Context,original config,tun *ownedTun,
     path originalLinuxUnderlay,seq uint64,overlap bool,
@@ -129,7 +135,7 @@ func startOriginalClientGeneration(
         }()
         return a,nil
     }
-    raw,err:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,c.localPort)
+    raw,err:=openOriginalClientColdEndpoint(c,c.localPort)
     if err!=nil{return nil,err}
     emit:=func(seg faketcp.Segment)error{
         _,e:=raw.WriteSegment(seg)

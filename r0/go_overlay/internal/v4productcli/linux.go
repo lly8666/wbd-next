@@ -1167,7 +1167,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         if role=="server"{
             raw,err=openOriginalServerCold(ctx,cfg,uint32(iface.Index),faketcp.PacketPersonaLegacy)
         }else{
-            raw,err=faketcp.OpenColdRawEndpoint(cfg.rawInterface,cfg.localIP,faketcp.PacketPersonaLegacy,cfg.localPort)
+            raw,err=openOriginalClientColdEndpoint(cfg,cfg.localPort)
         }
         if err!=nil{return err}
         // Real AF_PACKET endpoint is now bound to the configured local

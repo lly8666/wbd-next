@@ -223,7 +223,7 @@ func runGameClient(
         if err!=nil{return err}
         // Multiple independent client source ports still use ONE real
         // server destination port. Rust authenticates each exact 5-tuple.
-        raw,e:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,local)
+        raw,e:=openOriginalClientColdEndpoint(c,local)
         if e!=nil{return e}
         raws=append(raws,raw)
         guards[i],err=prepareAndroidCarrierRST(c,local)
@@ -384,7 +384,7 @@ func runGameClient(
         if e!=nil{return lane,0,e}
         oldFlow:=flows[slot]
         if local==oldFlow.LocalPort{return lane,0,fmt.Errorf("Game hot lane source port reused")}
-        newRaw,e:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,local)
+        newRaw,e:=openOriginalClientColdEndpoint(c,local)
         if e!=nil{return lane,0,errors.Join(errOriginalGameLaneColdCandidate,e)}
         freshGuard,e:=prepareAndroidCarrierRST(c,local)
         if e!=nil{newRaw.Close();return lane,0,errors.Join(errOriginalGameLaneColdCandidate,e)}
