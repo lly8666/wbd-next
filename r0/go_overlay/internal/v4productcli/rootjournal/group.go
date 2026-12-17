@@ -29,6 +29,7 @@ type GroupPlan struct {
  DirectCIDRs []string `json:"direct_cidrs,omitempty"`
  Underlay string `json:"underlay"`
  NetworkHandle uint64 `json:"network_handle"`
+ LocalDNS *SystemLocalDNS `json:"system_local_dns,omitempty"`
  IfIndex int `json:"ifindex"`
  Nonce string `json:"nonce"`
 }
@@ -60,7 +61,7 @@ func (p GroupPlan) valid() bool {
    p.ServerIP!=lease.Addr().String()))&&
   validDirectCIDRs(p.DirectCIDRs,p.ServerIP)&&
   nameOK(p.Tun)&&nameOK(p.Underlay)&&p.Tun!=p.Underlay&&
-  p.NetworkHandle!=0&&p.IfIndex>0&&len(p.Nonce)==32
+  p.LocalDNS.valid()&&p.NetworkHandle!=0&&p.IfIndex>0&&len(p.Nonce)==32
 }
 func sameGroupOwner(a,b GroupPlan) bool {
  if a.Tun!=b.Tun||a.Underlay!=b.Underlay||
@@ -205,6 +206,7 @@ func (s *GroupSession) removeExact(p GroupPlan)error{
    if _,err=s.run(groupRuleArgs("del",p.UIDs[i],i)...);err!=nil{return err}
   }
  }
+ if err=p.LocalDNS.change(dnsUIDs(p.UIDs...),dnsRemove);err!=nil{return err}
  if err=changeDirectRoutes(s.run,s.directBatch,"del",p.DirectCIDRs,direct);err!=nil{return err}
  if peer{
   if _,err=s.run(peerThrowArgs("del",p.ServerIP)...);err!=nil{return err}
@@ -271,7 +273,8 @@ func NewGroup(run Runner,path string,original GroupPlan,batches ...DirectBatch)(
   }
  }
  if err=s.requireEmpty(original);err!=nil{return nil,err}
- if err=groupWrite(path,original);err!=nil{return nil,err}
+ if err=prepareOptionalDNS(path,&original.LocalDNS,dnsUIDs(original.UIDs...),func()error{return groupWrite(path,original)});err!=nil{return nil,err}
+ s.plan=original
  if _,err=s.run(routeAdd(original.Tun)...);err!=nil{
   return nil,errors.Join(err,s.removeExact(original))
  }

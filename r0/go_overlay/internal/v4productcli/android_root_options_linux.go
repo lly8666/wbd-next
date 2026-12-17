@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/netip"
 	"runtime"
 	"sort"
 	"strconv"
@@ -22,6 +23,8 @@ type androidRootOptions struct {
 	all                                   bool
 	group, exclusions                     []int
 	direct                                []string
+	systemLocalDNSText                    string
+	systemLocalDNS                        []netip.Addr
 }
 
 func (a *androidRootOptions) register(flags *flag.FlagSet, role string) {
@@ -34,6 +37,7 @@ func (a *androidRootOptions) register(flags *flag.FlagSet, role string) {
 	flags.BoolVar(&a.all, "android-route-all-apps", false, "Android: route ordinary applications except explicit owner/manager exclusions")
 	flags.StringVar(&a.exclusionsText, "android-route-exclude-appids", "", "Android: comma-separated excluded application IDs")
 	flags.StringVar(&a.directText, "android-direct-cidrs", "", "Android: comma-separated IPv4 prefixes outside the owned app route")
+	flags.StringVar(&a.systemLocalDNSText, "android-system-local-dns", "", "Android launcher: selected Network on-link IPv4 resolver snapshot, not a DNS override")
 }
 
 func parseAndroidRootIDs(raw string, min, max, count int) ([]int, error) {
@@ -85,6 +89,13 @@ func (a *androidRootOptions) validate() error {
 	}
 	if a.enabled() && a.handle == 0 {
 		return fmt.Errorf("Android app routing requires a selected physical Network handle")
+	}
+	a.systemLocalDNS, err = parseAndroidSystemLocalDNS(a.systemLocalDNSText)
+	if err != nil {
+		return err
+	}
+	if len(a.systemLocalDNS) != 0 && !a.enabled() {
+		return fmt.Errorf("Android local DNS requires an owned application scope")
 	}
 	if !a.enabled() && len(a.direct) != 0 {
 		return fmt.Errorf("Android direct prefixes require an app routing scope")

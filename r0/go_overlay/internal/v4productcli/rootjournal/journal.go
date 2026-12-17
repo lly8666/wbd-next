@@ -42,6 +42,7 @@ type Plan struct {
     DirectCIDRs []string `json:"direct_cidrs,omitempty"`
     Underlay string `json:"underlay"`
     NetworkHandle uint64 `json:"network_handle"`
+    LocalDNS *SystemLocalDNS `json:"system_local_dns,omitempty"`
     IfIndex int `json:"ifindex"`
     Nonce string `json:"nonce"`
 }
@@ -75,7 +76,7 @@ func (p Plan) valid()bool{
         (p.ServerIP==""||(validServerPeerIPv4(p.ServerIP)&&
         p.ServerIP!=addr.Addr().String()))&&
         validDirectCIDRs(p.DirectCIDRs,p.ServerIP)&&
-        p.NetworkHandle!=0&&p.IfIndex>0&&
+        p.LocalDNS.valid()&&p.NetworkHandle!=0&&p.IfIndex>0&&
         p.Version==version&&len(p.Nonce)==32
 }
 
@@ -305,7 +306,8 @@ func New(run Runner,path string,original Plan,batches ...DirectBatch)(session *S
         }
     }
     if err=s.requireEmpty();err!=nil{return nil,err}
-    if err=journalCreate(path,original);err!=nil{return nil,err}
+    if err=prepareOptionalDNS(path,&original.LocalDNS,dnsUIDs(original.UID),func()error{return journalCreate(path,original)});err!=nil{return nil,err}
+    s.plan=original
     // Durable receipt before ANY change. Failures retain the file until
     // exact route/rule cleanup proves the private table empty.
     if _,err=s.run(routeAdd(original.Tun)...);err!=nil{
@@ -393,6 +395,7 @@ func (s *Session) removeExact(p Plan)error{
     if rule{
         if _,err=s.run(ruleDel(p.UID)...);err!=nil{return err}
     }
+    if err=p.LocalDNS.change(dnsUIDs(p.UID),dnsRemove);err!=nil{return err}
     if err=changeDirectRoutes(s.run,s.directBatch,"del",p.DirectCIDRs,direct);err!=nil{return err}
     if peer{
         if _,err=s.run(peerThrowArgs("del",p.ServerIP)...);err!=nil{return err}

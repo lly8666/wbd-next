@@ -40,6 +40,7 @@ type AllAppPlan struct {
  DirectCIDRs []string `json:"direct_cidrs,omitempty"`
  Underlay string `json:"underlay"`
  NetworkHandle uint64 `json:"network_handle"`
+ LocalDNS *SystemLocalDNS `json:"system_local_dns,omitempty"`
  IfIndex int `json:"ifindex"`
  Nonce string `json:"nonce"`
 }
@@ -79,7 +80,7 @@ func (p AllAppPlan) valid()bool{
   p.ServerIP!=lease.Addr().String()&&
   validDirectCIDRs(p.DirectCIDRs,p.ServerIP)&&
   nameOK(p.Tun)&&nameOK(p.Underlay)&&p.Tun!=p.Underlay&&
-  p.NetworkHandle!=0&&p.IfIndex>0&&len(p.Nonce)==32
+  p.LocalDNS.valid()&&p.NetworkHandle!=0&&p.IfIndex>0&&len(p.Nonce)==32
 }
 func peerThrowArgs(action,peer string)[]string{
  return []string{"-4","route",action,"throw",peer+"/32","table",strconv.Itoa(Table)}
@@ -209,6 +210,7 @@ func (s *AllAppSession) removeExact(p AllAppPlan)error{
    if _,e=s.run(allRuleArgs("del",rs[i],i)...);e!=nil{return e}
   }
  }
+ if e=p.LocalDNS.change(p.dnsRanges(),dnsRemove);e!=nil{return e}
  if e=changeDirectRoutes(s.run,s.directBatch,"del",p.DirectCIDRs,direct);e!=nil{return e}
  if peer{
   if _,e=s.run(peerThrowArgs("del",p.ServerIP)...);e!=nil{return e}
@@ -290,7 +292,8 @@ func NewAllApps(run Runner,path string,original AllAppPlan,batches ...DirectBatc
   if e=s.removeExact(old);e!=nil{return nil,e}
  }
  if e=s.requireEmpty(original);e!=nil{return nil,e}
- if e=writeAllAppJournal(path,original);e!=nil{return nil,e}
+ if e=prepareOptionalDNS(path,&original.LocalDNS,original.dnsRanges(),func()error{return writeAllAppJournal(path,original)});e!=nil{return nil,e}
+ s.plan=original
  if _,e=s.run(routeAdd(original.Tun)...);e!=nil{
   return nil,errors.Join(e,s.removeExact(original))
  }

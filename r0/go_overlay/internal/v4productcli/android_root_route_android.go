@@ -82,6 +82,7 @@ type androidOwnedRoute struct {
 	mu       sync.Mutex
 	identity string
 	stop     func() error
+	hasDNS   bool
 }
 
 func (r *androidOwnedRoute) close() error {
@@ -99,6 +100,10 @@ func (r *androidOwnedRoute) closeLocked() error {
 	}
 	r.stop = nil
 	r.identity = ""
+	if r.hasDNS {
+		log.Printf("V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_REMOVED")
+		r.hasDNS = false
+	}
 	log.Printf("V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED")
 	return nil
 }
@@ -143,7 +148,8 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	if !found {
 		return fmt.Errorf("Android selected physical address changed before route activation")
 	}
-	identity := fmt.Sprintf("%d/%d/%s/%s/%s", o.handle, index, c.localIP, c.peerIP, actual)
+	localDNS, dnsErr := selectedAndroidLocalDNS(c, link, addrs, tun.name)
+	identity := fmt.Sprintf("%d/%d/%s/%s/%s/%v", o.handle, index, c.localIP, c.peerIP, actual, localDNS)
 	route := &tun.androidRoute
 	route.mu.Lock()
 	defer route.mu.Unlock()
@@ -165,39 +171,62 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	end = trace.Begin("UID_APPLY")
 	var stop func() error
 	var mode string
+	var dnsScopes int
+	var dnsActive bool
 	switch {
 	case o.all:
-		session, e := rootjournal.NewAllApps(androidOwnedIP, androidOwnedRouteJournal, rootjournal.AllAppPlan{
+		plan := rootjournal.AllAppPlan{
 			ExcludedAppIDs: o.exclusions, Tun: tun.name, Lease: actual.String(), ServerIP: peer4, ServerIPv6: peer6,
-			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index,
-		}, androidOwnedIPBatch)
+			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
+		}
+		if localDNS != nil {
+			dnsScopes = plan.LocalDNSUIDRangeCount()
+		}
+		session, e := rootjournal.NewAllApps(androidOwnedIP, androidOwnedRouteJournal, plan, androidOwnedIPBatch)
 		if e != nil {
 			return e
 		}
 		stop = session.Stop
+		dnsActive = session.LocalDNSApplied()
 		mode = "all_apps"
 	case len(o.group) > 0:
 		session, e := rootjournal.NewGroup(androidOwnedIP, androidOwnedRouteJournal, rootjournal.GroupPlan{
 			UIDs: o.group, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
-			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index,
+			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
 		}, androidOwnedIPBatch)
 		if e != nil {
 			return e
 		}
 		stop = session.Stop
+		dnsActive = session.LocalDNSApplied()
 		mode = "group"
+		dnsScopes = len(o.group)
 	default:
 		session, e := rootjournal.New(androidOwnedIP, androidOwnedRouteJournal, rootjournal.Plan{
 			UID: o.uid, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
-			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index,
+			DirectCIDRs: o.direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
 		}, androidOwnedIPBatch)
 		if e != nil {
 			return e
 		}
 		stop = session.Stop
+		dnsActive = session.LocalDNSApplied()
 		mode = "single"
+		dnsScopes = 1
 	}
-	route.identity, route.stop = identity, stop
+	route.identity, route.stop, route.hasDNS = identity, stop, dnsActive
+	if dnsActive {
+		n := len(localDNS.Resolvers)
+		log.Printf("V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_APPLIED family=ipv4 resolvers=%d uid_ranges=%d udp_rules=%d tcp_rules=%d kernel_readback=1", n, dnsScopes, n*dnsScopes, n*dnsScopes)
+	} else if len(o.systemLocalDNS) != 0 {
+		reason := "kernel_policy_unavailable"
+		if dnsErr != nil {
+			reason = "network_snapshot_unavailable"
+		} else if localDNS == nil {
+			reason = "no_verified_onlink"
+		}
+		log.Printf("V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_UNAVAILABLE reason=%s", reason)
+	}
 	log.Printf("V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED mode=%s table=%d lease=%s physical_ifindex=%d network_handle=%d",
 		mode, rootjournal.Table, actual, link.Index, o.handle)
 	return nil
