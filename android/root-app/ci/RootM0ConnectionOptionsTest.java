@@ -27,6 +27,11 @@ public final class RootM0ConnectionOptionsTest {
             expectBad(() -> ServerAddress.canonical(bad));
         }
         check(RootSystemLocalDNS.allowsPlain(null,false,null),"stock unconfigured plain DNS may qualify");
+        check(RootSystemLocalDNS.unsetMode("")&&RootSystemLocalDNS.unsetMode(null)&&
+            !RootSystemLocalDNS.unsetMode(" ")&&!RootSystemLocalDNS.unsetMode("hostname"),
+            "only null/empty user mode delegates to defaults");
+        check(RootSystemLocalDNS.allowsPlain("",false,null),"both unset/empty defaults may qualify");
+        check(!RootSystemLocalDNS.allowsPlain("",true,null),"empty mode never overrides LinkProperties");
         check(!RootSystemLocalDNS.allowsPlain("hostname",false,null),"strict Private DNS pending still excluded");
         check(!RootSystemLocalDNS.allowsPlain("opportunistic",true,null),"active Private DNS excluded");
         check(!RootSystemLocalDNS.allowsPlain("off",false,"dns.example"),"configured name excluded");

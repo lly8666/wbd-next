@@ -257,7 +257,7 @@ final class PhysicalNetwork {
         try{
             String mode=android.provider.Settings.Global.getString(
                 context.getContentResolver(),"private_dns_mode");
-            if(mode==null)mode=android.provider.Settings.Global.getString(
+            if(RootSystemLocalDNS.unsetMode(mode))mode=android.provider.Settings.Global.getString(
                 context.getContentResolver(),"private_dns_default_mode");
             ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
             if(cm==null)return "";

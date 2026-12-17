@@ -10,9 +10,13 @@ final class RootSystemLocalDNS {
     private static final int LIMIT=4;
     private RootSystemLocalDNS(){}
 
+    // AOSP uses TextUtils.isEmpty for both values before choosing
+    // opportunistic. Never treat an unknown nonempty value as permission.
+    static boolean unsetMode(String mode){return mode==null||mode.isEmpty();}
+
     static boolean allowsPlain(String mode,boolean active,String privateName){
         if(active||(privateName!=null&&!privateName.isEmpty()))return false;
-        return mode==null||"off".equals(mode)||"opportunistic".equals(mode);
+        return unsetMode(mode)||"off".equals(mode)||"opportunistic".equals(mode);
     }
 
     static String canonicalCandidates(List<InetAddress> candidates){
