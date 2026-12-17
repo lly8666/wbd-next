@@ -24,8 +24,8 @@ SERVER6, CLIENT6 = "fd42:b0d:79::2", "fd42:b0d:79::3"
 ORIGIN4 = "198.19.79.2"
 
 
-def call(cmd, *, timeout=20, check=True, input=None):
-    proc=subprocess.run(list(map(str,cmd)),text=True,capture_output=True,timeout=timeout,input=input)
+def call(cmd, *, timeout=20, check=True, input=None, env=None):
+    proc=subprocess.run(list(map(str,cmd)),text=True,capture_output=True,timeout=timeout,input=input,env=env)
     if check and proc.returncode:
         raise RuntimeError(f"{Path(str(cmd[0])).name} exited {proc.returncode}: {proc.stdout[-500:]} {proc.stderr[-1000:]}")
     return proc
@@ -138,32 +138,53 @@ def emulator(out):
     assert not [l for l in run("adb","devices").splitlines()[1:] if l.strip()], "refuse a nonempty adb inventory"
     help_result=call([binary,"-help-net-tap"])
     assert "-net-tap" in help_result.stdout+help_result.stderr, "CAPABILITY_UNAVAILABLE: stock emulator has no identified TAP option"
-    run(sdk/"cmdline-tools/latest/bin/avdmanager","create","avd","--name",AVD,
-        "--package","system-images;android-35;default;x86_64","--device","pixel","--force",input="no\n")
-    with (out/"emulator.log").open("w") as log:
-        with subprocess.Popen([binary,"-avd",AVD,"-port","5554","-accel","on","-no-window","-no-audio",
-                               "-no-boot-anim","-no-snapshot","-wipe-data","-gpu","swiftshader_indirect",
-                               "-net-tap",TAP],stdout=log,stderr=subprocess.STDOUT) as proc:
-            try:
-                adb("wait-for-device",timeout=150)
-                def boot():
-                    assert proc.poll() is None,"emulator exited before boot"
-                    return guest("getprop","sys.boot_completed")=="1"
-                wait_for(boot,160,"stock AOSP Android did not finish boot")
-                guest("pm","path","android")
-                yield
-            finally:
-                try:
-                    call(["adb","-s",SERIAL,"emu","kill"],timeout=8,check=False)
-                except subprocess.TimeoutExpired:
-                    pass
-                if proc.poll() is None:
-                    proc.terminate()
+    with tempfile.TemporaryDirectory(prefix="wbd-owned-avd-") as tmp:
+        registry=Path(tmp)/"avd"
+        registry.mkdir()
+        env=dict(os.environ,ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk),
+                 ANDROID_AVD_HOME=str(registry))
+        create=call([sdk/"cmdline-tools/latest/bin/avdmanager","create","avd","--name",AVD,
+            "--path",registry/(AVD+".avd"),"--package","system-images;android-35;default;x86_64",
+            "--device","pixel","--force"],input="no\n",env=env)
+        (out/"avd-create.log").write_text(create.stdout+create.stderr)
+        listed=call([binary,"-list-avds"],env=env)
+        names=listed.stdout.splitlines()
+        assert (registry/(AVD+".ini")).is_file() and AVD in names, (registry,names,listed.stderr)
+        (out/"avd-inventory.log").write_text(listed.stdout+listed.stderr)
+        with (out/"emulator.log").open("w") as log:
+            with subprocess.Popen([binary,"-avd",AVD,"-port","5554","-accel","on","-no-window","-no-audio",
+                                   "-no-boot-anim","-no-snapshot","-wipe-data","-gpu","swiftshader_indirect",
+                                   "-net-tap",TAP],stdout=log,stderr=subprocess.STDOUT,env=env) as proc:
+                def alive():
+                    if proc.poll() is not None:
+                        raise RuntimeError(f"stock AVD exited {proc.returncode}: "+(out/"emulator.log").read_text()[-2500:])
+                def attached():
+                    alive()
                     try:
-                        proc.wait(10)
+                        state=call(["adb","-s",SERIAL,"get-state"],timeout=5,check=False)
+                        return state.returncode==0 and state.stdout.strip()=="device"
                     except subprocess.TimeoutExpired:
-                        proc.kill()
-                        proc.wait(5)
+                        return False
+                try:
+                    wait_for(attached,150,"stock AOSP never attached adb")
+                    def boot():
+                        alive()
+                        return guest("getprop","sys.boot_completed")=="1"
+                    wait_for(boot,160,"stock AOSP Android did not finish boot")
+                    guest("pm","path","android")
+                    yield
+                finally:
+                    try:
+                        call(["adb","-s",SERIAL,"emu","kill"],timeout=8,check=False)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:
+                            proc.wait(10)
+                        except subprocess.TimeoutExpired:
+                            proc.kill()
+                            proc.wait(5)
 
 
 def build_identity():
