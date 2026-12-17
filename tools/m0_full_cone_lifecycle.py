@@ -1,4 +1,5 @@
 """Owned GitHub-hosted IPv4 UDP NAT acceptance. No fixture NAT or real peers."""
+import argparse
 from contextlib import ExitStack, contextmanager
 import hashlib
 from ipaddress import ip_address, ip_network
@@ -21,6 +22,7 @@ from m0_dual_outer_matrix import address, veth, tunnel
 from m0_dual_tcp_lane_smoke import ROOT, ns, run, spawn, stop, until, save
 from m0_outer_business import exchange
 from m0_outer_listen_linux import keys, private_file
+from m0_full_cone_backends import APPLIED, STOP, BACKENDS, GUARD_PORT, LOCAL_PORT, Backend
 
 PEERS = tuple((f"wbd-cone-site-{k}", f"198.19.{100+i}.2", 46400+i)
               for i,k in enumerate("abc",1))
@@ -97,10 +99,8 @@ def readiness():
             "conntrack":ns(S,"conntrack","--version").strip(),"nfqueue_check_rc":check.returncode}
 
 
-def state():
-    def read(table):
-        return ns(S,"iptables","-t",table,"-S").splitlines()
-    return {"nat":read("nat"),"filter":read("filter"),
+def state(backend):
+    return {**backend.snapshots(),
             "forwarding":ns(S,"sysctl","-n","net.ipv4.ip_forward").strip(),
             "nft":json.loads(ns(S,"nft","-j","list","ruleset"))["nftables"]}
 
@@ -114,7 +114,7 @@ def queues(snap):
 
 
 def owned_cleanup(before,after):
-    for key in ("nat","filter","forwarding"):
+    for key in before.keys()-{"nft"}:
         assert before[key]==after[key], (key,before[key],after[key])
     def names(p):
         return {(o["table"]["family"],o["table"]["name"]) for o in p["nft"] if "table" in o}
@@ -130,7 +130,7 @@ def owned_cleanup(before,after):
                 assert kind=="chain", (kind,obj)
 
 
-def start_service(owners,out,secret,label,json_full_cone,cli_full_cone):
+def spawn_service(owners,out,secret,label,json_full_cone,cli_full_cone,backend,without_nfqueue=False):
     config,control=secret/(label+".json"),secret/(label+".sock")
     # The existing managed auto listener has exact owned endpoint/Stop
     # readbacks. The fixture exposes only one eligible IPv4 WAN address.
@@ -143,13 +143,48 @@ def start_service(owners,out,secret,label,json_full_cone,cli_full_cone):
     private_file(config,json.dumps(data))
     written=config.read_bytes()
     override=[] if cli_full_cone is None else [f"--full-cone={str(cli_full_cone).lower()}"]
-    prefix=["env","-u","NOTIFY_SOCKET","TMPDIR="+str(secret),"LD_LIBRARY_PATH="+str(ROOT),
+    env,receipt=backend.service_path(secret,without_nfqueue)
+    prefix=["env","-u","NOTIFY_SOCKET","TMPDIR="+str(secret),"LD_LIBRARY_PATH="+str(ROOT),*env,
             ROOT/"wbd-v4-server","--manage"]
     server=spawn(S,out/(label+"-server.log"),*prefix,"serve","--config",config,"--socket",control,*override)
     owners.callback(stop,server)
-    until(server,lambda:control.is_socket() and event(log(server),START,PUBLIC))
-    assert config.read_bytes()==written, "foreground CLI override must not rewrite the JSON"
-    return server,prefix,cfg_revision(written),control
+    return server,prefix,cfg_revision(written),control,config,receipt
+
+
+def require_unavailable(out,secret,backend,row):
+    before=state(backend)
+    env,receipt=backend.service_path(secret,True)
+    row["service_tools"]=receipt
+    row["target_probe"]=backend.deny_capability(env)
+    with ExitStack() as owners:
+        server,_,_,ctl,_,_=spawn_service(owners,out,secret,"missing-nfqueue",None,None,backend,True)
+        rc=server.wait(timeout=20)
+        text=log(server)
+        assert rc!=0 and "Full Cone UDP is enabled" in text and "--full-cone=false" in text,(rc,text[-2000:])
+        assert APPLIED not in text and START not in text and not ctl.exists(),text[-2000:]
+        assert SERVER_TUN not in {x["ifname"] for x in json.loads(ns(S,"ip","-j","link"))}
+        assert not list(secret.glob("wbd-next-roster-*"))
+    owned_cleanup(before,state(backend))
+    row.update(exit=rc,applied=False,ready=False,owned_state_restored=True)
+
+
+def guarded_and_local(out,apps,label,backend,clients,public_tuple,reject):
+    before=backend.guard_counter()
+    policy_src=Endpoint(apps,out,label+"-guard-peer",PEERS[2][0],PEERS[2][1],GUARD_PORT)
+    denied=reject(policy_src,clients,public_tuple)
+    after=backend.guard_counter()
+    assert after-before==1,(before,after,denied)
+    local=Endpoint(apps,out,label+"-unrelated-local-udp",S,PUBLIC,LOCAL_PORT)
+    direct=Endpoint(apps,out,label+"-unrelated-peer-udp",PEERS[2][0],NEG_SITE_IP,LOCAL_PORT)
+    sent,returned=new_nonce(),new_nonce()
+    direct.send(local.address,sent)
+    local.expect(direct.address,sent)
+    local.send(direct.address,returned)
+    direct.expect(local.address,returned)
+    return {"existing_forward_rule":{**denied,"packet_counter_before":before,"packet_counter_after":after},
+            "unrelated_local_udp":{"endpoint":local.address,"peer":direct.address,"bidirectional_hash":
+                [hashlib.sha256(bytes.fromhex(v)).hexdigest() for v in (sent,returned)]}}
+
 
 
 def cfg_revision(data):
@@ -305,13 +340,18 @@ def core(clients,peers,negative,active,reject,row):
     return p1
 
 
-def session(out,secret,label,json_full_cone,cli_full_cone,active,row,old_mapping=None,deep=False):
+def session(out,secret,label,json_full_cone,cli_full_cone,active,row,backend,old_mapping=None,deep=False):
     row["entry"]={"json_full_cone":json_full_cone,"serve_full_cone":cli_full_cone,
                   "json_key_present":json_full_cone is not None,"expected_full_cone":active}
-    before=state()
+    before=state(backend)
     assert not any("MASQUERADE" in l for l in before["nat"]) and not queues(before),before
+    backend.expect_disabled(before)
     with ExitStack() as owners:
-        server,prefix,revision,ctl=start_service(owners,out,secret,label,json_full_cone,cli_full_cone)
+        server,prefix,revision,ctl,config,receipt=spawn_service(owners,out,secret,label,json_full_cone,cli_full_cone,backend)
+        row["service_tools"]=receipt
+        initial=config.read_bytes()
+        until(server,lambda:ctl.is_socket() and event(log(server),START,PUBLIC))
+        assert config.read_bytes()==initial and cfg_revision(initial)==revision,"serve must not rewrite JSON"
         p1,a=start_subscriber(owners,out,secret,label,C,0,server)
         p2,b=start_subscriber(owners,out,secret,label,U,1,server)
         assert a!=b and all(ip_address(x) in ip_network(SUBNET) for x in (a,b)),(a,b)
@@ -320,18 +360,26 @@ def session(out,secret,label,json_full_cone,cli_full_cone,active,row,old_mapping
         assert managed["listen_endpoints"]==[PUBLIC+":"+PORT],managed
         assert sorted(c["remote_ip"] for c in managed["clients"])==sorted([V4[C],V4[U]])
         row["managed"]={"active":active,"leases":[a,b],"revision":managed["config_revision"]}
-        live=state()
-        table_lines=re.findall(r"V4_PUBLIC_SERVER_FULL_CONE_APPLIED table=(wbd_fc_[a-z0-9_]+)[^\n]*kernel_readback=1",
-                               log(server))
+        live=state(backend)
+        applied=[line for line in log(server).splitlines() if APPLIED in line]
         table_names={t["table"]["name"] for t in live["nft"] if "table" in t and t["table"]["family"]=="ip"}
-        assert live["forwarding"]=="1" and bool(queues(live))==active,live
+        assert live["forwarding"]=="1",live
+        queue_rules=queues(live)
         if active:
-            table,=table_lines
-            assert table in table_names and all(r["table"]==table for r in queues(live)),(table,live)
+            fields=backend.receipt(applied)
+            table=fields["table"]
+            assert re.fullmatch(r"wbd_fc_[a-z0-9_]+",table) and fields["kernel_readback"]=="1",applied
             row["owned_table"]=table
+            row["backend_receipt"]=fields
+            if backend.xt:
+                assert not any(n.startswith("wbd_fc_") for n in table_names), live
+                row["kernel_owned_iptables"]=backend.owned_iptables(live,table,PUBLIC)
+            else:
+                assert table in table_names and queue_rules and all(r["table"]==table for r in queue_rules),(table,live)
         else:
-            assert not table_lines and not any(n.startswith("wbd_fc_") for n in table_names),live
-        row["kernel_owned_queue_rules"]=queues(live)
+            assert not applied and not queue_rules and not any(n.startswith("wbd_fc_") for n in table_names),live
+            backend.expect_disabled(live)
+        row["kernel_owned_queue_rules"]=queue_rules
         with ExitStack() as apps, ingress(out,label) as reject:
             clients=tuple(Endpoint(apps,out,f"{label}-udp-client-{i}",n,ip,INNER_PORT)
                           for i,(n,ip) in enumerate(((C,a),(U,b))))
@@ -344,20 +392,28 @@ def session(out,secret,label,json_full_cone,cli_full_cone,active,row,old_mapping
                 row["pre_remap_old_mapping_rejected"]=reject(negative,clients,old_mapping)
             p=core(clients,peers,negative,active,reject,row)
             row["remappable_endpoint"]=p
+            if active and backend.selected:
+                row.update(guarded_and_local(out,apps,label,backend,clients,p,reject))
+            if active and backend.xt:
+                row["active_kernel_mapping"]=backend.owned_iptables(state(backend),table,PUBLIC,mapped=p)
             if deep:
-                row["active_before_idle"]=json.loads(ns(S,"nft","-j","list","set","ip",table,"active"))
+                row["active_before_idle"]=(row["active_kernel_mapping"] if backend.xt else
+                                           json.loads(ns(S,"nft","-j","list","set","ip",table,"active")))
                 last=time.monotonic()
                 while time.monotonic()-last<DEEP_IDLE_SECONDS:
                     assert all(owner.poll() is None for owner in (p1,p2,server))
                     time.sleep(min(5,max(0,DEEP_IDLE_SECONDS-(time.monotonic()-last))))
                 row["natural_idle_seconds"]=time.monotonic()-last
-                row["active_after_idle"]=json.loads(ns(S,"nft","-j","list","set","ip",table,"active"))
+                row["active_after_idle"]=(backend.owned_iptables(state(backend),table,PUBLIC,expired=p)
+                                          if backend.xt else json.loads(ns(S,"nft","-j","list","set","ip",table,"active")))
                 row["expired_mapping_rejected"]=reject(peers[2],clients,p)
                 p=mapped(clients[0],peers[0],row,"after_idle_remap")
                 fresh=Endpoint(apps,out,label+"-udp-reopen",PEERS[2][0],PEERS[2][1],REOPEN_SITE_PORT)
                 reply(fresh,clients[0],p,True)
                 clients[1].quiet()
                 row["remappable_endpoint"]=p
+                if backend.xt:
+                    row["reopened_kernel_mapping"]=backend.owned_iptables(state(backend),table,PUBLIC,mapped=p)
         app=out/(label+"-tcp-regression")
         app.mkdir()
         n,ip,_=PEERS[0]
@@ -375,16 +431,20 @@ def session(out,secret,label,json_full_cone,cli_full_cone,active,row,old_mapping
                      "server":exact_stop(server,S,SERVER_TUN)}
         assert any("result=PASS" in l for l in log(server).splitlines() if END in l and PUBLIC in l)
         assert not ctl.exists() and not list(secret.glob("wbd-next-roster-*"))
-        marker = ("V4_PUBLIC_SERVER_FULL_CONE_STOP_DRAINED owned_table_deleted=1" if active else
-                  "V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1")
-        assert marker in log(server),marker
-        after=state()
+        if active:
+            stopped=backend.receipt([line for line in log(server).splitlines() if STOP in line])
+            assert stopped["owned_table_deleted"]=="1",stopped
+            row["nat_stop_receipt"]=stopped
+        else:
+            assert "V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1" in log(server)
+        after=state(backend)
+        backend.expect_disabled(after)
         owned_cleanup(before,after)
         row["owned_cleanup"]={"socket_removed":True,"rules_restored":True,"forwarding_restored":True}
     return row["remappable_endpoint"]
 
 
-def main(deep=False):
+def main(deep=False,selected_backend=None):
     hosted()
     product=os.environ["WBD_PRODUCT_SOURCE"]
     assert os.environ["GITHUB_SHA"]==run("git","rev-parse","HEAD").strip()
@@ -396,8 +456,18 @@ def main(deep=False):
     out.mkdir(exist_ok=True,parents=True)
     result={"status":"INCOMPLETE","source":product,"harness":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],
             "architecture":manifest["architecture"],"sha256":manifest["sha256"],"public_iface":"wan0",
-            "fixture_nat":False,"deep":deep,"arms":{}}
+            "fixture_nat":False,"deep":deep,"requested_backend":selected_backend,"arms":{}}
     try:
+        backend=Backend(selected_backend)
+        if backend.xt:
+            row=result["arms"].setdefault("missing-nfqueue",{})
+            with topology(), ExitStack() as life:
+                private=Path(life.enter_context(tempfile.TemporaryDirectory()))
+                keys(private)
+                for u in USERS:
+                    private_file(private/u,secrets.token_hex(24))
+                row["clean_kernel_capability"]=backend.capability()
+                require_unavailable(out,private,backend,row)
         for label,json_value,cli_value,active in MANAGED_CASES:
             row=result["arms"].setdefault(label,{})
             with topology(), ExitStack() as life:
@@ -405,17 +475,21 @@ def main(deep=False):
                 keys(private)
                 for u in USERS:
                     private_file(private/u,secrets.token_hex(24))
+                if backend.selected:
+                    backend.install_guard(PEERS[2][1])
                 if active:
-                    row["capability"]=readiness()
-                p=session(out,private,label,json_value,cli_value,active,row,deep=active and deep)
+                    row["capability"]=backend.capability() if backend.xt else readiness()
+                p=session(out,private,label,json_value,cli_value,active,row,backend,deep=active and deep)
                 if active and deep:
                     again=result["arms"].setdefault("default-enabled-restart",{})
-                    session(out,private,"default-enabled-restart",json_value,cli_value,True,again,old_mapping=p)
+                    session(out,private,"default-enabled-restart",json_value,cli_value,True,again,backend,old_mapping=p)
         assert not names().intersection(SPACES)
         result["netns_removed"]=True
         result["status"]="PASS"
     except Exception as e:
         result["error"]=repr(e)[-1800:]
+        if str(e).startswith("CAPABILITY_UNAVAILABLE"):
+            result["status"]="CAPABILITY_UNAVAILABLE"
         raise
     finally:
         save(out/"result.json",result)
@@ -426,5 +500,8 @@ if __name__=="__main__":
     if sys.argv[1:] and sys.argv[1]=="udp":
         socket_actor(*sys.argv[2:])
     else:
-        assert sys.argv[1:] in ([],["--deep"])
-        main(bool(sys.argv[1:]))
+        cli=argparse.ArgumentParser()
+        cli.add_argument("--deep",action="store_true")
+        cli.add_argument("--backend",choices=BACKENDS)
+        options=cli.parse_args()
+        main(options.deep,options.backend)

@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|full-cone|full-cone-deep) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|full-cone|full-cone-deep|full-cone-fallback) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -64,7 +64,7 @@ jobs:
                 ($built|index("native-outer / linux-build (x86_64)"))!=null and
                 ($built|index("native-outer / windows-build"))!=null' >/dev/null
           fi
-          if [[ "$STAGE" = full-cone || "$STAGE" = full-cone-deep ]]; then
+          if [[ "$STAGE" = full-cone* ]]; then
             [[ "$ALL_MODES" = false ]]
             if [[ -n "$REUSE" ]]; then
               # Default-enable assertions must not consume the older opt-in
@@ -74,7 +74,7 @@ jobs:
                 jq -e --arg p "$product" --arg stage "$STAGE" '
                   [.jobs[] | select(.conclusion=="success" and .head_sha==$p) | .name] as $built |
                   ($built | index("native-outer / linux-build (x86_64)"))!=null and
-                  ($stage!="full-cone-deep" or ($built | index("native-outer / linux-build (aarch64)"))!=null)' >/dev/null
+                  ($stage=="full-cone" or ($built | index("native-outer / linux-build (aarch64)"))!=null)' >/dev/null
             fi
           fi
           echo "product=$product" >> "$GITHUB_OUTPUT"
@@ -140,6 +140,7 @@ jobs:
             linux_cases='[]'
             win_cases='[{"family":6,"mode":"normal","priority":"high","scheduler":"flow-fair","stress":"clean","direction":"up","starvation":true}]'
           fi
+          if [[ "$STAGE" = full-cone* ]]; then linux_cases='[]'; win_cases='[]'; fi
           echo "linux_cases=$linux_cases" >> "$GITHUB_OUTPUT"
           echo "win_cases=$win_cases" >> "$GITHUB_OUTPUT"
           scope=base; if [[ "$ALL_MODES" = true ]]; then scope=full; fi
@@ -177,6 +178,9 @@ jobs:
           fi
           if [[ "$STAGE" = full-cone || "$STAGE" = full-cone-deep ]]; then
             config=$(jq -cS 'del(.cases)+{family:4,transport:"UDP",fixture_nat:false,managed_modes:["json-false","serve-false-over-json-true","json-omitted-default-true"],deep:(.stage=="full-cone-deep"),arch:(if .stage=="full-cone-deep" then ["x86_64/deep","aarch64/shallow"] else ["x86_64/shallow"] end),ipv6_only_default_not_applicable:(.stage=="full-cone-deep")}' <<< "$config")
+          fi
+          if [[ "$STAGE" = full-cone-fallback ]]; then
+            config=$(jq -cS 'del(.cases)+{family:4,transport:"UDP",fixture_nat:false,ordinary_native_carrier:true,qualification:["x86_64/nft-preferred/shallow","x86_64/iptables-nft/deep","x86_64/iptables-legacy/deep","aarch64/iptables-nft/shallow","aarch64/iptables-legacy/shallow"],kernel_filter_guard:true,backend_missing_nfqueue_negative:true}' <<< "$config")
           fi
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
           echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=functional source_sha=$product harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
@@ -780,18 +784,20 @@ jobs:
   ipv4-full-cone:
     needs: [freeze, linux-build]
     if: >-
-      !cancelled() && (inputs.stage == 'full-cone' || inputs.stage == 'full-cone-deep') &&
+      !cancelled() && startsWith(inputs.stage, 'full-cone') &&
       needs.freeze.result == 'success' && (needs.linux-build.result == 'success' || inputs.binary_run != '')
-    name: Original managed Linux IPv4 UDP NAT / ${{ inputs.stage }} / ${{ matrix.arch }}
+    name: Original managed Linux IPv4 UDP NAT / ${{ inputs.stage }} / ${{ matrix.arch }}${{ matrix.backend && format(' / {0}', matrix.backend) || '' }}
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.stage == 'full-cone-deep' && '["x86_64","aarch64"]' || '["x86_64"]') }}
+        include: ${{ fromJSON(inputs.stage == 'full-cone-fallback' && '[{"arch":"x86_64","backend":"nft-preferred"},{"arch":"x86_64","backend":"iptables-nft","deep":true},{"arch":"x86_64","backend":"iptables-legacy","deep":true},{"arch":"aarch64","backend":"iptables-nft"},{"arch":"aarch64","backend":"iptables-legacy"}]' || inputs.stage == 'full-cone-deep' && '[{"arch":"x86_64","deep":true},{"arch":"aarch64"}]' || '[{"arch":"x86_64"}]') }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 12
     env:
       STAGE: ${{ inputs.stage }}
       ARCH: ${{ matrix.arch }}
+      BACKEND: ${{ matrix.backend }}
+      DEEP: ${{ matrix.deep }}
       WBD_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -815,7 +821,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables ethtool openssl tcpdump conntrack nftables
           args=()
-          if [[ "$STAGE" = full-cone-deep && "$ARCH" = x86_64 ]]; then args+=(--deep); fi
+          if [[ "$DEEP" = true ]]; then args+=(--deep); fi
+          if [[ -n "$BACKEND" ]]; then args+=(--backend "$BACKEND"); fi
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
             RUNNER_ENVIRONMENT="${{ runner.environment }}" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT=full-cone-result \
             python3 -u tools/m0_full_cone_lifecycle.py "${args[@]}"
@@ -832,7 +839,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: owned-ipv4-udp-nat-${{ inputs.stage }}${{ matrix.arch == 'aarch64' && '-aarch64' || '' }}
+          name: owned-ipv4-udp-nat-${{ inputs.stage }}${{ matrix.arch == 'aarch64' && '-aarch64' || '' }}${{ matrix.backend && format('-{0}', matrix.backend) || '' }}
           path: |
             linux-plan029-public-bundle/manifest.json
             full-cone-result/**/*.json
