@@ -17,7 +17,8 @@
     "bootstrap_dns": "selected Android Network unless explicit dns.direct",
     "application_dns": "follow Android system and Private DNS; managed IPv4 plain DNS modes are opt-in",
     "underlay": "compatible Wi-Fi first, otherwise native cellular IPv4; manual choice available",
-    "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations"
+    "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations",
+    "h3045_test_package": "org.wbdnext.rootclient.h3045"
   },
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
@@ -194,6 +195,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "91fe3a886edf8e9ce285e6c322cc67034bd2e652",
       "evidence": "docs/evidence/M0/20261217-H3045-ANDROID-STOCK-MANAGED-DOMAIN-DNS-PASS.json"
+    },
+    {
+      "platform": "Stock Android 15 x86_64 official independent signed packages; ARM64 exact embedded body verified",
+      "scope": "Installed original 0.3044 and new 0.3045 without replacement, separate UIDs and both launchers remain functional. ARM64 user APK has exactly the original A1 DEX, native payload and policy assets; only distribution identity/signing changed. No Root Manager grant, handoff or physical runtime asserted.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
+      "evidence": "docs/evidence/M0/20261217-H3045-ANDROID-SEPARATE-PACKAGE-COINSTALL-PASS.json"
+    },
+    {
+      "platform": "Exact Android H3045 x86_64 stock API35 on private Wi-Fi / original Linux L4; signed ARM64 and x86_64 APKs",
+      "scope": "Seven IPv4 transport modes all actual, two IPv6 peer/QoS cases, selected-system DNS, scoped pure-direct/pure-tunnel/domain DNS with two authorities, China-IPv4 exact routes, real typed TCP/UDP near-MTU/hash/EOF and owned Stop. Exact GUI defaults, DNS config Save/reopen and all seven mode field rules. Combined original red receipts and bounded exact-source positive rechecks retained.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
+      "evidence": "docs/evidence/M0/20261217-H3045-ANDROID-FEATURE-MATRIX-SCOPED-PASS.json"
     },
     {
       "platform": "Android ARM64 actual device",

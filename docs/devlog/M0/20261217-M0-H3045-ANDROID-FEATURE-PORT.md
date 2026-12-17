@@ -93,6 +93,58 @@ within the combined job, while its independent profile check returned
 unverified. The separate exact signed launcher test must attest DNS
 Save/reopen; do not infer it from CLI or from pre-H3045 interface results.
 
+## Controlled acceptance
+
+All required controlled paths passed against the same A1 Android and Linux
+native binaries. Maintain the failed first attempts as part of evidence:
+the original Normal/FEC fixture exited before app business, the original
+China IPv4 recorded three correct scenes but did not finish enclosing
+fixture cleanup, and the mixed Normal/DNS job failed its GUI readback
+while original Off and Fixed1 business/DNS passed. The exact signed
+standalone UI completed its four DNS modes, two-upstream domain Save/reopen
+and all seven transport mode-specific controls, both on the official
+runner and an independent isolated x86_64 AVD. The separate actual
+default profile GUI roundtrip proves the default 1350 and Auto Wi-Fi-first
+policy selection as settings, not actual cellular handoff.
+
+- [50103292347](https://github.com/lly8666/wbd-next/actions/runs/50103292347):
+  China IPv4 on/off, exact match and adjacent miss, dual TCP/UDP path,
+  signed 5,500 prefix package load, owned unwind and private Wi-Fi recovery passed.
+- [50104813783](https://github.com/lly8666/wbd-next/actions/runs/50104813783):
+  independent numeric Normal Fixed and Auto both completed actual native
+  ready, authenticated IPv4 business, 1350 / effective 1265 MTU,
+  near-MTU payload and owned Stop. Both endpoints requested/applied FEC;
+  Android accepted 40 fixed/125 auto parity packets. Earlier
+  lack of READY in the same-product fixed repeat is recorded; no code
+  changed and the separate repeat did not reproduce it.
+- [50099586687](https://github.com/lly8666/wbd-next/actions/runs/50099586687):
+  Normal Off/Fixed system DNS business, Game2/4 Off/Fixed, IPv6 peer
+  default and authenticated High/small, and native domain/direct/tunnel DNS
+  are independently proved. For managed DNS, nonselected apps and
+  unrelated same-destination non-DNS TCP were not diverted. DNS is proven
+  in representative Normal sessions, not every mode x policy permutation.
+- Real Android phone / authorized third-party Root Manager Connect,
+  real cellular fallback, IPv6 inner app data, downstream hotspot, and
+  QoS contention are not part of this controlled acceptance.
+
+## Install beside the previous test APK
+
+[50104223923](https://github.com/lly8666/wbd-next/actions/runs/50104223923)
+produced a separate package, org.wbdnext.rootclient.h3045 (WBD Root 0.3045).
+Both ARM64 and x86_64 retain the original A1 DEX, Go/Rust, policy assets,
+and embedded source unchanged. The official ARM64 APK SHA256 is
+33202ebd997668781c569885caebba0012b6e009e2be549312b82e3bfb64dd15; the
+v3 qualification signature and the unchanged Android permission
+declarations were verified separately. The stored 0.3044 is not replaced.
+
+Official stock Android 15 work installed the actual previous 0.3044 and
+the new APK together, retained both original launchers and distinct UIDs,
+and did not request any Root permission. The new package's authorized
+Root Manager grant and profile are independent. The old and new packages
+still use the same underlying tunnel ownership state: disconnect one
+before connecting or using Restore from the other. Physical Manager
+approval and physical ARM64 runtime are not inferred from these receipts.
+
 ## Feature-card disposition
 
 | Card(s) | Android Root disposition | Evidence required |
