@@ -1,0 +1,113 @@
+"""Two distinguishable, nonrecursive, fixture-only DNS authorities.
+
+Run each copy inside a different disposable namespace. The physical role
+belongs on the Android Wi-Fi wire; the tunnel role is reachable only on the
+Linux peer's business egress. Neither is the WBD TLS/bootstrap endpoint.
+This process does not set DNS, routes, credentials, or application policy.
+"""
+import argparse
+import json
+import re
+import selectors
+import socket
+import struct
+
+ROLES={
+    "physical":("10.248.79.4","192.0.2.41"),
+    "tunnel":("198.19.79.53","192.0.2.42"),
+}
+CASES={"cn":"CN","global":"GLOBAL","missing":"NXDOMAIN","truncated":"TRUNCATED"}
+MAX_DNS=4096
+
+
+def readn(conn,n):
+    out=bytearray()
+    while len(out)<n:
+        part=conn.recv(n-len(out))
+        if not part:
+            raise EOFError()
+        out.extend(part)
+    return bytes(out)
+
+
+def answer(query,role,nonce,tcp=False):
+    if len(query)<17 or len(query)>MAX_DNS:
+        raise ValueError("bounded query")
+    txid,flags,count,_,_,_=struct.unpack_from("!6H",query)
+    if count!=1 or flags&0xf800:
+        raise ValueError("ordinary single DNS question required")
+    labels=[]
+    end=12
+    while end<len(query):
+        n=query[end]
+        end+=1
+        if n==0:
+            break
+        if n>63 or n>len(query)-end or end+n>254:
+            raise ValueError("bounded uncompressed query")
+        labels.append(query[end:end+n].decode("ascii").lower())
+        end+=n
+    if end+4>len(query) or len(labels)!=4 or labels[1:]!=[nonce,"m0","test"] or labels[0] not in CASES:
+        raise ValueError("not an owned case name")
+    kind,dnsclass=struct.unpack_from("!HH",query,end)
+    if dnsclass!=1 or kind not in (1,28):
+        raise ValueError("only owned A/AAAA tests")
+    trunc=labels[0]=="truncated" and not tcp
+    missing=labels[0]=="missing"
+    has_a=not trunc and not missing and kind==1
+    status=0x8400|(flags&0x0100)|(0x0200 if trunc else 0)|(3 if missing else 0)
+    response=struct.pack("!6H",txid,status,1,int(has_a),0,0)+query[12:end+4]
+    if has_a:
+        response+=struct.pack("!HHHLH",0xc00c,1,1,0,4)+socket.inet_aton(ROLES[role][1])
+    return response,{"authority":role.upper(),"case":CASES[labels[0]],"qtype":"A" if kind==1 else "AAAA",
+                     "transport":"TCP" if tcp else "UDP","outcome":"TC" if trunc else "NXDOMAIN" if missing else "A" if has_a else "NODATA"}
+
+
+def serve(role,nonce):
+    bind,_=ROLES[role]
+    with selectors.DefaultSelector() as poll, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, \
+            socket.socket(socket.AF_INET,socket.SOCK_STREAM) as tcp:
+        tcp.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        udp.bind((bind,53))
+        tcp.bind((bind,53))
+        tcp.listen(8)
+        poll.register(udp,selectors.EVENT_READ)
+        poll.register(tcp,selectors.EVENT_READ)
+        print(json.dumps({"fixture":"M0_OWNED_DUAL_DNS","authority":role.upper(),"status":"LISTENING"}),flush=True)
+        while True:
+            for key,_ in poll.select(timeout=10):
+                try:
+                    if key.fileobj is udp:
+                        data,peer=udp.recvfrom(MAX_DNS+1)
+                        response,event=answer(data,role,nonce)
+                        if udp.sendto(response,peer)!=len(response):
+                            continue
+                    else:
+                        conn,peer=tcp.accept()
+                        with conn:
+                            conn.settimeout(2)
+                            n,=struct.unpack("!H",readn(conn,2))
+                            if not 17<=n<=MAX_DNS:
+                                continue
+                            response,event=answer(readn(conn,n),role,nonce,tcp=True)
+                            conn.sendall(struct.pack("!H",len(response))+response)
+                    # The harness checks this fixture-scope source but publishes
+                    # only typed role/cardinality, never this raw authority log.
+                    event["fixture_source_ip"]=peer[0]
+                    print(json.dumps(event),flush=True)
+                except (EOFError,ValueError,OSError):
+                    continue
+
+
+def main():
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--role",choices=tuple(ROLES),required=True)
+    cli.add_argument("--nonce",required=True)
+    p=cli.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{16}",p.nonce):
+        cli.error("use one fresh 16-hex fixture nonce")
+    serve(p.role,p.nonce)
+
+
+if __name__=="__main__":
+    main()
