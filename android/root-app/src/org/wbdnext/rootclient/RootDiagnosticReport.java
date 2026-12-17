@@ -388,6 +388,13 @@ final class RootDiagnosticReport {
         out.append("physical_dns_truncated_reply=").append(
             has(session,"ORIGINAL_RUST_DNS_PHYSICAL_TC_REPLY_TUN_WRITTEN")
             ?"TC1_REPLY_INSERTED_IN_APP_TUN_TCP_RETRY_NOT_PROVEN":"NOT_OBSERVED").append('\n');
+        String localDnsRoute="NOT_OBSERVED";
+        for(String event:session){
+            if(event.endsWith("|LOCAL_DNS_ROUTE_APPLIED"))localDnsRoute="APPLIED_SELECTED_LOCAL_RULE_ONLY";
+            else if(event.endsWith("|LOCAL_DNS_ROUTE_REMOVED"))localDnsRoute="REMOVED";
+            else if(event.endsWith("|LOCAL_DNS_ROUTE_UNAVAILABLE"))localDnsRoute="UNAVAILABLE";
+        }
+        out.append("selected_local_dns_route=").append(localDnsRoute).append('\n');
         out.append("system_netd_dns_capture=NOT_CLAIMED_NOT_CONNECTED\n");
         out.append("device_real_business_tcp_udp=NOT_PROVEN_BY_THIS_REPORT\n");
         out.append("android_netd_physical_bypass=NOT_PROVEN_BY_THIS_REPORT\n");

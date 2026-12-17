@@ -665,6 +665,12 @@ public final class RootClientService extends Service {
                 boolean recoveredTunSeen=false,gameRecoveredCandidateSeen=false;
                 while((line=lines.readLine())!=null){
                     if(diagnostics!=null)diagnostics.recordPostauthStage(line);
+                    if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_APPLIED"))
+                        trace(RootDiagnosticReceipt.Event.LOCAL_DNS_ROUTE_APPLIED);
+                    else if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_REMOVED"))
+                        trace(RootDiagnosticReceipt.Event.LOCAL_DNS_ROUTE_REMOVED);
+                    else if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_UNAVAILABLE"))
+                        trace(RootDiagnosticReceipt.Event.LOCAL_DNS_ROUTE_UNAVAILABLE);
                     if(line.length()>4096)line=line.substring(0,4096);
                     // B20: native FEC revision is read from the same
                     // original Go session, not the user's UI selection.

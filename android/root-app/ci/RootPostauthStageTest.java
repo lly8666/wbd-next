@@ -46,6 +46,14 @@ public final class RootPostauthStageTest {
             check(report.contains("postauth_stage_samples_current_start_only=2\n"+BEGIN+"\n"+OK));
             check(!report.contains("secret"));
             check(report.contains("device_real_business_tcp_udp=NOT_PROVEN_BY_THIS_REPORT"));
+            append(file,"LOCAL_DNS_ROUTE_APPLIED uid=10000 dns=192.0.2.53");
+            check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=NOT_OBSERVED"));
+            append(file,"LOCAL_DNS_ROUTE_APPLIED");
+            check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=APPLIED_SELECTED_LOCAL_RULE_ONLY"));
+            append(file,"LOCAL_DNS_ROUTE_REMOVED");
+            check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=REMOVED"));
+            append(file,"LOCAL_DNS_ROUTE_UNAVAILABLE");
+            check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=UNAVAILABLE"));
             append(file,"START_REQUESTED");
             check(RootDiagnosticReport.build(dir,"",36).contains("postauth_stage_samples_current_start_only=0"));
             for(int i=0;i<33;i++)append(file,RootDiagnosticReceipt.POSTAUTH_TOKEN+OK);
