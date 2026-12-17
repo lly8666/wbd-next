@@ -105,7 +105,16 @@ def owned_cleanup(before,after):
         assert before[key]==after[key], (key,before[key],after[key])
     def names(p):
         return {(o["table"]["family"],o["table"]["name"]) for o in p["nft"] if "table" in o}
-    assert names(before)==names(after) and not queues(after), (names(before),names(after),queues(after))
+    earlier,later=names(before),names(after)
+    added=later-earlier
+    # iptables-nft lazily materializes empty kernel compatibility tables on
+    # first insertion. Their policies/rule lists were compared above. Never
+    # accept a remaining owned table or any rule/set/map in a new scaffold.
+    assert earlier<=later and added<={("ip","nat"),("ip","filter")} and not queues(after), (earlier,later,queues(after))
+    for item in after["nft"]:
+        for kind, obj in item.items():
+            if isinstance(obj,dict) and (obj.get("family"),obj.get("table")) in added:
+                assert kind=="chain", (kind,obj)
 
 
 def start_service(owners,out,secret,active,label):
