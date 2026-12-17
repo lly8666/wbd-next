@@ -404,8 +404,10 @@ public final class RootClientService extends Service {
                 !tether.subnet.equals(intent.getStringExtra("tether_subnet"))))
                 throw new IllegalArgumentException("热点下游已变化");
             if(hasCA&&!verifyTLS)throw new IllegalArgumentException("CA requires strict TLS verification");
-            if(nativeHealthSeconds!=15||physicalDNS||cnSplitDNS||tunnelDNS||cnIPDirect||appTcpDNS||systemDNS||systemDNS6||tether!=null||!ipv6Gateway.isEmpty())
-                throw new IllegalArgumentException("当前 M0 尚未接通所选的旧版 DNS/热点/内层 IPv6/健康检测配置；请按基础业务配置测试");
+            if(nativeHealthSeconds!=15||physicalDNS||cnSplitDNS||tunnelDNS||appTcpDNS||systemDNS||systemDNS6||tether!=null||!ipv6Gateway.isEmpty())
+                throw new IllegalArgumentException("所选设置不适用于当前连接，请核对应用和网络设置。");
+            if(cnIPDirect&&!NativePayload.hasPackagedCNIPv4(this))
+                throw new IllegalArgumentException("当前安装包没有中国 IPv4 地址库。");
             if(ServerAddress.isIPv6Literal(peer)&&requestedOuterMTU<1280)
                 throw new IllegalArgumentException("IPv6 外层 MTU 需要 1280–1500");
             boolean validatedScope=allApps

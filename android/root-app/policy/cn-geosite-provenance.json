@@ -1,0 +1,9 @@
+{
+  "group": "CN",
+  "license": "MIT",
+  "output_distinct_rules": 6854,
+  "schema": "https://github.com/v2fly/v2ray-core/blob/master/app/router/routercommon/common.proto",
+  "source": "https://github.com/v2fly/domain-list-community/releases/download/20261216140025/dlc.dat",
+  "source_sha256": "200cc04d3a980b76b58343d8b24a4526d93d00eba7f7a27f476606e3d7a30b32",
+  "text_sha256": "2f4d872a6437af913ae8f8c57591dc4b1149cc2a02e1ec56204a5793e2db9f04"
+}

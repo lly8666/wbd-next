@@ -1,0 +1,8 @@
+{
+  "allocation_snapshot": "2026-11-16",
+  "cidr_sha256": "3c2f048e0d70bda194f4b0b066ba4a82ba42cb4b2415ad1e7ef85060a0a7413b",
+  "country": "CN",
+  "prefix_count": 5500,
+  "source": "https://ftp.apnic.net/stats/apnic/2026/delegated-apnic-20261116.gz",
+  "source_uncompressed_sha256": "f5bc4f8969b76afce7622820711e446db09da71c981cdf1f6cf49c3573fbc557"
+}

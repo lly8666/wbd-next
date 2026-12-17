@@ -29,6 +29,18 @@ final class NativePayload {
             return in.read()!=-1;
         }catch(java.io.IOException absent){return false;}
     }
+    static boolean hasPackagedCNIPv4(Context ctx){
+        return hasPackedPair(ctx,"wbd-cn-ipv4.txt","cn-ipv4-provenance.json");
+    }
+    static boolean hasPackagedCNGeosite(Context ctx){
+        return hasPackedPair(ctx,"wbd-cn-geosite.txt","cn-geosite-provenance.json");
+    }
+    private static boolean hasPackedPair(Context ctx,String data,String provenance){
+        for(String path:new String[]{"native-arm64/","native-amd64/"}){
+            if(hasAsset(ctx,path+"manifest.json")&&hasAsset(ctx,path+data)&&hasAsset(ctx,path+provenance))return true;
+        }
+        return false;
+    }
     private static byte[] load(Context ctx,String path,int maximum)throws Exception{
         try(InputStream in=ctx.getAssets().open(path);
             ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -92,7 +104,8 @@ final class NativePayload {
         return target;
     }
     static NativePayload stage(Context ctx)throws Exception{return stage(ctx,false);}
-    static NativePayload stage(Context ctx,boolean cnIPDirect)throws Exception{
+    static NativePayload stage(Context ctx,boolean cnIPDirect)throws Exception{return stage(ctx,cnIPDirect,false);}
+    static NativePayload stage(Context ctx,boolean cnIPDirect,boolean cnDomainDNS)throws Exception{
         // Signed APK may contain one and ONLY one supported 64-bit Bionic ABI.
         // Release bundles ARM64; CI-only test bundles x86_64. The same Java
         // controller/Go/Rust source is used by both, never a native fallback.
@@ -137,7 +150,7 @@ final class NativePayload {
             "libwbd_engine.so",rustSha,40*1024*1024);
         // Optional legacy datasets are not needed by the base native owner.
         File cn=null;
-        if(hasAsset(ctx,prefix+"cn-geosite-provenance.json")){
+        if(cnDomainDNS){
             JSONObject provenance=new JSONObject(new String(load(ctx,
                 prefix+"cn-geosite-provenance.json",65536),java.nio.charset.StandardCharsets.UTF_8));
             String license=new String(load(ctx,

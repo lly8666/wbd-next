@@ -26,7 +26,7 @@ if [[ "$mode" == ui-only ]]; then
         "$manifest" >"$work/ui-manifest.xml"
     manifest="$work/ui-manifest.xml"
     package=org.wbdnext.rootclient.uitest
-elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-native || "$mode" == modes-native ]]; then
+elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-native || "$mode" == modes-native || "$mode" == policy-native ]]; then
     if [[ "$mode" != native ]]; then
         # Separate app identity: never overwrite another debug-signed app,
         # migrate its data, or inherit its root grant.
@@ -39,11 +39,15 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             label='WBD Root Handoff'
             version_code=3043
             version_name=0.3043-handoff
-        elif [[ "$mode" == modes-native ]]; then
+        elif [[ "$mode" == modes-native || "$mode" == policy-native ]]; then
             package=org.wbdnext.rootclient.modes
             label='WBD Root'
             version_code=3044
             version_name=0.3044
+            if [[ "$mode" == policy-native ]]; then
+                version_code=3045
+                version_name=0.3045
+            fi
         fi
         sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/; s/android:name=\"\.RootClient/android:name=\"org.wbdnext.rootclient.RootClient/g" \
             "$manifest" >"$work/candidate-manifest.xml"
@@ -77,6 +81,25 @@ PY
     for prefix in native-arm64 native-amd64; do
         if [[ -d "$assets/$prefix" ]]; then cp -R -- "$assets/$prefix" "$work/assets/"; fi
     done
+    if [[ "$mode" == policy-native ]]; then
+        python3 - "$repo/android/root-app/policy" "$work/assets" <<'PY'
+import hashlib, json, pathlib, shutil, sys
+policy, assets = map(pathlib.Path, sys.argv[1:])
+[prefix] = [p for p in assets.iterdir() if p.name in ("native-arm64", "native-amd64")]
+for body, meta, digest, addendum in (
+    ("wbd-cn-ipv4.txt", "cn-ipv4-provenance.json", "cidr_sha256", ()),
+    ("wbd-cn-geosite.txt", "cn-geosite-provenance.json", "text_sha256", ("wbd-cn-geosite-license.txt",)),
+):
+    expected = json.loads((policy / meta).read_text(encoding="utf-8"))[digest]
+    if hashlib.sha256((policy / body).read_bytes()).hexdigest() != expected:
+        raise ValueError(f"signed Android DNS/IP snapshot mismatch: {body}")
+    for name in (body, meta, *addendum):
+        dest = prefix / name
+        if dest.exists() and dest.read_bytes() != (policy / name).read_bytes():
+            raise ValueError(f"conflicting APK policy asset: {name}")
+        shutil.copyfile(policy / name, dest)
+PY
+    fi
 else
     echo "invalid WBD_ANDROID_APK_MODE" >&2
     exit 2
