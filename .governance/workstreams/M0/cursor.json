@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3000,
-  "checkpoint_sha": "cb60b43affae4e3d334c797b65e58f5138c97671",
+  "sequence": 3001,
+  "checkpoint_sha": "7a62e8051db30aa49f9072ff1b57f87274dc2415",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Native IPv6 outer transport: automatic TUN MTU + Windows cold WinXDP carrier foundations",
-  "why_now": "User continues native outer IPv6 work and explicitly reiterates that tunnel MTU is automatically derived from configuration, not a fixed value.",
+  "current_task": "IPv6 post-authentication handoff and native build",
+  "why_now": "User requested completion and real IPv6 tests. H3000 had only building blocks.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Wire the original Linux Go raw cold endpoint and detached listener filters to the IPv6 family, Windows GetBestRoute2/IP interface and neighbor discovery, full 128-bit protected M4 attach and steady owners for Normal/Fixed/Auto/Game, then numeric/AAAA selection and actual public server binding. Use H2999 shared automatic MTU on the selected family and negotiated caps, preserve IPv4 and inner IPv6 skip. Freeze integrated source then simple actual Windows/Linux IPv6 business, IPv4 regression and Stop. No main or physical deployment.",
+  "next_action": "Collect build 49953861569. Finish Linux/Windows owners, route/neighbor and CLI selection then run actual controlled IPv6 TCP/UDP, IPv4 and Stop on one source.",
   "unverified": true,
   "last_tested_source": "f04661d1aef3c1a5de6728b15712faad0a435707",
   "evidence_refs": [
     "docs/evidence/M0/20261217-H2992-GAME-PN-CROSSOVER-FINAL-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3001-IPV6-PROTECTED-HANDOFF.md",
     "docs/devlog/M0/20261217-M0-H3000-IPV6-WINXDP-COLD-CARRIER.md",
     "docs/devlog/M0/20261217-M0-H2999-IPV6-AUTOMATIC-MTU.md",
     "docs/devlog/M0/20261217-M0-H2998-IPV6-LINUX-CARRIER.md",
     "docs/devlog/M0/20261217-M0-H2997-IPV6-COLD-ADDRESS-FAMILY.md",
-    "docs/devlog/M0/20261217-M0-H2996-IPV6-OUTER-WIRE-FOUNDATION.md",
-    "docs/devlog/M0/20261217-M0-H2995-GAME-PN4096-DEFAULT.md"
+    "docs/devlog/M0/20261217-M0-H2996-IPV6-OUTER-WIRE-FOUNDATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H2995 NODELAY/PN4096 defaults unchanged. H2996–H2998 IPv6 wire, cold association/AAAA, Linux native driver methods. H2999 Linux initial/generation/authenticated automatic MTU family dispatch and Windows three cold budget helpers. H3000 original Go cold WinXDP full IPv6 Ethernet/TCP tuple, official SDK 1.4 IPv6 portset rule and same rings/rotation, Rust outer Ethernet helper, no Wintun change. H2998 source governance failure missing feature-impact retained and corrected H2999; H2999 49946745802 PASS, H3000 49947323473 PASS. New feature remains NOT_RUN, no compile or actual IPv6 product test; native owner attach and OS/CLI integration outstanding."
+  "partial_summary": "H3001 full protected 128-bit WBGH tuple; IPv4 ABI unchanged. Linux Go raw IPv6, Windows Game geometry and manual exact-source build. Native build in progress; no product acceptance yet. M0 IPv6 active integration on this branch; no main or physical deployment."
 }
