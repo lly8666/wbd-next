@@ -110,7 +110,8 @@ if ((outer_smoke=="6" and mode=="auto") or (outer_smoke and (outer_padding or os
 if outer_smoke=="6" and (os.environ.get("WBD_OUTER_STRESS") or
     mode=="fixed" and outer_padding=="off") and os.environ.get("WIN_PRODUCT_SOURCE")=="91c030c45963edb0d75ff49143f81e8f51aad8cb":
  outer_source="91c030c45963edb0d75ff49143f81e8f51aad8cb"
-if (outer_mixed_qos and os.environ.get("WBD_OUTER_QOS_REPLAY")=="49978898011"
+if ((outer_mixed_qos or outer_smoke=="6" and mode in ("auto","game2"))
+    and os.environ.get("WBD_OUTER_QOS_REPLAY")=="49978898011"
     and os.environ.get("WIN_PRODUCT_SOURCE")=="c4f7990c429b475e98ee18b0cc2570fdafa8ff4b"):
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
