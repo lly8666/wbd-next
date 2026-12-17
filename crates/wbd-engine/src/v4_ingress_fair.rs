@@ -102,7 +102,7 @@ impl ServiceTurn{
     pub(crate) fn work(&self)->[u64;3]{self.work}
 }
 
-#[cfg(all(target_os="linux",any(feature="m0_v4_embedded_go",test)))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(feature="m0_v4_embedded_go",test)))]
 pub(crate) mod mailbox{
     use super::*;
     use std::{collections::VecDeque,sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};

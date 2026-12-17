@@ -362,6 +362,7 @@ pub fn validate_config(c:PacketConfig<'_>)->Result<PacketSnapshot,PreflightError
     Ok(PacketSnapshot{ifindex:actual,protocol:c.protocol,packet_type:c.packet_type,
         mtu:c.mtu,generation:c.generation})
 }
+#[cfg(target_os="linux")]
 fn caps()->Result<[CapData;2],PreflightError>{
     let mut header=CapHeader{version:CAP_V3,pid:0};
     let mut data=[CapData::default();2];
@@ -372,6 +373,7 @@ fn caps()->Result<[CapData;2],PreflightError>{
     if rc<0{return Err(PreflightError::CapabilityProbe{errno:errno()});}
     Ok(data)
 }
+#[cfg(target_os="linux")]
 pub fn effective_cap_net_raw()->Result<bool,PreflightError>{
     let data=caps()?;
     Ok((data[0].effective & (1u32<<CAP_NET_RAW))!=0)
@@ -379,11 +381,13 @@ pub fn effective_cap_net_raw()->Result<bool,PreflightError>{
 
 /// RAII owned *inactive* AF_PACKET raw FD with protocol=0. No bind() call,
 /// no Rx/Tx, no FD leaking to Go/driver. Drop closes this fd exactly once.
+#[cfg(target_os="linux")]
 pub struct PacketPreflightFd {
     fd:OwnedFd,
     snapshot:PacketSnapshot,
     fence:BorrowFence,
 }
+#[cfg(target_os="linux")]
 impl PacketPreflightFd {
     pub fn snapshot(&self)->PacketSnapshot{self.snapshot}
     pub fn begin_stop(&self){self.fence.begin_stop();}
@@ -407,10 +411,12 @@ impl PacketPreflightFd {
     #[cfg(test)]
     fn raw_fd(&self)->c_int{self.fd.as_raw_fd()}
 }
+#[cfg(target_os="linux")]
 pub struct PacketPreflightBorrow<'a> {
     _fd:&'a OwnedFd,
     _guard:ReadyBatchGuard<'a>,
 }
+#[cfg(target_os="linux")]
 impl PacketPreflightBorrow<'_> {
     /// Internal test-only visibility: inert protocol-zero FD never leaves
     /// its RAII guard; no production RX dispatch is introduced.
@@ -424,6 +430,7 @@ impl PacketPreflightBorrow<'_> {
 /// ifname/index/MTU and a positive effective CAP_NET_RAW check.
 /// A kernel EPERM even when caps report present remains typed and terminal.
 /// **No UDP fallback**, no raw bind, no I/O, no ambient privileges granted.
+#[cfg(target_os="linux")]
 pub fn open_preflight(c:PacketConfig<'_>)->Result<PacketPreflightFd,PreflightError>{
     let snapshot=validate_config(c)?;
     if !effective_cap_net_raw()? {
@@ -443,7 +450,7 @@ pub fn open_preflight(c:PacketConfig<'_>)->Result<PacketPreflightFd,PreflightErr
     Ok(PacketPreflightFd{fd,snapshot,fence:BorrowFence::default()})
 }
 
-#[cfg(test)]
+#[cfg(all(test,target_os="linux"))]
 mod tests{
     use super::*;
     use std::mem::{size_of,offset_of};

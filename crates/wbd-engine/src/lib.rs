@@ -34,7 +34,7 @@ mod v4_game_cosmetic_outer;
 mod v4_game_kernel_linux_tests;
 /// One original-Go TLS shared Game2/4 AEAD owner → real independent M4
 /// raw/TUN packet drivers with joined Stop. Opt-in, product gate pending.
-#[cfg(all(feature="fec2_product_record",feature="m0_v4_embedded_go",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",feature="m0_v4_embedded_go",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 mod v4_game_public_kernel;
 /// Release-option original-owner persistent multi-block authenticated FEC RX
 /// component only: not a live Go/kernel product route or public enablement.
@@ -56,7 +56,7 @@ mod v4_protected_handoff;
 /// Pure versioned V4 MTU oracle, cold pre-TLS Go ABI; no owner/token/OS mutation.
 mod v4_mtu_budget_ffi;
 // Common native TCP owner for Linux and Windows product.
-#[cfg(any(test, all(feature="m0_v4_embedded_go", any(target_os="linux", target_os="windows"))))]
+#[cfg(any(test, all(feature="m0_v4_embedded_go", any(any(target_os="linux",target_os="android"), target_os="windows"))))]
 mod v4_rust_tcp;
 /// PLAN026 pure Make-Before-Break lane generation state for Windows NativeOwner.
 /// Unit-testable without Npcap, Wintun or Go; no new crypto owner.
@@ -64,7 +64,7 @@ mod v4_rust_tcp;
 mod windows_lane_lifecycle;
 // PLAN029 bounded cold-compiled IPv4/CN-domain split decisions shared by
 // Normal and Game; product Wintun/direct binding is qualified separately.
-#[cfg(any(target_os="windows",target_os="linux",test))]
+#[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
 mod v4_client_split;
 // PLAN029: typed wire/query decision, owned by the ONE Rust Wintun ingress.
 // Does not create a second packet reader or authorize a Direct backend.
@@ -73,7 +73,7 @@ mod v4_client_split_wire;
 // PLAN029: bounded startup padding budget source in Rust, not yet a
 // product effect until cold CLI/GUI and authenticated original LINK seal
 // wire it. Off has no newly allocated tracking table.
-#[cfg(any(target_os="windows",target_os="linux",test))]
+#[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
 mod v4_client_startup_padding;
 // PLAN029 sparse DNS-only answer parsing and bounded query coalescing;
 // no second Wintun reader, no Go per-query pump or product owner claim.
@@ -115,7 +115,7 @@ mod v4_windows_native_dns_tcp;
 // listener); no second Wintun reader or per-query background thread.
 #[cfg(target_os="windows")]
 mod v4_windows_native_dns_client_tcp;
-#[cfg(all(feature = "m0_v4_embedded_go", target_os = "linux"))]
+#[cfg(all(feature = "m0_v4_embedded_go", any(target_os="linux",target_os="android")))]
 mod v4_embedded_go;
 // M0-shared private original-Go Windows lifecycle ABI. No Windows M4 device
 // lease, OS applied status or product activation is granted by this module.

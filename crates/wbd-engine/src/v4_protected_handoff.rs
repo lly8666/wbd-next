@@ -56,7 +56,7 @@ impl GoFlow {
 
 // Both Linux owner families select the authorized address pair once per
 // attach/batch. The raw driver, XSK ring, generation and loan fences are shared.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 mod native_linux {
     use super::GoFlow;
     use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Rx,ScopedRawIpv4Tx,RawTxError};
@@ -76,6 +76,15 @@ mod native_linux {
         }
         pub(crate) fn open_tx(&self,ifname:&str,index:u32,generation:u32,server:bool)
             ->Result<ScopedRawIpv4Tx,RawTxError>{
+            #[cfg(target_os="android")]
+            {
+                let _=server;
+                if self.is_ipv6(){return Err(RawTxError::UnsupportedOptions)}
+                // The Android port uses the existing scoped IPv4 RAW carrier;
+                // do not presume a device exposes the developer's Linux XSK.
+                return ScopedRawIpv4Tx::open(ifname,index,generation)
+            }
+            #[cfg(not(target_os="android"))]
             if self.is_ipv6(){
                 let t=self.ipv6_tuple(server);
                 ScopedRawIpv4Tx::open_l4_ipv6(ifname,index,generation,(*t.src_ip).into(),(*t.dst_ip).into())

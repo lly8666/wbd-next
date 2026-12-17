@@ -4,7 +4,7 @@
 //! needs CAP_NET_RAW and exact interface bound by kernel SO_BINDTODEVICE.
 //! STOP fences synchronously borrowed record until kernel copy completes.
 //! Kernel acceptance is NOT remote peer ACK or application delivery.
-#![cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#![cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::ffi::{c_int,c_void,CString};
 use std::io;
 use std::net::{IpAddr,Ipv4Addr,Ipv6Addr};
@@ -84,7 +84,11 @@ unsafe extern "C" {
     fn setsockopt(fd:c_int,level:c_int,opt:c_int,value:*const c_void,len:u32)->c_int;
     fn getsockopt(fd:c_int,level:c_int,opt:c_int,value:*mut c_void,len:*mut u32)->c_int;
     fn poll(fds:*mut PollFd,nfds:usize,timeout:c_int)->c_int;
+    #[cfg(target_os="linux")]
     fn ioctl(fd:c_int,request:u64,result:*mut c_int)->c_int;
+    // Bionic defines the ioctl request as int, unlike glibc's unsigned long.
+    #[cfg(target_os="android")]
+    fn ioctl(fd:c_int,request:c_int,...)->c_int;
     fn recvfrom(fd:c_int,bytes:*mut c_void,len:usize,flags:c_int,
         src:*mut c_void,addr_len:*mut u32)->isize;
     fn sendto(fd:c_int,bytes:*const c_void,len:usize,flags:c_int,
@@ -132,7 +136,7 @@ fn read_tx_socket_state(fd:c_int)->Result<RawTxSocketReadback,RawTxError>{
     let polled=unsafe{poll(&mut pfd,1,0)};
     if polled<0{return Err(RawTxError::Kernel(errno()))}
     let mut outq:c_int=0;
-    let outq_bytes=if unsafe{ioctl(fd,SIOCOUTQ,&mut outq)}==0&&outq>=0{
+    let outq_bytes=if unsafe{ioctl(fd,SIOCOUTQ as _,&mut outq as *mut i32)}==0&&outq>=0{
         Some(outq)
     }else{None};
     Ok(RawTxSocketReadback{
@@ -862,7 +866,7 @@ impl ScopedRawIpv4Tx {
         // accepted with future eligibility. Cold Stop/route retirement only.
         loop{
             let mut bytes:c_int=0;
-            let rc=unsafe{ioctl(self.raw_fd(),SIOCOUTQ,&mut bytes)};
+            let rc=unsafe{ioctl(self.raw_fd(),SIOCOUTQ as _,&mut bytes as *mut i32)};
             if rc==0&&bytes==0{return StopResult::Drained}
             let left=deadline.saturating_duration_since(Instant::now());
             if rc!=0||left.is_zero(){return StopResult::Pending{outstanding:1}}

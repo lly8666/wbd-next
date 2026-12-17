@@ -24,9 +24,9 @@ macro_rules! probe_record {
     }};
 }
 pub(crate) use probe_record;
-#[cfg(target_os="linux")]
+#[cfg(any(target_os="linux",target_os="android"))]
 mod linux_socket;
-#[cfg(target_os="linux")]
+#[cfg(any(target_os="linux",target_os="android"))]
 pub(crate) mod linux_owner;
 pub(crate) use flow::ClientOutput;
 

@@ -2,7 +2,7 @@
 //! Attaches ONLY a caller-owned preconfigured TUN FD; Go retains OS network
 //! configuration. Not a RAW carrier, TLS authority, route manager or netem.
 //! Synchronous kernel write copy completion is NOT application receipt.
-#![cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#![cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::io;
 use std::net::UdpSocket;
 use std::os::fd::{AsRawFd,OwnedFd};
@@ -35,7 +35,10 @@ const O_NONBLOCK:i32=0x800;
 struct PollFd {fd:i32,events:i16,revents:i16}
 
 unsafe extern "C" {
+    #[cfg(target_os="linux")]
     fn ioctl(fd:i32,request:usize,...) -> i32;
+    #[cfg(target_os="android")]
+    fn ioctl(fd:i32,request:i32,...) -> i32;
     fn write(fd:i32,ptr:*const std::ffi::c_void,len:usize)->isize;
     fn read(fd:i32,ptr:*mut std::ffi::c_void,len:usize)->isize;
     fn readv(fd:i32,iov:*const IoVec,count:i32)->isize;
@@ -71,7 +74,7 @@ impl ScopedTunSink {
         let mut ifreq=[0u8;40];
         // SAFETY: owned descriptor, live 40-byte Linux x86_64 struct ifreq
         // backing store, ioctl fills only expected bounded region.
-        if unsafe{ioctl(fd.as_raw_fd(),TUNGETIFF,ifreq.as_mut_ptr())} < 0 {
+        if unsafe{ioctl(fd.as_raw_fd(),TUNGETIFF as _,ifreq.as_mut_ptr())} < 0 {
             return Err((TunError::InvalidFd,fd))
         }
         let name_len=ifreq[..16].iter().position(|&b|b==0).unwrap_or(16);
@@ -86,7 +89,7 @@ impl ScopedTunSink {
         let vnet=flags&IFF_VNET_HDR!=0;
         if vnet{
             let mut size=0i32;
-            if unsafe{ioctl(fd.as_raw_fd(),TUNGETVNETHDRSZ,&mut size)}<0||size!=VNET_LEN as i32{
+            if unsafe{ioctl(fd.as_raw_fd(),TUNGETVNETHDRSZ as _,&mut size)}<0||size!=VNET_LEN as i32{
                 return Err((TunError::WrongMode,fd))
             }
         }
@@ -134,7 +137,7 @@ impl ScopedTunSink {
         ifreq[..self.name.len()].copy_from_slice(self.name.as_bytes());
         // SAFETY: the datagram socket is live and owned by this stack frame;
         // ioctl writes only an ifreq(40) with sockaddr_in at bytes16..32.
-        if unsafe{ioctl(socket.as_raw_fd(),SIOCGIFADDR,ifreq.as_mut_ptr())}<0{
+        if unsafe{ioctl(socket.as_raw_fd(),SIOCGIFADDR as _,ifreq.as_mut_ptr())}<0{
             return Err(TunError::Kernel(io::Error::last_os_error()
                 .raw_os_error().unwrap_or(5)))
         }

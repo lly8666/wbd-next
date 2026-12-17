@@ -289,7 +289,7 @@ impl ServerFlow {
     /// Only called for an authenticated, lease-admitted SYN and allowed
     /// original destination. Linux opens the nonblocking origin socket
     /// while the middle handshake proceeds; no thread or blocking Dial.
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     pub(crate) fn open(syn: &Packet, mtu: u16) -> io::Result<(Self, Packets)> {
         if !syn.initial_syn() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "TCP open requires SYN"));

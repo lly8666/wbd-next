@@ -6,21 +6,21 @@
 //! Never distribute the feature-enabled shared library as a public installer.
 //! Default production ABI features stay zero; M4 driver-held stop NOT_RUN.
 #![allow(clippy::missing_safety_doc)]
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[path="v4_linux_server_cpu.rs"]
 pub(crate) mod server_cpu;
 use std::collections::{BTreeMap,VecDeque};
-#[cfg(target_os="linux")]
+#[cfg(any(target_os="linux",target_os="android"))]
 use std::collections::HashMap;
-#[cfg(target_os="linux")]
+#[cfg(any(target_os="linux",target_os="android"))]
 use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake},ClientOutput as NativeTcpOutput};
-#[cfg(target_os="linux")]
+#[cfg(any(target_os="linux",target_os="android"))]
 use std::sync::mpsc::{self,Receiver,SyncSender,TrySendError};
 use crate::v4_ingress_fair::{self as fair,WorkClass,WorkMeta,ServiceTurn,mailbox::{self as work_mailbox,WorkTx,WorkRx,OfferError}};
 use std::sync::{Mutex,OnceLock,Arc,atomic::{AtomicBool,AtomicU32,AtomicU64,Ordering}};
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::thread::{self,JoinHandle};
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::ffi::c_int;
 use wbd_types::MonoNs;
 use wbd_types::buffer_contract::{UniqueSealable,FrozenRecordHandle};
@@ -30,33 +30,33 @@ use crate::v4_protected_handoff::{PrivateGoV4Handoff,HANDOFF_V1_LEN};
 use crate::v4_owner_crypto::{
     ProtectedScopedOwner,NormalOffReceive,ORIGINAL_PROTECTED_EARLY_RECORDS,
 };
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use crate::v4_owner_crypto::ScopedLinuxBudget;
 use wbd_codec::record_frame::FIXED_WIRE_OVERHEAD;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use wbd_codec::link_fec_wire::{LinkPacketPlan,LinkMode};
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Rx,ScopedRawIpv4Tx};
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use wbd_platform::linux_tun_sink::{ScopedTunSink,TunReadyEntry,TunError};
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use wbd_platform::ipv4_tcp::{Ipv4Tuple,PacketPersona,Presentation};
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::os::fd::BorrowedFd;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::time::Instant;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::net::Ipv4Addr;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use wbd_platform::r1::StopResult;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use wbd_platform::rx_ipv4_tcp::extend_seq32;
 use crate::runtime::early_rx::EarlyAccepted;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use crate::runtime::RxPacket;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use crate::runtime::TxDispatch;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::time::Duration;
 const OK:i32=0;
 const INVALID:i32=1;
@@ -74,7 +74,7 @@ const PH_PREPARED:u32=1;
 const PH_ACTIVE:u32=2;
 const PH_STOPPED:u32=3;
 const PH_STOPPING:u32=4;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct WorkerRouteBudget {
     scoped:ScopedLinuxBudget,
     observed_at:Instant,
@@ -163,7 +163,7 @@ impl Fec2ActualPeerRxProbe{
 // M0 single original-session TEST-ONLY sender shadow. It holds the exact
 // M1 frozen ciphertext cloned only after synchronous M4 raw kernel copy.
 // Receipt admission relies on original M3 reverse AEAD/unique-PN opener.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct Fec2ProbeReceiptSender{
     shadow:wbd_recovery::ReceiptState<crate::memory::FrozenRecord>,
     direction:wbd_recovery::BudgetDirection,
@@ -181,19 +181,19 @@ struct Fec2ProbeReceiptSender{
 // Underlying M2 allocator is original M2 and owns all directions/debt.
 // A single mutex is ONLY the M0 integration adapter; never hold it while
 // a blocking raw kernel syscall is in progress.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct Fec2ProbeProcessQuota{
     broker:wbd_recovery::GlobalRepairAllocator,
     now_ns:u64,
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl Fec2ProbeProcessQuota{
     fn at_least(&mut self,requested:u64)->MonoNs{
         self.now_ns=self.now_ns.max(requested);
         MonoNs(self.now_ns)
     }
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn fec2_probe_process_quota()->&'static Mutex<Fec2ProbeProcessQuota>{
     static QUOTA:OnceLock<Mutex<Fec2ProbeProcessQuota>>=OnceLock::new();
     QUOTA.get_or_init(||{
@@ -212,7 +212,7 @@ fn fec2_probe_process_quota()->&'static Mutex<Fec2ProbeProcessQuota>{
 // Without authenticated reverse kind1 the matured result is UNKNOWN,
 // never zero loss or a fabricated receipt. All state is scoped to this
 // Go TLS credential-bound lane+epoch and bounded by M2 capacity.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn m0_sum_mature_window(dst:&mut wbd_recovery::MatureWindow,src:wbd_recovery::MatureWindow){
     dst.first_sent=dst.first_sent.saturating_add(src.first_sent);
     dst.first_sent_wire_bytes=dst.first_sent_wire_bytes.saturating_add(src.first_sent_wire_bytes);
@@ -229,7 +229,7 @@ fn m0_sum_mature_window(dst:&mut wbd_recovery::MatureWindow,src:wbd_recovery::Ma
     dst.positive_confirmation_samples=dst.positive_confirmation_samples
         .saturating_add(src.positive_confirmation_samples);
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct NormalFirstSendM2 {
     lane:wbd_types::LaneKey,
     route:wbd_recovery::ReceiptRouteScope,
@@ -250,7 +250,7 @@ struct NormalFirstSendM2 {
     capacity_last_change:Option<MonoNs>,
     capacity_positive_at_change:u64,capacity_reverse_at_change:u64,
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl NormalFirstSendM2 {
     fn new(lane:wbd_types::LaneKey,epoch:[u8;16],server_side:bool,now:MonoNs)->Result<Self,i32>{
         use wbd_recovery::{ReceiptRouteScope,WireDirection,MaturityConfig,MatureFirstSend};
@@ -408,19 +408,19 @@ impl NormalFirstSendM2 {
 // Actual production V4 original-Go M2 outer retransmit. One shadow of
 // immutable first-copied M1 frozen ciphertext per authenticated direction.
 // No separate sealer, PN allocator, or Go V3 retransmit is reachable.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[repr(usize)]
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 enum OriginalRepairBlockReason{
     FreshGlobal=0,FreshShadow=1,Grant=2,Burst=3,Quota=4,
     Capacity=5,Stale=6,LocalOther=7,GlobalOther=8,Invariant=9,
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const ORIGINAL_REPAIR_BLOCK_REASON_COUNT:usize=10;
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_repair_reserve_block_reason(
     err:wbd_recovery::GlobalRepairError
 )->OriginalRepairBlockReason{
@@ -466,8 +466,8 @@ fn v3_send_pps_permit(now:MonoNs)->bool{
     static REPAIRS:AtomicU64=AtomicU64::new(0);
     v3_pps_permit(&REPAIRS,now,8192)
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct OriginalOuterRepair{
     shadow:wbd_recovery::ReceiptState<crate::memory::FrozenRecord>,
     epoch:[u8;16],
@@ -490,8 +490,8 @@ struct OriginalOuterRepair{
     repair_retry_after_ns:Option<u64>,
     repair_burst_deferred:u64,
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl OriginalOuterRepair{
     fn note_block(&mut self,reason:OriginalRepairBlockReason){
         self.repair_blocked=self.repair_blocked.saturating_add(1);
@@ -506,8 +506,8 @@ impl OriginalOuterRepair{
 // activity, RTT samples, fresh bytes, FEC credit or replay admission.
 // Keep the same per-lane/epoch index and original <=10% global repair budget
 // already used by signed Windows Normal; do not resurrect M2 Receipt.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn apply_original_outer_presentation_feedback<H:
     wbd_types::buffer_contract::FrozenRecordHandle>(
     index:&mut wbd_recovery::outer_ack::OuterAckIndex,
@@ -595,8 +595,8 @@ fn h2270_original_linux_presentation_ack_restores_one_shot_repair_without_m2_rec
     assert_eq!(arena.report().loaned,0);
 }
 
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_process_repair_quota()->&'static Mutex<wbd_recovery::GlobalRepairAllocator>{
     static BROKER:OnceLock<Mutex<wbd_recovery::GlobalRepairAllocator>>=OnceLock::new();
     BROKER.get_or_init(||{
@@ -610,8 +610,8 @@ fn original_process_repair_quota()->&'static Mutex<wbd_recovery::GlobalRepairAll
     })
 }
 
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct LinuxQualityRx{
     receive:wbd_recovery::quality_window::ReceiveWindows,
     lane:wbd_types::LaneKey,
@@ -620,8 +620,8 @@ struct LinuxQualityRx{
     due:VecDeque<(wbd_recovery::quality_window::WindowKey,u64)>,
     reports:VecDeque<wbd_recovery::quality_window::WireReport>,
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl LinuxQualityRx{
     fn new(lane:wbd_types::LaneKey,epoch:[u8;16],
         direction:wbd_recovery::WireDirection)->Self{
@@ -677,8 +677,8 @@ impl LinuxQualityRx{
     fn has_report(&self)->bool{!self.reports.is_empty()}
 }
 
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct LinuxQualityTx{
     lane:wbd_types::LaneKey,epoch:[u8;16],direction:wbd_recovery::WireDirection,
     sender:Option<wbd_recovery::quality_window::SendWindowSampler>,
@@ -690,8 +690,8 @@ struct LinuxQualityTx{
     last_open_gate_pn:Option<u64>,
     slow:VecDeque<(u64,wbd_recovery::quality_window::LossBounds)>,
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl LinuxQualityTx{
     fn new(lane:wbd_types::LaneKey,epoch:[u8;16],
         direction:wbd_recovery::WireDirection)->Self{
@@ -899,68 +899,68 @@ struct Entry{
     protected_fec2_features:u16,
     #[cfg(feature="m0_fec2_owner_probe")]
     fec2_actual_peer_rx:Option<Fec2ActualPeerRxProbe>,
-    #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_live_peer_rx:Option<crate::v4_fec2_live_rx::Fec2LiveRx>,
     // Developer-only separate original-Go TLS client TUN sink. Not a
     // product receive device or public capability grant.
     #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",
-        target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_live_peer_tun:Option<Arc<ScopedTunSink>>,
-    #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_receipt_sender:Option<Fec2ProbeReceiptSender>,
-    #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_probe_budget_direction:Option<wbd_recovery::BudgetDirection>,
-    #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_probe_budget_start_ns:u64,
-    #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_probe_pending_policy:Option<(u8,u64)>,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     tx_route:Option<WorkerRouteBudget>,
     // Original Go TLS-scoped verified interface used by every M4 RX/TX,
     // route, MTU and worker turn. Never accept a different device at Stop.
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     raw_ifname:Option<String>,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     normal_firstsend_m2:Option<Arc<Mutex<NormalFirstSendM2>>>,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     normal_startup_padding:Option<crate::v4_client_startup_padding::TunnelStartupPadding>,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     normal_pad_wire_limit:usize,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     normal_pad_gc_ms:u64,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     normal_pad_staged:Vec<(u64,u16)>,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     normal_pad_copied:(u64,u64),
     // Authentic first-delivery feedback, generated by the original moved
     // M3 replay opener; the native TX owner seals on its own PN allocator.
     #[cfg(feature="fec2_product_record")]
     rx_feedback:Option<Arc<Mutex<wbd_recovery::RxFeedbackState>>>,
-    #[cfg(all(feature="fec2_product_record",target_os="linux",
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
         any(target_arch="x86_64",target_arch="aarch64"),
-        any(target_env="gnu",target_env="musl")))]
+        any(target_env="gnu",target_env="musl",target_os="android")))]
     quality_rx:Option<Arc<Mutex<LinuxQualityRx>>>,
-    #[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     quality_tx:Option<LinuxQualityTx>,
     #[cfg(feature="fec2_product_record")]
     original_public_feedback_armed:bool,
-    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android")))]
     original_sack_permitted:bool,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-        any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+        any(target_env="gnu",target_env="musl",target_os="android")))]
     auto_low_rate_mode:bool,
     // Original credential-Go server sets expected TCP sender once before M4.
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     incoming_peer_persona:PacketPersona,
     #[cfg(feature="fec2_product_record")]
     feedback_queued:Option<(Option<wbd_recovery::FeedbackDraft>,u64,bool)>,
-    #[cfg(all(feature="fec2_product_record",target_os="linux",
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
         any(target_arch="x86_64",target_arch="aarch64"),
-        any(target_env="gnu",target_env="musl")))]
+        any(target_env="gnu",target_env="musl",target_os="android")))]
     quality_report_queued:Option<wbd_recovery::quality_window::WindowKey>,
-    #[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     quality_signal_queued:Option<crate::v4_native_health::QualityWindowSignal>,
     // One native Rust TX clock per actually armed original-Go product.
     #[cfg(feature="fec2_product_record")]
@@ -983,11 +983,11 @@ struct Entry{
     // unchanged; OFF cannot hold repair ciphertext or send outer DATA copies.
     #[cfg(feature="fec2_product_record")]
     outer_repair_enabled:bool,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     normal_off_applied_revision:u64,
     // Ordinary non-probe owner: only Go verified TLS feature7 may stage FEC2
     // Fixed. This is an intent, NEVER an applied claim before kernel FEC.
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     protected_features:u16,
     // One original credential-checked Go TLS GoLane snapshot. This remains
     // dormant until a complete original 2/4 lane set consumes it exactly
@@ -998,61 +998,61 @@ struct Entry{
     game_joined:bool,
     #[cfg(feature="fec2_product_record")]
     game_tx_boundary:u32,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fixed_pending:Option<(u8,u64)>,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fixed_applied:Option<(u8,u64)>,
-    #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_live_tx:Option<crate::v4_fixed_stream::FixedStream>,
     // Actual pending driver loans, each tagged with its original same
     // M3 AEAD PN and source/repair kind. Reset only after synchronous M4.
-    #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_staged_pns:Vec<(u64,u8,u64)>, // (real M4 PN, kind, exact FEC revision)
-    #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_copied_source:u64,
     #[cfg(feature="fec2_product_record")]
     fec2_pending_m2_positive_baseline:u64,
     #[cfg(feature="fec2_product_record")]
     fec2_pending_m2_reverse_baseline:u64,
-    #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_copied_repair:u64,
     // Fixed-size existing TX-owner diagnosis, no payload or hot tracing.
     // source: payload/arena/seal; parity: policy/arena/seal;
     // real M4 noncopy: parity/source. Read once before Stop.
-    #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_fail_reasons:[u64;8],
     // Original Go's EXACT applied policy controls the background FEC
     // receiver, not a second untrusted mode bit or a guessed TLS epoch.
-    #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     fec2_rx_admit:Arc<AtomicBool>,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     tx_route_revision:u64,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     raw_tx_lease_mtu:u32,
     // Generation/epoch-scoped, never wrap into an active fragment ID.
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     next_link_packet_id:u32,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     workers:Option<LoopWorkers>,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     shared_tun:Option<SharedTunSession>,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     joining:bool,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     counters:Arc<LoopCounts>,
     arena:Arena,phase:u32,
     rx_boundary:u32,wire_limit:u16,staged_count:u32,staged_bytes:u32,
     // Extended only after this same-session AEAD+PN opener admits real data.
     // The fixed Go bootstrap boundary cannot serve as the seq32 anchor forever.
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     rx_seq_anchor:u64,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     flow:crate::v4_protected_handoff::GoFlow,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     raw_rx:Option<Arc<ScopedRawIpv4Rx>>,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     raw_tx:Option<Arc<ScopedRawIpv4Tx>>,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     tun_sink:Option<Arc<ScopedTunSink>>,
 }
 // Global registry only handles lifetime lookup. Once the original
@@ -1067,27 +1067,27 @@ struct GameGroupNative{
     client_lease_ipv4:Option<[u8;4]>,
     // Game server's optional shared single-reader route is an authenticated
     // /32. One Game group owns its private receiver and Stop fence only.
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-        any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+        any(target_env="gnu",target_env="musl",target_os="android")))]
     shared_tun:Option<SharedTunSession>,
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     peer_mss:u16,
     // M4 Game never registers Normal's outer M2 shadow/repair timer.
     outer_repair_enabled:bool,
     // The SAME original-Go server-selected peer persona as Normal, for
     // authentic Windows11 kernel TCP envelopes across 2/4 Game lanes.
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-        any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+        any(target_env="gnu",target_env="musl",target_os="android")))]
     peer_persona:PacketPersona,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     server:bool,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     flows:Vec<crate::v4_protected_handoff::GoFlow>,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     tx_seqs:Vec<u64>,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     rx_seqs:Vec<u32>,
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     drivers:Option<crate::v4_game_public_kernel::GameKernelOwner>,
 }
 // Dedicated group handles have different low tag from existing original
@@ -1158,7 +1158,7 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
             first_sources:0,first_repairs:0,recovered_sources:0
         })
     }else{None};
-    #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     let fec2_live_peer_rx=if handoff.negotiated_features==7{
         let (_,s2c)=data.internal_direction_keys();
         let suite=wbd_codec::record_crypto::RecordSuite::try_from(
@@ -1214,9 +1214,9 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
     // FEC feature7 shares the constructor, so its passive cold backing also
     // grows; FEC data algorithms/configuration and tests are not changed.
     // Neither receipt expiry, retry quota, crypto nor Stop changes.
-    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android")))]
     let fec2_product_pool=handoff.negotiated_features==7;
-    #[cfg(not(all(feature="fec2_product_record",target_os="linux")))]
+    #[cfg(not(all(feature="fec2_product_record",any(target_os="linux",target_os="android"))))]
     let fec2_product_pool=false;
     let public_normal_pool=cfg!(target_os="linux")
         && cfg!(feature="fec2_product_record");
@@ -1240,67 +1240,67 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         protected_fec2_features:handoff.negotiated_features,
         #[cfg(feature="m0_fec2_owner_probe")]
         fec2_actual_peer_rx,
-        #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_live_peer_rx,
         #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",
-            target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+            any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_live_peer_tun:None,
-        #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_receipt_sender:None,
-        #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_probe_budget_direction:None,
-        #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_probe_budget_start_ns:0,
-        #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_probe_pending_policy:None,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         rx_seq_anchor:u64::from(handoff.rx_boundary),
         wire_limit:if server_side{data.identity().server_limit}else{data.identity().client_limit},
         staged_count:0,staged_bytes:0,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         flow:handoff.flow,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         tx_route:None,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         raw_ifname:None,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         normal_firstsend_m2:None,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         normal_startup_padding:None,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         normal_pad_wire_limit:0,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         normal_pad_gc_ms:0,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         normal_pad_staged:Vec::with_capacity(32),
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         normal_pad_copied:(0,0),
         #[cfg(feature="fec2_product_record")]
         rx_feedback:None,
-        #[cfg(all(feature="fec2_product_record",target_os="linux",
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
             any(target_arch="x86_64",target_arch="aarch64"),
-            any(target_env="gnu",target_env="musl")))]
+            any(target_env="gnu",target_env="musl",target_os="android")))]
         quality_rx:None,
-        #[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         quality_tx:None,
         #[cfg(feature="fec2_product_record")]
         original_public_feedback_armed:false,
-        #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android")))]
         original_sack_permitted:false,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-            any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+            any(target_env="gnu",target_env="musl",target_os="android")))]
         auto_low_rate_mode:false,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         incoming_peer_persona:PacketPersona::Legacy,
         #[cfg(feature="fec2_product_record")]
         feedback_queued:None,
-        #[cfg(all(feature="fec2_product_record",target_os="linux",
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
             any(target_arch="x86_64",target_arch="aarch64"),
-            any(target_env="gnu",target_env="musl")))]
+            any(target_env="gnu",target_env="musl",target_os="android")))]
         quality_report_queued:None,
-        #[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         quality_signal_queued:None,
         #[cfg(feature="fec2_product_record")]
         native_health:None,
@@ -1320,9 +1320,9 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         original_outer:None,
         #[cfg(feature="fec2_product_record")]
         outer_repair_enabled:true,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         normal_off_applied_revision:0,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         protected_features:handoff.negotiated_features,
         #[cfg(feature="fec2_product_record")]
         game_pending_cold:if handoff.negotiated_features==7{Some(data)}else{None},
@@ -1330,45 +1330,45 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         game_joined:false,
         #[cfg(feature="fec2_product_record")]
         game_tx_boundary:0,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fixed_pending:None,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fixed_applied:None,
-        #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_live_tx:None,
-        #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_staged_pns:Vec::new(),
-        #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_copied_source:0,
         #[cfg(feature="fec2_product_record")]
         fec2_pending_m2_positive_baseline:0,
         #[cfg(feature="fec2_product_record")]
         fec2_pending_m2_reverse_baseline:0,
-        #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_copied_repair:0,
-        #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_fail_reasons:[0;8],
-        #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         fec2_rx_admit:Arc::new(AtomicBool::new(false)),
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         tx_route_revision:0,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         raw_tx_lease_mtu:0,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         next_link_packet_id:1,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         workers:None,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         shared_tun:None,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         joining:false,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         counters:Arc::new(LoopCounts::default()),
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         raw_rx:None,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         raw_tx:None,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         tun_sink:None,
     })));
     Ok(handle)
@@ -1422,7 +1422,7 @@ fn commit(handle:u64,count:u32,bytes:u32,tx_boundary:u32)->i32{
 // Valid IPv4 UDP (127B total, 99B app), not a fake arbitrary RS symbol.
 // The Go kernel app independently checks the UDP delivery and payload.
 // Underlying original FEC2 parity geometry remains k2, e1.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn fec2_probe_expected_udp_ipv4()->Vec<u8>{
     let mut b=vec![0u8;127];
     b[0]=0x45;b[8]=64;b[9]=17;
@@ -1444,7 +1444,7 @@ fn fec2_probe_expected_udp_ipv4()->Vec<u8>{
     b[10..12].copy_from_slice(&(!(sum as u16)).to_be_bytes());
     b
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn fec2_probe_real_kernel_raw_once(
     handle:u64,ifindex:u32
 )->Result<[(u64,u32,usize);2],i32>{
@@ -1683,8 +1683,8 @@ fn fec2_probe_real_kernel_raw_once(
 // Not reachable from the default engine ABI or the ordinary feature3 Go
 // build. Go must still supply a real raw/TCP checked ingress and authenticated
 // M2 acknowledgment before this can become a product feature.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct ReleaseClientRx {
     epoch:[u8;16],generation:u32,
     rx:crate::v4_fec2_live_rx::Fec2LiveRx,
@@ -1696,21 +1696,21 @@ struct ReleaseClientRx {
     feedback_pending:Option<(wbd_recovery::FeedbackDraft,u64)>,
     delivered:u64,
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct ReleaseClientRegistry {
     next:u32,clients:BTreeMap<u64,ReleaseClientRx>,
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn release_clients()->&'static Mutex<ReleaseClientRegistry>{
     static REG:OnceLock<Mutex<ReleaseClientRegistry>>=OnceLock::new();
     REG.get_or_init(||Mutex::new(ReleaseClientRegistry{
         next:1,clients:BTreeMap::new(),
     }))
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_prepare(
     cold:*const u8,cold_len:usize,fd:i32,
@@ -1766,8 +1766,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_prepare(
     unsafe{out.write(handle)};
     OK
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_receive(
     handle:u64,epoch:*const u8,epoch_len:usize,
@@ -1810,8 +1810,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_receive(
 // Prepare at most one original-M2 C2S AEAD control record when the
 // bounded feedback scheduler says due. The result is ONLY ciphertext:
 // Go's real kernel sender must report copied/unsent/uncertain separately.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_feedback_due(
     handle:u64,epoch:*const u8,epoch_len:usize,
@@ -1872,8 +1872,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_feedback_due(
     client.feedback_pending=Some((draft,pn));
     OK
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_feedback_result(
     handle:u64,epoch:*const u8,epoch_len:usize,pn:u64,outcome:u32
@@ -1898,8 +1898,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_feedback_result(
     OK
 }
 
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_stop(
     handle:u64,epoch:*const u8,epoch_len:usize
@@ -1922,7 +1922,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_release_client_fec2_stop(
 // IFF_TUN+NO_PI descriptor, moved to original M4 ScopedTunSink semantics.
 // Opt-in BOTH developer and release-code features, never public product.
 #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",
-    target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_live_peer_attach_tun(
     h:u64,fd:i32,name:*const u8,name_len:usize
@@ -1948,7 +1948,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_live_peer_attach_tun(
 // consumes ciphertext captured from actual M4 Linux raw socket. It is NOT
 // a product client, TUN applied ACK, nor a second server replay bitmap.
 #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",
-    target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_live_peer_consume(
     handle:u64,wire:*const u8,wire_len:usize,
@@ -1994,7 +1994,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_live_peer_consume(
     }
     OK
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_real_raw_tx(
     handle:u64,ifindex:u32,source_pn:*mut u64,repair_pn:*mut u64,
@@ -2020,7 +2020,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_real_raw_tx(
 // kernel peer with the original Rust M3 AEAD+PN replay receiver and decode
 // exactly the missing original source1 using M3 RS16 (not a fixture result).
 // No FEC2 data is admitted before live owner grant or after Stop.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn fec2_peer_received_actual_cipher(
     handle:u64,wire:&[u8],out:&mut [u8]
 )->Result<(u64,u8,usize),i32>{
@@ -2046,7 +2046,7 @@ fn fec2_peer_received_actual_cipher(
     out[..frame.len()].copy_from_slice(&frame);
     Ok((pn,kind,frame.len()))
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_actual_peer_consume(
     handle:u64,wire:*const u8,wire_len:usize,
@@ -2071,7 +2071,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_actual_peer_consume(
 //// ORIGINAL scoped owner M3 AEAD+unique PN. No independent decryptor or
 //// cold metadata may authorize a receipt. 52B test wire grammar only;
 //// product kind1 receipt encoder/peer application remains NOT_RUN.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn fec2_probe_reverse_raw_one(handle:u64)->Result<(u32,u32),i32>{
     use wbd_types::RecordPn;
     use wbd_recovery::{ReceiptOpenFacts,ReceiptPage,admit_opened_receipt};
@@ -2147,7 +2147,7 @@ fn fec2_probe_reverse_raw_one(handle:u64)->Result<(u32,u32),i32>{
     e.arena.drain_returns();
     Ok((count,left))
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_reverse_raw_receipt(
     handle:u64,released:*mut u32,outstanding:*mut u32
@@ -2161,7 +2161,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_reverse_raw_receipt(
         Err(err)=>err,
     }
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_sender_shadow_status(
     handle:u64,outstanding:*mut u32
@@ -2183,7 +2183,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_sender_shadow_status(
 // authenticated PN/Seq/ciphertext. Its synchronous copied prefix is
 // translated using M2's typed driver settlement (never peer delivery).
 // Ambiguous send failure is always Unproven and stays charged.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn fec2_probe_real_frozen_repair_one(
     handle:u64
 )->Result<(u64,u32,u32,u64),i32>{
@@ -2300,7 +2300,7 @@ fn fec2_probe_real_frozen_repair_one(
         u32::try_from(candidate.frozen().bytes().len()).map_err(|_|INVALID)?,
         outer_bytes))
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_real_frozen_repair(
     handle:u64,pn:*mut u64,seq:*mut u32,wire:*mut u32,
@@ -2318,7 +2318,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_real_frozen_repair(
 
 // Test-only original-Go-verified live session process capacity probe.
 // No forged cold, global grant cannot be minted per connection.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn fec2_probe_process_quota_snapshot(handle:u64)->Result<(u32,u64,u64),i32>{
     let cell=session(handle)?;
     let e=cell.lock().map_err(|_|BAD_STAGE)?;
@@ -2329,7 +2329,7 @@ fn fec2_probe_process_quota_snapshot(handle:u64)->Result<(u32,u64,u64),i32>{
     Ok((snapshot.registered_directions as u32,
         snapshot.held_unused_grants,snapshot.hard_cap))
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_process_quota_snapshot(
     handle:u64,count:*mut u32,held:*mut u64,cap:*mut u64
@@ -2340,7 +2340,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_process_quota_snapshot(
         Err(v)=>v,
     }
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_fec2_probe_process_quota_hold(
     handle:u64,bytes:u64
@@ -2364,7 +2364,7 @@ pub extern "C" fn wbd_m0_embedded_go_fec2_probe_process_quota_hold(
 // errno, while EINTR/short-completion can be ambiguous. M0 conservatively
 // holds all not-positively-proven suffix reservation debt; only an
 // independently verified never-syscalled suffix may be NotSent.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn m0_fec2_observe_native_m4_repair_prefix(
     report:&wbd_platform::linux_batch::KernelSendReport,total:usize,
 )->Result<wbd_recovery::DriverPrefixObservation,wbd_recovery::GlobalRepairError>{
@@ -2388,7 +2388,7 @@ fn m0_fec2_observe_native_m4_repair_prefix(
 // the second suffix ProvenNotAttempted; EAGAIN/short/unknown can NEVER do so.
 // It is not a kernel sendmmsg prefix/uncertain classifier, and does not claim
 // production M4 batch completion semantics.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn fec2_probe_real_frozen_repair_prefix_two(
     handle:u64,actual_kernel_batch:bool,
 )->Result<(u64,u32,u32,u64,u64),i32>{
@@ -2560,7 +2560,7 @@ fn fec2_probe_real_frozen_repair_prefix_two(
         u32::try_from(first.frozen().bytes().len()).map_err(|_|INVALID)?,
         charged,second_outer))
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_real_frozen_prefix_two(
     handle:u64,pn:*mut u64,seq:*mut u32,wire:*mut u32,
@@ -2581,7 +2581,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_real_frozen_prefix_two(
 // Same original session/FrozenRecord/M2 setup, but two messages in ONE
 // original M4 Linux sendmmsg kernel syscall. The second output denotes
 // per-slot outer bytes charged, NOT an unsent/refunded slot.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_real_kernel_multimsg_two(
     handle:u64,pn:*mut u64,seq:*mut u32,wire:*mut u32,
@@ -2603,7 +2603,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_real_kernel_multimsg_two(
 // Counts ONLY M3 AEAD/unique-PN first admissions. Incomplete data/repair
 // are NOT inferred as mature packet loss (and must not trigger auto).
 // Feature-gated integration, not deployed telemetry.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_verified_peer_counts(
     handle:u64,epoch:*const u8,len:usize,
@@ -2630,7 +2630,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_verified_peer_counts(
 // Actual M2 RX feedback draft created ONLY from authenticated M3 data
 // observed above. This stage is not a peer-authenticated receipt encoder,
 // not a control kind1 send, and not a quota release or kernel ACK.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn fec2_peer_feedback_draft(
     handle:u64,now_ns:u64,send_result:u8
 )->Result<(u32,u64,u64,u8),i32>{
@@ -2655,7 +2655,7 @@ fn fec2_peer_feedback_draft(
         .map_err(|_|INVALID)?;
     Ok(output)
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_actual_m2_rx_feedback(
     handle:u64,now_ns:u64,send_result:u8,
@@ -2675,7 +2675,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_actual_m2_rx_feedback(
 // this SAME original TLS/Detach owner. Eight words are
 // firstsent, covered, missing, uncovered for 2s and 8s. Ambiguous
 // repair observations are returned separately as CENSORED, never loss=0.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn m0_add_mature_window(
     dst:&mut wbd_recovery::MatureWindow,src:wbd_recovery::MatureWindow
 ){
@@ -2694,7 +2694,7 @@ fn m0_add_mature_window(
     dst.positive_confirmation_samples=dst.positive_confirmation_samples
         .saturating_add(src.positive_confirmation_samples);
 }
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_mature_firstsend(
     handle:u64,epoch:*const u8,len:usize,elapsed_ns:u64,
@@ -2752,7 +2752,7 @@ fn bind_fec2_from_private_go(
         ||features!=e.protected_fec2_features{return INVALID}
     if e.owner.bind_fec2_probe_from_private_go(
         features,epoch,profile,revision).is_err(){return INVALID}
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     {
         use wbd_recovery::{BudgetDirection,WireDirection,RepairBudgetConfig};
         if e.fec2_probe_budget_direction.is_some(){return INVALID}
@@ -2775,7 +2775,7 @@ fn bind_fec2_from_private_go(
 }
 // Pending means requested but NOT applied. The authenticated Go/Detach
 // owner, not cold metadata or a peer control frame, may stage a profile.
-#[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fec2_probe_stage_policy(
     handle:u64,epoch:*const u8,len:usize,profile:u8,revision:u64
@@ -2871,7 +2871,7 @@ fn abort(handle:u64)->i32{
 fn stop(handle:u64)->i32{
     // Leave registry unlocked while joining. Driver handles and owner slabs
     // cannot be released while either Rust worker still references them.
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     {
         let Ok(cell)=session(handle)else{return UNKNOWN};
         let workers={
@@ -2884,11 +2884,11 @@ fn stop(handle:u64)->i32{
                 w.shutdown.store(true,Ordering::Release);
                 e.joining=true;
             }
-            #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+            #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
             if let Some(shared)=e.shared_tun.as_ref(){
                 retire_shared_tun_session(shared);
             }
-            #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+            #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
             e.fec2_rx_admit.store(false,Ordering::Release);
             e.phase=PH_STOPPING;
             w
@@ -2913,16 +2913,16 @@ fn stop(handle:u64)->i32{
     // Stop the REAL M4 raw driver and TUN sink before quiescing original
     // M1 owner. Both were opened on the same verified generation, never
     // inferred from cold248. A live in-flight kernel borrow must stay held.
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     {
         if let Some(ref raw)=e.raw_rx {raw.begin_stop()}
         if let Some(ref raw)=e.raw_tx {raw.begin_stop()}
         if let Some(ref tun)=e.tun_sink {tun.begin_stop()}
         #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",
-            target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+            any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         if let Some(ref tun)=e.fec2_live_peer_tun {tun.begin_stop()}
     }
-    #[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     {
         // Both kernel workers are joined: M1 retained FEC source/parity
         // slabs may now be retired exactly once, never while M4 borrows
@@ -2933,7 +2933,7 @@ fn stop(handle:u64)->i32{
     }
     let Ok(retired)=e.owner.stop()else{return BAD_STAGE};
     let mut drained=retired.ready.batch_handles_released();
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     {
         if let Some(ref raw)=e.raw_rx{
             drained &= raw.stop_until(Instant::now())==StopResult::Drained;
@@ -2945,7 +2945,7 @@ fn stop(handle:u64)->i32{
             drained &= tun.stop_until(Instant::now())==StopResult::Drained;
         }
         #[cfg(all(feature="m0_fec2_owner_probe",feature="fec2_product_record",
-            target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+            any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         if let Some(ref tun)=e.fec2_live_peer_tun{
             drained &= tun.stop_until(Instant::now())==StopResult::Drained;
         }
@@ -2958,8 +2958,8 @@ fn stop(handle:u64)->i32{
             e.server_side,e.generation,e.qos_small,e.qos_ready_turns);
         let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
     }
-    #[cfg(all(feature="fec2_product_record",target_os="linux",
-        any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+        any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if let Some(outer)=e.original_outer.take(){
         let Ok(active)=outer.lock()else{return BAD_STAGE};
         let Ok(mut broker)=original_process_repair_quota().lock()
@@ -2970,14 +2970,14 @@ fn stop(handle:u64)->i32{
         if broker.retire_tunnel(active.direction.tunnel,loop_now()).ok()
             !=Some(1){return BAD_STAGE}
     }
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if let Some(first)=e.normal_firstsend_m2.take(){
         let Ok(mut first)=first.lock()else{return BAD_STAGE};
         let now=loop_now();
         first.poll(now);
         if first.state.stop(now).is_err(){return BAD_STAGE}
     }
-    #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if let Some(direction)=e.fec2_probe_budget_direction{
         let Ok(mut process)=fec2_probe_process_quota().lock()else{return BAD_STAGE};
         let prior=process.now_ns;
@@ -2991,7 +2991,7 @@ fn stop(handle:u64)->i32{
         e.fec2_probe_budget_direction=None;
         e.fec2_receipt_sender.take();
     }
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if let Some(sh)=e.shared_tun.as_mut(){sh.native_tcp.take();sh.tx_cpu.take();}
     e.phase=PH_STOPPED;OK
 }
@@ -3025,7 +3025,7 @@ fn game_group_join_original(handles:&[u64],server:bool)->Result<u64,i32>{
            e.game_pending_cold.is_none(){
             return Err(BAD_STAGE)
         }
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         if e.workers.is_some()||e.raw_tx.is_some()||
            e.raw_rx.is_some()||e.tun_sink.is_some(){
             return Err(BAD_STAGE)
@@ -3072,7 +3072,7 @@ fn game_group_join_original(handles:&[u64],server:bool)->Result<u64,i32>{
     let adapter=crate::v4_game_lane::GameAdapter::from_private_original_go_tls(
         cold,server,wbd_types::TunnelKey{slot:14,generation},generation
     ).map_err(|_|INVALID)?;
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     let (flows,tx_seqs,rx_seqs)={
         let mut ordered=locks.iter().map(|e|{
             let lane=e.owner.normal_firstsend_identity()
@@ -3092,23 +3092,23 @@ fn game_group_join_original(handles:&[u64],server:bool)->Result<u64,i32>{
         original_identity,
         stopped:false,stopping:false,outer_repair_enabled:true,qos_priority:0,qos_small:false,
         client_lease_ipv4:client_lease.flatten(),
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-            any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+            any(target_env="gnu",target_env="musl",target_os="android")))]
         shared_tun:None,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         peer_mss:locks.iter().map(|e|e.owner.peer_mss_for_budget()).min().ok_or(INVALID)?,
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-            any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+            any(target_env="gnu",target_env="musl",target_os="android")))]
         peer_persona:PacketPersona::Legacy,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         server,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         flows,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         tx_seqs,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         rx_seqs,
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         drivers:None,
     });
     Ok(group_handle)
@@ -3137,9 +3137,9 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_state(
     if e.stopped{return BAD_STAGE}
     unsafe{
         lanes.write(e.handles.len() as u32);
-        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         drivers_installed.write(u32::from(e.drivers.is_some()));
-        #[cfg(not(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl"))))]
+        #[cfg(not(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"))))]
         drivers_installed.write(0);
     }
     // Explicit zero is critical: this is authenticated shared crypto owner
@@ -3155,9 +3155,9 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_state(
 ///  M1 parity planned,M1 parity copied,retained source bytes].
 /// Candidate is NOT yet actual TUN delivered; final delivery uses native
 /// V4_PUBLIC_GAME_KERNEL.delivered on the ORIGINAL kernel sink.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_fec_network_game_group_counters(
     group:u64,out:*mut u64,len:usize
@@ -3183,9 +3183,9 @@ pub unsafe extern "C" fn wbd_fec_network_game_group_counters(
     unsafe{std::ptr::copy_nonoverlapping(values.as_ptr(),out,values.len())}
     OK
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_fec_network_game_group_fixed_configure(
     group:u64,profile:u32
@@ -3194,7 +3194,7 @@ pub extern "C" fn wbd_fec_network_game_group_fixed_configure(
     let Ok(r)=registry().lock()else{return BAD_STAGE};
     let Some(e)=r.game_groups.get(&group)else{return UNKNOWN};
     if e.stopped||e.stopping{return BAD_STAGE}
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if e.drivers.is_some(){return BAD_STAGE}
     let Ok(mut adapter)=e.adapter.lock()else{return BAD_STAGE};
     if adapter.enable_game_fec(profile as u8,e.server).is_err(){
@@ -3206,7 +3206,7 @@ pub extern "C" fn wbd_fec_network_game_group_fixed_configure(
 
 // Original authenticated Linux Normal/off cold opt-in only. On kind2/3 FEC
 // and Game groups caller fails closed; no new wire header or control thread.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_normal_startup_padding_set(
     handle:u64,mode:u32,outer_path_mtu:u32
@@ -3244,7 +3244,7 @@ pub extern "C" fn wbd_m0_embedded_go_normal_startup_padding_set(
     OK
 }
 
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_normal_startup_padding_counters(
     handle:u64,mode:*mut u32,records:*mut u64,bytes:*mut u64
@@ -3264,7 +3264,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_normal_startup_padding_counters(
     OK
 }
 
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_client_qos_set(handle:u64,priority:u32,scheduler:u32)->i32{
     let Ok(cell)=session(handle)else{return UNKNOWN};
@@ -3274,7 +3274,7 @@ pub extern "C" fn wbd_m0_embedded_go_client_qos_set(handle:u64,priority:u32,sche
     if let Some(shared)=e.shared_tun.as_mut(){shared.qos_small=scheduler==1;}
     OK
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_game_group_qos_set(group:u64,priority:u32,scheduler:u32)->i32{
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
@@ -3287,9 +3287,9 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_qos_set(group:u64,priority:u32,s
 // PLAN029 Linux Game startup padding: only the already authenticated
 // original Go TLS group may configure this before the one Rust M4 begins.
 // Never take mode from FakeTCP/plaintext; no ABI change to Windows V5.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_game_group_startup_padding_set(
     group:u64,mode:u32,outer_path_mtu:u32
@@ -3319,9 +3319,9 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_startup_padding_set(
 
 // These values reflect ONLY actually successful raw AF_PACKET copies, not
 // seal requests or rejected sends; zero for off and for FEC parity.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_startup_padding_counters(
     group:u64,mode:*mut u32,records:*mut u64,bytes:*mut u64
@@ -3345,9 +3345,9 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_startup_padding_counters(
 }
 
 // Authenticated original-TLS Game4 ONLY, before driver start.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_fec_network_game4_copy_schedule_set(group:u64,mode:u32)->i32{
     if mode>2{return INVALID}
@@ -3363,9 +3363,9 @@ pub extern "C" fn wbd_fec_network_game4_copy_schedule_set(group:u64,mode:u32)->i
 }
 // Native readback: mode, scheduled4, actually copied4, abandoned4,
 // max due-lateness us4, mean due-lateness us4.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_fec_network_game4_copy_schedule_read(
     group:u64,out:*mut u64,n:usize
@@ -3396,9 +3396,9 @@ pub unsafe extern "C" fn wbd_fec_network_game4_copy_schedule_read(
 // A verified Linux server's original Go --peer-persona applies to all
 // 2/4 Game lanes BEFORE the native Rust M4 starts. It is not client
 // authentication, does not modify crypto/FEC, and defaults to Legacy.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_game_group_peer_persona_set(
     group:u64,kind:u32,
@@ -3412,9 +3412,9 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_peer_persona_set(
     }else{PacketPersona::Legacy};
     OK
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_fec_network_game_group_outer_policy_set(
     group:u64,enabled:u32
@@ -3430,9 +3430,9 @@ pub extern "C" fn wbd_fec_network_game_group_outer_policy_set(
 // Legacy n=4 preserves [enabled, accepted retry count, blocked, first count].
 // Extended n=6 appends actual first DATA wire F and actual copied retry R;
 // both are accepted original RAW bytes including IPv4+TCP headers.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_fec_network_game_group_outer_policy_read(
     group:u64,out:*mut u64,n:usize
@@ -3454,9 +3454,9 @@ pub unsafe extern "C" fn wbd_fec_network_game_group_outer_policy_read(
 // reserves a bounded ingress queue; no /32 is published until the genuine
 // GameKernelOwner has started. Manual/no-lease groups stay in original
 // single-group dedicated-TUN mode and are not multi-client authority.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     group:u64,router_handle:u64,
@@ -3494,20 +3494,20 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_stop(group:u64)->i32{
         if e.stopped{return OK}
         if e.stopping{return STOP_INCOMPLETE}
         e.stopping=true;
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-            any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+            any(target_env="gnu",target_env="musl",target_os="android")))]
         if let Some(shared)=e.shared_tun.as_ref(){
             retire_shared_tun_session(shared);
         }
         (Arc::clone(&e.adapter),
          {
-             #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+             #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
              {e.drivers.take()}
-             #[cfg(not(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl"))))]
+             #[cfg(not(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"))))]
              {None::<()>}
          })
     };
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if let Some(ref mut native)=driver{
         if native.stop_and_drain().is_err(){
             let Ok(mut r)=registry().lock()else{return BAD_STAGE};
@@ -3520,7 +3520,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_stop(group:u64)->i32{
     game.stop();drop(game);
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
     let Some(e)=r.game_groups.get_mut(&group)else{return UNKNOWN};
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if let Some(sh)=e.shared_tun.as_mut(){sh.native_tcp.take();sh.tx_cpu.take();}
     e.stopped=true;e.stopping=false;OK
 }
@@ -3529,9 +3529,9 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_stop(group:u64)->i32{
 // GameAdapter. No second FEC/first-delivery owner or shared TUN registration.
 // The caller passes the expected old native handle as a compare-and-swap
 // generation fence: stale cold TLS attempts can never replace a newer lane.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_game_group_lane_replace(
     group:u64,lane:u32,expected_old:u64,new_handle:u64,
@@ -3614,9 +3614,9 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_lane_replace(
 // Existing authenticated Game M4 owner stop flag is authoritative for
 // Health90 and fatal native RX. A server with multiple groups checks this
 // at its ordinary 1s cold-maintenance turn and retires only the dead group.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_stale_lanes(group:u64,out:*mut u32)->i32{
     if out.is_null(){return INVALID}
@@ -3627,9 +3627,9 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_stale_lanes(group:u64,out
     unsafe{out.write(driver.stale_lanes())};OK
 }
 
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_m4_live(
     group:u64,out:*mut u32,
@@ -3643,7 +3643,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_m4_live(
     OK
 }
 
-#[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
     group:u64,ifname:*const u8,ifname_len:usize,ifindex:u32,
@@ -3683,7 +3683,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
     );
     let Ok(owner)=owner else{return BAD_STAGE};
     e.drivers=Some(owner);
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     {
         let server=e.server;
         if let Some(shared)=e.shared_tun.as_mut(){
@@ -3717,9 +3717,9 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
     }else{return BAD_STAGE}
     OK
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_promote_after_rx(group:u64)->i32{
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
@@ -3764,9 +3764,9 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_promote_after_rx(grou
 // AEAD/PN-verified client-B kind0, emitted after client RAW RX/TX start,
 // must precede replacement of A's shared /32 TX route. This cannot use
 // client-side delivery counters, a FakeTCP ACK or an untrusted ready flag.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_game_group_server_promote_after_client_health(group:u64)->i32{
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
@@ -3799,9 +3799,9 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_server_promote_after_client_heal
 // Cold Go polls this only in the five-second successor overlap barrier.
  // Positive means the client's original Game M4 RX lane has AEAD/PN-opened
  // the server's canonical Health kind0; no app TUN delivery is implied.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_game_group_peer_authenticated_health(
     group:u64,out:*mut u32
@@ -3818,7 +3818,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_peer_authenticated_health(
     unsafe{out.write(u32::from(driver.has_authenticated_peer_health()));}
     OK
 }
-#[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_kernel_counters(
     group:u64,copied:*mut u64,delivered:*mut u64,rejected:*mut u64,
@@ -3833,7 +3833,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_kernel_counters(
     OK
 }
 
-#[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_rx_diagnostics(
     group:u64,raw_copied:*mut u64,auth_rejected:*mut u64,
@@ -3927,7 +3927,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_state(h:u64,out:*mut u32)->i32{
 //// Non-test public V4 original TLS owner counters. Only actual M4 copied
 /// records and SAME original M3 authenticated reverse receipts may advance
 /// these. No positive count from bootstrap ACK, queue acceptance, or Go caller.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_public_outer_counters(
     h:u64,out:*mut u64,n:usize
@@ -3952,7 +3952,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_outer_counters(
 }
 // Read-only slow-path recovery classifier, sampled once pre-Stop by the
 // public CLI. No packet contents, identity, scheduler decision or mutation.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_public_outer_diagnostics(
     h:u64,out:*mut u64,n:usize
@@ -4024,8 +4024,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_outer_diagnostics(
 // No per-packet observations, no cryptographic or queue authority.
 // ABI: accepted,notready,full,partial,k1,k2..4,k5..12,k13..16,
 // planned,confirmed,expired,pressure_jobs,pressure_sources,capacity_unknown.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_fec_tx_snapshot(r:crate::runtime::fec2_owner::OwnerReport)->[u64;14]{
     let mut v=[0u64;14];
     for st in &r.classes{
@@ -4041,7 +4041,7 @@ fn original_fec_tx_snapshot(r:crate::runtime::fec2_owner::OwnerReport)->[u64;14]
     }
     v
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_public_fec2_tx_snapshot(
     h:u64,out:*mut u64,n:usize
@@ -4062,7 +4062,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_fec2_tx_snapshot(
 }
 // Side-band read-only reason ledger; FEC source/repair failure paths only.
 // Eight u64 are unambiguous and scoped to original active generation.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_public_fec2_tx_failures(
     h:u64,out:*mut u64,n:usize
@@ -4085,7 +4085,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_fec2_tx_failures(
 /// This is a mode authorization, NOT a separate data plane or self-attested
 /// epoch: generation handle already required private protected Go Prepare,
 /// actual FakeTCP Detach/Commit, and original TX/RX owner activation.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_arm_public_original_m2_feedback(
     h:u64,epoch_ptr:*const u8,epoch_len:usize,peer_persona:u32
@@ -4118,8 +4118,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_arm_public_original_m2_feedback(
 }
 
 
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_public_auto_low_rate_config(
     h:u64,epoch_ptr:*const u8,epoch_len:usize,enabled:u32,
@@ -4139,8 +4139,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_auto_low_rate_config(
         OK
     }
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_public_auto_low_rate_effective(
     h:u64,epoch_ptr:*const u8,epoch_len:usize,out:*mut u32,
@@ -4162,7 +4162,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_auto_low_rate_effective(
 // independent Health interval/dead/sleep once while the native worker is
 // stopped. Never let timer ticks, untrusted TCP or GUI intent impersonate
 // confirmed Rust M3+M4 liveness. 0 dormant means no automatic sleep.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_config(
     h:u64,epoch_ptr:*const u8,epoch_len:usize,
@@ -4187,7 +4187,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_config(
         OK
     }
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_effective(
     h:u64,epoch_ptr:*const u8,epoch_len:usize,out:*mut u32,count:usize,
@@ -4215,7 +4215,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_effective(
 // Policy is set on a committed original TLS session after actual M4 driver
 // binding, before arming feedback and starting threads. Never touch FEC
 // source/parity, first-send M2 quality, authenticated ACK or keepalive.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_set_public_outer_repair(
     h:u64,enabled:u32
@@ -4234,7 +4234,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_set_public_outer_repair(
         OK
     }
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_read_public_outer_repair(
     h:u64,out:*mut u32
@@ -4254,7 +4254,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_read_public_outer_repair(
 
 // The same non-_test Go-verified owner now owns BOTH actual M4 device
 // handles. No shadow/test engine, no alternate AEAD/PN or delivery route.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn attach_raw(handle:u64,ifindex:u32,ifname:&str)->i32{
     let Ok(cell)=session(handle)else{return UNKNOWN};
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
@@ -4266,13 +4266,13 @@ fn attach_raw(handle:u64,ifindex:u32,ifname:&str)->i32{
     e.raw_rx=Some(Arc::new(driver));
     e.raw_ifname=Some(ifname.to_owned());OK
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 // PLAN028: bind the original Go protected and credential-checked /32 before
 // any native M4 worker writes an inner IPv4 datagram to the server TUN.
 // This C call is package-private original-Go VERIFIED cold control,
 // not a public IP setter. Server uses it as inbound source ownership;
 // client uses its verified OS-installed /32 as default M1 TUN authority.
-#[cfg(target_os="linux")]
+#[cfg(any(target_os="linux",target_os="android"))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_bind_authenticated_client_ipv4(
     handle:u64,ip:*const u8,len:usize
@@ -4309,7 +4309,7 @@ fn attach_tun(handle:u64,fd:i32,name:&str)->i32{
     else{return INVALID};
     e.tun_sink=Some(Arc::new(tun));OK
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn raw_to_tun(handle:u64)->Result<(u32,u32),i32>{
     let cell=session(handle)?;
     let mut guard=cell.lock().map_err(|_|BAD_STAGE)?;
@@ -4346,7 +4346,7 @@ fn raw_to_tun(handle:u64)->Result<(u32,u32),i32>{
     }
     Err(INVALID)
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_attach_raw_rx(h:u64,ifindex:u32)->i32{
     // Existing exact-source developer ABI retained unchanged.
@@ -4354,7 +4354,7 @@ pub extern "C" fn wbd_m0_embedded_go_attach_raw_rx(h:u64,ifindex:u32)->i32{
 }
 /// Real product interface is bound ONCE to the same credential-verified Go
 /// generation. M4 opens the real kernel socket and checks ifname+ifindex.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_attach_raw_rx_on_interface(
     h:u64,ifindex:u32,name:*const u8,len:usize
@@ -4364,7 +4364,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_attach_raw_rx_on_interface(
     let Ok(ifname)=std::str::from_utf8(bytes)else{return INVALID};
     attach_raw(h,ifindex,ifname)
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_attach_tun(
     h:u64,fd:i32,name:*const u8,len:usize
@@ -4374,7 +4374,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_attach_tun(
     let Ok(name)=std::str::from_utf8(raw)else{return INVALID};
     attach_tun(h,fd,name)
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_raw_to_tun(
     h:u64,out_ok:*mut u32,out_failed:*mut u32
@@ -4391,7 +4391,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_raw_to_tun(
 /// LINK AEAD/PN, and real Linux M4 ScopedTunSink/ScopedRawIpv4Tx objects.
 /// One trusted Go session tuple and original Tx boundary; never resynthesize
 /// keys/seq/PN in the FFI or in Go. Driver is retained through Stop.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn tun_to_raw(handle:u64,ifindex:u32)->Result<(u64,u32,u32,u32),i32>{
     let cell=session(handle)?;
     let mut guard=cell.lock().map_err(|_|BAD_STAGE)?;
@@ -4436,7 +4436,7 @@ fn tun_to_raw(handle:u64,ifindex:u32)->Result<(u64,u32,u32,u32),i32>{
     Ok((pn,seq,u32::try_from(full).map_err(|_|INVALID)?,
         u32::try_from(app_len).map_err(|_|INVALID)?))
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_tun_to_raw(
     handle:u64,ifindex:u32,pn:*mut u64,seq:*mut u32,
@@ -4462,17 +4462,17 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_tun_to_raw(
 // Normal/off and kernel driver send use the exact existing Rust functions.
 // Unrelated raw TCP is discarded by M4; RX's actual mutable opener/PN,
 // reassembly and arena belong to RX alone after Go Detach, not Entry.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[repr(C)]
 struct PollFd {fd:c_int,events:i16,revents:i16}
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 unsafe extern "C" {fn poll(fds:*mut PollFd,count:usize,timeout:c_int)->c_int;}
 #[cfg(feature="fec2_product_record")]
 unsafe extern "C" {
     fn ppoll(fds:*mut PollFd,count:usize,timeout:*const ClockTimespec,
         sigmask:*const core::ffi::c_void)->c_int;
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[derive(Default)]
 struct LoopCounts {
     rx:AtomicU64,tx:AtomicU64,rx_error:AtomicU64,tx_error:AtomicU64,
@@ -4515,18 +4515,18 @@ struct LoopCounts {
 }
 // Small packet storage recycles after the original per-generation M1 loan
 // has copied it. A full recycler drops the buffer; it never waits on TX.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) struct SharedTunPacket{
     bytes:Vec<u8>,
     recycle:std::sync::mpsc::SyncSender<Vec<u8>>,
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl SharedTunPacket{
     fn len(&self)->usize{self.bytes.len()}
     pub(crate) fn as_slice(&self)->&[u8]{&self.bytes}
     fn into_vec(mut self)->Vec<u8>{std::mem::take(&mut self.bytes)}
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl Drop for SharedTunPacket{
     fn drop(&mut self){
         let mut bytes=std::mem::take(&mut self.bytes);
@@ -4537,7 +4537,7 @@ impl Drop for SharedTunPacket{
 }
 // One bounded per-product Normal/off ingress. No AEAD/PN, raw socket or
 // forged TCP ACK is owned by this reader. The receiver remains sole M3/M4.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) enum OriginalTunIngress{
     Small(crate::memory::UniqueBuffer,usize),
     Jumbo(Vec<u8>),
@@ -4548,7 +4548,7 @@ pub(crate) enum OriginalTunIngress{
     // Already authenticated and lease-admitted middle TCP, to the sole TX owner.
     MiddleTcp(Vec<u8>,Option<Instant>),
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn ingress_work_meta(p:&OriginalTunIngress)->WorkMeta{
     match p{
         OriginalTunIngress::MiddleTcp(bytes,_)=>WorkMeta::packet(WorkClass::Middle,bytes.len(),None),
@@ -4562,7 +4562,7 @@ fn ingress_work_meta(p:&OriginalTunIngress)->WorkMeta{
 // Only original-Go verified AUTO /32 owners may bind: on server route
 // per destination lease, on client use ONE authenticated default M1 sender.
 // This is NOT a second crypto engine, transport, scheduler or recovery stack.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[derive(Clone)]
 struct SharedTunRoute{
     generation:u32,alive:Arc<AtomicBool>,send:WorkTx<OriginalTunIngress>,
@@ -4576,7 +4576,7 @@ impl SharedTunRoute{
         Ok(())
     }
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct SharedTunReader{
     generation:u32,
     tun:Arc<ScopedTunSink>,
@@ -4591,7 +4591,7 @@ struct SharedTunReader{
     queue_age_drops:AtomicU64,retired_drops:AtomicU64,
     recycle_send:SyncSender<Vec<u8>>,
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) struct SharedTunSession{
     qos_small:bool,
     router:u64,generation:u32,ip:[u8;4],
@@ -4605,7 +4605,7 @@ pub(crate) struct SharedTunSession{
     // publish directly; only exact owner Stop revokes an alive generation.
     publish_pending:bool,
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 // The TCP endpoint/epoll/socket table and its existing bounded ingress have
 // logical-lease lifetime, not TLS/PN/lane lifetime. Only the published TX
 // generation borrows them. The mutex is used at cold take/return, never on
@@ -4620,7 +4620,7 @@ pub(crate) struct NativeTcpRun{
     pub(crate) wakeup:Option<OriginalTunIngress>,
     pub(crate) deferred:Option<SharedTunPacket>,
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) struct NativeTcpLogical{
     epoch:[u8;16],first_generation:u32,carrier:&'static str,
     active:AtomicU32,
@@ -4629,7 +4629,7 @@ pub(crate) struct NativeTcpLogical{
     pub(crate) middle_sender:Option<WorkTx<OriginalTunIngress>>,
     state:Mutex<Option<NativeTcpRun>>,
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl NativeTcpLogical{
     pub(crate) fn is_active(&self,generation:u32)->bool{
         self.active.load(Ordering::Acquire)==generation
@@ -4659,7 +4659,7 @@ impl NativeTcpLogical{
         self.wake.signal();
     }
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl Drop for NativeTcpLogical{
     fn drop(&mut self){
         // Last route/session/worker reference: exact logical Stop, not a
@@ -4668,7 +4668,7 @@ impl Drop for NativeTcpLogical{
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.first_generation,self.carrier);
     }
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl SharedTunSession{
     pub(crate) fn attach_native_tcp(&mut self,server:bool,epoch:[u8;16],mtu:u16,carrier:&'static str)
         ->Result<Arc<NativeTcpLogical>,i32>{
@@ -4707,17 +4707,17 @@ impl SharedTunSession{
         Ok(logical)
     }
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn shared_tun_registry()->&'static Mutex<BTreeMap<u64,Arc<SharedTunReader>>>{
     static R:OnceLock<Mutex<BTreeMap<u64,Arc<SharedTunReader>>>>=OnceLock::new();
     R.get_or_init(||Mutex::new(BTreeMap::new()))
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn shared_tun_reader(handle:u64)->Result<Arc<SharedTunReader>,i32>{
     shared_tun_registry().lock().map_err(|_|BAD_STAGE)?
         .get(&handle).cloned().ok_or(UNKNOWN)
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn shared_route_publish(
     routes:&mut HashMap<[u8;4],SharedTunRoute>,ip:[u8;4],route:SharedTunRoute
 )->bool{
@@ -4741,14 +4741,14 @@ fn shared_route_publish(
     routes.insert(ip,route);
     true
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn shared_route_defer_live_replacement(
     routes:&HashMap<[u8;4],SharedTunRoute>,ip:[u8;4],new_generation:u32
 )->bool{
     routes.get(&ip).is_some_and(|old|
         old.alive.load(Ordering::Acquire)&&old.generation<new_generation)
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn shared_route_promote_authenticated_client(
     routes:&mut HashMap<[u8;4],SharedTunRoute>,ip:[u8;4],
     next:SharedTunRoute,rx_delivered:u64
@@ -4758,7 +4758,7 @@ fn shared_route_promote_authenticated_client(
     // satisfy this barrier. Failure leaves old route and its alive flag.
     rx_delivered>0&&shared_route_publish(routes,ip,next)
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn shared_route_retire(
     routes:&mut HashMap<[u8;4],SharedTunRoute>,
     ip:[u8;4],generation:u32,alive:&Arc<AtomicBool>
@@ -4771,45 +4771,45 @@ fn shared_route_retire(
 }
 // Per-lease backlog has count, byte and age bounds. Materialize a packet
 // only after admission, not before discovering a full slow-client queue.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const SHARED_TUN_PENDING_PER_ROUTE:usize=8;
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const SHARED_TUN_PENDING_BYTES_PER_ROUTE:usize=64*1024;
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const SHARED_TUN_PENDING_MAX_AGE:Duration=Duration::from_millis(100);
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const SHARED_TUN_DRAIN_PER_ROUTE:usize=8;
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const SHARED_TUN_DRAIN_PER_TURN:usize=64;
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct PendingSharedTunPacket{
     packet:OriginalTunIngress,bytes:usize,queued_at:Instant,
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct PendingSharedTunRoute{
     route:SharedTunRoute,packets:VecDeque<PendingSharedTunPacket>,queued_bytes:usize,
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[derive(Default,Debug)]
 struct SharedTunDispatchDelta{
     delivered:u64,backpressure:u64,overflow:u64,byte_limit:u64,expired:u64,retired:u64,
     flow_evicted:u64,
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn same_shared_tun_route(a:&SharedTunRoute,b:&SharedTunRoute)->bool{
     (a.generation==b.generation&&Arc::ptr_eq(&a.alive,&b.alive))||
         matches!((&a.native_tcp,&b.native_tcp),(Some(x),Some(y)) if Arc::ptr_eq(x,y))
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn enqueue_shared_tun<F:FnOnce()->OriginalTunIngress>(
     pending:&mut HashMap<[u8;4],PendingSharedTunRoute>,
     key:[u8;4],route:SharedTunRoute,bytes:usize,make:F
 )->SharedTunDispatchDelta{
     enqueue_shared_tun_flow(pending,key,route,bytes,None,make)
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use crate::v4_ingress_fair::flow_key as shared_tun_flow_key;
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn prioritize_shared_ready(q:&mut PendingSharedTunRoute){
     if !q.route.qos_small||!q.route.flow_fair{return}
     crate::v4_ingress_fair::schedule_ready(q.packets.make_contiguous(),true,|p|match &p.packet{
@@ -4817,7 +4817,7 @@ fn prioritize_shared_ready(q:&mut PendingSharedTunRoute){
         _=>crate::v4_ingress_fair::QosReady::from_ip(&[]),
     });
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn shared_tun_flow_victim(q:&PendingSharedTunRoute,incoming:&[u8],bytes:usize)->Option<usize>{
     let key=shared_tun_flow_key(incoming)?;
     let mut keys=[None;SHARED_TUN_PENDING_PER_ROUTE];
@@ -4848,7 +4848,7 @@ fn shared_tun_flow_victim(q:&PendingSharedTunRoute,incoming:&[u8],bytes:usize)->
     }
     best
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn enqueue_shared_tun_flow<F:FnOnce()->OriginalTunIngress>(
     pending:&mut HashMap<[u8;4],PendingSharedTunRoute>,
     key:[u8;4],route:SharedTunRoute,bytes:usize,fair_ip:Option<&[u8]>,make:F
@@ -4979,7 +4979,7 @@ fn enqueue_shared_tun_flow<F:FnOnce()->OriginalTunIngress>(
     }
     d
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn flush_shared_tun(pending:&mut HashMap<[u8;4],PendingSharedTunRoute>)
 ->SharedTunDispatchDelta{
     let mut d=SharedTunDispatchDelta::default();
@@ -5035,7 +5035,7 @@ fn flush_shared_tun(pending:&mut HashMap<[u8;4],PendingSharedTunRoute>)
     pending.retain(|_,q|!q.packets.is_empty());
     d
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl SharedTunReader{
     fn note_dispatch(&self,d:SharedTunDispatchDelta){
         if d.delivered!=0{self.delivered.fetch_add(d.delivered,Ordering::Relaxed);}
@@ -5674,7 +5674,7 @@ fn m0_plan028_game_groups_share_one_tun_lease_routes_and_exact_stop(){
     assert!(routes.is_empty());
     drop((a1rx,brx,a2rx));
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn retire_shared_tun_session(session:&SharedTunSession){
     // Revoke source before any owner/driver joining. A late old generation
     // cannot remove the replacement mapping (exact generation + Arc fence).
@@ -5687,7 +5687,7 @@ fn retire_shared_tun_session(session:&SharedTunSession){
         }
     }
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[derive(Default)]
 struct SharedTunLeaseQueueDiag {
     offered:u64,direct_delivered:u64,downstream_full:u64,
@@ -5737,7 +5737,7 @@ fn h2372_shared_tun_flow_fair_full_only_preserves_fifo_and_equal_share(){
         panic!("fragment must not evict"));
     assert_eq!((d.overflow,d.flow_evicted),(1,0));
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u8>>){
     // Existing native nonblocking TUN batch API: at most 8 ready frames,
     // never wait to fill the batch. These kernel receive slots are reused.
@@ -5847,7 +5847,7 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     let remaining:usize=pending.values().map(|q|q.packets.len()).sum();
     router.retired_drops.fetch_add(remaining as u64,Ordering::Relaxed);
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open(
     fd:i32,name:*const u8,name_len:usize,out:*mut u64
@@ -5904,7 +5904,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open(
     unsafe{out.write(handle)};
     OK
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_shared_tun_close(handle:u64)->i32{
     let Ok(mut registry)=shared_tun_registry().lock()else{return BAD_STAGE};
@@ -5933,13 +5933,13 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_close(handle:u64)->i32{
     OK
 }
 // H2437: Game remains latency-oriented; Normal uses 1024 on both ends.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn shared_tun_product_inbox_slots()->usize{128}
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h2836_split_ingress()->bool{
     cfg!(feature="m0_v4_probe")&&std::env::var_os("WBD_M0_H2836_SPLIT").as_deref()==Some(std::ffi::OsStr::new("1"))
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h2836_native_inbox_slots()->usize{
     if std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1"))&&
         std::env::var_os("WBD_M0_NATIVE_INBOX_DOUBLE").as_deref()==Some(std::ffi::OsStr::new("1")){2048}else{1024}
@@ -5950,7 +5950,7 @@ fn m0_plan029_linux_game_default_128(){
     assert_eq!(shared_tun_product_inbox_slots(),128);
 }
 
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     handle:u64,router_handle:u64
@@ -5993,7 +5993,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     drop(router);
     OK
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_tun_ingress_worker(
     cell:Arc<Mutex<Entry>>,tun:Arc<ScopedTunSink>,stop:Arc<AtomicBool>,
     generation:u32,send:WorkTx<OriginalTunIngress>,
@@ -6058,7 +6058,7 @@ fn original_tun_ingress_worker(
         }
     }
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct LoopWorkers{
     shutdown:Arc<AtomicBool>,
     rx:JoinHandle<()>,
@@ -6068,14 +6068,14 @@ struct LoopWorkers{
     diagnostic:Option<JoinHandle<()>>,
     route_events:Arc<wbd_platform::linux_route_events::RouteEvents>,
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[repr(C)]
 struct ClockTimespec {seconds:i64,nanoseconds:i64}
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 unsafe extern "C" {
     fn clock_gettime(clock_id:c_int,raw:*mut ClockTimespec)->c_int;
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_kernel_monotonic_ns()->u64{
     // Same CLOCK_MONOTONIC as Python time.monotonic_ns in the 10ms
     // real-application bins, unlike process-relative loop_now().
@@ -6084,7 +6084,7 @@ fn original_kernel_monotonic_ns()->u64{
     u64::try_from(t.seconds).unwrap_or(0).saturating_mul(1_000_000_000)
         .saturating_add(u64::try_from(t.nanoseconds).unwrap_or(0))
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn owner_thread_cpu_ns()->u64{
     let mut sample=ClockTimespec{seconds:0,nanoseconds:0};
     // Linux CLOCK_THREAD_CPUTIME_ID=3, measures ONLY this original Rust
@@ -6093,7 +6093,7 @@ fn owner_thread_cpu_ns()->u64{
     u64::try_from(sample.seconds).unwrap_or(0).saturating_mul(1_000_000_000)
         .saturating_add(u64::try_from(sample.nanoseconds).unwrap_or(0))
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn loop_now()->MonoNs{
     static START:OnceLock<Instant>=OnceLock::new();
     MonoNs(START.get_or_init(Instant::now).elapsed().as_nanos().min(u64::MAX as u128) as u64)
@@ -6102,9 +6102,9 @@ fn loop_now()->MonoNs{
 // Only Stop/report/quiescence/control paths may drain every outstanding item;
 // an arbitrarily long backlog must not monopolize the per-session TX/RX lock.
 // Arena::allocate already drains at most 64 before making a new loan.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const M0_DATA_RETURN_TURN_CAP:usize=64;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn drain_data_turn_returns(arena:&mut Arena)->usize{
     arena.drain_returns_bounded(M0_DATA_RETURN_TURN_CAP)
 }
@@ -6112,9 +6112,9 @@ fn drain_data_turn_returns(arena:&mut Arena)->usize{
 // Pure presentation policy: a duplicate cumulative ACK is allowed only
 // after a new authenticated future interval in this RX batch. It is a
 // low-rate TCP-like appearance hint, never a business delivery receipt.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[inline]
 fn original_cosmetic_ack_due(changed:bool,authenticated_future:bool,
     sack_negotiated:bool,has_sack:bool,abandoned:bool)->bool{
@@ -6123,15 +6123,15 @@ fn original_cosmetic_ack_due(changed:bool,authenticated_future:bool,
 
 // Only original M3 authenticated contiguous TCP spans may advance the
 // presentation ACK, never the unauthenticated highest raw seq32.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 struct OriginalPresentationAck{
     next:u64,future:Vec<(u64,u64)>,stalled:Option<(u64,u64)>
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 impl OriginalPresentationAck{
     fn new(next:u64)->Self{Self{next,future:Vec::with_capacity(256),stalled:None}}
     fn verified(&mut self,start:u64,len:usize)->u32{
@@ -6272,18 +6272,18 @@ mod original_presentation_ack_tests{
 // allocated ORIGINAL M1 UniqueBuffer via recvmmsg and checks trusted tuple and
 // TCP checksum. On reentry the ONLY decrypt/PN/LINK/TUN path is the original
 // Rust ScopedOwner. Stop joins worker before owner/slab/driver retirement.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 // Only a successfully authenticated (AEAD and unique PN) Normal/off LINK
 // admission may advance the seq32 reference. A raw TCP tuple/checksum/seq
 // is not proof: an attacker could otherwise jump the 64-bit high-water mark.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn authenticated_rx_anchor(anchor:u64,absolute_seq:u64,wire_len:usize,
     admitted_link:u32)->Option<u64>{
     if admitted_link!=1{return Some(anchor)}
     let end=absolute_seq.checked_add(u64::try_from(wire_len).ok()?)?;
     Some(anchor.max(end))
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn background_raw_once(
     owner:&mut crate::v4_owner_crypto::ProtectedBackgroundRx,
     arena:&mut Arena,anchor:&mut u64,
@@ -6607,7 +6607,7 @@ fn background_raw_once(
 // and M4 sendmmsg dispatch carries this kind1 receipt, including idle time.
 // The queued draft is terminally settled ONLY from actual kernel copied /
 // uncertain / definitely-not-sent evidence. Never fabricate a peer ACK.
-#[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs)->Result<bool,i32>{
     if e.feedback_queued.is_some(){return Ok(false)}
     if let (Some(rx),Some(tx))=(e.quality_rx.as_ref(),e.quality_tx.as_mut()){
@@ -6695,19 +6695,19 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs)->Result<bool,i32>{
 // Independently wait for the REAL TUN application RX OUTSIDE registry lock.
 // Only original owner grants route-bound budget, seals AEAD/PN and submits
 // original frozen M1 record through genuine scoped M4 raw TX.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[derive(Debug,Default,Clone,Copy,Eq,PartialEq)]
 struct TxTurnCompletion{
     copied:u32,definitely_unsent:u32,uncertain:u32,
     backpressure:bool,failed:bool,invalidate_route:bool,
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) struct NativeM4Clock{
     pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,
     #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
     ack_witness:Option<u32>,
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl NativeM4Clock{
     pub(crate) fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0||20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
@@ -6762,7 +6762,7 @@ fn game_native_m4_clock_first_copied_wins(){
 }
 // Same-flow, ordinary TCP DATA only. This is grouping eligibility on
 // existing authenticated/locally generated IPv4, not an admission check.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn native_ready_data_key(ip:&[u8])->Option<[u8;12]>{
     if ip.len()<40||ip[0]!=0x45||ip[9]!=6||!matches!(ip[33],0x10|0x18)||
         20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
@@ -6783,7 +6783,7 @@ fn native_ready_data_key_excludes_control_and_other_flow(){
 // The only completion translation on the original authenticated TX path.
 // Exactly the kernel-copied prefix counts, the untouched suffix is dropped
 // by the existing bounded owner drain; an uncertain record is NEVER retried.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn classify_tx_turn(report:Option<&wbd_platform::linux_batch::KernelSendReport>,
     ready:usize,seal_failed:bool)->TxTurnCompletion{
     use wbd_platform::linux_batch::KernelSendSignal as S;
@@ -6805,7 +6805,7 @@ fn classify_tx_turn(report:Option<&wbd_platform::linux_batch::KernelSendReport>,
             S::RouteUnavailable|S::DeviceUnavailable|S::MtuExceeded)),
     }
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn raw_driver_reopen_on_route_change(
     has_cache:bool,previous_refresh_count:u64,observed_mtu:u32,lease_mtu:u32
 )->bool{
@@ -6818,15 +6818,15 @@ fn raw_driver_reopen_on_route_change(
         && observed_mtu>=lease_mtu
 }
 
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const M0_TUN_IPV4_MAX:usize=65_535;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const M0_SMALL_ARENA_PAYLOAD:usize=2048-14;
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const M0_MAX_PENDING_JUMBO:usize=4;
 #[cfg(all(feature="fec2_product_record",
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 const M0_NORMAL_FEEDBACK_SLAB_RESERVE:usize=16;
 
 // The sole background TX worker owns this logical packet. No self-referential
@@ -6835,12 +6835,12 @@ const M0_NORMAL_FEEDBACK_SLAB_RESERVE:usize=16;
 // Every failed/uncertain turn discards the remaining source and reserves
 // the old ID forever within this generation. Bound retained jumbo memory
 // to four complete IPv4 datagrams plus one currently active plan.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct PendingOriginalJumbo{
     source:Vec<u8>,packet_id:u32,frame_mtu:usize,
     issued:usize,total:usize,generation:u32,route_event_revision:u64,
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl PendingOriginalJumbo{
     fn new(source:Vec<u8>,packet_id:u32,frame_mtu:usize,
         generation:u32,route_event_revision:u64)->Result<Self,i32>{
@@ -6896,7 +6896,7 @@ impl PendingOriginalJumbo{
 // no partial packet is ever queued due to fragment materialization failure.
 // This remains a bounded 32-record SAME-turn staging step, NOT yet 64KiB
 // cross-turn scheduling or atomic kernel sendmmsg completion.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn stage_bounded_original_link(
     arena:&mut Arena, source:&[u8],frame_mtu:usize,
     packet_id:u32,available_records:usize
@@ -6921,7 +6921,7 @@ fn stage_bounded_original_link(
 // Production TUN worker cannot yet persist plan+source across turns.
 // On ANY failure caller must retire the whole plan/packet ID, not retry
 // after a partially issued cursor, to avoid mixed-stride logical packets.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn stage_next_original_link_turn(
     arena:&mut Arena,plan:&mut LinkPacketPlan<'_>,
     current_frame_mtu:usize,available_records:usize
@@ -6945,15 +6945,15 @@ fn stage_next_original_link_turn(
 // The public product accepts the same 20 parity row IDs as the FEC2 codec.
 // Strong uses rows 0..15; Maximum requires rows 0..19. Never truncate
 // Maximum to 16 while calling the unchanged authenticated M3/M4 owner.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_public_fixed_row_allowed(row:u8)->bool{
     usize::from(row)<wbd_codec::fec_v2::MAX_R
 }
 // Genuine TLS-authorized Fixed/Normal product TX share original owner
 // M1 immutable FrozenRecord, M3 authenticated PN and M4 driver. This runs
 // ONLY after Go Fixed REQUESTED, not for a peer packet or a feature flag.
-#[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_fixed_stage_source(e:&mut Entry,
     slab:crate::memory::UniqueBuffer,n:usize,
     budget:wbd_codec::path_budget::FrameBudget,now:MonoNs)->Result<bool,i32>{
@@ -7084,7 +7084,7 @@ fn original_fixed_stage_source(e:&mut Entry,
     if let Some(err)=callback_error{return Err(err)}
     Ok(accepted.source_enqueued)
 }
-#[cfg(all(feature="fec2_product_record",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_fixed_stage_due(e:&mut Entry,
     budget:wbd_codec::path_budget::FrameBudget,now:MonoNs,
     remaining_kernel_slots:usize,pipeline_rows:Option<usize>)->Result<usize,i32>{
@@ -7143,7 +7143,7 @@ fn original_fixed_stage_due(e:&mut Entry,
     if let Some(err)=failed{return Err(err)}
     Ok(result.map_err(|_|BAD_STAGE)?.0)
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     stop:&AtomicBool,ifindex:u32,ifname:&str,tx_storage:&mut Vec<TxDispatch>,
     dedicated_ingress:bool,
@@ -7179,7 +7179,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let e=cell.lock().map_err(|_|BAD_STAGE)?;
         let observed_event=e.flow.route_event(events);
         if e.phase!=PH_ACTIVE{return Err(BAD_STAGE)}
-        #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         if e.shared_tun.as_ref().is_some_and(|shared|
             !shared.alive.load(Ordering::Acquire)){return Err(BAD_STAGE)}
         let defer_route=e.tx_route.as_ref().is_some_and(|cache|
@@ -7437,7 +7437,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             });
             e.counters.route_refresh.fetch_add(1,Ordering::Relaxed);
         }
-        #[cfg(target_os="linux")]
+        #[cfg(any(target_os="linux",target_os="android"))]
         e.normal_pad_staged.clear();
         let mut accepted=0usize;
         let mut failed=ingress_error;
@@ -7531,7 +7531,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 // Stage-success does not claim a kernel copy or delivery.
                 #[cfg(feature="fec2_product_record")]
                 let proto=slab.writable().get(14+9).copied();
-                #[cfg(target_os="linux")]
+                #[cfg(any(target_os="linux",target_os="android"))]
                 let result={
                     let now=loop_now();
                     let room=e.tx_route.as_ref().ok_or(BAD_STAGE)?
@@ -7556,7 +7556,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     }
                     result
                 };
-                #[cfg(not(target_os="linux"))]
+                #[cfg(not(any(target_os="linux",target_os="android")))]
                 let result={
                     let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
                     e.owner.seal_normal_off_with_worker_snapshot(
@@ -7774,7 +7774,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         return Err(BAD_STAGE)
     }
     let finish=classify_tx_turn(report.as_ref(),admitted,seal_failed);
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     for (pn,pad) in e.normal_pad_staged.drain(..){
         if actual_firstsend.iter().take(finish.copied as usize)
             .any(|(copied,_)|copied.0==pn){
@@ -8066,7 +8066,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     // after synchronous M4 sendmmsg completes; never reseal/reuse PN.
     Ok(finish)
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 // An absolute native FEC/real authenticated M2 deadline bounds one
 // idle TUN wait. ppoll uses an exact relative ns timespec: no truncated
 // sub-millisecond poll(0) spin, and a real newly-ready TUN wakes immediately.
@@ -8176,7 +8176,7 @@ fn loop_readiness(fd:i32,stop:&AtomicBool,timeout_ms:c_int)->bool{
 // Accept only a single definitely kernel-copied original FrozenRecord.
 // A partial, ambiguous, or backpressured M4 KernelSendReport is never a
 // success just because a syscall returned a positive prefix elsewhere.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn raw_ready_prefix_copied(report:&wbd_platform::linux_batch::KernelSendReport,
     expected:usize)->bool{
     report.outcome.accepted_prefix==expected
@@ -8184,7 +8184,7 @@ fn raw_ready_prefix_copied(report:&wbd_platform::linux_batch::KernelSendReport,
         && report.outcome.uncertain_index.is_none()
         && report.signal==wbd_platform::linux_batch::KernelSendSignal::None
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn raw_one_packet_copied(report:&wbd_platform::linux_batch::KernelSendReport)->bool{
     raw_ready_prefix_copied(report,1)
 }
@@ -8193,7 +8193,7 @@ fn raw_one_packet_copied(report:&wbd_platform::linux_batch::KernelSendReport)->b
 // Bounded by both 32 packets and roughly 100us of actual work, so Stop,
 // the opposite direction and later control work get regular opportunities.
 // The caller owns the packet buffer/driver; no extra packet Vector is built.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn ready_only_slice(
     stop:&AtomicBool,
     mut next_ready:impl FnMut()->bool,
@@ -8225,8 +8225,8 @@ const LINUX_ORIGINAL_V3_RETAIN_FLOOR_NS:u64=1_200_000_000;
 // direction, using M2's EXISTING single-repair PTO/RACK immutable candidate producer,
 // process-global sparse/10% byte grants and exact M4 raw syscall result.
 // No simulated receipt, alternative encoder or fresh PN is used anywhere.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn background_original_repair_once(
     cell:&Mutex<Entry>,stop:&AtomicBool
 )->Result<u32,i32>{
@@ -8411,7 +8411,7 @@ fn background_original_repair_once(
     }
     Ok(repaired)
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn start_loop(handle:u64,ifindex:u32)->i32{
     // One shared Linux link/route listener for all live owner sessions.
     // This is only an invalidation signal; M4 still checks every raw send.
@@ -8585,7 +8585,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         Ok(rx)=>rx,
         Err((_,normal))=>{e.normal=Some(normal);return BAD_STAGE},
     };
-    #[cfg(all(feature="fec2_product_record",target_os="linux"))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android")))]
     if e.protected_features==7 {
         let verified=crate::v4_fec2_live_rx::VerifiedReceiveEpoch{
             generation:e.generation,epoch,
@@ -8868,9 +8868,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     };
     // A protected server /32 chooses the ONE physical TUN reader; the
     // previous single-owner reader remains unchanged for manual sessions.
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     let shared_mode=e.shared_tun.is_some();
-    #[cfg(not(target_os="linux"))]
+    #[cfg(not(any(target_os="linux",target_os="android")))]
     let shared_mode=false;
     #[cfg(feature="fec2_product_record")]
     let split_ingress=shared_mode||(e.original_public_feedback_armed &&
@@ -8879,13 +8879,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     #[cfg(not(feature="fec2_product_record"))]
     let split_ingress=shared_mode;
     let (ingress_send,normal_ingress_recv)=work_mailbox::fifo::<OriginalTunIngress>(1024);
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     let mut ingress_recv=if dual_tcp{None}else if shared_mode{
         let Some(rx)=e.shared_tun.as_mut().and_then(|sh|sh.receiver.take())
         else{return BAD_STAGE};
         Some(rx)
     }else{Some(normal_ingress_recv)};
-    #[cfg(not(target_os="linux"))]
+    #[cfg(not(any(target_os="linux",target_os="android")))]
     let mut ingress_recv=Some(normal_ingress_recv);
     // TX and the dedicated FD reader hold independent Arc handles; the
     // original bounded TunSink remains one object/one generation/one FD.
@@ -9678,7 +9678,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 let len=receipt.len-20-usize::from(receipt.header[32]>>4)*4;
                                 eprintln!("WBD_M0_SACK_SAMPLE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,None::<Instant>,receipt.pn);
                             }
-                            #[cfg(target_os="linux")]
+                            #[cfg(any(target_os="linux",target_os="android"))]
                             if crate::v4_rust_tcp::head_trace::tx_data(u16::from_be_bytes(receipt.header[20..22].try_into().unwrap()),u16::from_be_bytes(receipt.header[22..24].try_into().unwrap()),seq){
                                 eprintln!("WBD_H2872_HEAD stage=m4 head={} seq={} len={} pn={:?} copied={} at={:?} wall_ns={}",seq,seq,receipt.len-20-usize::from(receipt.header[32]>>4)*4,receipt.pn,receipt.copied,receipt.at,crate::v4_rust_tcp::head_trace::wall());
                             }
@@ -9859,7 +9859,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     #[cfg(not(feature="fec2_product_record"))]
     let diagnostic=None;
     e.workers=Some(LoopWorkers{shutdown,rx,tx,ingress,diagnostic,route_events:events});
-    #[cfg(target_os="linux")]
+    #[cfg(any(target_os="linux",target_os="android"))]
     {
         let server=e.server_side;
         // H2397: the same pre-encryption full-queue admission for every role/mode.
@@ -9909,12 +9909,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     }
     OK
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_loop_start(handle:u64,ifindex:u32)->i32{
     start_loop(handle,ifindex)
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_client_shared_tun_promote_after_rx(handle:u64)->i32{
     let Ok(cell)=session(handle)else{return UNKNOWN};
@@ -9960,7 +9960,7 @@ pub extern "C" fn wbd_m0_embedded_go_client_shared_tun_promote_after_rx(handle:u
  // new client generation's AEAD/PN-opened canonical Health kind0. The
  // client arms exactly one such existing control after its RAW RX socket
  // and worker have been installed. A remains routed while B is pending.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_server_shared_tun_promote_after_rx(handle:u64)->i32{
     let Ok(cell)=session(handle)else{return UNKNOWN};
@@ -9994,7 +9994,7 @@ pub extern "C" fn wbd_m0_embedded_go_server_shared_tun_promote_after_rx(handle:u
     eprintln!("V4_PUBLIC_NORMAL_SERVER_TUN_PROMOTED_AFTER_CLIENT_AUTH_RX generation={} verified_client_cold_health=1 old_route_preserved_until_proof=1",sh.generation);
     OK
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_stats(
     h:u64,rx:*mut u64,tx:*mut u64,rx_err:*mut u64,tx_err:*mut u64)->i32{
@@ -10014,8 +10014,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_stats(
 // to tx_error/tx_dropped but never authorizes TLS reauthentication. Only
 // actual native authenticated Health dead-after-90s does. No timer or Go
 // per-record observation, and no second liveness controller.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_authenticated_dead(
     h:u64,dead:*mut u32
@@ -10033,8 +10033,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_authenticated_dead(
 // terminal flag, this is a COLD intent to prepare B WHILE authenticated
 // A is still transmitting. It never stops A, promotes a route, resets
 // the native 90s deadline or treats an unauthenticated TCP ACK as evidence.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_loop_authenticated_peer_predead(
     handle:u64,out:*mut u32
@@ -10054,8 +10054,8 @@ pub extern "C" fn wbd_m0_embedded_go_loop_authenticated_peer_predead(
 // Both original Normal Off/Fixed/Auto cold peers can read this during B's
 // bounded overlap. It is their candidate's own AEAD/PN-verified canonical
 // Health kind0; it never turns TLS/local READY or TCP ACK into proof.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_loop_authenticated_peer_health(
     handle:u64,out:*mut u32
@@ -10073,7 +10073,7 @@ pub extern "C" fn wbd_m0_embedded_go_loop_authenticated_peer_health(
     OK
 }
 // Developer-only device netlink witness; event revision is NOT MTU authority.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_route_events(
     h:u64,out_revision:*mut u64,out_healthy:*mut u32)->i32{
@@ -10093,7 +10093,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_route_events(
 // denominator comes only from the original kernel-copied prefix; until an
 // authenticated reverse kind1 is wired, mature windows are UNKNOWN, not
 // loss=0. No Go per-packet callback, no control or FEC2 activation.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_firstsend_m2(
     h:u64,accepted:*mut u64,not_sent:*mut u64,uncertain:*mut u64,
@@ -10121,7 +10121,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_firstsend_m2(
 // Exact original credential-bound Normal/OFF native mode acknowledgment.
 // This does not stage any FEC2 fixed/auto sender, nor activate a policy
 // from untrusted 248B cold metadata; actual Go TLS+Detach owns the handle.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn verified_normal_off_epoch(ptr:*const u8,len:usize)->Result<[u8;16],i32>{
     if ptr.is_null()||len!=16{return Err(INVALID)}
     let mut epoch=[0u8;16];
@@ -10129,13 +10129,13 @@ fn verified_normal_off_epoch(ptr:*const u8,len:usize)->Result<[u8;16],i32>{
     if epoch==[0u8;16]{return Err(INVALID)}
     Ok(epoch)
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn verified_normal_off_owner(e:&Entry,epoch:&[u8;16])->bool{
     e.phase==PH_ACTIVE&&!e.joining&&
         e.owner.normal_firstsend_identity()
         .is_some_and(|(_,real_epoch)|&real_epoch==epoch)
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_normal_off_stage(
     h:u64,epoch:*const u8,epoch_len:usize,revision:u64
@@ -10194,7 +10194,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_normal_off_stage(
     }
     OK
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_normal_off_readback(
     h:u64,epoch:*const u8,epoch_len:usize,out:*mut u64
@@ -10213,7 +10213,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_normal_off_readback(
 // Fixed REQUEST/PENDING only for a negotiated TLS feature7 epoch, but has
 // NO authority to call this APPLIED until real source+parity kernel copies
 // and authenticated RX recovery are connected. No synthetic readiness flag.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fixed_stage_pending(
     h:u64,epoch:*const u8,len:usize,profile:u8,revision:u64
@@ -10256,7 +10256,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fixed_stage_pending(
     {e.fec2_probe_pending_policy=None;}
     OK
 }
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fixed_pending_readback(
     h:u64,epoch:*const u8,len:usize,profile:*mut u8,
@@ -10286,8 +10286,8 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fixed_pending_readback(
 // INSTALLED in the active Rust FEC owner with native M4 worker attached.
 // It does NOT require old WBC4 per-record M2 or a 1024-PN/3s v2 sample.
 // Real user data delivery, peer agreement, Health and quality are separate.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
-    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_fixed_commit_mature_m2(
     h:u64,epoch:*const u8,len:usize,revision:u64
@@ -10311,9 +10311,9 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fixed_commit_mature_m2(
 }
 // Sole original Go TLS M3 FEC RX/M4 TUN low-cost numeric-only counters.
 // No alternate opener, per-packet trace, payload, fake success or hot lock.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_fec_rx_proof(
     h:u64,out:*mut u64,len:usize
@@ -10331,9 +10331,9 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_fec_rx_proof(
 }
 // Real post-TUN-loan Fixed source staging outcomes, exact six counters.
 // Private native feature7 owner. No alternate input or packet classification.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_fec_m1_stage(
     h:u64,out:*mut u64,len:usize
@@ -10353,9 +10353,9 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_fec_m1_stage(
 // Read-only original M1 TUN intake evidence. This observes packet ownership
 // BEFORE FEC source staging and distinguishes genuine post-read NoCapacity.
 // No second device reader, data sampling or changed forwarding semantics.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_fec_m1_ingress(
     h:u64,out:*mut u64,len:usize
@@ -10374,9 +10374,9 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_fec_m1_ingress(
 
 // Read-only FEC M3→M4 IP class numbers from original copied packets.
 // Private feature7 owner, exact 8 fields. Does not alter admission or TUN.
-#[cfg(all(feature="fec2_product_record",target_os="linux",
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),
-    any(target_env="gnu",target_env="musl")))]
+    any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_fec_rx_ip_classes(
     h:u64,out:*mut u64,len:usize
@@ -10396,7 +10396,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_fec_rx_ip_classes(
 // Explicit coverage counters are separate from UNKNOWN and kernel copied.
 // A positive number requires actual original C2S kind1 received, opened
 // with the moved M3 replay state and pinned into M2, not an RX count.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_firstsend_m2_coverage(
     h:u64,covered_2s:*mut u64,covered_8s:*mut u64,
@@ -10421,7 +10421,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_firstsend_m2_coverage(
 // Native AUTHENTIC M2 cumulative 2s/8s and exact FEC actual-k histogram.
 // Counts are post-M4 FIRST DATA only, excluding parity/outer retransmit;
 // real positive ACK confirmation latency is not the shadow default RTT.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_public_fec2_mature_quality(
     h:u64,out:*mut u64,n:usize
@@ -10493,7 +10493,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_debug_pause_jumbo(
 // Developer-mode per-worker *actual Linux thread CPU time* for 10s+60s
 // receipt. Combined process CPU includes Go sender/reader; independent
 // exact user-vs-kernel attribution within that residual is NOT available.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_route_refresh(
     handle:u64,out:*mut u64)->i32{
@@ -10503,7 +10503,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_route_refresh(
     unsafe{out.write(e.counters.route_refresh.load(Ordering::Relaxed))}
     OK
 }
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_loop_thread_cpu(
     h:u64,rx_ns:*mut u64,tx_ns:*mut u64)->i32{
@@ -10520,7 +10520,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_thread_cpu(
 // Query the real M1/M3 original Rust owner Route/PeerMSS budget after the
 // credential-verified private Go control Commit and exact M4 interface bind.
 // This value is NOT a cold-self-attested cap or a way to mutate the budget.
-#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_observed_tx_ipv4_mtu(
     h:u64,ifindex:u32,out:*mut u32)->i32{
@@ -10557,7 +10557,7 @@ mod tests{
         // subordinate to the same verified 32-lane registry.
         assert_eq!(MAX_SESSIONS/2,16);
     }
-    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_original_wbc4_authenticated_kind1_m2_covered_vs_uncovered_and_replay_boundary(){
         use wbd_types::{LaneKey,TunnelKey,RecordPn};
@@ -10603,7 +10603,7 @@ mod tests{
         ));
     }
 
-    #[cfg(all(feature="fec2_product_record",target_os="linux",
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
         any(target_arch="x86_64",target_arch="aarch64")))]
     #[test]
     fn m0_original_fixed_m2_continuous_clean_cohort_unknown_resets_without_forgery(){
@@ -10648,7 +10648,7 @@ mod tests{
         first.capacity_last_total=u64::MAX;
         assert!(!first.has_verified_fixed_m2_witness(MonoNs(40_000_000_000)));
     }
-    #[cfg(all(feature="fec2_product_record",target_os="linux",
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
         any(target_arch="x86_64",target_arch="aarch64")))]
     #[test]
     fn m0_original_w71_native_capacity_recovers_after_real_positive_window(){
@@ -10692,7 +10692,7 @@ mod tests{
         m.capacity_last_total=u64::MAX;
         assert!(!m.has_verified_fixed_m2_witness(MonoNs(60_000_000_000)));
     }
-    #[cfg(all(feature="fec2_product_record",target_os="linux",
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
         any(target_arch="x86_64",target_arch="aarch64")))]
     #[test]
     fn m0_original_repair_block_reason_classifier_is_stable(){
@@ -10749,7 +10749,7 @@ mod tests{
             ||panic!("unexpected packet"),||true);
         assert_eq!(n,0);
     }
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn r1_m0_live_authenticated_seq32_anchor_wrap_and_untrusted_no_advance(){
         // Same helper and wbd-platform::extend_seq32 used by background_raw_once:
@@ -10777,7 +10777,7 @@ mod tests{
         assert_eq!(extend_seq32(0,0x8000_0000),
             Err(wbd_platform::rx_ipv4_tcp::SeqExtendError::HalfSpaceAmbiguous));
     }
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_link_65k_original_owner_cross_turn_48_fragment_gate_and_no_hol(){
         use wbd_codec::link_reassembly::{
@@ -10877,7 +10877,7 @@ mod tests{
         );
     }
 
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_link_original_m1_arena_two_turn_65k_32_plus_16_stop_mtu_nohol(){
         use wbd_codec::link_reassembly::{
@@ -10965,7 +10965,7 @@ mod tests{
     }
 
 
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_background_owned_jumbo_persists_65k_generation_32_16_nohol_mtu_stop(){
         use wbd_codec::link_reassembly::{
@@ -11028,7 +11028,7 @@ mod tests{
         println!("M0_BACKGROUND_OWNED_JUMBO_65K_32_PLUS_16_MTU_STOP_NOHOL_NATIVE_PASS real_tun_tls_m4_kernel=NOT_RUN");
     }
 
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_pending_jumbo_midflight_scope_stop_prefix_matrix(){
         use wbd_platform::linux_batch::{KernelSendReport,KernelSendSignal as S};
@@ -11108,7 +11108,7 @@ mod tests{
         assert_eq!(tested,65);
         println!("M0_ORIGINAL_JUMBO_MIDFLIGHT_PREFIX_SCOPE_STOP_MATRIX_PASS tested=65 generation=1 mtu_plus_minus=1 route_revision=1 loans=0 real_kernel=NOT_RUN");
     }
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_link_materialization_never_admits_half_packet_on_arena_failure(){
         // Actual M1 unique loans + original M3 LINK20 planner. A synthetic
@@ -11162,7 +11162,7 @@ mod tests{
             &mut full,&original,20,41,3).err(),Some(INVALID));
         assert_eq!(full.report().loaned,0);
     }
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn r1_m0_original_data_return_budget_yields_at_64_128_33(){
         // Exactly the M1 owner slab and ReturnPath used in authenticated
@@ -11183,7 +11183,7 @@ mod tests{
         let stopped=arena.stop();
         assert_eq!(stopped.loaned,0);
     }
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_route_refresh_rearms_real_m4_only_after_change_or_invalidation(){
         assert!(!raw_driver_reopen_on_route_change(false,0,65536,65536));
@@ -11193,7 +11193,7 @@ mod tests{
         assert!(raw_driver_reopen_on_route_change(false,3,65536,1500));
         assert!(!raw_driver_reopen_on_route_change(false,3,65536,0));
     }
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_tx_turn_completion_preserves_prefix_tail_and_typed_path(){
         use wbd_platform::linux_batch::{KernelSendSignal as S,KernelSendReport};
@@ -11231,7 +11231,7 @@ mod tests{
         }
         assert!(classify_tx_turn(Some(&full),32,true).failed);
     }
-    #[cfg(all(feature="m0_fec2_owner_probe",target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="m0_fec2_owner_probe",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_fec2_original_m4_m2_batch_0_32_unknown_prefix_never_refunds(){
         use wbd_platform::linux_batch::{KernelSendReport,KernelSendSignal as S};
@@ -11316,7 +11316,7 @@ mod tests{
         println!("M0_FEC2_NATIVE_M4_M2_PREFIX_0_32_UNPROVEN_FAIL_CLOSED_PASS shapes={checked}");
     }
 
-    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_raw_original_owner_kernel_prefix_and_uncertain_never_conflate(){
         use wbd_platform::linux_batch::{KernelSendSignal,KernelSendReport};
@@ -11341,8 +11341,8 @@ mod tests{
             assert!(!raw_one_packet_copied(&KernelSendReport{outcome,signal}));
         }
     }
-    #[cfg(all(feature="fec2_product_record",target_os="linux",
-        any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+        any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     #[test]
     fn m0_public_fixed_maximum_all_20_rows_supported(){
         assert_eq!(wbd_codec::fec_v2::MAX_R,20);

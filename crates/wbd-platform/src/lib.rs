@@ -41,15 +41,15 @@ pub mod windows_direct_udp;
 pub mod windows_direct_tcp;
 
 // ABI island: the other platform modules still deny unsafe Rust code.
-#[cfg(all(target_os = "linux", any(target_arch="x86_64",target_arch="aarch64"), any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"), any(target_arch="x86_64",target_arch="aarch64"), any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]
 pub mod linux_batch;
 /// Audited unprivileged Linux x86_64 GNU nonblocking recvmmsg UDP fixture.
-#[cfg(all(target_os = "linux", any(target_arch="x86_64",target_arch="aarch64"), any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"), any(target_arch="x86_64",target_arch="aarch64"), any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]
 pub mod linux_rx_batch;
 /// Inactive AF_PACKET capability/FD preflight, no raw packet activation.
-#[cfg(all(target_os = "linux", any(target_arch="x86_64",target_arch="aarch64"), any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"), any(target_arch="x86_64",target_arch="aarch64"), any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]
 pub mod linux_packet_preflight;
 /// Strict pure AF_PACKET sockaddr_ll RX metadata gate and inert test-only RX.
@@ -61,27 +61,27 @@ pub mod linux_raw_rx_contract;
 #[allow(unsafe_code)]
 mod linux_loopback_raw;
 /// Real unprivileged UDP fixture outcome + generation-tagged explicit driver lease.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub mod linux_driver_outcome_lease;
 
 /// Integration-compatible pinned M0 Linux scoped raw IPv4 carrier.
 /// Privileged real raw positives remain unsupported on normal CI.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]
 pub mod linux_raw_carrier;
 /// Preconfigured TUN L3 sink with owned FD; no implicit privileged setup.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]
 pub mod linux_tun_sink;
 /// Original single Linux route/link revision watcher; not a second listener.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]
 pub mod linux_route_events;
 /// Owner-local bounded MTU/PMTU revision cache using the same route watcher.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub mod linux_mtu_scope;
 /// Current-thread Linux CPU allowance, placement and kernel readback.
-#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[allow(unsafe_code)]
 pub mod linux_cpu_affinity;
 
