@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3018,
-  "checkpoint_sha": "0221449dadbb41528c6f72702428f8deb94f9104",
-  "progress": "partial",
+  "sequence": 3019,
+  "checkpoint_sha": "899403fe4262585da3b198b91616277faa780410",
+  "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Accept Linux default dual-family original server, address lifecycle, and verified per-lease CPU",
-  "why_now": "H3017 f401867d9 run 49969054300: 11/11 functional cases, two native ISA builds and fifteen digest/CRC-checked artifacts. Verified real managed/default dual listeners, continued IPv4 during IPv6 retirement, NAT66/denials, exact workload/Stop, native split and single-CPU control; GE20/400ms highest Fixed6 IPv6 down 79.054Mbps and 0.766s max receive gap. Metadata-only H3018 records closure of this scope.",
+  "current_task": "Qualify protected QoS on current original native owners",
+  "why_now": "H3019 exact source 899403fe4 run 49977428545 dispatched on PR #80; Admission V3 frozen through original authentication, native Linux RAW/L4 and Windows ready scheduling, compatible existing dual-stack behaviour and WinForms selectors integrated. Actual tests pending.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "IPv6 dual-family request is qualified on this exact experimental source. No further fixture expansion; Windows-on-current-source, ISP physical access, NPTv6, physical NIC capacity and broader M0 promotion are separate evidence, not implied.",
-  "unverified": false,
+  "next_action": "Review native v3 negotiation, paired Linux QoS real contender receipts and Windows real GUI session; expand to all requested modes only after smoke is proven.",
+  "unverified": true,
   "last_tested_source": "f401867d9b9d4049716e239f0afd6c264b4bc181",
   "evidence_refs": [
     "docs/evidence/M0/20261217-H3017-IPV6-DUAL-FINAL.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3019-QOS-NATIVE-ADMISSION-OWNERS.md",
     "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3017-IPV6-OWNED-STOP-CPU-RECEIPTS.md",
     "docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md",
     "docs/devlog/M0/20261217-M0-H3015-IPV6-DUAL-SMOKE-REBUILD.md",
-    "docs/devlog/M0/20261217-M0-H3014-IPV6-DEFAULT-DUAL-OUTER.md",
-    "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3014-IPV6-DEFAULT-DUAL-OUTER.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3017 f401867d9 run 49969054300: 11/11 functional cases, two native ISA builds and fifteen digest/CRC-checked artifacts. Verified real managed/default dual listeners, continued IPv4 during IPv6 retirement, NAT66/denials, exact workload/Stop, native split and single-CPU control; GE20/400ms highest Fixed6 IPv6 down 79.054Mbps and 0.766s max receive gap. Metadata-only H3018 records closure of this scope."
+  "partial_summary": "H3019 exact source 899403fe4 run 49977428545 dispatched on PR #80; Admission V3 frozen through original authentication, native Linux RAW/L4 and Windows ready scheduling, compatible existing dual-stack behaviour and WinForms selectors integrated. Actual tests pending."
 }
