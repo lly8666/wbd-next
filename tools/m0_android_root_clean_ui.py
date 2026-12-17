@@ -1,5 +1,5 @@
 """Strict original launcher UI visibility. No Connect/root consent is invoked."""
-from m0_android_root_fixture import app_nodes, bounds, click, click_tab, find_view, guest, spinner_value, window
+from m0_android_root_fixture import app_nodes, bounds, click, click_tab, find_view, guest, window
 
 LEGACY_WORDS=("全部隧道 DNS","全部直连 DNS","CN 分流 DNS","直连 DNS IPv4","隧道 DNS IPv4",
               "直连 DNS 跟随","应用 TCP DNS","系统 DNS 接管","IPv6 DNS 接管")
@@ -40,38 +40,112 @@ def edit(name,value):
     assert find_view(name,scroll=True).get("text")==value,("editor did not update",name)
 
 
-def visible_controls(mode,fec,copy):
-    click_tab("连接")
-    node=find_view("M0_TRANSPORT_MODE",scroll=True)
-    if not any(n.get("text")==mode for n in node.iter("node")):
-        click(node)
-        click(find_view(mode))
-    spinner_value("M0_TRANSPORT_MODE",mode)
-    connect=page_nodes("连接")
-    settings=page_nodes("设置")
-    visible_fec=control(connect+settings,"M0_FEC_PROFILE")
-    visible_copy=control(connect+settings,"M0_GAME4_COPY_SCHEDULE")
-    assert bool(visible_fec)==fec and bool(visible_copy)==copy,("wrong visible transport options",mode)
-    if fec:
-        assert all(n.get("enabled")=="true" for n in visible_fec)
-    if copy:
-        assert all(n.get("enabled")=="true" for n in visible_copy)
-    return {"fixed_profile":fec,"game4_copy_schedule":copy}
+MODE_LABELS={
+    "normal":("normal","Normal"),
+    "fec-fixed":("fec-fixed","Normal · 固定 FEC"),
+    "fec-auto":("fec-auto","Normal · 自动 FEC"),
+    "game2":("game2","Game 2"),
+    "game4":("game4","Game 4"),
+    "game2-fixed":("game2-fixed","Game 2 · 固定 FEC"),
+    "game4-fixed":("game4-fixed","Game 4 · 固定 FEC"),
+}
+TRANSPORT_CONTRACT=(("normal",False,False),("fec-fixed",True,False),
+                    ("game4",False,True),("game4-fixed",True,True))
+TRANSPORT_STAGES=("ADVANCED_DISCOVERY","ADVANCED_BUTTON","ADVANCED_OPEN_READBACK",
+                  "MODE_SPINNER","MODE_MENU_ITEM","MODE_SELECTED_READBACK",
+                  "CONNECTION_PAGE_READBACK","SETTINGS_PAGE_READBACK",
+                  "FEC_VISIBILITY","GAME4_COPY_VISIBILITY","COMPLETE")
+
+
+def role_view(predicate,scroll=False):
+    for direction in (0,1,-1) if scroll else (0,):
+        previous=None
+        for _ in range(12 if direction else 1):
+            nodes=app_nodes(window())
+            matches=[n for n in nodes if predicate(n)]
+            if len(matches)==1:
+                return matches[0]
+            if matches:
+                raise AssertionError("UI role is ambiguous")
+            panes=[n for n in nodes if n.get("scrollable")=="true"]
+            signature=tuple((n.get("class"),n.get("bounds"),n.get("content-desc"),n.get("text")) for n in nodes)
+            if not panes or not direction or signature==previous:
+                break
+            previous=signature
+            x0,y0,x1,y1=max(map(bounds,panes),key=lambda v:(v[2]-v[0])*(v[3]-v[1]))
+            x=x0+(x1-x0)*9//10
+            lo,hi=y0+(y1-y0)//5,y0+(y1-y0)*4//5
+            guest("input","swipe",x,hi if direction==1 else lo,x,lo if direction==1 else hi,280)
+    raise AssertionError("expected UI role not found")
+
+
+def control_role(name,klass):
+    return lambda n:n.get("content-desc")==name and n.get("class")==klass and n.get("enabled")=="true"
+
+
+def advanced_anchor(nodes):
+    return any(control_role("M0_RECORD_CIPHER","android.widget.Spinner")(n) or
+               (n.get("class")=="android.widget.TextView" and n.get("text")=="加密算法") for n in nodes)
+
+
+def qualify_transport_ui():
+    # No Connect, no authentication, no credential I/O. Publish the exact
+    # smallest named stage along with already completed mode observations.
+    result={"status":"FAIL","stage":"ADVANCED_DISCOVERY","mode":"NONE","transport":{}}
+    try:
+        settings=page_nodes("设置")
+        if not advanced_anchor(settings):
+            result["stage"]="ADVANCED_BUTTON"
+            click_tab("设置")
+            button=role_view(lambda n:n.get("class")=="android.widget.Button" and n.get("enabled")=="true" and
+                            (n.get("content-desc")=="M0_ADVANCED_TRANSPORT_TOGGLE" or
+                             n.get("text")=="高级传输"),scroll=True)
+            click(button)
+            result["stage"]="ADVANCED_OPEN_READBACK"
+            assert advanced_anchor(page_nodes("设置"))
+        for mode,fec,copy in TRANSPORT_CONTRACT:
+            result.update(mode=mode,stage="MODE_SPINNER")
+            click_tab("连接")
+            spinner=control_role("M0_TRANSPORT_MODE","android.widget.Spinner")
+            node=role_view(spinner,scroll=True)
+            labels=MODE_LABELS[mode]
+            if not any(n.get("text") in labels for n in node.iter("node")):
+                click(node)
+                result["stage"]="MODE_MENU_ITEM"
+                click(role_view(lambda n:n.get("text") in labels and n.get("enabled")=="true" and
+                                n.get("class") in ("android.widget.CheckedTextView","android.widget.TextView")))
+            result["stage"]="MODE_SELECTED_READBACK"
+            node=role_view(spinner,scroll=True)
+            assert any(n.get("text") in labels for n in node.iter("node"))
+            result["stage"]="CONNECTION_PAGE_READBACK"
+            connect=page_nodes("连接")
+            assert control(connect,"M0_TRANSPORT_MODE")
+            result["stage"]="SETTINGS_PAGE_READBACK"
+            settings=page_nodes("设置")
+            assert advanced_anchor(settings)
+            result["stage"]="FEC_VISIBILITY"
+            visible_fec=control(connect+settings,"M0_FEC_PROFILE")
+            assert bool(visible_fec)==fec and all(control_role("M0_FEC_PROFILE","android.widget.Spinner")(n)
+                                                 for n in visible_fec)
+            result["stage"]="GAME4_COPY_VISIBILITY"
+            visible_copy=control(connect+settings,"M0_GAME4_COPY_SCHEDULE")
+            assert bool(visible_copy)==copy and all(control_role("M0_GAME4_COPY_SCHEDULE","android.widget.Spinner")(n)
+                                                   for n in visible_copy)
+            result["transport"][mode]={"fixed_profile":fec,"game4_copy_schedule":copy}
+        result.update(status="PASS",stage="COMPLETE")
+    except (AssertionError,RuntimeError,TimeoutError,ValueError):
+        pass
+    return result
 
 
 def qualify_clean_ui():
     stages={"status":"FAIL"}
     try:
         stages["phase"]="TRANSPORT_VISIBILITY"
-        # Game4 copy policy belongs to the Settings advanced card. Open
-        # it via the normal control before asserting mode-dependent visibility.
-        click_tab("设置")
-        toggle=find_view("高级传输",scroll=True)
-        assert toggle.get("class")=="android.widget.Button"
-        click(toggle)
-        stages["transport"]={mode:visible_controls(mode,fec,copy)
-            for mode,fec,copy in (("normal",False,False),("fec-fixed",True,False),
-                                  ("game4",False,True),("game4-fixed",True,True))}
+        transport=qualify_transport_ui()
+        stages["transport_steps"]=transport
+        stages["transport"]=transport["transport"]
+        assert transport["status"]=="PASS"
         stages["phase"]="ROUTING_VISIBILITY"
         click_tab("应用")
         assert find_view("M0_ALL_APPS",scroll=True).get("checked")=="true"

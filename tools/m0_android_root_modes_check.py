@@ -148,6 +148,19 @@ def capture_clean_mode_ui(menu,gui):
                 and clean.get("bootstrap")==boot)
     gui["mode_controls"]={"status":"PASS" if clean_pass else "FAIL",
                           "phase":phase if phase in phases else "UNVERIFIED"}
+    observed=clean.get("transport_steps") or {}
+    stage=observed.get("stage")
+    mode=observed.get("mode")
+    typed_stages=("ADVANCED_DISCOVERY","ADVANCED_BUTTON","ADVANCED_OPEN_READBACK","MODE_SPINNER",
+        "MODE_MENU_ITEM","MODE_SELECTED_READBACK","CONNECTION_PAGE_READBACK","SETTINGS_PAGE_READBACK",
+        "FEC_VISIBILITY","GAME4_COPY_VISIBILITY","COMPLETE")
+    if isinstance(observed,dict) and observed:
+        reported=observed.get("transport") or {}
+        gui["mode_controls"]["transport_steps"]={
+            "stage":stage if stage in typed_stages else "UNVERIFIED",
+            "mode":mode if mode in transport or mode=="NONE" else "UNVERIFIED",
+            "completed":{k:v for k,v in transport.items() if reported.get(k)==v},
+        }
     if clean_pass:
         gui["mode_controls"].update(transport=transport,routing=routing,system_dns=system_dns,bootstrap=boot)
 
