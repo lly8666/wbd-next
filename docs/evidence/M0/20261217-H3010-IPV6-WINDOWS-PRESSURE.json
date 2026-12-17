@@ -1,0 +1,274 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-win-pressure-base-978d242180f4561d9e818138f83b3e7913c47f94",
+  "kind": "functional",
+  "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+  "harness_sha": "978d242180f4561d9e818138f83b3e7913c47f94",
+  "config": {
+    "binary_run": "49960422316",
+    "linux_cases": [],
+    "seed": 0,
+    "stage": "win-pressure",
+    "win_cases": [
+      {
+        "direction": "up",
+        "family": 6,
+        "mode": "normal",
+        "stress": "clean"
+      },
+      {
+        "direction": "up",
+        "family": 6,
+        "mode": "fixed",
+        "stress": "ge20"
+      },
+      {
+        "direction": "down",
+        "family": 6,
+        "mode": "fixed",
+        "stress": "ge20"
+      },
+      {
+        "direction": "down",
+        "family": 6,
+        "mode": "game2-fec",
+        "stress": "ge20"
+      }
+    ]
+  },
+  "config_sha256": "f5c022753be3e9c2306fc7a00be374bf893bb2e71b9660df542050af6b0e4634",
+  "seed": 0,
+  "scenario": "native-outer-win-pressure-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49961350676,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T02:41:12Z",
+  "conclusion": "success",
+  "result": "PASS",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 153997146936,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153997188088,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal / clean / up",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153997188124,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2-fec / ge20 / down",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153997188168,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / ge20 / up",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153997188207,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / ge20 / down",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17073503750,
+      "name": "outer-windows-v6-fixed-ge20-down",
+      "size_in_bytes": 152343,
+      "digest": "sha256:8993c9c6537f1e78c3e55bef2905d3b8f7dbac073516d4f3aa594a8a322c8e72",
+      "expires_at": "2026-12-31T02:44:54Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073478609,
+      "name": "outer-windows-v6-fixed-ge20-up",
+      "size_in_bytes": 139537,
+      "digest": "sha256:899e3d7e5d7db2c78a5cc556aab64632af08b35199407f04334bf6b0f1a1f4e4",
+      "expires_at": "2026-12-31T02:44:18Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17075040698,
+      "name": "outer-windows-v6-game2-fec-ge20-down",
+      "size_in_bytes": 158525,
+      "digest": "sha256:4b5351cb5ed5b92294f2ab537943f37b8954a8ce37f2f8b2828dbef0eaba3396",
+      "expires_at": "2026-12-31T02:44:21Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074128918,
+      "name": "outer-windows-v6-normal-clean-up",
+      "size_in_bytes": 122228,
+      "digest": "sha256:a99dc57cdf9e8af147d2184886c1746f4e079b2ac19fe58bff801e5515a39d83",
+      "expires_at": "2026-12-31T02:43:45Z",
+      "digest_verified": true
+    }
+  ],
+  "reviewed": {
+    "outer-windows-v6-fixed-ge20-down": {
+      "product": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "artifact": 17073503750,
+      "profile": "ge20",
+      "mode": "fixed",
+      "arch": "windows",
+      "family": 6,
+      "direction": "down",
+      "seconds": 60,
+      "tcp_mbps": 79.05701946666667,
+      "tcp_accept_mbps": 80.0063488,
+      "tcp_delivered_bytes": 600047616,
+      "tcp_sha256": "f56addce04fa1945f42dc4f72ee87ff8a62f2fa37d5a04421c6ae223002748fa",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.8439999999999941,
+      "udp_target": 6000,
+      "udp_sent": 6000,
+      "udp_replies": 5819,
+      "udp_p99_ms": 481.17,
+      "udp_offer_qualified": true,
+      "udp_clock": {
+        "implementation": "QueryPerformanceCounter()",
+        "resolution_s": 1e-07
+      },
+      "drops": {
+        "up": 20.04230468328122,
+        "down": 19.841523960609308
+      },
+      "stop": "PASS"
+    },
+    "outer-windows-v6-fixed-ge20-up": {
+      "product": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "artifact": 17073478609,
+      "profile": "ge20",
+      "mode": "fixed",
+      "arch": "windows",
+      "family": 6,
+      "direction": "up",
+      "seconds": 60,
+      "tcp_mbps": 78.89645746666667,
+      "tcp_accept_mbps": 79.98013440000001,
+      "tcp_delivered_bytes": 599851008,
+      "tcp_sha256": "ec25b12e2ea261c958f8969ad819242eeba26cacb6a9635281a072a865e74f32",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.786088823,
+      "udp_target": 6000,
+      "udp_sent": 6000,
+      "udp_replies": 5816,
+      "udp_p99_ms": 473.963,
+      "udp_offer_qualified": true,
+      "udp_clock": {
+        "implementation": "QueryPerformanceCounter()",
+        "resolution_s": 1e-07
+      },
+      "drops": {
+        "up": 20.144277721710523,
+        "down": 20.064819619418664
+      },
+      "stop": "PASS"
+    },
+    "outer-windows-v6-game2-fec-ge20-down": {
+      "product": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "artifact": 17075040698,
+      "profile": "ge20",
+      "mode": "game2-fec",
+      "arch": "windows",
+      "family": 6,
+      "direction": "down",
+      "seconds": 60,
+      "tcp_mbps": 46.65726333333333,
+      "tcp_accept_mbps": 47.61408853333333,
+      "tcp_delivered_bytes": 357105664,
+      "tcp_sha256": "4c1c547a2ab954fb8fe9c54d0a786b8f75faf49c596a4514ee28bd1a7d1ee428",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.75,
+      "udp_target": 6000,
+      "udp_sent": 5998,
+      "udp_replies": 5939,
+      "udp_p99_ms": 433.47,
+      "udp_offer_qualified": true,
+      "udp_clock": {
+        "implementation": "QueryPerformanceCounter()",
+        "resolution_s": 1e-07
+      },
+      "drops": {
+        "up": 19.951966822761676,
+        "down": 19.902671496929425
+      },
+      "stop": "PASS"
+    },
+    "outer-windows-v6-normal-clean-up": {
+      "product": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "artifact": 17074128918,
+      "profile": "clean",
+      "mode": "normal",
+      "arch": "windows",
+      "family": 6,
+      "direction": "up",
+      "seconds": 60,
+      "tcp_mbps": 79.98013440000001,
+      "tcp_accept_mbps": 79.98013440000001,
+      "tcp_delivered_bytes": 599851008,
+      "tcp_sha256": "ec25b12e2ea261c958f8969ad819242eeba26cacb6a9635281a072a865e74f32",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.0216842699999944,
+      "udp_target": 6000,
+      "udp_sent": 6000,
+      "udp_replies": 6000,
+      "udp_p99_ms": 2.511,
+      "udp_offer_qualified": true,
+      "udp_clock": {
+        "implementation": "QueryPerformanceCounter()",
+        "resolution_s": 1e-07
+      },
+      "drops": {},
+      "stop": "PASS"
+    }
+  },
+  "binary_sha256": {
+    "aarch64": {
+      "wbd-v4-client": "999704615e73ea6664aee608a4da8c5fa8dd8b64cd879952009477a4cace128f",
+      "wbd-v4-server": "46e0b50aff493bcdf3d9ede07df218f3fad07dcb262cab9ce4a2fa88d27b26da",
+      "libwbd_engine.so": "ca3b51c57601383e5fd69f9317cb2d2e1beab17c79055033f494b159739164cd"
+    },
+    "x86_64": {
+      "wbd-v4-client": "da31971622cad4195272ff645d4b7f0198ca2ee58b0e17aca463826f33d9f1c9",
+      "wbd-v4-server": "a5e4f1bbcd077a1311f52d14f6922f23906fa929cc6574b23499b52fed39c179",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "windows": {
+      "wbd_engine.dll": "36d490083d8267c8d35bbaeca19f2fbc30e2384b5ad635ba5e1b3d87ba17c176",
+      "wbd-client-embedded.exe": "d1949765b1509818bd4ee5d53f1b1524fd91c130a416051572c6bb4a46600f81"
+    }
+  },
+  "performance": "CHARACTERIZATION_ONLY_NO_CAUSAL_A_B",
+  "application_offer": "80 Mbit/s nominal TCP and 100 UDP/s for 60 seconds; not max-capacity testing.",
+  "scope": "Latest native product 4/4 same-runner Windows/WSL 60s TCP + qualified UDP. Echo RTT measured with QueryPerformanceCounter, not one-way delay. Separate from Linux H3007 product.",
+  "physical": "NOT_RUN"
+}

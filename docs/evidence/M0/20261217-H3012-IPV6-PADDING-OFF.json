@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-padding-control-base-dff4bbad319d2e106206a00c797e6d245f37f883",
+  "kind": "functional",
+  "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+  "harness_sha": "dff4bbad319d2e106206a00c797e6d245f37f883",
+  "config": {
+    "binary_run": "49960422316",
+    "linux_cases": [
+      {
+        "amd_only": true,
+        "family": 6,
+        "mode": "fixed",
+        "pad": "off"
+      }
+    ],
+    "seed": 0,
+    "stage": "padding-control",
+    "win_cases": [
+      {
+        "family": 6,
+        "mode": "fixed",
+        "pad": "off"
+      }
+    ]
+  },
+  "config_sha256": "8f05f0b4978f6a15b4f2d0cd51bd407153c364451b8d4e958bc8c08ed9b8f56e",
+  "seed": 0,
+  "scenario": "native-outer-padding-control-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49961757125,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T02:44:10Z",
+  "conclusion": "success",
+  "result": "PASS",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 153998488854,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153998552134,
+      "name": "native-outer / Linux x86_64 / IPv6 / fixed / off",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153998552337,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / off",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17073557939,
+      "name": "outer-linux-x86_64-v6-fixed-pad-off",
+      "size_in_bytes": 11811,
+      "digest": "sha256:236b92a6236124e6ee20f96ca9c3351dfa557232b7a066ffec2fc3025ef0ba93",
+      "expires_at": "2026-12-31T02:44:54Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073404064,
+      "name": "outer-windows-v6-fixed-pad-off",
+      "size_in_bytes": 31424,
+      "digest": "sha256:5be24248fda05b1e5e1f0adf8a5e3ffc207c784c508d7e5246572d63a41247ec",
+      "expires_at": "2026-12-31T02:46:05Z",
+      "digest_verified": true
+    }
+  ],
+  "reviewed": {
+    "outer-linux-x86_64-v6-fixed-pad-off": {
+      "artifact_id": 17073557939,
+      "platform": "x86_64",
+      "mode": "fixed",
+      "padding": "off",
+      "family": 6,
+      "outer": 1280,
+      "mss": 1220,
+      "windows_gui": null,
+      "accepted_padding": {
+        "client": {
+          "effective": "off",
+          "accepted_records": 0,
+          "accepted_padding_bytes": 0
+        },
+        "server": {
+          "effective": "off",
+          "accepted_records": 0,
+          "accepted_padding_bytes": 0
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "5dcd237e03e8d4c741eddd545c11f5b8c2fbb01c9734856dccb85f9d29b28d9f",
+        "26e9708ad1f74016c2b06f1e8e4be008959fffebc9c147420bd10c2266e369e0"
+      ],
+      "wire": {
+        "client": {
+          "captured": 354,
+          "max_ip_bytes": 1280,
+          "complete_records": 338,
+          "record_bytes": 190690,
+          "smallest_record": 65,
+          "largest_record": 1220
+        },
+        "server": {
+          "captured": 388,
+          "max_ip_bytes": 1280,
+          "complete_records": 376,
+          "record_bytes": 349241,
+          "smallest_record": 92,
+          "largest_record": 1220
+        }
+      }
+    },
+    "outer-windows-v6-fixed-pad-off": {
+      "artifact_id": 17073404064,
+      "platform": "windows+WSL2",
+      "mode": "fixed",
+      "padding": "off",
+      "family": 6,
+      "outer": 1460,
+      "mss": 1400,
+      "windows_gui": null,
+      "accepted_padding": {
+        "client": {
+          "effective": "off",
+          "accepted_records": 0,
+          "accepted_padding_bytes": 0
+        },
+        "server": {
+          "effective": "off",
+          "accepted_records": 0,
+          "accepted_padding_bytes": 0
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "17860b129da40c3c0358826c46170895f7df10320eaad404e84b0feb7b5e7515",
+        "be351da1d73cd176b22f72fc7d0656cd8ba871aab0575b6709006cc36e7a8ea1"
+      ],
+      "wire": {
+        "client": {
+          "captured": 358,
+          "max_ip_bytes": 1460,
+          "complete_records": 277,
+          "record_bytes": 183170,
+          "smallest_record": 59,
+          "largest_record": 1400
+        },
+        "server": {
+          "captured": 593,
+          "max_ip_bytes": 1460,
+          "complete_records": 541,
+          "record_bytes": 361995,
+          "smallest_record": 75,
+          "largest_record": 1400
+        }
+      }
+    }
+  },
+  "incomplete": {},
+  "binary_sha256": {
+    "aarch64": {
+      "wbd-v4-client": "999704615e73ea6664aee608a4da8c5fa8dd8b64cd879952009477a4cace128f",
+      "wbd-v4-server": "46e0b50aff493bcdf3d9ede07df218f3fad07dcb262cab9ce4a2fa88d27b26da",
+      "libwbd_engine.so": "ca3b51c57601383e5fd69f9317cb2d2e1beab17c79055033f494b159739164cd"
+    },
+    "x86_64": {
+      "wbd-v4-client": "da31971622cad4195272ff645d4b7f0198ca2ee58b0e17aca463826f33d9f1c9",
+      "wbd-v4-server": "a5e4f1bbcd077a1311f52d14f6922f23906fa929cc6574b23499b52fed39c179",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "windows": {
+      "wbd_engine.dll": "36d490083d8267c8d35bbaeca19f2fbc30e2384b5ad635ba5e1b3d87ba17c176",
+      "wbd-client-embedded.exe": "d1949765b1509818bd4ee5d53f1b1524fd91c130a416051572c6bb4a46600f81"
+    }
+  },
+  "scope": "H3012 exact H3008 product Fixed6 IPv6 Off paired qualitative controls on Windows/WSL2 and native Linux x64: all real app, owned Stop and bounded wire; both owner counters zero.",
+  "physical": "NOT_RUN",
+  "performance": "NOT_RUN"
+}

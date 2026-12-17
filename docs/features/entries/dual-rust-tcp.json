@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2953 selected unified aggressive Middle TCP recovery, H2949 common fairness, Windows sustained-pressure gate. H2958 scoped clean pairs passed, Linux and Windows native qualification as recorded; no main/physical promotion. H3005 native IPv6 outer accepted in scoped functional CI, 23+1.",
+  "summary": "H3013：原生 IPv6、IPv4 回归、启动填充修复及多端受控压力。原 H2958/H3005 证据独立；不合 main、不宣称实机或最大吞吐。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -76,7 +76,8 @@
     "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md",
     "docs/devlog/M0/20261217-M0-H3009-IPV6-WINDOWS-PRESSURE-CLOCK.md",
-    "docs/devlog/M0/20261217-M0-H3010-IPV6-CURRENT-WINDOWS-LOAD.md"
+    "docs/devlog/M0/20261217-M0-H3010-IPV6-CURRENT-WINDOWS-LOAD.md",
+    "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -155,6 +156,13 @@
       "status": "CAPACITY_LIMITED",
       "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
       "evidence": "docs/evidence/M0/20261217-H3007-IPV6-TYPICAL-LOAD.json"
+    },
+    {
+      "platform": "Linux x64/ARM64 and Windows x64 WSL2",
+      "scope": "H3013 13 exact scoped functional application/padding cases. Windows H3010 4 x 60s and Linux H3007 5 x 60s characterization at distinct source revisions.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "evidence": "docs/evidence/M0/20261217-H3013-IPV6-VERIFY-SUMMARY.json"
     }
   ],
   "limitations": [

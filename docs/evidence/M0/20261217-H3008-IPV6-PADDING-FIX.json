@@ -1,0 +1,974 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-padding-fix-base-91c030c45963edb0d75ff49143f81e8f51aad8cb",
+  "kind": "functional",
+  "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+  "harness_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+  "config": {
+    "binary_run": "",
+    "linux_cases": [
+      {
+        "family": 6,
+        "mode": "normal",
+        "pad": "flows"
+      },
+      {
+        "family": 6,
+        "mode": "fixed",
+        "pad": "flows"
+      },
+      {
+        "default_server": true,
+        "family": 6,
+        "mode": "normal",
+        "pad": "flows"
+      }
+    ],
+    "seed": 0,
+    "stage": "padding-fix",
+    "win_cases": [
+      {
+        "family": 6,
+        "gui": true,
+        "mode": "normal",
+        "pad": "off"
+      },
+      {
+        "family": 6,
+        "gui": true,
+        "mode": "fixed",
+        "pad": "flows"
+      },
+      {
+        "family": 6,
+        "gui": true,
+        "mode": "auto",
+        "pad": "flows"
+      },
+      {
+        "family": 6,
+        "gui": true,
+        "mode": "game2-fec",
+        "pad": "flows"
+      },
+      {
+        "family": 4,
+        "mode": "fixed",
+        "pad": "flows"
+      }
+    ]
+  },
+  "config_sha256": "05467898763204aa77c39d4c723c109a7fe5050f5113f210d42a3c1f771894d2",
+  "seed": 0,
+  "scenario": "native-outer-padding-fix-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49960422316,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T02:34:29Z",
+  "conclusion": "success",
+  "result": "PASS",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 153994050401,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153994111226,
+      "name": "native-outer / linux-build (aarch64)",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153994111304,
+      "name": "native-outer / windows-build",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153994111379,
+      "name": "native-outer / linux-build (x86_64)",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153996356319,
+      "name": "native-outer / Linux x86_64 / IPv6 / normal / flows / default server",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153996356321,
+      "name": "native-outer / Linux aarch64 / IPv6 / normal / flows",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153996356322,
+      "name": "native-outer / Linux aarch64 / IPv6 / normal / flows / default server",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153996356326,
+      "name": "native-outer / Linux x86_64 / IPv6 / normal / flows",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153996356384,
+      "name": "native-outer / Linux x86_64 / IPv6 / fixed / flows",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153996356406,
+      "name": "native-outer / Linux aarch64 / IPv6 / fixed / flows",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153997026454,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2-fec / flows",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153997026488,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / flows",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153997026533,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal / off",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153997026616,
+      "name": "native-outer / Windows WSL2 / IPv4 / fixed / flows",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153997026634,
+      "name": "native-outer / Windows WSL2 / IPv6 / auto / flows",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17074800662,
+      "name": "outer-buildlog-aarch64",
+      "size_in_bytes": 18400,
+      "digest": "sha256:cded52ebc9b2c09afad7a6a332e57726b7fb8d6b6ac01578ac3debe96db6da1e",
+      "expires_at": "2027-03-17T02:34:31Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074885398,
+      "name": "outer-buildlog-x86_64",
+      "size_in_bytes": 19730,
+      "digest": "sha256:87dcf47be508421dd9370f431b37e04533d275b3af011fc1d1c056eb8c2ce49a",
+      "expires_at": "2027-03-17T02:34:31Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17075025246,
+      "name": "outer-bundle-aarch64",
+      "size_in_bytes": 13563816,
+      "digest": "sha256:eda6cabbb78786ecc450c35ab141023db310f0966d7735af6a6a4b45fcd1e04c",
+      "expires_at": "2027-03-17T02:34:31Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073847239,
+      "name": "outer-bundle-x86_64",
+      "size_in_bytes": 14620803,
+      "digest": "sha256:309dc293e4dc03181f880249f01103cc64d6e52ab8598e1baaa7797d73f849f3",
+      "expires_at": "2027-03-17T02:34:31Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073787446,
+      "name": "outer-linux-aarch64-v6-fixed-pad-flows",
+      "size_in_bytes": 11815,
+      "digest": "sha256:82701085a199f40d97d64e112efe35dd02049d2f7210b39a30c69be6939810b6",
+      "expires_at": "2026-12-31T02:40:00Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073667102,
+      "name": "outer-linux-aarch64-v6-normal-pad-flows",
+      "size_in_bytes": 11060,
+      "digest": "sha256:94bed176548d6e7ec3bf0bd0c19a53dfb51b14cab535fa6f465628e7a0a2f9ad",
+      "expires_at": "2026-12-31T02:39:53Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074840680,
+      "name": "outer-linux-aarch64-v6-normal-pad-flows-default-server",
+      "size_in_bytes": 10289,
+      "digest": "sha256:6a80c688d5190dcc1092af667151991f601a84884a833ba48a2ca8a076ba84e3",
+      "expires_at": "2026-12-31T02:39:54Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073787433,
+      "name": "outer-linux-x86_64-v6-fixed-pad-flows",
+      "size_in_bytes": 11813,
+      "digest": "sha256:c7c5eef943d282f0282be05514a383b27c6219f9c731cbcb4419c7a07f98b8da",
+      "expires_at": "2026-12-31T02:39:57Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074970102,
+      "name": "outer-linux-x86_64-v6-normal-pad-flows",
+      "size_in_bytes": 11005,
+      "digest": "sha256:78dcadcb9efa4a0e640bfddfeface4c1de17962eac7cccf489dadecb8ca22a13",
+      "expires_at": "2026-12-31T02:40:11Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073163612,
+      "name": "outer-linux-x86_64-v6-normal-pad-flows-default-server",
+      "size_in_bytes": 10313,
+      "digest": "sha256:85e7a5cb50406596b7ce7caefea8bad8d42efa2176c68906728d2174e6560f54",
+      "expires_at": "2026-12-31T02:39:52Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074335783,
+      "name": "outer-windows-build",
+      "size_in_bytes": 12568221,
+      "digest": "sha256:3eecb4308e29fd71f61704c6b15d208116eef122131788e2fe4ffd24fd6ce2fe",
+      "expires_at": "2027-01-16T02:40:50Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074571814,
+      "name": "outer-windows-v4-fixed-pad-flows",
+      "size_in_bytes": 31226,
+      "digest": "sha256:93b3a38b23e01636efb71367370e579462d1bdacb5a0ea39d41c9579135a4796",
+      "expires_at": "2026-12-31T02:42:51Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074955606,
+      "name": "outer-windows-v6-auto-pad-flows",
+      "size_in_bytes": 31112,
+      "digest": "sha256:b087d43c768aeca4e4f25d623f6ef9e3b6a11cb96885a6f64340721ac633a9a1",
+      "expires_at": "2026-12-31T02:43:16Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17075105165,
+      "name": "outer-windows-v6-fixed-pad-flows",
+      "size_in_bytes": 30682,
+      "digest": "sha256:e12ecd2be83ba1b04b3b0ae72ee38fbca36b220aad972c80a19ea5b3946d04fb",
+      "expires_at": "2026-12-31T02:42:40Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074268245,
+      "name": "outer-windows-v6-game2-fec-pad-flows",
+      "size_in_bytes": 29026,
+      "digest": "sha256:5217f45cc2dd0d0cce984cb1ea4d77761d14e23774853fa198ade8baf66ab7cc",
+      "expires_at": "2026-12-31T02:43:20Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073129159,
+      "name": "outer-windows-v6-normal-pad-off",
+      "size_in_bytes": 30265,
+      "digest": "sha256:25606df0b848f0111a2ca1b2ea6d1e1f3db7a79b326f199b94a8d41c9c216e58",
+      "expires_at": "2026-12-31T02:43:38Z",
+      "digest_verified": true
+    }
+  ],
+  "reviewed": {
+    "outer-linux-aarch64-v6-fixed-pad-flows": {
+      "artifact_id": 17073787446,
+      "platform": "aarch64",
+      "mode": "fixed",
+      "padding": "flows",
+      "family": 6,
+      "outer": 1280,
+      "mss": 1220,
+      "windows_gui": null,
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 29,
+          "accepted_padding_bytes": 546
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 24,
+          "accepted_padding_bytes": 2458
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "9b415c70909efe93d7d711c4030e45b1ca403bde7436fd4b144ea322fad93e6f",
+        "9aaf45b77b91a22619715df985c68350cf444ee1e09bb6aa070aadeaf64e55e7"
+      ],
+      "wire": {
+        "client": {
+          "captured": 354,
+          "max_ip_bytes": 1280,
+          "complete_records": 338,
+          "record_bytes": 191404,
+          "smallest_record": 77,
+          "largest_record": 1220
+        },
+        "server": {
+          "captured": 372,
+          "max_ip_bytes": 1280,
+          "complete_records": 361,
+          "record_bytes": 356606,
+          "smallest_record": 93,
+          "largest_record": 1220
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-normal-pad-flows-default-server": {
+      "artifact_id": 17074840680,
+      "platform": "aarch64",
+      "mode": "normal",
+      "padding": "flows",
+      "family": 6,
+      "outer": 1460,
+      "mss": 1400,
+      "windows_gui": null,
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 4,
+          "accepted_padding_bytes": 969
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 6,
+          "accepted_padding_bytes": 1431
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "fbbe89d71d2867343d9ef93775b1da72960e54142b61a165042ab8bc4450460c",
+        "e1af89e023a762eb5239e92955e45e5d479d4c9c6fee3ad035cc6f015b0c04c9"
+      ],
+      "wire": {
+        "client": {
+          "captured": 148,
+          "max_ip_bytes": 1460,
+          "complete_records": 134,
+          "record_bytes": 80888,
+          "smallest_record": 74,
+          "largest_record": 1400
+        },
+        "server": {
+          "captured": 155,
+          "max_ip_bytes": 1460,
+          "complete_records": 145,
+          "record_bytes": 147720,
+          "smallest_record": 76,
+          "largest_record": 1400
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-normal-pad-flows": {
+      "artifact_id": 17073667102,
+      "platform": "aarch64",
+      "mode": "normal",
+      "padding": "flows",
+      "family": 6,
+      "outer": 1460,
+      "mss": 1400,
+      "windows_gui": null,
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 4,
+          "accepted_padding_bytes": 965
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 10,
+          "accepted_padding_bytes": 1452
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "12e8320786270e3e58c9f9c268989e997348a7765de4dd6bd37dc40024700a53",
+        "4405c3736ba530e956f9edc13c90da1b639920c82fa6e3200f524dcb8a652682"
+      ],
+      "wire": {
+        "client": {
+          "captured": 153,
+          "max_ip_bytes": 1460,
+          "complete_records": 138,
+          "record_bytes": 81347,
+          "smallest_record": 83,
+          "largest_record": 1400
+        },
+        "server": {
+          "captured": 162,
+          "max_ip_bytes": 1460,
+          "complete_records": 152,
+          "record_bytes": 148291,
+          "smallest_record": 75,
+          "largest_record": 1400
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-fixed-pad-flows": {
+      "artifact_id": 17073787433,
+      "platform": "x86_64",
+      "mode": "fixed",
+      "padding": "flows",
+      "family": 6,
+      "outer": 1280,
+      "mss": 1220,
+      "windows_gui": null,
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 27,
+          "accepted_padding_bytes": 1361
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 24,
+          "accepted_padding_bytes": 1451
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "883a337ace941b54b4025ca12c238ddbe56e0621866789dee8835c1c7022969e",
+        "5adcc6d84bab9a7448c9460b7e0a76f940a4e9c59b37e7c8bcae75f02b2010cc"
+      ],
+      "wire": {
+        "client": {
+          "captured": 353,
+          "max_ip_bytes": 1280,
+          "complete_records": 336,
+          "record_bytes": 192053,
+          "smallest_record": 56,
+          "largest_record": 1220
+        },
+        "server": {
+          "captured": 384,
+          "max_ip_bytes": 1280,
+          "complete_records": 373,
+          "record_bytes": 351818,
+          "smallest_record": 68,
+          "largest_record": 1220
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-normal-pad-flows-default-server": {
+      "artifact_id": 17073163612,
+      "platform": "x86_64",
+      "mode": "normal",
+      "padding": "flows",
+      "family": 6,
+      "outer": 1460,
+      "mss": 1400,
+      "windows_gui": null,
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 3,
+          "accepted_padding_bytes": 387
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 9,
+          "accepted_padding_bytes": 2482
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "e50a1bd016addf8c296a58d4a4cad4357022c1a2fd90698f198c083907ed473e",
+        "1d8884a5ddd0e9e9b4bfa2fc6488fd8043a2a0e86eb4319bba64d38727de7c4d"
+      ],
+      "wire": {
+        "client": {
+          "captured": 157,
+          "max_ip_bytes": 1460,
+          "complete_records": 142,
+          "record_bytes": 81044,
+          "smallest_record": 83,
+          "largest_record": 1400
+        },
+        "server": {
+          "captured": 171,
+          "max_ip_bytes": 1460,
+          "complete_records": 160,
+          "record_bytes": 149991,
+          "smallest_record": 70,
+          "largest_record": 1400
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-normal-pad-flows": {
+      "artifact_id": 17074970102,
+      "platform": "x86_64",
+      "mode": "normal",
+      "padding": "flows",
+      "family": 6,
+      "outer": 1460,
+      "mss": 1400,
+      "windows_gui": null,
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 4,
+          "accepted_padding_bytes": 1347
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 8,
+          "accepted_padding_bytes": 1171
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "bab1a79ace1430d5c322e435adf9dac1d5e54e37341f4409c4d37deff71529e0",
+        "3867318f62ba15ae3e82c1056484c19ff30e4559dcbfeb51209f38f1d46f5929"
+      ],
+      "wire": {
+        "client": {
+          "captured": 147,
+          "max_ip_bytes": 1460,
+          "complete_records": 132,
+          "record_bytes": 80912,
+          "smallest_record": 60,
+          "largest_record": 1400
+        },
+        "server": {
+          "captured": 148,
+          "max_ip_bytes": 1460,
+          "complete_records": 138,
+          "record_bytes": 146748,
+          "smallest_record": 83,
+          "largest_record": 1400
+        }
+      }
+    },
+    "outer-windows-v4-fixed-pad-flows": {
+      "artifact_id": 17074571814,
+      "platform": "windows+WSL2",
+      "mode": "fixed",
+      "padding": "flows",
+      "family": 4,
+      "outer": 1460,
+      "mss": 1420,
+      "windows_gui": null,
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 60,
+          "accepted_padding_bytes": 13601
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 47,
+          "accepted_padding_bytes": 6845
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "23b1a0790eced2bc374873a3d2c31793834619c4d4287232085c1e8c13667921",
+        "a33212deb81152e1cfc6575b1cb84ecbd54ef6643a3d4890fa3bed6eb67e8cac"
+      ],
+      "wire": {
+        "client": {
+          "captured": 361,
+          "max_ip_bytes": 1460,
+          "complete_records": 280,
+          "record_bytes": 171034,
+          "smallest_record": 64,
+          "largest_record": 1420
+        },
+        "server": {
+          "captured": 638,
+          "max_ip_bytes": 1460,
+          "complete_records": 585,
+          "record_bytes": 373900,
+          "smallest_record": 93,
+          "largest_record": 1420
+        }
+      }
+    },
+    "outer-windows-v6-auto-pad-flows": {
+      "artifact_id": 17074955606,
+      "platform": "windows+WSL2",
+      "mode": "auto",
+      "padding": "flows",
+      "family": 6,
+      "outer": 1460,
+      "mss": 1400,
+      "windows_gui": {
+        "result": "PASS",
+        "original_buttons": true,
+        "owned_stop": true,
+        "outer_mtu": 1460,
+        "inner_mtu": 1355,
+        "configured_address": "v6.outer.example.test",
+        "aaaa_displayed": true,
+        "startup_padding_saved": "flows",
+        "startup_padding_check_config": "flows",
+        "startup_padding_active": "flows",
+        "lanes": "1",
+        "mode": "auto",
+        "native_owner_mode": "flows",
+        "product_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+        "harness_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+        "gui_sha256": "31cb2a23cf88c621fa096af2df39a154f31ca396370bcf936d1544b915c525bb"
+      },
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 59,
+          "accepted_padding_bytes": 13515
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 56,
+          "accepted_padding_bytes": 8757
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "fc5514d0c190a6cbdea6aef26642100054dc919998e6c873b65fdd64d653f96f",
+        "90e130c724a01a7dfa45d1ac3eaeeac3ea2fc78f783a9cd4f2983afddea09b60"
+      ],
+      "wire": {
+        "client": {
+          "captured": 337,
+          "max_ip_bytes": 1460,
+          "complete_records": 270,
+          "record_bytes": 178426,
+          "smallest_record": 57,
+          "largest_record": 1400
+        },
+        "server": {
+          "captured": 512,
+          "max_ip_bytes": 1460,
+          "complete_records": 457,
+          "record_bytes": 325337,
+          "smallest_record": 93,
+          "largest_record": 1400
+        }
+      }
+    },
+    "outer-windows-v6-fixed-pad-flows": {
+      "artifact_id": 17075105165,
+      "platform": "windows+WSL2",
+      "mode": "fixed",
+      "padding": "flows",
+      "family": 6,
+      "outer": 1460,
+      "mss": 1400,
+      "windows_gui": {
+        "result": "PASS",
+        "original_buttons": true,
+        "owned_stop": true,
+        "outer_mtu": 1460,
+        "inner_mtu": 1355,
+        "configured_address": "fd42:b0d:82::2",
+        "aaaa_displayed": false,
+        "startup_padding_saved": "flows",
+        "startup_padding_check_config": "flows",
+        "startup_padding_active": "flows",
+        "lanes": "1",
+        "mode": "fixed",
+        "native_owner_mode": "flows",
+        "product_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+        "harness_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+        "gui_sha256": "31cb2a23cf88c621fa096af2df39a154f31ca396370bcf936d1544b915c525bb"
+      },
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 54,
+          "accepted_padding_bytes": 7126
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 59,
+          "accepted_padding_bytes": 8358
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "1e9661769e9b78650e0359ab691487b5d8b659673256782056ff4d66a586ddba",
+        "dde5c75b852ed8d690604c5500369a38c164ca8efcfd699996062e6e90f32c74"
+      ],
+      "wire": {
+        "client": {
+          "captured": 313,
+          "max_ip_bytes": 1460,
+          "complete_records": 242,
+          "record_bytes": 157904,
+          "smallest_record": 65,
+          "largest_record": 1400
+        },
+        "server": {
+          "captured": 617,
+          "max_ip_bytes": 1460,
+          "complete_records": 563,
+          "record_bytes": 372489,
+          "smallest_record": 64,
+          "largest_record": 1400
+        }
+      }
+    },
+    "outer-windows-v6-game2-fec-pad-flows": {
+      "artifact_id": 17074268245,
+      "platform": "windows+WSL2",
+      "mode": "game2-fec",
+      "padding": "flows",
+      "family": 6,
+      "outer": 1460,
+      "mss": 1400,
+      "windows_gui": {
+        "result": "PASS",
+        "original_buttons": true,
+        "owned_stop": true,
+        "outer_mtu": 1460,
+        "inner_mtu": 1338,
+        "configured_address": "fd42:b0d:82::2",
+        "aaaa_displayed": false,
+        "startup_padding_saved": "flows",
+        "startup_padding_check_config": "flows",
+        "startup_padding_active": "flows",
+        "lanes": "2",
+        "mode": "fixed",
+        "native_owner_mode": "flows",
+        "product_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+        "harness_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+        "gui_sha256": "31cb2a23cf88c621fa096af2df39a154f31ca396370bcf936d1544b915c525bb"
+      },
+      "accepted_padding": {
+        "client": {
+          "effective": "flows",
+          "accepted_records": 68,
+          "accepted_padding_bytes": 13077
+        },
+        "server": {
+          "effective": "flows",
+          "accepted_records": 44,
+          "accepted_padding_bytes": 6313
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "401a39eb161784db528733b61973a8044a052d6e2dbd2ada20e0faeba10f78e3",
+        "798dbaa671a069941c2b6473a9e760833782f0910b4a429d4755967dad160b3d"
+      ],
+      "wire": {
+        "client": {
+          "captured": 905,
+          "max_ip_bytes": 1460,
+          "complete_records": 814,
+          "record_bytes": 429872,
+          "smallest_record": 75,
+          "largest_record": 1400
+        },
+        "server": {
+          "captured": 1359,
+          "max_ip_bytes": 1460,
+          "complete_records": 1211,
+          "record_bytes": 757461,
+          "smallest_record": 98,
+          "largest_record": 1400
+        }
+      }
+    },
+    "outer-windows-v6-normal-pad-off": {
+      "artifact_id": 17073129159,
+      "platform": "windows+WSL2",
+      "mode": "normal",
+      "padding": "off",
+      "family": 6,
+      "outer": 1460,
+      "mss": 1400,
+      "windows_gui": {
+        "result": "PASS",
+        "original_buttons": true,
+        "owned_stop": true,
+        "outer_mtu": 1460,
+        "inner_mtu": 1369,
+        "configured_address": "fd42:b0d:82::2",
+        "aaaa_displayed": false,
+        "startup_padding_saved": "off",
+        "startup_padding_check_config": "off",
+        "startup_padding_active": "off",
+        "lanes": "1",
+        "mode": "off",
+        "native_owner_mode": "off",
+        "product_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+        "harness_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+        "gui_sha256": "31cb2a23cf88c621fa096af2df39a154f31ca396370bcf936d1544b915c525bb"
+      },
+      "accepted_padding": {
+        "client": {
+          "effective": "off",
+          "accepted_records": 0,
+          "accepted_padding_bytes": 0
+        },
+        "server": {
+          "effective": "off",
+          "accepted_records": 0,
+          "accepted_padding_bytes": 0
+        }
+      },
+      "owned_stop": true,
+      "tunnel_bytes": [
+        65573,
+        131101
+      ],
+      "tunnel_sha256": [
+        "26b1b6e8812b83773b2a11dda0c6c021a5eca9cf5e1fcc2528a3d7633fdc1f92",
+        "e3a9576e104120a8547b1b497084be29aec19370e806a18f71260a9e7c3d9218"
+      ],
+      "wire": {
+        "client": {
+          "captured": 175,
+          "max_ip_bytes": 1460,
+          "complete_records": 135,
+          "record_bytes": 80117,
+          "smallest_record": 53,
+          "largest_record": 1400
+        },
+        "server": {
+          "captured": 277,
+          "max_ip_bytes": 1460,
+          "complete_records": 231,
+          "record_bytes": 154320,
+          "smallest_record": 54,
+          "largest_record": 1400
+        }
+      }
+    }
+  },
+  "incomplete": {},
+  "binary_sha256": {
+    "aarch64": {
+      "wbd-v4-client": "999704615e73ea6664aee608a4da8c5fa8dd8b64cd879952009477a4cace128f",
+      "wbd-v4-server": "46e0b50aff493bcdf3d9ede07df218f3fad07dcb262cab9ce4a2fa88d27b26da",
+      "libwbd_engine.so": "ca3b51c57601383e5fd69f9317cb2d2e1beab17c79055033f494b159739164cd"
+    },
+    "x86_64": {
+      "wbd-v4-client": "da31971622cad4195272ff645d4b7f0198ca2ee58b0e17aca463826f33d9f1c9",
+      "wbd-v4-server": "a5e4f1bbcd077a1311f52d14f6922f23906fa929cc6574b23499b52fed39c179",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "windows": {
+      "wbd_engine.dll": "36d490083d8267c8d35bbaeca19f2fbc30e2384b5ad635ba5e1b3d87ba17c176",
+      "wbd-client-embedded.exe": "d1949765b1509818bd4ee5d53f1b1524fd91c130a416051572c6bb4a46600f81"
+    }
+  },
+  "gui_real_cases": 4,
+  "packet_capture": "Private controlled Ethernet capture summarized; encrypted framing/MTU, not plaintext inference.",
+  "performance": "NOT_RUN",
+  "scope": "Original Windows WinForms and native CLI plus Linux source-only padding, same explicit mode and default mixed listener. 11/11 application, frame checks, accepted padding and owned Stop.",
+  "physical": "NOT_RUN"
+}

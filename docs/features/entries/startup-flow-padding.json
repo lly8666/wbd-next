@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "startup-flow-padding",
   "name": "Tunnel TCP/UDP record随机填充",
-  "summary": "H3008 恢复 Windows Fixed/Auto 已有随机填充选项；H3006 复现老故障。Linux 默认监听和混合模式沿现有架构，不改外层协议。实际 WinForms 与双端相同源码验证待跑。",
+  "summary": "H3013：Windows Fixed/Auto 原有启动填充已接通，Linux 默认混合服务端与非 FEC 收据已校正。现版本开和关的原生业务、真实 WinForms、线上封装和 Stop 已在 Actions 通过。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "main",
@@ -16,10 +16,10 @@
     "planned_bounds": "随机20..30条/2..3秒（先到为止，0-room有效record也计数和开窗）；每条0..min(500B,真实MTU余量)；无累计填充字节或10%比例预算；256个有界流跟踪槽"
   },
   "usage": {
-    "cli": "--startup-padding off|tls|flows；默认 off，旧 TLS bool 兼容。H3008 将现有 Windows Fixed/Auto 的 V3 开关接入已用的 FEC 源记录封装；正常接线和校验待验，未改变 parity/重传。",
+    "cli": "--startup-padding off|tls|flows；默认 off，旧 TLS bool 兼容。H3008 将现有 Windows Fixed/Auto 的 V3 开关接入已用的 FEC 源记录封装；实际 flows/Off 验收已过，未改变 parity/重传。",
     "config": "Game2/4原Go保护TLS组→native V5冷ABI off/tls/flows→原Rust GameAdapter每lane AEAD真实补零填充。FEC只按source真实IPv4分类、Parity/Health不填。H2169 off零、tls/flows真NPF成功发送后统计，Game2 0/837/7663B、Game4 fixed 0/843/16391B；同源二进制/Stop实测PASS_SCOPED。",
-    "gui": "Windows WinForms/CLI原有 off/tls/flows 冷配置及保存路径，H2202已把Normal/FEC Fixed/Auto/Game2/Game4选择接入V4原Go TLS加密请求/确认与Windows Game多lane验证；当前SOURCE Windows Native GoTLS/WinForms/原RustDLL待Action确认，不能用Linux原生PASS代替Windows真实NPF/Wintun包的签名。",
-    "linux_cli": "H2202 唯一TLS Admission v2；加密请求/确认/拒绝回复各CSPRNG尾部32–500B，客户端off/tls/flows驱动Linux/Windows Rust。Linux真网24/24，Win/Linux/ARM GoTLS通过；Android/OpenWrt仅构建，物理设备/DPI未验。"
+    "gui": "传输→启动随机填充。H3008 WinForms 实际 IPv6 Normal Off、Fixed6/Auto/Game2 Fixed6 Flows；只影响下一连接。旧 tls 配置兼容，未声明本轮有完整 TLS-only 实网矩阵。",
+    "linux_cli": "原 Linux Native Normal 与 Fixed6 flows 真收发/Stop，x64 和 ARM64 默认 mixed server 修后同样过；仍使用原受保护选择和已存在预算。"
   },
   "code_refs": [
     "crates/wbd-engine/src/v4_client_startup_padding.rs",
@@ -62,7 +62,8 @@
     "docs/devlog/M0/20261217-M0-H3008-IPV6-PADDING-OWNER-AND-GUI.md",
     "docs/devlog/M0/20261217-M0-H3011-IPV6-FEATURE-CARD-BOUND.md",
     "docs/devlog/M0/20261217-H3011-STARTUP-PADDING-FEATURE-CARD-ARCHIVE.json",
-    "docs/devlog/M0/20261217-M0-H3012-IPV6-PADDING-OFF-CONTROL.md"
+    "docs/devlog/M0/20261217-M0-H3012-IPV6-PADDING-OFF-CONTROL.md",
+    "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -141,6 +142,13 @@
       "status": "FAIL",
       "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
       "evidence": "docs/evidence/M0/20261217-H3006-IPV6-PADDING-BASELINE.json"
+    },
+    {
+      "platform": "Native Linux x64/ARM64 and Windows x64 / WSL2",
+      "scope": "H3008+H3012 exact product; original Fixed/Auto flows formerly refused after TLS on Windows, now real application/Stop and accepted counters; same-source Fixed6 IPv6 off gives zero.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "evidence": "docs/evidence/M0/20261217-H3013-IPV6-VERIFY-SUMMARY.json"
     }
   ],
   "limitations": [
@@ -155,7 +163,8 @@
     "H2181 Linux Game padding source candidate pending two-ISA native Action, cannot claim Linux data-plane PASS before original authenticated Go TLS/Rust/AF_PACKET results. Linux Normal/Fixed/Auto tls/flows remains NOT_WIRED and reject nonoff.",
     "Historical H2181/H2182 native Rust cfg build failures preserved; H2186 new SOURCE actual Linux original Go TLS/Rust Game native x86/ARM 12/12 scoped Game scenes PASS. No full Windows Game WinForms network button proof or Linux Normal/FEC startup padding.",
     "H2186 only startup envelope policy proved by same-Rust component tests and genuine raw copied byte receipts; encrypted ciphertext cannot itself disclose exact per-record random pad bytes. TLS selector used TLS-record-shaped application prefix on real kernel TCP, not full application TLS handshake; no DPI-evasion guarantee or CPU/p99/long loss claim.",
-    "早期 ABI、Linux/Windows 历史验证与使用限制完整保留：docs/devlog/M0/20261217-H3011-STARTUP-PADDING-FEATURE-CARD-ARCHIVE.json"
+    "早期 ABI、Linux/Windows 历史验证与使用限制完整保留：docs/devlog/M0/20261217-H3011-STARTUP-PADDING-FEATURE-CARD-ARCHIVE.json",
+    "抓包只验证真实加密线和尺寸；是否填充取实际已接受计数，不用包长反推明文。"
   ],
   "promotion": null
 }

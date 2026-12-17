@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dns-split-ipv6",
   "name": "中国IP＋域名分流、单DNS和IPv6接线",
-  "summary": "H3005：服务器外层地址可选原生 IPv6；隧道内业务保持 IPv4，原分流及 IPv6 skip 不变。",
+  "summary": "H3013：支持原生 IPv6 外层和 AAAA 冷解析，内层仍 IPv4；服务端默认只有选定网卡一条 IPv4，不默认双栈。",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "main",
@@ -11,7 +11,7 @@
     "experiment/m0-dual-rust-tcp"
   ],
   "defaults": {
-    "linux": "内层 IPv4；外层服务端默认 IPv4，显式 --local-ip 可绑定原生 IPv6。",
+    "linux": "内层 IPv4；服务器默认仅绑定选定网卡的具体 IPv4 地址，不是双栈。--local-ip 指定裸 IPv6；管理 listen 为 [IPv6]:port。",
     "windows": "真实IPv4分流；中国域名直连DNS，中国IP直连；其他IPv4走隧道。",
     "plan029_design": "Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch.",
     "outer_resolution": "仅冷启动时物理 DNS 选端点：默认 A 优先、AAAA 次之；指定本地地址时选对应族。TLS 名称独立。"
@@ -54,7 +54,8 @@
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
     "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md"
+    "docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md",
+    "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -98,6 +99,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
       "evidence": "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json"
+    },
+    {
+      "platform": "Linux native and Windows x64/WSL2",
+      "scope": "H3013 current Windows GUI actual AAAA status + routed IPv6 business; original Linux CLI/managed default/explicit address proof separately pinned in H3007.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "evidence": "docs/evidence/M0/20261217-H3013-IPV6-VERIFY-SUMMARY.json"
     }
   ],
   "limitations": [

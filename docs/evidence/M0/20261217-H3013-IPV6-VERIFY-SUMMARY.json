@@ -1,0 +1,463 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+  "result": "PASS",
+  "artifact_verified": true,
+  "scope": "M0 IPv6 original native applications, current WinForms connections, existing padding recovery, listener family and representative pressure without hardware or production qualification.",
+  "binary_sha256": {
+    "aarch64": {
+      "wbd-v4-client": "999704615e73ea6664aee608a4da8c5fa8dd8b64cd879952009477a4cace128f",
+      "wbd-v4-server": "46e0b50aff493bcdf3d9ede07df218f3fad07dcb262cab9ce4a2fa88d27b26da",
+      "libwbd_engine.so": "ca3b51c57601383e5fd69f9317cb2d2e1beab17c79055033f494b159739164cd"
+    },
+    "x86_64": {
+      "wbd-v4-client": "da31971622cad4195272ff645d4b7f0198ca2ee58b0e17aca463826f33d9f1c9",
+      "wbd-v4-server": "a5e4f1bbcd077a1311f52d14f6922f23906fa929cc6574b23499b52fed39c179",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "windows": {
+      "wbd_engine.dll": "36d490083d8267c8d35bbaeca19f2fbc30e2384b5ad635ba5e1b3d87ba17c176",
+      "wbd-client-embedded.exe": "d1949765b1509818bd4ee5d53f1b1524fd91c130a416051572c6bb4a46600f81"
+    }
+  },
+  "scoped_functional_cases": 13,
+  "gui_live_cases": 4,
+  "listener": {
+    "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+    "default": "one concrete IPv4 on the selected interface; not IPv6, not dual-stack",
+    "ordinary_cli_and_managed": true,
+    "verified_positive": 6,
+    "verified_negative": 18,
+    "owned_stop": true
+  },
+  "selected": {
+    "win_gui": [
+      {
+        "artifact_id": 17074955606,
+        "platform": "windows+WSL2",
+        "mode": "auto",
+        "padding": "flows",
+        "windows_gui": {
+          "result": "PASS",
+          "original_buttons": true,
+          "owned_stop": true,
+          "outer_mtu": 1460,
+          "inner_mtu": 1355,
+          "configured_address": "v6.outer.example.test",
+          "aaaa_displayed": true,
+          "startup_padding_saved": "flows",
+          "startup_padding_check_config": "flows",
+          "startup_padding_active": "flows",
+          "lanes": "1",
+          "mode": "auto",
+          "native_owner_mode": "flows",
+          "product_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+          "harness_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+          "gui_sha256": "31cb2a23cf88c621fa096af2df39a154f31ca396370bcf936d1544b915c525bb"
+        },
+        "accepted_padding": {
+          "client": {
+            "effective": "flows",
+            "accepted_records": 59,
+            "accepted_padding_bytes": 13515
+          },
+          "server": {
+            "effective": "flows",
+            "accepted_records": 56,
+            "accepted_padding_bytes": 8757
+          }
+        },
+        "owned_stop": true
+      },
+      {
+        "artifact_id": 17075105165,
+        "platform": "windows+WSL2",
+        "mode": "fixed",
+        "padding": "flows",
+        "windows_gui": {
+          "result": "PASS",
+          "original_buttons": true,
+          "owned_stop": true,
+          "outer_mtu": 1460,
+          "inner_mtu": 1355,
+          "configured_address": "fd42:b0d:82::2",
+          "aaaa_displayed": false,
+          "startup_padding_saved": "flows",
+          "startup_padding_check_config": "flows",
+          "startup_padding_active": "flows",
+          "lanes": "1",
+          "mode": "fixed",
+          "native_owner_mode": "flows",
+          "product_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+          "harness_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+          "gui_sha256": "31cb2a23cf88c621fa096af2df39a154f31ca396370bcf936d1544b915c525bb"
+        },
+        "accepted_padding": {
+          "client": {
+            "effective": "flows",
+            "accepted_records": 54,
+            "accepted_padding_bytes": 7126
+          },
+          "server": {
+            "effective": "flows",
+            "accepted_records": 59,
+            "accepted_padding_bytes": 8358
+          }
+        },
+        "owned_stop": true
+      },
+      {
+        "artifact_id": 17074268245,
+        "platform": "windows+WSL2",
+        "mode": "game2-fec",
+        "padding": "flows",
+        "windows_gui": {
+          "result": "PASS",
+          "original_buttons": true,
+          "owned_stop": true,
+          "outer_mtu": 1460,
+          "inner_mtu": 1338,
+          "configured_address": "fd42:b0d:82::2",
+          "aaaa_displayed": false,
+          "startup_padding_saved": "flows",
+          "startup_padding_check_config": "flows",
+          "startup_padding_active": "flows",
+          "lanes": "2",
+          "mode": "fixed",
+          "native_owner_mode": "flows",
+          "product_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+          "harness_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+          "gui_sha256": "31cb2a23cf88c621fa096af2df39a154f31ca396370bcf936d1544b915c525bb"
+        },
+        "accepted_padding": {
+          "client": {
+            "effective": "flows",
+            "accepted_records": 68,
+            "accepted_padding_bytes": 13077
+          },
+          "server": {
+            "effective": "flows",
+            "accepted_records": 44,
+            "accepted_padding_bytes": 6313
+          }
+        },
+        "owned_stop": true
+      },
+      {
+        "artifact_id": 17073129159,
+        "platform": "windows+WSL2",
+        "mode": "normal",
+        "padding": "off",
+        "windows_gui": {
+          "result": "PASS",
+          "original_buttons": true,
+          "owned_stop": true,
+          "outer_mtu": 1460,
+          "inner_mtu": 1369,
+          "configured_address": "fd42:b0d:82::2",
+          "aaaa_displayed": false,
+          "startup_padding_saved": "off",
+          "startup_padding_check_config": "off",
+          "startup_padding_active": "off",
+          "lanes": "1",
+          "mode": "off",
+          "native_owner_mode": "off",
+          "product_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+          "harness_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+          "gui_sha256": "31cb2a23cf88c621fa096af2df39a154f31ca396370bcf936d1544b915c525bb"
+        },
+        "accepted_padding": {
+          "client": {
+            "effective": "off",
+            "accepted_records": 0,
+            "accepted_padding_bytes": 0
+          },
+          "server": {
+            "effective": "off",
+            "accepted_records": 0,
+            "accepted_padding_bytes": 0
+          }
+        },
+        "owned_stop": true
+      }
+    ],
+    "fixed6_off": [
+      {
+        "artifact_id": 17073557939,
+        "platform": "x86_64",
+        "mode": "fixed",
+        "padding": "off",
+        "windows_gui": null,
+        "accepted_padding": {
+          "client": {
+            "effective": "off",
+            "accepted_records": 0,
+            "accepted_padding_bytes": 0
+          },
+          "server": {
+            "effective": "off",
+            "accepted_records": 0,
+            "accepted_padding_bytes": 0
+          }
+        },
+        "owned_stop": true
+      },
+      {
+        "artifact_id": 17073404064,
+        "platform": "windows+WSL2",
+        "mode": "fixed",
+        "padding": "off",
+        "windows_gui": null,
+        "accepted_padding": {
+          "client": {
+            "effective": "off",
+            "accepted_records": 0,
+            "accepted_padding_bytes": 0
+          },
+          "server": {
+            "effective": "off",
+            "accepted_records": 0,
+            "accepted_padding_bytes": 0
+          }
+        },
+        "owned_stop": true
+      }
+    ]
+  },
+  "pressure": {
+    "outer-linux-aarch64-v6-fixed-ge20-down": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17073826102,
+      "mode": "fixed",
+      "family": 6,
+      "arch": "aarch64",
+      "direction": "down",
+      "profile": "ge20",
+      "seconds": 60,
+      "tcp_mbps": 45.1673744,
+      "tcp_max_gap_s": 0.7711794389999795,
+      "tcp_zero_seconds": 0,
+      "udp_sent": 6000,
+      "udp_replies": 5845,
+      "udp_p99_ms": 465.884,
+      "drops": {
+        "up": 19.939159220008698,
+        "down": 19.984216459977453
+      }
+    },
+    "outer-linux-aarch64-v6-normal-clean-up": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17074040943,
+      "mode": "normal",
+      "family": 6,
+      "arch": "aarch64",
+      "direction": "up",
+      "profile": "clean",
+      "seconds": 60,
+      "tcp_mbps": 80.0063488,
+      "tcp_max_gap_s": 0.008905627000018512,
+      "tcp_zero_seconds": 0,
+      "udp_sent": 6000,
+      "udp_replies": 6000,
+      "udp_p99_ms": 0.703,
+      "drops": {}
+    },
+    "outer-linux-x86_64-v4-fixed-ge20-up": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17072814285,
+      "mode": "fixed",
+      "family": 4,
+      "arch": "x86_64",
+      "direction": "up",
+      "profile": "ge20",
+      "seconds": 60,
+      "tcp_mbps": 79.73360813333333,
+      "tcp_max_gap_s": 0.9049353139999994,
+      "tcp_zero_seconds": 0,
+      "udp_sent": 6000,
+      "udp_replies": 5829,
+      "udp_p99_ms": 466.889,
+      "drops": {
+        "up": 19.970739626333266,
+        "down": 19.98610993217017
+      }
+    },
+    "outer-linux-x86_64-v6-fixed-ge20-down": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17073159694,
+      "mode": "fixed",
+      "family": 6,
+      "arch": "x86_64",
+      "direction": "down",
+      "profile": "ge20",
+      "seconds": 60,
+      "tcp_mbps": 45.14263146666667,
+      "tcp_max_gap_s": 0.8325106089999963,
+      "tcp_zero_seconds": 0,
+      "udp_sent": 6000,
+      "udp_replies": 5869,
+      "udp_p99_ms": 465.402,
+      "drops": {
+        "up": 20.065799548744756,
+        "down": 19.839327244880593
+      }
+    },
+    "outer-linux-x86_64-v6-normal-clean-up": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17072104360,
+      "mode": "normal",
+      "family": 6,
+      "arch": "x86_64",
+      "direction": "up",
+      "profile": "clean",
+      "seconds": 60,
+      "tcp_mbps": 80.0063488,
+      "tcp_max_gap_s": 0.00859886300000312,
+      "tcp_zero_seconds": 0,
+      "udp_sent": 6000,
+      "udp_replies": 6000,
+      "udp_p99_ms": 0.833,
+      "drops": {}
+    },
+    "outer-windows-v6-fixed-ge20-down": {
+      "product": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "artifact": 17073503750,
+      "mode": "fixed",
+      "family": 6,
+      "arch": "windows",
+      "direction": "down",
+      "profile": "ge20",
+      "seconds": 60,
+      "tcp_mbps": 79.05701946666667,
+      "tcp_max_gap_s": 0.8439999999999941,
+      "tcp_zero_seconds": 0,
+      "udp_sent": 6000,
+      "udp_replies": 5819,
+      "udp_p99_ms": 481.17,
+      "drops": {
+        "up": 20.04230468328122,
+        "down": 19.841523960609308
+      }
+    },
+    "outer-windows-v6-fixed-ge20-up": {
+      "product": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "artifact": 17073478609,
+      "mode": "fixed",
+      "family": 6,
+      "arch": "windows",
+      "direction": "up",
+      "profile": "ge20",
+      "seconds": 60,
+      "tcp_mbps": 78.89645746666667,
+      "tcp_max_gap_s": 0.786088823,
+      "tcp_zero_seconds": 0,
+      "udp_sent": 6000,
+      "udp_replies": 5816,
+      "udp_p99_ms": 473.963,
+      "drops": {
+        "up": 20.144277721710523,
+        "down": 20.064819619418664
+      }
+    },
+    "outer-windows-v6-game2-fec-ge20-down": {
+      "product": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "artifact": 17075040698,
+      "mode": "game2-fec",
+      "family": 6,
+      "arch": "windows",
+      "direction": "down",
+      "profile": "ge20",
+      "seconds": 60,
+      "tcp_mbps": 46.65726333333333,
+      "tcp_max_gap_s": 0.75,
+      "tcp_zero_seconds": 0,
+      "udp_sent": 5998,
+      "udp_replies": 5939,
+      "udp_p99_ms": 433.47,
+      "drops": {
+        "up": 19.951966822761676,
+        "down": 19.902671496929425
+      }
+    },
+    "outer-windows-v6-normal-clean-up": {
+      "product": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "artifact": 17074128918,
+      "mode": "normal",
+      "family": 6,
+      "arch": "windows",
+      "direction": "up",
+      "profile": "clean",
+      "seconds": 60,
+      "tcp_mbps": 79.98013440000001,
+      "tcp_max_gap_s": 0.0216842699999944,
+      "tcp_zero_seconds": 0,
+      "udp_sent": 6000,
+      "udp_replies": 6000,
+      "udp_p99_ms": 2.511,
+      "drops": {}
+    }
+  },
+  "limits": [
+    "Windows on the current tested product, Linux pressure/listener on the already-qualified older H3003 product.",
+    "60-second nominal TCP 80 Mb/s + UDP 100/s, not maximum capacity or performance causality. UDP p99 is successful echo RTT.",
+    "No physical NIC/production test, no inner IPv6, no main merge or release."
+  ],
+  "receipts": {
+    "padding": {
+      "path": "docs/evidence/M0/20261217-H3008-IPV6-PADDING-FIX.json",
+      "sha256": "a3434294ff0356dc093cf6be9c709260042454b56330e070e5c9d15f1e59a9c9",
+      "run": 49960422316,
+      "attempt": 1,
+      "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "harness_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "observed_result": "PASS"
+    },
+    "windows_pressure": {
+      "path": "docs/evidence/M0/20261217-H3010-IPV6-WINDOWS-PRESSURE.json",
+      "sha256": "5410bd29eb74311612ca40e0cc535bed12dcc920d1e991e2d6c74ba79c5f4ed5",
+      "run": 49961350676,
+      "attempt": 1,
+      "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "harness_sha": "978d242180f4561d9e818138f83b3e7913c47f94",
+      "observed_result": "PASS"
+    },
+    "fixed_off": {
+      "path": "docs/evidence/M0/20261217-H3012-IPV6-PADDING-OFF.json",
+      "sha256": "68848d165190f672ef567d12208c623f852412f21a654ba6d01d1e4d39e30819",
+      "run": 49961757125,
+      "attempt": 1,
+      "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
+      "harness_sha": "dff4bbad319d2e106206a00c797e6d245f37f883",
+      "observed_result": "PASS"
+    },
+    "linux_characterization_and_listener": {
+      "path": "docs/evidence/M0/20261217-H3007-IPV6-TYPICAL-LOAD.json",
+      "sha256": "b0eb5bfcaea16429f3588995b6945e962d037f02e27316c96812d3e214517e21",
+      "run": 49960059023,
+      "attempt": 1,
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "harness_sha": "569eb9dae4e9e7115cce418ebb76c4c694744e52",
+      "observed_result": "CAPACITY_LIMITED"
+    },
+    "original_defects": {
+      "path": "docs/evidence/M0/20261217-H3006-IPV6-PADDING-BASELINE.json",
+      "sha256": "4fe3e8dc4663b5b9a4a8ecfda8f846d725508fe147c73b283b5e410b5d21a829",
+      "run": 49959755749,
+      "attempt": 1,
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "harness_sha": "2640ee95cb852a69740e00dbdbbbdf7a6081d09e",
+      "observed_result": "FAIL"
+    },
+    "stale_binary_replay": {
+      "path": "docs/evidence/M0/20261217-H3009-IPV6-WINDOWS-PRESSURE-PREFLIGHT.json",
+      "sha256": "4b681013af8de088edeb981cf9c71326ad6c0eeb2860eab28f55e28c2e71460b",
+      "run": 49960729851,
+      "attempt": 1,
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "harness_sha": "8d9e671a1b165522ac8920cfa0f25c86ddb8a3a8",
+      "observed_result": "FAIL"
+    }
+  }
+}
