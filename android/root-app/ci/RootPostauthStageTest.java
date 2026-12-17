@@ -38,7 +38,11 @@ public final class RootPostauthStageTest {
             })check(RootDiagnosticReceipt.postauthFields(bad)==null);
             Files.write(file.toPath(),("1760000000000|NATIVE_POSTAUTH_STAGE "+BEGIN+
                 " raw=secret\n").getBytes(StandardCharsets.US_ASCII),StandardOpenOption.APPEND);
+            append(file,"NATIVE_M4_DIAG kind=peer peer=192.0.2.1 port=443");
+            append(file,"NATIVE_DNS_B6_DIAG server=192.0.2.53");
             String report=RootDiagnosticReport.build(dir,"",36);
+            check(report.contains("native_legacy_debug_export=OMITTED_STAGE_ONLY"));
+            check(!report.contains("192.0.2."));
             check(report.contains("postauth_stage_samples_current_start_only=2\n"+BEGIN+"\n"+OK));
             check(!report.contains("secret"));
             check(report.contains("device_real_business_tcp_udp=NOT_PROVEN_BY_THIS_REPORT"));

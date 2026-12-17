@@ -653,12 +653,6 @@ public final class RootClientService extends Service {
                 while((line=lines.readLine())!=null){
                     if(diagnostics!=null)diagnostics.recordPostauthStage(line);
                     if(line.length()>4096)line=line.substring(0,4096);
-                    int forensic=line.indexOf("V4_PUBLIC_ANDROID_M4_DIAG role=client kind=");
-                    if(forensic>=0&&diagnostics!=null)
-                        diagnostics.recordNativeSnapshot(line.substring(forensic));
-                    int dnsB6=line.indexOf("V4_PUBLIC_ANDROID_DNS_B6_DIAG role=client ");
-                    if(dnsB6>=0&&diagnostics!=null)
-                        diagnostics.recordDNSB6Snapshot(line.substring(dnsB6));
                     // B20: native FEC revision is read from the same
                     // original Go session, not the user's UI selection.
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_PHYSICAL_LOSS_DRAINED role=client")){

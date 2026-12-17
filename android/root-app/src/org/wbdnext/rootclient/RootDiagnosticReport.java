@@ -29,7 +29,7 @@ final class RootDiagnosticReport {
         }
         return true;
     }
-    private static void appendSafe(File f,List<String> into,List<String> debug,List<String> postauth,boolean[] started){
+    private static void appendSafe(File f,List<String> into,List<String> postauth,boolean[] started){
         if(!f.isFile()||f.length()<0||f.length()>FILE_BOUND)return;
         try(BufferedReader input=new BufferedReader(new InputStreamReader(
                 new FileInputStream(f),StandardCharsets.US_ASCII))){
@@ -55,16 +55,6 @@ final class RootDiagnosticReport {
                         if(postauth.size()==MAX_POSTAUTH_STAGES)postauth.remove(0);
                         postauth.add(fields);
                     }
-                }
-                else if(stamp&&event.startsWith("NATIVE_M4_DIAG ")){
-                    String prefix="V4_PUBLIC_ANDROID_M4_DIAG role=client ";
-                    String original=prefix+event.substring("NATIVE_M4_DIAG ".length());
-                    if(RootDiagnosticReceipt.safeNativeSnapshot(original))debug.add(line);
-                }
-                else if(stamp&&event.startsWith("NATIVE_DNS_B6_DIAG ")){
-                    String original="V4_PUBLIC_ANDROID_DNS_B6_DIAG role=client "+
-                        event.substring("NATIVE_DNS_B6_DIAG ".length());
-                    if(RootDiagnosticReceipt.safeDNSB6Snapshot(original))debug.add(line);
                 }
             }
         }catch(Exception ignored){
@@ -311,11 +301,10 @@ final class RootDiagnosticReport {
     static String build(File appFilesDir,String source,int sdk){
         if(appFilesDir==null)throw new IllegalArgumentException("missing app files");
         ArrayList<String> events=new ArrayList<>();
-        ArrayList<String> rawDebug=new ArrayList<>();
         ArrayList<String> postauth=new ArrayList<>();
         boolean[] started={false};
-        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt.previous"),events,rawDebug,postauth,started);
-        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt"),events,rawDebug,postauth,started);
+        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt.previous"),events,postauth,started);
+        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt"),events,postauth,started);
         int start=0;
         for(int i=0;i<events.size();i++){
             if(events.get(i).endsWith("|START_REQUESTED")||
@@ -406,24 +395,9 @@ final class RootDiagnosticReport {
         out.append("events_timestamp_ms_and_fixed_stage_only:\n");
         int from=Math.max(0,events.size()-MAX_LINES);
         for(int i=from;i<events.size();i++)out.append(events.get(i)).append('\n');
-        int m4Count=0;
-        for(String line:rawDebug)if(line.contains("|NATIVE_M4_DIAG "))m4Count++;
-        out.append("native_m4_numeric_debug_count=").append(m4Count).append('\n');
-        out.append("native_m4_numeric_debug_samples:\n");
-        int m4From=Math.max(0,m4Count-MAX_NATIVE_DEBUG),m4At=0;
-        for(String line:rawDebug){
-            if(!line.contains("|NATIVE_M4_DIAG "))continue;
-            if(m4At++>=m4From)out.append(line).append('\n');
-        }
-        int b6Count=0;
-        for(String line:rawDebug)if(line.contains("|NATIVE_DNS_B6_DIAG "))b6Count++;
-        out.append("native_dns_b6_numeric_debug_count=").append(b6Count).append('\n');
-        out.append("native_dns_b6_numeric_debug_samples:\n");
-        int b6From=Math.max(0,b6Count-MAX_NATIVE_DEBUG), b6At=0;
-        for(String line:rawDebug){
-            if(!line.contains("|NATIVE_DNS_B6_DIAG "))continue;
-            if(b6At++>=b6From)out.append(line).append('\n');
-        }
+        // Older releases could persist optional debug payloads. Do not
+        // forward any of them in this app's user-shareable receipt.
+        out.append("native_legacy_debug_export=OMITTED_STAGE_ONLY\n");
         out.append("postauth_stage_samples_current_start_only=").append(postauth.size()).append('\n');
         for(String fields:postauth)out.append(fields).append('\n');
         out.append("END_OF_SAFE_DIAGNOSTIC\n");
