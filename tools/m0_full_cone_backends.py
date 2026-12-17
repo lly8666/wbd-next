@@ -1,15 +1,113 @@
 """Test-only command selection and real kernel evidence for IPv4 Full Cone."""
+import ctypes
+import errno
 from pathlib import Path
 from ipaddress import ip_interface, ip_network
 import json
+import os
+import platform
 import re
 import shutil
+import socket
 import subprocess
+import sys
 
 from m0_dual_outer_lifecycle import S, SERVER_TUN, SUBNET, cmd
 from m0_dual_tcp_lane_smoke import ns, run
 
-BACKENDS = ("nft-preferred", "iptables-nft", "iptables-legacy")
+XT_BACKENDS = ("iptables-nft", "iptables-legacy")
+NETLINK_ARMS = {
+    "nft-netlink": ("nft-netlink", False, None),
+    "nft-cli-fallback": ("nftables", True, "direct"),
+    "iptables-nft-fallback": ("iptables-nft", False, "direct"),
+    "iptables-legacy-fallback": ("iptables-legacy", False, "direct"),
+}
+BACKENDS = ("nft-preferred", *XT_BACKENDS, *NETLINK_ARMS)
+NFQUEUE_PROC = "/proc/net/netfilter/nfnetlink_queue"
+# Linux audit architecture and syscall(__NR_socket) for the two native runners.
+NATIVE_SECCOMP = {"x86_64":(0xC000003E,41), "aarch64":(0xC00000B7,198)}
+NETLINK_NETFILTER = 12
+SOCK_TYPE_MASK = 0xf|socket.SOCK_CLOEXEC|socket.SOCK_NONBLOCK
+PROFILE_BITS = {
+    "direct": (SOCK_TYPE_MASK,socket.SOCK_DGRAM|socket.SOCK_CLOEXEC|socket.SOCK_NONBLOCK),
+    "nfqueue": (SOCK_TYPE_MASK,socket.SOCK_RAW|socket.SOCK_CLOEXEC|socket.SOCK_NONBLOCK),
+}
+
+
+class SockFilter(ctypes.Structure):
+    _fields_ = [("code",ctypes.c_uint16),("jt",ctypes.c_uint8),("jf",ctypes.c_uint8),("k",ctypes.c_uint32)]
+
+
+class SockFProg(ctypes.Structure):
+    _fields_ = [("len",ctypes.c_uint16),("filter",ctypes.POINTER(SockFilter))]
+
+
+def socket_filter(profile):
+    # Only this fixture subprocess and its children inherit the filter. No
+    # host settings, removed executables, or alternate product switches. The
+    # nft CLI and iptables use RAW netlink; the product's direct nft API uses
+    # DGRAM. NFQUEUE is opt-in RAW|NONBLOCK and can be denied independently.
+    arch,sysno=NATIVE_SECCOMP[platform.machine()]
+    mask,bits=PROFILE_BITS[profile]
+    ld,jeq,band,ret=0x20,0x15,0x54,0x06
+    allow,unavailable=0x7FFF0000,0x00050000|errno.EPROTONOSUPPORT
+    rules=[
+        (ld,0,0,4),      # seccomp_data.arch
+        (jeq,0,9,arch),
+        (ld,0,0,0),      # seccomp_data.nr
+        (jeq,0,7,sysno),
+        (ld,0,0,16),     # args[0] AF_NETLINK, lower LE word
+        (jeq,0,5,socket.AF_NETLINK),
+        (ld,0,0,32),     # args[2] NETLINK_NETFILTER
+        (jeq,0,3,NETLINK_NETFILTER),
+        (ld,0,0,24),     # args[1] socket type and flags
+        (band,0,0,mask),
+        (jeq,1,0,bits),
+        (ret,0,0,allow),
+        (ret,0,0,unavailable),
+    ]
+    prog=(SockFilter*len(rules))(*(SockFilter(*x) for x in rules))
+    f=SockFProg(len(prog),prog)
+    libc=ctypes.CDLL(None,use_errno=True)
+    libc.prctl.argtypes=(ctypes.c_int,ctypes.c_ulong,ctypes.c_ulong,ctypes.c_ulong,ctypes.c_ulong)
+    libc.prctl.restype=ctypes.c_int
+    if libc.prctl(38,1,0,0,0) or libc.prctl(22,2,ctypes.addressof(f),0,0):
+        e=ctypes.get_errno()
+        raise OSError(e,os.strerror(e))
+
+
+def probe_profiles(profile=None):
+    if profile:
+        socket_filter(profile)
+    specs=(
+        ("direct_nf_tables", socket.AF_NETLINK,socket.SOCK_DGRAM|socket.SOCK_CLOEXEC|socket.SOCK_NONBLOCK,NETLINK_NETFILTER),
+        ("nfqueue", socket.AF_NETLINK,socket.SOCK_RAW|socket.SOCK_CLOEXEC|socket.SOCK_NONBLOCK,NETLINK_NETFILTER),
+        ("real_cli_netfilter", socket.AF_NETLINK,socket.SOCK_RAW|socket.SOCK_CLOEXEC,NETLINK_NETFILTER),
+        ("route_netlink", socket.AF_NETLINK,socket.SOCK_DGRAM|socket.SOCK_CLOEXEC,0),
+        ("ordinary_udp", socket.AF_INET,socket.SOCK_DGRAM|socket.SOCK_CLOEXEC,0),
+    )
+    result={}
+    for name,family,sock_type,protocol in specs:
+        try:
+            with socket.socket(family,sock_type,protocol):
+                result[name]=0
+        except OSError as e:
+            result[name]=e.errno
+    denied={"direct":"direct_nf_tables","nfqueue":"nfqueue"}.get(profile)
+    assert all(result[k]==(errno.EPROTONOSUPPORT if k==denied else 0) for k,_,_,_ in specs), (profile,result)
+    return {"profile":profile,"errno_by_socket_signature":result}
+
+
+def queue_sample(pid, num):
+    path=Path(f"/proc/{pid}/net")/"netfilter/nfnetlink_queue"
+    cols=("queue_id","peer_portid","pending","copy_mode","copy_range","queue_dropped","user_dropped","id_sequence","reserved")
+    values, = (list(map(int,l.split())) for l in path.read_text().splitlines() if int(l.split()[0])==num)
+    assert len(values)==len(cols),values
+    row=dict(zip(cols,values))
+    # Header-only lazy learning on the nft dataplane, not per-packet copying.
+    assert row["copy_mode"]==2 and row["copy_range"]==68,row
+    return row
+
 APPLIED = "V4_PUBLIC_SERVER_FULL_CONE_APPLIED"
 STOP = "V4_PUBLIC_SERVER_FULL_CONE_STOP_DRAINED"
 GUARD = "wbd-fixture-existing-forward-drop"
@@ -31,14 +129,26 @@ class Backend:
     def __init__(self, selected):
         assert selected in (None, *BACKENDS)
         self.selected = selected
-        self.xt = selected in BACKENDS[1:]
-        self.iptables = tool(selected if self.xt else "iptables")
+        self.netlink_arm = selected in NETLINK_ARMS
+        self.expected,self.has_nft,self.fault = NETLINK_ARMS.get(selected,(selected,False,None))
+        self.xt = self.expected in XT_BACKENDS
+        self.iptables = tool(self.expected if self.xt else "iptables-nft" if self.netlink_arm else "iptables")
+
+    def launch(self, executable, deny_queue=False):
+        profile="nfqueue" if deny_queue else self.fault
+        if not profile:
+            return [executable]
+        return [sys.executable,Path(__file__).resolve(),"exec-socket-profile",profile,executable]
+
+    def probe(self, deny_queue=False):
+        profile="nfqueue" if deny_queue else self.fault
+        return json.loads(ns(S,sys.executable,Path(__file__).resolve(),"probe-socket-profile",profile or "none"))
 
     def ipt(self, *args):
         return ns(S, self.iptables, "-w", "3", *args)
 
     def service_path(self, secret, without_nfqueue=False):
-        if not self.xt:
+        if not self.xt and not self.netlink_arm:
             assert not without_nfqueue
             return [], ({"nft_present":True,"nft":str(tool("nft"))}
                         if self.selected else {})
@@ -46,7 +156,7 @@ class Backend:
         path = secret / name
         path.mkdir(exist_ok=True)
         targets = {k: tool(k) for k in ("ip", "tc", "sysctl")}
-        suffix = self.selected.removeprefix("iptables")
+        suffix = self.iptables.name.removeprefix("iptables")
         for family in ("iptables", "ip6tables"):
             for postfix in ("", "-save", "-restore"):
                 command = family + suffix + postfix
@@ -55,8 +165,13 @@ class Backend:
             link = path/name
             if not link.exists():
                 link.symlink_to(target)
-        assert shutil.which("nft", path=str(path)) is None
-        other = "iptables-legacy" if self.selected == "iptables-nft" else "iptables-nft"
+        if self.has_nft:
+            link=path/"nft"
+            if not link.exists():
+                link.symlink_to(tool("nft"))
+        nft=shutil.which("nft", path=str(path))
+        assert bool(nft)==self.has_nft
+        other = "iptables-legacy" if self.iptables.name == "iptables-nft" else "iptables-nft"
         assert shutil.which(other, path=str(path)) is None
         alias = ns(S,path/"iptables","--version").strip()
         assert alias == self.version(), (alias,self.version())
@@ -76,14 +191,15 @@ class Backend:
                         link.symlink_to(source)
             assert not (plugins/nfqueue.name).exists()
             env += ["XTABLES_LIBDIR="+str(plugins)]
-        return env, {"nft_present":False,"iptables":str(self.iptables),
+        extra={"expected_backend":self.expected,"nft_path":nft,"socket_fault_profile":self.fault} if self.netlink_arm else {}
+        return env, {"nft_present":bool(nft),"iptables":str(self.iptables),
                      "iptables_version":alias,"alternative_iptables_present":False,
-                     "nfqueue_plugin_excluded":without_nfqueue}
+                     "nfqueue_plugin_excluded":without_nfqueue,**extra}
 
     def version(self):
         version = ns(S,self.iptables,"--version").strip()
-        if self.xt:
-            expected = "(nf_tables)" if self.selected == "iptables-nft" else "(legacy)"
+        if self.xt or self.netlink_arm:
+            expected = "(nf_tables)" if self.iptables.name == "iptables-nft" else "(legacy)"
             assert version.endswith(expected),(self.selected,version)
         return version
 
@@ -190,8 +306,19 @@ class Backend:
     def receipt(self, lines):
         line, = lines
         fields = dict(re.findall(r"([a-z_]+)=([^\s]+)",line))
-        if self.xt:
-            assert fields.get("backend")==self.selected,line
+        if self.xt or self.netlink_arm:
+            assert fields.get("backend")==self.expected,line
         elif self.selected == "nft-preferred":
             assert fields.get("backend") in ("nft","nftables"),line
         return fields
+
+
+if __name__=="__main__":
+    action,profile,*args=sys.argv[1:]
+    if action=="probe-socket-profile":
+        assert not args
+        print(json.dumps(probe_profiles(None if profile=="none" else profile)))
+    else:
+        assert action=="exec-socket-profile" and args
+        socket_filter(profile)
+        os.execv(args[0],args)
