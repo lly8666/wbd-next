@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-win-pressure-base-8d9e671a1b165522ac8920cfa0f25c86ddb8a3a8",
+  "kind": "functional",
+  "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "harness_sha": "8d9e671a1b165522ac8920cfa0f25c86ddb8a3a8",
+  "config": {
+    "binary_run": "49956554776",
+    "linux_cases": [],
+    "seed": 0,
+    "stage": "win-pressure",
+    "win_cases": [
+      {
+        "direction": "up",
+        "family": 6,
+        "mode": "normal",
+        "stress": "clean"
+      },
+      {
+        "direction": "up",
+        "family": 6,
+        "mode": "fixed",
+        "stress": "ge20"
+      },
+      {
+        "direction": "down",
+        "family": 6,
+        "mode": "fixed",
+        "stress": "ge20"
+      },
+      {
+        "direction": "down",
+        "family": 6,
+        "mode": "game2-fec",
+        "stress": "ge20"
+      }
+    ]
+  },
+  "config_sha256": "6f6cf887501591ecca005619d8911430371612b28db67cb2c1ff8d0d46413c67",
+  "seed": 0,
+  "scenario": "native-outer-win-pressure-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49960729851,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T02:36:39Z",
+  "conclusion": "failure",
+  "result": "FAIL",
+  "artifact_verified": false,
+  "jobs": [
+    {
+      "id": 153995070673,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153995103089,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2-fec / ge20 / down",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Verify exact candidate Linux artifact"
+      ]
+    },
+    {
+      "id": 153995103118,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / ge20 / down",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Verify exact candidate Linux artifact"
+      ]
+    },
+    {
+      "id": 153995103174,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / ge20 / up",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Verify exact candidate Linux artifact"
+      ]
+    },
+    {
+      "id": 153995103184,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal / clean / up",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Verify exact candidate Linux artifact"
+      ]
+    }
+  ],
+  "artifacts": [],
+  "scope": "H3009 tried using the prior b3c3b3eee products after H3008 changed crates and Go overlays. Source guard rejected all four jobs before business; no fix to the provenance guard.",
+  "business": "NOT_RUN",
+  "physical": "NOT_RUN",
+  "performance": "NOT_RUN",
+  "failed_check": "Verify exact candidate Linux artifact: git diff --quiet over product sources."
+}

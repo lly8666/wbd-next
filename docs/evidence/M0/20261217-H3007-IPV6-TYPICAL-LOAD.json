@@ -1,0 +1,842 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-characterize-base-569eb9dae4e9e7115cce418ebb76c4c694744e52",
+  "kind": "functional",
+  "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "harness_sha": "569eb9dae4e9e7115cce418ebb76c4c694744e52",
+  "config": {
+    "binary_run": "49956554776",
+    "linux_cases": [
+      {
+        "direction": "up",
+        "family": 6,
+        "mode": "normal",
+        "stress": "clean"
+      },
+      {
+        "direction": "down",
+        "family": 6,
+        "mode": "fixed",
+        "stress": "ge20"
+      },
+      {
+        "amd_only": true,
+        "direction": "up",
+        "family": 4,
+        "mode": "fixed",
+        "stress": "ge20"
+      }
+    ],
+    "seed": 0,
+    "stage": "characterize",
+    "win_cases": [
+      {
+        "direction": "up",
+        "family": 6,
+        "mode": "normal",
+        "stress": "clean"
+      },
+      {
+        "direction": "up",
+        "family": 6,
+        "mode": "fixed",
+        "stress": "ge20"
+      },
+      {
+        "direction": "down",
+        "family": 6,
+        "mode": "fixed",
+        "stress": "ge20"
+      },
+      {
+        "direction": "down",
+        "family": 6,
+        "mode": "game2-fec",
+        "stress": "ge20"
+      }
+    ]
+  },
+  "config_sha256": "29b8a82d01a92f689bbb2e3899a38077f2324e157faf5c4a7ac8bb5144aa50b0",
+  "seed": 0,
+  "scenario": "native-outer-characterize-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49960059023,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T02:31:54Z",
+  "conclusion": "success",
+  "result": "CAPACITY_LIMITED",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 153992843429,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992903151,
+      "name": "native-outer / Original CLI and managed Linux listener address scope",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992903987,
+      "name": "native-outer / Linux x86_64 / IPv6 / normal / clean / up",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992904033,
+      "name": "native-outer / Linux aarch64 / IPv6 / fixed / ge20 / down",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992904049,
+      "name": "native-outer / Linux aarch64 / IPv6 / normal / clean / up",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992904063,
+      "name": "native-outer / Linux x86_64 / IPv4 / fixed / ge20 / up",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992904097,
+      "name": "native-outer / Linux x86_64 / IPv6 / fixed / ge20 / down",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992904225,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal / clean / up",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992904279,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / ge20 / down",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992904337,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2-fec / ge20 / down",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153992904460,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / ge20 / up",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17073826102,
+      "name": "outer-linux-aarch64-v6-fixed-ge20-down",
+      "size_in_bytes": 36085,
+      "digest": "sha256:15a45eba1f5e2fb0793d824c074d75fec01eb2a00efe519133f332db966e881a",
+      "expires_at": "2026-12-31T02:33:37Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074040943,
+      "name": "outer-linux-aarch64-v6-normal-clean-up",
+      "size_in_bytes": 23066,
+      "digest": "sha256:5c93de66ef930d9cba0c0b20e7a04dd3c9111a8129680c0aab7a7535affa4e52",
+      "expires_at": "2026-12-31T02:33:41Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072383785,
+      "name": "outer-linux-listener-x86_64",
+      "size_in_bytes": 27687,
+      "digest": "sha256:2c01a47b46f007c2e7e209ec2d637c8a0eb97334c79fee415e18faaf82ddebd3",
+      "expires_at": "2026-12-31T02:32:59Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072814285,
+      "name": "outer-linux-x86_64-v4-fixed-ge20-up",
+      "size_in_bytes": 36213,
+      "digest": "sha256:7bd6ef2391e3246074c5b0e5e7a1fc900478d70fa09ba76595c3c7ad6ce000ea",
+      "expires_at": "2026-12-31T02:33:32Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073159694,
+      "name": "outer-linux-x86_64-v6-fixed-ge20-down",
+      "size_in_bytes": 35908,
+      "digest": "sha256:f28595964b58e562c50b9e77593a201c8fde229cdf9c5f0a03490987b4fcdb89",
+      "expires_at": "2026-12-31T02:33:38Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072104360,
+      "name": "outer-linux-x86_64-v6-normal-clean-up",
+      "size_in_bytes": 23986,
+      "digest": "sha256:cc72f87ba3e5d41df283b92ac9d1628fd29ec95d3c253dc7a589dd471bee3451",
+      "expires_at": "2026-12-31T02:34:06Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073798104,
+      "name": "outer-windows-v6-fixed-ge20-down",
+      "size_in_bytes": 153802,
+      "digest": "sha256:c8b9df1c3d820f10876695ac14d02613e7ec65c5e33ccb562f08633e6c742a82",
+      "expires_at": "2026-12-31T02:35:06Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072094476,
+      "name": "outer-windows-v6-fixed-ge20-up",
+      "size_in_bytes": 155605,
+      "digest": "sha256:ceb35d17ec1a9c6817e9376ef648cad1e42dc593a4ba892ecd24268c7e031cba",
+      "expires_at": "2026-12-31T02:34:39Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073172951,
+      "name": "outer-windows-v6-game2-fec-ge20-down",
+      "size_in_bytes": 145729,
+      "digest": "sha256:0120569fa14d317758c8c9c123a52a49cb3980069d1b1a491c8113611d628061",
+      "expires_at": "2026-12-31T02:35:38Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073347548,
+      "name": "outer-windows-v6-normal-clean-up",
+      "size_in_bytes": 121812,
+      "digest": "sha256:026df780caa9f1e8b4621f95b0b0db3ceeb39c566f5549dfd689fb31fe374cdd",
+      "expires_at": "2026-12-31T02:35:05Z",
+      "digest_verified": true
+    }
+  ],
+  "reviewed": {
+    "outer-linux-aarch64-v6-fixed-ge20-down": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17073826102,
+      "profile": "ge20",
+      "mode": "fixed",
+      "arch": "aarch64",
+      "family": 6,
+      "direction": "down",
+      "seconds": 60,
+      "tcp_mbps": 45.1673744,
+      "tcp_accept_mbps": 46.53056,
+      "tcp_delivered_bytes": 348979200,
+      "tcp_sha256": "32e17e10e5d37e2e6afd4ac419df2b552dab5e11b6935adb4dcb02b2c8dd8848",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.7711794389999795,
+      "udp_target": 6000,
+      "udp_sent": 6000,
+      "udp_replies": 5845,
+      "udp_p99_ms": 465.884,
+      "udp_offer_qualified": true,
+      "udp_clock": null,
+      "drops": {
+        "up": 19.939159220008698,
+        "down": 19.984216459977453
+      },
+      "stop": "PASS"
+    },
+    "outer-linux-aarch64-v6-normal-clean-up": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17074040943,
+      "profile": "clean",
+      "mode": "normal",
+      "arch": "aarch64",
+      "family": 6,
+      "direction": "up",
+      "seconds": 60,
+      "tcp_mbps": 80.0063488,
+      "tcp_accept_mbps": 80.0063488,
+      "tcp_delivered_bytes": 600047616,
+      "tcp_sha256": "f56addce04fa1945f42dc4f72ee87ff8a62f2fa37d5a04421c6ae223002748fa",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.008905627000018512,
+      "udp_target": 6000,
+      "udp_sent": 6000,
+      "udp_replies": 6000,
+      "udp_p99_ms": 0.703,
+      "udp_offer_qualified": true,
+      "udp_clock": null,
+      "drops": {},
+      "stop": "PASS"
+    },
+    "outer-linux-x86_64-v4-fixed-ge20-up": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17072814285,
+      "profile": "ge20",
+      "mode": "fixed",
+      "arch": "x86_64",
+      "family": 4,
+      "direction": "up",
+      "seconds": 60,
+      "tcp_mbps": 79.73360813333333,
+      "tcp_accept_mbps": 80.0063488,
+      "tcp_delivered_bytes": 600047616,
+      "tcp_sha256": "f56addce04fa1945f42dc4f72ee87ff8a62f2fa37d5a04421c6ae223002748fa",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.9049353139999994,
+      "udp_target": 6000,
+      "udp_sent": 6000,
+      "udp_replies": 5829,
+      "udp_p99_ms": 466.889,
+      "udp_offer_qualified": true,
+      "udp_clock": null,
+      "drops": {
+        "up": 19.970739626333266,
+        "down": 19.98610993217017
+      },
+      "stop": "PASS"
+    },
+    "outer-linux-x86_64-v6-fixed-ge20-down": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17073159694,
+      "profile": "ge20",
+      "mode": "fixed",
+      "arch": "x86_64",
+      "family": 6,
+      "direction": "down",
+      "seconds": 60,
+      "tcp_mbps": 45.14263146666667,
+      "tcp_accept_mbps": 46.22472533333334,
+      "tcp_delivered_bytes": 346685440,
+      "tcp_sha256": "23a15ba94ff1ac698baf27c10ec3e009323ce7dd2291acdf76d36f36cd526a81",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.8325106089999963,
+      "udp_target": 6000,
+      "udp_sent": 6000,
+      "udp_replies": 5869,
+      "udp_p99_ms": 465.402,
+      "udp_offer_qualified": true,
+      "udp_clock": null,
+      "drops": {
+        "up": 20.065799548744756,
+        "down": 19.839327244880593
+      },
+      "stop": "PASS"
+    },
+    "outer-linux-x86_64-v6-normal-clean-up": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17072104360,
+      "profile": "clean",
+      "mode": "normal",
+      "arch": "x86_64",
+      "family": 6,
+      "direction": "up",
+      "seconds": 60,
+      "tcp_mbps": 80.0063488,
+      "tcp_accept_mbps": 80.0063488,
+      "tcp_delivered_bytes": 600047616,
+      "tcp_sha256": "f56addce04fa1945f42dc4f72ee87ff8a62f2fa37d5a04421c6ae223002748fa",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.00859886300000312,
+      "udp_target": 6000,
+      "udp_sent": 6000,
+      "udp_replies": 6000,
+      "udp_p99_ms": 0.833,
+      "udp_offer_qualified": true,
+      "udp_clock": null,
+      "drops": {},
+      "stop": "PASS"
+    },
+    "outer-windows-v6-fixed-ge20-down": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17073798104,
+      "profile": "ge20",
+      "mode": "fixed",
+      "arch": "windows",
+      "family": 6,
+      "direction": "down",
+      "seconds": 60,
+      "tcp_mbps": 78.3397136,
+      "tcp_accept_mbps": 80.0063488,
+      "tcp_delivered_bytes": 600047616,
+      "tcp_sha256": "f56addce04fa1945f42dc4f72ee87ff8a62f2fa37d5a04421c6ae223002748fa",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.7810000000000059,
+      "udp_target": 6000,
+      "udp_sent": 3840,
+      "udp_replies": 3724,
+      "udp_p99_ms": 469.0,
+      "udp_offer_qualified": false,
+      "udp_clock": null,
+      "drops": {
+        "up": 20.309531417587507,
+        "down": 19.904957929406027
+      },
+      "stop": "PASS"
+    },
+    "outer-windows-v6-fixed-ge20-up": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17072094476,
+      "profile": "ge20",
+      "mode": "fixed",
+      "arch": "windows",
+      "family": 6,
+      "direction": "up",
+      "seconds": 60,
+      "tcp_mbps": 46.16350773333333,
+      "tcp_accept_mbps": 47.50923093333333,
+      "tcp_delivered_bytes": 356319232,
+      "tcp_sha256": "5be7b269e8fceb569ddc9ddb2ebfe0ac82a78285dc179e1b3b261466184163da",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.8732127840000032,
+      "udp_target": 6000,
+      "udp_sent": 3840,
+      "udp_replies": 3696,
+      "udp_p99_ms": 828.0,
+      "udp_offer_qualified": false,
+      "udp_clock": null,
+      "drops": {
+        "up": 19.88018025845103,
+        "down": 19.952886682900292
+      },
+      "stop": "PASS"
+    },
+    "outer-windows-v6-game2-fec-ge20-down": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17073172951,
+      "profile": "ge20",
+      "mode": "game2-fec",
+      "arch": "windows",
+      "family": 6,
+      "direction": "down",
+      "seconds": 60,
+      "tcp_mbps": 45.99613386666667,
+      "tcp_accept_mbps": 46.96746666666667,
+      "tcp_delivered_bytes": 352256000,
+      "tcp_sha256": "d32228fe220281fed8b4de41330170e2a0c3f7ce2d98bf8769930db360b76bb6",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.765999999999849,
+      "udp_target": 6000,
+      "udp_sent": 3840,
+      "udp_replies": 3783,
+      "udp_p99_ms": 407.0,
+      "udp_offer_qualified": false,
+      "udp_clock": null,
+      "drops": {
+        "up": 19.78545430836437,
+        "down": 19.989679804866004
+      },
+      "stop": "PASS"
+    },
+    "outer-windows-v6-normal-clean-up": {
+      "product": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "artifact": 17073347548,
+      "profile": "clean",
+      "mode": "normal",
+      "arch": "windows",
+      "family": 6,
+      "direction": "up",
+      "seconds": 60,
+      "tcp_mbps": 79.98013440000001,
+      "tcp_accept_mbps": 79.98013440000001,
+      "tcp_delivered_bytes": 599851008,
+      "tcp_sha256": "ec25b12e2ea261c958f8969ad819242eeba26cacb6a9635281a072a865e74f32",
+      "tcp_zero_seconds": 0,
+      "tcp_max_gap_s": 0.02048157000000117,
+      "udp_target": 6000,
+      "udp_sent": 3840,
+      "udp_replies": 3840,
+      "udp_p99_ms": 0.0,
+      "udp_offer_qualified": false,
+      "udp_clock": null,
+      "drops": {},
+      "stop": "PASS"
+    }
+  },
+  "binary_sha256": {
+    "aarch64": {
+      "wbd-v4-client": "3a9b73cae5e040deac50966b8822a384cca26b88c58d508ef11654c2e2ae40a8",
+      "wbd-v4-server": "034bba03ae1af7bd4690480daebbf4a8e8c8ff71cc0f3ff895350338a289ba1a",
+      "libwbd_engine.so": "ca3b51c57601383e5fd69f9317cb2d2e1beab17c79055033f494b159739164cd"
+    },
+    "x86_64": {
+      "wbd-v4-client": "8de50ebc15b55ec14950480d225e687e7dcc32627f6c7907eeaf8758ec35e199",
+      "wbd-v4-server": "c33987aacb6abce9900b5445a889bf094e7005598fec0b41bc1173ff3b4a284f",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "windows": {
+      "wbd_engine.dll": "b4e48514884b80bc32fc3555449cf086f9595e3a919e225e8c6ac41268f02261",
+      "wbd-client-embedded.exe": "a67caa3a1b6e8e8e1eb189193a5ff58f2ea634fad156882ee71df3fab3a03093"
+    }
+  },
+  "scope": "Nine 60s exact TCP application and Stop cases plus Linux bind/negative checks; four Windows UDP runs were generator-limited (3840 of planned 6000). Linux five complete.",
+  "business": "9/9 exact application and Stop; UDP Linux measured / Windows target not met",
+  "physical": "NOT_RUN",
+  "listener": {
+    "status": "PASS",
+    "source": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+    "harness_source": "569eb9dae4e9e7115cce418ebb76c4c694744e52",
+    "run": "49960059023",
+    "architecture": "x86_64",
+    "sha256": {
+      "wbd-v4-client": "8de50ebc15b55ec14950480d225e687e7dcc32627f6c7907eeaf8758ec35e199",
+      "wbd-v4-server": "c33987aacb6abce9900b5445a889bf094e7005598fec0b41bc1173ff3b4a284f",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "cases": [
+      {
+        "entry": "cli",
+        "configured_address": null,
+        "expected_listener": "192.0.2.2:443",
+        "status": "PASS",
+        "negative": [
+          {
+            "target": "fd42:b0d:86::2",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "192.0.2.3",
+            "family": 4,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "fd42:b0d:86::3",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          }
+        ],
+        "authenticated_endpoint": {
+          "client": "192.0.2.1",
+          "server": "192.0.2.2",
+          "port": "443",
+          "tls_verified": true,
+          "rust_m4": true
+        },
+        "stop": {
+          "client": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "server": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "resources_restored": true
+        }
+      },
+      {
+        "entry": "cli",
+        "configured_address": "192.0.2.3",
+        "expected_listener": "192.0.2.3:443",
+        "status": "PASS",
+        "negative": [
+          {
+            "target": "192.0.2.2",
+            "family": 4,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "fd42:b0d:86::2",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "fd42:b0d:86::3",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          }
+        ],
+        "authenticated_endpoint": {
+          "client": "192.0.2.1",
+          "server": "192.0.2.3",
+          "port": "443",
+          "tls_verified": true,
+          "rust_m4": true
+        },
+        "stop": {
+          "client": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "server": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "resources_restored": true
+        }
+      },
+      {
+        "entry": "cli",
+        "configured_address": "fd42:b0d:86::3",
+        "expected_listener": "[fd42:b0d:86::3]:443",
+        "status": "PASS",
+        "negative": [
+          {
+            "target": "192.0.2.2",
+            "family": 4,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "fd42:b0d:86::2",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "192.0.2.3",
+            "family": 4,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          }
+        ],
+        "authenticated_endpoint": {
+          "client": "fd42:b0d:86::1",
+          "server": "fd42:b0d:86::3",
+          "port": "443",
+          "tls_verified": true,
+          "rust_m4": true
+        },
+        "stop": {
+          "client": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "server": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "resources_restored": true
+        }
+      },
+      {
+        "entry": "managed",
+        "configured_address": null,
+        "expected_listener": "192.0.2.2:443",
+        "status": "PASS",
+        "managed_listener": "192.0.2.2:443",
+        "negative": [
+          {
+            "target": "fd42:b0d:86::2",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "192.0.2.3",
+            "family": 4,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "fd42:b0d:86::3",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          }
+        ],
+        "authenticated_endpoint": {
+          "client": "192.0.2.1",
+          "server": "192.0.2.2",
+          "port": "443",
+          "tls_verified": true,
+          "rust_m4": true
+        },
+        "stop": {
+          "client": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "server": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "resources_restored": true
+        }
+      },
+      {
+        "entry": "managed",
+        "configured_address": "192.0.2.3",
+        "expected_listener": "192.0.2.3:443",
+        "status": "PASS",
+        "managed_listener": "192.0.2.3:443",
+        "negative": [
+          {
+            "target": "192.0.2.2",
+            "family": 4,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "fd42:b0d:86::2",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "fd42:b0d:86::3",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          }
+        ],
+        "authenticated_endpoint": {
+          "client": "192.0.2.1",
+          "server": "192.0.2.3",
+          "port": "443",
+          "tls_verified": true,
+          "rust_m4": true
+        },
+        "stop": {
+          "client": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "server": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "resources_restored": true
+        }
+      },
+      {
+        "entry": "managed",
+        "configured_address": "fd42:b0d:86::3",
+        "expected_listener": "[fd42:b0d:86::3]:443",
+        "status": "PASS",
+        "managed_listener": "[fd42:b0d:86::3]:443",
+        "negative": [
+          {
+            "target": "192.0.2.2",
+            "family": 4,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "fd42:b0d:86::2",
+            "family": 6,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          },
+          {
+            "target": "192.0.2.3",
+            "family": 4,
+            "icmp_reachable": true,
+            "tcp": "timeout",
+            "arrived_syn_packets": 2,
+            "outbound_synack_packets": 0
+          }
+        ],
+        "authenticated_endpoint": {
+          "client": "fd42:b0d:86::1",
+          "server": "fd42:b0d:86::3",
+          "port": "443",
+          "tls_verified": true,
+          "rust_m4": true
+        },
+        "stop": {
+          "client": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "server": {
+            "exit": 0,
+            "generation": "1",
+            "tun_reader_joined": true
+          },
+          "resources_restored": true
+        }
+      }
+    ]
+  },
+  "performance": "CHARACTERIZATION_ONLY_NO_CAUSAL_A_B"
+}

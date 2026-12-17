@@ -37,6 +37,8 @@ if outer_padding and (not outer_smoke or outer_padding not in ("off","tls","flow
  raise RuntimeError("invalid scoped outer padding fixture")
 if ((outer_smoke=="6" and mode=="auto") or (outer_smoke and (outer_padding or os.environ.get("WBD_OUTER_STRESS")))) and os.environ.get("WIN_PRODUCT_SOURCE")=="b3c3b3eee003a7d19da0d28352d2bc088e6a0284":
  outer_source="b3c3b3eee003a7d19da0d28352d2bc088e6a0284"
+if outer_smoke=="6" and os.environ.get("WBD_OUTER_STRESS") and os.environ.get("WIN_PRODUCT_SOURCE")=="91c030c45963edb0d75ff49143f81e8f51aad8cb":
+ outer_source="91c030c45963edb0d75ff49143f81e8f51aad8cb"
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
     any(os.environ.get(k)!=outer_source for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE"))):

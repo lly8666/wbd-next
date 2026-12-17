@@ -75,7 +75,8 @@
     "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
     "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md",
-    "docs/devlog/M0/20261217-M0-H3009-IPV6-WINDOWS-PRESSURE-CLOCK.md"
+    "docs/devlog/M0/20261217-M0-H3009-IPV6-WINDOWS-PRESSURE-CLOCK.md",
+    "docs/devlog/M0/20261217-M0-H3010-IPV6-CURRENT-WINDOWS-LOAD.md"
   ],
   "verification": [
     {
@@ -147,6 +148,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
       "evidence": "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json"
+    },
+    {
+      "platform": "Linux x64/ARM64 and Windows x64 same-runner WSL2",
+      "scope": "H3007 scoped load: exact TCP and Stop, Windows UDP offered 64pps instead of planned 100pps; five native Linux offers qualified. Listener default/explicit verified independently.",
+      "status": "CAPACITY_LIMITED",
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "evidence": "docs/evidence/M0/20261217-H3007-IPV6-TYPICAL-LOAD.json"
     }
   ],
   "limitations": [

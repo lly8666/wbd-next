@@ -32,10 +32,16 @@ jobs:
           test "$GITHUB_SHA" = "$EXPECTED"
           case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
-          if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize || "$STAGE" = win-pressure ]]; then
+          if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
             [[ "$REUSE" = 49956554776 && "$ALL_MODES" = false ]]
             product=b3c3b3eee003a7d19da0d28352d2bc088e6a0284
+          fi
+          if [[ "$STAGE" = win-pressure ]]; then
+            # H3008 changed the original native product. Reuse that exact
+            # candidate rather than relaxing a legitimate source lock.
+            [[ "$REUSE" = 49960422316 && "$ALL_MODES" = false ]]
+            product=91c030c45963edb0d75ff49143f81e8f51aad8cb
           fi
           echo "product=$product" >> "$GITHUB_OUTPUT"
           if [[ -n "$REUSE" ]]; then
