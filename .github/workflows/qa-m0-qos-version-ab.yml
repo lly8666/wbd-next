@@ -1,4 +1,4 @@
-name: M0 single-client QoS product before-after
+name: M0 single-client QoS before-after, downlink without origin cap
 on:
   push:
     branches: [experiment/m0-qos-ab-h3020]
@@ -15,7 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         case:
-          - {name: normal-clean-up-uncapped, mode: normal, damage: clean, direction: up, rate: 0}
           - {name: normal-clean-down-80, mode: normal, damage: clean, direction: down, rate: 80}
           - {name: fixed6-ge20-down-80, mode: fixed, damage: ge20, direction: down, rate: 80}
     steps:

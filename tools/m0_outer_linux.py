@@ -237,7 +237,14 @@ def main(mode, version):
     assert not any(line.split()[0] in N for line in run("ip", "netns", "list").splitlines())
     try:
         make()
-        if os.environ.get("WBD_OUTER_STRESS") or os.environ.get("WBD_OUTER_QOS_WORKLOAD") == "1":
+        if os.environ.get("WBD_QOS_VERSION_AB_ARM"):
+            # As in H3022, same-kind replace may keep the owned 50 Mbps maxrate.
+            ns(T, "tc", "qdisc", "del", "dev", "app0", "root")
+            ns(T, "tc", "qdisc", "add", "dev", "app0", "root", "fq")
+            rootq, = [q for q in json.loads(ns(T, "tc", "-s", "-j", "qdisc", "show", "dev", "app0")) if q.get("root")]
+            assert rootq["kind"] == "fq" and not rootq.get("options", {}).get("maxrate", 0), rootq
+            row["ab_origin_qdisc"] = rootq
+        elif os.environ.get("WBD_OUTER_STRESS") or os.environ.get("WBD_OUTER_QOS_WORKLOAD") == "1":
             # The legacy short fixture capped origin egress at 50 Mbps.
             ns(T, "tc", "qdisc", "replace", "dev", "app0", "root", "fq")
         with tempfile.TemporaryDirectory() as private:
