@@ -1,0 +1,36 @@
+{
+  "result": "PARTIAL",
+  "artifact_verified": true,
+  "scope": "exact Bionic build and signature-only APK qualification, stock guest x86_64 help, no product networking",
+  "source": "793761c4f4144cbf9630b872c268560eb0becd83",
+  "android_ndk": "27.2.12479018",
+  "android_native_api": 26,
+  "go": "1.23.12",
+  "rust": "1.85.1",
+  "apk_package": "org.wbdnext.rootclient",
+  "apk_signing": "qualification v3",
+  "targets": [
+    {
+      "abi": "x86_64",
+      "client_sha256": "45dc29ad10836ae086be091df68c6fecb94fc10b3735c26d01ef1c98735447a9",
+      "engine_sha256": "7c86137d1b944ab6b996944e713a1a5f6fc01c54010d6fd5ecbc9e03904efe75",
+      "apk_sha256": "c77069b9267f072e7ad1f499091d626ff50d349e0da220916f3bbc5281ba2ffc",
+      "apk_bytes": 20988655,
+      "stock_aosp_actual_help": true
+    },
+    {
+      "abi": "arm64-v8a",
+      "client_sha256": "d0815f3187465b3f74c715a457d483803989cb97881235abae5484fe99c1961f",
+      "engine_sha256": "05e6ecbfa74cbf553f3dac5426cdab66d9b2cc8ce4943e1969c6d4907fe79666",
+      "apk_sha256": "d6de05f05bad86ecd03c75f0ca1f30dc05a96cc928d14ffe728d1ddd1af17087",
+      "apk_bytes": 20312815,
+      "stock_aosp_actual_help": false
+    }
+  ],
+  "unverified": [
+    "manager permission prompt on actual physical device",
+    "Android original authentication / go-route business",
+    "p99, TCP/UDP business and Stop",
+    "Legacy DNS interception, hotspot, CLAT and inner IPv6 routing"
+  ]
+}

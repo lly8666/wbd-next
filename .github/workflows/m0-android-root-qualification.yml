@@ -81,6 +81,7 @@ jobs:
             android-root-result/sdk-installed.txt
             android-root-result/emulator-version.txt
             android-root-result/avd-acceleration.txt
+            android-root-result/avd-*.log
             android-root-result/emulator.log
             android-root-result/result.json
           if-no-files-found: warn
