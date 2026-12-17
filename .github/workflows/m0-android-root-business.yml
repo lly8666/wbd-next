@@ -56,6 +56,14 @@ jobs:
           git -C "$legacy" fetch --quiet --depth 1 --no-tags origin "$LEGACY_SOURCE"
           git -C "$legacy" checkout --quiet --detach FETCH_HEAD
           test "$(git -C "$legacy" rev-parse HEAD)" = "$LEGACY_SOURCE"
+          case "$GOARCH_OUT" in
+            amd64) target=x86_64-linux-android ;;
+            arm64) target=aarch64-linux-android ;;
+            *) exit 2 ;;
+          esac
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$target"
+          rustup target list --installed --toolchain 1.85.1 | grep -Fx "$target"
           WBD_ANDROID_NDK="$sdk/ndk/$version" WBD_ANDROID_SOURCE_SHA="$GITHUB_SHA" \
             bash tools/m0_android_root_native_build.sh "$GOARCH_OUT" "$legacy" android-root-native
           (cd android-root-native && sha256sum -c SHA256SUMS)
