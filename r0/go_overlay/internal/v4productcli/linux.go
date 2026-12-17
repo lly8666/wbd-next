@@ -1679,9 +1679,10 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
             return configureAuthenticatedClientIPv4(tun)(lease)
         }
     }
+    stage:=c.androidRoot.postAuthTrace()
     native,err:=realityfront.NewV4LinuxClientProduct(
         realityfront.V4LinuxClientProductConfig{
-            QoS:c.qos,
+            PostAuthTrace:stage,QoS:c.qos,
             NetworkInterface:c.rawInterface,NetworkIfIndex:ifindex,
             Tun:tun.f,TunName:c.tunName,SharedTun:c.sharedTun,
             CleanupOwnedNetwork:productNativeCleanup(c,tun),
@@ -1700,7 +1701,9 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     nativeAdmissionStart:=time.Now()
     stopColdRTO:=driveOriginalClientColdBootstrapRTO(dialCtx,assoc)
     _,err=native.ConnectAuthenticatedPeer(dialCtx,assoc,cfg)
+    endRTO:=stage.Begin("COLD_RTO_STOP")
     resent,retryErr:=stopColdRTO()
+    endRTO(retryErr)
     if resent>0{
         log.Printf("V4_PUBLIC_FAKETCP_CLIENT_COLD_DATA_RTO role=client mode=%s actual_original_retransmissions=%d post_detach=0",
             c.fecMode,resent)
@@ -1712,23 +1715,26 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     }
     // Existing client product returns only after authenticated TLS detach,
     // exact Rust M4 RX attachment and native loop start.
-    if assoc.State()!=faketcp.ClientAssociationDetached{
-        _=native.Close()
-        return fmt.Errorf("Normal client Rust M4 started without FakeTCP detach")
-    }
-    if e:=raw.ExcludeDetachedDataSet([]faketcp.DetachedPeer{flow.PeerEndpoint()});e!=nil{
-        _=native.Close()
-        return fmt.Errorf("Normal client receive ownership handoff: %w",e)
-    }
-    handoffCommitted.Store(true)
-    repeatOriginalDetachedTLSFinalACK(ctx,assoc)
+    if err=stage.Run("DATA_HANDOFF",func()error{
+        if assoc.State()!=faketcp.ClientAssociationDetached{
+            return fmt.Errorf("Normal client Rust M4 started without FakeTCP detach")
+        }
+        if e:=raw.ExcludeDetachedDataSet([]faketcp.DetachedPeer{flow.PeerEndpoint()});e!=nil{
+            return fmt.Errorf("Normal client receive ownership handoff: %w",e)
+        }
+        handoffCommitted.Store(true)
+        repeatOriginalDetachedTLSFinalACK(ctx,assoc)
+        return nil
+    });err!=nil{_=native.Close();return err}
     if c.rotationGeneration>1&&c.sharedTun!=nil{
         // The Rust candidate is ready to receive real M4 data but does
         // NOT own the default TUN route yet. The currently working A keeps
         // forwarding until native B proves the peer actually committed B.
         // A timeout closes only B and preserves A's exact old mapping.
-        err=waitOriginalNativeM4PeerProof(ctx,native.OriginalLoopPulse,
-            native.PromoteNormalAfterAuthenticatedPeerRx,30*time.Second)
+        err=stage.Run("REMOTE_PROOF",func()error{
+            return waitOriginalNativeM4PeerProof(ctx,native.OriginalLoopPulse,
+                native.PromoteNormalAfterAuthenticatedPeerRx,30*time.Second)
+        })
         if err!=nil{
             log.Printf("V4_PUBLIC_NORMAL_REMOTE_M4_UNPROVEN role=client generation=%d client_port=%d old_tun_route_preserved=1",
                 c.rotationGeneration,c.localPort)

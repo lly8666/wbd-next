@@ -14,10 +14,33 @@ import (
     "net"
     "os"
     "sync"
+    "time"
 
     "github.com/lly8666/wobuzhidao/internal/faketcp"
 )
+// V4ClientPostAuthTrace carries fixed client-only diagnostic stages. No
+// protocol bytes, addresses, identities, OS errors, or payloads are passed.
+type V4ClientPostAuthTrace func(phase, outcome string, elapsed time.Duration)
+
+func (trace V4ClientPostAuthTrace) Begin(phase string) func(error) {
+    if trace==nil{return func(error){}}
+    start:=time.Now()
+    trace(phase,"begin",0)
+    return func(err error){
+        if err!=nil{trace(phase,"fail",time.Since(start));return}
+        trace(phase,"ok",time.Since(start))
+    }
+}
+func (trace V4ClientPostAuthTrace) Run(phase string,work func()error)error {
+    if trace==nil{return work()}
+    end:=trace.Begin(phase)
+    err:=work()
+    end(err)
+    return err
+}
+
 type V4LinuxClientProductConfig struct {
+    PostAuthTrace V4ClientPostAuthTrace
     QoS ClientQoS
     NetworkInterface string
     NetworkIfIndex uint32
@@ -124,52 +147,56 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
         if leaseErr!=nil||lease==""||p.cfg.ConfigureLeaseIPv4==nil {
             return nil,errors.Join(ErrAdmissionParams,leaseErr,p.closeLocked())
         }
-        if leaseErr=p.cfg.ConfigureLeaseIPv4(lease);leaseErr!=nil {
-            return nil,errors.Join(leaseErr,p.closeLocked())
-        }
+        if leaseErr=p.cfg.PostAuthTrace.Run("NATIVE_LEASE_BIND",func()error{
+            if e:=p.cfg.ConfigureLeaseIPv4(lease);e!=nil{return e}
+            if p.cfg.SharedTun!=nil {
+                // Original protected lease is OS-verified before M1 binding.
+                return bridge.bindAuthenticatedClientIPv4(lease)
+            }
+            return nil
+        });leaseErr!=nil{return nil,errors.Join(leaseErr,p.closeLocked())}
         if p.cfg.SharedTun!=nil {
-            // Original protected lease has ALREADY been installed and
-            // verified by the actual OS before the client may bind the
-            // process-wide default Rust M1 ingress. A forged mutable
-            // admission result or pre-TLS configuration is never authority.
-            if leaseErr=bridge.bindAuthenticatedClientIPv4(lease);leaseErr!=nil {
-                return nil,errors.Join(leaseErr,p.closeLocked())
-            }
-            if leaseErr=bridge.bindAuthenticatedSharedTun(p.cfg.SharedTun);leaseErr!=nil {
-                return nil,errors.Join(leaseErr,p.closeLocked())
-            }
+            if leaseErr=p.cfg.PostAuthTrace.Run("NATIVE_SHARED_TUN",func()error{
+                return bridge.bindAuthenticatedSharedTun(p.cfg.SharedTun)
+            });leaseErr!=nil{return nil,errors.Join(leaseErr,p.closeLocked())}
         }
     }else if p.cfg.SharedTun!=nil {
         return nil,errors.Join(ErrAdmissionParams,p.closeLocked())
     }
     if p.cfg.ConfigureTunnelMTU!=nil {
         clientLimit,serverLimit:=cold.RecordLimits()
-        if err=p.cfg.ConfigureTunnelMTU(handoff.Peer.MSS,clientLimit,serverLimit);err!=nil{
-            return nil,errors.Join(err,p.closeLocked())
-        }
+        if err=p.cfg.PostAuthTrace.Run("NATIVE_MTU",func()error{
+            return p.cfg.ConfigureTunnelMTU(handoff.Peer.MSS,clientLimit,serverLimit)
+        });err!=nil{return nil,errors.Join(err,p.closeLocked())}
     }
-    if err=bridge.attachRawRxOnInterface(p.cfg.NetworkInterface,p.cfg.NetworkIfIndex);err==nil{
-        err=bridge.attachKernelTun(p.cfg.Tun.Fd(),p.cfg.TunName)
+    if err=p.cfg.PostAuthTrace.Run("NATIVE_RAW_RX",func()error{
+        return bridge.attachRawRxOnInterface(p.cfg.NetworkInterface,p.cfg.NetworkIfIndex)
+    });err==nil{
+        err=p.cfg.PostAuthTrace.Run("NATIVE_KERNEL_TUN",func()error{
+            return bridge.attachKernelTun(p.cfg.Tun.Fd(),p.cfg.TunName)
+        })
     }
     if err==nil{
-        p.fec,err=v4ConfigureProductFec(bridge,mode,p.cfg.FECProfile,cold)
+        err=p.cfg.PostAuthTrace.Run("NATIVE_OPTIONS",func()(e error){
+            p.fec,e=v4ConfigureProductFec(bridge,mode,p.cfg.FECProfile,cold)
+            if e==nil{e=bridge.configureOriginalOuterRepair(!p.cfg.DisableOuterRepair)}
+            if e==nil{
+                keepalive,dead:=p.cfg.HealthKeepaliveSeconds,p.cfg.HealthDeadAfterSeconds
+                if keepalive==0{keepalive=15}
+                if dead==0{dead=90}
+                e=bridge.configureOriginalNativeHealth(keepalive,dead,p.cfg.HealthIdleDormantSeconds)
+            }
+            if e==nil&&mode==FecV2Auto{e=bridge.enableOriginalLowRateAuto()}
+            if e==nil&&p.cfg.OuterIPMTU!=0{
+                // The mode stays pinned to the protected TLS reply.
+                e=bridge.configureNormalStartupPadding(cold.StartupPaddingMode(),p.cfg.OuterIPMTU)
+            }
+            if e==nil{e=bridge.armOriginalPublicM2Feedback(0)} // original Legacy peer
+            if e==nil{e=bridge.configureClientQoS(cold.QoS())}
+            return e
+        })
     }
-    if err==nil{err=bridge.configureOriginalOuterRepair(!p.cfg.DisableOuterRepair)}
-    if err==nil{
-        keepalive,dead:=p.cfg.HealthKeepaliveSeconds,p.cfg.HealthDeadAfterSeconds
-        if keepalive==0{keepalive=15}
-        if dead==0{dead=90}
-        err=bridge.configureOriginalNativeHealth(keepalive,dead,p.cfg.HealthIdleDormantSeconds)
-    }
-    if err==nil&&mode==FecV2Auto{err=bridge.enableOriginalLowRateAuto()}
-    if err==nil&&p.cfg.OuterIPMTU!=0{
-        // The original TLS reply echoed the selected mode; ColdSnapshot
-        // rejects any post-handshake edit before this native M4 cold call.
-        err=bridge.configureNormalStartupPadding(cold.StartupPaddingMode(),p.cfg.OuterIPMTU)
-    }
-    if err==nil{err=bridge.armOriginalPublicM2Feedback(0)} // public Linux client always expects original Legacy peer
-    if err==nil{err=bridge.configureClientQoS(cold.QoS())}
-    if err==nil{err=bridge.startRustOwnerLoop(p.cfg.NetworkIfIndex)}
+    if err==nil{err=p.cfg.PostAuthTrace.Run("NATIVE_LOOP",func()error{return bridge.startRustOwnerLoop(p.cfg.NetworkIfIndex)})}
     if err!=nil{
         shutdown:=p.closeLocked()
         return nil,errors.Join(

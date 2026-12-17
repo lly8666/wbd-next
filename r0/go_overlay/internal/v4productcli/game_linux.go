@@ -273,9 +273,10 @@ func runGameClient(
             return configureAuthenticatedClientIPv4(tun)(lease)
         }
     }
+    stage:=c.androidRoot.postAuthTrace()
     native,err:=realityfront.NewV4LinuxGameClientProduct(
         realityfront.V4LinuxGameProductConfig{
-            QoS:c.qos,
+            PostAuthTrace:stage,QoS:c.qos,
             NetworkInterface:c.rawInterface,NetworkIfIndex:ifindex,
             Tun:tun.f,TunName:c.tunName,SharedTun:c.sharedTun,
             CleanupOwnedNetwork:cleanup,
@@ -299,6 +300,8 @@ func runGameClient(
     dialCtx,cancel:=context.WithTimeout(ctx,60*time.Second)
     err=native.ConnectClientGame(dialCtx,assocs,cfg)
     cancel()
+    endRTO:=stage.Begin("COLD_RTO_STOP")
+    var stopErr error
     for _,stop:=range coldRTOStops{
         actual,rtoErr:=stop()
         if actual>0{
@@ -306,22 +309,25 @@ func runGameClient(
                 n,actual)
         }
         err=errors.Join(err,rtoErr)
+        if rtoErr!=nil{stopErr=rtoErr}
     }
+    endRTO(stopErr)
     if err!=nil{_ = native.Close();return err}
     // Never filter Go TLS/bootstrap before the authenticated Rust receiver
     // and ownership transfer have both completed.
-    for i,r:=range raws{
-        if assocs[i].State()!=faketcp.ClientAssociationDetached{
-            _=native.Close()
-            return fmt.Errorf("Game client lane %d not detached at M4 handoff",i+1)
+    if err=stage.Run("DATA_HANDOFF",func()error{
+        for i,r:=range raws{
+            if assocs[i].State()!=faketcp.ClientAssociationDetached{
+                return fmt.Errorf("Game client lane %d not detached at M4 handoff",i+1)
+            }
+            if e:=r.ExcludeDetachedDataSet([]faketcp.DetachedPeer{flows[i].PeerEndpoint()});e!=nil{
+                return fmt.Errorf("Game client lane %d kernel RX handoff: %w",i+1,e)
+            }
         }
-        if e:=r.ExcludeDetachedDataSet([]faketcp.DetachedPeer{flows[i].PeerEndpoint()});e!=nil{
-            _=native.Close()
-            return fmt.Errorf("Game client lane %d kernel RX handoff: %w",i+1,e)
-        }
-    }
-    handoffCommitted.Store(true)
-    repeatOriginalDetachedTLSFinalACK(ctx,assocs...)
+        handoffCommitted.Store(true)
+        repeatOriginalDetachedTLSFinalACK(ctx,assocs...)
+        return nil
+    });err!=nil{_=native.Close();return err}
     if c.rotationGeneration>1&&c.sharedTun!=nil{
         // This new authenticated Game2/4 group may be READY locally while
         // the remote 443 server has only committed ONE of its independent
@@ -330,6 +336,7 @@ func runGameClient(
         // server's canonical encrypted native Health kind0 sent only after
         // its entire B Game M4 group committed. No business or reverse
         // user payload is needed for a no-traffic or pure-uplink switch.
+        endProof:=stage.Begin("REMOTE_PROOF")
         err=waitOriginalNativeM4PeerProof(ctx,
             func()(realityfront.V4PublicLoopPulse,error){
                 proof,e:=native.KernelCounters()
@@ -340,6 +347,7 @@ func runGameClient(
                 },nil
             },
             native.PromoteGameAfterAuthenticatedPeerRx,30*time.Second)
+        endProof(err)
         if err!=nil{
             log.Printf("V4_PUBLIC_GAME_REMOTE_M4_UNPROVEN role=client generation=%d lanes=%d old_tun_route_preserved=1",
                 c.rotationGeneration,n)

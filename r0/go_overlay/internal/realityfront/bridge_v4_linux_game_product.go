@@ -16,6 +16,7 @@ import (
 )
 
 type V4LinuxGameProductConfig struct {
+    PostAuthTrace V4ClientPostAuthTrace
     QoS ClientQoS
     Fallback *FallbackConfig // per-association decoy before protected Game/Normal policy
     FallbackSlots chan struct{} // shared service-wide bound
@@ -197,10 +198,14 @@ func (p *V4LinuxGameProduct) ConnectClientGame(
         cfg:=base;cfg.LaneID=uint8(i+1)
         gameFec:=uint8(0)
         if p.cfg.GameFecEnabled{gameFec=p.cfg.GameFecProfile+1}
+        var laneTrace V4ClientPostAuthTrace
+        if i>0{laneTrace=p.cfg.PostAuthTrace}
+        endLane:=laneTrace.Begin("GAME_COLD_LANE")
         session,e:=EstablishClientV4(ctx,a.BootstrapConn(),cfg,V4ClientOptions{
             DataPlaneReady:true,Epoch:epoch,fec2Product:true,GameFec:gameFec,
             StartupPadding:p.cfg.StartupPaddingMode,QoS:p.cfg.QoS,
         })
+        endLane(e)
         if e!=nil{return errors.Join(e,p.abortLocked())}
         if i==0{epoch=session.Epoch}
         handoff,e:=a.Detach()
@@ -218,30 +223,25 @@ func (p *V4LinuxGameProduct) ConnectClientGame(
             if leaseErr!=nil||lease==""||p.cfg.ConfigureLeaseIPv4==nil{
                 return errors.Join(ErrAdmissionParams,leaseErr,p.abortLocked())
             }
-            if i==0{
-                effectiveLease=lease
-                if err:=p.cfg.ConfigureLeaseIPv4(lease);err!=nil{
-                    return errors.Join(err,p.abortLocked())
-                }
-            }else if lease!=effectiveLease{
-                return errors.Join(ErrAdmissionParams,p.abortLocked())
-            }
-            // Client Game shared-TUN default route is authenticated only
-            // after the original TLS-assigned /32 has been OS-applied and
-            // read back. The Rust M4 group join then sees identical verified
-            // source lease on every lane; no mutable client IP can select it.
-            if err:=bridge.bindAuthenticatedClientIPv4(lease);err!=nil{
-                return errors.Join(err,p.abortLocked())
-            }
+            if err:=p.cfg.PostAuthTrace.Run("NATIVE_LEASE_BIND",func()error{
+                if i==0{
+                    effectiveLease=lease
+                    if e:=p.cfg.ConfigureLeaseIPv4(lease);e!=nil{return e}
+                }else if lease!=effectiveLease{return ErrAdmissionParams}
+                // Every lane binds the identical authenticated, OS-verified /32.
+                return bridge.bindAuthenticatedClientIPv4(lease)
+            });err!=nil{return errors.Join(err,p.abortLocked())}
         }
         if p.cfg.ConfigureTunnelMTU!=nil {
             cold,err:=session.ColdSnapshot()
             if err!=nil{return errors.Join(err,p.abortLocked())}
             cl,sl:=cold.RecordLimits()
-            if err=p.cfg.ConfigureTunnelMTU(handoff.Peer.MSS,cl,sl);err!=nil{return errors.Join(err,p.abortLocked())}
+            if err=p.cfg.PostAuthTrace.Run("NATIVE_MTU",func()error{
+                return p.cfg.ConfigureTunnelMTU(handoff.Peer.MSS,cl,sl)
+            });err!=nil{return errors.Join(err,p.abortLocked())}
         }
     }
-    if err:=p.commitGroupedOwnerLocked();err!=nil{
+    if err:=p.cfg.PostAuthTrace.Run("NATIVE_LOOP",p.commitGroupedOwnerLocked);err!=nil{
         return errors.Join(err,p.abortLocked())
     }
     return nil

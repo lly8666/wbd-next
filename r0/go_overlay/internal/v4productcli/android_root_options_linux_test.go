@@ -5,6 +5,7 @@ package v4productcli
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestAndroidOwnedRootOptions(t *testing.T) {
@@ -24,6 +25,25 @@ func TestAndroidOwnedRootOptions(t *testing.T) {
 	} {
 		if err := test.validate(); err == nil {
 			t.Fatalf("bad Android routing input accepted: %+v", test)
+		}
+	}
+}
+
+func TestAndroidPostAuthLine(t *testing.T) {
+	const start = "V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client phase=NATIVE_LOOP outcome=begin elapsed_ms=0"
+	const maxWait = "V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client phase=UID_APPLY outcome=fail elapsed_ms=600000"
+	for _, tc := range []struct {
+		phase, outcome, want string
+		elapsed time.Duration
+	}{
+		{"NATIVE_LOOP", "begin", start, 27 * time.Second},
+		{"UID_APPLY", "fail", maxWait, 40 * time.Minute},
+		{"NATIVE_LOOP other=data", "ok", "", time.Second},
+		{"NATIVE_LOOP", "fail secret=fixture", "", time.Second},
+	} {
+		line, ok := androidPostAuthLine(tc.phase, tc.outcome, tc.elapsed)
+		if line != tc.want || ok != (tc.want != "") {
+			t.Fatalf("unexpected fixed-stage emission for phase/outcome test: ok=%t", ok)
 		}
 	}
 }

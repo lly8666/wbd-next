@@ -103,11 +103,14 @@ func (r *androidOwnedRoute) closeLocked() error {
 	return nil
 }
 
-func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) error {
+func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr error) {
 	o := c.androidRoot
 	if !o.enabled() {
 		return nil
 	}
+	trace := o.postAuthTrace()
+	end := trace.Begin("UID_PRECHECK")
+	defer func() { end(retErr) }()
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("Android app routing requires an already authorized root session")
 	}
@@ -156,6 +159,10 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) error {
 	} else {
 		peer6 = c.peerIP.String()
 	}
+	// Each existing transaction includes effective route/UID readback.
+	// The trace does not issue extra ip commands or change the transaction.
+	end(nil)
+	end = trace.Begin("UID_APPLY")
 	var stop func() error
 	var mode string
 	switch {
