@@ -343,6 +343,15 @@ public final class RootClientService extends Service {
                 !"game4-fixed".equals(fecMode))||
                fecProfile<0||fecProfile>6)
                 throw new IllegalArgumentException("unsupported original Normal/Fixed/Auto/Game2/Game4 fixed/off selection");
+            switch(fecMode){
+            case "normal": trace(RootDiagnosticReceipt.Event.REQUEST_MODE_NORMAL_OFF);break;
+            case "fec-fixed": trace(RootDiagnosticReceipt.Event.REQUEST_MODE_NORMAL_FIXED);break;
+            case "fec-auto": trace(RootDiagnosticReceipt.Event.REQUEST_MODE_NORMAL_AUTO);break;
+            case "game2": trace(RootDiagnosticReceipt.Event.REQUEST_MODE_GAME2_OFF);break;
+            case "game2-fixed": trace(RootDiagnosticReceipt.Event.REQUEST_MODE_GAME2_FIXED);break;
+            case "game4": trace(RootDiagnosticReceipt.Event.REQUEST_MODE_GAME4_OFF);break;
+            case "game4-fixed": trace(RootDiagnosticReceipt.Event.REQUEST_MODE_GAME4_FIXED);break;
+            }
             fecStatus="normal".equals(fecMode)
                 ?"FEC: Normal/off（默认；无FEC修复）"
                 :("game2".equals(fecMode)||"game4".equals(fecMode))

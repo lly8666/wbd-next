@@ -1063,6 +1063,8 @@ public final class RootClientActivity extends Activity {
         boolean dispatchRequested=false;
         boolean claimedStart=false;
         try{
+            if(!systemDefaultDNS.isChecked())
+                throw new IllegalArgumentException("旧 DNS 配置当前不支持；请在连接后应用 DNS 中选择跟随 Android 解析设置。");
             // Reserve the asynchronous Activity→Service gap before ANY
             // app-private credentials are written. The Service swaps this
             // reservation for its actual running native owner.
@@ -1318,6 +1320,7 @@ public final class RootClientActivity extends Activity {
         serviceDetail=text("",12,MUTED,false);
         pane=section(pages[0],"网络与传输","");
         networks=new Spinner(this);
+        networks.setContentDescription("M0_NETWORK_PICKER");
         pane.addView(networks);
         Button refresh=new Button(this);
         refresh.setText("刷新网络");
@@ -1335,6 +1338,7 @@ public final class RootClientActivity extends Activity {
         outerMTUField=input(pane,"外层 MTU（576–1500，默认1350）",
             InputType.TYPE_CLASS_NUMBER);
         outerMTUField.setText(Integer.toString(RootM0ConnectionOptions.DEFAULT_OUTER_MTU));
+        outerMTUField.setContentDescription("M0_OUTER_MTU");
         pane=section(pages[2],"直连例外","分流模式可以按 CN 地址与自定义网段直接连接。");
         directCIDRsField=input(pane,
             "自定义 IPv4 直连网段（最多16条）",
@@ -1359,6 +1363,7 @@ public final class RootClientActivity extends Activity {
         modeHint.setText("选择连接模式；Fixed / Game Fixed 可选 FEC 档位。");
         pane.addView(modeHint);
         fecModes=new Spinner(this);
+        fecModes.setContentDescription("M0_TRANSPORT_MODE");
         fecModes.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,
             new String[]{"normal","fec-fixed","fec-auto","game2","game4","game2-fixed","game4-fixed"}));
@@ -1368,6 +1373,7 @@ public final class RootClientActivity extends Activity {
         profileHint.setVisibility(View.GONE);
         pane.addView(profileHint);
         fecProfiles=new Spinner(this);
+        fecProfiles.setContentDescription("M0_FEC_PROFILE");
         fecProfiles.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,
             new String[]{"0","1","2","3","4","5","6"}));
@@ -1482,12 +1488,20 @@ public final class RootClientActivity extends Activity {
         dnsModes=new RadioGroup(this);
         systemDefaultDNS=new RadioButton(this);systemDefaultDNS.setId(View.generateViewId());
         systemDefaultDNS.setText("跟随 Android 解析设置（不修改私人 DNS）");
+        systemDefaultDNS.setContentDescription("M0_SYSTEM_DNS");
         dnsModes.addView(systemDefaultDNS);
         tunnelDNS=new RadioButton(this);tunnelDNS.setId(View.generateViewId());tunnelDNS.setText("全部隧道 DNS（当前版本不支持）");
         physicalDNS=new RadioButton(this);physicalDNS.setId(View.generateViewId());physicalDNS.setText("全部直连 DNS（当前版本不支持）");
         cnSplitDNS=new RadioButton(this);cnSplitDNS.setId(View.generateViewId());cnSplitDNS.setText("CN 分流 DNS（当前版本不支持）");
         dnsModes.addView(tunnelDNS);dnsModes.addView(cnSplitDNS);dnsModes.addView(physicalDNS);
+        tunnelDNS.setEnabled(false);cnSplitDNS.setEnabled(false);physicalDNS.setEnabled(false);
         systemDefaultDNS.setChecked(true);pane.addView(dnsModes);
+        TextView legacyDNSNotice=new TextView(this);
+        legacyDNSNotice.setText("已保留旧配置的 DNS 选择。请先改选跟随 Android 解析设置，再连接。");
+        legacyDNSNotice.setVisibility(View.GONE);
+        pane.addView(legacyDNSNotice);
+        dnsModes.setOnCheckedChangeListener((group,id)->legacyDNSNotice.setVisibility(
+            id!=systemDefaultDNS.getId()?View.VISIBLE:View.GONE));
         physicalDNSUpstreamField=input(pane,"直连 DNS IPv4（默认223.5.5.5）",InputType.TYPE_CLASS_TEXT);
         physicalDNSUpstreamField.setText(RootPhysicalDNSUpstream.DEFAULT);
         physicalDNSFollowNetwork=new CheckBox(this);physicalDNSFollowNetwork.setText("直连 DNS 跟随当前所选网络");
