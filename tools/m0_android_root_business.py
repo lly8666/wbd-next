@@ -35,7 +35,25 @@ TEST_MANIFEST=f"""<manifest xmlns:android="http://schemas.android.com/apk/res/an
 <instrumentation android:name=".m0_android_root_traffic" android:targetPackage="{TRAFFIC_PKG}"/>
 </manifest>
 """
-PROFILES={"normal4":(4,"normal"),"normal6":(6,"normal"),"game2-6":(6,"game2")}
+PROFILES={
+    "normal4":(4,"normal","off"),
+    "normal-fixed4":(4,"fec-fixed","fixed6"),
+    "normal-auto4":(4,"fec-auto","auto"),
+    "game2-off4":(4,"game2","off"),
+    "game2-fixed4":(4,"game2","fixed6"),
+    "game4-off4":(4,"game4","off"),
+    "game4-fixed4":(4,"game4","fixed6"),
+    "normal6":(6,"normal","off"),
+    "game2-6":(6,"game2","fixed6"),
+}
+# Normal4 already passed the exact-product entry gate; run the remaining
+# seven arms in four independent x86 hosted jobs (two short arms per pair).
+MATRIX_GROUPS={
+    "normal-fec":("normal-fixed4","normal-auto4"),
+    "game2":("game2-off4","game2-fixed4"),
+    "game4":("game4-off4","game4-fixed4"),
+    "ipv6-qos":("normal6",),
+}
 
 
 def sha(data):
@@ -222,11 +240,13 @@ def rst(family):
 
 
 def detach_flags(profile):
-    family,mode=PROFILES[profile]
+    family,mode,fec=PROFILES[profile]
     selected=["--mode",mode]
-    if mode=="game2":
-        selected += ["--game-fec","fixed6"]
-    return family,mode,selected
+    if mode.startswith("game"):
+        selected += ["--game-fec",fec]
+    elif mode=="fec-fixed":
+        selected += ["--fec-profile","6"]
+    return family,mode,fec,selected
 
 
 def terminate(p):
@@ -244,7 +264,9 @@ def stop_counts(text):
 
 
 def qualified_service(out,linux,android_client,android_library,dev,profile,net):
-    family,mode,flags=detach_flags(profile)
+    family,mode,fec,flags=detach_flags(profile)
+    game=mode.startswith("game")
+    lanes=int(mode.removeprefix("game")) if game else 1
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
     src,dst=(CLIENT4,SERVER4) if family==4 else (CLIENT6,SERVER6)
     diagnose=profile=="normal4" and net["network_transport"]=="WIFI"
@@ -283,7 +305,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
                 "--tls-cert",str(private/"cert.pem"),"--tls-key",str(private/"key.pem"),*common,*flags],
                 stdout=lf,stderr=subprocess.STDOUT)
             owners.callback(terminate,server)
-            listening="V4_PUBLIC_GAME_MULTI_SERVER_READY" if mode=="game2" else "V4_PUBLIC_MULTI_SERVER_READY"
+            listening=(f"V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port={PORT} lanes_per_group={lanes} "
+                       if game else "V4_PUBLIC_MULTI_SERVER_READY")
             wait_for(lambda:listening in (out/"linux-server.log").read_text(),18,"native Linux server never ready")
             command=["env",f"LD_LIBRARY_PATH={guest_dir}",f"{guest_dir}/wbd-v4-client",
                 "--raw-interface",dev,"--local-ip",src,"--local-port","44100","--peer-ip",dst,"--peer-port",str(PORT),
@@ -303,7 +326,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
                     guest("kill","-TERM",pid)
                     client.wait(timeout=20)
             owners.callback(stop_client)
-            ready="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if mode=="game2" else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
+            ready=(f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes={lanes} original_tls=1 rust_m4=1"
+                   if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_raw_tun=1")
             wait_for(lambda:ready in (out/"android-root-client.log").read_text(),25,"Android protected original client not ready")
             attach=f"peer_ip={dst} peer_port={PORT}"
             assert attach in (out/"android-root-client.log").read_text(),"real peer tuple not observed"
@@ -347,15 +371,32 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
             sls=(out/"linux-server.log").read_text()
             assert client.returncode==server.returncode==0,(client.returncode,server.returncode,cls[-1000:],sls[-1000:])
             assert TUN not in guest("ip","-o","link","show") and SERVER_TUN not in ns(SERVER,"ip","-o","link","show")
-            marker=f"carrier={mode} backend="
+            marker=f"carrier={mode if game else 'normal'} backend="
             android_applied,=re.findall(r"WBD_CLIENT_QOS_APPLIED server=false [^\n]*"+marker+r"(raw|l4)",cls)
             linux_applied,=re.findall(r"WBD_CLIENT_QOS_APPLIED server=true [^\n]*"+marker+r"(raw|l4)",sls)
+            assert android_applied=="raw",android_applied
             if qos:
                 assert "WBD_CLIENT_QOS_APPLIED server=false priority=2 small=true carrier=normal" in cls
                 assert "WBD_CLIENT_QOS_APPLIED server=true priority=2 small=true carrier=normal" in sls
-            if mode=="game2":
-                assert "V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=2 mode=fixed profile=6" in sls
-            return {"profile":profile,"family":family,"mode":mode,"android_lease":lease,"inner_mtu":inner,
+            fec_receipt=None
+            if game:
+                strength="mode=fixed profile=6" if fec=="fixed6" else "mode=off profile=0"
+                child=f"V4_PUBLIC_GAME_FEC_APPLIED role=client lanes={lanes} {strength}"
+                server_note=f"V4_PUBLIC_GAME_FEC_APPLIED role=server lanes={lanes} {strength}"
+                assert child in cls and server_note in sls,(child,server_note)
+                lane_ids=set(re.findall(
+                    r"V4_PUBLIC_GAME_GROUP_LANE_READY role=client group_generation=\d+ lane=(\d+)"
+                    r" local_port=\d+ server_port="+str(PORT)+r" protected_TLS=1 original_Rust_M4=1 grouped_commit=1",cls))
+                assert lane_ids=={str(i) for i in range(1,lanes+1)},lane_ids
+                assert f"V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes={lanes}" in cls
+                assert re.search(r"V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=\S+ remaining_flows=0",sls)
+                fec_receipt={"android":child,"linux":server_note}
+            elif fec!="off":
+                want="fixed profile=6" if fec=="fixed6" else "auto profile="
+                fec_receipt=next(line for line in sls.splitlines()
+                                 if f"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode={want}" in line)
+            return {"profile":profile,"family":family,"mode":mode,"lanes":lanes,
+                    "configured_fec":fec,"observed_fec":fec_receipt,"android_lease":lease,"inner_mtu":inner,
                     "carriers":{"android":android_applied,"linux":linux_applied},"qos_flags":qos,
                     "origin_fixture_nat":False,"tcp_udp":outcome,"direct_wlan_controls":controls,
                     "stock_android_network":net,"production_selected_app_route":owned_route,

@@ -459,17 +459,24 @@ def native_products(android, linux, source):
 
 
 def main():
+    from m0_android_root_business import MATRIX_GROUPS, PROFILES, android_network, qualified_service
     cli=argparse.ArgumentParser()
     cli.add_argument("--apk",type=Path)
     cli.add_argument("--check-profile",action="store_true")
     cli.add_argument("--android-native",type=Path)
     cli.add_argument("--linux-native",type=Path)
-    cli.add_argument("--business",action="append",choices=("normal4","normal6","game2-6"))
+    business=cli.add_mutually_exclusive_group()
+    business.add_argument("--business",action="append",choices=tuple(PROFILES))
+    business.add_argument("--business-group",choices=tuple(MATRIX_GROUPS))
     cli.add_argument("--medium",choices=("ethernet","wifi"),default="ethernet")
     cli.add_argument("--classic-wifi",action="store_true")
     cli.add_argument("--out",type=Path,required=True)
     opts=cli.parse_args()
     hosted()
+    if opts.business_group:
+        assert opts.medium=="wifi" and opts.classic_wifi
+        assert os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
+        opts.business=MATRIX_GROUPS[opts.business_group]
     assert bool(opts.business)==bool(opts.android_native)==bool(opts.linux_native)
     assert not opts.check_profile or opts.apk
     assert not opts.business or len(opts.business)==len(set(opts.business))
@@ -479,6 +486,10 @@ def main():
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
     assert product in (harness,REPLAY_SOURCE)
+    if opts.business_group:
+        gate=json.loads((opts.out/"h3038-matrix-entry-gate.json").read_text())
+        assert product==REPLAY_SOURCE and gate["source"]==product and gate["profile"]=="normal4",gate
+        assert gate["socket_path"]=="default-unbound" and gate["wlan_bookends"] is True and gate["owned_tuns_removed"] is True and gate["foreground"] is True,gate
     if product!=harness:
         # Replay source equivalence is computed by the job from separate
         # exact shallow checkouts before any previous artifact is accepted.
@@ -487,7 +498,9 @@ def main():
         assert opts.business and current.stat().st_size and current.read_bytes()==prior.read_bytes()
     record={"source_sha":product,"harness_sha":harness,"medium":opts.medium,"status":"INCOMPLETE",
             "emulator_wifi_profile":"VirtioWifi,-WiFiPacketStream" if opts.classic_wifi else "stock-default",
-            "business_qualification":"NOT_RUN","physical_phone":"NOT_RUN"}
+            "business_qualification":"NOT_RUN","physical_phone":"NOT_RUN",
+            "business_group":opts.business_group,
+            "expected_business_profiles":list(opts.business or []),"active_business_profile":None}
     try:
         with ExitStack() as owned:
             owned.enter_context(wire(opts.medium))
@@ -500,22 +513,25 @@ def main():
             with root_guest() as enforce:
                 record["stock_selinux"]=enforce
                 record["link_preflight"]={}
-                needs_ipv6=not opts.business or any(m!="normal4" for m in opts.business)
+                needs_ipv6=not opts.business or any(PROFILES[m][0]==6 for m in opts.business)
                 record["tap"]=witness_links(record["link_preflight"],lease_file,needs_ipv6,opts.medium)
                 if opts.business:
-                    from m0_android_root_business import android_network, qualified_service
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
                     record["native_sha256"]=native_products(android,linux,product)
+                    if opts.business_group:
+                        assert record["native_sha256"]==gate["native_sha256"],"matrix artifacts differ from successful Normal4"
                     device=record["tap"]["guest_iface"]
                     with tempfile.TemporaryDirectory() as tmp:
                         record["ordinary_app_network"]=android_network(opts.out,Path(tmp),device,opts.medium)
                     record["direct_cli_business"]={}
                     for profile in opts.business:
+                        record["active_business_profile"]=profile
                         case=opts.out/profile
                         case.mkdir()
                         record["direct_cli_business"][profile]=qualified_service(
                             case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
                             device,profile,record["ordinary_app_network"])
+                    record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
             record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY")
         assert all(no_previous(n) for n in (BRIDGE,TAP,ISOLATED_WIRED_TAP,"m0droids0","m0droido0"))
