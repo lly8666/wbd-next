@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "757fa519c8b10e00fe195107c3fc4d189e71052c",
+  "harness_sha": "a53a97e5c8180327b143cd95d5ceb4d6ce9a617e",
+  "run_id": "50030555903",
+  "job_id": "154226900165",
+  "artifact_id": "17104182767",
+  "artifact_zip_sha256": "f90f4edca0c5905cad6bbba7997d6870ab70532c4af18fd284c35a0f9c220517",
+  "artifact_verified": true,
+  "result": "FAIL",
+  "classification": "FIXTURE_NO_STOCK_ETHERNET_FRAMEWORK_NETWORK_BEFORE_PRODUCT",
+  "observed": {
+    "source_locked_build_jobs_reused": true,
+    "guest": "AOSP Android 15 API35 x86_64 official stock userdebug",
+    "fixture_scope": "owned bridge/TAP only",
+    "guest_ifname": "eth0",
+    "guest_mac": "52:54:00:12:34:56",
+    "kernel_ipv4": "10.0.2.15/24",
+    "actual_guest_arp_and_ndp_on_host_tap": true,
+    "expected_isolated_dhcp_address": "10.248.79.3/24",
+    "actual_dhcp_lease": false,
+    "ordinary_app_public_network_handle": "NOT_RUN",
+    "product_launched": false
+  },
+  "next_step": "Use sanctioned stock Android Wi-Fi TAP with public exact WLAN handle; do not fake or loosen product route ownership."
+}
