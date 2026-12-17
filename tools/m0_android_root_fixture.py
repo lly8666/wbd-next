@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 
@@ -99,6 +100,33 @@ def wire():
         ns(ORIGIN,"ip","-4","addr","add",ORIGIN4+"/24","dev","wan0")
         ns(ORIGIN,"ip","-4","route","add",SERVER4+"/32","dev","wan0")
         yield
+
+
+@contextmanager
+def owned_dhcp(out):
+    # Stock Android's Ethernet agent must acquire the genuine framework
+    # Network. Only our isolated S/wan0 TAP bridge has DHCP; never bind host
+    # uplink/loopback, publish DNS, or provide a route to the outside Internet.
+    lease_file=(out/"dhcp-lease.txt").resolve()
+    with (out/"dhcp.log").open("w") as log:
+        with subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,"dnsmasq",
+            "--conf-file=/dev/null","--keep-in-foreground","--user=root","--group=root","--interface=wan0",
+            "--bind-interfaces","--port=0","--dhcp-authoritative","--log-dhcp","--log-facility=-",
+            "--dhcp-range="+CLIENT4+","+CLIENT4+",255.255.255.0,10m",
+            "--dhcp-option=option:router,"+SERVER4,"--dhcp-option=option:dns-server",
+            "--dhcp-leasefile="+str(lease_file)],stdout=log,stderr=subprocess.STDOUT) as proc:
+            try:
+                wait_for(lambda:proc.poll() is None and "DHCP, IP range" in (out/"dhcp.log").read_text(),8,
+                         "isolated dnsmasq did not show its owned single-address range")
+                yield lease_file
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(8)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(5)
 
 
 @contextmanager
@@ -255,7 +283,7 @@ def root_guest():
         assert guest("id","-u")=="2000" and guest("getenforce")==before
 
 
-def witness_links():
+def witness_links(dhcp=None):
     links=guest("ip","-o","link","show")
     choices=re.findall(r"(?m)^\d+: (eth\d+)(?:[@:]|\s)",links)
     assert len(choices)==1, f"CAPABILITY_UNAVAILABLE: stock TAP did not expose one identifiable guest Ethernet: {links}"
@@ -263,7 +291,14 @@ def witness_links():
     mac=guest("cat",f"/sys/class/net/{dev}/address")
     assert re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}",mac),mac
     guest("ip","link","set",dev,"up")
-    guest("ip","-4","addr","add",CLIENT4+"/24","dev",dev)
+    if dhcp:
+        def leased():
+            observed=guest("ip","-4","-o","addr","show","dev",dev)
+            leases=dhcp.read_text().splitlines() if dhcp.exists() else []
+            return CLIENT4+"/24" in observed and any(line.split()[1:3]==[mac,CLIENT4] for line in leases)
+        wait_for(leased,38,"stock Android Ethernet never acquired its owned DHCP IPv4 lease")
+    else:
+        guest("ip","-4","addr","add",CLIENT4+"/24","dev",dev)
     guest("ip","-6","addr","add",CLIENT6+"/64","dev",dev)
     wait_for(lambda:CLIENT6 in (out:=guest("ip","-o","-6","addr","show","dev",dev))
              and not any("tentative" in line or "dadfailed" in line for line in out.splitlines() if CLIENT6 in line),
@@ -277,7 +312,8 @@ def witness_links():
     return {"guest_ethernet":dev,"guest_mac":mac,"server_observed_neighbor_mac":mac,
             "link":"official stock Android emulator TAP -> fixture-private bridge -> Linux netns wan0",
             "icmpv4":True,"icmpv6":True,"guest_ipv4":CLIENT4,"guest_ipv6":CLIENT6,
-            "server_ipv4":SERVER4,"server_ipv6":SERVER6,"host_fixture_nat":False}
+            "server_ipv4":SERVER4,"server_ipv6":SERVER6,"host_fixture_nat":False,
+            "guest_ipv4_source":"isolated_dhcp_readback" if dhcp else "manual_link_qualification_only"}
 
 
 def native_products(android, linux):
@@ -325,24 +361,30 @@ def main():
     record={"source_sha":os.environ["GITHUB_SHA"],"status":"INCOMPLETE",
             "business_qualification":"NOT_RUN","physical_phone":"NOT_RUN"}
     try:
-        with wire(),emulator(opts.out):
+        with ExitStack() as owned:
+            owned.enter_context(wire())
+            lease_file=owned.enter_context(owned_dhcp(opts.out)) if opts.business else None
+            owned.enter_context(emulator(opts.out))
             record["stock_system"]=build_identity()
             if opts.apk:
                 record["app_menu"]=menu_readback(opts.apk,opts.check_profile)
             with root_guest() as enforce:
                 record["stock_selinux"]=enforce
-                record["tap"]=witness_links()
+                record["tap"]=witness_links(lease_file)
                 if opts.business:
-                    from m0_android_root_business import qualified_service
+                    from m0_android_root_business import android_network, qualified_service
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
                     record["native_sha256"]=native_products(android,linux)
+                    device=record["tap"]["guest_ethernet"]
+                    with tempfile.TemporaryDirectory() as tmp:
+                        record["ordinary_app_network"]=android_network(opts.out,Path(tmp),device)
                     record["direct_cli_business"]={}
                     for profile in opts.business:
                         case=opts.out/profile
                         case.mkdir()
                         record["direct_cli_business"][profile]=qualified_service(
                             case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                            record["tap"]["guest_ethernet"],profile)
+                            device,profile,record["ordinary_app_network"])
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
             record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY")
         assert all(no_previous(n) for n in (BRIDGE,TAP,"m0droids0","m0droido0"))

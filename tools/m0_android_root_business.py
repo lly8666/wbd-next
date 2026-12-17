@@ -28,6 +28,7 @@ HERE=Path(__file__).resolve().parent
 TEST_MANIFEST=f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{TRAFFIC_PKG}">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 <application android:label="Owned Android traffic test" android:allowBackup="false"/>
 <instrumentation android:name=".m0_android_root_traffic" android:targetPackage="{TRAFFIC_PKG}"/>
 </manifest>
@@ -105,55 +106,52 @@ def origin_endpoint(salt,mtu):
                           "tcp_eof":"true","tcp_bytes":[len(received),len(reply)],"tcp_peer":peer}),flush=True)
 
 
-def app_exchange(out,tmp,lease,mtu):
+def android_network(out,tmp,guest_iface):
     apk=build_traffic_apk(tmp)
     adb("install","-r",apk,timeout=70)
     txt=guest("cmd","package","list","packages","-U",TRAFFIC_PKG)
-    m=re.fullmatch(r"package:"+re.escape(TRAFFIC_PKG)+r" uid:(\d+)",txt)
-    assert m and int(m[1])>=10000,txt
-    uid=m[1]
+    known=re.fullmatch(r"package:"+re.escape(TRAFFIC_PKG)+r" uid:(\d+)",txt)
+    assert known and int(known[1])>=10000,txt
+    trace=adb("shell","am","instrument","-w","-r","-e","phase","network",
+              "-e","iface",guest_iface,"-e","ipv4",CLIENT4,TRAFFIC_CLASS,timeout=27)
+    (out/"android-ethernet-network.log").write_text(trace)
+    found=dict(re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z_]+)=(.+)\r?$",trace))
+    assert "INSTRUMENTATION_CODE: -1" in trace and found.get("result")=="PASS",trace
+    assert found["uid"]==known[1] and found["network_ifname"]==guest_iface and found["network_ipv4"]==CLIENT4,found
+    assert found["network_transport"]=="ETHERNET" and int(found["network_handle"])>0,found
+    return found
+
+
+def app_exchange(out,lease,mtu,net):
+    # Only the production Android UID router provisioned this app route.
+    # Do not insert a fixture route or force a Network on the app sockets.
+    uid=net["uid"]
     salt=secrets.randbelow(192)
-    # An exact UID+one lab destination test route, never the device's default
-    # route. This does not claim that the app's production policy is qualified.
-    route=["ip","-4","route"]
-    rule=["ip","-4","rule"]
-    table,prio="24879","9387"
-    assert not re.search(r"(?m)^"+prio+r":",guest(*rule,"show"))
-    with ExitStack() as owners:
-        spec=[ORIGIN4+"/32","dev",TUN,"table",table]
-        guest(*route,"add",*spec)
-        owners.callback(guest,*route,"del",*spec)
-        lookup=["pref",prio,"uidrange",f"{uid}-{uid}","to",ORIGIN4+"/32","lookup",table]
-        guest(*rule,"add",*lookup)
-        owners.callback(guest,*rule,"del",*lookup)
-        selected=guest(*route,"get",ORIGIN4,"uid",uid)
-        assert f"dev {TUN}" in selected,selected
-        origin_log=out/"origin.log"
-        with origin_log.open("w") as f:
-            peer=subprocess.Popen(["sudo","-n","ip","netns","exec",ORIGIN,
-                sys.executable,"-u",str(Path(__file__).resolve()),"origin",str(salt),str(mtu)],
-                stdout=f,stderr=subprocess.STDOUT)
-            try:
-                wait_for(lambda:"ANDROID_OWNED_ORIGIN_BOUND" in origin_log.read_text(),8,"owned origin did not bind")
-                instrument=adb("shell","am","instrument","-w","-r",
-                    "-e","lease",lease,"-e","salt",str(salt),"-e","udp_mtu",str(mtu),TRAFFIC_CLASS,timeout=50)
-                (out/"android-ordinary-app.log").write_text(instrument)
-                assert peer.wait(timeout=12)==0,origin_log.read_text()[-2500:]
-            finally:
-                if peer.poll() is None:
-                    peer.terminate()
-                    try:
-                        peer.wait(7)
-                    except subprocess.TimeoutExpired:
-                        peer.kill()
-                        peer.wait(5)
-        observed=dict(re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z_]+)=(.+)\r?$",instrument))
-        origin=json.loads(origin_log.read_text().splitlines()[-1])
-        assert "INSTRUMENTATION_CODE: -1" in instrument and observed["result"]=="PASS" and observed["uid"]==uid,instrument
-        for field in ("udp_up","udp_down","udp_datagrams","tcp_up","tcp_down","tcp_eof"):
-            assert observed[field]==origin[field],(field,observed,origin)
-    return {"ordinary_android_uid":int(uid),"test_route":selected,"whole_device_route":"NOT_RUN",
-            "android":observed,"origin":origin}
+    origin_log=out/"origin.log"
+    with origin_log.open("w") as f:
+        peer=subprocess.Popen(["sudo","-n","ip","netns","exec",ORIGIN,
+            sys.executable,"-u",str(Path(__file__).resolve()),"origin",str(salt),str(mtu)],
+            stdout=f,stderr=subprocess.STDOUT)
+        try:
+            wait_for(lambda:"ANDROID_OWNED_ORIGIN_BOUND" in origin_log.read_text(),8,"owned origin did not bind")
+            instrument=adb("shell","am","instrument","-w","-r",
+                "-e","lease",lease,"-e","salt",str(salt),"-e","udp_mtu",str(mtu),TRAFFIC_CLASS,timeout=50)
+            (out/"android-ordinary-app.log").write_text(instrument)
+            assert peer.wait(timeout=12)==0,origin_log.read_text()[-2500:]
+        finally:
+            if peer.poll() is None:
+                peer.terminate()
+                try:
+                    peer.wait(7)
+                except subprocess.TimeoutExpired:
+                    peer.kill()
+                    peer.wait(5)
+    observed=dict(re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z_]+)=(.+)\r?$",instrument))
+    origin=json.loads(origin_log.read_text().splitlines()[-1])
+    assert "INSTRUMENTATION_CODE: -1" in instrument and observed["result"]=="PASS" and observed["uid"]==uid,instrument
+    for field in ("udp_up","udp_down","udp_datagrams","tcp_up","tcp_down","tcp_eof"):
+        assert observed[field]==origin[field],(field,observed,origin)
+    return {"ordinary_android_uid":int(uid),"android":observed,"origin":origin}
 
 
 @contextmanager
@@ -194,15 +192,13 @@ def stop_counts(text):
     return {"generations":sorted(ends),"joined_reader":True}
 
 
-def qualified_service(out,linux,android_client,android_library,dev,profile):
+def qualified_service(out,linux,android_client,android_library,dev,profile,net):
     family,mode,flags=detach_flags(profile)
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
     src,dst=(CLIENT4,SERVER4) if family==4 else (CLIENT6,SERVER6)
     with tempfile.TemporaryDirectory() as td, ExitStack() as owners:
         private=Path(td)
         keys(private)
-        apk=private/"app"
-        apk.mkdir()
         guest_dir="/data/local/tmp/wbd-h3037-"+secrets.token_hex(5)
         guest("mkdir","-m","700",guest_dir)
         owners.callback(guest,"rm","-rf",guest_dir)
@@ -228,7 +224,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile):
                 "--raw-interface",dev,"--local-ip",src,"--local-port","44100","--peer-ip",dst,"--peer-port",str(PORT),
                 "--tun-name",TUN,"--auto-ip","--username","bench","--password-file",guest_dir+"/password",
                 "--route-key-hex-file",guest_dir+"/route-key.hex","--installation-id-file",guest_dir+"/install",
-                "--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",*common,*flags,*qos]
+                "--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
+                "--android-network-handle",net["network_handle"],"--android-route-uid",net["uid"],
+                *common,*flags,*qos]
             # Write the guest PID from the shell that execs the one product
             # process, then use guest TERM and the real returned exit status.
             shell=f"echo $$ > {guest_dir}/pid; exec "+shlex.join(command)
@@ -251,7 +249,10 @@ def qualified_service(out,linux,android_client,android_library,dev,profile):
             client_mtu,=map(int,re.findall(r"\bmtu (\d+)",alink))
             slink,=json.loads(ns(SERVER,"ip","-j","link","show","dev",SERVER_TUN))
             inner=min(client_mtu,slink["mtu"])
-            outcome=app_exchange(out,apk,lease,inner-28)
+            running=(out/"android-root-client.log").read_text()
+            assert "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in running,running[-3200:]
+            owned_route=next(l for l in running.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in l)
+            outcome=app_exchange(out,lease,inner-28,net)
             stop_client()
             terminate(server)
             cls=(out/"android-root-client.log").read_text()
@@ -269,7 +270,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile):
             return {"profile":profile,"family":family,"mode":mode,"android_lease":lease,"inner_mtu":inner,
                     "carriers":{"android":android_applied,"linux":linux_applied},"qos_flags":qos,
                     "origin_fixture_nat":False,"tcp_udp":outcome,
-                    "production_selected_app_route":"NOT_RUN",
+                    "stock_android_network":net,"production_selected_app_route":owned_route,
+                    "production_route_stop":next(l for l in cls.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED" in l),
                     "stop":{"android":stop_counts(cls),"linux":stop_counts(sls),"owned_tuns_removed":True}}
 
 
