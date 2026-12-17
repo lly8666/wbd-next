@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3015,
-  "checkpoint_sha": "3b7b76edf18303b69e60990b997591d89403c38a",
+  "sequence": 3016,
+  "checkpoint_sha": "7d48cd455ed02d047abfda363a197069b19961db",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Recompile exact Linux IPv4/IPv6 dual-family smoke",
-  "why_now": "H3014 exact run 49966169118 failed both Linux Go unit-test builds at the same test-only out-of-package MSS constant; signed artifact digests and build-stage failure retained. H3015 source 3b7b76edf run 49966959273 dispatched; no workload result yet.",
+  "current_task": "Default dual-stack and narrow exact-handoff validation",
+  "why_now": "H3015 source 3b7b76edf Native x64 and ARM64 smoke PASS with SHA-256 checked artefacts, authenticated simultaneous apps, distinct kernel logical worker CPU 0/1, survivor and Stop. H3016 source 7d48cd455 corrects an exact listener withdrawal handoff race and dispatch 49967851376 is live; final scenario results are pending.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Review both real same-server single- and mixed-family results; reuse the exact native artefacts only after successful concurrent app and CPU acceptance.",
+  "next_action": "Audit x64/aarch64 mixed pressure, actual CPU assignment and single-core control; audit fixed-family, address lifecycle, scoped firewall/NAT66 and each Stop before acceptance.",
   "unverified": true,
-  "last_tested_source": "620f9c99d68af859104b55a76a38cef3090d049a",
+  "last_tested_source": "3b7b76edf18303b69e60990b997591d89403c38a",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3014-IPV6-DUAL-SMOKE-BUILD-FAIL.json"
+    "docs/evidence/M0/20261217-H3015-IPV6-DUAL-SMOKE.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md",
     "docs/devlog/M0/20261217-M0-H3015-IPV6-DUAL-SMOKE-REBUILD.md",
     "docs/devlog/M0/20261217-M0-H3014-IPV6-DEFAULT-DUAL-OUTER.md",
     "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3012-IPV6-PADDING-OFF-CONTROL.md",
-    "docs/devlog/M0/20261217-M0-H3011-IPV6-FEATURE-CARD-BOUND.md",
-    "docs/devlog/M0/20261217-M0-H3010-IPV6-CURRENT-WINDOWS-LOAD.md"
+    "docs/devlog/M0/20261217-M0-H3011-IPV6-FEATURE-CARD-BOUND.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3014 exact run 49966169118 failed both Linux Go unit-test builds at the same test-only out-of-package MSS constant; signed artifact digests and build-stage failure retained. H3015 source 3b7b76edf run 49966959273 dispatched; no workload result yet."
+  "partial_summary": "H3015 source 3b7b76edf Native x64 and ARM64 smoke PASS with SHA-256 checked artefacts, authenticated simultaneous apps, distinct kernel logical worker CPU 0/1, survivor and Stop. H3016 source 7d48cd455 corrects an exact listener withdrawal handoff race and dispatch 49967851376 is live; final scenario results are pending."
 }
