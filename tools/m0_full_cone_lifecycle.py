@@ -77,7 +77,12 @@ def topology():
 
 def readiness():
     check = subprocess.run(cmd(S,"nft","--check","-f","-"), text=True, capture_output=True, timeout=12,
-        input="table ip wbd_fixture_probe { chain probe { type filter hook forward priority 0; policy accept; ip protocol udp queue num 41970 bypass; } }\n")
+        input=("table ip wbd_fixture_probe {\n"
+               " chain probe {\n"
+               "  type filter hook forward priority 0; policy accept;\n"
+               "  ip protocol udp queue num 41970\n"
+               " }\n"
+               "}\n"))
     if check.returncode:
         raise RuntimeError("CAPABILITY_UNAVAILABLE IPv4 nftables NFQUEUE: "+check.stderr[-800:])
     return {"kernel":run("uname","-r").strip(),"nft":ns(S,"nft","--version").strip(),
