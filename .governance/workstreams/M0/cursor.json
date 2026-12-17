@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3002,
-  "checkpoint_sha": "caf180805ffc198e267d12a8d13740d1a8794dba",
+  "sequence": 3003,
+  "checkpoint_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Native IPv6 authenticated outer paths and MTU integration",
-  "why_now": "Wire both original operating systems without changing inner IPv6 skip or the outer protocol. H3001 build 49953861569 failed E0277 before application tests.",
+  "current_task": "Full native IPv6 qualification with Windows Stop ownership",
+  "why_now": "H3002 has seven complete business results, one Windows wire capture gap and one Windows IPv4 route conflict. Preserve both failed jobs and complete affected modes.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Collect exact-source smoke 49955250627 including architecture builds, IPv6 Normal/Game2 Fixed and IPv4, application and Stop; address first failure before expanding.",
+  "next_action": "Review run 49956554776: exact source b3c3b3eee, 24 application cases after the three native builds. Check artifacts and isolate any remaining failure.",
   "unverified": true,
-  "last_tested_source": "f04661d1aef3c1a5de6728b15712faad0a435707",
+  "last_tested_source": "caf180805ffc198e267d12a8d13740d1a8794dba",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H2992-GAME-PN-CROSSOVER-FINAL-RESULT.json"
+    "docs/evidence/M0/20261217-H3002-IPV6-BUSINESS.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3003-IPV6-NATIVE-QUALIFICATION.md",
     "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
     "docs/devlog/M0/20261217-M0-H3001-IPV6-PROTECTED-HANDOFF.md",
     "docs/devlog/M0/20261217-M0-H3000-IPV6-WINXDP-COLD-CARRIER.md",
     "docs/devlog/M0/20261217-M0-H2999-IPV6-AUTOMATIC-MTU.md",
-    "docs/devlog/M0/20261217-M0-H2998-IPV6-LINUX-CARRIER.md",
-    "docs/devlog/M0/20261217-M0-H2997-IPV6-COLD-ADDRESS-FAMILY.md"
+    "docs/devlog/M0/20261217-M0-H2998-IPV6-LINUX-CARRIER.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3002 Linux/Windows native outer and original protected owners connected. Source caf180805. Build constraints fixed for H3001 errors; actual cross-platform traffic and Stop not yet qualified. No physical, release or main change."
+  "partial_summary": "H3003 preserves H3001/H3002 receipts and fixes Windows Stop, route fixture and immediate packet capture. H3002 only: both Linux architectures passed Normal4/6 and Game2 IPv6 Fixed6; Windows IPv6 Game2 Fixed6 passed. No broad, physical or release claim."
 }
