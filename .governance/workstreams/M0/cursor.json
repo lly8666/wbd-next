@@ -4,20 +4,21 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3043,
-  "checkpoint_sha": "72ac2b30fc0e899a491bc12d56166813a413e0b4",
+  "sequence": 3044,
+  "checkpoint_sha": "bc2c4be9162c16d01eeaa026bb3a07cb27e78492",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3043: restore Android dedicated IPv4 Normal receive ownership handoff",
-  "why_now": "The exact H3042 device report reaches the native loop and fails at DATA_HANDOFF. The historical Android path was lost in the port.",
-  "done_when": "Qualify retired cold receiver in a host kernel and stock Normal4 business, then obtain physical confirmation from the separately signed candidate.",
-  "next_action": "Await the authorized Android 16 retry with the separate exact H3043 candidate; validate actual app TCP/UDP and normal Stop or localize any new native stage failure. No server change or broader testing necessary now.",
+  "current_task": "H3044: Android Root modes, selected Network, MTU and ordinary app DNS",
+  "why_now": "Normal off reached real handset owner/route, Normal FEC lacks confirmed application traffic; multiple authenticated Game lanes fail at original RX handoff.",
+  "done_when": "Qualify scoped Android Normal and Game business at exact source, the distinct selected-network and connected DNS behavior and independent candidate package; real handset remains a separate receipt.",
+  "next_action": "Run real IP-literal Normal Off/Fixed/Auto and Game2/4 off/fixed against Linux L4 first while validating ordinary Android resolver and GUI defaults.",
   "unverified": true,
   "last_tested_source": "7d17adecd82ce113fe62437836c5b2d394dc1b03",
   "evidence_refs": [
     "docs/evidence/M0/20261217-H3043-ANDROID-IPV4-COLD-RX-HANDOFF-PASS.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
     "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md",
     "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md",
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
@@ -26,5 +27,5 @@
     "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json"
   ],
   "open_requests": [],
-  "partial_summary": "Official 4/4 including ordinary-UID host kernel and stock Normal IPv4 native retire witness, actual TCP/UDP and owned Stop. Signed deliverable separately verified; physical retry and exact handset cause remain open."
+  "partial_summary": "Historical Android receiver retirement restored for Game cold and hot-replacement paths. H3043 coverage only Normal off; fresh modes, connected DNS and app defaults not yet qualified."
 }

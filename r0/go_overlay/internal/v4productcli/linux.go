@@ -1719,21 +1719,8 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         if assoc.State()!=faketcp.ClientAssociationDetached{
             return fmt.Errorf("Normal client Rust M4 started without FakeTCP detach")
         }
-        var handoffErr error
-        if runtime.GOOS=="android" && c.androidRoot.enabled() && !flow.IsIPv6() {
-            // The Android IPv4 client owns this cold RX exclusively. It
-            // does not need to stay open for another peer after native M4.
-            endpoint,ok:=raw.(*faketcp.RawIPv4Endpoint)
-            if !ok{return fmt.Errorf("Android IPv4 cold receiver type mismatch")}
-            handoffErr=endpoint.QuiesceDetachedClientReceive()
-            if handoffErr==nil{
-                log.Printf("V4_PUBLIC_ANDROID_IPV4_COLD_RX_RETIRED role=client")
-            }
-        }else{
-            handoffErr=raw.ExcludeDetachedDataSet([]faketcp.DetachedPeer{flow.PeerEndpoint()})
-        }
-        if handoffErr!=nil{
-            return fmt.Errorf("Normal client receive ownership handoff: %w",handoffErr)
+        if e:=retireOriginalClientColdRX(c,raw,flow);e!=nil{
+            return fmt.Errorf("Normal client receive ownership handoff: %w",e)
         }
         handoffCommitted.Store(true)
         repeatOriginalDetachedTLSFinalACK(ctx,assoc)

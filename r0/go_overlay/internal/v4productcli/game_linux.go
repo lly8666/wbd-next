@@ -320,7 +320,7 @@ func runGameClient(
             if assocs[i].State()!=faketcp.ClientAssociationDetached{
                 return fmt.Errorf("Game client lane %d not detached at M4 handoff",i+1)
             }
-            if e:=r.ExcludeDetachedDataSet([]faketcp.DetachedPeer{flows[i].PeerEndpoint()});e!=nil{
+            if e:=retireOriginalClientColdRX(c,r,flows[i]);e!=nil{
                 return fmt.Errorf("Game client lane %d kernel RX handoff: %w",i+1,e)
             }
         }
@@ -450,7 +450,7 @@ func runGameClient(
         if newAssoc.State()!=faketcp.ClientAssociationDetached{
             return lane,0,fmt.Errorf("new Game4 lane not detached after real M4 hot replace")
         }
-        if e=newRaw.ExcludeDetachedDataSet([]faketcp.DetachedPeer{nextFlow.PeerEndpoint()});e!=nil{
+        if e=retireOriginalClientColdRX(c,newRaw,nextFlow);e!=nil{
             return lane,0,e
         }
         oldRaw:=raws[slot]

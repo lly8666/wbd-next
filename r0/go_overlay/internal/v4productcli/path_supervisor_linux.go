@@ -9,6 +9,7 @@ import (
     "log"
     "math/rand"
     "os"
+    "runtime"
     "time"
 
     "github.com/lly8666/wobuzhidao/internal/faketcp"
@@ -80,6 +81,20 @@ func openOriginalClientColdEndpoint(c config,port uint16)(faketcp.ColdRawEndpoin
     if err!=nil{return nil,err}
     if err:=bindAndroidColdSender(raw,c);err!=nil{return nil,errors.Join(err,raw.Close())}
     return raw,nil
+}
+// The caller has detached the authenticated original TLS association and
+// the independent Rust owner is live. Android IPv4 opens ONE private
+// receiver per Normal session/Game lane (including a fresh hot replacement),
+// so its old Go ingress can be retired without an Ethernet port filter.
+func retireOriginalClientColdRX(c config, raw faketcp.ColdRawEndpoint, flow faketcp.ClientFlow)error{
+    if runtime.GOOS!="android" || !c.androidRoot.enabled() || flow.IsIPv6(){
+        return raw.ExcludeDetachedDataSet([]faketcp.DetachedPeer{flow.PeerEndpoint()})
+    }
+    endpoint,ok:=raw.(*faketcp.RawIPv4Endpoint)
+    if !ok{return fmt.Errorf("Android IPv4 cold receiver type mismatch")}
+    if err:=endpoint.QuiesceDetachedClientReceive();err!=nil{return err}
+    log.Printf("V4_PUBLIC_ANDROID_IPV4_COLD_RX_RETIRED role=client")
+    return nil
 }
 func startOriginalClientGeneration(
     parent context.Context,original config,tun *ownedTun,
