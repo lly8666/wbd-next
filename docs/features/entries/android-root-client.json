@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "android-root-client",
+  "name": "Android Root 客户端（M0 实验）",
+  "summary": "承接历史成品 root-app 的原生 Android 客户端，复用合法授权入口与系统适配，接入当前实验线 M0。",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-android-root-port",
+  "available_on": [
+    "experiment/m0-android-root-port"
+  ],
+  "defaults": {
+    "package": "org.wbdnext.rootclient",
+    "outer_mtu": 1460,
+    "qos_priority": "normal",
+    "packet_scheduler": "flow-fair",
+    "bootstrap_dns": "selected Android Network unless explicit dns.direct"
+  },
+  "usage": {
+    "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
+    "config": "Current M0 server IPv4/IPv6/hostname plus SNI, Normal/Game/FEC and QoS; explicit dns.direct is only for peer hostname bootstrap.",
+    "gui": "Historical Android root-app UI. Configuration and device traffic receipts are independent."
+  },
+  "code_refs": [
+    "android/root-app/AndroidManifest.xml",
+    "android/root-app/src/org/wbdnext/rootclient/RootClientActivity.java",
+    "android/root-app/src/org/wbdnext/rootclient/RootClientService.java",
+    "android/root-app/src/org/wbdnext/rootclient/OriginalGoCommandArgs.java",
+    "android/root-app/ci/build-m0-root-apk.sh"
+  ],
+  "doc_refs": [
+    "android/root-app/README.md",
+    "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md"
+  ],
+  "verification": [
+    {
+      "platform": "Stock AOSP emulator x86_64",
+      "scope": "Debug APK actual launcher and isolated rooted physical test link",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    },
+    {
+      "platform": "Android ARM64 actual device",
+      "scope": "Manager authorization, current M0 original auth, business routes/modes and Stop",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    }
+  ],
+  "limitations": [
+    "No provisioning or acquisition of privileges; user's existing authorized device manager only.",
+    "Historical B113/B114/B124d are old product evidence, not this M0 source.",
+    "UI-only APK does not contain a native product. Legacy scope and new live business acceptance are tracked separately."
+  ],
+  "promotion": null
+}
