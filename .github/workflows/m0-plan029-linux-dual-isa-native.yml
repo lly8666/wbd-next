@@ -11,7 +11,7 @@ on:
       ipv6:
         type: string
         default: ''
-        description: "Experiment only: build, linux, windows, smoke, H3003 windows-auto replay, padding baseline, scoped characterization, or exact-source padding fix plus GUI. Leave empty for the original PLAN029 suite."
+        description: "Experiment only: build, linux, windows, smoke, H3003 windows-auto replay, padding baseline, scoped characterization, exact-source padding fix plus GUI, or Windows-only pressure replay. Leave empty for the original PLAN029 suite."
       expected_source:
         type: string
         default: ''

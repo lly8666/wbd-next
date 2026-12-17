@@ -50,6 +50,10 @@ def gate_start(path):
 
 def udp_exchange(sock, client, nonce):
     """All latency samples are genuine echo RTT on one monotonic clock."""
+    # Windows Python's monotonic_ns can be the 64 Hz GetTickCount64.
+    # The high-resolution waitable timer needs the matching QPC timebase.
+    tick = time.perf_counter_ns
+    clock = time.get_clock_info("perf_counter")
     sent, seen, echoed = {}, {}, set()
     duplicates, invalid = 0, 0
     end = threading.Event()
@@ -64,7 +68,7 @@ def udp_exchange(sock, client, nonce):
                 packet = sock.recv(2048)
             except socket.timeout:
                 continue
-            now = time.monotonic_ns()
+            now = tick()
             if len(packet) != UDP_BYTES or packet[put.size:] != body:
                 invalid += 1
                 continue
@@ -85,13 +89,13 @@ def udp_exchange(sock, client, nonce):
     if client:
         with paced_wait() as wait, ThreadPoolExecutor(max_workers=1) as pool:
             receiver = pool.submit(receive)
-            start = time.monotonic_ns()
+            start = tick()
             period = 1_000_000_000 // PPS
             slot = 0
             try:
                 while slot < PPS*SECONDS:
                     due = start + slot*period
-                    current = time.monotonic_ns()
+                    current = tick()
                     if current < due:
                         wait((due-current)/1e9)
                         continue
@@ -104,7 +108,7 @@ def udp_exchange(sock, client, nonce):
                         raise RuntimeError("short UDP probe send")
                     sent[slot] = current
                     slot += 1
-                time.sleep(max(0., (start+(SECONDS+UDP_TAIL_S)*1_000_000_000-time.monotonic_ns())/1e9))
+                time.sleep(max(0., (start+(SECONDS+UDP_TAIL_S)*1_000_000_000-tick())/1e9))
             finally:
                 end.set()
             receiver.result(timeout=1)
@@ -112,6 +116,7 @@ def udp_exchange(sock, client, nonce):
         receive()
     return {"sent": ranges(sent), "seen": ranges(seen), "echoed": ranges(echoed),
             "invalid": invalid, "duplicates": duplicates,
+            "clock": {"implementation": clock.implementation, "resolution_s": clock.resolution},
             "rtt_us": [round((seen[i]-sent[i])/1000) for i in sorted(seen.keys() & sent.keys())] if client else []}
 
 
@@ -156,7 +161,10 @@ def endpoint(role, direction, local, remote, udp_peer, path, token):
             t = exchange(tcp, SECONDS, RATE_MBPS, sending, not sending, os.name == "nt",
                          app_pacing=True, on_window_start=lambda _: None)
             u = result.result(timeout=UDP_TAIL_S+10)
+        measure_clock = time.get_clock_info("monotonic")
         print(json.dumps({"role": role, "direction": direction, "gate": stamp,
+                          "clock": {"tcp": {"implementation": measure_clock.implementation,
+                                            "resolution_s": measure_clock.resolution}},
                           "peers": peers,
                           "tcp": t, "udp": u}), flush=True)
 
@@ -252,7 +260,8 @@ def summarize(row, client, server):
                   "business_mbps": 8*sum(bins)/SECONDS/1e6, "post_window_bytes": r["rx_after_business_bytes"],
                   "max_gap_s": r["mixed_tcp_max_no_rx_s"],
                   "first_rx_s": r.get("first_rx_elapsed_s"), "zero_receive_seconds": sum(n == 0 for n in bins),
-                  "drain_eof_elapsed_s": r["rx_eof_elapsed_s"], "send_timeouts": t["send_timeouts"]}
+                   "drain_eof_elapsed_s": r["rx_eof_elapsed_s"], "send_timeouts": t["send_timeouts"],
+                  "receiver_clock": rx["clock"]["tcp"]}
     c, s = client["udp"], server["udp"]
     sent, upstream, echoes, replies = (expand(p[k]) for p, k in
         ((c, "sent"), (s, "seen"), (s, "echoed"), (c, "seen")))
@@ -267,7 +276,8 @@ def summarize(row, client, server):
                   "rx_duplicates": {"client": c["duplicates"], "origin": s["duplicates"]},
                   "offer_qualified": len(sent) >= .95*PPS*SECONDS,
                   "rtt_ms": {str(p): times[math.ceil(len(times)*p/100)-1]/1000 if times else None
-                             for p in (50, 95, 99)}, "latency_basis": "successful echoes; one monotonic clock"}
+                             for p in (50, 95, 99)}, "latency_basis": "successful echoes; one high-resolution performance counter",
+                  "client_clock": c["clock"]}
     if row["profile"] == "ge20":
         assert all(q["packets"] > 0 and q["drops"] > 0 for q in row["impairment"]["observed"].values())
         assert row["impairment"]["restored"]
