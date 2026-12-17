@@ -1,0 +1,216 @@
+name: M0 isolated Windows x64 packaging build for 0553189d
+run-name: "M0 Windows packaging | product 0553189d | metadata ${{ github.sha }}"
+on:
+  push:
+    branches: ['experiment/m0-win-pack-0553189d']
+    paths: ['.github/workflows/qa-m0-win-pack-0553189d.yml']
+permissions: {contents: read}
+jobs:
+  windows-build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      WBD_PRODUCT_SOURCE: '0553189ddd90cdbaa3247df671a9f75bf8879e06'
+      WBD_XDP_PRESSURE_LAB: '0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: "1.23.12", cache: false}
+      - name: Prove the exact product and narrowly corrected assembly-only metadata
+        run: |
+          $ErrorActionPreference='Stop'
+          @'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import subprocess
+
+          product = os.environ["WBD_PRODUCT_SOURCE"]
+          meta = os.environ["GITHUB_SHA"]
+          original = "a7a82db31fe736ffedee330795a3234d358f1984"
+          manifest = "r0/go_overlay/assembly/manifest-plan020-m0.json"
+          workflow = ".github/workflows/qa-m0-win-pack-0553189d.yml"
+          prefix = "r0/go_overlay/internal/v4productcli/"
+
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          def blob(data):
+              return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+
+          assert os.environ["GITHUB_REF"] == "refs/heads/experiment/m0-win-pack-0553189d"
+          assert git("rev-parse", "HEAD").decode().strip() == meta
+          assert git("rev-list", "--parents", "-n", "1", meta).decode().split() == [meta, product]
+          assert set(git("diff", "--name-only", product, meta).decode().splitlines()) == {manifest, workflow}
+          assert git("-C", "legacy", "rev-parse", "HEAD").decode().strip() == original
+
+          pins = {
+              "linux.go": ("362ed776d1fdc3d777e041201f3bd49e4ea03e8a", "afa6767aa4da83662784a41407c38ea9311521c2"),
+              "full_cone_linux.go": ("1ad603d202ba879aa4f882ef63739cfa34777b8b", "cdb9e6c6a8add6177f9e559dc99720f878eb545d"),
+              "full_cone_queue_linux.go": ("c2f6669273df1852108ba864938599cda58eef31", "48d464cdc8fff0723ff655b81914d486838f987f"),
+          }
+          base = json.loads(git("show", product + ":" + manifest))
+          current = json.loads(git("show", meta + ":" + manifest))
+          seen = {}
+          for row in base["operations"]:
+              path = row.get("overlay_path")
+              if path not in {prefix + name for name in pins}:
+                  continue
+              assert row["kind"] == "create" and path not in seen
+              a, b = pins[path.removeprefix(prefix)]
+              assert row["result_blob"] == a
+              raw = git("show", product + ":" + path)
+              assert blob(raw) == b and git("show", meta + ":" + path) == raw
+              assert raw.startswith(b"//go:build linux && cgo && wbd_v4_embedded_go\n")
+              row["result_blob"] = b
+              seen[path] = {"stale": a, "exact": b}
+          assert len(seen) == 3 and current == base
+
+          def git_object(sha, path):
+              return git("rev-parse", sha + ":" + path).decode().strip()
+
+          trees = {}
+          for path in ("crates", "native", "Cargo.toml", "Cargo.lock", "r0/go_overlay/cmd/wbd-client"):
+              trees[path] = git_object(product, path)
+              assert git_object(meta, path) == trees[path]
+
+          proof = {
+              "source_sha": product,
+              "packaging_sha": meta,
+              "compiled_from_checkout_sha": meta,
+              "original_go_sha": original,
+              "scope": "packaging-only checkout; product tree identical outside the pinned assembly metadata and isolated CI recipe",
+              "changed_paths": [manifest, workflow],
+              "linux_blob_repins": seen,
+              "product_git_objects": trees,
+          }
+          pathlib.Path("xdp-build").mkdir(exist_ok=True)
+          pathlib.Path("xdp-build/packaging-provenance.json").write_text(
+              json.dumps(proof, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(proof))
+          '@ | python -
+          if($LASTEXITCODE -ne 0){throw 'isolated packaging metadata proof failed'}
+      - name: Assemble and compile exact original Go cold client
+        shell: pwsh
+        run: |
+          if((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA){throw 'frozen product source mismatch'}
+          python tools/prepare_windows_wiring.py
+          if($LASTEXITCODE -ne 0){throw 'original Go assembly failed'}
+          New-Item -ItemType Directory -Force xdp-build | Out-Null
+          Push-Location legacy
+          try{
+            go test -v -count=1 -tags wbd_v4_embedded_go -run 'IPv6|AAAA|TestM0WindowsNativeRotationBounds|TestM0WindowsClientQoS|TestWindowsNativeQoSColdOptions' ./internal/faketcp ./internal/windowsclient ./internal/realityfront ./cmd/wbd-client
+            if($LASTEXITCODE -ne 0){throw 'original Windows cold association, DNS or client unit failed'}
+            go build -trimpath -tags wbd_v4_embedded_go -o ../xdp-build/wbd-client-embedded.exe ./cmd/wbd-client
+            if($LASTEXITCODE -ne 0){throw 'original Go client build failed'}
+          }finally{Pop-Location}
+          [ordered]@{source_sha=$env:WBD_PRODUCT_SOURCE;packaging_sha=$env:GITHUB_SHA;compiled_from_checkout_sha=(git rev-parse HEAD).Trim();exe=(Get-FileHash xdp-build/wbd-client-embedded.exe).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/timer-go-manifest.json
+      - name: H1394 pin official ISA-L Win64 static prerequisite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          choco install nasm -y --no-progress
+          if($LASTEXITCODE -ne 0){throw 'native ISA-L NASM prerequisite failed'}
+          $nasm=@('C:\Program Files\NASM','C:\ProgramData\chocolatey\bin') |
+            Where-Object {Test-Path (Join-Path $_ 'nasm.exe')} | Select-Object -First 1
+          if(-not $nasm){throw 'ISA-L NASM missing after install'}
+          Add-Content -Path $env:GITHUB_PATH -Value $nasm
+          git clone --quiet https://github.com/intel/isa-l.git isa-l
+          if($LASTEXITCODE -ne 0){throw 'official ISA-L clone failed'}
+          git -C isa-l checkout --quiet c387163fcbca62701d646149564c550c78a4f985
+          if((git -C isa-l rev-parse HEAD).Trim() -ne 'c387163fcbca62701d646149564c550c78a4f985'){throw 'official pinned ISA-L source mismatch'}
+      - name: H1394 build official static ISA-L for real MSVC release DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          # The actual Windows native runner can have a different VS edition/year.
+          # Require the installed x64 MSVC tools, not a hard-coded Enterprise path.
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if(-not (Test-Path -LiteralPath $vswhere)){throw 'VS installer vswhere missing: cannot build pinned native ISA-L'}
+          $vsroot=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
+            Select-Object -First 1
+          if([string]::IsNullOrWhiteSpace($vsroot)){throw 'No installed native MSVC x64 toolchain'}
+          $vcvars=Join-Path $vsroot 'VC\Auxiliary\Build\vcvars64.bat'
+          if(-not (Test-Path -LiteralPath $vcvars)){throw 'Installed MSVC lacks vcvars64.bat'}
+          $nativeBuild='call "'+$vcvars+'" && where nmake && cd isa-l && nmake /f Makefile.nmake'
+          & cmd.exe /d /s /c $nativeBuild
+          if($LASTEXITCODE -ne 0){throw 'Native ISA-L MSVC static build failed'}
+          Write-Output 'H1396_WIN_NATIVE_ISAL_VSWHERE_MSVC_BUILD_PASS'
+      - name: Build current release WinXDP DLL with native ISA-L
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'Rust toolchain'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if($LASTEXITCODE -ne 0){throw 'official XDP SDK unavailable'}
+          $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          $archive=Get-ChildItem isa-l -Recurse -Filter isa-l_static.lib -File | Select-Object -First 1
+          if(-not $archive){throw 'ISA-L archive missing'}
+          $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
+          $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          New-Item -ItemType Directory -Force xdp-build | Out-Null
+          $env:WBD_XDP_PRESSURE_LAB='0'
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' ipv6 && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' windows_qos && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial ipv6 && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
+          cmd.exe /d /s /c $cmd
+          if($LASTEXITCODE -ne 0){throw 'native Windows family test or release build failed'}
+          [ordered]@{source_sha=$env:WBD_PRODUCT_SOURCE;packaging_sha=$env:GITHUB_SHA;compiled_from_checkout_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: outer-windows-build, path: 'xdp-build/', if-no-files-found: error, retention-days: 30}
+      - name: Real WinForms Save/reopen and original Go check-config, no driver or networking
+        run: |
+          $ErrorActionPreference='Stop'
+          $product=$env:WBD_PRODUCT_SOURCE
+          $meta=$env:GITHUB_SHA
+          $go=Get-Content xdp-build/timer-go-manifest.json -Raw | ConvertFrom-Json
+          $rust=Get-Content xdp-build/current-dll-manifest.json -Raw | ConvertFrom-Json
+          $assembly=Get-Content result/assembly.json -Raw | ConvertFrom-Json
+          if($go.source_sha -ne $product -or $rust.source_sha -ne $product -or $go.packaging_sha -ne $meta -or $rust.packaging_sha -ne $meta -or $rust.lab -ne $false){throw 'cold GUI input source/metadata mismatch'}
+          if($assembly.overlay_source -ne $meta -or $assembly.legacy_source -ne 'a7a82db31fe736ffedee330795a3234d358f1984' -or $assembly.result -ne 'APPLIED_TO_PINNED_TEMP_CLONE'){throw 'cold GUI assembly receipt mismatch'}
+          foreach($path in @('windows/gui/MainForm.cs','windows/gui/fields.json','docs/PARAMETERS.json')){
+            $pin=@($assembly.files | Where-Object { $_.path -eq $path })
+            $actual=git hash-object --no-filters -- (Join-Path legacy $path)
+            if($LASTEXITCODE -ne 0 -or $pin.Count -ne 1 -or $actual -ne $pin[0].result_blob){throw "GUI input Git blob mismatch: $path"}
+          }
+          if((Get-FileHash xdp-build/wbd-client-embedded.exe).Hash.ToLowerInvariant() -ne $go.exe -or (Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant() -ne $rust.dll){throw 'cold GUI native bytes mismatch'}
+          $out=Join-Path $PWD 'winforms-check'
+          & ./tools/m0_plan028_h1640_win_gui_compile.ps1 -LegacyRoot legacy -OutputDirectory $out -SourceSHA $product -Version 'm0-native-outer'
+          if($LASTEXITCODE -ne 0){throw 'original WinForms compilation failed'}
+          Copy-Item xdp-build/wbd-client-embedded.exe "$out/wbd-client.exe"
+          Copy-Item xdp-build/wbd_engine.dll $out
+          $csc=(Get-Content "$out/roslyn-path.txt" -Raw).Trim()
+          $fx=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8'
+          $refs=@('mscorlib','System','System.Core','System.Drawing','System.Windows.Forms','System.Web.Extensions','System.ServiceProcess') | ForEach-Object {'/reference:'+(Join-Path $fx ($_+'.dll'))}
+          $opts=@('/nologo','/noconfig','/nostdlib+','/langversion:latest','/target:exe','/platform:x64','/utf8output','/codepage:65001')
+          $test=Join-Path $out 'M0OuterGui.exe'
+          & $csc @opts ('/out:'+$test) @refs ('/reference:'+(Join-Path $out 'WBD.exe')) tools/m0_outer_gui.cs
+          if($LASTEXITCODE -ne 0){throw 'original cold GUI test driver compilation failed'}
+          & $test $out
+          if($LASTEXITCODE -ne 0){throw 'offline original WinForms/profile/check-config test failed'}
+          [ordered]@{source_sha=$product;packaging_sha=$meta;scope='native WinForms configuration only; no network, no driver installation or application';winforms_sha256=(Get-FileHash "$out/WBD.exe").Hash.ToLowerInvariant();go_sha256=$go.exe;rust_sha256=$rust.dll;result=(Get-Content "$out/gui-cases.json" -Raw | ConvertFrom-Json)} | ConvertTo-Json -Depth 10 | Set-Content "$out/qualification.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: outer-windows-winforms-cold
+          path: |
+            winforms-check/WBD.exe
+            winforms-check/WBD.exe.config
+            winforms-check/PARAMETERS.json
+            winforms-check/gui-fields.json
+            winforms-check/gui-overlay-source.json
+            winforms-check/qualification.json
+          if-no-files-found: error
+          retention-days: 30
