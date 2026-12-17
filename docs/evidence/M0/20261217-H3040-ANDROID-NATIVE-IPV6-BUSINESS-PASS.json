@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "b3b684d72317d047515ef4e010b5203b3bbd88fc",
+  "harness_sha": "b3b684d72317d047515ef4e010b5203b3bbd88fc",
+  "run_id": "50039986973",
+  "artifact_id": "17108427963",
+  "artifact_zip_sha256": "63ff26b6b20c1994d856e4aa49dca5010513dad9053b23cab01a9b11b59ecf7d",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "PASS_SCOPED_ANDROID_ROOT_NATIVE_IPV6_DEFAULT_HIGH_AND_IPV4_CONTROL",
+  "cases": {
+    "normal4": {
+      "artifact_id": "17107929473",
+      "artifact_zip_sha256": "41c79c99b3b5bb0cc7a3b8dcc4cedffb00f2a347ca4e7c3e9fff7e3566ca5ca9",
+      "outer_family": 4,
+      "inner_family": 4,
+      "authenticated_priority": 0,
+      "authenticated_scheduler": 0,
+      "inner_mtu": 1389,
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_eof": true,
+      "udp_bytes_each": 2907,
+      "udp_datagrams": 4,
+      "carriers": {
+        "android": "raw",
+        "linux": "l4"
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      }
+    },
+    "normal6-default": {
+      "artifact_id": "17107629452",
+      "artifact_zip_sha256": "3182bb05d3d0484ca6bf0c0a46cb103b20e916c72b1c6aeb92d5df56c1a6be1d",
+      "outer_family": 6,
+      "inner_family": 4,
+      "authenticated_priority": 0,
+      "authenticated_scheduler": 0,
+      "inner_mtu": 1369,
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_eof": true,
+      "udp_bytes_each": 2887,
+      "udp_datagrams": 4,
+      "carriers": {
+        "android": "raw",
+        "linux": "l4"
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      }
+    },
+    "normal6": {
+      "artifact_id": "17108427963",
+      "artifact_zip_sha256": "63ff26b6b20c1994d856e4aa49dca5010513dad9053b23cab01a9b11b59ecf7d",
+      "outer_family": 6,
+      "inner_family": 4,
+      "authenticated_priority": 2,
+      "authenticated_scheduler": 1,
+      "inner_mtu": 1369,
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_eof": true,
+      "udp_bytes_each": 2887,
+      "udp_datagrams": 4,
+      "carriers": {
+        "android": "raw",
+        "linux": "l4"
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      }
+    }
+  },
+  "independent_host_result": {
+    "test_class": "wbd-platform::linux_batch::tests",
+    "passed": 13,
+    "ignored": 1,
+    "ignored_case": "preexisting explicit sch_fq/owned namespace test"
+  },
+  "excluded": [
+    "physical ARM64 runtime/root-manager launch",
+    "inner IPv6 business",
+    "QoS reordering/competition or throughput",
+    "H3041 16 KiB delivery layout"
+  ]
+}

@@ -61,3 +61,17 @@ The corrected fixture builds an actual IPv6 header with the existing
 encoder, then compares all received header bytes and payload over the
 real kernel scatter send with its typed outcome. The product wire,
 socket, and normal behavior are unchanged by this test correction.
+
+[Run 50039986973](https://github.com/lly8666/wbd-next/actions/runs/50039986973)
+at exact b3b684d72317d047515ef4e010b5203b3bbd88fc passes the Linux
+IPv6 scatter ABI test (independent local full linux_batch: 13 pass,
+1 historical sch_fq case explicitly ignored) and three fresh stock
+Wi-Fi jobs. IPv6 defaults 0/flow-fair and high2/small-strict1 both
+authenticate, join scoped RAW/AF_XDP owners, pass authenticated
+/32, MTU1369, ordinary unbound App TCP 65,573/131,101 with exact
+hashes and EOF, four UDP echoes 2,887 bytes per direction, joined
+Stop and exact owner route withdrawal. IPv4 control likewise passes.
+Both IPv6 business cases use inner IPv4. No physical ARM64,
+default-GUI DNS, signed existing device manager or throughput/QoS
+competition claims. Reuse scoped stock tests on the separate H3041
+16 KiB carrier-identical artifact before field handoff.
