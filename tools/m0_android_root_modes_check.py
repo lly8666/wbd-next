@@ -140,6 +140,7 @@ def main():
     cli.add_argument("--source",required=True)
     cli.add_argument("--receipt",type=Path,required=True)
     cli.add_argument("--require-system-dns",action="store_true")
+    cli.add_argument("--require-clean-ui",action="store_true")
     opts=cli.parse_args()
     source=opts.source if SHA1.fullmatch(opts.source) else "UNVERIFIED"
     cases={p:{"status":"NOT_RUN"} for p in GROUPS[opts.group]}
@@ -224,6 +225,24 @@ def main():
                     check(cases["normal-fixed4"]["peer_bootstrap_dns"]=="PASS","PROTECTED_PEER_BOOTSTRAP_DNS_UNVERIFIED")
                 check(valid_prefs,"REAL_APK_DEFAULTS_OR_PERSISTENCE_UNVERIFIED")
             check(gui["save_reopen"],"REAL_APK_SAVE_REOPEN_UNVERIFIED")
+            if opts.require_clean_ui:
+                clean=menu.get("clean_ui") or {}
+                transport={mode:{"fixed_profile":fec,"game4_copy_schedule":copy}
+                           for mode,fec,copy in (("normal",False,False),("fec-fixed",True,False),
+                                                 ("game4",False,True),("game4-fixed",True,True))}
+                routing={"all_apps_default":True,"full_hides_cidrs":True,"split_exposes_cidrs":True}
+                system_dns={"one_read_only_policy":True,"legacy_controls_visible":False}
+                boot={"ipv6_literal_hidden":True,"ipv4_literal_hidden":True,"hostname_editable":True}
+                phases=("TRANSPORT_VISIBILITY","ROUTING_VISIBILITY","SYSTEM_DNS_VISIBILITY","BOOTSTRAP_VISIBILITY","COMPLETE")
+                phase=clean.get("phase")
+                clean_pass=(clean.get("status")=="PASS" and phase=="COMPLETE" and clean.get("transport")==transport
+                            and clean.get("routing")==routing and clean.get("system_dns")==system_dns
+                            and clean.get("bootstrap")==boot)
+                gui["mode_controls"]={"status":"PASS" if clean_pass else "FAIL",
+                                      "phase":phase if phase in phases else "UNVERIFIED"}
+                if clean_pass:
+                    gui["mode_controls"].update(transport=transport,routing=routing,system_dns=system_dns,bootstrap=boot)
+                check(clean_pass,"MODE_CONTEXT_UI_UNVERIFIED")
         receipt["status"]="PASS"
     except Rejected as err:
         receipt["reason"]=str(err)

@@ -381,6 +381,7 @@ jobs:
           POSTAUTH_DIAGNOSTICS: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) }}
           H3044_MODES: ${{ (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))) }}
           H3044_CONNECTED_DNS: ${{ (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')) }}
+          H3044_CLEAN_UI: ${{ contains(github.event.head_commit.message, '[h3044-android-ui-clean]') }}
           STOCK_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-wifi]') }}
           CLASSIC_WIFI: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
           WBD_ANDROID_FIXTURE_FOREGROUND: ${{ ((contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') || contains(github.event.head_commit.message, '[h3039-android-root-private-dns]')) && '1' || '0' }}
@@ -446,6 +447,7 @@ jobs:
               "$sdk/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
               args+=(--apk android-root-native/wbd-root-debug.apk --check-profile)
               if [[ "$H3044_CONNECTED_DNS" = true ]]; then args+=(--connected-system-dns); fi
+              if [[ "$H3044_CLEAN_UI" = true ]]; then args+=(--check-clean-ui); fi
             fi
           fi
           fixture=(python3 -u tools/m0_android_root_fixture.py --out android-root-business
@@ -497,10 +499,13 @@ jobs:
         env:
           PROFILE_GROUP: ${{ matrix.group }}
           H3044_CONNECTED_DNS: ${{ (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')) }}
+          H3044_CLEAN_UI: ${{ contains(github.event.head_commit.message, '[h3044-android-ui-clean]') }}
         run: |
           dns=()
           if [[ ( "$PROFILE_GROUP" = normal4 || "$PROFILE_GROUP" = normal-dns ) &&
                 "$H3044_CONNECTED_DNS" = true ]]; then dns+=(--require-system-dns); fi
+          if [[ ( "$PROFILE_GROUP" = normal4 || "$PROFILE_GROUP" = normal-dns ) &&
+                "$H3044_CLEAN_UI" = true ]]; then dns+=(--require-clean-ui); fi
           python3 tools/m0_android_root_modes_check.py "${dns[@]}" \
             --business-dir android-root-business --group "$PROFILE_GROUP" \
             --source "$GITHUB_SHA" --receipt h3044-modes-receipt.json

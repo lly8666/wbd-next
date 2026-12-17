@@ -314,8 +314,10 @@ def gui_defaults(saved=False):
     assert find_view("M0_OUTER_MTU",scroll=True).get("text")=="1350"
     click_tab("应用")
     policy=find_view("M0_SYSTEM_DNS",scroll=True)
-    assert policy.get("checked")=="true"
-    assert policy.get("text")=="跟随 Android 解析设置（不修改私人 DNS）"
+    previous=(policy.get("checked")=="true" and policy.get("text")=="跟随 Android 解析设置（不修改私人 DNS）")
+    current=(policy.get("class")=="android.widget.TextView" and policy.get("clickable")=="false"
+             and policy.get("text","").startswith("跟随 Android 解析设置；私人 DNS 不变。"))
+    assert previous or current
     return {"outer_mtu":1350,"network_policy":"WIFI_THEN_IPV4_CELLULAR",
             "dns_policy":"ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED","mode":"fec-fixed" if saved else "normal",
             "fixed_profile":1 if saved else None}
@@ -355,7 +357,7 @@ def ui_profile_roundtrip(check_defaults=False):
             "cold_defaults":initial,"reopened_settings":reopened,"root_connection_attempted":False}
 
 
-def menu_readback(apk,check_profile=False,qualified_native=False,check_defaults=False):
+def menu_readback(apk,check_profile=False,qualified_native=False,check_defaults=False,check_clean_ui=False):
     global PACKAGE, ACTIVITY
     if qualified_native:
         assert guest("id","-u")=="2000"
@@ -373,9 +375,13 @@ def menu_readback(apk,check_profile=False,qualified_native=False,check_defaults=
     expected={"连接","服务器","应用","设置"}
     assert expected<=labels,labels
     profile=ui_profile_roundtrip(check_defaults=check_defaults) if check_profile else "NOT_RUN"
+    clean_ui=None
+    if check_clean_ui:
+        from m0_android_root_clean_ui import qualify_clean_ui
+        clean_ui=qualify_clean_ui()
     assert guest("id","-u")=="2000"
     return {"activity":ACTIVITY,"navigation":sorted(expected),"adb_uid":2000,"profile_readback":profile,
-            "third_party_root_manager_consent":"NOT_RUN","app_root_launch":"NOT_RUN"}
+            "clean_ui":clean_ui,"third_party_root_manager_consent":"NOT_RUN","app_root_launch":"NOT_RUN"}
 
 @contextmanager
 def root_guest():
@@ -511,6 +517,7 @@ def main():
     cli=argparse.ArgumentParser()
     cli.add_argument("--apk",type=Path)
     cli.add_argument("--check-profile",action="store_true")
+    cli.add_argument("--check-clean-ui",action="store_true")
     cli.add_argument("--android-native",type=Path)
     cli.add_argument("--linux-native",type=Path)
     business=cli.add_mutually_exclusive_group()
@@ -541,6 +548,7 @@ def main():
             opts.business=MATRIX_GROUPS[opts.qualification_group]
     assert bool(opts.business)==bool(opts.android_native)==bool(opts.linux_native)
     assert not opts.check_profile or opts.apk
+    assert not opts.check_clean_ui or (bool(opts.apk) and opts.check_profile)
     assert not opts.business or len(opts.business)==len(set(opts.business))
     assert opts.medium!="wifi" or opts.business
     assert not opts.classic_wifi or opts.medium=="wifi"
@@ -606,15 +614,16 @@ def main():
                 record["fixture_stage"]="GUI"
                 try:
                     record["app_menu"]=menu_readback(opts.apk,opts.check_profile,
-                        qualified_native=bool(opts.qualification_group),check_defaults=opts.connected_system_dns)
+                        qualified_native=bool(opts.qualification_group),
+                        check_defaults=opts.connected_system_dns or opts.check_clean_ui,check_clean_ui=opts.check_clean_ui)
                 except (AssertionError,RuntimeError,TimeoutError,ValueError,subprocess.TimeoutExpired,ET.ParseError) as e:
-                    if not opts.connected_system_dns:
+                    if not (opts.connected_system_dns or opts.check_clean_ui):
                         raise
                     # Keep GUI red, but keep the independent CLI business
                     # and actual ordinary app resolver evidence measurable.
                     record["app_menu"]={"status":"FAIL","reason":"REAL_APK_UI_QUALIFICATION_FAILED"}
                     (opts.out/"gui-runner-only-error.log").write_text(repr(e),encoding="utf-8")
-                if opts.connected_system_dns:
+                if opts.connected_system_dns or opts.check_clean_ui:
                     assert guest("id","-u")=="2000"
                     guest("am","force-stop","org.wbdnext.rootclient.modes")
             record["fixture_stage"]="STOCK_ADB_ROOT"
