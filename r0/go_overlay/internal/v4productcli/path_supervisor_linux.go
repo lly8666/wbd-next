@@ -101,25 +101,13 @@ func startOriginalClientGeneration(
     // On overlap, do not increase an A-effective tunnel budget before A Stop:
     // keep B's cold offered record cap at least as conservative as old A.
     budgetMTU:=path.mtu
-    if overlap&&previousPhysicalMTU>=576&&previousPhysicalMTU<budgetMTU{
+    if overlap&&previousPhysicalMTU>=nativeOuterMinMTU(path.peer)&&previousPhysicalMTU<budgetMTU{
         budgetMTU=previousPhysicalMTU
     }
     // Freeze the same bounded kernel path budget for the later protected
     // TLS authenticated callback; it must not use bare iface.MTU again.
     c.underlayBudgetMTU=budgetMTU
-    cold,err:=realityfront.V4DeriveColdMTUBudget(realityfront.V4ColdMTUBudgetInput{
-        ConfiguredOuterIPMTU:uint32(c.outerMTU),
-        PhysicalOuterIPMTU:uint32(budgetMTU),
-        IPv4HeaderBytes:20,TCPDataHeaderBytes:20,Mode:0,
-    })
-    if err!=nil{return nil,err}
-    if cold.LocalSYNAdvertisedMSS<536||cold.LocalSYNAdvertisedMSS>1460{
-        return nil,fmt.Errorf("new native physical path SYN MSS outside supported budget")
-    }
-    mss:=uint16(cold.LocalSYNAdvertisedMSS)
-    if err=faketcp.SetPublicV4AdvertisedMSS(mss);err!=nil{return nil,err}
-    c.recordLimit,c.innerMTU,err=deriveMTUBudget(c.outerMTU,budgetMTU,
-        mss,0,c.fecMode,c.gameLanes!=0,c.gameFecEnabled)
+    mss,err:=prepareOriginalOuterMTU(&c,budgetMTU)
     if err!=nil{return nil,err}
     if c.gameLanes!=0{
         // Reuse the original TLS/Rust Game group on the new native path.
@@ -135,7 +123,7 @@ func startOriginalClientGeneration(
             a.laneRotate=make(chan originalGameLaneTurn)
         }
         log.Printf("V4_PUBLIC_PATH_CANDIDATE role=client generation=%d mode=game%d ifindex=%d physical_mtu=%d outer_intent=%d mss=%d record_cap=%d shared_tun_single_reader=1 old_owner_may_overlap=%t",
-            seq,c.gameLanes,path.ifindex,path.mtu,c.outerMTU,cold.LocalSYNAdvertisedMSS,c.recordLimit,overlap)
+            seq,c.gameLanes,path.ifindex,path.mtu,c.outerMTU,mss,c.recordLimit,overlap)
         go func(){
             var connected bool
             a.done<-runGameClientGeneration(runCtx,c,path.ifindex,tun,&connected,a.ready,a.laneRotate)
@@ -158,7 +146,7 @@ func startOriginalClientGeneration(
         done:make(chan error,1),
     }
     log.Printf("V4_PUBLIC_PATH_CANDIDATE role=client generation=%d ifindex=%d physical_mtu=%d outer_intent=%d mss=%d record_cap=%d source=kernel_route_get",
-        seq,path.ifindex,path.mtu,c.outerMTU,cold.LocalSYNAdvertisedMSS,c.recordLimit)
+        seq,path.ifindex,path.mtu,c.outerMTU,mss,c.recordLimit)
     go func(){
         var connected bool
         err:=runClient(runCtx,c,path.ifindex,tun,raw,emit,seq>1,&connected,a.ready,a.predead)

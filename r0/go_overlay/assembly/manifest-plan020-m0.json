@@ -1756,7 +1756,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_budget_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_budget_windows.go",
-      "result_blob": "ff06a74ce170e270371623b2b3fe16175fbeb372"
+      "result_blob": "dfda8ff7dfcabb837863ac3bde679a8813f22094"
     },
     {
       "kind": "replace",
@@ -1854,7 +1854,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "0cd505dc5e84f235c45d26df550e86bb6130c7b3"
+      "result_blob": "37912b287b4e9a2e4a3567e3a97fd3a3389ee733"
     },
     {
       "kind": "replace",

@@ -918,16 +918,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     // real cold outer/interface envelope. No inherited 1360/1280 ceiling.
     // Pure Rust pre-TLS derives the advertised SYN ceiling from the same
     // outer/device units as the authenticated data record budget.
-    coldBudget,err:=realityfront.V4DeriveColdMTUBudget(realityfront.V4ColdMTUBudgetInput{
-        ConfiguredOuterIPMTU:uint32(cfg.outerMTU),PhysicalOuterIPMTU:uint32(iface.MTU),
-        IPv4HeaderBytes:20,TCPDataHeaderBytes:20,Mode:0,
-    })
-    if err!=nil{return err}
-    publicMSS:=int(coldBudget.LocalSYNAdvertisedMSS)
-    if publicMSS<536||publicMSS>1460{return fmt.Errorf("unsupported public IPv4 MSS %d",publicMSS)}
-    if err=faketcp.SetPublicV4AdvertisedMSS(uint16(publicMSS));err!=nil{return err}
-    cfg.recordLimit,cfg.innerMTU,err=deriveMTUBudget(cfg.outerMTU,iface.MTU,
-        uint16(publicMSS),0,cfg.fecMode,cfg.gameLanes!=0,cfg.gameFecEnabled)
+    publicMSS,err:=prepareOriginalOuterMTU(&cfg,iface.MTU)
     if err!=nil{return err}
     log.Printf("V4_PUBLIC_MTU_PREPARE role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d record_offer=%d tun_planned=%d",cfg.role,cfg.outerMTU,iface.MTU,publicMSS,cfg.recordLimit,cfg.innerMTU)
     localGSO:=role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
@@ -1152,7 +1143,13 @@ func logAuthenticFecFailures(role string,v realityfront.V4PublicFecTxFailures,er
 // for old helper callers; public product always passes it explicitly.
 func deriveMTUBudget(outer,device int,peerMSS,recordLimit uint16,
  mode realityfront.FecV2Mode,game bool,gameFEC ...bool)(uint16,int,error){
- if outer<576||outer>1500||device<576||peerMSS==0{
+ return deriveOuterMTUBudget(outer,device,peerMSS,recordLimit,mode,game,false,gameFEC...)
+}
+func deriveOuterMTUBudget(outer,device int,peerMSS,recordLimit uint16,
+ mode realityfront.FecV2Mode,game,ipv6 bool,gameFEC ...bool)(uint16,int,error){
+ minOuter:=576
+ if ipv6{minOuter=1280}
+ if outer<minOuter||outer>1500||device<minOuter||peerMSS==0{
   return 0,0,fmt.Errorf("invalid public outer/device MTU or raw peer MSS")
  }
  if len(gameFEC)>1{return 0,0,fmt.Errorf("ambiguous GameFEC budget")}
@@ -1167,7 +1164,7 @@ func deriveMTUBudget(outer,device int,peerMSS,recordLimit uint16,
  case fec:modeID=1
  default:modeID=0
  }
- b,err:=realityfront.V4DeriveColdMTUBudget(realityfront.V4ColdMTUBudgetInput{
+ b,err:=deriveOriginalColdBudget(ipv6,realityfront.V4ColdMTUBudgetInput{
   ConfiguredOuterIPMTU:uint32(outer),PhysicalOuterIPMTU:uint32(device),
   PeerAdvertisedMSS:uint32(peerMSS),AgreedRecordWireCap:uint32(recordLimit),
   IPv4HeaderBytes:20,TCPDataHeaderBytes:20,Mode:modeID,
@@ -1178,15 +1175,43 @@ func deriveMTUBudget(outer,device int,peerMSS,recordLimit uint16,
  }
  return uint16(b.RecordWireCap),int(b.SingleInnerIPCap),nil
 }
+// Select the outer endpoint family only; the leased application network
+// and its TUN remain IPv4. The current public parser still gates IPv6
+// until the complete native transport has been wired.
+func configOuterIPv6(c config)bool{
+ if c.role=="client"&&c.peerIP.IsValid(){return nativeOuterIPv6(c.peerIP)}
+ return nativeOuterIPv6(c.localIP)
+}
+func deriveOriginalColdBudget(ipv6 bool,i realityfront.V4ColdMTUBudgetInput)(realityfront.V4ColdMTUBudgetOutput,error){
+ if ipv6{return realityfront.IPv6DeriveColdMTUBudget(i)}
+ return realityfront.V4DeriveColdMTUBudget(i)
+}
+// One cold plan for initial TUN and every selected physical generation.
+// Rust determines SYN MSS, record cap, and the automatic inner IP MTU.
+func prepareOriginalOuterMTU(c *config,device int)(uint16,error){
+ ipv6:=configOuterIPv6(*c)
+ cold,err:=deriveOriginalColdBudget(ipv6,realityfront.V4ColdMTUBudgetInput{
+  ConfiguredOuterIPMTU:uint32(c.outerMTU),PhysicalOuterIPMTU:uint32(device),
+  IPv4HeaderBytes:20,TCPDataHeaderBytes:20,Mode:0,
+ })
+ if err!=nil{return 0,err}
+ mss:=uint16(cold.LocalSYNAdvertisedMSS)
+ if ipv6{err=faketcp.SetPublicIPv6AdvertisedMSS(mss)}else{err=faketcp.SetPublicV4AdvertisedMSS(mss)}
+ if err!=nil{return 0,err}
+ c.recordLimit,c.innerMTU,err=deriveOuterMTUBudget(c.outerMTU,device,mss,0,c.fecMode,c.gameLanes!=0,ipv6,c.gameFecEnabled)
+ return mss,err
+}
 // The authenticated-MTU callback must use the SAME cold kernel path budget
 // as the SYN/record offer. Reading only iface.MTU would discard a stricter
 // destination-route MTU and break source-locked path handover.
 func originalNativeDeviceMTU(c config,interfaceMTU int)(int,error){
-    if interfaceMTU<576||interfaceMTU>65535{
+    minOuter:=576
+    if configOuterIPv6(c){minOuter=1280}
+    if interfaceMTU<minOuter||interfaceMTU>65535{
         return 0,fmt.Errorf("invalid kernel interface MTU")
     }
     if c.underlayBudgetMTU==0{return interfaceMTU,nil}
-    if c.underlayBudgetMTU<576||c.underlayBudgetMTU>65535{
+    if c.underlayBudgetMTU<minOuter||c.underlayBudgetMTU>65535{
         return 0,fmt.Errorf("invalid kernel-selected path MTU")
     }
     return min(interfaceMTU,c.underlayBudgetMTU),nil
@@ -1201,7 +1226,8 @@ func configureTunnelMTU(c config,tun *ownedTun)func(uint16,uint16,uint16)error{
         if limit==0{return fmt.Errorf("missing authenticated record limit")}
         deviceMTU,err:=originalNativeDeviceMTU(c,iface.MTU)
         if err!=nil{return err}
-        wire,inner,err:=deriveMTUBudget(c.outerMTU,deviceMTU,peerMSS,limit,c.fecMode,c.gameLanes!=0,c.gameFecEnabled)
+        ipv6:=configOuterIPv6(c)
+        wire,inner,err:=deriveOuterMTUBudget(c.outerMTU,deviceMTU,peerMSS,limit,c.fecMode,c.gameLanes!=0,ipv6,c.gameFecEnabled)
         if err!=nil{return err}
         if inner!=tun.mtu {
             if err=runIP("link","set","dev",tun.name,"mtu",strconv.Itoa(inner));err!=nil{return err}
@@ -1210,8 +1236,13 @@ func configureTunnelMTU(c config,tun *ownedTun)func(uint16,uint16,uint16)error{
         if err!=nil{return err}
         if applied!=inner{return fmt.Errorf("owned TUN OS-applied MTU mismatch requested=%d actual=%d",inner,applied)}
         tun.mtu=applied
+        cold,err:=deriveOriginalColdBudget(ipv6,realityfront.V4ColdMTUBudgetInput{
+            ConfiguredOuterIPMTU:uint32(c.outerMTU),PhysicalOuterIPMTU:uint32(deviceMTU),
+            IPv4HeaderBytes:20,TCPDataHeaderBytes:20,Mode:0,
+        })
+        if err!=nil{return err}
         log.Printf("V4_PUBLIC_MTU role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d peer_mss=%d local_record_cap=%d peer_record_cap=%d record_wire=%d tun_mtu=%d fec=%s lanes=%d path_budget_mtu=%d",
-            c.role,c.outerMTU,iface.MTU,faketcp.PublicV4AdvertisedMSS(),peerMSS,
+            c.role,c.outerMTU,iface.MTU,cold.LocalSYNAdvertisedMSS,peerMSS,
             c.recordLimit,limit,wire,tun.mtu,c.fecMode,c.gameLanes,deviceMTU)
         return nil
     }

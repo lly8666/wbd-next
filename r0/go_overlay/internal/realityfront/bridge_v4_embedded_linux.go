@@ -19,6 +19,8 @@ typedef struct {
 } WbdV4MTUBudgetOutputV1;
 extern int32_t wbd_m0_v4_mtu_budget_v1(
  const WbdV4MTUBudgetInputV1 *,uint32_t,WbdV4MTUBudgetOutputV1 *,uint32_t);
+extern int32_t wbd_m0_ipv6_mtu_budget_v1(
+ const WbdV4MTUBudgetInputV1 *,uint32_t,WbdV4MTUBudgetOutputV1 *,uint32_t);
 extern int32_t wbd_m0_embedded_go_prepare(const unsigned char *,size_t,
     const unsigned char *,size_t,uint64_t *);
 extern int32_t wbd_m0_embedded_go_prepare_client(const unsigned char *,size_t,
@@ -810,6 +812,15 @@ type V4ColdMTUBudgetOutput struct {
  LinkFragmentPayloadCap uint32
 }
 func V4DeriveColdMTUBudget(i V4ColdMTUBudgetInput)(V4ColdMTUBudgetOutput,error){
+ return deriveOuterColdMTUBudget(i,false)
+}
+// The same Rust budget and ABI layout, selected by actual outer family.
+// No new user setting for the inner IPv4 TUN.
+func IPv6DeriveColdMTUBudget(i V4ColdMTUBudgetInput)(V4ColdMTUBudgetOutput,error){
+ i.IPv4HeaderBytes=40
+ return deriveOuterColdMTUBudget(i,true)
+}
+func deriveOuterColdMTUBudget(i V4ColdMTUBudgetInput,ipv6 bool)(V4ColdMTUBudgetOutput,error){
  req:=C.WbdV4MTUBudgetInputV1{
   version:1,struct_size:C.uint32_t(unsafe.Sizeof(C.WbdV4MTUBudgetInputV1{})),
   configured_outer_ip_mtu:C.uint32_t(i.ConfiguredOuterIPMTU),
@@ -821,8 +832,12 @@ func V4DeriveColdMTUBudget(i V4ColdMTUBudgetInput)(V4ColdMTUBudgetOutput,error){
   mode:C.uint32_t(i.Mode),
  }
  var out C.WbdV4MTUBudgetOutputV1
- rc:=C.wbd_m0_v4_mtu_budget_v1(&req,C.uint32_t(unsafe.Sizeof(req)),
-  &out,C.uint32_t(unsafe.Sizeof(out)))
+ var rc C.int32_t
+ if ipv6{
+  rc=C.wbd_m0_ipv6_mtu_budget_v1(&req,C.uint32_t(unsafe.Sizeof(req)),&out,C.uint32_t(unsafe.Sizeof(out)))
+ }else{
+  rc=C.wbd_m0_v4_mtu_budget_v1(&req,C.uint32_t(unsafe.Sizeof(req)),&out,C.uint32_t(unsafe.Sizeof(out)))
+ }
  if rc!=0 {return V4ColdMTUBudgetOutput{},fmt.Errorf("V4 Rust MTU ABI v1 rejected: %d",int(rc))}
  if out.version!=1||out.struct_size!=C.uint32_t(unsafe.Sizeof(out)){
   return V4ColdMTUBudgetOutput{},fmt.Errorf("V4 Rust MTU ABI readback layout mismatch")

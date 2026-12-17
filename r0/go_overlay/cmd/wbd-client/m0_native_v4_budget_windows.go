@@ -23,6 +23,11 @@ type m0RustColdBudgetOutput struct{
  Version,Size,EffectiveOuterIPMTU,AdvertisedSynMSS,RecordWire,
  RecordPayload,InnerIPCap,LinkFragmentCap uint32
 }
+// Cold-only address family dispatch. No independent inner-MTU formula.
+func m0WindowsOuterBudgetLayout(ipv6 bool)(minOuter,ipHeader uint32,budget,receive string){
+ if ipv6{return 1280,40,"wbd_m0_ipv6_mtu_budget_v1","wbd_m0_ipv6_mtu_budget_receive_v1"}
+ return 576,20,"wbd_m0_v4_mtu_budget_v1","wbd_m0_v4_mtu_budget_receive_v1"
+}
 // Only an enum-to-Rust-ABI mapping, not a second MTU byte formula.
 func m0WindowsV4BudgetMode(mode m0WindowsV4Mode,gameFEC bool)(uint32,error){
  switch mode{
@@ -38,8 +43,13 @@ func m0WindowsV4BudgetMode(mode m0WindowsV4Mode,gameFEC bool)(uint32,error){
 }
 func m0WindowsV4ColdRecordOffer(library string,outer,physical,plannedInner uint32,
  mode m0WindowsV4Mode,gameFEC bool)(uint16,error){
+ return m0WindowsOuterColdRecordOffer(library,outer,physical,plannedInner,mode,gameFEC,false)
+}
+func m0WindowsOuterColdRecordOffer(library string,outer,physical,plannedInner uint32,
+ mode m0WindowsV4Mode,gameFEC,ipv6 bool)(uint16,error){
+ minOuter,ipHeader,_,symbol:=m0WindowsOuterBudgetLayout(ipv6)
  if !filepath.IsAbs(library)||filepath.Ext(library)!=".dll"||
-  outer<576||outer>1500||plannedInner<576||plannedInner>1500{
+  outer<minOuter||outer>1500||plannedInner<576||plannedInner>1500{
   return 0,fmt.Errorf("Windows V4 cold MTU outer/inner/dll invalid")
  }
  kind,err:=m0WindowsV4BudgetMode(mode,gameFEC)
@@ -47,7 +57,7 @@ func m0WindowsV4ColdRecordOffer(library string,outer,physical,plannedInner uint3
  dll,err:=syscall.LoadDLL(library)
  if err!=nil{return 0,err}
  defer dll.Release()
- proc,err:=dll.FindProc("wbd_m0_v4_mtu_budget_receive_v1")
+ proc,err:=dll.FindProc(symbol)
  if err!=nil{return 0,err}
  in:=m0RustColdReceiveInput{Cold:m0RustColdBudgetInput{
   Version:1,Size:uint32(unsafe.Sizeof(m0RustColdBudgetInput{})),
@@ -55,7 +65,7 @@ func m0WindowsV4ColdRecordOffer(library string,outer,physical,plannedInner uint3
   // Unknown physical egress is zero, not the inner TUN. Linux + Rust
   // active TX route snapshots independently narrow actual local PMTU.
   PhysicalIPMTU:physical,
-  PeerRawMSS:outer-40,IPHeader:20,TCPHeader:20,Mode:kind,
+  PeerRawMSS:outer-ipHeader-20,IPHeader:ipHeader,TCPHeader:20,Mode:kind,
  },PlannedReceivingInnerMTU:plannedInner}
  var out m0RustColdBudgetOutput
  rc,_,callErr:=proc.Call(uintptr(unsafe.Pointer(&in)),
@@ -76,7 +86,12 @@ func m0WindowsV4ColdRecordOffer(library string,outer,physical,plannedInner uint3
 // from REAL OS egress IP MTU, not from Wintun's derived inner MTU.
 func m0WindowsV4LocalSYNBudget(library string,outer,physical uint32,
  mode m0WindowsV4Mode,gameFEC bool)(m0RustColdBudgetOutput,error){
- if outer<576||outer>1500||physical<576||
+ return m0WindowsOuterLocalSYNBudget(library,outer,physical,mode,gameFEC,false)
+}
+func m0WindowsOuterLocalSYNBudget(library string,outer,physical uint32,
+ mode m0WindowsV4Mode,gameFEC,ipv6 bool)(m0RustColdBudgetOutput,error){
+ minOuter,ipHeader,symbol,_:=m0WindowsOuterBudgetLayout(ipv6)
+ if outer<minOuter||outer>1500||physical<minOuter||
   !filepath.IsAbs(library)||filepath.Ext(library)!=".dll"{
   return m0RustColdBudgetOutput{},fmt.Errorf("Rust Windows MSS local physical source invalid")
  }
@@ -85,18 +100,18 @@ func m0WindowsV4LocalSYNBudget(library string,outer,physical uint32,
  dll,err:=syscall.LoadDLL(library)
  if err!=nil{return m0RustColdBudgetOutput{},err}
  defer dll.Release()
- proc,err:=dll.FindProc("wbd_m0_v4_mtu_budget_v1")
+ proc,err:=dll.FindProc(symbol)
  if err!=nil{return m0RustColdBudgetOutput{},err}
  input:=m0RustColdBudgetInput{Version:1,Size:uint32(unsafe.Sizeof(m0RustColdBudgetInput{})),
-  OuterIPMTU:outer,PhysicalIPMTU:physical,PeerRawMSS:outer-40,
-  IPHeader:20,TCPHeader:20,Mode:kind}
+  OuterIPMTU:outer,PhysicalIPMTU:physical,PeerRawMSS:outer-ipHeader-20,
+  IPHeader:ipHeader,TCPHeader:20,Mode:kind}
  var result m0RustColdBudgetOutput
  rc,_,callErr:=proc.Call(uintptr(unsafe.Pointer(&input)),uintptr(unsafe.Sizeof(input)),
   uintptr(unsafe.Pointer(&result)),uintptr(unsafe.Sizeof(result)))
  runtime.KeepAlive(input);runtime.KeepAlive(result)
  if rc!=0||result.Version!=1||result.Size!=uint32(unsafe.Sizeof(result))||
   result.EffectiveOuterIPMTU>outer||result.EffectiveOuterIPMTU>physical||
-  result.AdvertisedSynMSS<536||result.AdvertisedSynMSS>1460||result.InnerIPCap<576{
+  result.AdvertisedSynMSS<minOuter-ipHeader-20||result.AdvertisedSynMSS>1500-ipHeader-20||result.InnerIPCap<576{
   return m0RustColdBudgetOutput{},errors.Join(fmt.Errorf(
    "Rust original Windows SYN MSS refused rc=%d mss=%d effective_outer=%d",
    rc,result.AdvertisedSynMSS,result.EffectiveOuterIPMTU),callErr)
@@ -110,7 +125,12 @@ func m0WindowsV4LocalSYNBudget(library string,outer,physical uint32,
 // A user-supplied record-wire cap is never silently raised.
 func m0WindowsV4StartupInnerMTU(library string,outer,recordCap uint32,
  mode m0WindowsV4Mode,gameFEC bool)(int,error){
- if outer<576||outer>1500||recordCap<51||recordCap>outer-40||
+ return m0WindowsOuterStartupInnerMTU(library,outer,recordCap,mode,gameFEC,false)
+}
+func m0WindowsOuterStartupInnerMTU(library string,outer,recordCap uint32,
+ mode m0WindowsV4Mode,gameFEC,ipv6 bool)(int,error){
+ minOuter,ipHeader,symbol,_:=m0WindowsOuterBudgetLayout(ipv6)
+ if outer<minOuter||outer>1500||recordCap<51||recordCap>outer-ipHeader-20||
   !filepath.IsAbs(library)||filepath.Ext(library)!=".dll"{
   return 0,fmt.Errorf("native V4 Rust startup MTU/cap/DLL invalid")
  }
@@ -119,20 +139,20 @@ func m0WindowsV4StartupInnerMTU(library string,outer,recordCap uint32,
  dll,err:=syscall.LoadDLL(library)
  if err!=nil{return 0,err}
  defer dll.Release()
- proc,err:=dll.FindProc("wbd_m0_v4_mtu_budget_v1")
+ proc,err:=dll.FindProc(symbol)
  if err!=nil{return 0,err}
  in:=m0RustColdBudgetInput{
   Version:1,Size:uint32(unsafe.Sizeof(m0RustColdBudgetInput{})),
-  OuterIPMTU:outer,PhysicalIPMTU:0,PeerRawMSS:outer-40,
-  RecordCap:recordCap,IPHeader:20,TCPHeader:20,Mode:kind,
+  OuterIPMTU:outer,PhysicalIPMTU:0,PeerRawMSS:outer-ipHeader-20,
+  RecordCap:recordCap,IPHeader:ipHeader,TCPHeader:20,Mode:kind,
  }
  var out m0RustColdBudgetOutput
  rc,_,callErr:=proc.Call(uintptr(unsafe.Pointer(&in)),uintptr(unsafe.Sizeof(in)),
   uintptr(unsafe.Pointer(&out)),uintptr(unsafe.Sizeof(out)))
  runtime.KeepAlive(in);runtime.KeepAlive(out)
  if rc!=0||out.Version!=1||out.Size!=uint32(unsafe.Sizeof(out))||
-  out.EffectiveOuterIPMTU!=outer||out.AdvertisedSynMSS!=outer-40||
-  out.RecordWire>recordCap||out.RecordWire+40>outer||
+  out.EffectiveOuterIPMTU!=outer||out.AdvertisedSynMSS!=outer-ipHeader-20||
+  out.RecordWire>recordCap||out.RecordWire+ipHeader+20>outer||
   out.InnerIPCap<576||out.InnerIPCap>out.RecordPayload{
   return 0,errors.Join(fmt.Errorf(
    "native V4 Rust startup mismatch mode=%s outer=%d record=%d inner=%d rc=%d",
