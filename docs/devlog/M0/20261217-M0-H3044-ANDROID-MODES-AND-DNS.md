@@ -86,7 +86,7 @@ retains the ordinary IPv4 app route without claiming DNS preservation;
 Stop requires exact cleanup. The safe APK only records the rule lifecycle
 and requested transport mode, not DNS replies or raw identifiers.
 
-The exact combined qualification run 50082960993 (`f03858312`) is separate
+The first combined qualification run 50082960993 (`f03858312`) is separate
 from all preliminary measurements. It requires cold peer bootstrap over
 its independent private authority, post-connect App DNS through Wi-Fi,
 TCP on the same resolver address through authenticated TUN, and normal
@@ -114,3 +114,83 @@ parser is now std-only; any rootjournal host unit compilation explicitly
 copies that exact source in the test step after Linux assembly, not into
 the Linux product build. No DNS or FEC conclusion is drawn from the
 failed build.
+
+## Wi-Fi resolver regression and tightened qualification
+
+Runs 50083813088 and 50084437261 prove the earlier route failure is corrected
+for Normal Off: an ordinary app's A and NXDOMAIN queries reach the actually
+advertised Wi-Fi resolver before, during and after the connection. Both runs
+read back only the intended local DNS rules and verify exact removal. Fixed1
+did complete native TCP/UDP and Stop, including independent peer bootstrap,
+but the Normal-Off-only diagnostic guard failed to record its DNS bookends.
+Keep those typed incomplete outcomes in
+[DNS Wi-Fi path and unresolved controls](../../evidence/M0/20261217-H3044-ANDROID-DNS-WIFI-AND-TEST-GAPS.json).
+
+A same-resolver, different-port TCP fixture now requires the ordinary
+Android socket to retain its authenticated lease, both payloads and EOF
+to agree, **and** the Linux local alias to see its own expected egress
+source. A local unbound Linux socket to the alias actually uses that alias
+as source; expecting the Android lease at the Linux-terminated origin
+was the wrong test. An independent private Linux namespace reproduced
+the same local path and rejected a physical Android-source negative.
+A successful DNS response or routing-table readback alone is insufficient.
+
+On an independently isolated stock API35/x86_64 AVD (ordinary shell UID
+and SELinux Enforcing), the signed e3f2db4a APK used the original launcher,
+Save/reopen, all four tested mode-dependent profiles, full/split and
+independent app scope, the single read-only DNS description without
+legacy controls, and the IPv4/IPv6 literal vs editable hostname bootstrap
+editor. Game4's copy selector requires opening Settings > Advanced
+Transport, not a separate legacy page. No Root Manager, app-root Connect
+or physical cellular was exercised in the local GUI work.
+
+Run 50086350630 did not reach its product trials in attempt 1: ARM64 and
+the exact Linux Go/Rust and DNS host gate succeeded, but the hosted AMD64
+runner received a corrupt NDK ZIP before compilation. It is not a modes,
+native DNS or GUI failure. Final fixture-only candidate source
+327ba039d99d102d9feeacd6bc2bad1ae742e8e3, run 50087743371, repeats the
+actual GUI and both DNS arms with all four sourced mode groups. Linux
+remains L4 and the Android runtime is still a controlled Wi-Fi AVD,
+not a handset or weak-link performance validation.
+
+## Exact controlled acceptance
+
+[Actions 50087743371](https://github.com/lly8666/wbd-next/actions/runs/50087743371)
+ran all three original native/build gates and four independent stock IPv4
+Android business groups, all product/harness
+`327ba039d99d102d9feeacd6bc2bad1ae742e8e3`. The group artifact IDs follow the order
+Normal-DNS, Normal-FEC, Game2, Game4: 17131872859 | 17134070998 | 17132152829 | 17133032710. Each ZIP digest and CRC has
+been read and the source-locked bounded receipt verified. Six of seven
+jobs are green. The Normal-DNS job's process/traffic/DNS checks and
+actual launcher defaults and save/reopen are green, but its additional
+transport-control visibility assertion was not verified in the hosted
+emulator, so the workflow stays red. Independent exact signed x86_64
+stock local GUI verification covers that missing evidence; the ARM64
+and x86_64 APK Manifest and Java bytecode are byte-identical.
+
+The seven transport configurations cover the ordinary app's end-to-end
+TCP 65,573/131,101 byte digests plus EOF, UDP control and near-MTU datagrams,
+and both product owners' Stop. Native fixed and auto parity / Game copy
+counters are checked without an injected-loss recovery or performance
+claim. Linux peer L4 remains the selected tested carrier.
+
+The separate DNS/GUI artifact 17131872859 proves the actually selected local
+system resolver received both A and NXDOMAIN from the physical Wi-Fi
+address before, during and after both Normal Off and Fixed1; Fixed1 also
+proves independent Go startup hostname resolution and authentication.
+The same-address non-DNS TCP stayed on the authenticated tunnel and
+matched both payloads + EOF at the Linux origin. Owned per-port DNS
+rules were read back and exactly removed. The separate exact signed
+stock launcher verification confirms one DNS policy, split/CIDR and transport-specific
+visibility, hostname-only startup DNS editing, Save/reopen, outer MTU
+1350 and the displayed Wi-Fi/IPv4 cellular default.
+
+Independent exact ARM64 qualification APK artifact 17133360560: verified
+SHA256 `a45f0eb01cbdca0c6a0f201eed3bd48d29c4f7a598175a48b683ad126e602bd1`, size 8274671 B, matching
+native AArch64 16 KiB-aligned PT_LOAD/RELRO, valid v3 debug signature,
+`WBD Root` 0.3044, `org.wbdnext.rootclient.modes`. It is a separate
+candidate, not a production signature or an existing Root Manager grant.
+Neither the running ARM64 handset itself, true cellular failover, strict
+Private DNS traffic, nor physical authorization and GUI Connect were run.
+[Typed acceptance](../../evidence/M0/20261217-H3044-ANDROID-DNS-UI-SEVEN-MODES-PASS.json)
+records the actual business and UI scopes independently.

@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "e1b9ee3c40e487534df827cb8e50a887ae5630e1",
+  "harness_sha": "e1b9ee3c40e487534df827cb8e50a887ae5630e1",
+  "run_id": "50083813088",
+  "attempt": 1,
+  "artifact_id": "17130503492",
+  "artifact_zip_sha256": "6439c7d47c69526bcc9681582d04b76f874f13f9688ef4ccc600aa366d298050",
+  "artifact_verified": true,
+  "result": "FAIL",
+  "classification": "SCOPED_WIFI_DNS_PASS_WITH_INCOMPLETE_NEGATIVE_CONTROL",
+  "result_notes": [
+    "Both true selected-UID Normal-off DNS A/NXDOMAIN retain PHYSICAL_WIFI before, connected and after, and owned DNS rule install/readback/removal complete.",
+    "The Fixed1 ordinary business and Stop pass; its independent DNS before/after and rule snapshot were accidentally guarded by Normal-Off-only fixture logic.",
+    "The first non-DNS same-address check incorrectly assumed Linux sees the Android lease as socket peer; existing native TCP opens an unbound local Linux TCP connection and observed isolated Linux source is its own alias. This does not establish the operational negative control.",
+    "The first end-to-end Game4 UI assertion omitted opening the Settings advanced card. Independent signed original GUI app defaults, Normal/Fixed profile persistence and a local UI trace identified that test prerequisite, not a missing control."
+  ],
+  "sources": [
+    {
+      "source_sha": "e1b9ee3c40e487534df827cb8e50a887ae5630e1",
+      "run_id": "50083813088",
+      "artifact_id": "17130503492",
+      "artifact_zip_sha256": "6439c7d47c69526bcc9681582d04b76f874f13f9688ef4ccc600aa366d298050",
+      "typed_receipt": {
+        "schema": "H3044_ANDROID_MODE_V1",
+        "source": "e1b9ee3c40e487534df827cb8e50a887ae5630e1",
+        "group": "normal-dns",
+        "cases": {
+          "normal4": {
+            "status": "PASS",
+            "cold_rx_retirements": 1,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "fec": "off",
+            "lane_count": 1,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2797,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1279,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true,
+            "android_system_dns": {
+              "before": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              },
+              "connected": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              },
+              "after": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              }
+            },
+            "selected_network_dns_readback": true,
+            "same_resolver_non_dns_tcp": {
+              "status": "FAIL",
+              "query_path": "UNVERIFIED"
+            },
+            "dns_owner": {
+              "active_owned_dns_rule": true,
+              "kernel_apply_readback": true,
+              "kernel_stop_readback": true,
+              "owned_dns_rule_removed": true
+            }
+          },
+          "normal-fixed4": {
+            "status": "FAIL",
+            "cold_rx_retirements": 1,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "native_fec": {
+              "android": {
+                "profile": 1,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "linux": {
+                "profile": 1,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "android_rx": {
+                "source_accepted": 140,
+                "parity_accepted": 46,
+                "systematic_tun": 4,
+                "recovered_tun": 0
+              }
+            },
+            "fec": "fixed1",
+            "lane_count": 1,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2783,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1265,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true,
+            "reason": "MODE_RECEIPT_INVALID"
+          }
+        },
+        "scope": "STOCK_API35_X64_WIFI_ROOT_CLI",
+        "physical_phone": "NOT_RUN",
+        "third_party_app_root_manager": "NOT_RUN",
+        "status": "FAIL",
+        "fixture_stage": "COMPLETE",
+        "reason": "BUSINESS_NOT_PASSED"
+      }
+    },
+    {
+      "source_sha": "e3f2db4a2224ad06bc6adca5967bf12d4d99c01e",
+      "run_id": "50084437261",
+      "artifact_id": "17132290064",
+      "artifact_zip_sha256": "6e6a95991c7cc54609fc2bd85307531c4d51ad6c89ac5cc81c287c6d70fb8123",
+      "typed_receipt": {
+        "schema": "H3044_ANDROID_MODE_V1",
+        "source": "e3f2db4a2224ad06bc6adca5967bf12d4d99c01e",
+        "group": "normal-dns",
+        "cases": {
+          "normal4": {
+            "status": "PASS",
+            "cold_rx_retirements": 1,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "fec": "off",
+            "lane_count": 1,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2797,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1279,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true,
+            "android_system_dns": {
+              "before": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              },
+              "connected": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              },
+              "after": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              }
+            },
+            "selected_network_dns_readback": true,
+            "same_resolver_non_dns_tcp": {
+              "status": "FAIL",
+              "query_path": "UNVERIFIED"
+            },
+            "dns_owner": {
+              "active_owned_dns_rule": true,
+              "kernel_apply_readback": true,
+              "kernel_stop_readback": true,
+              "owned_dns_rule_removed": true
+            }
+          },
+          "normal-fixed4": {
+            "status": "FAIL",
+            "cold_rx_retirements": 1,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "native_fec": {
+              "android": {
+                "profile": 1,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "linux": {
+                "profile": 1,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "android_rx": {
+                "source_accepted": 141,
+                "parity_accepted": 41,
+                "systematic_tun": 4,
+                "recovered_tun": 0
+              }
+            },
+            "fec": "fixed1",
+            "lane_count": 1,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2783,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1265,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true,
+            "reason": "MODE_RECEIPT_INVALID"
+          }
+        },
+        "scope": "STOCK_API35_X64_WIFI_ROOT_CLI",
+        "physical_phone": "NOT_RUN",
+        "third_party_app_root_manager": "NOT_RUN",
+        "status": "FAIL",
+        "fixture_stage": "COMPLETE",
+        "reason": "BUSINESS_NOT_PASSED"
+      }
+    }
+  ]
+}

@@ -11,8 +11,18 @@ This branch keeps the old profile storage, Android startup/foreground UI,
 physical Network/UID selection, and exact owner-generation Stop model where
 supported. The UI addresses the current M0 server using a bare IPv4/IPv6
 address or hostname and an independent official TLS identity. The new
-`dns.direct` is a single optional numeric resolver for server hostname
-bootstrap, not the old Android app/system DNS interception. New profiles explicitly keep Android system DNS; the app does not promise to tunnel OS DNS. Existing profiles with an old intercepted DNS mode require the user to pick a supported mode, rather than silently changing DNS policy. QoS settings are
+`dns.direct` is an optional numeric resolver used only when opening a server
+hostname. The control is hidden for literal IPv4 and IPv6 endpoints.
+Connected apps follow Android system and Private DNS settings. For plain DNS
+to a directly connected resolver advertised by the selected Android Network,
+the app can keep only that address and destination port 53 on the selected
+link when its own IPv4 routing would otherwise divert the query. It does not
+change global resolvers, Private DNS, or other ports. Split routing exposes
+IPv4 CIDRs and the local-network option only in Split mode and is independent
+of choosing all apps or selected apps. Old unsupported settings require
+review and an explicit Save rather than changing DNS or routing silently.
+New/default outer MTU is 1350; explicit saved budgets are unchanged. Auto
+prefers an eligible Wi-Fi link, otherwise cellular with valid IPv4. QoS settings are
 `client-priority` (normal/low/high) and `packet-scheduler`
 (flow-fair/small-strict); those must negotiate with the existing M0 server.
 Linux Full Cone is not a switch in this app.

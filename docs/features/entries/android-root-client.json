@@ -171,6 +171,13 @@
       "evidence": "docs/evidence/M0/20261217-H3044-ANDROID-LOCAL-RESOLVER-MISROUTE.json"
     },
     {
+      "platform": "Stock Android 15 x86_64 and ARM64 native build",
+      "scope": "Exact seven IPv4 transport modes, ordinary App TCP/UDP and owned Stop over private Wi-Fi/Linux L4, complete selected system local DNS in Off and Fixed1 with independent peer bootstrap, same-alias unrelated TCP uses tunnel, original launcher mode-scoped settings explicitly passed in independent exact signed local AVD, with Save/reopen passed in hosted CI. Hosted mode-control assertion red retained. Physical handset/authorization and real cellular separately unverified.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+      "evidence": "docs/evidence/M0/20261217-H3044-ANDROID-DNS-UI-SEVEN-MODES-PASS.json"
+    },
+    {
       "platform": "Android ARM64 actual device",
       "scope": "Manager authorization, current M0 original auth, business routes/modes and Stop",
       "status": "NOT_RUN",

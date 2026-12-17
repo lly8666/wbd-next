@@ -1,0 +1,578 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+  "harness_sha": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+  "run_id": "50087743371",
+  "attempt": 1,
+  "artifact_id": "17131872859",
+  "artifact_zip_sha256": "1d92d966dd991f2cf18111e7e27208fee2607e66a6e321ecd350b8fba071ae0d",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "ANDROID_ROOT_IPV4_MODES_DNS_WITH_INDEPENDENT_ACTUAL_GUI",
+  "hosted_workflow_conclusion": "failure",
+  "hosted_failure_scope": "MODE_CONTEXT_UI_UNVERIFIED; other hosted business, DNS and Save/reopen pass",
+  "independent_exact_signed_gui": {
+    "status": "PASS",
+    "phase": "COMPLETE",
+    "transport": {
+      "normal": {
+        "fixed_profile": false,
+        "game4_copy_schedule": false
+      },
+      "fec-fixed": {
+        "fixed_profile": true,
+        "game4_copy_schedule": false
+      },
+      "game4": {
+        "fixed_profile": false,
+        "game4_copy_schedule": true
+      },
+      "game4-fixed": {
+        "fixed_profile": true,
+        "game4_copy_schedule": true
+      }
+    },
+    "routing": {
+      "all_apps_default": true,
+      "full_hides_cidrs": true,
+      "split_exposes_cidrs": true
+    },
+    "system_dns": {
+      "one_read_only_policy": true,
+      "legacy_controls_visible": false
+    },
+    "bootstrap": {
+      "ipv6_literal_hidden": true,
+      "ipv4_literal_hidden": true,
+      "hostname_editable": true
+    },
+    "source_sha": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+    "apk_sha256": "108b428948c89feab97f7d935e6112e85af93194160e4018f42a0f8fabd18ed6",
+    "scope": "STOCK_API35_X64_ISOLATED_LOCAL_APK_GUI_UID2000_ENFORCING",
+    "real_device": "NOT_RUN",
+    "root_manager_connect": "NOT_RUN"
+  },
+  "shared_x64_arm64_gui_bytes": {
+    "AndroidManifest.xml": "4b39dfe173cd07191e3e5df66207fb21fdc9fcc2a976a0c4664d151013e26675",
+    "classes.dex": "1fca5c8758c7eb988a771b21acd99cf815ee5046409ca596d0087abfb83378eb"
+  },
+  "cases": {
+    "normal-dns": {
+      "job_id": "154428471197",
+      "artifact_id": "17131872859",
+      "artifact_zip_sha256": "1d92d966dd991f2cf18111e7e27208fee2607e66a6e321ecd350b8fba071ae0d",
+      "typed_receipt": {
+        "schema": "H3044_ANDROID_MODE_V1",
+        "source": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+        "group": "normal-dns",
+        "cases": {
+          "normal4": {
+            "status": "PASS",
+            "cold_rx_retirements": 1,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "fec": "off",
+            "lane_count": 1,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2797,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1279,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true,
+            "android_system_dns": {
+              "before": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              },
+              "connected": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              },
+              "after": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              }
+            },
+            "selected_network_dns_readback": true,
+            "same_resolver_non_dns_tcp": {
+              "status": "PASS",
+              "query_path": "AUTHENTICATED_TUN_LEASE",
+              "origin_source": "SERVER_LOCAL_ALIAS",
+              "stage": "COMPLETE",
+              "tcp_bytes": [
+                773,
+                1021
+              ],
+              "hash_and_eof": true
+            },
+            "dns_owner": {
+              "active_owned_dns_rule": true,
+              "kernel_apply_readback": true,
+              "kernel_stop_readback": true,
+              "owned_dns_rule_removed": true
+            }
+          },
+          "normal-fixed4": {
+            "status": "PASS",
+            "cold_rx_retirements": 1,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "native_fec": {
+              "android": {
+                "profile": 1,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "linux": {
+                "profile": 1,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "android_rx": {
+                "source_accepted": 143,
+                "parity_accepted": 40,
+                "systematic_tun": 4,
+                "recovered_tun": 0
+              }
+            },
+            "fec": "fixed1",
+            "lane_count": 1,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2783,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1265,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true,
+            "peer_bootstrap_dns": "PASS",
+            "android_system_dns": {
+              "before": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              },
+              "connected": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              },
+              "after": {
+                "status": "PASS",
+                "observed_exchange": true,
+                "query_path": "PHYSICAL_WIFI"
+              }
+            },
+            "selected_network_dns_readback": true,
+            "same_resolver_non_dns_tcp": {
+              "status": "PASS",
+              "query_path": "AUTHENTICATED_TUN_LEASE",
+              "origin_source": "SERVER_LOCAL_ALIAS",
+              "stage": "COMPLETE",
+              "tcp_bytes": [
+                773,
+                1021
+              ],
+              "hash_and_eof": true
+            },
+            "dns_owner": {
+              "active_owned_dns_rule": true,
+              "kernel_apply_readback": true,
+              "kernel_stop_readback": true,
+              "owned_dns_rule_removed": true
+            }
+          }
+        },
+        "scope": "STOCK_API35_X64_WIFI_ROOT_CLI",
+        "physical_phone": "NOT_RUN",
+        "third_party_app_root_manager": "NOT_RUN",
+        "status": "FAIL",
+        "fixture_stage": "COMPLETE",
+        "gui": {
+          "mode_controls": {
+            "status": "FAIL",
+            "phase": "TRANSPORT_VISIBILITY"
+          },
+          "save_reopen": true,
+          "app_root_connect": "NOT_RUN",
+          "defaults_readback": true,
+          "actual_cellular_fallback": "NOT_RUN",
+          "cold_defaults": {
+            "outer_mtu": 1350,
+            "network_policy": "WIFI_THEN_IPV4_CELLULAR",
+            "dns_policy": "ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED",
+            "mode": "normal",
+            "fixed_profile": null
+          },
+          "reopened_settings": {
+            "outer_mtu": 1350,
+            "network_policy": "WIFI_THEN_IPV4_CELLULAR",
+            "dns_policy": "ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED",
+            "mode": "fec-fixed",
+            "fixed_profile": 1
+          }
+        },
+        "direct_wifi_bookends": true,
+        "reason": "MODE_CONTEXT_UI_UNVERIFIED"
+      }
+    },
+    "normal-fec": {
+      "job_id": "154428471251",
+      "artifact_id": "17134070998",
+      "artifact_zip_sha256": "7f7c2e56193e0da430943b69333bacf693a649ec8efd2cac50d6894877e0d2bf",
+      "typed_receipt": {
+        "schema": "H3044_ANDROID_MODE_V1",
+        "source": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+        "group": "normal-fec",
+        "cases": {
+          "normal-fixed4": {
+            "status": "PASS",
+            "cold_rx_retirements": 1,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "native_fec": {
+              "android": {
+                "profile": 1,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "linux": {
+                "profile": 1,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "android_rx": {
+                "source_accepted": 137,
+                "parity_accepted": 36,
+                "systematic_tun": 4,
+                "recovered_tun": 0
+              }
+            },
+            "fec": "fixed1",
+            "lane_count": 1,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2783,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1265,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true
+          },
+          "normal-auto4": {
+            "status": "PASS",
+            "cold_rx_retirements": 1,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "native_fec": {
+              "android": {
+                "profile": 5,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "linux": {
+                "profile": 5,
+                "requested": 1,
+                "applied": 1,
+                "pending": false
+              },
+              "android_rx": {
+                "source_accepted": 139,
+                "parity_accepted": 129,
+                "systematic_tun": 4,
+                "recovered_tun": 0
+              }
+            },
+            "fec": "auto",
+            "lane_count": 1,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2783,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1265,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true
+          }
+        },
+        "scope": "STOCK_API35_X64_WIFI_ROOT_CLI",
+        "physical_phone": "NOT_RUN",
+        "third_party_app_root_manager": "NOT_RUN",
+        "status": "PASS",
+        "fixture_stage": "COMPLETE"
+      }
+    },
+    "game2": {
+      "job_id": "154428471421",
+      "artifact_id": "17132152829",
+      "artifact_zip_sha256": "af79694aaafe0388d4ae94d089b11c93946acf5f41a4bad2f4f45d895a2004e6",
+      "typed_receipt": {
+        "schema": "H3044_ANDROID_MODE_V1",
+        "source": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+        "group": "game2",
+        "cases": {
+          "game2-off4": {
+            "status": "PASS",
+            "cold_rx_retirements": 2,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "fec": "off",
+            "lane_count": 2,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2781,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1263,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true
+          },
+          "game2-fixed4": {
+            "status": "PASS",
+            "cold_rx_retirements": 2,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "native_fec": {
+              "android": {
+                "source_offered": 130,
+                "parity_copied": 49,
+                "recovered_candidate": 0
+              },
+              "linux": {
+                "source_offered": 142,
+                "parity_copied": 49,
+                "recovered_candidate": 0
+              }
+            },
+            "fec": "fixed1",
+            "lane_count": 2,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2766,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1248,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true
+          }
+        },
+        "scope": "STOCK_API35_X64_WIFI_ROOT_CLI",
+        "physical_phone": "NOT_RUN",
+        "third_party_app_root_manager": "NOT_RUN",
+        "status": "PASS",
+        "fixture_stage": "COMPLETE"
+      }
+    },
+    "game4": {
+      "job_id": "154428471230",
+      "artifact_id": "17133032710",
+      "artifact_zip_sha256": "a8cf475f7c976bd922a8c65b5f4b7ba6384260237d3bc2103c860b582c6a0b92",
+      "typed_receipt": {
+        "schema": "H3044_ANDROID_MODE_V1",
+        "source": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+        "group": "game4",
+        "cases": {
+          "game4-off4": {
+            "status": "PASS",
+            "cold_rx_retirements": 4,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "fec": "off",
+            "lane_count": 4,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2781,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1263,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true
+          },
+          "game4-fixed4": {
+            "status": "PASS",
+            "cold_rx_retirements": 4,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "native_fec": {
+              "android": {
+                "source_offered": 128,
+                "parity_copied": 45,
+                "recovered_candidate": 0
+              },
+              "linux": {
+                "source_offered": 142,
+                "parity_copied": 52,
+                "recovered_candidate": 0
+              }
+            },
+            "fec": "fixed1",
+            "lane_count": 4,
+            "business": {
+              "tcp_bytes": [
+                65573,
+                131101
+              ],
+              "udp_datagrams": 4,
+              "udp_bytes_each": 2766,
+              "matching_sha256": true,
+              "tcp_eof": true
+            },
+            "outer_mtu": 1350,
+            "inner_mtu": 1248,
+            "android_outer_repair": "off",
+            "linux_server_mode": "shared",
+            "owned_stop": true
+          }
+        },
+        "scope": "STOCK_API35_X64_WIFI_ROOT_CLI",
+        "physical_phone": "NOT_RUN",
+        "third_party_app_root_manager": "NOT_RUN",
+        "status": "PASS",
+        "fixture_stage": "COMPLETE"
+      }
+    }
+  },
+  "packaging": {
+    "arm64": {
+      "source_sha": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+      "build_run": "50087743371",
+      "artifact_id": "17133360560",
+      "zip_sha256": "dad653e3c9a5c4f0f92e16c5b1a1626285e367bc3029ff06d0ab74f528364c98",
+      "apk": "WBD-Root-H3044-arm64-327ba039d.apk",
+      "apk_bytes": 8274671,
+      "apk_sha256": "a45f0eb01cbdca0c6a0f201eed3bd48d29c4f7a598175a48b683ad126e602bd1",
+      "package": "org.wbdnext.rootclient.modes",
+      "label": "WBD Root",
+      "signature": "qualification debug; independent new-app identity; no grant migration",
+      "certificate_sha256": "addad1bf3c36d68282a5b997abd3733bf88a874f3c5446574147f6f636ba0673",
+      "abi": "arm64",
+      "native": {
+        "wbd-v4-client": {
+          "sha256": "3fb26c802497108ebf05964250121c1fe1dcc25e7464b175534e9cfc6c23aff5",
+          "elf_machine": 183,
+          "loads": [
+            16384,
+            16384,
+            16384,
+            16384
+          ],
+          "relro_verified": true
+        },
+        "libwbd_engine.so": {
+          "sha256": "f9a8dafc62da7f4db17e5b739c5789955304d634f1dcd54afa99e91c0a8958ab",
+          "elf_machine": 183,
+          "loads": [
+            16384,
+            16384,
+            16384,
+            16384
+          ],
+          "relro_verified": true
+        }
+      },
+      "physical": "NOT_RUN"
+    },
+    "amd64": {
+      "source_sha": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+      "build_run": "50087743371",
+      "artifact_id": "17132576154",
+      "zip_sha256": "1effac9bb4fb0dec9d42bc89373067b84f8b90bf9f58f3cd75c46c91d82df39a",
+      "apk": "WBD-Root-H3044-amd64-327ba039d.apk",
+      "apk_bytes": 8815343,
+      "apk_sha256": "108b428948c89feab97f7d935e6112e85af93194160e4018f42a0f8fabd18ed6",
+      "package": "org.wbdnext.rootclient.modes",
+      "label": "WBD Root",
+      "signature": "qualification debug; independent new-app identity; no grant migration",
+      "certificate_sha256": "c0a492fc4f484fdb9bfd3be761ac50f0dc6fcf2f4306b1827fc1bdf0a5adf2be",
+      "abi": "amd64",
+      "native": {
+        "wbd-v4-client": {
+          "sha256": "8f282a69a9a7194788265735bed32aaa77090ee21a44094e059fe4007e6860e9",
+          "elf_machine": 62,
+          "loads": [
+            16384,
+            16384,
+            16384,
+            16384
+          ],
+          "relro_verified": true
+        },
+        "libwbd_engine.so": {
+          "sha256": "786ca97cdc92829c3e7739bd020c6e024bd5df25a3c3b89e1c3fadee962d6562",
+          "elf_machine": 62,
+          "loads": [
+            16384,
+            16384,
+            16384,
+            16384
+          ],
+          "relro_verified": true
+        }
+      },
+      "physical": "NOT_RUN"
+    }
+  },
+  "scope": "Stock Android 15 x86_64 Wi-Fi, rooted CLI with ordinary foreground App and separately original unprivileged GUI. Actual IPv4 TCP/UDP, local DNS A and NXDOMAIN before/during/after, unrelated same-address TCP via TUN, independent protected peer hostname bootstrap, exactly owned Stop. ARM64 packaging only. Physical handset, Root Manager consent/Connect and cellular, Private DNS strict traffic, weak-link recovery, and benchmarking not measured."
+}
