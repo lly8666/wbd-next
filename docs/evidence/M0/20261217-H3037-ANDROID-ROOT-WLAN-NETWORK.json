@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "757fa519c8b10e00fe195107c3fc4d189e71052c",
+  "harness_sha": "01e4755a93b633393db72681cd52a01adc2b217c",
+  "run_id": "50032299145",
+  "job_id": "154232926409",
+  "artifact_id": "17104328545",
+  "artifact_zip_sha256": "d774eb1e78130eddfed870029cbef70b7e527d17d7a6f0c160c8d84a55879462",
+  "artifact_verified": true,
+  "result": "PARTIAL",
+  "classification": "REAL_STOCK_WIFI_TAP_AND_NETWORK_ACCEPTED; FIXTURE_PARSE_STOPPED_BEFORE_PRODUCT",
+  "actual": {
+    "backend": "stock classic VirtioWifi TAP",
+    "guest": "AOSP Android 15 API35 x86_64 official userdebug, isolated KVM",
+    "application_uid": 10148,
+    "wlan_ifname": "wlan0",
+    "network_handle": 437197393933,
+    "assigned_ipv4": "10.248.79.3/24",
+    "same_host_synthetic_dhcp_lease_and_mac_verified": true,
+    "host_ipv4_icmp_received": 2,
+    "host_ipv6_icmp_received": 2,
+    "host_guest_mac_arp_and_ndp_verified": true,
+    "product_launched": false
+  },
+  "failure": "One fixture regex excluded digits in the network_ipv4 field name. The actual instrument output included network_ipv4=10.248.79.3 and result=PASS."
+}
