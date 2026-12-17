@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "7d17adecd82ce113fe62437836c5b2d394dc1b03",
+  "harness_sha": "7d17adecd82ce113fe62437836c5b2d394dc1b03",
+  "run_id": "50073668058",
+  "attempt": 1,
+  "artifact_verified": true,
+  "result": "PASS",
+  "artifact_id": "17126062152",
+  "artifact_zip_sha256": "3b1b62bef1cafb71a0c5522fbd9939c1846d8c245b9c6e817f898801155b5aec",
+  "job_id": "154378308266",
+  "classification": "SCOPED_STOCK_ANDROID_NORMAL_IPV4_COLD_RX_RETIREMENT_AND_REAL_APP_BUSINESS",
+  "linux_host_job": "154375518755",
+  "linux_host_nonroot_kernel_test": "PASS; two initial conditions; no prefilter demonstrates historical shared prerequisite failed and dedicated retirement succeeds",
+  "typed_receipt": {
+    "schema": "H3042_POSTAUTH_PROCESS_STAGE_V1",
+    "source": "7d17adecd82ce113fe62437836c5b2d394dc1b03",
+    "profile": "normal4",
+    "status": "PASS",
+    "stages": [
+      {
+        "phase": "NATIVE_LEASE_BIND",
+        "outcome": "ok",
+        "elapsed_ms": 34
+      },
+      {
+        "phase": "NATIVE_SHARED_TUN",
+        "outcome": "ok",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "NATIVE_MTU",
+        "outcome": "ok",
+        "elapsed_ms": 1
+      },
+      {
+        "phase": "NATIVE_RAW_RX",
+        "outcome": "ok",
+        "elapsed_ms": 14
+      },
+      {
+        "phase": "NATIVE_KERNEL_TUN",
+        "outcome": "ok",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "NATIVE_OPTIONS",
+        "outcome": "ok",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "NATIVE_LOOP",
+        "outcome": "ok",
+        "elapsed_ms": 30
+      },
+      {
+        "phase": "COLD_RTO_STOP",
+        "outcome": "ok",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "DATA_HANDOFF",
+        "outcome": "ok",
+        "elapsed_ms": 0
+      },
+      {
+        "phase": "UID_PRECHECK",
+        "outcome": "ok",
+        "elapsed_ms": 2
+      },
+      {
+        "phase": "UID_APPLY",
+        "outcome": "ok",
+        "elapsed_ms": 54
+      }
+    ],
+    "retired_android_ipv4_cold_rx": true
+  },
+  "packaging": {
+    "verified_abis": {
+      "arm64": {
+        "artifact_id": "17126431281",
+        "zip_sha256": "ebc9d39ade233155ee38843748e80dd12408e596f62c3c5b8bd4ee41374e7dc6",
+        "apk": "WBD-Root-Handoff-H3043-arm64-7d17adecd.apk",
+        "apk_bytes": 8241903,
+        "apk_sha256": "fac744af5084a8fb322880a2204163bd495a89ea963da989041a04acd99374b5",
+        "package": "org.wbdnext.rootclient.handoff",
+        "label": "WBD Root Handoff",
+        "signature": "qualification debug; independent new-app identity; no grant migration",
+        "certificate_sha256": "706dc570c62de8586b5b2f4dd1eb1e64c35fceabb0390cd30a33594b62740c19",
+        "abi": "arm64",
+        "native": {
+          "wbd-v4-client": {
+            "sha256": "16ea21cf667a6ea4ce74878d3e5ca237577c201d3c9a0858f7b812a6c2ba8309",
+            "elf_machine": 183,
+            "loads": [
+              16384,
+              16384,
+              16384,
+              16384
+            ],
+            "relro_verified": true
+          },
+          "libwbd_engine.so": {
+            "sha256": "f9a8dafc62da7f4db17e5b739c5789955304d634f1dcd54afa99e91c0a8958ab",
+            "elf_machine": 183,
+            "loads": [
+              16384,
+              16384,
+              16384,
+              16384
+            ],
+            "relro_verified": true
+          }
+        },
+        "physical": "NOT_RUN"
+      },
+      "amd64": {
+        "artifact_id": "17126860443",
+        "zip_sha256": "b912b31b0acb59c1afe549f786c4e8192ac97d85a8a3268e89378d5f0ec7bb22",
+        "apk": "WBD-Root-Handoff-H3043-amd64-7d17adecd.apk",
+        "apk_bytes": 8778479,
+        "apk_sha256": "29786ea731fc3a7d7dc0225c646629ba86f7b4823dfbddd73b7ecf564a687666",
+        "package": "org.wbdnext.rootclient.handoff",
+        "label": "WBD Root Handoff",
+        "signature": "qualification debug; independent new-app identity; no grant migration",
+        "certificate_sha256": "460777a39dbebd752565ce2a1f1a84bd4a7f90e739b2d01928b740bbfafe8aa0",
+        "abi": "amd64",
+        "native": {
+          "wbd-v4-client": {
+            "sha256": "0b79e802fc1734a63e4f792dc19d1332bc709a09837aad009c62e291514be5b5",
+            "elf_machine": 62,
+            "loads": [
+              16384,
+              16384,
+              16384,
+              16384
+            ],
+            "relro_verified": true
+          },
+          "libwbd_engine.so": {
+            "sha256": "786ca97cdc92829c3e7739bd020c6e024bd5df25a3c3b89e1c3fadee962d6562",
+            "elf_machine": 62,
+            "loads": [
+              16384,
+              16384,
+              16384,
+              16384
+            ],
+            "relro_verified": true
+          }
+        },
+        "physical": "NOT_RUN"
+      }
+    },
+    "local_arm64_signature_v3": "PASS",
+    "local_gui": {
+      "stock_api": 35,
+      "selinux": "Enforcing",
+      "shell_uid": 2000,
+      "both_distinct_diagnostic_and_handoff_installed": true,
+      "cold_launch_ms": 3369,
+      "tabs": [
+        "Connect",
+        "Server",
+        "Apps",
+        "Settings"
+      ],
+      "gui_xml_sha256": "2f2195ec66d14fb420991ef70b7fa7fe6b5c36086576db286933b69fb0d4fb33",
+      "not_tested": [
+        "root manager consent",
+        "native Android business via GUI"
+      ]
+    }
+  },
+  "limits": [
+    "physical Android 16 not yet tested",
+    "only Normal IPv4 business; stock Wi-Fi does not stand in for the phone or other modes",
+    "user-provided report did not contain socket equality, interface MAC, errno or device identity"
+  ]
+}

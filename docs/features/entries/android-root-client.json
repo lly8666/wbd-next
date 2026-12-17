@@ -148,6 +148,13 @@
       "evidence": "docs/evidence/M0/20261217-H3042-ANDROID-POSTAUTH-STOCK-IPV6-HIGH-BUSINESS-FAIL.json"
     },
     {
+      "platform": "Android Normal IPv4 stock x86_64 rooted CLI + separate ARM64/x86_64 handoff APK",
+      "scope": "H3043 exact controlled ordinary-app TCP/UDP, owned Stop, observed authenticated retirement of dedicated Go cold RX; true host test without Ethernet prefilter. Physical manager/business not run.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "7d17adecd82ce113fe62437836c5b2d394dc1b03",
+      "evidence": "docs/evidence/M0/20261217-H3043-ANDROID-IPV4-COLD-RX-HANDOFF-PASS.json"
+    },
+    {
       "platform": "Android ARM64 actual device",
       "scope": "Manager authorization, current M0 original auth, business routes/modes and Stop",
       "status": "NOT_RUN",
