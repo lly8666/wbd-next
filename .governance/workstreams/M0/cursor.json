@@ -11,16 +11,17 @@
   "current_task": "Android root edition port, native device business pending",
   "why_now": "User requested the previously working root-app only, using an existing authorized Root Manager on the latest M0.",
   "done_when": "Verify exact Android root app/config, current M0 auth and TCP/UDP real routes, owned Stop, and distinguish all unported or unmeasured historic features/physical devices.",
-  "next_action": "Repeat stock guest with explicit AVD registry and unprivileged real Network readback; collect genuine Native TCP/UDP and Stop before expanding the mode matrix.",
+  "next_action": "Use the verified 757 exact product/peer artifacts and latest fixture only, validate real Android carrier and M0 Normal IPv4 TCP/UDP/Stop before expanding the matrix.",
   "unverified": true,
-  "last_tested_source": "793761c4f4144cbf9630b872c268560eb0becd83",
+  "last_tested_source": "757fa519c8b10e00fe195107c3fc4d189e71052c",
   "evidence_refs": [
+    "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-HOSTED-BUILD-UI.json"
+  ],
+  "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md",
     "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-LOCAL-UI.json",
     "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-LOCAL-NATIVE.json"
   ],
-  "context_refs": [
-    "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md"
-  ],
   "open_requests": [],
-  "partial_summary": "Local stock AOSP Android15 normal launcher and IPv6 Save/reopen verified separately. Exact local complete Bionic x86_64+ARM64 debug APKs and x86_64 actual loading; native business and root-manager physical path not yet tested."
+  "partial_summary": "Hosted Android x86_64 and ARM64 APK builds and actual stock AOSP UI/IPv6 profile PASS. TAP handoff incomplete, native business and device manager authorization remain open."
 }
