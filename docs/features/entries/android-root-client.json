@@ -67,6 +67,13 @@
       "evidence": "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-MATRIX-IPV4-PASS-IPV6-TX-MISSING.json"
     },
     {
+      "platform": "Stock Android 15 x86_64 two distinct ordinary UIDs / Linux L4",
+      "scope": "Root CLI single/group/all, verified positive and excluded source/target TCP/UDP, direct Wi-Fi A/B and owned Stop. Installed unlaunched APK only for true app ID; no Root Manager GUI qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+      "evidence": "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json"
+    },
+    {
       "platform": "Stock Android 15 x86_64 IPv6 underlay/QoS",
       "scope": "Original IPv6 TLS/lease and Linux QoS L4 pass; Android native TX explicitly not yet implemented at this source; no ordinary app data.",
       "status": "FAIL",

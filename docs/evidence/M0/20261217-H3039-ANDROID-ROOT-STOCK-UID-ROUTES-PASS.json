@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "result": "PASS",
+  "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+  "harness_sha": "f1bb74c2d61572e2b59ab04559bfc6e175c19ffc",
+  "run_id": "50038116521",
+  "artifact_id": "17108291800",
+  "artifact_zip_sha256": "05fe49df35ea61b5ea5bee42c1bcb43cedd69fc4d53809c33fc4045dea1b28e9",
+  "artifact_verified": true,
+  "classification": "PASS_SCOPED_STOCK_ROOT_ANDROID_UID_ROUTE_OWNERSHIP",
+  "ordinary_uid_pair": [
+    10149,
+    10150
+  ],
+  "scopes": {
+    "single": {
+      "rules": 1,
+      "before_after_owned_state_equal": true,
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "apps": {
+        "a": {
+          "tunnel": "PASS",
+          "lease": "10.66.0.248",
+          "ordinary_wifi": "PASS",
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "udp_datagrams": 4
+        },
+        "b": {
+          "tunnel": "EXCLUDED",
+          "ordinary_wifi": "PASS",
+          "tcp_arrivals": 0,
+          "udp_arrivals": 0
+        }
+      }
+    },
+    "group": {
+      "rules": 2,
+      "before_after_owned_state_equal": true,
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "apps": {
+        "a": {
+          "tunnel": "PASS",
+          "lease": "10.66.0.135",
+          "ordinary_wifi": "PASS",
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "udp_datagrams": 4
+        },
+        "b": {
+          "tunnel": "PASS",
+          "lease": "10.66.0.135",
+          "ordinary_wifi": "PASS",
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "udp_datagrams": 4
+        }
+      }
+    },
+    "all": {
+      "rules": 60,
+      "before_after_owned_state_equal": true,
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "apps": {
+        "a": {
+          "tunnel": "PASS",
+          "lease": "10.66.0.201",
+          "ordinary_wifi": "PASS",
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "udp_datagrams": 4
+        },
+        "b": {
+          "tunnel": "EXCLUDED",
+          "ordinary_wifi": "PASS",
+          "tcp_arrivals": 0,
+          "udp_arrivals": 0
+        }
+      }
+    }
+  },
+  "explicit_limit": "Root CLI with Android stock authorized adb setup. Real debug APK installed only to read its ordinary UID. Its Activity / Root Manager not launched. Physical device and IPv6 inner route not measured."
+}

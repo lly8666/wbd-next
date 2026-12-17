@@ -29,3 +29,13 @@ IPv6 client TX after real IPv6 TLS/lease, and fails before the Android
 owner or UID App starts; server does apply high/small-strict. Source
 limits Android egress to IPv4, so this is not the earlier WLAN App EPERM
 and does not close IPv6. Fix native carrier parity separately in H3040.
+
+[Route run 50038116521](https://github.com/lly8666/wbd-next/actions/runs/50038116521)
+scope-qualified all three root CLI modes with stock x86_64 and true
+independent UIDs: 1/2/60 exact owner rules. Single A and all-with-B-excluded
+both show A's authenticated TUN flow and zero TCP/UDP arrivals for B at
+the tunnel-only target. Group shows both UIDs' full hashes/EOF; both
+retain private direct WLAN connectivity on the physical address. Every
+mode stops both native owners and the exact kernel policy returns to
+pre-session state. The real APK was installed only to read its true
+ordinary app ID on that isolated emulator, not launch its Root Manager.
