@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Compile the original M0 Android root command and matching Rust/Bionic owner.
+# Build only: this command neither provisions Android nor starts any network.
+set -euo pipefail
+if [[ $# != 3 ]]; then
+    echo "usage: $0 arm64|amd64 PINNED_ORIGINAL_GO_CHECKOUT ARTIFACT_DIR" >&2
+    exit 2
+fi
+case "$1" in
+    arm64) target=aarch64-linux-android; machine=AArch64 ;;
+    amd64) target=x86_64-linux-android; machine="Advanced Micro Devices X86-64" ;;
+    *) echo "unsupported Android host ABI: $1" >&2; exit 2 ;;
+esac
+arch=$1
+origin=$(realpath "$2")
+out=$(realpath -m "$3")
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+cd "$root"
+source_sha=${WBD_ANDROID_SOURCE_SHA:-${GITHUB_SHA:-}}
+[[ "$source_sha" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" = "$source_sha" ]]
+test -z "$(git status --porcelain --untracked-files=no)"
+go_source=a7a82db31fe736ffedee330795a3234d358f1984
+test "$(git -C "$origin" rev-parse HEAD)" = "$go_source"
+ndk=${WBD_ANDROID_NDK:-${ANDROID_NDK_HOME:-}}
+test -n "$ndk"
+grep -q '^Pkg.Revision = 27\.2\.12479018$' "$ndk/source.properties"
+tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+api=26
+cc="$tool/${target}${api}-clang"
+test -x "$cc"
+g=${GO:-go}
+cargo=${CARGO:-cargo}
+rust=${RUSTC:-rustc}
+export GOTOOLCHAIN=local
+[[ "$("$g" version)" =~ ^go\ version\ go1\.23\.12\  ]]
+[[ "$("$rust" --version)" =~ ^rustc\ 1\.85\.1\  ]]
+profile=${WBD_ANDROID_NATIVE_PROFILE:-release}
+case "$profile" in
+    release) profile_args=(--release) ;;
+    debug) profile_args=() ;;
+    *) exit 2 ;;
+esac
+stage=$(mktemp -d "${RUNNER_TEMP:-/tmp}/wbd-android-native.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+legacy="$stage/original-go"
+# Copy exact original files without importing any historical Android repository.
+git clone -q --shared --no-checkout "$origin" "$legacy"
+git -C "$legacy" checkout -q --detach "$go_source"
+mkdir -p "$legacy/internal/faketcp" "$legacy/internal/v4productcli/rootjournal" "$legacy/cmd/wbd-v4-client"
+python3 tools/m0_install_public_faketcp.py "$legacy"
+cp r0/go_overlay/internal/faketcp/raw_detached_data_linux.go "$legacy/internal/faketcp/"
+for f in r0/go_overlay/internal/realityfront/*.go; do
+    name=${f##*/}
+    case "$name" in
+        *_test.go) continue ;;
+        tls.go)
+            test "$(git -C "$legacy" hash-object internal/realityfront/tls.go)" = 518a18104803baf75c703fd8b038f2126beb8d64 ;;
+        *)
+            test ! -e "$legacy/internal/realityfront/$name" ;;
+    esac
+    cp "$f" "$legacy/internal/realityfront/$name"
+done
+for subdir in internal/v4productcli internal/v4productcli/rootjournal; do
+    for f in r0/go_overlay/"$subdir"/*.go; do
+        name=${f##*/}
+        case "$name" in *_test.go) continue ;; esac
+        cp "$f" "$legacy/$subdir/$name"
+    done
+done
+python3 - "$legacy" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+legacy = Path(sys.argv[1])
+manifest = json.loads(Path("r0/go_overlay/assembly/manifest-plan020-m0.json").read_text())
+dest = legacy / "internal/v4routekey"
+dest.mkdir(parents=True, exist_ok=True)
+for name in ("short.go", "cache.go"):
+    relative = "internal/v4routekey/" + name
+    [item] = [o for o in manifest["operations"] if o.get("path") == relative]
+    assert item["kind"] == "create" and item["overlay_path"] == "r0/go_overlay/" + relative
+    data = Path(item["overlay_path"]).read_bytes()
+    assert hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest() == item["result_blob"]
+    out = dest / name
+    assert not out.is_symlink()
+    if out.exists():
+        assert out.read_bytes() == data
+    else:
+        out.write_bytes(data)
+PY
+cp r0/go_overlay/cmd/wbd-v4-client/main.go "$legacy/cmd/wbd-v4-client/"
+# Android builds use the existing portable crypto/FEC primitives. Do not link
+# Linux glibc/ISA-L artifacts or compile the older desktop probe feature.
+key=${target//-/_}
+export RUSTC="$rust" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$stage/target}"
+export "CARGO_TARGET_${key^^}_LINKER=$cc"
+export "CC_$key=$cc" "AR_$key=$tool/llvm-ar"
+"$cargo" build --locked --target "$target" -p wbd-engine "${profile_args[@]}" \
+    --features m0_v4_embedded_go,fec2_product_record
+rust_dir="$CARGO_TARGET_DIR/$target/$profile"
+engine="$rust_dir/libwbd_engine.so"
+test -s "$engine"
+export GOOS=android GOARCH="$arch" CGO_ENABLED=1 CC="$cc"
+export CXX="$tool/${target}${api}-clang++"
+export CGO_LDFLAGS="-L$rust_dir -lwbd_engine"
+(cd "$legacy"; "$g" build -trimpath -buildvcs=false \
+    -tags wbd_v4_embedded_go,wbd_v4_fec2_product -o "$stage/wbd-v4-client" ./cmd/wbd-v4-client)
+"$tool/llvm-readelf" --file-header "$engine" | grep -F "$machine"
+"$tool/llvm-readelf" --file-header "$stage/wbd-v4-client" | grep -F "$machine"
+"$tool/llvm-readelf" --program-headers "$stage/wbd-v4-client" | grep -F /system/bin/linker64
+test -z "$("$tool/llvm-readelf" --dynamic-table "$engine" "$stage/wbd-v4-client" | grep -E 'libc\.so\.6|ld-linux' || :)"
+symbols="$("$tool/llvm-nm" -D --defined-only "$engine")"
+for name in commit abort attach_raw_rx_on_interface attach_tun loop_start stop; do
+    grep -Eq "[[:space:]]wbd_m0_embedded_go_${name}$" <<<"$symbols"
+done
+# Publish only after architecture and expected original-owner ABI checks.
+mkdir -p "$out"
+install -m 0755 "$stage/wbd-v4-client" "$out/wbd-v4-client"
+install -m 0644 "$engine" "$out/libwbd_engine.so"
+export WBD_BUILD_OUT="$out" WBD_BUILD_SOURCE="$source_sha" WBD_BUILD_ORIGINAL="$go_source"
+export WBD_BUILD_ARCH="$arch" WBD_BUILD_TARGET="$target" WBD_BUILD_API="$api" WBD_BUILD_PROFILE="$profile"
+python3 - <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+
+out = Path(os.environ["WBD_BUILD_OUT"])
+names = ("wbd-v4-client", "libwbd_engine.so")
+hashes = {name: hashlib.sha256((out/name).read_bytes()).hexdigest() for name in names}
+manifest = {
+    "architecture": {"arm64":"aarch64","amd64":"x86_64"}[os.environ["WBD_BUILD_ARCH"]],
+    "go_arch": os.environ["WBD_BUILD_ARCH"],
+    "source_sha": os.environ["WBD_BUILD_SOURCE"],
+    "legacy_source_sha": os.environ["WBD_BUILD_ORIGINAL"],
+    "target": os.environ["WBD_BUILD_TARGET"],
+    "android_api": int(os.environ["WBD_BUILD_API"]),
+    "profile": os.environ["WBD_BUILD_PROFILE"],
+    "ndk": "27.2.12479018",
+    "go": "1.23.12",
+    "rust": "1.85.1",
+    "sha256": hashes,
+    "scope": "Bionic build; original scoped IPv4 RAW carrier. Runtime not inferred."
+}
+(out/"manifest.json").write_text(json.dumps(manifest, indent=2)+"\n")
+(out/"SHA256SUMS").write_text("".join(f"{digest}  {name}\n" for name,digest in hashes.items()))
+print(json.dumps(manifest))
+PY
