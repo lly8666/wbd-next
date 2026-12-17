@@ -1,0 +1,87 @@
+# Official AOSP guest/owned TAP on the dedicated experiment only. This first
+# hosted stage is APK menu + genuine dual-family link, NOT tunnel business.
+name: M0 rooted Android hosted qualification
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - 'android/root-app/**'
+      - 'tools/m0_android_root_fixture.py'
+      - '.github/workflows/m0-android-root-qualification.yml'
+permissions:
+  contents: read
+jobs:
+  menu-and-tap:
+    if: >-
+      github.ref == 'refs/heads/experiment/m0-android-root-port' &&
+      contains(github.event.head_commit.message, '[h3037-android-root-qualify]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      RUNNER_ENVIRONMENT: ${{ runner.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact source, stock AOSP SDK and UI-only signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REF" = refs/heads/experiment/m0-android-root-port
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_SHA" = "${{ github.event.after }}"
+          mkdir -p android-root-result
+          git rev-parse HEAD > android-root-result/SOURCE
+          sdk="${ANDROID_HOME:?official hosted Android SDK required}"
+          cmd="$sdk/cmdline-tools/latest/bin"
+          "$cmd/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' \
+            'platform-tools' 'emulator' 'system-images;android-35;default;x86_64'
+          "$cmd/sdkmanager" --list_installed > android-root-result/sdk-installed.txt
+          "$sdk/emulator/emulator" -version > android-root-result/emulator-version.txt 2>&1
+          WBD_ANDROID_BUILD_TOOLS="$sdk/build-tools/35.0.0" EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE=ui-only \
+            bash android/root-app/ci/build-m0-root-apk.sh "$GITHUB_WORKSPACE/android-root-result/ui.apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs android-root-result/ui.apk \
+            > android-root-result/ui-signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging android-root-result/ui.apk > android-root-result/ui-badging.txt
+          grep -F "package: name='org.wbdnext.rootclient.uitest'" android-root-result/ui-badging.txt
+          (cd android-root-result && sha256sum ui.apk > APK_SHA256)
+      - name: Real app menu without root grant; then distinct stock AOSP adb-root TAP link
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          export PATH="$sdk/platform-tools:$PATH"
+          test -c /dev/kvm || { echo "CAPABILITY_UNAVAILABLE: hosted x86_64 /dev/kvm absent" >&2; exit 1; }
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if command -v setfacl >/dev/null; then
+              sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            else
+              sudo chown "$(id -u):$(id -g)" /dev/kvm
+            fi
+          fi
+          "$sdk/emulator/emulator" -accel-check > android-root-result/avd-acceleration.txt
+          python3 -u tools/m0_android_root_fixture.py --apk android-root-result/ui.apk --out android-root-result
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: m0-android-root-menu-tap-${{ github.sha }}
+          path: |
+            android-root-result/SOURCE
+            android-root-result/APK_SHA256
+            android-root-result/ui.apk
+            android-root-result/ui-signature.txt
+            android-root-result/ui-badging.txt
+            android-root-result/sdk-installed.txt
+            android-root-result/emulator-version.txt
+            android-root-result/avd-acceleration.txt
+            android-root-result/emulator.log
+            android-root-result/result.json
+          if-no-files-found: warn
+          retention-days: 14
