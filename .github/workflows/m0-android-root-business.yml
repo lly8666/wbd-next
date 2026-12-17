@@ -224,6 +224,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(id -u)" != 0
+          # The production Linux assembly never installs Android root-only source.
+          mkdir -p legacy/internal/v4productcli/rootjournal
+          cp r0/go_overlay/internal/v4productcli/rootjournal/*.go legacy/internal/v4productcli/rootjournal/
           cd legacy
           go test -count=1 -v ./internal/v4productcli/rootjournal -run '^TestSystemLocalDNS'
       - name: Exercise IPv6 scatter ABI on Linux
