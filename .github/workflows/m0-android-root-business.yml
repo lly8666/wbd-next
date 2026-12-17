@@ -218,6 +218,14 @@ jobs:
           test "$(id -u)" != 0
           cd legacy
           go test -count=1 -v ./internal/faketcp -run '^TestDetachedAndroidIPv4DedicatedReceiverCanRetireWithoutEthernetFilter$'
+      - name: Check typed local DNS rule ownership and snapshot validation
+        if: contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          cd legacy
+          go test -count=1 -v ./internal/v4productcli/rootjournal -run '^TestSystemLocalDNS'
       - name: Exercise IPv6 scatter ABI on Linux
         if: contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]')
         shell: bash
