@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+  "harness_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+  "run_id": "50040970820",
+  "artifact_id": "17110420324",
+  "artifact_zip_sha256": "4a3eb3499f0242cac4ae414f5f29f3a5343cc93cfc9c9f081585c59f6f2164b6",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "PASS_SCOPED_ANDROID_16K_ALIGNED_NATIVE_IPV6_DEFAULT_AND_HIGH",
+  "cases": {
+    "normal6-default": {
+      "artifact_id": "17109876480",
+      "artifact_zip_sha256": "6d84f980e905433dd56d7cc3e30abf5a35bdea9ac23b0184e6aae8999bff0ce1",
+      "outer_family": 6,
+      "inner_family": 4,
+      "authenticated_priority": 0,
+      "authenticated_scheduler": 0,
+      "inner_mtu": 1369,
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_eof": true,
+      "udp_bytes_each": 2887,
+      "udp_datagrams": 4,
+      "carriers": {
+        "android": "raw",
+        "linux": "l4"
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "job_id": "154264676124",
+      "authenticated_lease": "10.66.0.229/32",
+      "app_observed_source": "10.66.0.229",
+      "actual_tcp_hash_match": true,
+      "tcp_syn_mss": 1400,
+      "linux_l4_stop": {
+        "published": 143,
+        "completed": 143,
+        "pending": 0
+      }
+    },
+    "normal6": {
+      "artifact_id": "17110420324",
+      "artifact_zip_sha256": "4a3eb3499f0242cac4ae414f5f29f3a5343cc93cfc9c9f081585c59f6f2164b6",
+      "outer_family": 6,
+      "inner_family": 4,
+      "authenticated_priority": 2,
+      "authenticated_scheduler": 1,
+      "inner_mtu": 1369,
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_eof": true,
+      "udp_bytes_each": 2887,
+      "udp_datagrams": 4,
+      "carriers": {
+        "android": "raw",
+        "linux": "l4"
+      },
+      "stop": {
+        "android": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "linux": {
+          "generations": [
+            "1"
+          ],
+          "joined_reader": true
+        },
+        "owned_tuns_removed": true
+      },
+      "job_id": "154264676293",
+      "authenticated_lease": "10.66.0.157/32",
+      "app_observed_source": "10.66.0.157",
+      "actual_tcp_hash_match": true,
+      "tcp_syn_mss": 1400,
+      "linux_l4_stop": {
+        "published": 155,
+        "completed": 155,
+        "pending": 0
+      }
+    }
+  },
+  "actual_android": "Google Android 15 (API35) x86_64 userdebug stock emulator, own isolated private Wi-Fi",
+  "apk_layout": "The exact Android executables and Rust library also passed 16 KiB ELF validation; runtime kernel page size not qualified",
+  "build_evidence": "docs/evidence/M0/20261217-H3041-ANDROID-16K-ELF-BUILD-AND-ACTUAL-GUI.json",
+  "stock_selinux": "Enforcing",
+  "adbd_uid_after": 2000,
+  "excluded": [
+    "physical ARM64 and 16 KiB device runtime",
+    "manager-driven GUI connection",
+    "inner IPv6 business",
+    "QoS reordering, competition or throughput",
+    "other modes not measured at this source"
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "android-root-client",
-  "name": "Android Root 客户端（M0 实验）",
-  "summary": "承接历史成品 root-app 的原生 Android 客户端，复用合法授权入口与系统适配，接入当前实验线 M0。",
+  "name": "Android Root \u5ba2\u6237\u7aef\uff08M0 \u5b9e\u9a8c\uff09",
+  "summary": "\u627f\u63a5\u5386\u53f2\u6210\u54c1 root-app \u7684\u539f\u751f Android \u5ba2\u6237\u7aef\uff0c\u590d\u7528\u5408\u6cd5\u6388\u6743\u5165\u53e3\u4e0e\u7cfb\u7edf\u9002\u914d\uff0c\u63a5\u5165\u5f53\u524d\u5b9e\u9a8c\u7ebf M0\u3002",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-android-root-port",
@@ -101,6 +101,20 @@
       "status": "BUILD_PASS",
       "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
       "evidence": "docs/evidence/M0/20261217-H3041-ANDROID-16K-ELF-BUILD-AND-ACTUAL-GUI.json"
+    },
+    {
+      "platform": "Stock Android 15 x86_64, 16 KiB-aligned native bytes, private Wi-Fi / original Linux L4",
+      "scope": "Exact signed delivery source: actual normal external IPv6 default and authenticated high/small QoS, ordinary app inner IPv4 TCP hash/EOF and UDP, owned Stop. Not 16 KiB kernel, physical manager, or load policy.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+      "evidence": "docs/evidence/M0/20261217-H3041-ANDROID-16K-NATIVE-IPV6-STOCK-PASS.json"
+    },
+    {
+      "platform": "Stock Android 15 x86_64 private IPv4 Wi-Fi readiness control",
+      "scope": "First H3041 normal IPv4 attempt has no ordinary app IPv4 route even before product launch; runtime case not measured, see previous H3040 IPv4 pass and exact repeat separately.",
+      "status": "FAIL",
+      "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+      "evidence": "docs/evidence/M0/20261217-H3041-ANDROID-STOCK-IPV4-PREBUSINESS-WLAN-INCOMPLETE.json"
     },
     {
       "platform": "Android ARM64 actual device",
