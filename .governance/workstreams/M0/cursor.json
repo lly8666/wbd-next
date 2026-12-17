@@ -4,30 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3024,
-  "checkpoint_sha": "bb0e93667d601dc1f0006774ca3627d2e4d918a6",
-  "progress": "partial",
+  "sequence": 3025,
+  "checkpoint_sha": "0245abacbd17132feeee3dc6142a6648348e391f",
+  "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Accept source-locked Linux and Windows native QoS on the M0 experiment",
-  "why_now": "H3024 verifies H3020 matrix 49978898011 plus source-equal H3022 replay 49979776626 and H3023 hosted restart 49980631803. Linux 14/14, Windows all seven modes in 8 cases, actual RAW/L4 rank swaps and idle controls, actual pre-seal small-traffic scheduling, CLI, original WinForms and mixed lease ownership. Exact TCP/hash/EOF/Stop covered. Windows Game4 Fixed6 clean pressure UDP 5278/6000; no causal or physical performance claim. Feature card and raw evidence archived; no merge or release.",
+  "current_task": "Measure low-rank TCP and UDP progress under sustained native contention",
+  "why_now": "H3025 fixture-only 0245abacb run 49990393112 dispatched with exact c4f799 product, concurrent RAW and authentic shared AF_XDP 64s three-client rank tests. The H3020 prior RAW low-rank 19–23s zero-progress and equal-rank gaps remain relevant; current long-run business unverified.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "QoS scope is qualified on the exact current experimental product. No extra matrix before a new decision; retain the Game4 pressure UDP result, and treat physical NIC / long weak-network QoS as separate gates.",
-  "unverified": false,
+  "next_action": "Read both running laboratories; compare per-lease low-rank progress, rank-swapped controls and pre/post drain, plus optional RAW ACK timing. Size priority has independent bounded H3026.",
+  "unverified": true,
   "last_tested_source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3024-QOS-QUALIFICATION.json",
-    "docs/evidence/M0/20261217-H3020-QOS-MATRIX.json",
-    "docs/evidence/M0/20261217-H3022-QOS-RECHECK.json",
-    "docs/evidence/M0/20261217-H3023-QOS-WINDOWS-HOSTED-RECHECK.json"
+    "docs/evidence/M0/20261217-H3024-QOS-QUALIFICATION.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3025-QOS-RANK-PROGRESS.md",
     "docs/devlog/M0/20261217-M0-H3024-QOS-HOSTED-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3023-QOS-WINDOWS-HOSTED-RECHECK.md",
     "docs/devlog/M0/20261217-M0-H3022-QOS-EXACT-BINARY-PARTIAL-REPLAY.md",
     "docs/devlog/M0/20261217-M0-H3021-QOS-FOCUSED-FIXTURE-RECHECK.md",
-    "docs/devlog/M0/20261217-M0-H3020-QOS-SEVEN-MODE-MIXED-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3019-QOS-NATIVE-ADMISSION-OWNERS.md"
+    "docs/devlog/M0/20261217-M0-H3020-QOS-SEVEN-MODE-MIXED-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3024 verifies H3020 matrix 49978898011 plus source-equal H3022 replay 49979776626 and H3023 hosted restart 49980631803. Linux 14/14, Windows all seven modes in 8 cases, actual RAW/L4 rank swaps and idle controls, actual pre-seal small-traffic scheduling, CLI, original WinForms and mixed lease ownership. Exact TCP/hash/EOF/Stop covered. Windows Game4 Fixed6 clean pressure UDP 5278/6000; no causal or physical performance claim. Feature card and raw evidence archived; no merge or release."
+  "partial_summary": "H3025 fixture-only 0245abacb run 49990393112 dispatched with exact c4f799 product, concurrent RAW and authentic shared AF_XDP 64s three-client rank tests. The H3020 prior RAW low-rank 19–23s zero-progress and equal-rank gaps remain relevant; current long-run business unverified."
 }
