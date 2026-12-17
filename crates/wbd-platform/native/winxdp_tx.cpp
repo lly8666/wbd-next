@@ -444,7 +444,7 @@ static SOCKET reserve_port(UINT16 port,BOOL udp){
     }
     return p;
 }
-static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL udp,XSK_BIND_FLAGS mode,HRESULT* result,const UINT8* rotate_ip){
+static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL udp,XSK_BIND_FLAGS mode,HRESULT* result,const UINT8* rotate_ip,bool ipv6){
     auto* o=static_cast<RxOwner*>(HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof(RxOwner)));
     if(!o){*result=E_OUTOFMEMORY;return nullptr;}
     o->port_count=port_count;
@@ -615,11 +615,16 @@ static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL u
         rule.Redirect.Target=o->map?o->map:o->queues[0].socket;
     }
     if(o->port_set){
-        // One IPv4 TCP rule for the lifetime of the carrier. The official
-        // v1.4 driver locks/maps this bitmap, it does not clone its bits.
+        // Official SDK v1.4 supports both families with the SAME pinned
+        // mutable port bitmap. Only the selected local IP rule differs.
         auto& rule=rules[0];
-        rule.Match=XDP_MATCH_IPV4_TCP_PORT_SET;
-        std::memcpy(&rule.Pattern.IpPortSet.Address.Ipv4,rotate_ip,4);
+        if(ipv6){
+            rule.Match=XDP_MATCH_IPV6_TCP_PORT_SET;
+            std::memcpy(&rule.Pattern.IpPortSet.Address.Ipv6,rotate_ip,16);
+        }else{
+            rule.Match=XDP_MATCH_IPV4_TCP_PORT_SET;
+            std::memcpy(&rule.Pattern.IpPortSet.Address.Ipv4,rotate_ip,4);
+        }
         rule.Pattern.IpPortSet.PortSet.PortSet=reinterpret_cast<const UINT8*>(o->port_set);
     }
     hr=XdpCreateProgram(index,&hook,0,flags,rules,o->port_set?1:port_count,&o->program);if(FAILED(hr))goto fail;
@@ -635,7 +640,7 @@ static bool provider_unavailable(HRESULT hr){
            hr==static_cast<HRESULT>(0xD0000225u)||
            hr==static_cast<HRESULT>(0xD00000BBu);
 }
-static int open_carrier(DWORD index,const UINT16* ports,UINT32 count,BOOL udp,void** handles,const UINT8* rotate_ip){
+static int open_carrier(DWORD index,const UINT16* ports,UINT32 count,BOOL udp,void** handles,const UINT8* rotate_ip,bool ipv6){
     UINT32 tx_slots=udp?DnsSlots:Slots;
 #ifdef WBD_XDP_PRESSURE_LAB
     if(!udp)tx_slots=lab_value("WBD_XDP_LAB_TX",Slots,1024,2048,2048);
@@ -647,7 +652,7 @@ static int open_carrier(DWORD index,const UINT16* ports,UINT32 count,BOOL udp,vo
         HRESULT status;
         auto* tx=open_tx(index,tx_slots,mode,&status);
         if(tx){
-            auto* rx=open_rx(index,ports,count,udp,mode,&status,rotate_ip);
+            auto* rx=open_rx(index,ports,count,udp,mode,&status,rotate_ip,ipv6);
             if(rx){
                 const char* provider=attempt==0?"native":"generic";
                 std::fprintf(stderr,"WBD_XDP_TX_READY ifindex=%lu queue=0 slots=%u chunk=%u provider=%s\n",index,tx_slots,Chunk,provider);
@@ -666,13 +671,17 @@ static int open_carrier(DWORD index,const UINT16* ports,UINT32 count,BOOL udp,vo
     return 0;
 }
 extern "C" int wbd_xdp_open_carrier(DWORD index,const UINT16* ports,UINT32 count,BOOL udp,void** handles){
-    return open_carrier(index,ports,count,udp,handles,nullptr);
+    return open_carrier(index,ports,count,udp,handles,nullptr,false);
 }
 extern "C" int wbd_xdp_open_rotatable_carrier(DWORD index,const UINT8* local4,const UINT16* ports,UINT32 count,void** handles){
     // Private cold API: caller supplies real selected local IPv4 and
     // unique bound original ports. Ordinary carriers remain unchanged.
     if(count!=1&&count!=2&&count!=4)return 0;
-    return open_carrier(index,ports,count,FALSE,handles,local4);
+    return open_carrier(index,ports,count,FALSE,handles,local4,false);
+}
+extern "C" int wbd_xdp_open_rotatable_ipv6_carrier(DWORD index,const UINT8* local6,const UINT16* ports,UINT32 count,void** handles){
+    if(count!=1&&count!=2&&count!=4)return 0;
+    return open_carrier(index,ports,count,FALSE,handles,local6,true);
 }
 extern "C" int wbd_xdp_rx_is_rotatable(void* raw){
     return static_cast<RxOwner*>(raw)->port_set!=nullptr;

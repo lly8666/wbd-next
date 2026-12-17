@@ -12,7 +12,6 @@ import (
     "time"
 
     "github.com/lly8666/wobuzhidao/internal/faketcp"
-    "github.com/lly8666/wobuzhidao/internal/realityfront"
 )
 
 // A client path change is a COLD intent in the existing original-Go TLS

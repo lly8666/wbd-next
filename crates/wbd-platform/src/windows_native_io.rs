@@ -503,6 +503,46 @@ pub fn ethernet_outbound<'a>(
     Ok(&dst[..ipv4.len()+14])
 }
 
+// Native IPv6 outer frame only. It must never be used for Wintun delivery.
+// The same two-tag Ethernet rules, and exact complete L3 length.
+pub fn ethernet_ipv6(frame:&[u8])->Option<&[u8]>{
+    if frame.len()<14{return None}
+    let mut kind=u16::from_be_bytes([frame[12],frame[13]]);
+    let mut at=14;
+    for _ in 0..2{
+        if kind!=0x8100&&kind!=0x88a8{break}
+        if frame.len()<at+4{return None}
+        kind=u16::from_be_bytes([frame[at+2],frame[at+3]]);at+=4;
+    }
+    if kind!=0x86dd||frame.len()<at+40{return None}
+    let packet=&frame[at..];
+    if packet[0]>>4!=6{return None}
+    let size=40+usize::from(u16::from_be_bytes([packet[4],packet[5]]));
+    if size>packet.len(){return None}
+    Some(&packet[..size])
+}
+pub fn ethernet_outbound_ipv6<'a>(packet:&[u8],source_mac:&[u8;6],next_hop_mac:&[u8;6],dst:&'a mut [u8])->Result<&'a [u8],NativeIoError>{
+    if packet.len()<40||packet[0]>>4!=6||
+        40+usize::from(u16::from_be_bytes([packet[4],packet[5]]))!=packet.len()||
+        dst.len()<14+packet.len(){return Err(NativeIoError::InvalidFrame)}
+    dst[..6].copy_from_slice(next_hop_mac);dst[6..12].copy_from_slice(source_mac);
+    dst[12..14].copy_from_slice(&0x86ddu16.to_be_bytes());
+    dst[14..14+packet.len()].copy_from_slice(packet);
+    Ok(&dst[..14+packet.len()])
+}
+
+#[cfg(test)]
+#[test]
+fn native_ipv6_outer_ethernet_is_not_inner_ipv4(){
+    let mut packet=[0u8;60];packet[0]=0x60;packet[5]=20;packet[6]=6;packet[7]=128;
+    let mut frame=[0u8;100];
+    let out=ethernet_outbound_ipv6(&packet,&[2,1,2,3,4,5],&[2,6,7,8,9,10],&mut frame).unwrap();
+    assert_eq!(&out[12..14],&[0x86,0xdd]);
+    assert_eq!(ethernet_ipv6(out),Some(&packet[..]));
+    assert!(ethernet_ipv4(out).is_none());
+    assert!(ipv4_packet_size(&packet).is_none());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

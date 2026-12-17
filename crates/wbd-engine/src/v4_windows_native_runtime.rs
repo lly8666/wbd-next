@@ -2936,6 +2936,19 @@ pub unsafe extern "C" fn wbd_m0_win_xdp_open_rotatable(index:u32,local4:*const u
 }
 #[cfg(feature="winxdp_native_trial")]
 #[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_xdp_open_rotatable_ipv6(index:u32,local6:*const u8,ports:*const u16,count:u32,handles:*mut usize)->i32{
+    if !matches!(count,1|2|4)||local6.is_null()||ports.is_null()||handles.is_null(){return INVALID}
+    let local6=unsafe{*(local6 as *const [u8;16])};
+    let ip=std::net::Ipv6Addr::from(local6);
+    if ip.is_unspecified()||ip.is_multicast()||ip.to_ipv4_mapped().is_some(){return INVALID}
+    let ports=unsafe{std::slice::from_raw_parts(ports,count as usize)};
+    match wbd_platform::windows_xdp_rx::cold_open_rotatable_ipv6(index,local6,ports){
+        Ok((rx,tx))=>{unsafe{handles.write(rx);handles.add(1).write(tx)};0},
+        Err(_)=>BAD_STAGE,
+    }
+}
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
 pub unsafe extern "C" fn wbd_m0_win_xdp_change_port(rx:usize,port:u16,add:u32)->i32{
     if add>1{return INVALID}
     match unsafe{wbd_platform::windows_xdp_rx::cold_change_port(rx,port,add==1)}{

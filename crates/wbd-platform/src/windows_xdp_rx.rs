@@ -11,6 +11,7 @@ extern "C"{
     fn wbd_xdp_driver_status()->i32;
     fn wbd_xdp_open_carrier(index:u32,ports:*const u16,count:u32,udp:i32,handles:*mut *mut c_void)->i32;
     fn wbd_xdp_open_rotatable_carrier(index:u32,local4:*const u8,ports:*const u16,count:u32,handles:*mut *mut c_void)->i32;
+    fn wbd_xdp_open_rotatable_ipv6_carrier(index:u32,local6:*const u8,ports:*const u16,count:u32,handles:*mut *mut c_void)->i32;
     fn wbd_xdp_rx_change_port(raw:*mut c_void,port:u16,add:i32)->i32;
     fn wbd_xdp_rx_is_rotatable(raw:*mut c_void)->i32;
     fn wbd_xdp_rx_cold_read(raw:*mut c_void,dst:*mut u8,cap:usize)->i32;
@@ -35,6 +36,14 @@ pub fn cold_open_ports(index:u32,ports:&[u16],udp:bool)->Result<(usize,usize),Tx
 pub fn cold_open_rotatable(index:u32,local4:[u8;4],ports:&[u16])->Result<(usize,usize),TxError>{
     let mut handles=[std::ptr::null_mut();2];
     if unsafe{wbd_xdp_open_rotatable_carrier(index,local4.as_ptr(),ports.as_ptr(),ports.len() as u32,handles.as_mut_ptr())}==0{
+        return Err(TxError::IoFailed)
+    }
+    Ok((handles[0] as usize,handles[1] as usize))
+}
+/// Same ring and port-set lifetime, full selected IPv6 address.
+pub fn cold_open_rotatable_ipv6(index:u32,local6:[u8;16],ports:&[u16])->Result<(usize,usize),TxError>{
+    let mut handles=[std::ptr::null_mut();2];
+    if unsafe{wbd_xdp_open_rotatable_ipv6_carrier(index,local6.as_ptr(),ports.as_ptr(),ports.len() as u32,handles.as_mut_ptr())}==0{
         return Err(TxError::IoFailed)
     }
     Ok((handles[0] as usize,handles[1] as usize))

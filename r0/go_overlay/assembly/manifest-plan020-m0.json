@@ -5,6 +5,13 @@
   "operations": [
     {
       "kind": "replace",
+      "path": "internal/faketcp/npcap.go",
+      "original_blob": "b8ad7d7c0c587071a7ea3c11e05a21eb5d94406b",
+      "overlay_path": "r0/go_overlay/internal/faketcp/npcap.go",
+      "result_blob": "be9d5a3ec97b102ea283b2860001c9066f983327"
+    },
+    {
+      "kind": "replace",
       "path": "cmd/wbd-client/main_linux.go",
       "original_blob": "b239b92006504500c76fb9148f735c484a0f011c",
       "result_blob": "79f6cf9f65d7ecf72a97156023b26e75e45b25b9",
@@ -1660,7 +1667,7 @@
       "kind": "create",
       "path": "internal/faketcp/npcap_native_handoff_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/npcap_native_handoff_windows_test.go",
-      "result_blob": "770a8845ee6f0fda53c9f5b584dc8191b96bb23a"
+      "result_blob": "8c851b395aede86f3fca218c20503b094d6ccfda"
     },
     {
       "kind": "create",
@@ -2203,7 +2210,7 @@
       "kind": "create",
       "path": "internal/faketcp/xdp_native_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/xdp_native_windows.go",
-      "result_blob": "f74c0f340707d02aa0e2dfe312f3b5b0dd9e34c3"
+      "result_blob": "b1c5f1904e183fcedd5b36f7e25fbd24984f6074"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"

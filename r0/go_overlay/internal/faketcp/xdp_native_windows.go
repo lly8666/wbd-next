@@ -102,8 +102,9 @@ func(e *XdpEndpoint) CloseAfterRustJoin()error{
 // This does not open a second Wintun or XDP ring for a candidate.
 func OpenXdpRotatableEndpoint(path string,index uint32,cfg NpcapConfig)(*XdpEndpoint,bool,error){
  if err:=cfg.Validate();err!=nil{return nil,true,err}
- local:=cfg.Flow.LocalIP
- e,ok,err:=openXdpPortSet(path,index,[]uint16{cfg.Flow.LocalPort},false,&local)
+ local:=cfg.Flow.LocalIP[:]
+ if cfg.Flow.IsIPv6(){local=cfg.Flow.LocalIP6[:]}
+ e,ok,err:=openXdpPortSet(path,index,[]uint16{cfg.Flow.LocalPort},false,local)
  if err!=nil||!ok{return e,ok,err}
  e.cfg=cfg;e.gate=newNpcapCallGate(cfg.Generation)
  return e,true,nil
@@ -134,23 +135,25 @@ func openXdpPorts(path string,index uint32,ports []uint16,udp bool)(*XdpEndpoint
 func OpenXdpRotatableGameEndpoint(path string,index uint32,cfgs []NpcapConfig)(*XdpEndpoint,bool,error){
  if len(cfgs)!=2&&len(cfgs)!=4{return nil,true,fmt.Errorf("rotatable Game requires two or four lanes")}
  var ports [4]uint16
- local:=cfgs[0].Flow.LocalIP
+ first:=cfgs[0].Flow
+ local:=first.LocalIP[:]
+ if first.IsIPv6(){local=first.LocalIP6[:]}
  for i,cfg:=range cfgs{
   if err:=cfg.Validate();err!=nil{return nil,true,err}
-  if cfg.Flow.LocalIP!=local{return nil,true,fmt.Errorf("rotatable Game local IPv4 mismatch")}
+  if cfg.Flow.LocalIP!=first.LocalIP||cfg.Flow.LocalIP6!=first.LocalIP6{return nil,true,fmt.Errorf("rotatable Game local IP mismatch")}
   ports[i]=cfg.Flow.LocalPort
  }
- e,ok,err:=openXdpPortSet(path,index,ports[:len(cfgs)],false,&local)
+ e,ok,err:=openXdpPortSet(path,index,ports[:len(cfgs)],false,local)
  if err!=nil||!ok{return e,ok,err}
  e.cfg=cfgs[0];e.gameCfgs=cfgs
  for i:=range cfgs{e.gameIDs[i]=1}
  return e,true,nil
 }
-func openXdpPortSet(path string,index uint32,ports []uint16,udp bool,local *[4]byte)(*XdpEndpoint,bool,error){
+func openXdpPortSet(path string,index uint32,ports []uint16,udp bool,local []byte)(*XdpEndpoint,bool,error){
  dll,err:=syscall.LoadDLL(path)
  if err!=nil{return nil,false,err}
  symbol:="wbd_m0_win_xdp_open_ports"
- if local!=nil{symbol="wbd_m0_win_xdp_open_rotatable"}
+ if len(local)==4{symbol="wbd_m0_win_xdp_open_rotatable"}else if len(local)==16{symbol="wbd_m0_win_xdp_open_rotatable_ipv6"}
  open,err:=dll.FindProc(symbol)
  if err!=nil{_ = dll.Release();return nil,false,nil}
  read,err:=dll.FindProc("wbd_m0_win_xdp_read")

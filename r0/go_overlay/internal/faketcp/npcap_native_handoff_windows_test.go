@@ -5,6 +5,7 @@ package faketcp
 import (
     "errors"
     "io"
+    "net/netip"
     "testing"
     "unsafe"
 )
@@ -63,4 +64,20 @@ func TestNpcapNativeNonblockingIsRequiredAfterReaderJoin(t *testing.T) {
             t.Fatalf("unqualified capture would be lent to Rust: set=%d get=%d got=%t",tc.set,tc.get,got)
         }
     }
+}
+
+func TestWinXDPColdOuterIPv6FrameAndExactTuple(t *testing.T){
+    local:=netip.MustParseAddr("2001:db8:1::2").As16()
+    peer:=netip.MustParseAddr("2001:db8:2::3").As16()
+    cfg:=NpcapConfig{Device:"\\Device\\NPF_{12345678-1234-1234-1234-123456789abc}",
+      SourceMAC:[6]byte{2,1,2,3,4,5},NextHopMAC:[6]byte{2,6,7,8,9,10},
+      Flow:NpcapFlow{LocalIP6:local,PeerIP6:peer,LocalPort:43000,PeerPort:443},Persona:PacketPersonaWindows11,Generation:1}
+    seg:=Segment{SrcIP6:local,DstIP6:peer,SrcPort:43000,DstPort:443,Seq:7,Flags:FlagSYN,Window:65535,MSS:1400,MSSSet:true,SACKPermitted:true,WindowScaleSet:true,WindowScale:DefaultWindowScale}
+    packet,frame,err:=encodeNpcapOutbound(seg,cfg,0)
+    if err!=nil||len(frame)!=14+len(packet)||frame[12]!=0x86||frame[13]!=0xdd{t.Fatalf("cold IPv6 frame: %v",err)}
+    reverse:=NpcapFlow{LocalIP6:peer,PeerIP6:local,LocalPort:443,PeerPort:43000}
+    parsed,_,ok,err:=decodeNpcapInbound(frame,reverse)
+    if err!=nil||!ok||parsed.SrcIP6!=local||parsed.DstIP6!=peer||parsed.MSS!=1400{t.Fatalf("cold IPv6 tuple: %t %v %#v",ok,err,parsed)}
+    reverse.PeerIP6[9]^=1
+    if _,_,ok,err=decodeNpcapInbound(frame,reverse);ok||err!=nil{t.Fatalf("foreign IPv6 tuple reached cold parser: %t %v",ok,err)}
 }
