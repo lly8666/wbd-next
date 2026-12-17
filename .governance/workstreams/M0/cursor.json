@@ -5,19 +5,19 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3042,
-  "checkpoint_sha": "247bb9b6ba642c25541218ae8e74c3d602b13e7a",
+  "checkpoint_sha": "7a2264d1229dab946882f72c2ab70b710ef07e65",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "H3042: Android post-authentication startup isolation via a side-by-side diagnostic candidate",
   "why_now": "A physical Android client was reported to reach an authenticated lease but had no effective business connection.",
   "done_when": "Validate diagnostic-only behavior from immutable sources in the private stock fixture, then obtain the first separate real-device stage witness before assigning a functional root cause.",
-  "next_action": "Qualify only the separate diagnostic debug APK from the exact H3042 source. Require native rooted CLI and truthful staged evidence before returning the candidate; physical/manager behavior unresolved.",
+  "next_action": "Await a safe stage witness from an authorized Android 16 handset using the separate diagnostic APK. Local stage changes need no server upgrade. Do not launch more broad tests or assign a functional cause from missing legacy receipts.",
   "unverified": true,
-  "last_tested_source": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+  "last_tested_source": "821477e9fc7737c064d664849f2206a417420bc6",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3041-ANDROID-16K-ELF-BUILD-AND-ACTUAL-GUI.json",
-    "docs/evidence/M0/20261217-H3041-ANDROID-16K-NATIVE-IPV6-STOCK-PASS.json",
-    "docs/evidence/M0/20261217-H3041-ANDROID-16K-NATIVE-IPV4-REPEAT-PASS.json"
+    "docs/evidence/M0/20261217-H3042-ANDROID-DIAGNOSTIC-BUILD-GUI.json",
+    "docs/evidence/M0/20261217-H3042-ANDROID-POSTAUTH-STOCK-DEFAULT-PASS.json",
+    "docs/evidence/M0/20261217-H3042-ANDROID-POSTAUTH-STOCK-IPV6-HIGH-BUSINESS-FAIL.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md",
@@ -27,5 +27,5 @@
     "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json"
   ],
   "open_requests": [],
-  "partial_summary": "Go boundaries and bounded APK-safe report implemented; physical cause unknown. H3041 last-tested evidence remains valid at its source. H3042 exact candidate and real business control pending."
+  "partial_summary": "Exact candidate, safe Java export, stock Normal4 and IPv6-default business/Stop verified. IPv6 High original business/Stop failed with all startup stages completed. Reported handset fault and physical root-manager connection unresolved."
 }
