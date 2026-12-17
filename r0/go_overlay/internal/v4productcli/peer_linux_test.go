@@ -5,6 +5,7 @@ package v4productcli
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"net"
 	"net/netip"
 	"strings"
@@ -298,5 +299,48 @@ func TestNativeOuterIPv6AutoServerRtnetlinkAddressFlags(t *testing.T) {
 		if err != nil || ok != tc.want || ok && (got.addr != addr || got.preferred != tc.preferred) {
 			t.Fatalf("netlink %s flags=%x iface=%d -> %+v (%t %v)", tc.addr, tc.flags, tc.index, got, ok, err)
 		}
+	}
+}
+
+func TestNativeOuterHandoffSeparatesRetiredAddressFromBadTuple(t *testing.T) {
+	v4 := netip.MustParseAddr("192.0.2.2")
+	v6 := netip.MustParseAddr("2001:db8::2")
+	cfg := config{serverAuto: true, localPort: 443, serverEndpoints: []originalServerEndpoint{
+		{addr: netip.IPv4Unspecified()}, {addr: netip.IPv6Unspecified()},
+	}}
+	flows := []faketcp.ServerFlow{{ServerIP: v4.As4(), ServerPort: 443}, {ServerIP6: v6.As16(), ServerPort: 443}}
+	mux := &originalServerColdMux{scopes: map[netip.Addr]*originalServerColdScope{
+		v4: {addr: v4, accepting: true, detached: 1},
+		v6: {addr: v6, accepting: true},
+	}}
+	for i, addr := range []netip.Addr{v4, v6} {
+		flow := flows[i]
+		if !originalServerFlowConfigured(cfg, flow) || !originalServerFlowOwned(cfg, mux, flow) {
+			t.Fatalf("live configured endpoint rejected: %s", addr)
+		}
+		wrongPort := flow
+		wrongPort.ServerPort++
+		if originalServerFlowConfigured(cfg, wrongPort) {
+			t.Fatalf("wrong service port accepted: %s", addr)
+		}
+		explicit := cfg
+		explicit.serverAuto = false
+		explicit.localIP = addr
+		if !originalServerFlowConfigured(explicit, flow) || originalServerFlowConfigured(explicit, flows[1-i]) {
+			t.Fatalf("explicit CLI endpoint was broadened: %s", addr)
+		}
+	}
+
+	// The TLS result still carries its valid exact tuple when the
+	// address watcher retires the socket just before filter handoff.
+	delete(mux.scopes, v6)
+	if !originalServerFlowConfigured(cfg, flows[1]) || originalServerFlowOwned(cfg, mux, flows[1]) {
+		t.Fatal("removed exact tuple lost its config identity or remained live")
+	}
+	if err := updateOriginalServerDetached(mux, nil, flows[1]); !errors.Is(err, errOriginalColdAddressGone) {
+		t.Fatalf("handoff did not report scoped retirement: %v", err)
+	}
+	if !mux.isCurrent(v4) || mux.scopes[v4].detached != 1 {
+		t.Fatal("retired address changed the live sibling filter")
 	}
 }

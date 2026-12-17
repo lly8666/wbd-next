@@ -392,6 +392,21 @@ func updateOriginalServerDetached(raw faketcp.ColdRawEndpoint,
 	return raw.ExcludeDetachedDataSet(peers)
 }
 
+// Validate the immutable protected endpoint separately from a live address.
+// At native handoff, updateOriginalServerDetached checks that same address
+// and installs its filter under the mux lock, returning a scoped retirement
+// error if the address disappeared after TLS rather than a fatal bad tuple.
+func originalServerFlowConfigured(c config, f faketcp.ServerFlow) bool {
+	if !c.serverAuto {
+		return c.ownsServerEndpoint(f)
+	}
+	if f.ServerPort != c.localPort {
+		return false
+	}
+	_, ok := c.outerEndpointForAddress(originalServerLocalFromFlow(f))
+	return ok
+}
+
 func originalServerScopedConfig(c config, raw faketcp.ColdRawEndpoint, f faketcp.ServerFlow) (config, bool) {
 	if f.ServerPort != c.localPort {
 		return config{}, false

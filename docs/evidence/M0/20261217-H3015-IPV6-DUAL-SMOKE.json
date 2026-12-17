@@ -1,0 +1,377 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-dual-smoke-base-3b7b76edf18303b69e60990b997591d89403c38a",
+  "kind": "functional",
+  "source_sha": "3b7b76edf18303b69e60990b997591d89403c38a",
+  "harness_sha": "3b7b76edf18303b69e60990b997591d89403c38a",
+  "config": {
+    "binary_run": "",
+    "dual": [
+      "x86_64/smoke",
+      "aarch64/smoke"
+    ],
+    "listener": "auto/selected-nic",
+    "seed": 0,
+    "stage": "dual-smoke"
+  },
+  "config_sha256": "284128fab9c2803187009a65bfe2fbd34d182f9967893cf60e75d74b9a230ebd",
+  "seed": 0,
+  "scenario": "native-outer-dual-smoke-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49966959273,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T03:21:36Z",
+  "conclusion": "success",
+  "result": "PASS",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 154015641013,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154015689002,
+      "name": "native-outer / linux-build (aarch64)",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154015689018,
+      "name": "native-outer / linux-build (x86_64)",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154018075471,
+      "name": "native-outer / Native simultaneous IPv4+IPv6 / x86_64 / smoke",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154018075483,
+      "name": "native-outer / Native simultaneous IPv4+IPv6 / aarch64 / smoke",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17077451315,
+      "name": "dual-native-aarch64-smoke",
+      "size_in_bytes": 17414,
+      "digest": "sha256:6b8f22a7e44bad0b762787bea6490eaf7844638d3b9a5d6e40aae1da74e90ee7",
+      "expires_at": "2026-12-31T03:27:23Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077650058,
+      "name": "dual-native-x86_64-smoke",
+      "size_in_bytes": 17499,
+      "digest": "sha256:34a9ee0709e0b3e5aad8174e5376135e4c468cff28a7848aa49a44df7e754270",
+      "expires_at": "2026-12-31T03:27:19Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077340461,
+      "name": "outer-buildlog-aarch64",
+      "size_in_bytes": 18295,
+      "digest": "sha256:20cc4ae23b3dd1c6256d1f1e0cd097c64b7cf34441cf7b016f8342f81f6236a9",
+      "expires_at": "2027-03-17T03:21:39Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17076354988,
+      "name": "outer-buildlog-x86_64",
+      "size_in_bytes": 19816,
+      "digest": "sha256:c13593e5cb51669fd846cb30febac8e551d4e1ee29efba5b836d90c7bfa06d6b",
+      "expires_at": "2027-03-17T03:21:39Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17075669594,
+      "name": "outer-bundle-aarch64",
+      "size_in_bytes": 13679993,
+      "digest": "sha256:527008a120b79cf03f4f5d25f42605c2ef6baf25481daa3d7b103e8cdae60c95",
+      "expires_at": "2027-03-17T03:21:39Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077371460,
+      "name": "outer-bundle-x86_64",
+      "size_in_bytes": 14745852,
+      "digest": "sha256:75f7fe4d94fc9af59ff013400bb273518caa9ac73e57ae6ea4630fe05fb96c28",
+      "expires_at": "2027-03-17T03:21:39Z",
+      "digest_verified": true
+    }
+  ],
+  "rows": [
+    {
+      "artifact": "dual-native-aarch64-smoke",
+      "sha256": "sha256:6b8f22a7e44bad0b762787bea6490eaf7844638d3b9a5d6e40aae1da74e90ee7",
+      "isa": "aarch64",
+      "scenario": "smoke",
+      "native_hashes": {
+        "wbd-v4-client": "363658e4304b48224349954b4bcd87041afeb05abddd18ebd9a009197df11e3b",
+        "wbd-v4-server": "bdce26e2e56a3ba33dff71e8cc51cf2c5b4f37c4b3367fc46515aa9af8394dab",
+        "libwbd_engine.so": "57672cf47a38bffa7b9b9880e06d153b36e57256fcd13a14129c1925114df581"
+      },
+      "listeners": [
+        "2026/12/17 03:27:21 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=4 interface=wan0 local_ip=10.248.82.2 port=443",
+        "2026/12/17 03:27:21 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=6 interface=wan0 local_ip=fd42:b0d:82::2 port=443"
+      ],
+      "shared_tun": {
+        "name": "wbds0",
+        "ip": "10.66.0.1",
+        "prefix": 24,
+        "mtu": 1369
+      },
+      "client_mtu": {
+        "4": 1389,
+        "6": 1369
+      },
+      "cpu_status": "DISTINCT_LOGICAL_CPUS_VERIFIED",
+      "cpu": {
+        "10.66.0.156": {
+          "tid": 2858,
+          "actual_cpu": 0,
+          "generation": 1,
+          "carrier": "normal"
+        },
+        "10.66.0.204": {
+          "tid": 2873,
+          "actual_cpu": 1,
+          "generation": 2,
+          "carrier": "normal"
+        }
+      },
+      "owned_stop": {
+        "ipv4": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "125",
+              "125",
+              "0"
+            ]
+          ]
+        },
+        "ipv6": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "247",
+              "247",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "owners": [
+            "1",
+            "2"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "396",
+              "396",
+              "0"
+            ]
+          ]
+        }
+      },
+      "apps": {
+        "4": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "f49d8924f5797c141e51513e2e906c317988e2422b2874159c12fc1e5d17f772"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "01b9a26a1d628523023476e6b59b86388892f39f5ca3bf094be2c327c5f4f0e6"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        },
+        "6": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "4792303ac073da0571f38210a0b1f1c6b7c11794683c5072b744a94fb72bd81c"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "00e6976f73d8636e8c779caf09ac413bdb302765b1a0d4cebd6f6c507ba4908a"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "survivor": {
+        "request": {
+          "bytes": 65573,
+          "sha256": "327df1072b539b39541dc77c0da248fecceb50ecc7ebf1f1a17c51ebe9bafe74"
+        },
+        "reply": {
+          "bytes": 131101,
+          "sha256": "cbe1ee102c7670e5209613cd80a9633173345f185080efc91ede9c0a49d0256c"
+        },
+        "udp_datagrams": 4,
+        "udp_bytes": 2887
+      }
+    },
+    {
+      "artifact": "dual-native-x86_64-smoke",
+      "sha256": "sha256:34a9ee0709e0b3e5aad8174e5376135e4c468cff28a7848aa49a44df7e754270",
+      "isa": "x86_64",
+      "scenario": "smoke",
+      "native_hashes": {
+        "wbd-v4-client": "5228dd5b1e7b172438cde9f17433b8901472cb58b3c901b084aa5d45cedc9e87",
+        "wbd-v4-server": "32c2ef31c0a18bacd520660575f13032784d85d87228d79cbfb7e3704ba697f8",
+        "libwbd_engine.so": "76fb2f52227f93405f067851359729ce577d7a5e9b725e9724c70b985bffebaa"
+      },
+      "listeners": [
+        "2026/12/17 03:27:17 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=4 interface=wan0 local_ip=10.248.82.2 port=443",
+        "2026/12/17 03:27:17 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=6 interface=wan0 local_ip=fd42:b0d:82::2 port=443"
+      ],
+      "shared_tun": {
+        "name": "wbds0",
+        "ip": "10.66.0.1",
+        "prefix": 24,
+        "mtu": 1369
+      },
+      "client_mtu": {
+        "4": 1389,
+        "6": 1369
+      },
+      "cpu_status": "DISTINCT_LOGICAL_CPUS_VERIFIED",
+      "cpu": {
+        "10.66.0.231": {
+          "tid": 2930,
+          "actual_cpu": 0,
+          "generation": 1,
+          "carrier": "normal"
+        },
+        "10.66.0.134": {
+          "tid": 2947,
+          "actual_cpu": 1,
+          "generation": 2,
+          "carrier": "normal"
+        }
+      },
+      "owned_stop": {
+        "ipv4": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "122",
+              "122",
+              "0"
+            ]
+          ]
+        },
+        "ipv6": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "249",
+              "249",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "owners": [
+            "1",
+            "2"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "406",
+              "406",
+              "0"
+            ]
+          ]
+        }
+      },
+      "apps": {
+        "4": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "4dd8fbc3a72de0e32b91bad07cb2736789f170d8f11e4929cb1ec805d6d1aeeb"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "fdd52e489705849a7c1a9f5fe687027e2c6a67960e11ac6791acfb5608bdd7b6"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        },
+        "6": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "c715b3280aa185c32800f3750fe614ead90b13ab395a8bda6f91986b59941f66"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "2d09a8f4617487480b6c27a7a4ead960b0655695f42a7a8ab82eab347704fe32"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "survivor": {
+        "request": {
+          "bytes": 65573,
+          "sha256": "bbe026780a64b3e0d8b8de38ce09d72a6fae6b664a1b926b42d8c3b761230d41"
+        },
+        "reply": {
+          "bytes": 131101,
+          "sha256": "ba4ff2f53ae23687bece0b05e35f11cecc778ebbdb6d6a073c10025fb4301b06"
+        },
+        "udp_datagrams": 4,
+        "udp_bytes": 2887
+      }
+    }
+  ]
+}

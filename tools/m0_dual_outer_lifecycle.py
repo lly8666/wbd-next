@@ -27,6 +27,7 @@ from m0_outer_listen_linux import NAME as TLS_NAME, keys
 C, U, R, S, T = ("m0-ol-client", "m0-ol-second", "m0-ol-router",
                  "m0-ol-server", "m0-ol-origin")
 SPACES = (C, U, R, S, T)
+V4_LIVE, V4_LIVE_IP, V4_LIVE_GATE = "m0-ol-retained-v4", "10.248.96.2", "10.248.96.1"
 V4 = {C: "10.248.91.2", U: "10.248.94.2", S: "10.248.92.2",
       "rc0": "10.248.91.1", "ru0": "10.248.94.1", "rs0": "10.248.92.1"}
 V6 = {C: "fd42:b0d:91::2", U: "fd42:b0d:94::2", S: "fd42:b0d:92::2",
@@ -194,7 +195,7 @@ def client_ready(client, server, source, peer, port, hostname=False):
                             f"client_ipv{family}={source} client_port={port}") in log(server))
 
 
-def app(label, n, version):
+def app(label, n, version, peer_mtu=None):
     out = O/label
     out.mkdir()
     netdev, = json.loads(ns(n, "ip", "-j", "addr", "show", "dev", CLIENT_TUN))
@@ -202,8 +203,11 @@ def app(label, n, version):
     expected = 1389 if version == 4 else 1369
     assert ip_address(lease) in ip_network(SUBNET) and netdev["mtu"] == expected, netdev
     ns(n, "ip", "-4", "route", "replace", ORIGIN+"/32", "dev", CLIENT_TUN)
+    if peer_mtu is None:
+        shared_link, = json.loads(ns(S, "ip", "-j", "link", "show", "dev", SERVER_TUN))
+        peer_mtu = shared_link["mtu"]
     results = exchange(out, lambda *a: cmd(T, *a), lambda *a: cmd(n, *a),
-                       str, lease, ORIGIN, ORIGIN_PEER, expected)
+                       str, lease, ORIGIN, ORIGIN_PEER, min(expected, peer_mtu))
     return {"lease": lease, "inner_mtu": expected, "traffic": results}
 
 
@@ -274,11 +278,47 @@ def single(family, private, srv, joined, result):
     result["client_stop"] = exact_stop(cli, C, CLIENT_TUN)
 
 
+def keep_ipv4(private, srv, joined):
+    # Add a private fourth WAN leg only after the original pending-state
+    # assertion. IPv6's first DAD still starts with no IPv6 listener.
+    run("ip", "netns", "add", V4_LIVE)
+    joined.callback(run, "ip", "netns", "del", V4_LIVE)
+    ns(V4_LIVE, "ip", "link", "set", "lo", "up")
+    ns(V4_LIVE, "ip", "link", "add", "wan0", "type", "veth", "peer", "name", "rv0", "netns", R)
+    for n, dev, ip in ((V4_LIVE, "wan0", V4_LIVE_IP), (R, "rv0", V4_LIVE_GATE),
+                       (R, "rs0", V4["rs0"]), (S, "wan0", V4[S])):
+        if dev in ("rv0", "wan0") and n != S:
+            ns(n, "sysctl", "-qw", f"net.ipv6.conf.{dev}.disable_ipv6=1")
+            ns(n, "ip", "link", "set", dev, "mtu", "1500", "up")
+        ns(n, "ip", "-4", "addr", "add", ip+"/24", "dev", dev)
+    ns(R, "sysctl", "-qw", "net.ipv4.ip_forward=1")
+    ns(V4_LIVE, "ip", "-4", "route", "add", V4[S]+"/32", "via", V4_LIVE_GATE, "dev", "wan0")
+    ns(S, "ip", "-4", "route", "add", V4_LIVE_IP+"/32", "via", V4["rs0"], "dev", "wan0")
+    ns(V4_LIVE, "iptables", "-A", "OUTPUT", "-o", "wan0", "-s", V4_LIVE_IP, "-d", V4[S],
+       "-p", "tcp", "--dport", PORT, "--tcp-flags", "RST", "RST", "-j", "DROP")
+    ns(V4_LIVE, "ping", "-4", "-c", "1", "-W", "3", V4[S])
+    until(srv, lambda: event(log(srv), START, V4[S]))
+    client = start_client(joined, private, V4_LIVE, "retained-v4", V4[S], 44103)
+    client_ready(client, srv, V4_LIVE_IP, V4[S], 44103)
+    return client
+
+
 def addresses(private, srv, joined, result):
     assert not any(row["scope"] == "global" for row in state(S))
     time.sleep(.75)
     assert srv.poll() is None and START not in log(srv), ("not a pending same process", log(srv)[-1500:])
     result["initial"] = {"outer_listener": "pending", "server_pid": srv.pid, "addresses": state(S)}
+    ipv4 = keep_ipv4(private, srv, joined)
+    ipv4_start, ipv4_stop = owners(log(srv))
+    ipv4_live = ipv4_start - ipv4_stop
+    assert ipv4_live.total() == 1
+    ipv4_client_owners = owners(log(ipv4))
+    assert ipv4_client_owners[0].total() == 1 and not ipv4_client_owners[1]
+    server_link, = json.loads(ns(S, "ip", "-j", "link", "show", "dev", SERVER_TUN))
+    peer_mtu = server_link["mtu"]
+    assert peer_mtu == 1369
+    result["retained_ipv4"] = {"pid": ipv4.pid, "before_dad": app("v4-before-dad", V4_LIVE, 4, peer_mtu),
+                               "native_owner": dict(ipv4_live), "server_os_mtu": peer_mtu}
     ns(S, "sysctl", "-qw", "net.ipv6.conf.wan0.dad_transmits=2")
     first = V6[S]
     result["dad"] = []
@@ -299,8 +339,9 @@ def addresses(private, srv, joined, result):
             client_ready(old, srv, V6[C], ip, 44100)
             result["old_preferred"] = app("old-preferred", C, 6)
             old_start, old_stop = owners(log(srv))
-            assert (old_start - old_stop).total() == 1, (old_start, old_stop)
-            old_live = old_start - old_stop
+            assert (old_start - old_stop).total() == 2, (old_start, old_stop)
+            old_live = old_start - old_stop - ipv4_live
+            assert old_live.total() == 1 and not (old_live & ipv4_live)
     ns(S, "ip", "-6", "addr", "change", first+"/64", "dev", "wan0",
        "preferred_lft", "0", "valid_lft", "forever")
     result["old_deprecated"] = wait_for(
@@ -314,10 +355,10 @@ def addresses(private, srv, joined, result):
     client_ready(stable, srv, V6[U], NEW6, 44101)
     result["new_preferred"] = app("new-preferred", U, 6)
     before_start, before_stop = owners(log(srv))
-    assert (before_start - before_stop).total() == 2 and old_live <= before_start - before_stop
+    assert (before_start - before_stop).total() == 3 and old_live + ipv4_live <= before_start - before_stop
     ns(S, "ip", "-6", "addr", "del", first+"/64", "dev", "wan0")
     until(srv, lambda: event(log(srv), END, first) and
-          "V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=outer-local-address-retired remaining_flows=1" in log(srv))
+          "V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=outer-local-address-retired remaining_flows=2" in log(srv))
     after_start, after_stop = owners(log(srv))
     assert after_start == before_start and after_stop == before_stop + old_live, (
         "only the removed address's native owner may stop", old_live, before_stop, after_stop)
@@ -326,12 +367,17 @@ def addresses(private, srv, joined, result):
                              "retired_native_owner": dict(old_live),
                              "other_listener_continues": True, "addresses": state(S), "server_pid": srv.pid}
     result["unchanged_new_session"] = app("still-current", U, 6)
+    result["retained_ipv4"]["after_old_ipv6_removed"] = app("v4-after-removal", V4_LIVE, 4, peer_mtu)
+    ipv4_state = result["retained_ipv4"]
+    assert ipv4_state["before_dad"]["lease"] == ipv4_state["after_old_ipv6_removed"]["lease"]
+    assert ipv4.poll() is None and not event(log(srv), END, V4[S]) and owners(log(ipv4)) == ipv4_client_owners
     result["old_client_stop"] = exact_stop(old, C, CLIENT_TUN)
     replacement = start_client(joined, private, C, "replacement", NEW6, 44102)
     client_ready(replacement, srv, V6[C], NEW6, 44102)
     result["new_client_after_removal"] = app("after-removal", C, 6)
     result["client_stop"] = {"stable": exact_stop(stable, U, CLIENT_TUN),
-                             "replacement": exact_stop(replacement, C, CLIENT_TUN)}
+                             "replacement": exact_stop(replacement, C, CLIENT_TUN),
+                             "retained_ipv4": exact_stop(ipv4, V4_LIVE, CLIENT_TUN)}
 
 
 def add_rule(cleanup, table, chain, tag, match, target, namespace=R, family=6):
@@ -552,7 +598,7 @@ def main(case):
                 result["listener_events"] = [line for line in log(srv).splitlines()
                                              if any(k in line for k in (START, DRAIN, END))]
             assert snapshot() == before, "namespace rules not restored"
-        result["netns_removed"] = not bool({x.split()[0] for x in run("ip", "netns", "list").splitlines() if x.split()} & set(SPACES))
+        result["netns_removed"] = not bool({x.split()[0] for x in run("ip", "netns", "list").splitlines() if x.split()} & {*SPACES, V4_LIVE})
         assert result["netns_removed"]
         result["status"] = "PASS"
     except Exception as exc:

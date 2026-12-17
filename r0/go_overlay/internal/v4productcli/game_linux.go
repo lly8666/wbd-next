@@ -1096,7 +1096,7 @@ func runGameMultiServer(
                 }
                 confirmedLease,e:=session.AuthenticatedLeaseIPv4()
                 peer,peerErr:=lane.DetachedPeer()
-                if e!=nil||peerErr!=nil||confirmedLease!=lease||!originalServerFlowOwned(c,raw,lane.Association().Flow()){
+                if e!=nil||peerErr!=nil||confirmedLease!=lease||!originalServerFlowConfigured(c,lane.Association().Flow()){
                     _=product.Close()
                     return realityfront.ErrAdmissionParams
                 }
@@ -1352,7 +1352,7 @@ func runGameMultiServer(
             for _,member:=range complete{
                 peer,e:=member.DetachedPeer()
                 flow:=member.Association().Flow()
-                if e!=nil||!originalServerFlowOwned(c,raw,flow){
+                if e!=nil||!originalServerFlowConfigured(c,flow){
                     _=product.Close()
                     return realityfront.ErrAdmissionUnsupported
                 }

@@ -47,10 +47,13 @@ jobs:
             [[ -z "$REUSE" && "$ALL_MODES" = false ]]
           fi
           if [[ "$STAGE" = dual-check ]]; then
-            [[ "$REUSE" =~ ^[1-9][0-9]*$ && "$ALL_MODES" = false ]]
-            product=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE" |
-              jq -er 'select(.head_branch=="experiment/m0-dual-rust-tcp" and .event=="workflow_dispatch" and .path==".github/workflows/m0-plan029-linux-dual-isa-native.yml").head_sha')
-            [[ "$product" =~ ^[0-9a-f]{40}$ ]]
+            [[ "$ALL_MODES" = false ]]
+            if [[ -n "$REUSE" ]]; then
+              [[ "$REUSE" =~ ^[1-9][0-9]*$ ]]
+              product=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE" |
+                jq -er 'select(.head_branch=="experiment/m0-dual-rust-tcp" and .event=="workflow_dispatch" and .path==".github/workflows/m0-plan029-linux-dual-isa-native.yml" and .conclusion=="success").head_sha')
+              [[ "$product" =~ ^[0-9a-f]{40}$ ]]
+            fi
           fi
           echo "product=$product" >> "$GITHUB_OUTPUT"
           if [[ -n "$REUSE" ]]; then
@@ -132,7 +135,7 @@ jobs:
           test "$(uname -m)" = "$WBD_PLAN029_LINUX_EXPECTED_ARCH"
           rustup toolchain install 1.85.1 --profile minimal
           cargo +1.85.1 test --locked -p wbd-codec -p wbd-platform -p wbd-engine --lib --features wbd-engine/m0_v4_embedded_go,wbd-engine/fec2_product_record ipv6
-          if [[ "${{ inputs.stage }}" == dual-smoke ]]; then
+          if [[ "${{ inputs.stage }}" == dual-smoke || "${{ inputs.stage }}" == dual-check ]]; then
             cargo +1.85.1 test --locked -p wbd-platform -p wbd-engine --lib --features wbd-engine/m0_v4_embedded_go,wbd-engine/fec2_product_record linux_server_cpu_affinity
           fi
       - name: Build original native product
@@ -538,8 +541,8 @@ jobs:
     needs: [freeze, linux-build]
     if: >-
       !cancelled() && needs.freeze.result == 'success' &&
-      ((inputs.stage == 'dual-smoke' && needs.linux-build.result == 'success') ||
-       (inputs.stage == 'dual-check' && inputs.binary_run != ''))
+      ((inputs.stage == 'dual-smoke' || inputs.stage == 'dual-check') &&
+       (needs.linux-build.result == 'success' || inputs.binary_run != ''))
     strategy:
       fail-fast: false
       matrix:
@@ -591,8 +594,10 @@ jobs:
           retention-days: 14
 
   dual-lifecycle:
-    needs: freeze
-    if: inputs.stage == 'dual-check'
+    needs: [freeze, linux-build]
+    if: >-
+      !cancelled() && inputs.stage == 'dual-check' && needs.freeze.result == 'success' &&
+      (needs.linux-build.result == 'success' || inputs.binary_run != '')
     name: Native address and ingress lifecycle / ${{ matrix.scenario }}
     strategy:
       fail-fast: false
@@ -610,7 +615,7 @@ jobs:
         with:
           name: outer-bundle-x86_64
           path: current
-          run-id: ${{ inputs.binary_run }}
+          run-id: ${{ inputs.binary_run || github.run_id }}
           github-token: ${{ github.token }}
       - name: Real selected family, DAD/renumbering or authorized fixture ingress
         shell: bash

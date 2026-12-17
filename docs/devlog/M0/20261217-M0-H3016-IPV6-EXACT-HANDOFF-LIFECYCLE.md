@@ -1,0 +1,11 @@
+# H3016 — scope retired-address handoff and qualify original dual-family service
+
+H3015 corrected only a Go test compilation error. During the exact dual-family Smoke, independent source review found a real Normal/Game retirement race: when the already authenticated destination disappears between authorization and native RX handoff, combining live scope with the immutable connection tuple could treat address withdrawal as a process-wide fatal admission error. Keep exact configured family, address and service port checks; the locked original filter handoff distinguishes retired live scope, disposes only that candidate and preserves unrelated authenticated owners. Test valid vs wrong immutable tuple and sibling scope separately. No handshake, identity, lease, outer wire policy, FEC, game scheduling, or CPU placement change.
+
+Update only the controlled lifecycle fixture: verify IPv4 remains on the same process, lease and original native generation while IPv6 goes through tentative/preferred, deprecated and address removal. Use both real OS MTUs for a common near-MTU test datagram; do not change either device to make a fixture pass.
+
+Functional intent M0/M0-DUAL-RUST-TCP, experiment only, 422279122 stage dual-check request `outer-dual-check-base-<S>`. Since handoff product code changed, rebuild exactly one native source-locked workflow bundle per Linux ISA at S, then use its manifest and actual SHA-256 for dependent jobs. Scope: simultaneous clean original IPv4+IPv6 real client workloads on x64 and ARM64; simultaneous IPv4 clean and IPv6 Fixed6 on x64 under controlled GE20/400ms (both clients select Fixed6); restricted-one-CPU x64 control; x64 IPv4-only and IPv6-only with authorized DNS; exact named adapter/address lifecycle and retained sibling; private stateful IPv6 allow/block and NAT66 explicit mapped ingress/negative cases; preserve explicit IPv4/IPv6 pin against reachable opposite family. Smoke/true hash, EOF, Stop and RST/TUN ownership verified per case. Proposed run is NOT_RUN at freeze. No NPTv6, public reachability, Windows CPU or physical-machine qualification.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp","dns-split-ipv6","path-mtu-budget"],"reason":"H3016 — scope retired-address handoff and qualify original dual-family service"}
+```
