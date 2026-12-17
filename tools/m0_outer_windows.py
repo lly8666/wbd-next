@@ -79,12 +79,13 @@ def guest(path, family, mode, host4, guest4):
 
 
 def verify(out, mode, family):
-    source = os.environ["GITHUB_SHA"]
+    source = os.environ["WIN_PRODUCT_SOURCE"]
     report = json.loads((out/(mode+"-report.json")).read_text())
     wire = json.loads((out/"outer-wire.json").read_text())
     client = (out/"client.log").read_text(errors="replace")
     server = (out/"server.log").read_text(errors="replace")
-    assert report["source"] == report["product_binary_source"] == report["linux_binary_source"] == source
+    assert report["source"] == report["fixture_source"] == os.environ["GITHUB_SHA"]
+    assert report["product_binary_source"] == report["linux_binary_source"] == source
     assert report["mode_public"] == "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_"+mode
     assert report["windows_ready"] == "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL"
     assert report["stop"] == "PASS_BOTH_OWNED" and "outer_app" in report
@@ -110,7 +111,7 @@ def verify(out, mode, family):
     if "WBD_M0_ARCH_L4 active=1" in server:
         rings = re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=\d+ kicks=\d+ pending=(\d+)", server)
         assert rings and all(int(p) and p == c and pending == "0" for p, c, pending in rings), rings
-    print("NATIVE_OUTER_WINDOWS_PASS", json.dumps({"source": source, "family": family, "mode": mode,
+    print("NATIVE_OUTER_WINDOWS_PASS", json.dumps({"source": source, "harness": os.environ["GITHUB_SHA"], "family": family, "mode": mode,
           "wire": wire, "os_mtu": mtu, "app": report["outer_app"], "stop": report["stop"]}), flush=True)
 
 

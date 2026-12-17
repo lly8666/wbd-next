@@ -1,4 +1,5 @@
 name: PLAN029 current-source Rust DLL + real WinForms / Go CLI config (not signed network)
+run-name: "${{ inputs.native_run && format('M0|outer-gui-{0}|functional', github.sha) || 'PLAN029 current-source Rust DLL + real WinForms / Go CLI config (not signed network)' }}"
 on:
   push:
     branches: [main]
@@ -12,10 +13,19 @@ on:
       - "r0/go_overlay/internal/realityfront/bridge_v4_windows_*.go"
       - "tools/m0_plan028_h1640_win_gui_compile.ps1"
   workflow_dispatch:
+    inputs:
+      native_run:
+        type: string
+        default: ''
+        description: "M0 native outer build for an original WinForms IPv6 profile check only"
+      native_source:
+        type: string
+        default: ''
+        description: "Exact native product and original GUI source for native_run"
 permissions: {contents: read, actions: read}
 jobs:
   current-windows-gui-profile:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[plan029-all-platforms]')
+    if: (github.event_name == 'workflow_dispatch' && inputs.native_run == '') || contains(github.event.head_commit.message, '[plan029-all-platforms]')
     runs-on: windows-2025
     timeout-minutes: 35
     env:
@@ -98,3 +108,52 @@ jobs:
             result/gui/h1663-domain-mtu-winforms.png
             result/gui/gui-overlay-source.json
             result/gui/data/h1663-*.json
+  native-outer-gui:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_run != '' && github.ref == 'refs/heads/experiment/m0-dual-rust-tcp'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      OUTER_BUILD: ${{ inputs.native_run }}
+      OUTER_SOURCE: ${{ inputs.native_source }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Verify exact current GUI and original native source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:OUTER_SOURCE -notmatch '^[0-9a-f]{40}$' -or $env:OUTER_BUILD -notmatch '^[0-9]+$'){throw 'source or run'}
+          if((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA){throw 'harness source'}
+          $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:OUTER_BUILD" | ConvertFrom-Json
+          if($run.head_sha -ne $env:OUTER_SOURCE -or $run.head_branch -ne 'experiment/m0-dual-rust-tcp' -or $run.path -ne '.github/workflows/m0-plan029-linux-dual-isa-native.yml' -or $run.event -ne 'workflow_dispatch'){throw 'native product provenance'}
+          git merge-base --is-ancestor $env:OUTER_SOURCE $env:GITHUB_SHA
+          if($LASTEXITCODE -ne 0){throw 'not current branch history'}
+          git diff --exit-code --quiet $env:OUTER_SOURCE $env:GITHUB_SHA -- r0 crates Cargo.toml Cargo.lock tools/prepare_windows_wiring.py tools/m0_plan028_h1640_win_gui_compile.ps1
+          if($LASTEXITCODE -ne 0){throw 'product or GUI code changed since native dispatch'}
+          git worktree add --detach candidate $env:OUTER_SOURCE
+          if($LASTEXITCODE -ne 0 -or (git -C candidate rev-parse HEAD).Trim() -ne $env:OUTER_SOURCE){throw 'candidate checkout'}
+          Write-Output "M0_OUTER_GUI_SOURCE product=$env:OUTER_SOURCE harness=$env:GITHUB_SHA native_run=$env:OUTER_BUILD"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {repository: lly8666/wobuzhidao, ref: 'a7a82db31fe736ffedee330795a3234d358f1984', path: candidate/legacy, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: outer-windows-build, path: candidate/xdp-build, run-id: "${{ inputs.native_run }}", github-token: "${{ github.token }}"}
+      - name: Actual WinForms editor, saved profiles and native Go / Rust check-config
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $harness=$env:GITHUB_SHA
+          Push-Location candidate
+          try {
+            # The shared assembly helper compares its event SOURCE with its
+            # checkout. Only this invocation builds the separate native tree.
+            $env:GITHUB_SHA=(git rev-parse HEAD).Trim()
+            if($env:GITHUB_SHA -ne $env:OUTER_SOURCE){throw 'candidate identity'}
+            python tools/prepare_windows_wiring.py
+            if($LASTEXITCODE -ne 0){throw 'original GUI assembly'}
+          } finally { $env:GITHUB_SHA=$harness }
+          & ../tools/m0_outer_gui.ps1 -LegacyRoot legacy -BinaryDirectory xdp-build -AssemblyReceipt result/assembly.json -OutputDirectory result/outer-gui -SourceSHA $env:OUTER_SOURCE
+          if($LASTEXITCODE -ne 0){throw 'outer GUI check-config'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: outer-gui, path: candidate/result/outer-gui/qualification.json, if-no-files-found: error, retention-days: 14}

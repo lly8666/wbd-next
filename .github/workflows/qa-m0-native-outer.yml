@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       cases: ${{ steps.verify.outputs.cases }}
+      product: ${{ steps.verify.outputs.product }}
     steps:
       - name: Require exact source and authorized experiment branch
         id: verify
@@ -28,22 +29,30 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto) ;; *) exit 1 ;; esac
+          product=$GITHUB_SHA
+          if [[ "$STAGE" = windows-auto ]]; then
+            # One fixture correction against both already-qualified H3003 binaries.
+            [[ "$REUSE" = 49956554776 && "$ALL_MODES" = false ]]
+            product=b3c3b3eee003a7d19da0d28352d2bc088e6a0284
+          fi
+          echo "product=$product" >> "$GITHUB_OUTPUT"
           if [[ -n "$REUSE" ]]; then
             [[ "$REUSE" =~ ^[1-9][0-9]*$ && "$STAGE" != build ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE" |
-              jq -e --arg sha "$GITHUB_SHA" '.head_sha==$sha and .event=="workflow_dispatch" and .path==".github/workflows/m0-plan029-linux-dual-isa-native.yml"'
+              jq -e --arg sha "$product" '.head_sha==$sha and .event=="workflow_dispatch" and .path==".github/workflows/m0-plan029-linux-dual-isa-native.yml"'
           fi
           cases='[{"mode":"normal","family":6},{"mode":"normal","family":4},{"mode":"game2-fec","family":6}]'
           if [[ "$ALL_MODES" = true ]]; then
             cases=$(jq -c '. + [{"mode":"fixed","family":6},{"mode":"auto","family":6},{"mode":"game2","family":6},{"mode":"game4","family":6},{"mode":"game4-fec","family":6}]' <<< "$cases")
           fi
+          if [[ "$STAGE" = windows-auto ]]; then cases='[{"mode":"auto","family":6}]'; fi
           echo "cases=$cases" >> "$GITHUB_OUTPUT"
           scope=base; if [[ "$ALL_MODES" = true ]]; then scope=full; fi
           request="outer-$STAGE-$scope-$GITHUB_SHA"
           config=$(jq -cnS --arg stage "$STAGE" --arg reuse "$REUSE" --argjson cases "$cases" '{stage:$stage,binary_run:$reuse,cases:$cases,seed:0}')
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
-          echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=functional source_sha=$GITHUB_SHA harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
+          echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=functional source_sha=$product harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
           echo "M0_NATIVE_CONFIG config_sha256=$digest config=$config"
 
   linux-build:
@@ -236,7 +245,7 @@ jobs:
   windows-business:
     needs: [freeze, linux-build, windows-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto') &&
       ((needs.linux-build.result == 'success' && needs.windows-build.result == 'success') || inputs.binary_run != '')
     name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}
     strategy:
@@ -252,13 +261,13 @@ jobs:
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
       WBD_WL_TUN_MTU: '1460'
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
-      LINUX_BINARY_SRC: ${{ github.sha }}
-      WIN_PRODUCT_SOURCE: ${{ github.sha }}
-      WBD_WL_BINARY_SOURCE: ${{ github.sha }}
+      LINUX_BINARY_SRC: ${{ needs.freeze.outputs.product }}
+      WIN_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
+      WBD_WL_BINARY_SOURCE: ${{ needs.freeze.outputs.product }}
       WBD_H2881_UNIFIED_SHARED: '1'
       WBD_H2929_DEFAULT_RECOVERY: '1'
-      H2882_WIN_SOURCE: ${{ github.sha }}
-      H2882_LINUX_SOURCE: ${{ github.sha }}
+      H2882_WIN_SOURCE: ${{ needs.freeze.outputs.product }}
+      H2882_LINUX_SOURCE: ${{ needs.freeze.outputs.product }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
@@ -281,6 +290,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$WIN_PRODUCT_SOURCE" "$GITHUB_SHA"
+          git diff --quiet "$WIN_PRODUCT_SOURCE" "$GITHUB_SHA" -- crates r0 Cargo.lock Cargo.toml tools/prepare_windows_wiring.py tools/m0_plan029_linux_dual_native_build.sh
           mkdir -p linux-product
           tar -xf current-linux/bundle.tar -C linux-product
           (cd linux-product && sha256sum -c SHA256SUMS)

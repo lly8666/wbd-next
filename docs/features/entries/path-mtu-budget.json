@@ -91,6 +91,13 @@
       "status": "FAIL",
       "source_sha": "caf180805ffc198e267d12a8d13740d1a8794dba",
       "evidence": "docs/evidence/M0/20261217-H3002-IPV6-BUSINESS.json"
+    },
+    {
+      "platform": "Linux x86_64/arm64 and Windows x64",
+      "scope": "H3003: Linux x86_64 + arm64 16/16 and Windows/WSL 7/8 complete. Windows Auto failed during physical AAAA resolution before TLS. All other applications, OS MTUs, wire and Stop passed.",
+      "status": "FAIL",
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "evidence": "docs/evidence/M0/20261217-H3003-IPV6-FUNCTIONAL.json"
     }
   ],
   "limitations": [

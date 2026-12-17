@@ -23,6 +23,8 @@ def serve(local, client, endpoint):
         print("OUTER_AUTHORITY_BOUND", flush=True)
         for _ in range(8):
             packet, peer = udp.recvfrom(4096)
+            print("OUTER_AUTHORITY_RX", json.dumps({"source": peer[0], "bytes": len(packet),
+                  "expected_peer": peer[0] == client, "expected_name": packet[12:qend].lower() == name}), flush=True)
             if peer[0] != client or packet[12:qend].lower() != name:
                 continue
             qtype, qclass = struct.unpack_from("!HH", packet, qend)

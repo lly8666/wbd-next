@@ -50,6 +50,22 @@ try {
     if ($env:WBD_WL_PUBLIC_MODE -eq 'auto') {
         New-NetFirewallHyperVRule -Name ($name+'-dns') -DisplayName ($name+'-dns') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol UDP -LocalAddresses $guestIP -RemoteAddresses $env:WBD_OUTER_HOST4 -LocalPorts @('53') | Out-Null
         $ownedDns = $true
+        # Only the directly attached IPv4 dns.direct resolver has WSL's
+        # host-self SendARP ambiguity. Supply the original exact H2929
+        # four-field attestation read back from this runner. Do not write a
+        # static neighbor or override NDP for the selected IPv6 endpoint.
+        if ($version -ne '6') { throw 'expected an IPv6 Auto association' }
+        $guestLink = (& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -j link show dev eth0 | ConvertFrom-Json)
+        if ($LASTEXITCODE -ne 0) { throw 'WSL DNS Ethernet identity unavailable' }
+        $mac = [string]$guestLink.address
+        if ($mac -notmatch '^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$' -or $mac -eq ([string]$nic[0].MacAddress).Replace('-',':')) {
+            throw 'WSL DNS authority did not have its own Ethernet identity'
+        }
+        $env:WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC = $mac
+        $env:WBD_PLAN024_NATIVE_VERIFIED_GUEST_IP4 = $guestIP
+        $env:WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4 = $env:WBD_OUTER_HOST4
+        $env:WBD_PLAN024_NATIVE_VERIFIED_IFINDEX = [string]$index
+        Write-Output "OUTER_DNS_WSL_IDENTITY ifindex=$index resolver4=$guestIP verified_eth0=1 static_neighbors=0"
     }
     New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45902','45912') | Out-Null
     New-NetFirewallRule -Name ($name+'-udp') -DisplayName ($name+'-udp') -Direction Inbound -Action Allow -Protocol UDP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45901','45911') | Out-Null

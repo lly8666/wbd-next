@@ -29,9 +29,14 @@ root=pathlib.Path.cwd();out=root/"result"/"wl-public";out.mkdir(parents=True,exi
 mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
 unified_shared=os.environ.get("WBD_H2881_UNIFIED_SHARED")=="1"
 outer_smoke=os.environ.get("WBD_WL_NATIVE_OUTER_FAMILY","")
+# H3003's host-only Auto replay retains both original binary SHAs. Only the
+# harness changed and the workflow verifies product-tree identity before use.
+outer_source=os.environ.get("GITHUB_SHA")
+if outer_smoke=="6" and mode=="auto" and os.environ.get("WIN_PRODUCT_SOURCE")=="b3c3b3eee003a7d19da0d28352d2bc088e6a0284":
+ outer_source="b3c3b3eee003a7d19da0d28352d2bc088e6a0284"
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
-    any(os.environ.get(k)!=os.environ["GITHUB_SHA"] for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC"))):
+    any(os.environ.get(k)!=outer_source for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE"))):
  raise RuntimeError("native outer smoke requires both products from this exact source")
 if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!=os.environ.get("H2882_WIN_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e") or os.environ.get("LINUX_BINARY_SRC")!=os.environ.get("H2882_LINUX_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e")):
  raise RuntimeError("H2881/H2882 requires exact declared product pair")

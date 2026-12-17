@@ -22,7 +22,8 @@
   "usage": {
     "cli": "Windows wbd-client 默认原生V4，GUI同一正式 CLI 可带 --check-config（仅本地配置校验，非OS Applied）",
     "config": "65 GUI/Windows参数清单键匹配；CN真实IP分流，不以域名直连外国IP；原Go check-config通过。",
-    "gui": "H2960 442/442自检及原Go校验；七模式/三AEAD/21档位组合、真实IP/DNS、MTU、驱动、TLS和生命周期；实际按钮网络单独验证。激进恢复和公平调度为内部默认。"
+    "gui": "H2960 442/442自检及原Go校验；七模式/三AEAD/21档位组合、真实IP/DNS、MTU、驱动、TLS和生命周期；实际按钮网络单独验证。激进恢复和公平调度为内部默认。",
+    "native_outer_ipv6": "M0：服务器可填写 IPv4、裸 IPv6 或主机名；TLS 名称单独编辑。外层默认 1460，IPv6 最低 1280；内层 MTU 自动推导并显示，保存不代表 OS 已应用。"
   },
   "code_refs": [
     "r0/go_overlay/assembly/manifest.json",
@@ -53,7 +54,8 @@
     "docs/devlog/M0/20261130-M0-H2618-CN-DNS-REAL-IP.md",
     "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2961-DELIVERY-CARD-AUDIT.md"
+    "docs/devlog/M0/20261216-M0-H2961-DELIVERY-CARD-AUDIT.md",
+    "docs/devlog/M0/20261217-M0-H3004-IPV6-AUTO-AND-GUI.md"
   ],
   "verification": [
     {
@@ -96,7 +98,8 @@
     "H2395：最新真实网卡消失恢复与GUI通过；用户实体机器新包复测、v1迁移及物理重启未测。",
     "b3c74eb 安装发行版真实测试9/9通过，实体NIC Native、已有系统驱动升级/卸载、历史 NPF 源码裁剪及治理验收不在本次通过范围。",
     "H2618 restores optional built-in/manual CN-domain direct DNS only, implies real-IP China split, FakeIP never activated; actual Windows DNS/lifecycle/GUI verification pending.",
-    "完整旧卡与历史验证见 docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json；当前完整 GUI 资格须单独验收。"
+    "完整旧卡与历史验证见 docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json；当前完整 GUI 资格须单独验收。",
+    "H3004 IPv6 profile and current Go/Rust check-config validation pending; driver/network tests are distinct."
   ],
   "promotion": null,
   "legacy_branch_reason": "对2026-10-27之前已存在/集成的历史能力首次登记，保留研发/集成分支来源；此历史例外不是新增代码实验的授权。"

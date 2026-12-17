@@ -11,7 +11,7 @@ on:
       ipv6:
         type: string
         default: ''
-        description: "Experiment only: build, linux, windows or smoke. Leave empty for the original PLAN029 suite."
+        description: "Experiment only: build, linux, windows, smoke, or H3003 windows-auto replay. Leave empty for the original PLAN029 suite."
       expected_source:
         type: string
         default: ''
@@ -19,7 +19,7 @@ on:
       binary_run:
         type: string
         default: ''
-        description: "Optional native outer build run from this exact commit"
+        description: "Native build from this exact commit, or the pinned H3003 run for windows-auto"
       all_modes:
         type: boolean
         default: false

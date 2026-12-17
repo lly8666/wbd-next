@@ -1,0 +1,1776 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-smoke-full-b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "kind": "functional",
+  "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "harness_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "config": {
+    "stage": "smoke",
+    "binary_run": "",
+    "cases": [
+      {
+        "mode": "normal",
+        "family": 6
+      },
+      {
+        "mode": "normal",
+        "family": 4
+      },
+      {
+        "mode": "game2-fec",
+        "family": 6
+      },
+      {
+        "mode": "fixed",
+        "family": 6
+      },
+      {
+        "mode": "auto",
+        "family": 6
+      },
+      {
+        "mode": "game2",
+        "family": 6
+      },
+      {
+        "mode": "game4",
+        "family": 6
+      },
+      {
+        "mode": "game4-fec",
+        "family": 6
+      }
+    ],
+    "seed": 0
+  },
+  "config_sha256": "0c2a03e4f4b330e01ac70015285b2ba3cb69774d717101bd02fc00f1abb9a8b4",
+  "seed": 0,
+  "scenario": "native-outer-smoke-full",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49956554776,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T02:07:23Z",
+  "conclusion": "failure",
+  "result": "FAIL",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 153981079824,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153981121628,
+      "name": "native-outer / windows-build",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153981121670,
+      "name": "native-outer / linux-build (aarch64)",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153981121771,
+      "name": "native-outer / linux-build (x86_64)",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277246,
+      "name": "native-outer / Linux x86_64 / IPv6 / game2",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277287,
+      "name": "native-outer / Linux x86_64 / IPv4 / normal",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277307,
+      "name": "native-outer / Linux aarch64 / IPv6 / game4",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277309,
+      "name": "native-outer / Linux aarch64 / IPv6 / game2-fec",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277315,
+      "name": "native-outer / Linux x86_64 / IPv6 / fixed",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277317,
+      "name": "native-outer / Linux x86_64 / IPv6 / game4",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277318,
+      "name": "native-outer / Linux x86_64 / IPv6 / game2-fec",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277332,
+      "name": "native-outer / Linux x86_64 / IPv6 / auto",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277345,
+      "name": "native-outer / Linux aarch64 / IPv4 / normal",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277350,
+      "name": "native-outer / Linux aarch64 / IPv6 / normal",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277374,
+      "name": "native-outer / Linux x86_64 / IPv6 / normal",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277413,
+      "name": "native-outer / Linux aarch64 / IPv6 / fixed",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277432,
+      "name": "native-outer / Linux aarch64 / IPv6 / game4-fec",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277462,
+      "name": "native-outer / Linux x86_64 / IPv6 / game4-fec",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277482,
+      "name": "native-outer / Linux aarch64 / IPv6 / game2",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983277591,
+      "name": "native-outer / Linux aarch64 / IPv6 / auto",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983620952,
+      "name": "native-outer / Windows WSL2 / IPv6 / auto",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native WinXDP client and real routed WSL2 Linux server"
+      ]
+    },
+    {
+      "id": 153983620979,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983620994,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983621019,
+      "name": "native-outer / Windows WSL2 / IPv6 / game2-fec",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983621038,
+      "name": "native-outer / Windows WSL2 / IPv6 / game4-fec",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983621043,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983621044,
+      "name": "native-outer / Windows WSL2 / IPv6 / game4",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153983621060,
+      "name": "native-outer / Windows WSL2 / IPv4 / normal",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17071473696,
+      "name": "outer-buildlog-aarch64",
+      "size_in_bytes": 18313,
+      "digest": "sha256:307b3214b41d8ae5a867ce8d3893c8dca9878d8b041539328f3c97abe52b8494",
+      "expires_at": "2027-03-17T02:07:25Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071553414,
+      "name": "outer-buildlog-x86_64",
+      "size_in_bytes": 19769,
+      "digest": "sha256:8b3d7baf878ac788e9aafa3dffdf364a51fc78c0919b74f75fca285edbe684d3",
+      "expires_at": "2027-03-17T02:07:25Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072163628,
+      "name": "outer-bundle-aarch64",
+      "size_in_bytes": 13561002,
+      "digest": "sha256:063940a8b44d75c79bc8797d3bf9c8252ab9aade54b3d5675a5192ff7f2d8b54",
+      "expires_at": "2027-03-17T02:07:25Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072163839,
+      "name": "outer-bundle-x86_64",
+      "size_in_bytes": 14620773,
+      "digest": "sha256:f91b34f6dfa8388c656e9103f3d49c0ffa25f2b0fc9702114b4da957283e1138",
+      "expires_at": "2027-03-17T02:07:25Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071548743,
+      "name": "outer-linux-aarch64-v4-normal",
+      "size_in_bytes": 10750,
+      "digest": "sha256:6d7d93669db7a5570935c626f74ca3bafa131b65ce1b9de27c514e00c4b4f19e",
+      "expires_at": "2026-12-31T02:12:21Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071698273,
+      "name": "outer-linux-aarch64-v6-auto",
+      "size_in_bytes": 11840,
+      "digest": "sha256:1d393bb53ab01d5d9ec060289d3732639c9009a793f77875de15a5a88bdf3111",
+      "expires_at": "2026-12-31T02:12:18Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072129020,
+      "name": "outer-linux-aarch64-v6-fixed",
+      "size_in_bytes": 11599,
+      "digest": "sha256:5822d7a48bfcb8a9a2d7c220a5675afc4d551c4144a4e02d8817b1016c5791e9",
+      "expires_at": "2026-12-31T02:12:21Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071663363,
+      "name": "outer-linux-aarch64-v6-game2",
+      "size_in_bytes": 10191,
+      "digest": "sha256:a9b4c15e05255748fb94f36e585087e1e3e18a011ebf815df8e8835de74230c5",
+      "expires_at": "2026-12-31T02:12:33Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072631077,
+      "name": "outer-linux-aarch64-v6-game2-fec",
+      "size_in_bytes": 10699,
+      "digest": "sha256:9e1a83071c7cb440893e659370012b57abf75d2fb8de16cd8521c96d7b058f2c",
+      "expires_at": "2026-12-31T02:12:23Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072790855,
+      "name": "outer-linux-aarch64-v6-game4",
+      "size_in_bytes": 10798,
+      "digest": "sha256:9b2b7462b091eda240864e17e0875267fd8d4141221ab0e55dcba11ff8a4c76f",
+      "expires_at": "2026-12-31T02:12:19Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071533673,
+      "name": "outer-linux-aarch64-v6-game4-fec",
+      "size_in_bytes": 11246,
+      "digest": "sha256:d8a3b86f161da9638edb2f1709ea4e38ce2847d669f58bff8ecb383e58a1b42a",
+      "expires_at": "2026-12-31T02:12:28Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071543822,
+      "name": "outer-linux-aarch64-v6-normal",
+      "size_in_bytes": 10817,
+      "digest": "sha256:12632ae00ce8555700efdb09995d1e979b50e9b4cd9f41efb446f35e65eea76a",
+      "expires_at": "2026-12-31T02:12:18Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17070764163,
+      "name": "outer-linux-x86_64-v4-normal",
+      "size_in_bytes": 10782,
+      "digest": "sha256:a9992af665a3d7713f932ab7a6803d6e62336e02983f318257dd6448641babf7",
+      "expires_at": "2026-12-31T02:12:18Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072626153,
+      "name": "outer-linux-x86_64-v6-auto",
+      "size_in_bytes": 11863,
+      "digest": "sha256:2e3a554dfce66052507dfb4b065b027430c6c55e58da853963437ad481899fce",
+      "expires_at": "2026-12-31T02:12:25Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072024400,
+      "name": "outer-linux-x86_64-v6-fixed",
+      "size_in_bytes": 11541,
+      "digest": "sha256:cbddab546167d52868ec6355fafb05f50425623253f15bbe4790fed4394d71f9",
+      "expires_at": "2026-12-31T02:12:38Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071976871,
+      "name": "outer-linux-x86_64-v6-game2",
+      "size_in_bytes": 10207,
+      "digest": "sha256:4be2dd6275cc298abcbd6ac8dbf7fbf3fec36a9d5219fece9aa0da6008d4a8c0",
+      "expires_at": "2026-12-31T02:12:19Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072009242,
+      "name": "outer-linux-x86_64-v6-game2-fec",
+      "size_in_bytes": 10651,
+      "digest": "sha256:92acf389c4a91310210162177a8ac47e5b8635caad964c5d8e3bdaa5f0ecd5b1",
+      "expires_at": "2026-12-31T02:12:27Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071713267,
+      "name": "outer-linux-x86_64-v6-game4",
+      "size_in_bytes": 10722,
+      "digest": "sha256:c5074b7ad9d22b7fe6b4a39374cbda24076a177513f249cc8457d0a8e3db43f0",
+      "expires_at": "2026-12-31T02:12:53Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17070939056,
+      "name": "outer-linux-x86_64-v6-game4-fec",
+      "size_in_bytes": 11261,
+      "digest": "sha256:517c9f6690fe57ef41e61c90b68000a84216c458d54a374715958eb9e584b8bf",
+      "expires_at": "2026-12-31T02:12:21Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071939355,
+      "name": "outer-linux-x86_64-v6-normal",
+      "size_in_bytes": 10802,
+      "digest": "sha256:88e7383cf07d3743b6164cefb79582ebe2ca7ee595f94f4f8aedab644eef3418",
+      "expires_at": "2026-12-31T02:12:17Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073090104,
+      "name": "outer-windows-build",
+      "size_in_bytes": 12567805,
+      "digest": "sha256:46bb9b32532c6af7305829e4f0769582f816c10025de7c755be86d7d77849c0d",
+      "expires_at": "2027-01-16T02:12:33Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072951781,
+      "name": "outer-windows-v4-normal",
+      "size_in_bytes": 29775,
+      "digest": "sha256:57731c0630eee8cfa219907fec4d5a36c4dd2472ab6c547a1fc2d424bca2988f",
+      "expires_at": "2026-12-31T02:14:41Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072433023,
+      "name": "outer-windows-v6-auto",
+      "size_in_bytes": 13363,
+      "digest": "sha256:bef6e42b51ff6e88c3e02283d88ac845326d303d07c350ca7091315b1acac81c",
+      "expires_at": "2026-12-31T02:14:26Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071544110,
+      "name": "outer-windows-v6-fixed",
+      "size_in_bytes": 30304,
+      "digest": "sha256:0a95c434404a27f60450856e75bc3fe2d06b4a9dd41897486eb91df45b8d1674",
+      "expires_at": "2026-12-31T02:14:22Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072970738,
+      "name": "outer-windows-v6-game2",
+      "size_in_bytes": 27682,
+      "digest": "sha256:01e242996b62e3f3c1ab2255980525cd7bd9cbdd4c551b017a282706f1ca3046",
+      "expires_at": "2026-12-31T02:14:08Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071967197,
+      "name": "outer-windows-v6-game2-fec",
+      "size_in_bytes": 28902,
+      "digest": "sha256:9036b778633de827e990b75f7f98fbcc19d0790f374edbe43aa41e106b6a1cc0",
+      "expires_at": "2026-12-31T02:14:16Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071203898,
+      "name": "outer-windows-v6-game4",
+      "size_in_bytes": 28520,
+      "digest": "sha256:91c35c78e0bb1d036a4fda0c5fb65b54ce00b0b64b4bfcb3248b9bea148a430f",
+      "expires_at": "2026-12-31T02:14:24Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17071368630,
+      "name": "outer-windows-v6-game4-fec",
+      "size_in_bytes": 29106,
+      "digest": "sha256:2a1958d0fb8e2843752c5eea403d196ab2b2380e6210163af430fe8ee645576e",
+      "expires_at": "2026-12-31T02:14:33Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072457789,
+      "name": "outer-windows-v6-normal",
+      "size_in_bytes": 29890,
+      "digest": "sha256:3f3b75c585904d1e1455caef706513a2e101f0bbef1fcf7491645d0cde82e01d",
+      "expires_at": "2026-12-31T02:14:11Z",
+      "digest_verified": true
+    }
+  ],
+  "binary_sha256": {
+    "aarch64": {
+      "wbd-v4-client": "3a9b73cae5e040deac50966b8822a384cca26b88c58d508ef11654c2e2ae40a8",
+      "wbd-v4-server": "034bba03ae1af7bd4690480daebbf4a8e8c8ff71cc0f3ff895350338a289ba1a",
+      "libwbd_engine.so": "ca3b51c57601383e5fd69f9317cb2d2e1beab17c79055033f494b159739164cd"
+    },
+    "x86_64": {
+      "wbd-v4-client": "8de50ebc15b55ec14950480d225e687e7dcc32627f6c7907eeaf8758ec35e199",
+      "wbd-v4-server": "c33987aacb6abce9900b5445a889bf094e7005598fec0b41bc1173ff3b4a284f",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "windows": {
+      "wbd_engine.dll": "b4e48514884b80bc32fc3555449cf086f9595e3a919e225e8c6ac41268f02261",
+      "wbd-client-embedded.exe": "a67caa3a1b6e8e8e1eb189193a5ff58f2ea634fad156882ee71df3fab3a03093"
+    }
+  },
+  "reviewed": {
+    "outer-linux-aarch64-v4-normal": {
+      "mss": 1420,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1389,
+      "tls_lanes": 1,
+      "app_sha256": "dc04fc5bed474a9753488ea82d00ea4b57b95dea829be45529197e81b829e6c4",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "909fa5ceca1bea5be6c1ef5163c77da07ebadfb6fa2179f367a315c0afa6cdf9",
+        "8f4b476e66c6106ea856f4479da670e78961d577365cc9a36b2fa1a419652a6f"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2907,
+        2907
+      ],
+      "tcp_first_ms": [
+        0.159,
+        1.67
+      ],
+      "udp_first_ms": [
+        52.479,
+        4.946
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "135",
+              "135",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "148",
+              "148",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-auto": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1355,
+      "tls_lanes": 1,
+      "app_sha256": "29aa7cd088be9dd6d06eee7316d6820a581d67fff24cbf12e7e0d4ff4a8e8822",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "a8b4c9d3e79765b8f52641a558579194de57dec9dd33fcec303a43d1cd757a67",
+        "98767893d5a78e400033b71db930834de319e34780a7d335cc71da6d8e0a1d33"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2873,
+        2873
+      ],
+      "tcp_first_ms": [
+        0.197,
+        1.387
+      ],
+      "udp_first_ms": [
+        50.369,
+        0.468
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "275",
+              "275",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "302",
+              "302",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-fixed": {
+      "mss": 1220,
+      "outer": 1280,
+      "wire_peaks": [
+        1280,
+        1280
+      ],
+      "inner": 1175,
+      "tls_lanes": 1,
+      "app_sha256": "cb1fc6540f38a4fbcea8e3b7782401e544540e01aa25dad715748e4a224c99ab",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "1bb699c9d862b579fdb8739c0ebeb4ee830fde460863d0992660cc54634a9e58",
+        "930106cd4c1073d5bd9a36f6803a5c9938fe32575ade75b740bea549bb96b858"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2693,
+        2693
+      ],
+      "tcp_first_ms": [
+        0.354,
+        2.555
+      ],
+      "udp_first_ms": [
+        52.075,
+        0.709
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "316",
+              "316",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "368",
+              "368",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-game2-fec": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1338,
+      "tls_lanes": 2,
+      "app_sha256": "73f2ef27ccdeb83f7b3eb9c403e24b653257cdb1e7977191d80a992b5ae11eda",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "11f3536e3f26a6f009bfc1f9fc1684ed0b3722ac7adfd48b49dd0e02138e63a7",
+        "85934c786a15b10ca2f10c1efd30d9ba6a437835845816ee9482570fc62af372"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2856,
+        2856
+      ],
+      "tcp_first_ms": [
+        0.193,
+        1.968
+      ],
+      "udp_first_ms": [
+        50.492,
+        0.396
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "627",
+              "627",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "700",
+              "700",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-game2": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1353,
+      "tls_lanes": 2,
+      "app_sha256": "12dd9ee13dd76d3f6b7637e0df8be67fe1155a5387344d849730cc889f95a45c",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "d42d43fb81d6e3e08c006f985893baf1942009cc4dd92b99713cbaac33c16ea6",
+        "0961c21add83038e8e8550295e47cc41964d45dd7fdf4ba440aeb607dedf5def"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2871,
+        2871
+      ],
+      "tcp_first_ms": [
+        0.259,
+        3.115
+      ],
+      "udp_first_ms": [
+        51.709,
+        0.617
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "267",
+              "267",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "305",
+              "305",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-game4-fec": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1338,
+      "tls_lanes": 4,
+      "app_sha256": "8546159e39a6aa80357002ecac9742fcb4a62a77f2ddae5978727394476457e7",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "9bf7916ce6abf2a2eef343981f5d6a15aefc2ec0a37f67ef6bb47b67ab5b255c",
+        "19ab102399b7e9ba5b8add68095b1a882ed3894a0c8e64cbd4142974c1ef6cda"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2856,
+        2856
+      ],
+      "tcp_first_ms": [
+        0.234,
+        2.323
+      ],
+      "udp_first_ms": [
+        50.665,
+        0.635
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "614",
+              "614",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "1347",
+              "1347",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-game4": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1353,
+      "tls_lanes": 4,
+      "app_sha256": "527c61c663169d51af5d65087658919696fb13dc0dd5a96ab5851145353f3984",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "59f91866ee0bb575f09552512db5046512e4a67ffec7f10dff24fc8c67c96393",
+        "4eb55d569cd1dbbb9170c49c93fea1be58b473c17e55fe6c46b714addcff3c94"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2871,
+        2871
+      ],
+      "tcp_first_ms": [
+        0.127,
+        1.919
+      ],
+      "udp_first_ms": [
+        50.071,
+        0.665
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "269",
+              "269",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "603",
+              "603",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-aarch64-v6-normal": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1369,
+      "tls_lanes": 1,
+      "app_sha256": "3d1b2f6fdb7c993320297e1571d5f5adbc7d6b66961ffea031021015f2a6cbc5",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "ff83e4992cb17ebad484f7105e5a5e42671f9047dd8d4562fa4c1022b6006dd7",
+        "5ca0512124e01261578b0c099a16731a7ce9670752010ae512d93064ef54e790"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2887,
+        2887
+      ],
+      "tcp_first_ms": [
+        0.268,
+        1.922
+      ],
+      "udp_first_ms": [
+        51.094,
+        0.606
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "136",
+              "136",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "147",
+              "147",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v4-normal": {
+      "mss": 1420,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1389,
+      "tls_lanes": 1,
+      "app_sha256": "ea683f5b1ebf14cd896ed7a40ac8613b851d1a7ce6950951b3a2334453bffd5a",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "809ef1c9561231591713ea118b53a1a7cedfc941eab42fc5a784ce635c202df8",
+        "74b220d55a480b63baa729acc691440e22a445d135f40eb5a9621340d8a7555f"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2907,
+        2907
+      ],
+      "tcp_first_ms": [
+        0.219,
+        1.97
+      ],
+      "udp_first_ms": [
+        53.401,
+        5.269
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "137",
+              "137",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "148",
+              "148",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-auto": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1355,
+      "tls_lanes": 1,
+      "app_sha256": "7bb32326b54eb40854eec31339e3fffedcc81b03cd759ceb0921fafcfb1cc61d",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "7ab51b2f9a95e6db772e2b3540fd2aa298e3f3d21822f18862e70facb0205291",
+        "4039e5248f4945bfd28180de49df5221cdde63eeb590c0063c9fa4c2e0e58355"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2873,
+        2873
+      ],
+      "tcp_first_ms": [
+        0.569,
+        3.304
+      ],
+      "udp_first_ms": [
+        50.497,
+        0.559
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "274",
+              "274",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "300",
+              "300",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-fixed": {
+      "mss": 1220,
+      "outer": 1280,
+      "wire_peaks": [
+        1280,
+        1280
+      ],
+      "inner": 1175,
+      "tls_lanes": 1,
+      "app_sha256": "6f4973f38750f5960a80ea1620bdf61f3867c94b0780b5822829c59fadd10d57",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "da86bff9550dcc1a2ea875d4f27212dd7384a522df157b9ac5663983c36428e5",
+        "8d31b9b4b3f327ce6cfbf26e9c9bcd585d4ee97b7f4f6607830bac4c2894a0e4"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2693,
+        2693
+      ],
+      "tcp_first_ms": [
+        0.216,
+        1.738
+      ],
+      "udp_first_ms": [
+        50.691,
+        0.62
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "336",
+              "336",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "372",
+              "372",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-game2-fec": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1338,
+      "tls_lanes": 2,
+      "app_sha256": "5e673ddfaa76fc64eecc57d51fe4e9d5aa1b12b2a7dfc2d31268b07bdd62a602",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "14f7edb13a4e9ff688966146a776e01def693561087ad5ce234e3658062e12e7",
+        "8a53a7081d55575ee414d0b937a24d79dfeb834b77c2312c7d7b2036b9efb036"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2856,
+        2856
+      ],
+      "tcp_first_ms": [
+        0.307,
+        6.805
+      ],
+      "udp_first_ms": [
+        50.251,
+        0.635
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "603",
+              "603",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "700",
+              "700",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-game2": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1353,
+      "tls_lanes": 2,
+      "app_sha256": "a5563d616d3754cf5496f6c074346d9770d5a602548f4261bb23185aa3544995",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "2fdb80b3f025c3a287ca8949f2e34685e51af8492b0900a6cffd5a722b062938",
+        "d84a9959026cb778e0d5d52343ee81cd1b2cec015d4a7bef8650f66f9d8b26ef"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2871,
+        2871
+      ],
+      "tcp_first_ms": [
+        0.051,
+        2.339
+      ],
+      "udp_first_ms": [
+        50.709,
+        0.433
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "265",
+              "265",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "3",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "311",
+              "311",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-game4-fec": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1338,
+      "tls_lanes": 4,
+      "app_sha256": "68464785a85599fef2a0c16ca5937e251fa6b9375fff84ec40b43cfb06a4aa42",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "bbf94e30b0d53d5a17e7f0ce6af8ca68a3744b183344108fda26e577aa851004",
+        "c0b71c468f11044148c1faa18b0ec4e681c6ac693d954d6ce00fb3b9de54e15d"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2856,
+        2856
+      ],
+      "tcp_first_ms": [
+        0.112,
+        3.473
+      ],
+      "udp_first_ms": [
+        50.797,
+        0.541
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "608",
+              "608",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "1366",
+              "1366",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-game4": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1353,
+      "tls_lanes": 4,
+      "app_sha256": "be0681d2327a41d654f722abfabc45dc32fdf91dbcfc130ba460f37ed61eca8e",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "a316525b644c3f0d671df4eaf5572f88a037b6f585686ff614555880a14bf405",
+        "9f1553fa263654fc857552358c7285413039bc733731060365eb073e37536be1"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2871,
+        2871
+      ],
+      "tcp_first_ms": [
+        0.058,
+        1.286
+      ],
+      "udp_first_ms": [
+        51.104,
+        0.541
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "267",
+              "267",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "5",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "583",
+              "583",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-linux-x86_64-v6-normal": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1369,
+      "tls_lanes": 1,
+      "app_sha256": "e68bba1b79e57cc076473274cddbc5b2c5088b50220438d6e60af914d37a5d34",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "0b7656407b70fbabf11bfe8a9cb422812210852361803219a65aed799ea8b08d",
+        "a5900d8b5d52b01ccbd36525a8394c6e23722a989aa3ccedb4a7a243d6a76d4a"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2887,
+        2887
+      ],
+      "tcp_first_ms": [
+        0.206,
+        1.367
+      ],
+      "udp_first_ms": [
+        50.24,
+        0.385
+      ],
+      "stop": {
+        "client": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "134",
+              "134",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "generation": "1",
+          "joined_reader": true,
+          "l4_stop": [
+            [
+              "145",
+              "145",
+              "0"
+            ]
+          ]
+        }
+      }
+    },
+    "outer-windows-v4-normal": {
+      "mss": 1420,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1389,
+      "tls_lanes": 1,
+      "app_sha256": "298ac80ef18ef29c7434933c26a6a240d0698efb13815e98fb32fae7f4b279b6",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "b9857d55370e30b9979c5ce3330ad039956ff453d61bc901ae1ad901c9988146",
+        "36a3efca5a7774232f5d018155f1d66ce4062f06782cb8d4fe10270e9c4ae7de"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2907,
+        2907
+      ],
+      "tcp_first_ms": [
+        9.42,
+        0.0
+      ],
+      "udp_first_ms": [
+        99.73,
+        0.0
+      ],
+      "stop": "PASS_BOTH_OWNED",
+      "route": {
+        "InterfaceIndex": 22,
+        "DestinationPrefix": "10.248.82.0/30",
+        "NextHop": "172.22.206.116"
+      }
+    },
+    "outer-windows-v6-fixed": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1355,
+      "tls_lanes": 1,
+      "app_sha256": "880f74a2e9dc6a8b5447500adba211eafddba05cf44c07fa451596acfdd3c27c",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "bad0f5dc06d07031f78dfce1b957d151ec8db1daaf3cce373c2cbade6d8fc728",
+        "453d87f0a068d3f32a10dc62839f23a2fda3e66387b40908bfa8933a826a0cb6"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2873,
+        2873
+      ],
+      "tcp_first_ms": [
+        11.685,
+        0.0
+      ],
+      "udp_first_ms": [
+        106.537,
+        0.0
+      ],
+      "stop": "PASS_BOTH_OWNED",
+      "route": {
+        "InterfaceIndex": 22,
+        "DestinationPrefix": "fd42:b0d:82::2/128",
+        "NextHop": "fd42:b0d:81::2"
+      }
+    },
+    "outer-windows-v6-game2-fec": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1338,
+      "tls_lanes": 2,
+      "app_sha256": "e460ee986e9ae2abd85d6ab54b0a88583b5fa1573a80dd17931c219fe504b004",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "7aec0febbe20ed5a3cdb2077a297124ed2c1b1274d48d2de4280a2f329e494d8",
+        "a2c2066aee076141314191612eda93128175365753b0107692d8daf6a34d23b7"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2856,
+        2856
+      ],
+      "tcp_first_ms": [
+        0.918,
+        16.0
+      ],
+      "udp_first_ms": [
+        80.041,
+        15.0
+      ],
+      "stop": "PASS_BOTH_OWNED",
+      "route": {
+        "InterfaceIndex": 22,
+        "DestinationPrefix": "fd42:b0d:82::2/128",
+        "NextHop": "fd42:b0d:81::2"
+      }
+    },
+    "outer-windows-v6-game2": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1353,
+      "tls_lanes": 2,
+      "app_sha256": "4ac4fffafb3a3aa3df1aad9899202f88cce219a8abedc39c91fe61a3a0d9d1a0",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "c4bfe0d9397b44f4174accbda05c4289b630b6f7761d2f570c8b165f1a8cb121",
+        "f510186b97b61c20a0c4fa7c2d3c0e681cd10bc004bea825adc0350012616a34"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2871,
+        2871
+      ],
+      "tcp_first_ms": [
+        0.412,
+        0.0
+      ],
+      "udp_first_ms": [
+        90.944,
+        0.0
+      ],
+      "stop": "PASS_BOTH_OWNED",
+      "route": {
+        "InterfaceIndex": 22,
+        "DestinationPrefix": "fd42:b0d:82::2/128",
+        "NextHop": "fd42:b0d:81::2"
+      }
+    },
+    "outer-windows-v6-game4-fec": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1338,
+      "tls_lanes": 4,
+      "app_sha256": "8c85f236fb2eb7c1b1092889777f53d16e579633a0db5d2b32a414a12b32c2a2",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "6f347e0770332bbe7ace85540c97714a7690ece45fe0d16531fbe0b1094be880",
+        "96ff57254fef313631e317458e8ddc3cca1cf096b7f247ea85806ae05cbb887f"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2856,
+        2856
+      ],
+      "tcp_first_ms": [
+        24.081,
+        15.0
+      ],
+      "udp_first_ms": [
+        98.379,
+        16.0
+      ],
+      "stop": "PASS_BOTH_OWNED",
+      "route": {
+        "InterfaceIndex": 22,
+        "DestinationPrefix": "fd42:b0d:82::2/128",
+        "NextHop": "fd42:b0d:81::2"
+      }
+    },
+    "outer-windows-v6-game4": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1353,
+      "tls_lanes": 4,
+      "app_sha256": "13bdecf79efc28edb33f3750a74ce42679e6ddf9d7686cb1ef3e659418a598f9",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "13aa6a76a995225eab9b001c5b6f66d4598571a1431792d39f6f7362c198f8fe",
+        "73984b61b57be6019608499a89e9647c0e40b3eeed3fb1ccbf8388982240e7e7"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2871,
+        2871
+      ],
+      "tcp_first_ms": [
+        0.72,
+        16.0
+      ],
+      "udp_first_ms": [
+        96.047,
+        0.0
+      ],
+      "stop": "PASS_BOTH_OWNED",
+      "route": {
+        "InterfaceIndex": 22,
+        "DestinationPrefix": "fd42:b0d:82::2/128",
+        "NextHop": "fd42:b0d:81::2"
+      }
+    },
+    "outer-windows-v6-normal": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1369,
+      "tls_lanes": 1,
+      "app_sha256": "04838ca7553502d37bce80b946acf6bb376ca297fa242830f2b02c0668e7579a",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "e1743d0d45909259c9bc72c25800ea6ca86c1b8774bda060ac5a9d04d863a531",
+        "4ead86e0384c0ee7c4992f1b3bde84cad7cb133ffe6c7c931956837551671c81"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2887,
+        2887
+      ],
+      "tcp_first_ms": [
+        10.59,
+        0.0
+      ],
+      "udp_first_ms": [
+        85.353,
+        0.0
+      ],
+      "stop": "PASS_BOTH_OWNED",
+      "route": {
+        "InterfaceIndex": 22,
+        "DestinationPrefix": "fd42:b0d:82::2/128",
+        "NextHop": "fd42:b0d:81::2"
+      }
+    }
+  },
+  "scope": "H3003: Linux x86_64 + arm64 16/16 and Windows/WSL 7/8 complete. Windows Auto failed during physical AAAA resolution before TLS. All other applications, OS MTUs, wire and Stop passed.",
+  "business": "23/24 complete",
+  "physical": "NOT_RUN",
+  "performance": "NOT_RUN",
+  "supersedes_request": "M0-IPV6-H3002",
+  "review_note": "All 29 artifact zip digests and CRC verified. Independent rehash of both Linux client/server/DLL sets and Windows Go EXE + Rust DLL. Reviewed rows are only the complete cases. The FAIL remains on record, not superseded in-place.",
+  "failures": [
+    {
+      "job": 153983620952,
+      "artifact_id": 17072433023,
+      "issue": "Windows Auto AAAA timed out before TLS. Both A and AAAA TX accepted; no matching request in router DNS log; RX zero. Router observation does not establish the exact cause."
+    }
+  ]
+}
