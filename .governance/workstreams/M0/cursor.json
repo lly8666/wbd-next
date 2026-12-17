@@ -4,27 +4,26 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3040,
-  "checkpoint_sha": "b3b684d72317d047515ef4e010b5203b3bbd88fc",
+  "sequence": 3041,
+  "checkpoint_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Android root edition: qualify original IPv6 native TX on stock Android",
+  "current_task": "Android root edition: verified native IPv6; qualify 16 KiB-compatible signed delivery",
   "why_now": "User requested the previously working root-app only, using an existing authorized Root Manager on the latest M0.",
   "done_when": "Verify exact Android root app/config, current M0 auth and TCP/UDP real routes, owned Stop, and distinguish all unported or unmeasured historic features/physical devices.",
-  "next_action": "Finish full same-source Android/Linux build and corrected IPv6 ABI test run 50039986973. Require ordinary App hashes and joined Stop on IPv6/default, IPv6/high-small and IPv4 control; do not equate a hosted test to physical Root Manager.",
+  "next_action": "Verify exact Android native 16 KiB ELF LOAD and GNU_RELRO, package/ABI/embedded hashes and x86_64 original IPv4 and IPv6 business across 50040970820. Physical authorized ARM64 Root Manager and 16 KiB runtime remain a separate device handoff.",
   "unverified": true,
-  "last_tested_source": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+  "last_tested_source": "b3b684d72317d047515ef4e010b5203b3bbd88fc",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-NORMAL4-BUSINESS-PASS.json",
-    "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-MATRIX-IPV4-PASS-IPV6-TX-MISSING.json",
+    "docs/evidence/M0/20261217-H3040-ANDROID-NATIVE-IPV6-BUSINESS-PASS.json"
+  ],
+  "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
+    "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md",
+    "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
     "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json",
     "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-PRIVATE-DNS-BOOTSTRAP-PASS.json"
   ],
-  "context_refs": [
-    "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md",
-    "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
-    "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md"
-  ],
   "open_requests": [],
-  "partial_summary": "Stock original Android x86_64 IPv4 seven modes, independent real ordinary UID route scopes and private explicit DNS PASS. First IPv6 reached original auth, diagnosed explicit unsupported Android native TX; patch and corrected ABI validation ongoing. Physical ARM64 device/Root Manager not run."
+  "partial_summary": "Current stock root Android IPv6 default and high plus IPv4 control real TCP/UDP and Stop all PASS on b3b684d7. Earlier exact seven IPv4 modes, scope/direct Wi-Fi, DNS bootstrap PASS. New packaged 16 KiB alignment remains in validation for final files; physical device adapter not run."
 }
