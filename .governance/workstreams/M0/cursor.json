@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3017,
-  "checkpoint_sha": "f401867d9b9d4049716e239f0afd6c264b4bc181",
-  "progress": "verifying",
+  "sequence": 3018,
+  "checkpoint_sha": "0221449dadbb41528c6f72702428f8deb94f9104",
+  "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Retest exact dual-stack owned Stop and CPU receipts",
-  "why_now": "H3016 source 7d48cd455 run 49967851376 had eight verified cases including both real clean pressures. Record GE20 not measured after log collision and renumber Stop exit 1 despite exact survivor apps. H3017 f401867d9 narrow corrections dispatched as 49969054300; test outcome not yet known.",
+  "current_task": "Accept Linux default dual-family original server, address lifecycle, and verified per-lease CPU",
+  "why_now": "H3017 f401867d9 run 49969054300: 11/11 functional cases, two native ISA builds and fifteen digest/CRC-checked artifacts. Verified real managed/default dual listeners, continued IPv4 during IPv6 retirement, NAT66/denials, exact workload/Stop, native split and single-CPU control; GE20/400ms highest Fixed6 IPv6 down 79.054Mbps and 0.766s max receive gap. Metadata-only H3018 records closure of this scope.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Watch two native builds then app, CPU/weaknet, address lifecycle, private NAT/filter and managed foreground listener tests; audit failures without promotion.",
-  "unverified": true,
-  "last_tested_source": "7d48cd455ed02d047abfda363a197069b19961db",
+  "next_action": "IPv6 dual-family request is qualified on this exact experimental source. No further fixture expansion; Windows-on-current-source, ISP physical access, NPTv6, physical NIC capacity and broader M0 promotion are separate evidence, not implied.",
+  "unverified": false,
+  "last_tested_source": "f401867d9b9d4049716e239f0afd6c264b4bc181",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3016-IPV6-DUAL-CHECK-PARTIAL.json"
+    "docs/evidence/M0/20261217-H3017-IPV6-DUAL-FINAL.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3017-IPV6-OWNED-STOP-CPU-RECEIPTS.md",
     "docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md",
     "docs/devlog/M0/20261217-M0-H3015-IPV6-DUAL-SMOKE-REBUILD.md",
     "docs/devlog/M0/20261217-M0-H3014-IPV6-DEFAULT-DUAL-OUTER.md",
-    "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3012-IPV6-PADDING-OFF-CONTROL.md"
+    "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3016 source 7d48cd455 run 49967851376 had eight verified cases including both real clean pressures. Record GE20 not measured after log collision and renumber Stop exit 1 despite exact survivor apps. H3017 f401867d9 narrow corrections dispatched as 49969054300; test outcome not yet known."
+  "partial_summary": "H3017 f401867d9 run 49969054300: 11/11 functional cases, two native ISA builds and fifteen digest/CRC-checked artifacts. Verified real managed/default dual listeners, continued IPv4 during IPv6 retirement, NAT66/denials, exact workload/Stop, native split and single-CPU control; GE20/400ms highest Fixed6 IPv6 down 79.054Mbps and 0.766s max receive gap. Metadata-only H3018 records closure of this scope."
 }
