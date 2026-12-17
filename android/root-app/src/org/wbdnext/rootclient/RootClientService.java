@@ -480,7 +480,7 @@ public final class RootClientService extends Service {
             new File(getFilesDir(),"wbd-pass.secret").getAbsolutePath(),
             new File(getFilesDir(),"wbd-route.secret").getAbsolutePath(),
             new File(getFilesDir(),"wbd-installation-id").getAbsolutePath(),
-            nativeCode.cnGeosite.getAbsolutePath(),targetUids,allApps,
+            nativeCode.cnGeosite==null?null:nativeCode.cnGeosite.getAbsolutePath(),targetUids,allApps,
             excludedAppIDs,
             hasCA?new File(getFilesDir(),"wbd-server-ca.pem").getAbsolutePath():null,
             verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,outerRepair);

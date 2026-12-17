@@ -131,27 +131,26 @@ final class NativePayload {
         if(!root.isDirectory()&&!root.mkdir()){
             throw new IllegalStateException("private native staging inaccessible");
         }
-        // Unchanged pinned original geosite provenance; no system DNS takeover.
-        JSONObject provenance=new JSONObject(new String(load(ctx,
-            prefix+"cn-geosite-provenance.json",65536),
-            java.nio.charset.StandardCharsets.UTF_8));
-        if(provenance.getInt("output_distinct_rules")<1000){
-            throw new IllegalStateException("missing built-in CN domain rules");
-        }
-        String license=new String(load(ctx,
-            prefix+"wbd-cn-geosite-license.txt",65536),
-            java.nio.charset.StandardCharsets.UTF_8);
-        if(!license.contains("MIT License")||!license.contains("V2Ray")){
-            throw new SecurityException("missing authentic signed CN geosite license");
-        }
         File go=checkedCopy(ctx,prefix,executable,root,
             executable,goSha,40*1024*1024);
         File rust=checkedCopy(ctx,prefix,rustFile,root,
             "libwbd_engine.so",rustSha,40*1024*1024);
-        File cn=checkedCopy(ctx,prefix,"wbd-cn-geosite.txt",root,
-            "wbd-cn-geosite.txt",provenance.getString("text_sha256"),6000000);
-        File custom=customCN(ctx);
-        if(custom.isFile())cn=custom;
+        // Optional legacy datasets are not needed by the base native owner.
+        File cn=null;
+        if(hasAsset(ctx,prefix+"cn-geosite-provenance.json")){
+            JSONObject provenance=new JSONObject(new String(load(ctx,
+                prefix+"cn-geosite-provenance.json",65536),java.nio.charset.StandardCharsets.UTF_8));
+            String license=new String(load(ctx,
+                prefix+"wbd-cn-geosite-license.txt",65536),java.nio.charset.StandardCharsets.UTF_8);
+            if(provenance.getInt("output_distinct_rules")<1000||
+               !license.contains("MIT License")||!license.contains("V2Ray")){
+                throw new SecurityException("invalid signed optional CN data provenance");
+            }
+            cn=checkedCopy(ctx,prefix,"wbd-cn-geosite.txt",root,
+                "wbd-cn-geosite.txt",provenance.getString("text_sha256"),6000000);
+            File custom=customCN(ctx);
+            if(custom.isFile())cn=custom;
+        }
         File cnIP=null;
         if(cnIPDirect){
             JSONObject ipMeta=new JSONObject(new String(load(ctx,prefix+"cn-ipv4-provenance.json",65536),java.nio.charset.StandardCharsets.UTF_8));

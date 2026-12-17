@@ -262,7 +262,7 @@ final class OriginalGoCommandArgs {
         absolute(passwordFile);
         absolute(routeKeyFile);
         absolute(installationFile);
-        absolute(cnFile);
+        if(cnFile!=null)absolute(cnFile);
         if(tlsCaFile!=null)absolute(tlsCaFile);
         final ArrayList<String> args=new ArrayList<>();
         // Game fixed is the SAME original Go game2/game4 mode and
@@ -298,7 +298,6 @@ final class OriginalGoCommandArgs {
         // all normal App IPv4 traffic stays on the original WBD tunnel.
         String direct=RootDirectIPv4.canonicalCSV(directCIDRs);
         if(!direct.isEmpty())pair(args,"--android-direct-cidrs",direct);
-        String physicalIP=RootPhysicalDNSUpstream.canonical(physicalDnsUpstream);
         if(cnSplitDNS||physicalDNS||tunnelDNS)
             throw new IllegalArgumentException("Selected legacy DNS interception is not connected to current M0");
         if(allApps){

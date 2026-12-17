@@ -42,12 +42,13 @@ assert goarch == "arm64" or m["release"] is False
 for name in (f"wbd-v4-client-{goarch}", f"libwbd_engine-{goarch}.so"):
     digest = hashlib.sha256((p / name).read_bytes()).hexdigest()
     assert digest == m["artifacts"][name]["sha256"], name
-required = {"SOURCE","manifest.json",f"wbd-v4-client-{goarch}",f"libwbd_engine-{goarch}.so",
-            "cn-geosite-provenance.json","wbd-cn-geosite-license.txt","wbd-cn-geosite.txt"}
-optional = {"cn-ipv4-provenance.json","wbd-cn-ipv4.txt"}
+required = {"SOURCE","manifest.json",f"wbd-v4-client-{goarch}",f"libwbd_engine-{goarch}.so"}
+optional_sets = ({"cn-ipv4-provenance.json","wbd-cn-ipv4.txt"},
+                 {"cn-geosite-provenance.json","wbd-cn-geosite-license.txt","wbd-cn-geosite.txt"})
 actual = {f.name for f in p.iterdir() if f.is_file() and not f.is_symlink()}
-assert required <= actual and actual <= required | optional and len(actual) == len(list(p.iterdir()))
-assert (actual & optional) in (set(), optional), "incomplete direct-CIDR optional asset pair"
+assert required <= actual and actual <= required.union(*optional_sets) and len(actual) == len(list(p.iterdir()))
+for optional in optional_sets:
+    assert (actual & optional) in (set(), optional), "incomplete optional dataset"
 PY
     for prefix in native-arm64 native-amd64; do
         if [[ -d "$assets/$prefix" ]]; then cp -R -- "$assets/$prefix" "$work/assets/"; fi
