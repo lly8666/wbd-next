@@ -1,0 +1,390 @@
+"""Owned GitHub-hosted IPv4 UDP NAT acceptance. No fixture NAT or real peers."""
+from contextlib import ExitStack, contextmanager
+import hashlib
+from ipaddress import ip_address, ip_network
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import secrets
+import select
+import socket
+import subprocess
+import sys
+import time
+
+from m0_dual_outer_lifecycle import C, U, R, S, V4, PORT, TLS_NAME, SUBNET, CLIENT_TUN, SERVER_TUN
+from m0_dual_outer_lifecycle import cmd, event, log, START, END, client_ready, exact_stop, wait_for
+from m0_dual_outer_matrix import address, veth, tunnel
+from m0_dual_tcp_lane_smoke import ROOT, ns, run, spawn, stop, until, save
+from m0_outer_business import exchange
+from m0_outer_listen_linux import keys, private_file
+
+PEERS = tuple((f"wbd-cone-site-{k}", f"198.19.{100+i}.2", 46400+i)
+              for i,k in enumerate("abc",1))
+SPACES = (C, U, R, S, *(p[0] for p in PEERS))
+PUBLIC = V4[S]
+INNER_PORT = 46300
+NEG_SITE_IP = PEERS[2][1].rsplit(".",1)[0]+".3"
+NEG_SITE_PORT, REOPEN_SITE_PORT = 46430, 46431
+USERS = ("bench-a", "bench-b")
+DEEP_IDLE_SECONDS = 130
+
+
+def hosted():
+    assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+    assert os.environ.get("GITHUB_REF") == "refs/heads/experiment/m0-dual-rust-tcp"
+
+
+def names():
+    return {line.split()[0] for line in run("ip", "netns", "list").splitlines() if line.split()}
+
+
+@contextmanager
+def topology():
+    assert not names().intersection(SPACES), "refuse to reuse an existing namespace"
+    with ExitStack() as remove:
+        for n in SPACES:
+            run("ip", "netns", "add", n)
+            remove.callback(run, "ip", "netns", "del", n)
+            ns(n, "ip", "link", "set", "lo", "up")
+        for n, router, ip in ((C, "rc0", V4[C]),(U, "ru0", V4[U]),(S, "rs0",PUBLIC)):
+            veth((n,"wan0"),(R,router))
+            address(n,"wan0",4,ip)
+            address(R,router,4,V4[router])
+        for ix,(n,ip,_) in enumerate(PEERS):
+            gate = ip.rsplit(".",1)[0]+".1"
+            link = f"roe{ix}"
+            veth((n,"site0"),(R,link))
+            address(n,"site0",4,ip)
+            address(R,link,4,gate)
+            ns(n,"ip","-4","route","add",PUBLIC+"/32","via",gate,"dev","site0")
+            ns(S,"ip","-4","route","add",ip+"/32","via",V4["rs0"],"dev","wan0")
+        address(PEERS[2][0],"site0",4,NEG_SITE_IP)
+        ns(S,"ip","-4","route","add",NEG_SITE_IP+"/32","via",V4["rs0"],"dev","wan0")
+        ns(R,"sysctl","-qw","net.ipv4.ip_forward=1")
+        ns(S,"sysctl","-qw","net.ipv4.ip_forward=0")
+        for n, edge in ((C,"rc0"),(U,"ru0")):
+            ns(n,"ip","-4","route","add",PUBLIC+"/32","via",V4[edge],"dev","wan0")
+            ns(S,"ip","-4","route","add",V4[n]+"/32","via",V4["rs0"],"dev","wan0")
+            # Same scoped production-handshake control as the existing lifecycle.
+            ns(n,"iptables","-A","OUTPUT","-o","wan0","-s",V4[n],"-d",PUBLIC,"-p","tcp",
+               "--dport",PORT,"--tcp-flags","RST","RST","-j","DROP")
+        assert all(not ns(n,"ip","-4","route","show","default").strip() for n in SPACES)
+        yield
+
+
+def readiness():
+    check = subprocess.run(cmd(S,"nft","--check","-f","-"), text=True, capture_output=True, timeout=12,
+        input="table ip wbd_fixture_probe { chain probe { type filter hook forward priority 0; policy accept; ip protocol udp queue num 41970 bypass; } }\n")
+    if check.returncode:
+        raise RuntimeError("CAPABILITY_UNAVAILABLE IPv4 nftables NFQUEUE: "+check.stderr[-800:])
+    return {"kernel":run("uname","-r").strip(),"nft":ns(S,"nft","--version").strip(),
+            "conntrack":ns(S,"conntrack","--version").strip(),"nfqueue_check_rc":check.returncode}
+
+
+def state():
+    def read(table):
+        return ns(S,"iptables","-t",table,"-S").splitlines()
+    return {"nat":read("nat"),"filter":read("filter"),
+            "forwarding":ns(S,"sysctl","-n","net.ipv4.ip_forward").strip(),
+            "nft":json.loads(ns(S,"nft","-j","list","ruleset"))["nftables"]}
+
+
+def queues(snap):
+    def has(v):
+        if isinstance(v,dict): return "queue" in v or any(map(has,v.values()))
+        if isinstance(v,list): return any(map(has,v))
+        return False
+    return [item["rule"] for item in snap["nft"] if "rule" in item and has(item["rule"])]
+
+
+def owned_cleanup(before,after):
+    for key in ("nat","filter","forwarding"):
+        assert before[key]==after[key], (key,before[key],after[key])
+    def names(p):
+        return {(o["table"]["family"],o["table"]["name"]) for o in p["nft"] if "table" in o}
+    assert names(before)==names(after) and not queues(after), (names(before),names(after),queues(after))
+
+
+def start_service(owners,out,secret,active,label):
+    config,control=secret/(label+".json"),secret/(label+".sock")
+    data={"listen":PUBLIC+":"+PORT,"raw-interface":"wan0","server-name":TLS_NAME,
+          "tun-name":SERVER_TUN,"lease-pool":SUBNET,"route-key-hex-file":str(secret/"route-key.hex"),
+          "tls-cert":str(secret/"cert.pem"),"tls-key":str(secret/"key.pem"),
+          "users":[{"username":u,"password":(secret/u).read_text().strip()} for u in USERS]}
+    if active:
+        data["full-cone"]=True
+    private_file(config,json.dumps(data))
+    prefix=["env","-u","NOTIFY_SOCKET","TMPDIR="+str(secret),"LD_LIBRARY_PATH="+str(ROOT),
+            ROOT/"wbd-v4-server","--manage"]
+    server=spawn(S,out/(label+"-server.log"),*prefix,"serve","--config",config,"--socket",control)
+    owners.callback(stop,server)
+    until(server,lambda:control.is_socket() and event(log(server),START,PUBLIC))
+    return server,prefix,config,control
+
+
+def start_subscriber(owners,out,secret,label,n,ix,server):
+    user=USERS[ix]
+    port=44100+ix
+    p=spawn(n,out/f"{label}-client-{ix}.log","env","LD_LIBRARY_PATH="+str(ROOT),ROOT/"wbd-v4-client",
+        "--raw-interface","wan0","--server-name",TLS_NAME,"--route-key-hex-file",secret/"route-key.hex",
+        "--peer-ip",PUBLIC,"--peer-port",PORT,"--local-port",str(port),"--tun-name",CLIENT_TUN,
+        "--username",user,"--password-file",secret/user,"--auto-ip",
+        "--installation-id-file",secret/(user+".install"),"--tls-ca-pem",secret/"cert.pem","--tls-verify-server")
+    owners.callback(stop,p)
+    client_ready(p,server,V4[n],PUBLIC,port)
+    for ip in (*(p[1] for p in PEERS),NEG_SITE_IP):
+        ns(n,"ip","-4","route","replace",ip+"/32","dev",CLIENT_TUN)
+    return p,tunnel(n,CLIENT_TUN)["ip"]
+
+
+def socket_actor(ip,port):
+    hosted()
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+        s.bind((ip,int(port)))
+        print(json.dumps(s.getsockname()),flush=True)
+        for line in sys.stdin:
+            action,data = json.loads(line)
+            if action=="send":
+                dst,body=data
+                body=bytes.fromhex(body)
+                assert s.sendto(body,tuple(dst))==len(body)
+                reply=True
+            else:
+                assert action=="receive"
+                s.settimeout(float(data))
+                try:
+                    buf,src=s.recvfrom(2048)
+                    reply={"from":src,"data":buf.hex()}
+                except socket.timeout:
+                    reply=None
+            print(json.dumps(reply),flush=True)
+
+
+class Endpoint:
+    def __init__(self,stack,out,scope,n,ip,port):
+        with (out/(scope+".log")).open("w") as err:
+            self.p=subprocess.Popen(cmd(n,sys.executable,"-u",Path(__file__).resolve(),"udp",ip,str(port)),
+                                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=err,text=True)
+        stack.callback(self.close)
+        assert self.read()==[ip,port]
+        self.address=[ip,port]
+
+    def close(self):
+        if self.p.stdin:
+            self.p.stdin.close()
+        try:
+            self.p.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            self.p.wait(timeout=3)
+        if self.p.stdout:
+            self.p.stdout.close()
+
+    def read(self):
+        assert select.select([self.p.stdout],[],[],5)[0], "business actor IPC timed out"
+        data=self.p.stdout.readline()
+        assert data, f"business actor exited rc={self.p.poll()}"
+        return json.loads(data)
+
+    def rpc(self,kind,val):
+        self.p.stdin.write(json.dumps([kind,val])+"\n")
+        self.p.stdin.flush()
+        return self.read()
+
+    def send(self,dest,nonce):
+        assert self.rpc("send",[dest,nonce]) is True
+
+    def expect(self,src,nonce):
+        assert (reply:=self.rpc("receive",2))=={"from":src,"data":nonce},reply
+
+    def quiet(self):
+        assert (unwanted:=self.rpc("receive",.65)) is None,unwanted
+
+
+def new_nonce():
+    return secrets.token_hex(48)
+
+
+def mapped(src,dst,row,label):
+    nonce=new_nonce()
+    src.send(dst.address,nonce)
+    reply=dst.rpc("receive",2)
+    assert reply and reply["data"]==nonce and reply["from"][0]==PUBLIC,(label,reply)
+    row.setdefault("outbound",{})[label]={"outside_peer":dst.address,"public":reply["from"],
+                                        "nonce_sha256":hashlib.sha256(bytes.fromhex(nonce)).hexdigest()}
+    return reply["from"]
+
+
+def reply(src,to,nat,expected):
+    nonce=new_nonce()
+    src.send(nat,nonce)
+    if expected:
+        to.expect(src.address,nonce)
+    else:
+        to.quiet()
+
+
+@contextmanager
+def ingress(out,label):
+    path=out/(label+"-wan-ingress.log")
+    with path.open("w") as f:
+        # Header-only runner fixture proof for rejected datagrams, no packet content.
+        p=subprocess.Popen(cmd(S,"tcpdump","-l","-nn","--immediate-mode","-i","wan0",
+                              "udp and (src host "+PEERS[2][1]+" or src host "+NEG_SITE_IP+")"),
+                           stdout=f,stderr=subprocess.STDOUT)
+        try:
+            until(p,lambda:"listening on" in path.read_text())
+            def reject(src,clients,nat):
+                needle=f"{src.address[0]}.{src.address[1]} > {nat[0]}.{nat[1]}:"
+                prev=path.read_text().count(needle)
+                src.send(nat,new_nonce())
+                wait_for(lambda:path.read_text().count(needle)>prev,"negative datagram did not reach server wan0",3)
+                for c in clients:c.quiet()
+                return {"public":nat,"from":src.address,"wan_ingress_observed":True,"delivered":False}
+            yield reject
+        finally:
+            stop(p)
+
+
+def core(clients,peers,negative,active,reject,row):
+    c1,c2=clients
+    a,b,c=peers
+    # No TCP or UDP application has yet created a mapping for this port.
+    row["unmapped_before_first_outbound"]=reject(negative,clients,[PUBLIC,INNER_PORT])
+    p1=mapped(c1,a,row,"client1_a")
+    p1b=mapped(c1,b,row,"client1_b")
+    reply(a,c1,p1,True)
+    reply(b,c1,p1b,True)
+    p2=mapped(c2,a,row,"client2_a")
+    assert c1.address[1]==c2.address[1] and p1!=p2,(c1.address,c2.address,p1,p2)
+    if active:
+        assert p1==p1b,(p1,p1b)
+        reply(c,c1,p1,True)
+        c2.quiet()
+        reply(c,c2,p2,True)
+        c1.quiet()
+    else:
+        row["unknown_peer_rejected"]=[reject(c,clients,p) for p in (p1,p2)]
+    row["endpoint_independent_mapping"]=p1==p1b
+    row["unknown_third_source_delivered"]=active
+    row["no_cross_client_delivery"]=True
+    return p1
+
+
+def session(out,secret,label,active,row,old_mapping=None,deep=False):
+    before=state()
+    assert not any("MASQUERADE" in l for l in before["nat"]) and not queues(before),before
+    with ExitStack() as owners:
+        server,prefix,cfg,ctl=start_service(owners,out,secret,active,label)
+        p1,a=start_subscriber(owners,out,secret,label,C,0,server)
+        p2,b=start_subscriber(owners,out,secret,label,U,1,server)
+        assert a!=b and all(ip_address(x) in ip_network(SUBNET) for x in (a,b)),(a,b)
+        managed=json.loads(ns(S,*prefix,"clients","--json","--socket",ctl))
+        assert managed["state"]=="ready" and managed["config_revision"]==hashlib.sha256(cfg.read_bytes()).hexdigest()
+        assert sorted(c["remote_ip"] for c in managed["clients"])==sorted([V4[C],V4[U]])
+        row["managed"]={"active":active,"leases":[a,b],"revision":managed["config_revision"]}
+        live=state()
+        table_lines=re.findall(r"V4_PUBLIC_SERVER_FULL_CONE_APPLIED table=(wbd_fc_[a-z0-9_]+)[^\n]*kernel_readback=1",
+                               log(server))
+        table_names={t["table"]["name"] for t in live["nft"] if "table" in t and t["table"]["family"]=="ip"}
+        assert live["forwarding"]=="1" and bool(queues(live))==active,live
+        if active:
+            table,=table_lines
+            assert table in table_names and all(r["table"]==table for r in queues(live)),(table,live)
+            row["owned_table"]=table
+        else:
+            assert not table_lines and not any(n.startswith("wbd_fc_") for n in table_names),live
+        row["kernel_owned_queue_rules"]=queues(live)
+        with ExitStack() as apps, ingress(out,label) as reject:
+            clients=tuple(Endpoint(apps,out,f"{label}-udp-client-{i}",n,ip,INNER_PORT)
+                          for i,(n,ip) in enumerate(((C,a),(U,b))))
+            peers=tuple(Endpoint(apps,out,f"{label}-udp-peer-{i}",n,ip,port)
+                        for i,(n,ip,port) in enumerate(PEERS))
+            # The pre-mapping rejection uses a different IPv4/source port:
+            # it cannot seed a kernel flow for the unseen C positive case.
+            negative=Endpoint(apps,out,label+"-udp-negative",PEERS[2][0],NEG_SITE_IP,NEG_SITE_PORT)
+            if old_mapping is not None:
+                row["pre_remap_old_mapping_rejected"]=reject(negative,clients,old_mapping)
+            p=core(clients,peers,negative,active,reject,row)
+            row["remappable_endpoint"]=p
+            if deep:
+                row["active_before_idle"]=json.loads(ns(S,"nft","-j","list","set","ip",table,"active"))
+                last=time.monotonic()
+                while time.monotonic()-last<DEEP_IDLE_SECONDS:
+                    assert all(owner.poll() is None for owner in (p1,p2,server))
+                    time.sleep(min(5,max(0,DEEP_IDLE_SECONDS-(time.monotonic()-last))))
+                row["natural_idle_seconds"]=time.monotonic()-last
+                row["active_after_idle"]=json.loads(ns(S,"nft","-j","list","set","ip",table,"active"))
+                row["expired_mapping_rejected"]=reject(peers[2],clients,p)
+                p=mapped(clients[0],peers[0],row,"after_idle_remap")
+                fresh=Endpoint(apps,out,label+"-udp-reopen",PEERS[2][0],PEERS[2][1],REOPEN_SITE_PORT)
+                reply(fresh,clients[0],p,True)
+                clients[1].quiet()
+                row["remappable_endpoint"]=p
+        app=out/(label+"-tcp-regression")
+        app.mkdir()
+        n,ip,_=PEERS[0]
+        row["tcp_udp_regression"]=exchange(app,lambda *a:cmd(n,*a),lambda *a:cmd(C,*a),
+                                          str,a,ip,PUBLIC,1389)
+        row["stop"]={"clients":[exact_stop(proc,n,CLIENT_TUN) for proc,n in ((p1,C),(p2,U))],
+                     "server":exact_stop(server,S,SERVER_TUN)}
+        assert any("result=PASS" in l for l in log(server).splitlines() if END in l and PUBLIC in l)
+        assert not ctl.exists() and not list(secret.glob("wbd-next-roster-*"))
+        marker = ("V4_PUBLIC_SERVER_FULL_CONE_STOP_DRAINED owned_table_deleted=1" if active else
+                  "V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1")
+        assert marker in log(server),marker
+        after=state()
+        owned_cleanup(before,after)
+        row["owned_cleanup"]={"socket_removed":True,"rules_restored":True,"forwarding_restored":True}
+    return row["remappable_endpoint"]
+
+
+def main(deep=False):
+    hosted()
+    product=os.environ["WBD_PRODUCT_SOURCE"]
+    assert product==os.environ["GITHUB_SHA"]==run("git","rev-parse","HEAD").strip()
+    manifest=json.loads((ROOT/"manifest.json").read_text())
+    assert manifest["source_sha"]==product and manifest["architecture"]==platform.machine()=="x86_64"
+    for name in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
+        assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==manifest["sha256"][name]
+    out=Path(os.environ.get("DUAL_TCP_OUT","full-cone-result")).resolve()
+    out.mkdir(exist_ok=True,parents=True)
+    result={"status":"INCOMPLETE","source":product,"harness":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],
+            "architecture":manifest["architecture"],"sha256":manifest["sha256"],"public_iface":"wan0",
+            "fixture_nat":False,"deep":deep,"arms":{}}
+    try:
+        for active in (False,True):
+            label="full-cone" if active else "default"
+            row=result["arms"].setdefault(label,{})
+            with topology(), ExitStack() as life:
+                import tempfile
+                private=Path(life.enter_context(tempfile.TemporaryDirectory()))
+                keys(private)
+                for u in USERS:
+                    private_file(private/u,secrets.token_hex(24))
+                if active:
+                    row["capability"]=readiness()
+                p=session(out,private,label,active,row,deep=active and deep)
+                if active and deep:
+                    again=result["arms"].setdefault("full-cone-restart",{})
+                    session(out,private,"full-cone-restart",True,again,old_mapping=p)
+        assert not names().intersection(SPACES)
+        result["netns_removed"]=True
+        result["status"]="PASS"
+    except Exception as e:
+        result["error"]=repr(e)[-1800:]
+        raise
+    finally:
+        save(out/"result.json",result)
+        print("M0_NATIVE_IPV4_FULL_CONE "+json.dumps({k:v for k,v in result.items() if k!="arms"}),flush=True)
+
+
+if __name__=="__main__":
+    if sys.argv[1:] and sys.argv[1]=="udp":
+        socket_actor(*sys.argv[2:])
+    else:
+        assert sys.argv[1:] in ([],["--deep"])
+        main(bool(sys.argv[1:]))

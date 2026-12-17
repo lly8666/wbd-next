@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|full-cone|full-cone-deep) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -63,6 +63,9 @@ jobs:
                 [.jobs[] | select(.head_sha==$sha and .conclusion=="success") | .name] as $built |
                 ($built|index("native-outer / linux-build (x86_64)"))!=null and
                 ($built|index("native-outer / windows-build"))!=null' >/dev/null
+          fi
+          if [[ "$STAGE" = full-cone || "$STAGE" = full-cone-deep ]]; then
+            [[ "$ALL_MODES" = false ]]
           fi
           echo "product=$product" >> "$GITHUB_OUTPUT"
           if [[ -n "$REUSE" ]]; then
@@ -162,6 +165,9 @@ jobs:
           if [[ "$STAGE" = dual-check ]]; then
             config=$(jq -cS 'del(.cases)+{dual:["x86_64/clean","aarch64/clean","x86_64/ge20","x86_64/single"],lifecycle:["v4-only","v6-only","ipv6-addresses","ipv6-firewall","ipv6-nat66","explicit-single","managed-default"],listener:"auto/selected-nic"}' <<< "$config")
           fi
+          if [[ "$STAGE" = full-cone || "$STAGE" = full-cone-deep ]]; then
+            config=$(jq -cS 'del(.cases)+{family:4,transport:"UDP",fixture_nat:false,managed_modes:["default","full-cone"],deep:(.stage=="full-cone-deep")}' <<< "$config")
+          fi
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
           echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=functional source_sha=$product harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
           echo "M0_NATIVE_CONFIG config_sha256=$digest config=$config"
@@ -172,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.stage == 'windows' && '["x86_64"]' || '["x86_64","aarch64"]') }}
+        arch: ${{ fromJSON((inputs.stage == 'windows' || startsWith(inputs.stage, 'full-cone')) && '["x86_64"]' || '["x86_64","aarch64"]') }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     env:
@@ -757,5 +763,53 @@ jobs:
             linux-plan029-public-bundle/manifest.json
             outer-lifecycle/**/*.json
             outer-lifecycle/**/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+
+  ipv4-full-cone:
+    needs: [freeze, linux-build]
+    if: >-
+      !cancelled() && (inputs.stage == 'full-cone' || inputs.stage == 'full-cone-deep') &&
+      needs.freeze.result == 'success' && (needs.linux-build.result == 'success' || inputs.binary_run != '')
+    name: Original managed Linux IPv4 UDP NAT / ${{ inputs.stage }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      STAGE: ${{ inputs.stage }}
+      WBD_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-x86_64
+          path: current
+          run-id: ${{ inputs.binary_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Actual two leased clients and managed IPv4 WAN UDP mapping lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$WBD_PRODUCT_SOURCE" = "$GITHUB_SHA"
+          mkdir linux-plan029-public-bundle
+          tar -xf current/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl tcpdump conntrack nftables
+          args=()
+          if [[ "$STAGE" = full-cone-deep ]]; then args+=(--deep); fi
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
+            RUNNER_ENVIRONMENT="${{ runner.environment }}" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT=full-cone-result \
+            python3 -u tools/m0_full_cone_lifecycle.py "${args[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: owned-ipv4-udp-nat-${{ inputs.stage }}
+          path: |
+            linux-plan029-public-bundle/manifest.json
+            full-cone-result/**/*.json
+            full-cone-result/**/*.log
           if-no-files-found: warn
           retention-days: 14
