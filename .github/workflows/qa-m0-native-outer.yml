@@ -30,14 +30,14 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
             [[ "$REUSE" = 49956554776 && "$ALL_MODES" = false ]]
             product=b3c3b3eee003a7d19da0d28352d2bc088e6a0284
           fi
-          if [[ "$STAGE" = win-pressure ]]; then
+          if [[ "$STAGE" = win-pressure || "$STAGE" = padding-control ]]; then
             # H3008 changed the original native product. Reuse that exact
             # candidate rather than relaxing a legitimate source lock.
             [[ "$REUSE" = 49960422316 && "$ALL_MODES" = false ]]
@@ -66,6 +66,10 @@ jobs:
             win_cases='[{"family":6,"mode":"normal","stress":"clean","direction":"up"},{"family":6,"mode":"fixed","stress":"ge20","direction":"up"},{"family":6,"mode":"fixed","stress":"ge20","direction":"down"},{"family":6,"mode":"game2-fec","stress":"ge20","direction":"down"}]'
           fi
           if [[ "$STAGE" = win-pressure ]]; then linux_cases="[]"; fi
+          if [[ "$STAGE" = padding-control ]]; then
+            linux_cases='[{"family":6,"mode":"fixed","pad":"off","amd_only":true}]'
+            win_cases='[{"family":6,"mode":"fixed","pad":"off"}]'
+          fi
           if [[ "$STAGE" = padding-fix ]]; then
             [[ -z "$REUSE" && "$ALL_MODES" = false ]]
             linux_cases='[{"family":6,"mode":"normal","pad":"flows"},{"family":6,"mode":"fixed","pad":"flows"},{"family":6,"mode":"normal","pad":"flows","default_server":true}]'
@@ -76,7 +80,7 @@ jobs:
           scope=base; if [[ "$ALL_MODES" = true ]]; then scope=full; fi
           request="outer-$STAGE-$scope-$GITHUB_SHA"
           config=$(jq -cnS --arg stage "$STAGE" --arg reuse "$REUSE" --argjson cases "$cases" '{stage:$stage,binary_run:$reuse,cases:$cases,seed:0}')
-          if [[ "$STAGE" = padding || "$STAGE" = characterize || "$STAGE" = padding-fix || "$STAGE" = win-pressure ]]; then
+          if [[ "$STAGE" = padding || "$STAGE" = characterize || "$STAGE" = padding-fix || "$STAGE" = win-pressure || "$STAGE" = padding-control ]]; then
             config=$(jq -cS --argjson l "$linux_cases" --argjson w "$win_cases" 'del(.cases)+{linux_cases:$l,win_cases:$w}' <<< "$config")
           fi
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
@@ -224,7 +228,7 @@ jobs:
   linux-business:
     needs: [freeze, linux-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'linux' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'linux' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'padding-control') &&
       (needs.linux-build.result == 'success' || inputs.binary_run != '')
     strategy:
       fail-fast: false
@@ -234,6 +238,8 @@ jobs:
         exclude:
           - arch: aarch64
             scenario: {family: 4, mode: fixed, stress: ge20, direction: up, amd_only: true}
+          - arch: aarch64
+            scenario: {family: 6, mode: fixed, pad: 'off', amd_only: true}
     name: Linux ${{ matrix.arch }} / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && ' / default server' || '' }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 10
@@ -284,7 +290,7 @@ jobs:
   windows-business:
     needs: [freeze, linux-build, windows-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control') &&
       ((needs.linux-build.result == 'success' && needs.windows-build.result == 'success') || inputs.binary_run != '')
     name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && ' / default server' || '' }}
     strategy:
