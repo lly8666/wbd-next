@@ -8,6 +8,7 @@ from m0_android_root_postauth_check import SHA1, SHA256, Rejected, check, read_b
 
 GROUPS = {
     "normal4": ("normal4",),
+    "normal-dns": ("normal4","normal-fixed4"),
     "normal-fec": ("normal-fixed4", "normal-auto4"),
     "game2": ("game2-off4", "game2-fixed4"),
     "game4": ("game4-off4", "game4-fixed4"),
@@ -108,6 +109,30 @@ def check_mode(item, profile, witness):
                    linux_server_mode="shared", owned_stop=True)
 
 
+def check_dns(item):
+    observed=item["connected_system_dns"]
+    safe={}
+    for phase in ("before","connected","after"):
+        row=observed[phase]
+        path=row.get("query_path")
+        if path not in ("PHYSICAL_WIFI","AUTHENTICATED_TUN_LEASE"):
+            path="UNVERIFIED"
+        exchange=(row.get("status")=="PASS" and row.get("system_resolver_unbound") is True and
+                  row.get("answer_matches") is True and row.get("authoritative_nxdomain") is True)
+        safe[phase]={"status":"PASS" if exchange and path=="PHYSICAL_WIFI" else "FAIL",
+                     "observed_exchange":exchange,"query_path":path}
+    return safe
+
+
+def check_bootstrap(item):
+    proof=item["bootstrap_dns"]
+    return (proof["scope"]=="owned WLAN/TAP; original Go explicit bootstrap only" and
+            proof["resolver_ipv4"]==proof["answer_ipv4"]=="10.248.79.2" and
+            proof["guest_query_ipv4"]=="10.248.79.3" and
+            proof["a_requests_observed"]>0 and proof["a_responses_observed"]>0 and
+            proof["android_network_handle"]>0)
+
+
 def main():
     cli=argparse.ArgumentParser()
     cli.add_argument("--business-dir",type=Path,required=True)
@@ -136,6 +161,10 @@ def main():
                 continue
             try:
                 check_mode(item,p,witness)
+                if opts.require_system_dns:
+                    witness["android_system_dns"]=check_dns(item)
+                    if opts.group=="normal-dns" and p=="normal-fixed4":
+                        witness["peer_bootstrap_dns"]="PASS" if check_bootstrap(item) else "FAIL"
             except Rejected as err:
                 witness.update(status="FAIL",reason=str(err))
             except (KeyError,TypeError,ValueError):
@@ -147,39 +176,32 @@ def main():
               data["stock_system"]["ro.product.cpu.abi"]=="x86_64" and
               data["ordinary_app_network"]["network_transport"]=="WIFI" and
               data["emulator_wifi_profile"]=="VirtioWifi,-WiFiPacketStream", "STOCK_SCOPE_UNVERIFIED")
-        if opts.group=="normal4":
-            menu=data["app_menu"]
-            check(menu["adb_uid"]==2000 and menu["profile_readback"]["saved"] is True and
-                  menu["profile_readback"]["reopened"] is True and menu["app_root_launch"]=="NOT_RUN",
-                  "REAL_APK_SAVE_REOPEN_UNVERIFIED")
-            receipt["gui"]={"save_reopen":True,"app_root_connect":"NOT_RUN"}
+        if opts.group in ("normal4","normal-dns"):
+            menu=data.get("app_menu",{})
+            prefs=menu.get("profile_readback",{})
+            gui=receipt["gui"]={"save_reopen":False,"app_root_connect":"NOT_RUN"}
+            gui["save_reopen"]=(menu.get("adb_uid")==2000 and prefs.get("saved") is True and
+                               prefs.get("reopened") is True and menu.get("app_root_launch")=="NOT_RUN")
             controls=data["direct_cli_business"]["normal4"]["direct_wlan_controls"]
             # Before/after prove the same ordinary UID had real direct WLAN traffic.
             for phase in ("before","after"):
                 check_exchange(controls[phase],"10.248.79.3","wifi-control")
             receipt["direct_wifi_bookends"]=True
             if opts.require_system_dns:
-                prefs=menu["profile_readback"]
                 expected={"outer_mtu":1350,"network_policy":"WIFI_THEN_IPV4_CELLULAR",
-                          "dns_policy":"ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED"}
-                check(prefs["cold_defaults"]==dict(expected,mode="normal",fixed_profile=None) and
-                      prefs["reopened_settings"]==dict(expected,mode="fec-fixed",fixed_profile=1),
-                      "REAL_APK_DEFAULTS_OR_PERSISTENCE_UNVERIFIED")
-                receipt["gui"].update(cold_defaults=prefs["cold_defaults"],reopened_settings=prefs["reopened_settings"],
-                                      actual_cellular_fallback="NOT_RUN")
-                observed=data["direct_cli_business"]["normal4"]["connected_system_dns"]
-                safe={}
-                receipt["android_system_dns"]=safe
-                for phase in ("before","connected","after"):
-                    row=observed[phase]
-                    path=row.get("query_path")
-                    if path not in ("PHYSICAL_WIFI","AUTHENTICATED_TUN_LEASE"):
-                        path="UNVERIFIED"
-                    passed=(row.get("status")=="PASS" and row.get("system_resolver_unbound") is True and
-                            row.get("answer_matches") is True and row.get("authoritative_nxdomain") is True and
-                            (path!="UNVERIFIED" if phase=="connected" else path=="PHYSICAL_WIFI"))
-                    safe[phase]={"status":"PASS" if passed else "FAIL","query_path":path}
-                check(all(r["status"]=="PASS" for r in safe.values()),"CONNECTED_ANDROID_SYSTEM_DNS_UNVERIFIED")
+                        "dns_policy":"ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED"}
+                valid_prefs=(prefs.get("cold_defaults")==dict(expected,mode="normal",fixed_profile=None) and
+                             prefs.get("reopened_settings")==dict(expected,mode="fec-fixed",fixed_profile=1))
+                gui["defaults_readback"]=valid_prefs
+                gui["actual_cellular_fallback"]="NOT_RUN"
+                if valid_prefs:
+                    gui.update(cold_defaults=prefs["cold_defaults"],reopened_settings=prefs["reopened_settings"])
+                check(all(all(row["status"]=="PASS" for row in w["android_system_dns"].values())
+                          for w in cases.values()),"CONNECTED_ANDROID_LAN_DNS_PATH_UNVERIFIED")
+                if opts.group=="normal-dns":
+                    check(cases["normal-fixed4"]["peer_bootstrap_dns"]=="PASS","PROTECTED_PEER_BOOTSTRAP_DNS_UNVERIFIED")
+                check(valid_prefs,"REAL_APK_DEFAULTS_OR_PERSISTENCE_UNVERIFIED")
+            check(gui["save_reopen"],"REAL_APK_SAVE_REOPEN_UNVERIFIED")
         receipt["status"]="PASS"
     except Rejected as err:
         receipt["reason"]=str(err)

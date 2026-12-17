@@ -516,7 +516,7 @@ def main():
     business=cli.add_mutually_exclusive_group()
     business.add_argument("--business",action="append",choices=tuple(PROFILES))
     business.add_argument("--business-group",choices=tuple(MATRIX_GROUPS))
-    business.add_argument("--qualification-group",choices=("normal4", "normal-fec", "game2", "game4"))
+    business.add_argument("--qualification-group",choices=("normal4", "normal-fec", "game2", "game4", "normal-dns"))
     cli.add_argument("--medium",choices=("ethernet","wifi"),default="ethernet")
     cli.add_argument("--classic-wifi",action="store_true")
     cli.add_argument("--route-qualification",action="store_true")
@@ -532,8 +532,13 @@ def main():
     if opts.qualification_group:
         assert opts.medium=="wifi" and opts.classic_wifi and not opts.route_qualification and not opts.hostname_bootstrap
         assert os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
-        assert bool(opts.apk)==opts.check_profile==(opts.qualification_group=="normal4")
-        opts.business=("normal4",) if opts.qualification_group=="normal4" else MATRIX_GROUPS[opts.qualification_group]
+        assert bool(opts.apk)==opts.check_profile==(opts.qualification_group in ("normal4","normal-dns"))
+        if opts.qualification_group=="normal4":
+            opts.business=("normal4",)
+        elif opts.qualification_group=="normal-dns":
+            opts.business=("normal4","normal-fixed4")
+        else:
+            opts.business=MATRIX_GROUPS[opts.qualification_group]
     assert bool(opts.business)==bool(opts.android_native)==bool(opts.linux_native)
     assert not opts.check_profile or opts.apk
     assert not opts.business or len(opts.business)==len(set(opts.business))
@@ -541,7 +546,8 @@ def main():
     assert not opts.classic_wifi or opts.medium=="wifi"
     assert not opts.route_qualification or (opts.business==["normal4"] and opts.medium=="wifi" and opts.apk)
     assert not opts.hostname_bootstrap or (opts.business==["normal4"] and opts.medium=="wifi" and opts.classic_wifi and not opts.route_qualification)
-    assert not opts.connected_system_dns or opts.qualification_group=="normal4"
+    assert not opts.connected_system_dns or opts.qualification_group in ("normal4","normal-dns")
+    assert opts.qualification_group!="normal-dns" or opts.connected_system_dns
     opts.out.mkdir(exist_ok=True,parents=True)
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
@@ -568,9 +574,15 @@ def main():
             owned.enter_context(wire(opts.medium))
             owned.enter_context(tap_capture(opts.out))
             connected_dns=None
+            fixed_bootstrap=None
+            if opts.qualification_group=="normal-dns":
+                from m0_android_root_bootstrap_dns import scoped_bootstrap_dns
+                # Site-local bootstrap resolver listens only at the primary
+                # address, before the distinct DHCP system-DNS alias exists.
+                fixed_bootstrap=owned.enter_context(scoped_bootstrap_dns(opts.out))
             if opts.connected_system_dns:
                 from m0_android_root_connected_dns import connected_system_dns
-                connected_dns=owned.enter_context(connected_system_dns(opts.out))
+                connected_dns=owned.enter_context(connected_system_dns(opts.out,opts.business))
             lease_file=owned.enter_context(owned_dhcp(opts.out,dns=connected_dns.address if connected_dns else None)) if opts.business else None
             owned.enter_context(emulator(opts.out,opts.medium,opts.classic_wifi))
             bootstrap=None
@@ -586,8 +598,19 @@ def main():
                 record["route_exclusion_owner"]={"package":OWNER_PACKAGE,"uid":stock_identity(OWNER_PACKAGE),
                                                  "apk_purpose":"ordinary_appid_only","gui_and_root_consent":"NOT_RUN"}
             elif opts.apk:
-                record["app_menu"]=menu_readback(opts.apk,opts.check_profile,qualified_native=bool(opts.qualification_group),
-                                                 check_defaults=opts.connected_system_dns)
+                try:
+                    record["app_menu"]=menu_readback(opts.apk,opts.check_profile,
+                        qualified_native=bool(opts.qualification_group),check_defaults=opts.connected_system_dns)
+                except (AssertionError,RuntimeError,TimeoutError,ValueError,subprocess.TimeoutExpired,ET.ParseError) as e:
+                    if not opts.connected_system_dns:
+                        raise
+                    # Keep GUI red, but keep the independent CLI business
+                    # and actual ordinary app resolver evidence measurable.
+                    record["app_menu"]={"status":"FAIL","reason":"REAL_APK_UI_QUALIFICATION_FAILED"}
+                    (opts.out/"gui-runner-only-error.log").write_text(repr(e),encoding="utf-8")
+                if opts.connected_system_dns:
+                    assert guest("id","-u")=="2000"
+                    guest("am","force-stop","org.wbdnext.rootclient.modes")
             with root_guest() as enforce:
                 record["stock_selinux"]=enforce
                 record["link_preflight"]={}
@@ -613,7 +636,8 @@ def main():
                             case.mkdir()
                             record["direct_cli_business"][profile]=qualified_service(
                                 case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                                device,profile,record["ordinary_app_network"],bootstrap=bootstrap,
+                                device,profile,record["ordinary_app_network"],
+                                bootstrap=fixed_bootstrap if profile=="normal-fixed4" else bootstrap,
                                 outer_mtu=1350 if opts.qualification_group else None,connected_dns=connected_dns)
                         record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"

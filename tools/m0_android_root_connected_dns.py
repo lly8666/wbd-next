@@ -17,15 +17,16 @@ PHASES = ("before", "connected", "after")
 class ConnectedDNS:
     address = ADDRESS
 
-    def __init__(self, log):
+    def __init__(self, log, profiles):
         self.log=log
-        self.names={k:("yes-"+secrets.token_hex(8)+".m0.test","no-"+secrets.token_hex(8)+".m0.test")
-                    for k in PHASES}
+        assert profiles and len(profiles)==len(set(profiles)) and set(profiles)<={"normal4","normal-fixed4"}
+        self.names={(profile,k):("yes-"+secrets.token_hex(8)+".m0.test","no-"+secrets.token_hex(8)+".m0.test")
+                    for profile in profiles for k in PHASES}
 
-    def exchange(self, out, phase, uid, *, lease=None):
+    def exchange(self, out, profile, phase, uid, *, lease=None):
         from m0_android_root_business import TRAFFIC_CLASS, TRAFFIC_PKG, instrumentation_fields
         assert phase in PHASES and (lease is not None)==(phase=="connected")
-        yes,no=self.names[phase]
+        yes,no=self.names[profile,phase]
         result={"status":"FAIL","system_resolver_unbound":False,"answer_matches":False,
                 "authoritative_nxdomain":False,"query_path":"UNVERIFIED"}
         try:
@@ -80,7 +81,7 @@ def verify_log(seen,yes,no,lease):
 
 
 @contextmanager
-def connected_system_dns(out):
+def connected_system_dns(out,profiles):
     hosted()
     links=json.loads(ns(SERVER,"ip","-j","link","show"))
     assert {x["ifname"] for x in links}=={"wan0","lo"}
@@ -88,7 +89,7 @@ def connected_system_dns(out):
     assert {a["local"] for a in wan["addr_info"]}=={SERVER4}
     routes=json.loads(ns(SERVER,"ip","-4","-j","route","show","table","main"))
     assert all(r.get("dst")!="default" for r in routes)
-    answers=ConnectedDNS(Path(out)/"system-dns-authority.log")
+    answers=ConnectedDNS(Path(out)/"system-dns-authority.log",profiles)
     with ExitStack() as owners:
         ns(SERVER,"ip","-4","addr","add",ADDRESS+"/32","dev","wan0")
         owners.callback(ns,SERVER,"ip","-4","addr","del",ADDRESS+"/32","dev","wan0")

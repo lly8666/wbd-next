@@ -292,9 +292,10 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         # The follow-up case intentionally exercises the Android CLI 1350
         # default (read back below) rather than setting it for the process.
         flags += ["--outer-repair","off"]
-    if bootstrap is not None: assert profile=="normal4" and route_case is None
+    if bootstrap is not None:
+        assert route_case is None and (profile=="normal4" or (profile=="normal-fixed4" and connected_dns is not None))
     if connected_dns is not None:
-        assert profile=="normal4" and route_case is None and bootstrap is None and net["network_transport"]=="WIFI"
+        assert profile in ("normal4","normal-fixed4") and route_case is None and net["network_transport"]=="WIFI"
     game=mode.startswith("game")
     lanes=int(mode.removeprefix("game")) if game else 1
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
@@ -315,7 +316,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 (out/"direct-wlan-background-before/error.log").write_text(repr(err))
         controls["before"]=wifi_control(out,"before",net,foreground=foreground)
         if connected_dns:
-            connected["before"]=connected_dns.exchange(out,"before",net["uid"])
+            connected["before"]=connected_dns.exchange(out,profile,"before",net["uid"])
     with tempfile.TemporaryDirectory() as td, ExitStack() as owners:
         private=Path(td)
         keys(private)
@@ -394,7 +395,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             try:
                 outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
                 if connected_dns:
-                    connected["connected"]=connected_dns.exchange(out,"connected",net["uid"],lease=lease)
+                    connected["connected"]=connected_dns.exchange(out,profile,"connected",net["uid"],lease=lease)
             except Exception as err:
                 failure=err
             finally:
@@ -407,7 +408,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 try:
                     controls["after"]=wifi_control(out,"after",net,foreground=foreground)
                     if connected_dns:
-                        connected["after"]=connected_dns.exchange(out,"after",net["uid"])
+                        connected["after"]=connected_dns.exchange(out,profile,"after",net["uid"])
                 except Exception as err:
                     if failure is None:
                         raise
