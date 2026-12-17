@@ -26,6 +26,21 @@ public final class RootM0ConnectionOptionsTest {
             "2001:db8::1%4","1:2:3:4:5:6:7:8:9","1:2:3:4:5:6:7","192.0.02.3","https://example.com"}) {
             expectBad(() -> ServerAddress.canonical(bad));
         }
+        check(RootSystemLocalDNS.allowsPlain(null,false,null),"stock unconfigured plain DNS may qualify");
+        check(!RootSystemLocalDNS.allowsPlain("hostname",false,null),"strict Private DNS pending still excluded");
+        check(!RootSystemLocalDNS.allowsPlain("opportunistic",true,null),"active Private DNS excluded");
+        check(!RootSystemLocalDNS.allowsPlain("off",false,"dns.example"),"configured name excluded");
+        check(!RootSystemLocalDNS.allowsPlain("unknown",false,null),"unknown resolver policy excluded");
+        java.util.List<String> base=java.util.Collections.singletonList("--dns.direct=1.1.1.1");
+        check(OriginalGoCommandArgs.withLocalSystemDNS(base,"")==base,"none adds no argv flag");
+        java.util.List<String> local=OriginalGoCommandArgs.withLocalSystemDNS(base,
+            "172.19.32.53,172.19.32.53");
+        check(local.size()==2&&local.get(0).equals(base.get(0))&&
+            local.get(1).equals("--android-system-local-dns=172.19.32.53"),"independent exact local exception");
+        expectBad(()->OriginalGoCommandArgs.withLocalSystemDNS(base,"2001:db8::53"));
+        expectBad(()->OriginalGoCommandArgs.withLocalSystemDNS(base,"172.19.32.53,broken"));
+        expectBad(()->OriginalGoCommandArgs.withLocalSystemDNS(base,
+            "172.19.32.1,172.19.32.2,172.19.32.3,172.19.32.4,172.19.32.5"));
         Properties old = profile("test.example");
         old.setProperty("physical_dns_upstream", "223.5.5.5");
         RootM0ConnectionOptions legacy = RootM0ConnectionOptions.from(old);

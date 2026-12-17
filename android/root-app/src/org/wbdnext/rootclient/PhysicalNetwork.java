@@ -252,6 +252,56 @@ final class PhysicalNetwork {
         }
         throw new IllegalArgumentException("所选Network已断开");
     }
+    static String selectedSystemLocalDNS(Context context,PhysicalNetwork chosen){
+        if(chosen==null||chosen.clat||!chosen.nativeIPv4||Build.VERSION.SDK_INT<28)return "";
+        try{
+            String mode=android.provider.Settings.Global.getString(
+                context.getContentResolver(),"private_dns_mode");
+            if(mode==null)mode=android.provider.Settings.Global.getString(
+                context.getContentResolver(),"private_dns_default_mode");
+            ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
+            if(cm==null)return "";
+            for(Network network:cm.getAllNetworks()){
+                if(network.getNetworkHandle()!=chosen.handle)continue;
+                LinkProperties link=cm.getLinkProperties(network);
+                if(link==null||!chosen.matchesLinkProperties(link))return "";
+                if(!RootSystemLocalDNS.allowsPlain(mode,link.isPrivateDnsActive(),link.getPrivateDnsServerName()))
+                    return "";
+                IpPrefix prefix=null;
+                for(LinkAddress a:link.getLinkAddresses()){
+                    if(a.getAddress() instanceof Inet4Address&&a.getPrefixLength()>0&&
+                        chosen.address.equals(a.getAddress().getHostAddress())){
+                        prefix=new IpPrefix(a.getAddress(),a.getPrefixLength());
+                        break;
+                    }
+                }
+                if(prefix==null)return "";
+                java.util.ArrayList<java.net.InetAddress> candidates=new java.util.ArrayList<>();
+                for(java.net.InetAddress resolver:link.getDnsServers()){
+                    if(!(resolver instanceof Inet4Address)||!prefix.contains(resolver))continue;
+                    android.net.RouteInfo best=null;
+                    boolean ambiguous=false;
+                    for(android.net.RouteInfo route:link.getRoutes()){
+                        if(!route.getDestination().contains(resolver))continue;
+                        int bits=route.getDestination().getPrefixLength();
+                        if(best==null||bits>best.getDestination().getPrefixLength()){
+                            best=route;ambiguous=false;
+                        }else if(bits==best.getDestination().getPrefixLength()&&!route.equals(best)){
+                            ambiguous=true;
+                        }
+                    }
+                    if(best!=null&&!ambiguous&&!best.hasGateway()&&
+                        best.getDestination().getPrefixLength()>0&&
+                        chosen.interfaceName.equals(best.getInterface()))
+                        candidates.add(resolver);
+                }
+                return RootSystemLocalDNS.canonicalCandidates(candidates);
+            }
+        }catch(Exception unavailable){
+            // Missing metadata must not introduce a plain DNS route.
+        }
+        return "";
+    }
     static String coldPeer(Context context,PhysicalNetwork selected,
                                String peer,boolean ipv4Only)throws UnknownHostException{
         if(selected==null||!ServerAddress.valid(peer))

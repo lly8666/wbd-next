@@ -332,4 +332,12 @@ final class OriginalGoCommandArgs {
         }
         return Collections.unmodifiableList(args);
     }
+    // Cold Android Network snapshot only; this is not a profile field.
+    static List<String> withLocalSystemDNS(List<String> args,String csv){
+        String canonical=RootSystemLocalDNS.canonicalCSV(csv);
+        if(canonical.isEmpty())return args;
+        ArrayList<String> updated=new ArrayList<>(args);
+        updated.add("--android-system-local-dns="+canonical);
+        return Collections.unmodifiableList(updated);
+    }
 }
