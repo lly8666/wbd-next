@@ -167,10 +167,11 @@ def session(out, keydir, mode, version, row):
             from m0_linux_live_qos import cpu_sample, run_apps
             load = {"ranks": [qos["priority"]], "origin_qdisc": json.loads(ns(T, "tc", "-s", "-j",
                                                                              "qdisc", "show", "dev", "app0"))}
-            assert not any(q.get("options", {}).get("maxrate", 0) for q in load["origin_qdisc"])
+            row["qos_workload"] = load
+            rootq, = [q for q in load["origin_qdisc"] if q.get("root")]
+            assert rootq["kind"] == "fq" and not rootq.get("options", {}).get("maxrate", 0), rootq
             run_apps(out, "original", [lease], lambda: [cpu_sample(p) for p in (srv, cli)], load,
                      profile="scheduler", clients=((C, "198.18.77.2"),), origin=T, server_space=S)
-            row["qos_workload"] = load
         row["stop"] = {"client": owned_stop("client", cli, mode), "server": owned_stop("server", srv, mode, default_server)}
         if qos is not None:
             row["qos"] = verify_qos(qos, mode, lease, client, cli, srv, row["stop"])
@@ -199,8 +200,12 @@ def main(mode, version):
     assert not any(line.split()[0] in N for line in run("ip", "netns", "list").splitlines())
     try:
         make()
-        if os.environ.get("WBD_OUTER_STRESS") or os.environ.get("WBD_OUTER_QOS_WORKLOAD") == "1":
-            # The legacy short fixture capped origin egress at 50 Mbps.
+        if os.environ.get("WBD_OUTER_QOS_WORKLOAD") == "1":
+            # This fresh fixture owns the 50 Mbps root from make(). On
+            # Linux a same-kind replacement can retain its old maxrate.
+            ns(T, "tc", "qdisc", "del", "dev", "app0", "root")
+            ns(T, "tc", "qdisc", "add", "dev", "app0", "root", "fq")
+        elif os.environ.get("WBD_OUTER_STRESS"):
             ns(T, "tc", "qdisc", "replace", "dev", "app0", "root", "fq")
         with tempfile.TemporaryDirectory() as private:
             session(O, Path(private), mode, version, row)
