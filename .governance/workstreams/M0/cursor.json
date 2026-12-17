@@ -4,30 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3013,
-  "checkpoint_sha": "6b4b61dbc1abb52ea86c75ce676a941f5037d4a1",
-  "progress": "partial",
+  "sequence": 3014,
+  "checkpoint_sha": "620f9c99d68af859104b55a76a38cef3090d049a",
+  "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "IPv6 GUI, original padding and scoped native load verified",
-  "why_now": "H3013: 13/13 current product 91c030c45 functional cases, WinForms live 4/4, both Fixed6 off controls and actual enabled+captured receipts. Nine 60s qualified pressure observations (Windows current 4, Linux H3003 5), Linux default binding IPv4, no dual-stack. Historic qualifier FAIL/CAPACITY records preserved. Not full project integration.",
+  "current_task": "Default exact dual-family Linux server and authenticated TX CPU owners",
+  "why_now": "H3014 first source 620f9c99d. Auto default uses exact listeners on single NIC, shared authenticated state/leases/TUN, explicit defaults unchanged; Linux actual CPU tests in flight. No product acceptance yet.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Keep exact product and receipts for experiment qualification. No merge, release, physical trial or performance promotion without a separate authorized scope.",
-  "unverified": false,
+  "next_action": "Collect 49966169118 exact x64/arm64 native build and simultaneous clients. Reuse reviewed artifacts for address lifecycle/NAT and pressure only after original scope functions.",
+  "unverified": true,
   "last_tested_source": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3013-IPV6-VERIFY-SUMMARY.json",
-    "docs/evidence/M0/20261217-H3008-IPV6-PADDING-FIX.json",
-    "docs/evidence/M0/20261217-H3012-IPV6-PADDING-OFF.json",
-    "docs/evidence/M0/20261217-H3010-IPV6-WINDOWS-PRESSURE.json"
+    "docs/evidence/M0/20261217-H3013-IPV6-VERIFY-SUMMARY.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3014-IPV6-DEFAULT-DUAL-OUTER.md",
     "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3012-IPV6-PADDING-OFF-CONTROL.md",
     "docs/devlog/M0/20261217-M0-H3011-IPV6-FEATURE-CARD-BOUND.md",
     "docs/devlog/M0/20261217-M0-H3010-IPV6-CURRENT-WINDOWS-LOAD.md",
-    "docs/devlog/M0/20261217-M0-H3009-IPV6-WINDOWS-PRESSURE-CLOCK.md",
-    "docs/devlog/M0/20261217-M0-H3008-IPV6-PADDING-OWNER-AND-GUI.md"
+    "docs/devlog/M0/20261217-M0-H3009-IPV6-WINDOWS-PRESSURE-CLOCK.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3013: 13/13 current product 91c030c45 functional cases, WinForms live 4/4, both Fixed6 off controls and actual enabled+captured receipts. Nine 60s qualified pressure observations (Windows current 4, Linux H3003 5), Linux default binding IPv4, no dual-stack. Historic qualifier FAIL/CAPACITY records preserved. Not full project integration."
+  "partial_summary": "H3014 first source 620f9c99d. Auto default uses exact listeners on single NIC, shared authenticated state/leases/TUN, explicit defaults unchanged; Linux actual CPU tests in flight. No product acceptance yet."
 }
