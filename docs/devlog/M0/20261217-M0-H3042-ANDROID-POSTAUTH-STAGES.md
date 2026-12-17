@@ -38,3 +38,11 @@ cause. Do not store user diagnostics in the repository.
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Instrument existing Android post-authentication owner and policy boundaries and package a separate diagnostic app, without changing product protocol or exporting raw diagnostics."}
 ```
+
+The first H3042 hosted attempt (50069603933, source 2a454a127) signed a
+candidate and printed the isolated package/version, then failed the literal
+label check before any Android business. Host AAPT2 reproduction confirms
+that a literal application label is emitted on the application record with
+other attributes, not a localized application-label record. Correct the
+strict label check to that actual record; do not change the manifest,
+signature rules or product. Keep this first fixture failure separate.

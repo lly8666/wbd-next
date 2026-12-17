@@ -121,7 +121,7 @@ jobs:
             > android-root-native/apk-badging.txt
           grep -F "package: name='$apk_package'" android-root-native/apk-badging.txt
           if [[ "$DIAGNOSTIC_APK" = true ]]; then
-            grep -Fx "application-label:'WBD Root Diagnostic'" android-root-native/apk-badging.txt
+            grep -E "^application: label='WBD Root Diagnostic'([[:space:]]|$)" android-root-native/apk-badging.txt
           fi
           python3 - <<'PY'
           import hashlib, json, os, pathlib, zipfile
