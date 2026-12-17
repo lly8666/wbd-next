@@ -116,6 +116,7 @@ type config struct{
     gameFecProfile uint8
     qos realityfront.ClientQoS // client-selected, frozen in each protected V3 admission
     qosEgressFq bool // explicit server opt-in on a dedicated raw underlay device
+    fullCone bool // independent server-only policy for tunneled IPv4 UDP egress
     startupPaddingMode uint8 // client V2 Normal/FEC/Game cold: 0 off, 1 TLS, 2 flows; server CLI not authority
     game4CopyStagger bool
     game4CopyWideStagger bool
@@ -189,6 +190,9 @@ func parse(role string,args []string)(config,error){
     c.role=role
     if role!="client"&&role!="server"{return c,fmt.Errorf("unknown role")}
     flags:=flag.NewFlagSet("wbd-v4-"+role,flag.ContinueOnError)
+    if role=="server"{
+        flags.BoolVar(&c.fullCone,"full-cone",false,"opt in to Full Cone NAT for tunneled IPv4 UDP on raw-interface with stable IPv4 egress")
+    }
     iface:=flags.String("raw-interface","","real Linux underlay device")
     ip:=flags.String("local-ip","","native IPv4/IPv6; server omission selects both usable families on raw-interface; explicit 0.0.0.0 or :: selects one address of that family; client omission selects physical source")
     peer:=flags.String("peer-ip","","client: bare IPv4, IPv6 or hostname; separate from TLS server-name")
@@ -253,6 +257,7 @@ func parse(role string,args []string)(config,error){
     })
     if role=="server"&&qosGiven{return c,fmt.Errorf("client-priority and packet-scheduler are client-only")}
     if *qosEgressFq&&(role!="server"||*iface==*tunName){return c,fmt.Errorf("qos-egress-fq requires a dedicated server raw-interface")}
+    if c.fullCone&&(*iface==""||*iface==*tunName){return c,fmt.Errorf("full-cone requires an IPv4 egress raw-interface distinct from tun-name")}
     switch *clientPriority{
     case "normal":
     case "low":c.qos.Priority=1

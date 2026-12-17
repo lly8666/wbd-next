@@ -17,7 +17,7 @@
   },
   "usage": {
     "cli": "wbd-next help；install/config/status/clients/start/stop/restart/logs/uninstall/serve；双ISA普通CLI真实验收通过。",
-    "config": "listen/server-name/users，route-key-hex-file；可选 raw-interface、tun-name、tun-ipv4、lease-pool、decoy、public-address；仍由现有shared服务器parse校验。；高级可选 manual-client-leases（复用028固定账号/32）、peer-persona。",
+    "config": "listen/server-name/users，route-key-hex-file；可选 raw-interface、tun-name、tun-ipv4、lease-pool、decoy、public-address；仍由现有shared服务器parse校验。；高级可选 manual-client-leases（复用028固定账号/32）、peer-persona；experiment/m0-dual-rust-tcp 的 Linux 服务端另可配置 full-cone，默认关闭。",
     "gui": "服务端仅终端菜单，不新建Web或桌面GUI。"
   },
   "code_refs": [
@@ -28,7 +28,8 @@
   "doc_refs": [
     "docs/decisions/M0-PLAN030-SERVER-CLI-DELIVERY-20261102.md",
     "docs/decisions/M0-LEGACY-ROLLOUT-20261102.md",
-    "docs/architecture/MTU_CONTRACT.md"
+    "docs/architecture/MTU_CONTRACT.md",
+    "docs/features/entries/linux-server-udp-full-cone-nat.json"
   ],
   "verification": [
     {

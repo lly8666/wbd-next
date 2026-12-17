@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "linux-server-udp-full-cone-nat",
+  "name": "Linux 服务端 IPv4 UDP Full Cone NAT",
+  "summary": "服务端可选：已认证隧道的 IPv4 UDP 使用稳定的外部映射，让不同对端向已创建的同一映射回包；关闭时仍使用原 NAT。",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-dual-rust-tcp",
+  "available_on": [
+    "experiment/m0-dual-rust-tcp"
+  ],
+  "defaults": {
+    "full-cone": false
+  },
+  "usage": {
+    "cli": "仅 Linux wbd-v4-server：--full-cone 启用，--full-cone=false 或省略为关闭。raw-interface 必须提供稳定 IPv4 出口，且不能是服务端 TUN。",
+    "config": "Linux 服务端 server.json 可设 \"full-cone\": true，保存后重启服务生效。wbd-next config check 校验配置，不代表内核 NAT 已启用。开关不导出到客户端连接资料。",
+    "gui": "没有服务端图形配置入口；WinForms 和 Linux 客户端都不包含此选项。"
+  },
+  "code_refs": [
+    "r0/go_overlay/internal/v4productcli/linux.go",
+    "r0/go_overlay/internal/v4productcli/management_linux.go",
+    "r0/go_overlay/internal/v4productcli/management_linux_test.go",
+    "r0/go_overlay/cmd/wbd-v4-server/main.go"
+  ],
+  "doc_refs": [
+    "docs/features/entries/server-management-cli.json",
+    "docs/decisions/M0-PLAN030-SERVER-CLI-DELIVERY-20261102.md"
+  ],
+  "verification": [
+    {
+      "platform": "Linux amd64/arm64",
+      "scope": "原 CLI 与管理 JSON 读取配置；已认证内层 IPv4 UDP 同映射和不同对端回包、无映射拒绝、宿主过滤不放宽、默认行为和 owned Stop。",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    }
+  ],
+  "limitations": [
+    "限定选定网卡稳定 IPv4 出口上的已认证隧道 IPv4 UDP；要求 Linux nftables/NFQUEUE。不改外层 IPv4/IPv6 监听、TLS/Admission、客户端或 TCP NAT。",
+    "启用后，不同远端可向已建立的 UDP 映射发包，仍受宿主 FORWARD 规则约束。不会为尚未建立映射的端口开启入口，也不能替代上游 NAT 或防火墙配置。",
+    "不宣称 NAT66、IPv4 出口变更、物理公网或各发行版的兼容性已验收。"
+  ],
+  "promotion": null
+}

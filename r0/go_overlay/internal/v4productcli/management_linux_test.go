@@ -36,6 +36,53 @@ func TestPLAN030ConfigReusesServerParser(t *testing.T){
  c.Listen="0.0.0.0:99999";if e=saveManagedConfig(path,c);e==nil{t.Fatal("invalid port accepted")}
  stored,unchanged,e:=loadManagedConfig(path);if e!=nil||stored.Listen!=""||string(unchanged)!=string(configured){t.Fatal("invalid config replaced valid file",e)}
 }
+func TestPLAN030FullConeServerConfig(t *testing.T){
+ dir:=t.TempDir()
+ path:=filepath.Join(dir,"server.json")
+ c:=defaultManagedConfig()
+ c.Listen="[2001:db8::5]:443" // Outer listener family is independent from IPv4 egress.
+ c.ServerName="wbd.example.test"
+ c.RawInterface="lo" // Config check only. No NAT, forward or interface mutation.
+ c.RouteKeyFile=filepath.Join(dir,"route.hex")
+ c.TLSCert=filepath.Join(dir,"cert.pem")
+ c.TLSKey=filepath.Join(dir,"key.pem")
+ c.Users=[]managedUser{{"one","password"}}
+
+ for _,tc:=range []struct{name string;want bool}{{"old-default",false},{"opt-in",true},{"return-to-default",false}}{
+  want:=tc.want
+  c.FullCone=want
+  if e:=saveManagedConfig(path,c);e!=nil{t.Fatal(e)}
+  stored,data,e:=loadManagedConfig(path)
+  if e!=nil||stored.FullCone!=want||strings.Contains(string(data),"\"full-cone\"")!=want{
+   t.Fatalf("Full Cone NAT save/reload want %t: %v",want,e)
+  }
+  t.Run(tc.name,func(t *testing.T){
+   args,clean,e:=managedArgs(stored);if e!=nil{t.Fatal(e)};defer clean()
+   cfg,e:=parse("server",args)
+   if e!=nil||hasArg(args,"--full-cone")!=want||cfg.fullCone!=want||
+      cfg.serverAuto||cfg.localIP!=netip.MustParseAddr("2001:db8::5"){
+    t.Fatalf("Full Cone NAT parser want %t with explicit IPv6 listener: %v",want,e)
+   }
+   if !want{return}
+   noCone,e:=parse("server",append(args,"--full-cone=false"))
+   if e!=nil||noCone.fullCone{t.Fatalf("server did not respect explicit false: %v",e)}
+   if _,e=parse("server",append(args,"--tun-name",c.RawInterface));e==nil||!strings.Contains(e.Error(),"distinct from tun-name"){
+    t.Fatalf("Full Cone NAT accepted the TUN as its egress: %v",e)
+   }
+   if _,e=parse("server",append(args,"--raw-interface="));e==nil||!strings.Contains(e.Error(),"full-cone requires"){
+    t.Fatalf("Full Cone NAT accepted an empty egress interface: %v",e)
+   }
+  })
+ }
+ // An explicitly false flag is still a server-only option.
+ for _,arg:=range []string{"--full-cone","--full-cone=true","--full-cone=false"}{
+  if _,e:=parse("client",[]string{arg});e==nil||!strings.Contains(e.Error(),"flag provided but not defined: -full-cone"){
+   t.Fatalf("client recognizes %s: %v",arg,e)
+  }
+ }
+ if e:=os.WriteFile(path,[]byte("{\"full-cone\":\"true\"}"),0600);e!=nil{t.Fatal(e)}
+ if _,_,e:=loadManagedConfig(path);e==nil{t.Fatal("malformed Full Cone NAT JSON accepted")}
+}
 func TestPLAN030IPv6ManagedListenMigrationAndExactReadback(t *testing.T){
  path:=filepath.Join(t.TempDir(),"server.json")
  for _,tc:=range []struct{key,host,port string}{

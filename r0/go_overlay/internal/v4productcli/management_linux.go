@@ -43,6 +43,7 @@ type managedServerConfig struct{
  TunIPv4 string `json:"tun-ipv4,omitempty"`
  OuterMTU int `json:"outer-mtu,omitempty"`
  QoSEgressFq bool `json:"qos-egress-fq,omitempty"`
+ FullCone bool `json:"full-cone,omitempty"`
  LeasePool string `json:"lease-pool,omitempty"`
  ManualClientLeases map[string]string `json:"manual-client-leases,omitempty"`
  PeerPersona string `json:"peer-persona,omitempty"`
@@ -137,6 +138,7 @@ func managedArgs(c managedServerConfig)([]string,func(),error){
  if c.TunIPv4!=""{args=append(args,"--tun-ipv4",c.TunIPv4)}
  if c.OuterMTU!=0{args=append(args,"--outer-mtu",strconv.Itoa(c.OuterMTU))}
  if c.QoSEgressFq{args=append(args,"--qos-egress-fq")}
+ if c.FullCone{args=append(args,"--full-cone")}
  if c.LeasePool!=""{args=append(args,"--lease-pool",c.LeasePool)}
  if len(c.ManualClientLeases)>0{
   b,e:=json.Marshal(c.ManualClientLeases);if e!=nil{clean();return nil,noop,e}
