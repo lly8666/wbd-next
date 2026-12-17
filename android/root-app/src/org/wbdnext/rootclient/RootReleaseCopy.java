@@ -3,6 +3,11 @@ package org.wbdnext.rootclient;
 /** User-facing copy for the original connection and mode states. */
 final class RootReleaseCopy {
     private RootReleaseCopy(){}
+    static boolean showStopAction(boolean active,boolean pending){return active||pending;}
+    static boolean showFooter(CharSequence message){
+        String text=message==null?"":message.toString().trim();
+        return !text.isEmpty()&&!"未连接".equals(text)&&!"已连接".equals(text);
+    }
     static String transport(String value){
         switch(value==null?"":value){
         case "normal":return "Normal";

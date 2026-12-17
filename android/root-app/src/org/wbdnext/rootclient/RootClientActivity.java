@@ -206,10 +206,11 @@ public final class RootClientActivity extends Activity {
             routeSplitButton.setSelected(split);
             }
         }
-        homeConnect.setEnabled(!exitRequested&&!active&&!pending);
-        homeConnect.setAlpha(!active&&!pending?1f:.45f);
-        homeStop.setEnabled(active||pending);
-        homeStop.setAlpha(active||pending?1f:.45f);
+        boolean showStop=RootReleaseCopy.showStopAction(active,pending);
+        homeConnect.setVisibility(showStop?View.GONE:View.VISIBLE);
+        homeConnect.setEnabled(!exitRequested&&!showStop);
+        homeStop.setVisibility(showStop?View.VISIBLE:View.GONE);
+        homeStop.setEnabled(showStop);
         // The home status is summarized above; full native detail lives in diagnostics.
         if(serviceDetail!=null)setTextIfChanged(serviceDetail,RootReleaseCopy.status(
             RootClientService.status,RootClientService.sessionUiReady,active,pending));
@@ -1375,14 +1376,10 @@ public final class RootClientActivity extends Activity {
         homeConnect.setBackground(rounded(IVORY,14));homeConnect.setTextColor(HERO);
         homeConnect.setContentDescription("M0_CONNECT");
         pane.addView(homeConnect,new LinearLayout.LayoutParams(-1,dp(52)));
-        LinearLayout homeActions=new LinearLayout(this);
-        homeStop=action("断开",false,()->requestStop());
-        homeStop.setContentDescription("M0_DISCONNECT");
-        LinearLayout.LayoutParams stopLp=new LinearLayout.LayoutParams(0,dp(48),1);
-        stopLp.topMargin=dp(5);homeActions.addView(homeStop,stopLp);
-        Button exit=action("关闭程序",false,()->requestExit());
-        LinearLayout.LayoutParams exitLp=new LinearLayout.LayoutParams(0,dp(48),1);exitLp.leftMargin=dp(8);exitLp.topMargin=dp(5);
-        homeActions.addView(exit,exitLp);pane.addView(homeActions);
+        homeStop=action("断开",false,this::requestStop);
+        homeStop.setBackground(rounded(IVORY,14));homeStop.setTextColor(HERO);
+        homeStop.setContentDescription("M0_DISCONNECT");homeStop.setVisibility(View.GONE);
+        pane.addView(homeStop,new LinearLayout.LayoutParams(-1,dp(52)));
         LinearLayout.LayoutParams chooseServerLp=new LinearLayout.LayoutParams(-1,dp(48));
         chooseServerLp.topMargin=dp(6);
         pane.addView(action("选择 / 切换服务器",false,()->quickChooseServer()),chooseServerLp);
@@ -1391,11 +1388,15 @@ public final class RootClientActivity extends Activity {
         networks=new Spinner(this);
         networks.setContentDescription("M0_NETWORK_PICKER");
         pane.addView(networks);
-        Button refresh=new Button(this);
-        refresh.setText("刷新网络");
-        refresh.setOnClickListener(v->chooseNetworks());
-        pane.addView(refresh);
-        pane.addView(text("选择当前可用网络。",13,MUTED,false));
+        LinearLayout networkNoteRow=new LinearLayout(this);
+        networkNoteRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView networkNote=text("自动优先 Wi-Fi，否则使用蜂窝 IPv4。",13,MUTED,false);
+        networkNoteRow.addView(networkNote,new LinearLayout.LayoutParams(0,-2,1));
+        Button refresh=action("刷新网络",false,this::chooseNetworks);
+        refresh.setContentDescription("M0_REFRESH_NETWORK");
+        refresh.setBackground(null);refresh.setMinHeight(dp(44));refresh.setMinimumHeight(dp(44));
+        networkNoteRow.addView(refresh,new LinearLayout.LayoutParams(-2,dp(44)));
+        pane.addView(networkNoteRow);
         pane=section(pages[1],"服务器设置","");
         serverAddress=input(pane,"服务器地址（IPv4 / IPv6 / 域名）",InputType.TYPE_CLASS_TEXT);
         serverAddress.setContentDescription("M0_SERVER_ADDRESS");
@@ -1850,6 +1851,9 @@ public final class RootClientActivity extends Activity {
         });
         pane.addView(restore);
         LinearLayout more=section(pages[3],"更多设置","");
+        Button exitApp=action("退出 WBD",false,this::requestExit);
+        exitApp.setContentDescription("M0_EXIT_APP");
+        more.addView(exitApp,new LinearLayout.LayoutParams(-1,dp(44)));
         LinearLayout advancedControls=vertical();advancedControls.setVisibility(View.GONE);
         Button advancedToggle=action("高级传输",false,()->advancedControls.setVisibility(
             advancedControls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
@@ -1908,6 +1912,13 @@ public final class RootClientActivity extends Activity {
         diagnosticExportResult.setTextIsSelectable(true);
         pane.addView(diagnosticExportResult);
         status=new TextView(this);
+        status.addTextChangedListener(new android.text.TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence v,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence v,int start,int before,int count){
+                status.setVisibility(RootReleaseCopy.showFooter(v)?View.VISIBLE:View.GONE);
+            }
+            @Override public void afterTextChanged(android.text.Editable v){}
+        });
         status.setText("未连接");
         status.setTextColor(MUTED);status.setTextSize(12);
         status.setMaxLines(2);status.setTextIsSelectable(true);

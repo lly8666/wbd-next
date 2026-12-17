@@ -3,6 +3,13 @@ package org.wbdnext.rootclient;
 public final class RootReleaseCopyTest {
     private static void require(boolean pass){if(!pass)throw new AssertionError();}
     public static void main(String[] argv){
+        require(!RootReleaseCopy.showStopAction(false,false));
+        require(RootReleaseCopy.showStopAction(true,false)&&RootReleaseCopy.showStopAction(false,true));
+        require(!RootReleaseCopy.showFooter(null)&&!RootReleaseCopy.showFooter("  "));
+        require(!RootReleaseCopy.showFooter(RootReleaseCopy.status("",false,false,false)));
+        require(!RootReleaseCopy.showFooter(RootReleaseCopy.status("",true,true,false)));
+        require(RootReleaseCopy.showFooter(RootReleaseCopy.status("STOP_REQUESTED",false,true,false)));
+        require(RootReleaseCopy.showFooter(RootReleaseCopy.status("START_REFUSED",false,false,false)));
         require(RootReleaseCopy.transport("game4-fixed").startsWith("Game 4"));
         require(!RootReleaseCopy.transport("blackbox-secret").contains("secret"));
         require(!RootReleaseCopy.status("NOT_RUNNING (actual device NOT_QUALIFIED)",false,false,false).contains("NOT_"));
