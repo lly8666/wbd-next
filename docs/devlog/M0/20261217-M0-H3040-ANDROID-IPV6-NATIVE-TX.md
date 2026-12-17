@@ -31,3 +31,24 @@ two IPv6 QoS conditions. The preceding push-arrival catalog run
 50039134909 failed on an omitted changed-file declaration (this devlog
 was already committed on the earlier DNS-only push); it is not a
 native test outcome. Keep the source-bound runtime validation running.
+
+### Device handoff (not yet run)
+
+Actions has signed debug Android ARM64 and x86_64 builds; the Android
+15 x86_64 test runs only on an owned private stock emulator. For a
+physical ARM64 device already managed by its owner, verify exact APK hash
+and use a clean device or the same existing app signer. Do not remove
+an operational old app solely to accept an unrelated test signer. Use a
+controlled matching Linux peer and one selected test App. The holder
+of the existing Root Manager authorizes only their installed app and
+presses Start/Stop. Capture the normal redacted application report and
+independent peer/ordinary-app TCP/UDP payload + EOF while testing, then
+compare the owned TUN and rules before/after Stop. Do not put credentials
+or actual private addresses into CI artifacts. This validates root-manager
+authorization and physical traffic; the shared emulator results do not.
+
+Historical comparable workflow: host-only ARM64 build and stock
+automated regular UI on source 1a681f159 run 45712236931; separate owner
+ARM64 reported initial route success and provided diagnostic feedback.
+Any user-managed install and Start/Stop stays human. Never substitute
+firmware, privilege or policy changes for a successful test.
