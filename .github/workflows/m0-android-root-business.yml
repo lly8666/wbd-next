@@ -309,8 +309,9 @@ jobs:
           PROFILE_GROUP: ${{ matrix.group }}
           STOCK_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-wifi]') }}
           CLASSIC_WIFI: ${{ contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
-          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ (contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]')) && '1' || '0' }}
+          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ (contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') || contains(github.event.head_commit.message, '[h3039-android-root-private-dns]')) && '1' || '0' }}
           WBD_ANDROID_ARTIFACT_SOURCE: ${{ (contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]')) && env.REPLAY_SOURCE || github.sha }}
+          HOSTNAME_BOOTSTRAP: ${{ contains(github.event.head_commit.message, '[h3039-android-root-private-dns]') }}
           ROUTE_SCOPE: ${{ contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') }}
         run: |
           set -euo pipefail
@@ -347,6 +348,13 @@ jobs:
             "$sdk/build-tools/35.0.0/aapt2" dump badging android-root-native/wbd-root-debug.apk |
               grep -F "package: name='org.wbdnext.rootclient'"
             args+=(--route-qualification --apk android-root-native/wbd-root-debug.apk)
+          fi
+          if [[ "$HOSTNAME_BOOTSTRAP" = true ]]; then
+            test "$WBD_ANDROID_ARTIFACT_SOURCE" = "$REPLAY_SOURCE"
+            test "$PROFILE_GROUP" = normal4
+            test "$CLASSIC_WIFI" = true
+            test "$ROUTE_SCOPE" = false
+            args+=(--hostname-bootstrap)
           fi
           python3 -u tools/m0_android_root_fixture.py --out android-root-business \
             --android-native android-root-native --linux-native linux-peer "${args[@]}"

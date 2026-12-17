@@ -471,6 +471,7 @@ def main():
     cli.add_argument("--medium",choices=("ethernet","wifi"),default="ethernet")
     cli.add_argument("--classic-wifi",action="store_true")
     cli.add_argument("--route-qualification",action="store_true")
+    cli.add_argument("--hostname-bootstrap",action="store_true")
     cli.add_argument("--out",type=Path,required=True)
     opts=cli.parse_args()
     hosted()
@@ -484,6 +485,7 @@ def main():
     assert opts.medium!="wifi" or opts.business
     assert not opts.classic_wifi or opts.medium=="wifi"
     assert not opts.route_qualification or (opts.business==["normal4"] and opts.medium=="wifi" and opts.apk)
+    assert not opts.hostname_bootstrap or (opts.business==["normal4"] and opts.medium=="wifi" and opts.classic_wifi and not opts.route_qualification)
     opts.out.mkdir(exist_ok=True,parents=True)
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
@@ -509,6 +511,10 @@ def main():
             owned.enter_context(tap_capture(opts.out))
             lease_file=owned.enter_context(owned_dhcp(opts.out)) if opts.business else None
             owned.enter_context(emulator(opts.out,opts.medium,opts.classic_wifi))
+            bootstrap=None
+            if opts.hostname_bootstrap:
+                from m0_android_root_bootstrap_dns import scoped_bootstrap_dns
+                bootstrap=owned.enter_context(scoped_bootstrap_dns(opts.out))
             record["stock_system"]=build_identity()
             if opts.route_qualification:
                 # Install the exact replay product APK only to obtain its real
@@ -544,7 +550,7 @@ def main():
                             case.mkdir()
                             record["direct_cli_business"][profile]=qualified_service(
                                 case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                                device,profile,record["ordinary_app_network"])
+                                device,profile,record["ordinary_app_network"],bootstrap=bootstrap)
                         record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
             record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY")

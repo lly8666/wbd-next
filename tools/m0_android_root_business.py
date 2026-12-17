@@ -271,8 +271,9 @@ def stop_counts(text):
     return {"generations":sorted(ends),"joined_reader":True}
 
 
-def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None):
+def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None):
     family,mode,fec,flags=detach_flags(profile)
+    if bootstrap is not None: assert profile=="normal4" and route_case is None
     game=mode.startswith("game")
     lanes=int(mode.removeprefix("game")) if game else 1
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
@@ -317,7 +318,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                        if game else "V4_PUBLIC_MULTI_SERVER_READY")
             wait_for(lambda:listening in (out/"linux-server.log").read_text(),18,"native Linux server never ready")
             command=["env",f"LD_LIBRARY_PATH={guest_dir}",f"{guest_dir}/wbd-v4-client",
-                "--raw-interface",dev,"--local-ip",src,"--local-port","44100","--peer-ip",dst,"--peer-port",str(PORT),
+                "--raw-interface",dev,"--local-ip",src,"--local-port","44100",*(bootstrap.client_peer_args if bootstrap else ("--peer-ip",dst)),"--peer-port",str(PORT),
                 "--tun-name",TUN,"--auto-ip","--username","bench","--password-file",guest_dir+"/password",
                 "--route-key-hex-file",guest_dir+"/route-key.hex","--installation-id-file",guest_dir+"/install",
                 "--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
@@ -404,7 +405,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 want="fixed profile=6" if fec=="fixed6" else "auto profile="
                 fec_receipt=next(line for line in sls.splitlines()
                                  if f"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode={want}" in line)
-            return {"profile":profile,"family":family,"mode":mode,"lanes":lanes,
+            dns_receipt=bootstrap.verify(out,net) if bootstrap else None
+            return {"bootstrap_dns":dns_receipt,"profile":profile,"family":family,"mode":mode,"lanes":lanes,
                     "configured_fec":fec,"observed_fec":fec_receipt,"android_lease":lease,"inner_mtu":inner,
                     "carriers":{"android":android_applied,"linux":linux_applied},"qos_flags":qos,
                     "origin_fixture_nat":False,"tcp_udp":outcome,"direct_wlan_controls":controls,
