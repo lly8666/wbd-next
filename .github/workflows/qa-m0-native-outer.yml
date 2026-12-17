@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -55,7 +55,7 @@ jobs:
               [[ "$product" =~ ^[0-9a-f]{40}$ ]]
             fi
           fi
-          if [[ "$STAGE" = qos-recheck || "$STAGE" = qos-win-recheck ]]; then
+          if [[ "$STAGE" = qos-recheck || "$STAGE" = qos-win-recheck || "$STAGE" = qos-starvation-rank ]]; then
             [[ "$REUSE" = 49978898011 && "$ALL_MODES" = false ]]
             product=c4f7990c429b475e98ee18b0cc2570fdafa8ff4b
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE/jobs?per_page=100" |
@@ -122,6 +122,7 @@ jobs:
                {"family":6,"mode":"game2","priority":"high","scheduler":"flow-fair"}] |
                map(select(.mode as $m | $missing|index($m)!=null))' <<< '{}')
           fi
+          if [[ "$STAGE" = qos-starvation-rank ]]; then linux_cases='[]'; win_cases='[]'; fi
           echo "linux_cases=$linux_cases" >> "$GITHUB_OUTPUT"
           echo "win_cases=$win_cases" >> "$GITHUB_OUTPUT"
           scope=base; if [[ "$ALL_MODES" = true ]]; then scope=full; fi
@@ -138,6 +139,9 @@ jobs:
           fi
           if [[ "$STAGE" = qos-win-recheck ]]; then
             config=$(jq -cS --argjson w "$win_cases" 'del(.cases)+{win_cases:$w,admission_version:3,replay_reason:"hosted-wsl-bootstrap-only"}' <<< "$config")
+          fi
+          if [[ "$STAGE" = qos-starvation-rank ]]; then
+            config=$(jq -cS 'del(.cases)+{admission_version:3,rank_progress:["l4","raw"],offer_seconds:64,peers:3,control:"rank-swap and matched equal-rank"}' <<< "$config")
           fi
           if [[ "$STAGE" = qos-smoke ]]; then
             config=$(jq -cS --argjson w "$win_cases" 'del(.cases)+{win_cases:$w,dual:["x86_64/smoke","aarch64/smoke"],linux_contention:["raw","l4"],admission_version:3}' <<< "$config")
@@ -675,8 +679,8 @@ jobs:
   linux-qos-business:
     needs: [freeze, linux-build]
     if: >-
-      !cancelled() && (inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck') &&
-      needs.freeze.result == 'success' && (needs.linux-build.result == 'success' || inputs.stage == 'qos-recheck')
+      !cancelled() && (inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck' || inputs.stage == 'qos-starvation-rank') &&
+      needs.freeze.result == 'success' && (needs.linux-build.result == 'success' || inputs.stage == 'qos-recheck' || inputs.stage == 'qos-starvation-rank')
     uses: ./.github/workflows/qa-m0-linux-live-qos.yml
     with:
       expected_source: ${{ inputs.expected_source }}
@@ -684,6 +688,7 @@ jobs:
       binary_run: ${{ inputs.binary_run || github.run_id }}
       no_contest: ${{ inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck' }}
       control_only: ${{ inputs.stage == 'qos-recheck' }}
+      starvation: ${{ inputs.stage == 'qos-starvation-rank' && 'rank' || '' }}
 
   dual-lifecycle:
     needs: [freeze, linux-build]
