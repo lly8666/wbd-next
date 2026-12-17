@@ -53,7 +53,7 @@ type v4WindowsRealDeviceLease struct{
     // Immutable authenticated owner budget inputs, retained for a hot
     // replacement bound to the SAME device. No steady packet use.
     originalPathMTU uint32
-    originalGeometry [2]uint32
+    originalGeometry []uint32
 }
 type v4WindowsDeviceFenceV2 struct{
     Version,StructSize,Generation,Bound,Quiesced,Applied,IfIndex,Reserved uint32
@@ -87,8 +87,9 @@ func (b *v4WindowsNativeOwnerBridge) holdOriginalCreatedWintunBudget(
         len(id.GUID)>64||len(id.Alias)>128{
         return nil,errV4WindowsOwner
     }
-    if len(geometry)!=0&&len(geometry)!=2{return nil,errV4WindowsOwner}
-    if len(geometry)==2&&(geometry[0]<576||geometry[0]>1500||
+    if len(geometry)!=0&&len(geometry)!=2&&len(geometry)!=3{return nil,errV4WindowsOwner}
+    if len(geometry)==3&&geometry[2]!=2&&geometry[2]!=3{return nil,errV4WindowsOwner}
+    if len(geometry)>=2&&(geometry[0]<576||geometry[0]>1500||
         geometry[1]<576||geometry[1]>geometry[0]){return nil,errV4WindowsOwner}
     if err:=ctx.Err();err!=nil{return nil,err}
     state,err:=b.state()
@@ -130,6 +131,7 @@ func (b *v4WindowsNativeOwnerBridge) holdOriginalCreatedWintunBudget(
     }
     procName:="wbd_m0_win_owner_v4_bind_real_path_mtu"
     if len(geometry)==2{procName="wbd_m0_win_owner_v5_bind_outer_inner_budget"}
+    if len(geometry)==3{procName="wbd_m0_win_owner_v5_bind_game_outer_inner_budget"}
     proc,findErr:=b.dll.FindProc(procName)
     if findErr!=nil{
         release()
@@ -138,10 +140,10 @@ func (b *v4WindowsNativeOwnerBridge) holdOriginalCreatedWintunBudget(
     var maxIPv4 uint32
     args:=[]uintptr{uintptr(b.handle),uintptr(unsafe.Pointer(&b.epoch[0])),
         16,uintptr(id.LUID),uintptr(id.InterfaceIndex)}
-    if len(geometry)==2{
+    if len(geometry)>=2{
         // Outer user IP setting and planned INNER receiving Wintun MTU are
         // different units. The pre-Apply live Wintun number is not Applied.
-        args=append(args,uintptr(geometry[0]),uintptr(geometry[1]))
+        for _,value:=range geometry{args=append(args,uintptr(value))}
     }else{args=append(args,uintptr(effectiveMTU))}
     args=append(args,uintptr(unsafe.Pointer(&maxIPv4)))
     bindErr:=winOwnerCall(proc,args...)
@@ -151,7 +153,7 @@ func (b *v4WindowsNativeOwnerBridge) holdOriginalCreatedWintunBudget(
         return nil,fmt.Errorf("%w: native FrameBudget original MTU/peer MSS: %v",errV4WindowsOwner,bindErr)
     }
     lease:=&v4WindowsRealDeviceLease{bridge:b,device:device,identity:id,release:release,maxIPv4:int(maxIPv4)}
-    if len(geometry)==2{copy(lease.originalGeometry[:],geometry)}else{lease.originalPathMTU=uint32(effectiveMTU)}
+    if len(geometry)!=0{lease.originalGeometry=append([]uint32(nil),geometry...)}else{lease.originalPathMTU=uint32(effectiveMTU)}
     lease.lastAuditNS.Store(time.Now().UnixNano())
     bound,err=b.realNativeDeviceState()
     if err!=nil||bound.Bound!=1||bound.Quiesced!=0||

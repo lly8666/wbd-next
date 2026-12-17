@@ -3848,7 +3848,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_prepare(
     cold:*const u8,cold_len:usize,cmd:*const u8,cmd_len:usize,out:*mut u64
 )->i32{
     if cold.is_null()||cmd.is_null()||out.is_null()
-        ||cold_len!=COLD_V4_LEN||cmd_len!=HANDOFF_V1_LEN{return INVALID}
+        ||cold_len!=COLD_V4_LEN||!crate::v4_protected_handoff::handoff_len_valid(cmd_len){return INVALID}
     let cold=unsafe{std::slice::from_raw_parts(cold,cold_len)};
     let cmd=unsafe{std::slice::from_raw_parts(cmd,cmd_len)};
     match prepare(cold,cmd){Ok(h)=>{unsafe{out.write(h)};OK},Err(e)=>e}
@@ -3858,7 +3858,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_prepare_client(
     cold:*const u8,cold_len:usize,cmd:*const u8,cmd_len:usize,out:*mut u64
 )->i32{
     if cold.is_null()||cmd.is_null()||out.is_null()
-        ||cold_len!=COLD_V4_LEN||cmd_len!=HANDOFF_V1_LEN{return INVALID}
+        ||cold_len!=COLD_V4_LEN||!crate::v4_protected_handoff::handoff_len_valid(cmd_len){return INVALID}
     let cold=unsafe{std::slice::from_raw_parts(cold,cold_len)};
     let cmd=unsafe{std::slice::from_raw_parts(cmd,cmd_len)};
     match prepare_side(cold,cmd,false){

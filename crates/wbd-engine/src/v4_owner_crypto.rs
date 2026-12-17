@@ -675,12 +675,12 @@ impl ProtectedScopedOwner {
     pub(crate) fn prepare_from_protected_go(
         cold:&UntrustedColdV4, expected:&ExpectedRustOwner,
         owner_id:u64, exact_rx_boundary:u32,
-        peer_mss:u16,peer_mss_advertised:bool,
+        peer_mss:u16,peer_mss_advertised:bool,outer_ipv6:bool,
     )->Result<Self,ProtectedCryptoError>{
         // A peer's original SYN MSS is an untrusted cap, not TLS identity,
         // and MUST be bound once at the same private protected Go Prepare.
         // A later driver/CLI-provided FrameBudget must not enlarge it.
-        if peer_mss<64 || (!peer_mss_advertised && peer_mss!=536){
+        if peer_mss<64 || (!peer_mss_advertised && peer_mss!=if outer_ipv6{1220}else{536}){
             return Err(ProtectedCryptoError::Owner)
         }
         // Construct all resources locally; NONE is published on half failure.

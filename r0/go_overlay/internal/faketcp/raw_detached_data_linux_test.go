@@ -295,3 +295,92 @@ func TestPLAN028DetachedLastProtectedTLSAckUnblocksOriginalSender(t *testing.T){
         t.Fatal("closed native client emitted another TCP packet after exact Stop")
     }
 }
+
+// Exercise the actual socket program at the existing public test entry.
+// A long set catches the classic BPF 8-bit conditional jump limit; every
+// word matters, including a changed prefix with an identical low IPv4 tail.
+func TestDetachedDataKernelFilterPreservesHandshakeAndControlIPv6(t *testing.T) {
+	local := [16]byte{0x20, 1, 0xd, 0xb8, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 1}
+	peer := local
+	peer[15] = 2
+	peers := make([]DetachedPeer, 32)
+	for i := range peers {
+		peers[i] = DetachedPeer{IP6: peer, Port: uint16(51000 + i)}
+	}
+	build := func(set []DetachedPeer) *bpf.VM {
+		t.Helper()
+		program, err := coldIPv6KernelFilter(local, 443, set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := make([]bpf.RawInstruction, len(program))
+		for i, f := range program {
+			raw[i] = bpf.RawInstruction{Op: f.Code, Jt: f.Jt, Jf: f.Jf, K: f.K}
+		}
+		decoded, ok := bpf.Disassemble(raw)
+		if !ok {
+			t.Fatal("invalid IPv6 cBPF")
+		}
+		vm, err := bpf.NewVM(decoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return vm
+	}
+	detached, bootstrap := build(peers), build(nil)
+	frame := func(src, dst [16]byte, sp, dp uint16, flags uint8, hlen, payload int) []byte {
+		b := make([]byte, 14+40+hlen+payload)
+		b[12], b[13] = 0x86, 0xdd
+		b[14], b[20], b[21] = 0x60, 6, 64
+		binary.BigEndian.PutUint16(b[18:], uint16(hlen+payload))
+		copy(b[22:38], src[:])
+		copy(b[38:54], dst[:])
+		binary.BigEndian.PutUint16(b[54:], sp)
+		binary.BigEndian.PutUint16(b[56:], dp)
+		b[66] = byte(hlen/4) << 4
+		b[67] = flags
+		return b
+	}
+	check := func(vm *bpf.VM, wire []byte, want bool) {
+		t.Helper()
+		n, e := vm.Run(wire)
+		if e != nil || (n != 0) != want {
+			t.Fatalf("IPv6 frame %x accepted=%d want=%t err=%v", wire, n, want, e)
+		}
+	}
+	for _, p := range peers {
+		data := frame(peer, local, p.Port, 443, 0x18, 32, 37)
+		check(detached, data, false)
+		check(bootstrap, data, true)
+		check(detached, frame(peer, local, p.Port, 443, 0x10, 20, 1), false)
+		check(detached, frame(peer, local, p.Port, 443, 0x10, 32, 0), true)
+		for _, flag := range []uint8{FlagSYN, FlagFIN, FlagRST} {
+			check(detached, frame(peer, local, p.Port, 443, flag, 20, 1), true)
+		}
+	}
+	for i := 0; i < 16; i++ {
+		src, dst := peer, local
+		src[i] ^= 1
+		dst[i] ^= 1
+		check(detached, frame(src, local, 51000, 443, 0x18, 20, 12), true)
+		check(bootstrap, frame(peer, dst, 51000, 443, 0x18, 20, 12), false)
+	}
+	check(detached, frame(peer, local, 52000, 443, 0x18, 20, 1), true)
+	check(bootstrap, frame(peer, local, 51000, 444, 0x18, 20, 1), false)
+	for _, off := range []int{12, 14, 20} {
+		b := frame(peer, local, 51000, 443, 0x18, 20, 1)
+		b[off] = 0
+		check(bootstrap, b, false)
+	}
+	for _, bad := range [][]DetachedPeer{
+		append(peers, DetachedPeer{IP6: peer, Port: 61000}),
+		{peers[0], peers[0]},
+		{{IP6: peer}},
+		{{IP: [4]byte{192, 0, 2, 1}, IP6: peer, Port: 100}},
+		{{IP: [4]byte{192, 0, 2, 1}, Port: 100}},
+	} {
+		if _, err := coldIPv6KernelFilter(local, 443, bad); err == nil {
+			t.Fatalf("invalid IPv6 set accepted: %v", bad)
+		}
+	}
+}

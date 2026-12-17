@@ -151,7 +151,7 @@ pub struct WbdV4MTUReceiveInputV1 {
 pub(crate) fn derive_receive(input:WbdV4MTUReceiveInputV1)->Result<WbdV4MTUBudgetOutputV1,i32>{
     derive_receive_family(input,false)
 }
-fn derive_receive_family(input:WbdV4MTUReceiveInputV1,ipv6:bool)->Result<WbdV4MTUBudgetOutputV1,i32>{
+pub(crate) fn derive_receive_family(input:WbdV4MTUReceiveInputV1,ipv6:bool)->Result<WbdV4MTUBudgetOutputV1,i32>{
     let cold=input.cold;
     let first=derive_family(cold,ipv6)?;
     let recv=input.receiving_inner_ip_mtu;

@@ -1855,7 +1855,7 @@
       "kind": "create",
       "path": "internal/realityfront/admission_v4.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/admission_v4.go",
-      "result_blob": "99950ebbdeb816497852d83bf5c5a9608aa26492"
+      "result_blob": "8ea6ee3c61af6a43b0f2ee4557eae5281ee3ccf7"
     },
     {
       "kind": "create",
@@ -1874,7 +1874,7 @@
       "kind": "create",
       "path": "internal/realityfront/admission_v4_test.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/admission_v4_test.go",
-      "result_blob": "a9156b5061e3b5c20510f1bf4740d5edb318b67c"
+      "result_blob": "dd40858b6ab07fcf3352805a63be49781c77f9c8"
     },
     {
       "kind": "create",

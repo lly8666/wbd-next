@@ -790,8 +790,7 @@ func(s *V4WindowsAuthenticatedClientOwner) PrepareOriginalNormalSuccessor(
   return fail(ErrAdmissionParams)
  }
  device:=s.device;id:=device.identity;id.Generation=session.Epoch
- var geometry []uint32
- if device.originalGeometry[0]!=0{geometry=device.originalGeometry[:]}
+ geometry:=device.originalGeometry
  held,e:=next.bridge.holdOriginalCreatedWintunBudget(ctx,device.device,id,device.originalPathMTU,geometry...)
  if held!=nil{next.device=held}
  if e!=nil{return fail(e)}

@@ -1363,3 +1363,26 @@ func TestH2401GameColdAttemptTracksFreshLane1BeforeReply(t *testing.T){
  if err!=nil||next!=retry{t.Fatalf("retry sibling=%x err=%v",next,err)}
  finish2(true)
 }
+
+func TestIPv6OuterProtectedNativeHandoff(t *testing.T) {
+    f:=faketcp.ServerFlow{ClientIP6:netip.MustParseAddr("fd15:1::123:4567").As16(),
+        ServerIP6:netip.MustParseAddr("fd15:2::123:4567").As16(),ClientPort:40000,ServerPort:443}
+    peer:=v4PeerTransport{flow:f,mss:1220}
+    buf,err:=v4PrivateHandoffV1(0xffffff01,peer)
+    if err!=nil||len(buf)!=56||binary.BigEndian.Uint16(buf[4:])!=3||
+        !bytes.Equal(buf[8:24],f.ClientIP6[:])||!bytes.Equal(buf[24:40],f.ServerIP6[:])||
+        binary.BigEndian.Uint16(buf[40:])!=40000||binary.BigEndian.Uint16(buf[42:])!=443||
+        binary.BigEndian.Uint32(buf[44:])!=0xffffff01||binary.BigEndian.Uint16(buf[48:])!=1220{
+        t.Fatalf("IPv6 protected handoff: %v",err)
+    }
+    peer.flow.ServerIP=[4]byte{192,0,2,1}
+    if _,err=v4PrivateHandoffV1(1,peer);err==nil{t.Fatal("accepted mixed tuple")}
+    peer.flow=f;peer.mss=536
+    if _,err=v4PrivateHandoffV1(1,peer);err==nil{t.Fatal("accepted IPv4 fallback for IPv6 SYN")}
+    peer.flow=faketcp.ServerFlow{ClientIP:[4]byte{192,0,2,1},ServerIP:[4]byte{192,0,2,2},
+        ClientPort:40000,ServerPort:443}
+    buf,err=v4PrivateHandoffV1(0xffffff01,peer)
+    if err!=nil||len(buf)!=32||buf[5]!=1||binary.BigEndian.Uint16(buf[24:])!=536{
+        t.Fatal("IPv4 v1 handoff changed")
+    }
+}

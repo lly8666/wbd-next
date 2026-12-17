@@ -655,6 +655,11 @@ impl GameAdapter{
     #[cfg(any(target_os="windows",target_os="linux",test))]
     pub(crate) fn set_native_startup_padding(&mut self,mode:StartupMode,
         epoch:[u8;16],outer_path_mtu:usize){
+        self.set_native_startup_padding_wire(mode,epoch,outer_path_mtu.saturating_sub(40));
+    }
+    #[cfg(any(target_os="windows",target_os="linux",test))]
+    pub(crate) fn set_native_startup_padding_wire(&mut self,mode:StartupMode,
+        epoch:[u8;16],record_wire_mtu:usize){
         if mode==StartupMode::Off{
             self.startup_padding=None;self.startup_pad_wire_limit=0;
             self.startup_pad_last_gc_ms=0;return
@@ -664,9 +669,8 @@ impl GameAdapter{
         self.startup_padding=Some(TunnelStartupPadding::new(
             mode,a^b^0x574244_47414d45));
         self.startup_pad_last_gc_ms=0;
-        // The original Game per-lane AEAD limit and physical 40B TCP/IP
-        // frame bound every extra encrypted byte (FEC and Game headers stay).
-        self.startup_pad_wire_limit=outer_path_mtu.saturating_sub(40)
+        // The selected family's record cap already excludes IP and TCP.
+        self.startup_pad_wire_limit=record_wire_mtu
             .min(self.inner_mtu+31+16).min(1536);
     }
     #[cfg(any(target_os="windows",target_os="linux",test))]

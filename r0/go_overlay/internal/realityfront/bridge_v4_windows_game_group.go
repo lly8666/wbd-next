@@ -136,6 +136,21 @@ func(g *V4WindowsAuthenticatedGameGroup) AuthenticatedNetworkSelection()(string,
  }
  return g.authenticatedLease,g.authenticatedCipher,nil
 }
+// All lanes must fit both directions before applying the shared Wintun.
+func(g *V4WindowsAuthenticatedGameGroup) AuthenticatedRecordCap()(uint16,error){
+ if g==nil{return 0,errV4WindowsOwner}
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.closed||len(g.sessions)!=len(g.members)||(len(g.members)!=2&&len(g.members)!=4){
+  return 0,errV4WindowsOwner
+ }
+ cap:=uint16(65535)
+ for _,s:=range g.sessions{
+  snap,err:=s.ColdSnapshot();if err!=nil{return 0,err}
+  c,r:=snap.RecordLimits()
+  if c<cap{cap=c};if r<cap{cap=r}
+ }
+ return cap,nil
+}
 // BindAndJoinOriginalWintun can only use a SAME-process M4-issued native
 // device, checked separately for all original TLS lane epochs. There is
 // NO public attach-by-GUID or config-controlled Rust grouped installer.
@@ -158,7 +173,9 @@ func(g *V4WindowsAuthenticatedGameGroup) BindAndJoinOriginalWintun(
   // first lane's exact Wintun hold. The group only binds remaining
   // original TLS lanes and then joins all 2/4 protected Rust owners.
   if s.device==nil{
-   if err:=s.BindOriginalM4NativeDevice(ctx,device,id);err!=nil{return err}
+   var geometry []uint32
+   if first:=g.members[0].device;first!=nil{geometry=first.originalGeometry}
+   if err:=s.BindOriginalM4NativeDevice(ctx,device,id,geometry...);err!=nil{return err}
   }else if s.device.identity!=id{
    return errV4WindowsOwner
   }
@@ -567,8 +584,7 @@ func(g *V4WindowsAuthenticatedGameGroup) PrepareOriginalGameLaneCandidate(
  if e=b.prepareAuthenticatedClient(session,handoff,assoc.Flow());e!=nil{return fail(e)}
  // Pin the exact existing Wintun; retain the original authenticated
  // budget inputs rather than rebinding it using an unrelated inner MTU.
- var geometry []uint32
- if device.originalGeometry[0]!=0{geometry=device.originalGeometry[:]}
+ geometry:=device.originalGeometry
  held,e:=b.holdOriginalCreatedWintunBudget(ctx,device.device,device.identity,device.originalPathMTU,geometry...)
  if held!=nil{owner.device=held}
  if e!=nil{return fail(e)}

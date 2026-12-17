@@ -4,10 +4,18 @@
 # One ISA-L / Rust / Go build PER ISA, then five short netns sessions on that
 # runner, same binary hashes. Not the Windows CN/FakeIP/GUI/WFP feature matrix.
 name: PLAN029 native Linux x86_64 and ARM64 dual-endpoint scoped
-run-name: "PLAN029 Linux native two ISA | ${{ github.sha }}"
+run-name: "${{ inputs.ipv6 && format('M0 outer IPv6 {0}', inputs.ipv6) || 'PLAN029 Linux native two ISA' }} | ${{ github.sha }}"
 on:
   workflow_dispatch:
     inputs:
+      ipv6:
+        type: string
+        default: ''
+        description: "Experiment only: build. Leave empty for the original PLAN029 suite."
+      expected_source:
+        type: string
+        default: ''
+        description: "Required full commit SHA for the IPv6 experiment"
       all_modes:
         type: boolean
         default: false
@@ -24,9 +32,15 @@ on:
 permissions:
   contents: read
 jobs:
+  native-outer:
+    if: github.event_name == 'workflow_dispatch' && inputs.ipv6 != ''
+    uses: ./.github/workflows/qa-m0-native-outer.yml
+    with:
+      stage: ${{ inputs.ipv6 }}
+      expected_source: ${{ inputs.expected_source }}
   native-linux-two-endpoints:
     # An unrelated test-only push must not launch real namespace/driver tests.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[plan029-linux-dual-native]')
+    if: (github.event_name == 'workflow_dispatch' && inputs.ipv6 == '') || contains(github.event.head_commit.message, '[plan029-linux-dual-native]')
     strategy:
       fail-fast: false
       max-parallel: 2

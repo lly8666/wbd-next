@@ -182,6 +182,7 @@ func (b *v4WindowsNativeOwnerBridge) prepareAuthenticatedClient(
         mss:handoff.Peer.MSS,advertised:handoff.Peer.AdvertisedMSS,
         flow:faketcp.ServerFlow{
             ClientIP:flow.LocalIP,ServerIP:flow.PeerIP,
+            ClientIP6:flow.LocalIP6,ServerIP6:flow.PeerIP6,
             ClientPort:flow.LocalPort,ServerPort:flow.PeerPort,
         },
     }

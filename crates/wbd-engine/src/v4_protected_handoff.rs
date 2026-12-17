@@ -13,13 +13,45 @@ use crate::v4_owner_crypto::ProtectedScopedOwner;
 use wbd_types::{LaneKey,TunnelKey};
 
 pub(crate) const HANDOFF_V1_LEN:usize=32;
+pub(crate) const HANDOFF_V6_LEN:usize=56;
+pub(crate) fn handoff_len_valid(len:usize)->bool{
+    matches!(len,HANDOFF_V1_LEN|HANDOFF_V6_LEN)
+}
 
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct GoFlow {
     pub(crate) client_ip:[u8;4],
     pub(crate) server_ip:[u8;4],
+    pub(crate) client_ip6:[u8;16],
+    pub(crate) server_ip6:[u8;16],
     pub(crate) client_port:u16,
     pub(crate) server_port:u16,
+}
+
+impl GoFlow {
+    pub(crate) fn is_ipv6(&self)->bool{self.client_ip6!=[0;16]}
+    pub(crate) fn ipv4_tuple(&self,from_server:bool)->wbd_platform::ipv4_tcp::Ipv4Tuple<'_>{
+        use wbd_platform::ipv4_tcp::Ipv4Tuple;
+        if from_server{Ipv4Tuple{src_ip:&self.server_ip,dst_ip:&self.client_ip,
+            src_port:self.server_port,dst_port:self.client_port}}
+        else{Ipv4Tuple{src_ip:&self.client_ip,dst_ip:&self.server_ip,
+            src_port:self.client_port,dst_port:self.server_port}}
+    }
+    pub(crate) fn ipv6_tuple(&self,from_server:bool)->wbd_platform::ipv6_tcp::Ipv6Tuple<'_>{
+        use wbd_platform::ipv6_tcp::Ipv6Tuple;
+        if from_server{Ipv6Tuple{src_ip:&self.server_ip6,dst_ip:&self.client_ip6,
+            src_port:self.server_port,dst_port:self.client_port}}
+        else{Ipv6Tuple{src_ip:&self.client_ip6,dst_ip:&self.server_ip6,
+            src_port:self.client_port,dst_port:self.server_port}}
+    }
+    pub(crate) fn destination(&self,from_server:bool)->std::net::IpAddr{
+        if self.is_ipv6(){(*self.ipv6_tuple(from_server).dst_ip).into()}
+        else{(*self.ipv4_tuple(from_server).dst_ip).into()}
+    }
+    pub(crate) fn source(&self,from_server:bool)->std::net::IpAddr{
+        self.destination(!from_server)
+    }
+    pub(crate) fn overhead(&self)->usize{if self.is_ipv6(){60}else{40}}
 }
 
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
@@ -34,32 +66,43 @@ pub(crate) struct PrivateGoV4Handoff {
 }
 impl PrivateGoV4Handoff {
     pub(crate) fn decode(wire:&[u8])->Result<Self,()> {
-        if wire.len()!=HANDOFF_V1_LEN || &wire[..4]!=b"WBGH" ||
-            u16::from_be_bytes([wire[6],wire[7]])!=HANDOFF_V1_LEN as u16 ||
-            wire[26]>1 {return Err(())}
-        // V1 must retain all five trailing reserved zeros. V2 is only the
-        // exact Go post-TLS bit2 set, no acceptance of arbitrary authority.
-        let negotiated_features=match u16::from_be_bytes([wire[4],wire[5]]){
-            1 if wire[27..].iter().all(|b|*b==0)=>3u16,
-            2 if wire[27..29]==[0,7] && wire[29..].iter().all(|b|*b==0)=>7u16,
+        if !handoff_len_valid(wire.len()) || &wire[..4]!=b"WBGH" ||
+            usize::from(u16::from_be_bytes([wire[6],wire[7]]))!=wire.len(){return Err(())}
+        // WBGH is process-private. V3/4 change address width only; no TLS,
+        // feature authority, sequence boundary or CID interpretation changes.
+        let v6=wire.len()==HANDOFF_V6_LEN;
+        let version=u16::from_be_bytes([wire[4],wire[5]]);
+        let tail=&wire[wire.len()-16..];
+        let negotiated_features=match (v6,version){
+            (false,1)|(true,3) if tail[11..].iter().all(|b|*b==0)=>3u16,
+            (false,2)|(true,4) if tail[11..]==[0,7,0,0,0]=>7u16,
             _=>return Err(()),
         };
-        let mut client_ip=[0;4];client_ip.copy_from_slice(&wire[8..12]);
-        let mut server_ip=[0;4];server_ip.copy_from_slice(&wire[12..16]);
-        let flow=GoFlow{
-            client_ip,server_ip,
-            client_port:u16::from_be_bytes([wire[16],wire[17]]),
-            server_port:u16::from_be_bytes([wire[18],wire[19]]),
+        let mut flow=GoFlow{
+            client_ip:[0;4],server_ip:[0;4],client_ip6:[0;16],server_ip6:[0;16],
+            client_port:u16::from_be_bytes([tail[0],tail[1]]),
+            server_port:u16::from_be_bytes([tail[2],tail[3]]),
         };
-        let unicast=|ip:[u8;4]|ip[0]!=0 && ip[0]<224 &&
-            ip!=[0,0,0,0]&&ip!=[255,255,255,255];
-        if !unicast(flow.client_ip)||!unicast(flow.server_ip)||
-            flow.client_port==0||flow.server_port==0{return Err(())}
-        let peer_mss=u16::from_be_bytes([wire[24],wire[25]]);
-        let peer_mss_advertised=wire[26]==1;
-        if peer_mss<64||(!peer_mss_advertised&&peer_mss!=536){return Err(())}
+        if flow.client_port==0||flow.server_port==0{return Err(())}
+        if v6{
+            flow.client_ip6.copy_from_slice(&wire[8..24]);
+            flow.server_ip6.copy_from_slice(&wire[24..40]);
+            for addr in [flow.client_ip6,flow.server_ip6]{
+                let ip=std::net::Ipv6Addr::from(addr);
+                if ip.is_unspecified()||ip.is_multicast()||ip.to_ipv4_mapped().is_some(){return Err(())}
+            }
+        }else{
+            flow.client_ip.copy_from_slice(&wire[8..12]);
+            flow.server_ip.copy_from_slice(&wire[12..16]);
+            if [flow.client_ip,flow.server_ip].iter().any(|a|a[0]==0||a[0]>=224){return Err(())}
+        }
+        let peer_mss=u16::from_be_bytes([tail[8],tail[9]]);
+        let peer_mss_advertised=tail[10]==1;
+        if tail[10]>1||peer_mss<64||(!peer_mss_advertised && peer_mss!=if v6{1220}else{536}){
+            return Err(())
+        }
         Ok(Self{flow,
-            rx_boundary:u32::from_be_bytes([wire[20],wire[21],wire[22],wire[23]]),
+            rx_boundary:u32::from_be_bytes([tail[4],tail[5],tail[6],tail[7]]),
             peer_mss,peer_mss_advertised,negotiated_features,
         })
     }
@@ -94,7 +137,7 @@ impl PrivateGoV4Handoff {
         };
         ProtectedScopedOwner::prepare_from_protected_go(
             cold,&expected,owner_id,self.rx_boundary,
-            self.peer_mss,self.peer_mss_advertised,
+            self.peer_mss,self.peer_mss_advertised,self.flow.is_ipv6(),
         ).map_err(|_|())
     }
 }
@@ -165,5 +208,27 @@ mod tests {
         assert!(PrivateGoV4Handoff::decode(&bad).is_err(),"V2 no bit2");
         let mut bad=a;bad[27..29].copy_from_slice(&15u16.to_be_bytes());
         assert!(PrivateGoV4Handoff::decode(&bad).is_err(),"V2 unknown bits");
+    }
+    #[test]
+    fn ipv6_handoff_preserves_both_full_addresses_and_verified_feature_boundary(){
+        let old=valid();
+        let mut a=[0;HANDOFF_V6_LEN];
+        a[..8].copy_from_slice(&old[..8]);a[5]=3;a[7]=56;
+        a[8..24].copy_from_slice(&[0xfd,9,1,2,3,4,5,6,7,8,9,10,1,2,3,4]);
+        a[24..40].copy_from_slice(&[0xfd,8,1,2,3,4,5,6,7,8,9,10,1,2,3,4]);
+        a[40..].copy_from_slice(&old[16..]);
+        let h=PrivateGoV4Handoff::decode(&a).unwrap();
+        assert!(h.flow.is_ipv6());assert_eq!(h.flow.client_ip,[0;4]);
+        assert_eq!(&h.flow.ipv6_tuple(false).src_ip[..],&a[8..24]);
+        assert_eq!(&h.flow.ipv6_tuple(true).src_ip[..],&a[24..40]);
+        assert_eq!((h.flow.client_port,h.rx_boundary,h.negotiated_features),(41001,u32::MAX,3));
+        a[5]=4;assert!(PrivateGoV4Handoff::decode(&a).is_err());
+        a[52]=7;a[50]=0;a[48..50].copy_from_slice(&1220u16.to_be_bytes());
+        assert_eq!(PrivateGoV4Handoff::decode(&a).unwrap().negotiated_features,7);
+        for (n,v) in [(5,2),(7,32),(8,255),(24,255),(50,2),(55,1)]{
+            let mut bad=a;bad[n]=v;assert!(PrivateGoV4Handoff::decode(&bad).is_err());
+        }
+        a[48..50].copy_from_slice(&536u16.to_be_bytes());
+        assert!(PrivateGoV4Handoff::decode(&a).is_err());
     }
 }

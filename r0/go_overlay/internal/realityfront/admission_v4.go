@@ -127,75 +127,65 @@ type v4PeerTransport struct {
 func v4PeerTransportFromAssociation(a *faketcp.ServerAssociation)(v4PeerTransport,error){
     if a==nil{return v4PeerTransport{},ErrAdmissionParams}
     profile:=a.PeerTCPProfile()
-    flow:=a.Flow() // copy immutable IPv4 tuple while the protected call owns a
-    if profile.MSS<64 || flow.ClientPort==0 || flow.ServerPort==0 ||
-       flow.ClientIP==([4]byte{}) || flow.ServerIP==([4]byte{}) {
-        return v4PeerTransport{},ErrAdmissionParams
-    }
-    return v4PeerTransport{mss:profile.MSS,advertised:profile.AdvertisedMSS,flow:flow},nil
+    peer:=v4PeerTransport{mss:profile.MSS,advertised:profile.AdvertisedMSS,flow:a.Flow()}
+    if !peer.valid(){return v4PeerTransport{},ErrAdmissionParams}
+    return peer,nil
 }
-// This VERSIONED transport-control command is built in production Go only
-// from the real credential-checked private EstablishServerV4 callsite.
-// It is not a credential and is never a standalone Rust activation token.
-// Layout (BE): magic4/version2/size2/clientIP4/serverIP4/ports4/RXseq4/
-// SYN-MSS2/advertised1/reserved5. All bytes are copied synchronously.
+func (p v4PeerTransport) valid() bool {
+    f:=p.flow
+    endpoints:=faketcp.ClientFlow{LocalIP:f.ClientIP,PeerIP:f.ServerIP,
+        LocalIP6:f.ClientIP6,PeerIP6:f.ServerIP6,LocalPort:f.ClientPort,PeerPort:f.ServerPort}
+    fallback:=uint16(faketcp.DefaultIPv4PeerMSS)
+    if endpoints.IsIPv6(){fallback=faketcp.DefaultIPv6PeerMSS}
+    return endpoints.Validate()==nil && p.mss>=64 && (p.advertised || p.mss==fallback)
+}
+
+// Process-private transport metadata after the original TLS verification.
+// IPv4 V1/2 keep their 32 bytes; IPv6 V3/4 widen each address to 16 bytes.
+// Both families end in the same ports, RX sequence, MSS, presence and
+// feature/reserved tail. No version or address is sent on the TLS wire.
 const v4PrivateHandoffLen=32
-func v4PrivateHandoffV1(rxBoundary uint32, peer v4PeerTransport)([v4PrivateHandoffLen]byte,error){
-    var out [v4PrivateHandoffLen]byte
+func v4PrivateHandoffV1(rxBoundary uint32,peer v4PeerTransport)([]byte,error){
+    if !peer.valid(){return nil,ErrAdmissionParams}
     flow:=peer.flow
-    if peer.mss<64 || (!peer.advertised && peer.mss!=536) ||
-        flow.ClientPort==0 || flow.ServerPort==0 ||
-        flow.ClientIP==([4]byte{}) || flow.ServerIP==([4]byte{}) {
-        return out,ErrAdmissionParams
+    version,size:=uint16(1),v4PrivateHandoffLen
+    if flow.ClientIP6!=([16]byte{}){version=3;size+=24}
+    out:=make([]byte,size)
+    copy(out[:4],"WBGH")
+    binary.BigEndian.PutUint16(out[4:6],version)
+    binary.BigEndian.PutUint16(out[6:8],uint16(size))
+    if version==3{
+        copy(out[8:24],flow.ClientIP6[:])
+        copy(out[24:40],flow.ServerIP6[:])
+    }else{
+        copy(out[8:12],flow.ClientIP[:])
+        copy(out[12:16],flow.ServerIP[:])
     }
-    copy(out[:4],[]byte("WBGH"))
-    binary.BigEndian.PutUint16(out[4:6],1)
-    binary.BigEndian.PutUint16(out[6:8],v4PrivateHandoffLen)
-    copy(out[8:12],flow.ClientIP[:])
-    copy(out[12:16],flow.ServerIP[:])
-    binary.BigEndian.PutUint16(out[16:18],flow.ClientPort)
-    binary.BigEndian.PutUint16(out[18:20],flow.ServerPort)
-    binary.BigEndian.PutUint32(out[20:24],rxBoundary)
-    binary.BigEndian.PutUint16(out[24:26],peer.mss)
-    if peer.advertised {out[26]=1}
+    tail:=out[size-16:]
+    binary.BigEndian.PutUint16(tail[0:2],flow.ClientPort)
+    binary.BigEndian.PutUint16(tail[2:4],flow.ServerPort)
+    binary.BigEndian.PutUint32(tail[4:8],rxBoundary)
+    binary.BigEndian.PutUint16(tail[8:10],peer.mss)
+    if peer.advertised{tail[10]=1}
     return out,nil
 }
-// The ONLY variant-2 command constructor consumes the SAME private snapshot
-// created after the credential-checked V4 protected request. It does not
-// serialize keys or assert that Rust FEC2 production has been activated.
-// V1/default remains byte-for-byte unchanged.
-func v4PrivateHandoffFromVerifiedSession(
-    boundary uint32,peer v4PeerTransport,s V4ColdSessionSnapshot,
-)([v4PrivateHandoffLen]byte,error){
-    var zero [v4PrivateHandoffLen]byte
-    if !s.server || s.principal=="" || s.epoch==[16]byte{} ||
-       !v4KnownFeatureSet(s.features) {
-        return zero,ErrAdmissionParams
-    }
+
+func privateVerifiedHandoff(boundary uint32,peer v4PeerTransport,s V4ColdSessionSnapshot,server bool)([]byte,error){
+    if s.server!=server||s.principal==""||s.epoch==[16]byte{}||
+        !v4KnownFeatureSet(s.features){return nil,ErrAdmissionParams}
     command,err:=v4PrivateHandoffV1(boundary,peer)
-    if err!=nil{return zero,err}
-    if s.features==v4RequiredFeatures|v4FeatureFEC2 {
-        binary.BigEndian.PutUint16(command[4:6],2)
-        binary.BigEndian.PutUint16(command[27:29],s.features)
+    if err!=nil{return nil,err}
+    if s.features==(v4RequiredFeatures|v4FeatureFEC2){
+        command[5]++ // V1->V2 or V3->V4, verified feature7 only
+        binary.BigEndian.PutUint16(command[len(command)-5:],s.features)
     }
     return command,nil
 }
-// Authenticated verified CLIENT result is symmetric to the original Go
-// server v2 feature7 command. A raw caller cannot submit these bytes as
-// proof of the Go TLS exporter; this stays package-private.
-func v4PrivateHandoffFromVerifiedClientSession(
-    boundary uint32,peer v4PeerTransport,s V4ColdSessionSnapshot,
-)([v4PrivateHandoffLen]byte,error){
-    var zero [v4PrivateHandoffLen]byte
-    if s.server||s.principal==""||s.epoch==[16]byte{}||
-        !v4KnownFeatureSet(s.features){return zero,ErrAdmissionParams}
-    command,err:=v4PrivateHandoffV1(boundary,peer)
-    if err!=nil{return zero,err}
-    if s.features==(v4RequiredFeatures|v4FeatureFEC2){
-        binary.BigEndian.PutUint16(command[4:6],2)
-        binary.BigEndian.PutUint16(command[27:29],s.features)
-    }
-    return command,nil
+func v4PrivateHandoffFromVerifiedSession(boundary uint32,peer v4PeerTransport,s V4ColdSessionSnapshot)([]byte,error){
+    return privateVerifiedHandoff(boundary,peer,s,true)
+}
+func v4PrivateHandoffFromVerifiedClientSession(boundary uint32,peer v4PeerTransport,s V4ColdSessionSnapshot)([]byte,error){
+    return privateVerifiedHandoff(boundary,peer,s,false)
 }
 
 type v4OwnerBridge interface {
