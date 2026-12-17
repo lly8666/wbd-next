@@ -20,7 +20,7 @@
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
     "config": "Current M0 server IPv4/IPv6/hostname plus SNI, Normal/Game/FEC and QoS; explicit dns.direct is only for peer hostname bootstrap.",
-    "gui": "Historical Android root-app UI. Optional WBD Root Diagnostic candidate has a separate identity. Its safe export includes bounded stage/timing observations, not a business pass."
+    "gui": "Historical Android root-app UI. Optional WBD Root Diagnostic candidate has a separate identity. Its safe export includes bounded stage/timing observations, not a business pass. WBD Root Handoff is a separately installed candidate for the Android Normal IPv4 handoff."
   },
   "code_refs": [
     "android/root-app/AndroidManifest.xml",
@@ -38,7 +38,8 @@
     "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
     "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md",
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
-    "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md"
+    "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md",
+    "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md"
   ],
   "verification": [
     {

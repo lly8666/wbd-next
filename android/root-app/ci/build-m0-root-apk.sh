@@ -26,15 +26,23 @@ if [[ "$mode" == ui-only ]]; then
         "$manifest" >"$work/ui-manifest.xml"
     manifest="$work/ui-manifest.xml"
     package=org.wbdnext.rootclient.uitest
-elif [[ "$mode" == native || "$mode" == diagnostic-native ]]; then
-    if [[ "$mode" == diagnostic-native ]]; then
-        # Separate app identity: no upgrade, data migration, or prior root grant.
-        sed 's/package="org.wbdnext.rootclient"/package="org.wbdnext.rootclient.diagnostic"/; s/android:label="WBD"/android:label="WBD Root Diagnostic"/; s/android:name="\.RootClient/android:name="org.wbdnext.rootclient.RootClient/g' \
-            "$manifest" >"$work/diagnostic-manifest.xml"
-        manifest="$work/diagnostic-manifest.xml"
+elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-native ]]; then
+    if [[ "$mode" != native ]]; then
+        # Separate app identity: never overwrite another debug-signed app,
+        # migrate its data, or inherit its root grant.
         package=org.wbdnext.rootclient.diagnostic
+        label='WBD Root Diagnostic'
         version_code=3042
         version_name=0.3042-diagnostic
+        if [[ "$mode" == handoff-native ]]; then
+            package=org.wbdnext.rootclient.handoff
+            label='WBD Root Handoff'
+            version_code=3043
+            version_name=0.3043-handoff
+        fi
+        sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/; s/android:name=\"\.RootClient/android:name=\"org.wbdnext.rootclient.RootClient/g" \
+            "$manifest" >"$work/candidate-manifest.xml"
+        manifest="$work/candidate-manifest.xml"
     fi
     assets="${WBD_ANDROID_NATIVE_ASSETS:?source-locked native asset directory required}"
     python3 - "$assets" "$source_sha" <<'PY'

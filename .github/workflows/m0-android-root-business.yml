@@ -26,7 +26,7 @@ jobs:
   android-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) &&
+      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 38
@@ -81,6 +81,7 @@ jobs:
         shell: bash
         env:
           DIAGNOSTIC_APK: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') }}
+          HANDOFF_APK: ${{ contains(github.event.head_commit.message, '[h3043-android-handoff]') }}
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?}"
@@ -108,9 +109,16 @@ jobs:
           PY
           apk_mode=native
           apk_package=org.wbdnext.rootclient
+          apk_label=WBD
           if [[ "$DIAGNOSTIC_APK" = true ]]; then
             apk_mode=diagnostic-native
             apk_package=org.wbdnext.rootclient.diagnostic
+            apk_label="WBD Root Diagnostic"
+          fi
+          if [[ "$HANDOFF_APK" = true ]]; then
+            apk_mode=handoff-native
+            apk_package=org.wbdnext.rootclient.handoff
+            apk_label="WBD Root Handoff"
           fi
           WBD_ANDROID_BUILD_TOOLS="$sdk/build-tools/35.0.0" EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE="$apk_mode" \
             WBD_ANDROID_NATIVE_ASSETS="$package_assets" bash android/root-app/ci/build-m0-root-apk.sh \
@@ -120,8 +128,8 @@ jobs:
           "$sdk/build-tools/35.0.0/aapt2" dump badging android-root-native/wbd-root-debug.apk \
             > android-root-native/apk-badging.txt
           grep -F "package: name='$apk_package'" android-root-native/apk-badging.txt
-          if [[ "$DIAGNOSTIC_APK" = true ]]; then
-            grep -E "^application: label='WBD Root Diagnostic'([[:space:]]|$)" android-root-native/apk-badging.txt
+          if [[ "$DIAGNOSTIC_APK" = true || "$HANDOFF_APK" = true ]]; then
+            grep -E "^application: label='$apk_label'([[:space:]]|$)" android-root-native/apk-badging.txt
           fi
           python3 - <<'PY'
           import hashlib, json, os, pathlib, zipfile
@@ -144,7 +152,7 @@ jobs:
   linux-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) &&
+      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -160,13 +168,13 @@ jobs:
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: '1.23.12', check-latest: false, cache: false}
       - name: Provision JDK for the Android diagnostic parser host test
-        if: contains(github.event.head_commit.message, '[h3042-android-postauth]')
+        if: (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))
         uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with:
           distribution: temurin
           java-version: '17'
       - name: Validate the exact Android post-auth parser and safe report on host
-        if: contains(github.event.head_commit.message, '[h3042-android-postauth]')
+        if: (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))
         shell: bash
         run: |
           set -euo pipefail
@@ -193,6 +201,14 @@ jobs:
             linux-plan029-public-bundle/manifest.json
           # Bundle tar retains exact executable permissions, unlike ZIP uploads.
           tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - name: Verify obsolete IPv4 RX retirement without root or an Ethernet prefilter
+        if: contains(github.event.head_commit.message, '[h3043-android-handoff]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          cd legacy
+          go test -count=1 -v ./internal/faketcp -run '^TestDetachedAndroidIPv4DedicatedReceiverCanRetireWithoutEthernetFilter$'
       - name: Exercise IPv6 scatter ABI on Linux
         if: contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]')
         shell: bash
@@ -342,10 +358,10 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROFILE_GROUP: ${{ matrix.group }}
-          POSTAUTH_DIAGNOSTICS: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') }}
+          POSTAUTH_DIAGNOSTICS: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) }}
           STOCK_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-wifi]') }}
-          CLASSIC_WIFI: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
-          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') || contains(github.event.head_commit.message, '[h3039-android-root-private-dns]')) && '1' || '0' }}
+          CLASSIC_WIFI: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
+          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ ((contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') || contains(github.event.head_commit.message, '[h3039-android-root-private-dns]')) && '1' || '0' }}
           WBD_ANDROID_ARTIFACT_SOURCE: ${{ (contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]')) && env.REPLAY_SOURCE || github.sha }}
           HOSTNAME_BOOTSTRAP: ${{ contains(github.event.head_commit.message, '[h3039-android-root-private-dns]') }}
           ROUTE_SCOPE: ${{ contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') }}
@@ -412,17 +428,23 @@ jobs:
             "${fixture[@]}"
           fi
       - name: Require typed post-auth proof from the actual Normal runtime
-        if: "!cancelled() && contains(github.event.head_commit.message, '[h3042-android-postauth]')"
+        if: "!cancelled() && (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))"
         shell: bash
         env:
           PROFILE_GROUP: ${{ matrix.group }}
+          REQUIRE_RETIRED_IPV4_RX: ${{ contains(github.event.head_commit.message, '[h3043-android-handoff]') }}
         run: |
           set -euo pipefail
-          python3 tools/m0_android_root_postauth_check.py \
+          require=()
+          if [[ "$REQUIRE_RETIRED_IPV4_RX" = true ]]; then
+            test "$PROFILE_GROUP" = normal4
+            require+=(--require-retired-ipv4-rx)
+          fi
+          python3 tools/m0_android_root_postauth_check.py "${require[@]}" \
             --business-dir android-root-business --group "$PROFILE_GROUP" \
             --source "$GITHUB_SHA" --receipt h3042-postauth-receipt.json
       - name: Upload only the fixed post-auth receipt
-        if: "!cancelled() && contains(github.event.head_commit.message, '[h3042-android-postauth]')"
+        if: "!cancelled() && (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))"
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: m0-android-root-postauth-${{ github.sha }}-${{ matrix.group }}
@@ -430,7 +452,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && !contains(github.event.head_commit.message, '[h3042-android-postauth]')
+        if: always() && !(contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))
         with:
           name: m0-android-root-cli-business-${{ github.sha }}${{ matrix.group != 'normal4' && format('-{0}', matrix.group) || '' }}
           path: |

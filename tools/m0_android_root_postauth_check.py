@@ -76,6 +76,7 @@ GO_TIME = r"(?:[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} )?"
 PREFIX = "V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client "
 ALL_PHASES = (*REQUIRED_STAGES, "REMOTE_PROOF", "GAME_COLD_LANE", "UID_READBACK")
 CANDIDATE = re.compile(GO_TIME + r"V4_PUBLIC_PATH_CANDIDATE role=client generation=([1-9][0-9]{0,8})(?: |$)")
+COLD_RX_RETIRED = re.compile(GO_TIME + r"V4_PUBLIC_ANDROID_IPV4_COLD_RX_RETIRED role=client")
 READY = re.compile(GO_TIME + r"V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client(?: |$)")
 STAGE_LINE = re.compile(
     GO_TIME + PREFIX + r"phase=(" + "|".join(ALL_PHASES) +
@@ -84,10 +85,11 @@ STAGE_LINE = re.compile(
 BARE_OR_TIMED_PREFIX = re.compile(GO_TIME + "V4_PUBLIC_ANDROID_POSTAUTH_STAGE(?: |$)")
 
 
-def check_stages(raw, observed):
+def check_stages(raw, observed, require_retired_ipv4_rx=False):
     """Select the exact ready candidate, never stitch records across retries."""
     generation = None
     confirmed = None
+    retired_ipv4_rx = 0
     for line in raw.decode("utf-8", errors="replace").split("\n"):
         # Output is from one process on Linux/Android; a CR anywhere in a
         # marker is not canonical, and arbitrary prefixes are not markers.
@@ -95,6 +97,7 @@ def check_stages(raw, observed):
         if candidate:
             generation = int(candidate[1])
             observed.clear()
+            retired_ipv4_rx = 0
             continue
         if BARE_OR_TIMED_PREFIX.match(line):
             match = STAGE_LINE.fullmatch(line)
@@ -104,6 +107,11 @@ def check_stages(raw, observed):
                   "POSTAUTH_ELAPSED_INVALID")
             check(generation is not None and len(observed) < 32, "POSTAUTH_CANDIDATE_UNVERIFIED")
             observed.append({"phase": phase, "outcome": outcome, "elapsed_ms": elapsed})
+        elif COLD_RX_RETIRED.fullmatch(line):
+            if require_retired_ipv4_rx:
+                check(generation is not None and observed and observed[-1]["phase"] == "DATA_HANDOFF" and
+                      observed[-1]["outcome"] == "begin", "COLD_RX_RETIRE_OUTSIDE_HANDOFF")
+            retired_ipv4_rx += 1
         elif READY.match(line):
             check(generation is not None and confirmed is None, "NATIVE_READY_NOT_UNIQUE")
             expected = list(REQUIRED_STAGES)
@@ -112,6 +120,7 @@ def check_stages(raw, observed):
             got = [(x["phase"], x["outcome"]) for x in observed]
             check(got == [(p, outcome) for p in expected for outcome in ("begin", "ok")],
                   "POSTAUTH_ORDER_OR_CLOSURE_UNVERIFIED")
+            check(not require_retired_ipv4_rx or retired_ipv4_rx == 1, "COLD_RX_RETIRE_NOT_UNIQUE")
             confirmed = [sample for sample in observed if sample["outcome"] == "ok"]
     check(confirmed is not None, "NATIVE_READY_NOT_OBSERVED")
     return confirmed
@@ -123,6 +132,7 @@ def main():
     cli.add_argument("--group", choices=tuple(PROFILES), required=True)
     cli.add_argument("--source", required=True)
     cli.add_argument("--receipt", type=Path, required=True)
+    cli.add_argument("--require-retired-ipv4-rx", action="store_true")
     opts = cli.parse_args()
     profile = PROFILES[opts.group]
     source = opts.source if SHA1.fullmatch(opts.source) else "UNVERIFIED"
@@ -141,7 +151,7 @@ def main():
         try:
             raw = read_bounded(opts.business_dir / profile / "android-root-client.log",
                                1024 * 1024, "NATIVE_LOG_MISSING_OR_OVERSIZE")
-            stages = check_stages(raw, observed)
+            stages = check_stages(raw, observed, opts.require_retired_ipv4_rx)
         except Rejected:
             if failure is not None:
                 raise failure from None
@@ -149,6 +159,8 @@ def main():
         if failure is not None:
             raise failure from None
         receipt.update(status="PASS", stages=stages)
+        if opts.require_retired_ipv4_rx:
+            receipt["retired_android_ipv4_cold_rx"] = True
     except Rejected as error:
         receipt["reason"] = str(error)
         receipt["stages"] = observed

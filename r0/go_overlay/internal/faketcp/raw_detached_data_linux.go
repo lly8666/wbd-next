@@ -95,6 +95,26 @@ func (e *RawIPv4Endpoint) ExcludeDetachedData(peerIP [4]byte, peerPort uint16) e
 }
 
 
+// QuiesceDetachedClientReceive retires the dedicated original Android IPv4
+// Go receive socket after authenticated detach and successful native startup.
+// Unlike a shared Linux listener it has no future peers, and its interface
+// need not have an Ethernet-specific bootstrap port filter. Drop all packets
+// only on this obsolete socket; the independent exact native receiver and
+// the Go sender (including final verified bootstrap ACKs) are unchanged.
+func (e *RawIPv4Endpoint) QuiesceDetachedClientReceive() error {
+	if e == nil {
+		return net.ErrClosed
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed || e.recvFD < 0 {
+		return net.ErrClosed
+	}
+	instruction := [1]unix.SockFilter{{Code: unix.BPF_RET | unix.BPF_K, K: 0}}
+	return unix.SetsockoptSockFprog(e.recvFD, unix.SOL_SOCKET, unix.SO_ATTACH_FILTER,
+		&unix.SockFprog{Len: 1, Filter: &instruction[0]})
+}
+
 // Restore the ORIGINAL kernel bootstrap receive-port gate only after the
 // LAST fully authenticated native Game group has drained. Keeping the final
 // detached peer tuple in SO_ATTACH_FILTER would discard the NEW TLS payload

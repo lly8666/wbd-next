@@ -83,7 +83,7 @@ cp r0/go_overlay/cmd/wbd-v4-client/main.go legacy/cmd/wbd-v4-client/
 cp r0/go_overlay/cmd/wbd-v4-server/main.go legacy/cmd/wbd-v4-server/
 # Original native Go 64/65 transition boundary, malformed hard-denials and
 # Game2 stale-cold cross-generation isolation are mandatory, not optional.
-(cd legacy && go test -count=1 ./internal/faketcp -run 'TestPLAN028PreDetach|TestStageTransition|TestDetachedDataKernelFilterPreservesHandshakeAndControl')
+(cd legacy && go test -count=1 ./internal/faketcp -run 'TestPLAN028PreDetach|TestStageTransition|TestDetachedDataKernelFilterPreservesHandshakeAndControl|TestDetachedAndroidIPv4DedicatedReceiverCanRetireWithoutEthernetFilter')
 if [ ! -d "$RUNNER_TEMP/wbd-isa-l/.git" ]; then
   git clone --quiet https://github.com/intel/isa-l.git "$RUNNER_TEMP/wbd-isa-l"
 fi
