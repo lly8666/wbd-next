@@ -57,7 +57,7 @@ else
     exit 2
 fi
 find "$repo/android/root-app/src" -name '*.java' -type f | sort >"$work/source.list"
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$android_jar" -d "$work/classes" @"$work/source.list"
+javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d "$work/classes" @"$work/source.list"
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$bt/d8" --lib "$android_jar" --min-api 28 --output "$work/dex" "$work/classes.jar"
 "$bt/aapt2" link -I "$android_jar" --manifest "$manifest" --min-sdk-version 28 --target-sdk-version 35 \
