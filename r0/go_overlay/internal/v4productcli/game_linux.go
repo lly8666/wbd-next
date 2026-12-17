@@ -147,7 +147,7 @@ func runGameClient(
  ctx context.Context,c config,ifindex uint32,tun *ownedTun,
  connected *bool,ready chan<- struct{},
  rotations ...<-chan originalGameLaneTurn,
-)error{
+)(retErr error){
     var rotation <-chan originalGameLaneTurn
     if len(rotations)>0{rotation=rotations[0]}
     n:=int(c.gameLanes)
@@ -165,6 +165,14 @@ func runGameClient(
     flows:=make([]faketcp.ClientFlow,0,n)
     var handoffCommitted atomic.Bool
     var goPostHandoffDataCopies atomic.Uint64
+    guards:=make([]func()error,n)
+    var guardCleanupMu sync.Mutex
+    var guardCleanupErr error
+    recordGuardCleanup:=func(e error){if e!=nil{guardCleanupMu.Lock();guardCleanupErr=errors.Join(guardCleanupErr,e);guardCleanupMu.Unlock()}}
+    defer func(){
+        for _,stop:=range guards{if stop!=nil{retErr=errors.Join(retErr,stop())}}
+        retErr=errors.Join(retErr,guardCleanupErr)
+    }()
     defer func(){
         for _,raw:=range raws{raw.Close()}
         for _,a:=range assocs{a.Close()}
@@ -218,6 +226,8 @@ func runGameClient(
         raw,e:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,local)
         if e!=nil{return e}
         raws=append(raws,raw)
+        guards[i],err=prepareAndroidCarrierRST(c,local)
+        if err!=nil{return err}
         emit:=func(seg faketcp.Segment)error{_,e:=raw.WriteSegment(seg);return e}
         flow:=c.originalClientFlow(local)
         flows=append(flows,flow)
@@ -376,6 +386,8 @@ func runGameClient(
         if local==oldFlow.LocalPort{return lane,0,fmt.Errorf("Game hot lane source port reused")}
         newRaw,e:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,local)
         if e!=nil{return lane,0,errors.Join(errOriginalGameLaneColdCandidate,e)}
+        freshGuard,e:=prepareAndroidCarrierRST(c,local)
+        if e!=nil{newRaw.Close();return lane,0,errors.Join(errOriginalGameLaneColdCandidate,e)}
         var committed bool
         var newAssoc *faketcp.ClientAssociation
         freshRetired:=make(chan struct{})
@@ -384,6 +396,7 @@ func runGameClient(
                 close(freshRetired)
                 if newAssoc!=nil{newAssoc.Close()}
                 newRaw.Close()
+                if freshGuard!=nil{recordGuardCleanup(freshGuard())}
             }
         }()
         nextFlow:=c.originalClientFlow(local)
@@ -435,6 +448,8 @@ func runGameClient(
         oldRaw:=raws[slot]
         oldAssoc:=assocs[slot]
         oldRetired:=retiredRX[slot]
+        oldGuard:=guards[slot]
+        guards[slot]=freshGuard
         raws[slot]=newRaw
         assocs[slot]=newAssoc
         flows[slot]=nextFlow
@@ -451,6 +466,7 @@ func runGameClient(
             close(oldRetired)
             oldRaw.Close()
             oldAssoc.Close()
+            if oldGuard!=nil{recordGuardCleanup(oldGuard())}
         }()
         log.Printf("V4_PUBLIC_GAME_OLD_COLD_TUPLE_RETIRE_SCHEDULED role=client lane=%d old_port=%d delay_ms=%d same_M4_slot=1",
             lane,oldFlow.LocalPort,grace.Milliseconds())

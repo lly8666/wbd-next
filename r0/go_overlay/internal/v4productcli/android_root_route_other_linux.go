@@ -7,6 +7,8 @@ import (
 	"net/netip"
 )
 
+func prepareAndroidCarrierRST(config, uint16) (func() error, error) { return nil, nil }
+
 type androidOwnedRoute struct{}
 
 func (*androidOwnedRoute) close() error                        { return nil }

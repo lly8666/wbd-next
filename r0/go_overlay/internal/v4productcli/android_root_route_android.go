@@ -5,6 +5,7 @@ package v4productcli
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -21,7 +22,15 @@ import (
 const androidOwnedRouteJournal = "/data/local/tmp/wbd-next-root/route-journal.json"
 
 func androidOwnedIP(args ...string) (string, error) {
-	output, err := exec.Command("ip", args...).CombinedOutput()
+	command := exec.Command("ip", args...)
+	command.Env = append(os.Environ(), "LC_ALL=C")
+	output, err := command.CombinedOutput()
+	// Stock iproute2 versions disagree on whether an empty private table exists.
+	// Only accept the exact absent-table diagnostic for the exact owned query.
+	if err != nil && len(args) == 5 && args[0] == "-4" && args[1] == "route" && args[2] == "show" && args[3] == "table" && args[4] == strconv.Itoa(rootjournal.Table) &&
+		strings.Contains(string(output), "FIB table does not exist") {
+		return "", nil
+	}
 	if err != nil {
 		return "", fmt.Errorf("Android owned ip %q: %w (%s)", args, err, strings.TrimSpace(string(output)))
 	}
@@ -29,12 +38,22 @@ func androidOwnedIP(args ...string) (string, error) {
 }
 
 func androidOwnedIPBatch(commands [][]string) error {
+	if len(commands) == 0 {
+		return nil
+	}
+	family := commands[0][0]
+	if family != "-4" && family != "-6" {
+		return fmt.Errorf("invalid Android route batch family")
+	}
 	var input bytes.Buffer
 	for _, args := range commands {
-		input.WriteString(strings.Join(args, " "))
+		if len(args) < 2 || args[0] != family {
+			return fmt.Errorf("mixed Android route batch family")
+		}
+		input.WriteString(strings.Join(args[1:], " "))
 		input.WriteByte('\n')
 	}
-	cmd := exec.Command("ip", "-batch", "-")
+	cmd := exec.Command("ip", family, "-batch", "-")
 	cmd.Stdin = &input
 	data, err := cmd.CombinedOutput()
 	if err != nil {
@@ -49,7 +68,12 @@ func androidRootRecover() error {
 	}
 	recovered, err := rootjournal.RecoverOwned(androidOwnedIP, androidOwnedRouteJournal, androidOwnedIPBatch)
 	if err == nil {
+		log.Printf("V4_PUBLIC_ANDROID_RESTORE_ROUTE_CLEARED role=client")
+	}
+	err = errors.Join(err, recoverAndroidCarrierRST())
+	if err == nil {
 		log.Printf("V4_PUBLIC_ANDROID_OWNED_ROOT_RECOVERED recovered=%t", recovered)
+		log.Printf("V4_PUBLIC_ANDROID_RESTORE_NATIVE_KERNEL_CLEARED role=client")
 	}
 	return err
 }

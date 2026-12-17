@@ -1084,7 +1084,10 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     // The Go cold lifetime owns TUN; each Rust generation Stop joins and
     // releases kernel loans before the FINAL Go close or a fresh TLS generation.
     connected:=false
-    defer func(){retErr=errors.Join(retErr,tun.Close())}()
+    defer func(){
+        retErr=errors.Join(retErr,tun.Close())
+        if retErr==nil&&runtime.GOOS=="android"&&role=="client"{log.Printf("V4_PUBLIC_ANDROID_ROOT_NATIVE_KERNEL_CLEARED role=client")}
+    }()
     // Server-only owned NAT rule; cleanup is deferred AFTER TUN so it
     // runs first, with the original Rust Stop/driver loan lifecycle intact.
     if role=="server"{
@@ -1590,7 +1593,10 @@ func waitOriginalNativeServerClientM4Ready(
 
 func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     raw faketcp.ColdRawEndpoint,emit faketcp.SegmentEmitter,coldReauth bool,
-    connected *bool,ready ...chan<- struct{})error{
+    connected *bool,ready ...chan<- struct{})(retErr error){
+    dropRST,err:=prepareAndroidCarrierRST(c,c.localPort)
+    if err!=nil{return err}
+    if dropRST!=nil{defer func(){retErr=errors.Join(retErr,dropRST())}()}
     flow:=c.originalClientFlow(c.localPort)
     isn,err:=originalRandomISN()
     if err!=nil{return err}
