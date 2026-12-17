@@ -106,6 +106,10 @@ def origin_endpoint(salt,mtu):
                           "tcp_eof":"true","tcp_bytes":[len(received),len(reply)],"tcp_peer":peer}),flush=True)
 
 
+def instrumentation_fields(output):
+    return dict(re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z][a-z0-9_]*)=([^\r\n]+)\r?$",output))
+
+
 def android_network(out,tmp,guest_iface,medium):
     apk=build_traffic_apk(tmp)
     adb("install","-r",apk,timeout=70)
@@ -116,7 +120,7 @@ def android_network(out,tmp,guest_iface,medium):
     trace=adb("shell","am","instrument","-w","-r","-e","phase","network",
               "-e","iface",guest_iface,"-e","ipv4",CLIENT4,"-e","transport",transport,TRAFFIC_CLASS,timeout=27)
     (out/"android-physical-network.log").write_text(trace)
-    found=dict(re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z_]+)=(.+)\r?$",trace))
+    found=instrumentation_fields(trace)
     assert "INSTRUMENTATION_CODE: -1" in trace and found.get("result")=="PASS",trace
     assert found["uid"]==known[1] and found["network_ifname"]==guest_iface and found["network_ipv4"]==CLIENT4,found
     assert found["network_transport"]==transport and int(found["network_handle"])>0,found
@@ -147,7 +151,7 @@ def app_exchange(out,lease,mtu,net):
                 except subprocess.TimeoutExpired:
                     peer.kill()
                     peer.wait(5)
-    observed=dict(re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z_]+)=(.+)\r?$",instrument))
+    observed=instrumentation_fields(instrument)
     origin=json.loads(origin_log.read_text().splitlines()[-1])
     assert "INSTRUMENTATION_CODE: -1" in instrument and observed["result"]=="PASS" and observed["uid"]==uid,instrument
     for field in ("udp_up","udp_down","udp_datagrams","tcp_up","tcp_down","tcp_eof"):
