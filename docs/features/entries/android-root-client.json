@@ -157,6 +157,13 @@
       "evidence": "docs/evidence/M0/20261217-H3043-ANDROID-IPV4-COLD-RX-HANDOFF-PASS.json"
     },
     {
+      "platform": "Stock Android 15 x86_64 rooted CLI / original Linux L4 plus APK profile persistence",
+      "scope": "Seven exact Android IPv4 literal business cases: Off/Fixed1/Auto, Game2/4 Off/Fixed1, TCP/UDP/near-MTU/Stop, real old Go RX retirement; isolated Wi-Fi and not physical",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "67b043c5289bb4fca893289f03a71822c77a8967",
+      "evidence": "docs/evidence/M0/20261217-H3044-ANDROID-IPV4-SEVEN-MODES-PASS.json"
+    },
+    {
       "platform": "Android ARM64 actual device",
       "scope": "Manager authorization, current M0 original auth, business routes/modes and Stop",
       "status": "NOT_RUN",
