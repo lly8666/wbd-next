@@ -11,16 +11,17 @@
   ],
   "defaults": {
     "package": "org.wbdnext.rootclient",
-    "outer_mtu": 1460,
+    "outer_mtu": 1350,
     "qos_priority": "normal",
     "packet_scheduler": "flow-fair",
     "bootstrap_dns": "selected Android Network unless explicit dns.direct",
-    "application_dns": "Android system DNS; native system DNS interception not wired"
+    "application_dns": "use Android system and Private DNS settings; no whole-device resolver modification",
+    "underlay": "compatible Wi-Fi first, otherwise native cellular IPv4; manual choice available"
   },
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
     "config": "Current M0 server IPv4/IPv6/hostname plus SNI, Normal/Game/FEC and QoS; explicit dns.direct is only for peer hostname bootstrap.",
-    "gui": "Historical Android root-app UI. Optional WBD Root Diagnostic candidate has a separate identity. Its safe export includes bounded stage/timing observations, not a business pass. WBD Root Handoff is a separately installed candidate for the Android Normal IPv4 handoff."
+    "gui": "Historical Android root-app UI. Optional WBD Root Diagnostic candidate has a separate identity. Its safe export includes bounded stage/timing observations, not a business pass. WBD Root Handoff is a separately installed candidate for the Android Normal IPv4 handoff. A new/default Android profile uses outer MTU 1350; an explicit existing value remains. Server Bootstrap DNS and app DNS have separate settings/behavior."
   },
   "code_refs": [
     "android/root-app/AndroidManifest.xml",

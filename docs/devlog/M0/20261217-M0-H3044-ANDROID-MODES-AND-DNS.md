@@ -21,7 +21,7 @@ FEC, data, or DNS. Keep ordinary literal IPv4 application TCP/UDP evidence
 separate from selected Android resolver evidence, compare Off/Fixed/Auto on
 same source, and exercise Game2/4 both supported FEC states before release.
 Use private stock Android/Linux L4 fixtures only. Default outer cap and the
-TUN-effective MTU are distinct; upcoming app default is 1350, with explicit
+TUN-effective MTU are distinct; the Android app now defaults to 1350, with explicit
 saved values preserved. Prefer eligible Wi-Fi, otherwise IPv4 cellular.
 Preserve system and Private DNS settings; do not claim ordinary UID routes
 capture the whole-device resolver or silently change resolver policy.
