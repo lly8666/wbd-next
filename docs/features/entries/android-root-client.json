@@ -44,11 +44,11 @@
       "evidence": "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-LOCAL-UI.json"
     },
     {
-      "platform": "Stock AOSP emulator x86_64",
-      "scope": "Debug APK actual launcher and isolated rooted physical test link",
-      "status": "NOT_RUN",
-      "source_sha": null,
-      "evidence": null
+      "platform": "Stock Android 15 x86_64, actual private Wi-Fi TAP, independent original Linux L4",
+      "scope": "Same-source rooted CLI authenticates and installs/removes owned route and Rust owners. Ordinary App explicitly bound to TUN /32 gets EPERM at first UDP send; no application TCP/UDP delivery. Not physical device or APK root-manager launch.",
+      "status": "FAIL",
+      "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+      "evidence": "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-AUTH-STOP-APP-EPERM.json"
     },
     {
       "platform": "Android ARM64 actual device",

@@ -24,3 +24,18 @@ accepted at this checkpoint.
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Use the actual stock Android route-get output for the existing selected Network without relaxing ownership, route or MTU validation; Linux JSON and the outer protocol are unchanged."}
 ```
+
+## First device gate
+
+Exact source `885c078a71269f4c0ec4044da215096f4fc3c02a`,
+[run 50034181676](https://github.com/lly8666/wbd-next/actions/runs/50034181676)
+and [device receipt](https://github.com/lly8666/wbd-next/actions/runs/50034181676/artifacts/17106517694):
+x86_64/ARM64 Android and Linux builds pass. Stock x86_64 Wi-Fi now completes
+original TLS/lease and both Rust owners; Android installs/removes its owned
+UID route, both shared TUN readers join and Android's exact kernel rule
+clears on Stop. This does not pass traffic: the ordinary fixture App's
+first UDP send explicitly bound to the lease returned EPERM with no TUN
+packet on either side. The program was authenticated, not delivering.
+Compare ordinary unbound sockets and a private WLAN positive control before
+assigning fault to source address, fixture permission or production UID
+routing. Do not modify Android security policy to create a pass.

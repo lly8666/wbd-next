@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+  "harness_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+  "run_id": "50034181676",
+  "artifact_id": "17106517694",
+  "artifact_zip_sha256": "2f8809846b812e1591bdd99c16b4be3484761066eec5a06c2e08b6aeb5a89fe1",
+  "artifact_verified": true,
+  "result": "FAIL",
+  "classification": "AUTH_AND_STOP_PASS_ORDINARY_APP_UDP_SEND_EPERM",
+  "scope": "Stock Android 15 x86_64 normal IPv4 with an independently built original Linux L4 peer, managed adb root only on the owned simulator. Ordinary app UID traffic denied; the native product reached authentication and actual Stop.",
+  "apk_builds": {
+    "arm64": {"artifact_id":"17106016865","apk_sha256":"3a4f1a694547650f852eb7644d0b117e84a2a56bc0cda7d3f59b7b6081b41dff","size":8233711,"runtime":"NOT_RUN"},
+    "amd64": {"artifact_id":"17105966876","apk_sha256":"d3d6912652700a0c8eb8b271503802af95ac35b88c054f24bdbb9a831b71c6e8","size":8766191,"runtime":"same-source CLI only, not APK root-manager launch"}
+  },
+  "observed": {
+    "actual_selected_wlan_handle": 432902426637,
+    "ordinary_application_uid": 10148,
+    "android_lease": "10.66.0.185/32",
+    "original_tls_and_rust_m4_both_endpoints": true,
+    "android_uid_route_installed_and_removed": true,
+    "android_owned_native_kernel_guard_cleared": true,
+    "android_and_linux_owned_tun_readers_joined": true,
+    "linux_l4_published_completed": [11,11],
+    "linux_l4_pending_at_stop": 0,
+    "first_ordinary_udp_send": "java.io.IOException: sendto failed: EPERM (Operation not permitted)",
+    "fixture_socket_bound_to_lease": true,
+    "tun_business_packet_counts": [0,0],
+    "tcp_and_udp_delivery": "NOT_PASSED",
+    "physical_android": "NOT_RUN"
+  }
+}
