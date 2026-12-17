@@ -44,3 +44,24 @@ Game fixed. Group startup witnessed 2/4 independent old IPv4 Go receive
 retirements, not just a connected label. Exact signed stock x86 APK
 Save/reopen passed. DNS route and new default GUI checks continue on the
 new, separately recorded source.
+
+## Independent AOSP resolver route defect
+
+`f29921929` run 50079986480 and verified typed artifact 17129426800:
+actual APK default MTU 1350, Wi-Fi/IPv4 cellular Auto setting, and
+Normal Fixed1/profile save-reopen passed; current standalone Android CLI
+also read back 1350 without an explicit flag. Numeric App IPv4 business
+and exact Stop passed independently of DNS. The actual Android default
+system resolver answered A and authoritative NXDOMAIN in the isolated
+fixture before, during and after the connection, but the configured
+local DHCP resolver got the **TUN lease source during connection** and
+the physical Wi-Fi source before/after. The Linux peer is co-located
+with that resolver only in this fixture, so the received answer is not
+a DNS functionality pass on a real remote server. Retain this as the
+route-contract failure. No user DNS address or capture is recorded.
+
+Correct only the unchanged OS-selected, directly connected IPv4
+resolver path for plain UDP/TCP 53, if a private owned UID route would
+otherwise supersede it. Do not change Android network selection, user
+Private DNS/DoT, encrypted DNS traffic, other ports, or foreign rules.
+Bootstrap server hostname/DNS remains a separate cold path.

@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "f299219297df1a52821e6b809bf1c5f738bcf053",
+  "harness_sha": "f299219297df1a52821e6b809bf1c5f738bcf053",
+  "run_id": "50079986480",
+  "attempt": 1,
+  "job_id": "154400176247",
+  "artifact_id": "17129426800",
+  "artifact_zip_sha256": "2e110e6fb8bfd7cc7062e40eae82f04702425f5971aac93b051cd4e63ca5fe34",
+  "artifact_verified": true,
+  "result": "FAIL",
+  "classification": "SELECTED_ANDROID_LOCAL_DNS_WRONGLY_SENT_THROUGH_TUN_DESPITE_CONTROLLED_ANSWERS",
+  "typed_observation": {
+    "schema": "H3044_ANDROID_MODE_V1",
+    "source": "f299219297df1a52821e6b809bf1c5f738bcf053",
+    "group": "normal4",
+    "cases": {
+      "normal4": {
+        "status": "PASS",
+        "cold_rx_retirements": 1,
+        "native_ready": true,
+        "uid_route_installed": true,
+        "fec": "off",
+        "lane_count": 1,
+        "business": {
+          "tcp_bytes": [
+            65573,
+            131101
+          ],
+          "udp_datagrams": 4,
+          "udp_bytes_each": 2797,
+          "matching_sha256": true,
+          "tcp_eof": true
+        },
+        "outer_mtu": 1350,
+        "inner_mtu": 1279,
+        "android_outer_repair": "off",
+        "linux_server_mode": "shared",
+        "owned_stop": true
+      }
+    },
+    "scope": "STOCK_API35_X64_WIFI_ROOT_CLI",
+    "physical_phone": "NOT_RUN",
+    "third_party_app_root_manager": "NOT_RUN",
+    "status": "PASS",
+    "gui": {
+      "save_reopen": true,
+      "app_root_connect": "NOT_RUN",
+      "cold_defaults": {
+        "outer_mtu": 1350,
+        "network_policy": "WIFI_THEN_IPV4_CELLULAR",
+        "dns_policy": "ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED",
+        "mode": "normal",
+        "fixed_profile": null
+      },
+      "reopened_settings": {
+        "outer_mtu": 1350,
+        "network_policy": "WIFI_THEN_IPV4_CELLULAR",
+        "dns_policy": "ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED",
+        "mode": "fec-fixed",
+        "fixed_profile": 1
+      },
+      "actual_cellular_fallback": "NOT_RUN"
+    },
+    "direct_wifi_bookends": true,
+    "android_system_dns": {
+      "before": {
+        "status": "PASS",
+        "query_path": "PHYSICAL_WIFI"
+      },
+      "connected": {
+        "status": "PASS",
+        "query_path": "AUTHENTICATED_TUN_LEASE"
+      },
+      "after": {
+        "status": "PASS",
+        "query_path": "PHYSICAL_WIFI"
+      }
+    }
+  },
+  "scope": "Same DHCP-selected Wi-Fi local DNS authority has an exact request/response and per-source witness before, during, after tunnel. Lab peer is co-located, so answers cannot be accepted as correct connected LAN route. Numeric ordinary UID business, GUI save/reopen and MTU baseline passed. No physical handset or Private DNS strict coverage."
+}

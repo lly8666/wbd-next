@@ -164,6 +164,13 @@
       "evidence": "docs/evidence/M0/20261217-H3044-ANDROID-IPV4-SEVEN-MODES-PASS.json"
     },
     {
+      "platform": "Stock Android 15 x86_64 ordinary system DNS on authorized Wi-Fi",
+      "scope": "Exact prefills, Fixed1 save/reopen and ordinary literal payload pass; DHCP local DNS resolves in co-located fixture but wrong connected TUN source, physical before/after. Not direct resolver coverage.",
+      "status": "FAIL",
+      "source_sha": "f299219297df1a52821e6b809bf1c5f738bcf053",
+      "evidence": "docs/evidence/M0/20261217-H3044-ANDROID-LOCAL-RESOLVER-MISROUTE.json"
+    },
+    {
       "platform": "Android ARM64 actual device",
       "scope": "Manager authorization, current M0 original auth, business routes/modes and Stop",
       "status": "NOT_RUN",
